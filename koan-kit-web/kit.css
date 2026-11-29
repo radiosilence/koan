@@ -857,7 +857,7 @@
   /* The bar over an app's pages: the wordmark leads, everything after it sits at the far end. It stays at the top as the
    * page scrolls, on the ground so the page passes under it, and clear of a phone's notch. */
   .topbar {
-    @apply sticky top-0 z-20 flex items-center gap-4 border-b border-rule bg-bg px-[22px] py-3 text-meta sm:px-4;
+    @apply sticky top-0 z-20 flex items-center gap-4 border-b border-rule bg-bg px-4 py-3 text-meta;
     padding-top: max(12px, env(safe-area-inset-top));
   }
 
