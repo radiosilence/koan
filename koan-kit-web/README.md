@@ -65,7 +65,7 @@ askama resolves `{% extends %}` against the app's own templates, so an app keeps
 <body>
   {{ kit::SkipLink::new("skip to content", "main") }}
   <main id="main">{% block main %}{% endblock %}</main>
-  <footer>{{ kit::Release::new("slsk", crate::VERSION, "https://github.com/radiosilence/slsk-mcp") }}</footer>
+  <footer>{{ kit::Release::new("séanced", crate::VERSION, "https://github.com/radiosilence/seanced") }}</footer>
   {{ kit::Confirm::new("cancel") }}
   {{ kit::Flash::region() }}
 </body>
