@@ -504,7 +504,7 @@ Gradle's `koanFfi` task builds koan-ffi with cargo-ndk into `jniLibs` and genera
 
 #### Web UI rules
 
-The web UI is built as radiosilence's other server-rendered apps are, after slsk-mcp; `docs/design/web-ui.md` describes koan's, its patch targets among it. New code follows these rules, and code a change touches is brought to them:
+The web UI is built as radiosilence's other server-rendered apps are, after séanced; `docs/design/web-ui.md` describes koan's, its patch targets among it. New code follows these rules, and code a change touches is brought to them:
 
 - **One route table**: every page, stream and action is declared in one place. A page is a module named as the UI names it, with a template directory of the same name; a page under a page is a submodule; a page with live parts has a stream module of the same name.
 - **Markup only from templates and koan-kit-web components.** Every view is a `#[derive(Template)]` struct with a file. Nothing builds markup with `format!`, calls `Html::trusted` or writes `|safe`, and there are no string-building helpers: a wrapper is a template, or a kit component with a slot.
@@ -514,7 +514,7 @@ The web UI is built as radiosilence's other server-rendered apps are, after slsk
 - **Navigation in place** uses askama_datastar's `address`, `View` and `go`, and the kit's `Navigation` in the shell (never `askama_datastar::history`, whose Back reloads and would stop the player). A stream never tracks navigation; `reopen_on` opens it again when `$url` changes. Every signal `reopen_on` names is declared on every page that places it, since Datastar treats an undeclared one as an error inside the effect, with no console message, and the stream then never reopens.
 - **Streams are cheap to open and never start work.** They are paced (`paced`), send a region only when it differs (`Last`), end after a bounded time, and re-send nothing the page body already drew. Anything a page asks of the outside is owned by the server, asked once and remembered, so reopening a stream asks nothing again.
 - **Actions answer minimally**: nothing or a flash when a stream draws the change, the changed region when none does, the new page when the action moves the page, `clear` when it closes a region the server filled.
-- **The escaping guard**: a test requests every page (whole and in place), stream and region with every field a person or a server controls filled with markup-shaped text, and checks the answers with `askama_datastar::escaping::Guard`. A new page or field joins it. On slsk-mcp a string-built helper once escaped every page in production, and this test is what catches that class of mistake.
+- **The escaping guard**: a test requests every page (whole and in place), stream and region with every field a person or a server controls filled with markup-shaped text, and checks the answers with `askama_datastar::escaping::Guard`. A new page or field joins it. On séanced a string-built helper once escaped every page in production, and this test is what catches that class of mistake.
 
 ### koan-cli (`crates/koan-cli/src/`)
 

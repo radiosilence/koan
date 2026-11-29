@@ -5,7 +5,7 @@ server-rendered application: askama templates and the components of
 [koan-kit-web](koan-theme.md), patched into the page over server-sent events by
 [Datastar](https://data-star.dev), with
 [askama_datastar](https://github.com/radiosilence/askama-datastar) as the glue.
-It is built the way radiosilence's other server-rendered apps are (slsk-mcp's
+It is built the way radiosilence's other server-rendered apps are (séanced's
 `ARCHITECTURE.md` describes the shared shape); this document is koan's.
 
 The one thing koan adds to that shape is a player. Music plays in the browser,
