@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.3
+
+### Fixed
+
+- **The top bar's padding matches the page's on wider screens.** It was twice the page's inline padding from the `sm` breakpoint, so the wordmark and the bar's items sat inside the content and tabs beneath them.
+
 ## 0.11.2
 
 ### Added
