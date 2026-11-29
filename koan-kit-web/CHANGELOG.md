@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.4
+
+### Fixed
+
+- **The top bar is padded 16px at every width,** as a page's navigation row is, so the wordmark and the bar's items line up with the tabs beneath them on a phone too. It was 22px below the `sm` breakpoint.
+
 ## 0.11.3
 
 ### Fixed
