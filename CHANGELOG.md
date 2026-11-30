@@ -6,6 +6,10 @@
 
 - **The desktop app uses mimalloc.** On Linux, glibc's allocator kept the memory freed by the threads that decode sleeves, so the app's footprint only grew; on macOS a fling through 2,000 albums leaves the app about 14% smaller.
 
+### Fixed
+
+- **The web UI's queue credits no longer depend on build features.** A row's credit for the player is serialised in a fixed key order, which a dependency update had changed.
+
 ### Internal
 
 - **séanced's name.** The documentation names séanced, slsk-mcp's new name, and links its repository at radiosilence/seanced.
