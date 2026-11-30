@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.77.5
+
+### Changed
+
+- **The desktop app uses mimalloc.** On Linux, glibc's allocator kept the memory freed by the threads that decode sleeves, so the app's footprint only grew; on macOS a fling through 2,000 albums leaves the app about 14% smaller.
+
+### Internal
+
+- **séanced's name.** The documentation names séanced, slsk-mcp's new name, and links its repository at radiosilence/seanced.
+
 ## 0.77.4
 
 ### Changed
