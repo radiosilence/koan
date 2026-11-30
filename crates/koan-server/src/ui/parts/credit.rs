@@ -117,17 +117,23 @@ impl<'a> Link<'a> {
 /// A row's credit for the player, which draws the queue's Now Playing from
 /// the row's data: each part's text and, for a credited artist, the address
 /// of their page, as JSON.
+///
+/// A struct rather than `json!`, whose key order follows whether serde_json's
+/// `preserve_order` feature is on anywhere in the build.
 pub(in crate::ui) fn for_player(parts: &[CreditPart]) -> String {
+    #[derive(serde::Serialize)]
+    struct Part<'a> {
+        text: &'a str,
+        href: String,
+    }
     let parts: Vec<_> = parts
         .iter()
-        .map(|p| {
-            serde_json::json!({
-                "text": p.text,
-                "href": p.artist_id.map(paths::artist).unwrap_or_default(),
-            })
+        .map(|p| Part {
+            text: &p.text,
+            href: p.artist_id.map(paths::artist).unwrap_or_default(),
         })
         .collect();
-    serde_json::Value::Array(parts).to_string()
+    serde_json::to_string(&parts).expect("credit parts serialise")
 }
 
 #[cfg(test)]
@@ -229,7 +235,7 @@ mod tests {
             .unwrap_or_else(|| panic!("a track row: {search}"));
         split(row);
         assert!(
-            search.contains("&#34;text&#34;:&#34;Rrose&#34;},{&#34;href&#34;:&#34;&#34;,&#34;text&#34;:&#34; × &#34;}"),
+            search.contains("&#34;text&#34;:&#34;Rrose&#34;,&#34;href&#34;:&#34;artist/1&#34;},{&#34;text&#34;:&#34; × &#34;,&#34;href&#34;:&#34;&#34;}"),
             "the queue is drawn from the row's parts: {search}"
         );
 
