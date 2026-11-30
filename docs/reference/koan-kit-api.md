@@ -9920,6 +9920,61 @@ pub fn scroll_body(
 ) -> super::ScrollArea
 ```
 
+## `koan_kit::menu_bar`
+
+The menu bar every Mac app has, and the keys that go with it: the app
+menu (About, Settings, Services, Hide, Hide Others, Show All, Quit), the
+Edit menu acting on the text field that has the keyboard, and the Window
+menu (Minimize, Zoom, Close). An app adds its own menus between Edit and
+Window, and answers `About` (unless it takes the standard panel) and
+`Settings` itself; the rest are answered here.
+
+The application's keys (⌘Q, ⌘H, ⌥⌘H, ⌘M, ⌘W, ⌘,) are bound with no
+context, so they work wherever the keyboard is and with no window open.
+None collides with a field's own keys. The Edit menu's items are the
+field's actions, so they show the field's keys and are greyed where no
+field has the keyboard.
+
+On a system with no global menu bar the menus are not shown, and the keys
+still work.
+
+#### `MenuBar`
+
+*struct* · The menu bar for an app named `name`, built up and then installed.
+
+```rust
+pub struct MenuBar { /* private fields */ }
+```
+
+- `pub fn new(name: impl Into<SharedString>) -> Self`
+
+  The standard menus, with `name` in the app menu's items.
+
+- `pub fn settings(self) -> Self`
+
+  Adds Settings… with ⌘, to the app menu; the app answers `Settings`.
+
+- `pub fn own_about(self) -> Self`
+
+  Leaves `About` to the app, which then shows a window of its own. By
+  default About shows AppKit's standard panel, which reads the name,
+  version, build and icon from the bundle.
+
+- `pub fn version(self, version: impl Into<SharedString>) -> Self`
+
+  The version the standard About panel shows, in place of the bundle's
+  `CFBundleShortVersionString`: an app run outside its bundle has none.
+
+- `pub fn menu(self, menu: Menu) -> Self`
+
+  Adds one of the app's own menus, after Edit and before Window.
+
+- `pub fn install(self, cx: &mut App)`
+
+  Binds the keys, answers the standard actions and sets the menus.
+  The keys are bound first, as the menu bar takes each item's key from
+  the keymap as it is set.
+
 ## `koan_kit::theme`
 
 The kōan theme for GPUI: tokens, Geist Mono, the icon set, the record

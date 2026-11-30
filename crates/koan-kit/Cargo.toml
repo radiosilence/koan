@@ -41,12 +41,15 @@ gpui_platform = { workspace = true, features = ["test-support"] }
 serde_json = "1"
 
 # Reduce Motion, Increase Contrast, Reduce Transparency and Low Power Mode,
-# which GPUI does not read, and the notifications that say when one changes.
+# which GPUI does not read, and the notifications that say when one changes;
+# the standard About panel and closing a window as its button does, which
+# GPUI does not offer.
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", features = ["NSAccessibility", "NSWorkspace"] }
 objc2-foundation = { version = "0.3.2", features = [
+  "NSDictionary",
   "NSNotification",
   "NSOperation",
   "NSProcessInfo",

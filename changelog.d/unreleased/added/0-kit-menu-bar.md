@@ -1,0 +1,1 @@
+- **koan-kit has the standard Mac menu bar.** `menu_bar::MenuBar` installs the app menu (About, Settings, Services, Hide, Hide Others, Show All, Quit), Edit on the focused text field (Undo, Redo, Cut, Copy, Paste, Select All) and Window (Minimize, Zoom, Close), with their keys, so an app built on the kit behaves as a Mac app without wiring each item itself.
