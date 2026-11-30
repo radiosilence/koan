@@ -1,0 +1,1 @@
+- **The web UI's queue credits no longer depend on build features.** A row's credit for the player is serialised in a fixed key order, which a dependency update had changed.
