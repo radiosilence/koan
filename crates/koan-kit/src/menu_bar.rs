@@ -6,15 +6,17 @@
 //! `Settings` itself; the rest are answered here.
 //!
 //! The application's keys (⌘Q, ⌘H, ⌥⌘H, ⌘M, ⌘W, ⌘,) are bound with no
-//! context, so they work wherever the keyboard is and with no window open.
-//! None collides with a field's own keys. The Edit menu's items are the
-//! field's actions, so they show the field's keys and are greyed where no
-//! field has the keyboard.
+//! context, so they work wherever the keyboard is, and through the menu bar
+//! with no window open. None collides with a field's own keys. The Edit
+//! menu's items are the field's actions, so they show the field's keys and
+//! are greyed where no field has the keyboard.
 //!
-//! On a system with no global menu bar the menus are not shown, and the keys
-//! still work.
+//! The keys and the answers are macOS's alone. Elsewhere `install` sets the
+//! menus and nothing more: a desktop with no global menu bar has its own
+//! keys for quitting and closing, and GPUI cannot close a window there as
+//! its close button does.
 
-use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, SharedString, SystemMenuType, actions};
+use gpui::{App, Menu, MenuItem, OsAction, SharedString, SystemMenuType, actions};
 
 use crate::components::field;
 
@@ -46,7 +48,9 @@ actions!(
 pub struct MenuBar {
     name: SharedString,
     settings: bool,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     standard_about: bool,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     version: Option<SharedString>,
     menus: Vec<Menu>,
 }
@@ -90,22 +94,13 @@ impl MenuBar {
         self
     }
 
-    /// Binds the keys, answers the standard actions and sets the menus.
-    /// The keys are bound first, as the menu bar takes each item's key from
-    /// the keymap as it is set.
+    /// Binds the keys, answers the standard actions and sets the menus,
+    /// once, at start-up: each call binds and answers again. The keys are
+    /// bound first, as the menu bar takes each item's key from the keymap
+    /// as it is set.
     pub fn install(self, cx: &mut App) {
-        let mut keys = vec![
-            KeyBinding::new("cmd-q", Quit, None),
-            KeyBinding::new("cmd-h", Hide, None),
-            KeyBinding::new("cmd-alt-h", HideOthers, None),
-            KeyBinding::new("cmd-m", Minimize, None),
-            KeyBinding::new("cmd-w", CloseWindow, None),
-        ];
-        if self.settings {
-            keys.push(KeyBinding::new("cmd-,", Settings, None));
-        }
-        cx.bind_keys(keys);
-        answer(self.standard_about, self.version, cx);
+        #[cfg(target_os = "macos")]
+        platform::bind_and_answer(self.settings, self.standard_about, self.version, cx);
 
         let name = self.name;
         let mut app = vec![MenuItem::action(format!("About {name}"), About)];
@@ -163,37 +158,9 @@ fn edit_menu() -> Menu {
     ])
 }
 
-/// The standard actions' answers. The window ones wait until GPUI has
-/// handed the window back: a menu's or key's action is dispatched while it
-/// holds the window.
-fn answer(standard_about: bool, version: Option<SharedString>, cx: &mut App) {
-    if standard_about {
-        cx.on_action(move |_: &About, _| platform::about_panel(version.as_deref()));
-    }
-    cx.on_action(|_: &Hide, cx| cx.hide());
-    cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
-    cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
-    cx.on_action(|_: &Quit, cx| cx.quit());
-    cx.on_action(|_: &Minimize, cx| {
-        cx.defer(|cx| {
-            if let Some(window) = cx.active_window() {
-                let _ = window.update(cx, |_, window, _| window.minimize_window());
-            }
-        })
-    });
-    cx.on_action(|_: &Zoom, cx| {
-        cx.defer(|cx| {
-            if let Some(window) = cx.active_window() {
-                let _ = window.update(cx, |_, window, _| window.zoom_window());
-            }
-        })
-    });
-    cx.on_action(|_: &CloseWindow, cx| cx.defer(platform::close_window));
-}
-
 #[cfg(target_os = "macos")]
 mod platform {
-    use gpui::App;
+    use gpui::KeyBinding;
     use objc2::MainThreadMarker;
     use objc2::runtime::AnyObject;
     use objc2_app_kit::{
@@ -201,9 +168,55 @@ mod platform {
     };
     use objc2_foundation::{NSDictionary, NSString};
 
+    use super::*;
+
+    /// The application's keys and the standard actions' answers. The window
+    /// ones wait until GPUI has handed the window back: a menu's or key's
+    /// action is dispatched while it holds the window.
+    pub fn bind_and_answer(
+        settings: bool,
+        standard_about: bool,
+        version: Option<SharedString>,
+        cx: &mut App,
+    ) {
+        let mut keys = vec![
+            KeyBinding::new("cmd-q", Quit, None),
+            KeyBinding::new("cmd-h", Hide, None),
+            KeyBinding::new("cmd-alt-h", HideOthers, None),
+            KeyBinding::new("cmd-m", Minimize, None),
+            KeyBinding::new("cmd-w", CloseWindow, None),
+        ];
+        if settings {
+            keys.push(KeyBinding::new("cmd-,", Settings, None));
+        }
+        cx.bind_keys(keys);
+        if standard_about {
+            cx.on_action(move |_: &About, _| about_panel(version.as_deref()));
+        }
+        cx.on_action(|_: &Hide, cx| cx.hide());
+        cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+        cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &Minimize, cx| {
+            cx.defer(|cx| {
+                if let Some(window) = cx.active_window() {
+                    let _ = window.update(cx, |_, window, _| window.minimize_window());
+                }
+            })
+        });
+        cx.on_action(|_: &Zoom, cx| {
+            cx.defer(|cx| {
+                if let Some(window) = cx.active_window() {
+                    let _ = window.update(cx, |_, window, _| window.zoom_window());
+                }
+            })
+        });
+        cx.on_action(|_: &CloseWindow, cx| cx.defer(close_window));
+    }
+
     /// AppKit's About panel: the name, version, build, icon and copyright
     /// from the bundle, with `version` over the bundle's where given.
-    pub fn about_panel(version: Option<&str>) {
+    fn about_panel(version: Option<&str>) {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
         };
@@ -226,25 +239,12 @@ mod platform {
 
     /// Closes the key window as its close button would, so the window's
     /// `on_window_should_close` is asked first.
-    pub fn close_window(_: &mut App) {
+    fn close_window(_: &mut App) {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
         };
         if let Some(window) = NSApplication::sharedApplication(mtm).keyWindow() {
             window.performClose(None);
-        }
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-mod platform {
-    use gpui::App;
-
-    pub fn about_panel(_: Option<&str>) {}
-
-    pub fn close_window(cx: &mut App) {
-        if let Some(window) = cx.active_window() {
-            let _ = window.update(cx, |_, window, _| window.remove_window());
         }
     }
 }

@@ -10127,13 +10127,15 @@ Window, and answers `About` (unless it takes the standard panel) and
 `Settings` itself; the rest are answered here.
 
 The application's keys (⌘Q, ⌘H, ⌥⌘H, ⌘M, ⌘W, ⌘,) are bound with no
-context, so they work wherever the keyboard is and with no window open.
-None collides with a field's own keys. The Edit menu's items are the
-field's actions, so they show the field's keys and are greyed where no
-field has the keyboard.
+context, so they work wherever the keyboard is, and through the menu bar
+with no window open. None collides with a field's own keys. The Edit
+menu's items are the field's actions, so they show the field's keys and
+are greyed where no field has the keyboard.
 
-On a system with no global menu bar the menus are not shown, and the keys
-still work.
+The keys and the answers are macOS's alone. Elsewhere `install` sets the
+menus and nothing more: a desktop with no global menu bar has its own
+keys for quitting and closing, and GPUI cannot close a window there as
+its close button does.
 
 #### `MenuBar`
 
@@ -10168,9 +10170,10 @@ pub struct MenuBar { /* private fields */ }
 
 - `pub fn install(self, cx: &mut App)`
 
-  Binds the keys, answers the standard actions and sets the menus.
-  The keys are bound first, as the menu bar takes each item's key from
-  the keymap as it is set.
+  Binds the keys, answers the standard actions and sets the menus,
+  once, at start-up: each call binds and answers again. The keys are
+  bound first, as the menu bar takes each item's key from the keymap
+  as it is set.
 
 ## `koan_kit::theme`
 
