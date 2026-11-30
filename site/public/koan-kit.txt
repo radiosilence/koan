@@ -9954,6 +9954,16 @@ pub fn layered(layer: Layer, element: impl IntoElement) -> impl IntoElement
 pub fn presented(window: &mut Window, cx: &mut App) -> Option<AnyElement>
 ```
 
+#### `showing`
+
+*function* · Whether a sheet or a question is up over the window. A command from
+outside the window (the menu bar's Settings) that would change the page
+under it leaves the page alone while one is.
+
+```rust
+pub fn showing(cx: &mut App) -> bool
+```
+
 #### `asking`
 
 *function* · The window's question host, made the first time it is wanted.
