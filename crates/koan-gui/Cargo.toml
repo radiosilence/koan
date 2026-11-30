@@ -74,6 +74,11 @@ tempfile = "3"
 name = "album_grid"
 harness = false
 
+# The desktop binary's allocator (`src/main.rs`). The iOS library keeps the
+# system's, which answers the phone's memory pressure.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+mimalloc = "0.1"
+
 # The About panel, the menu bar's status item and whether the app shows in
 # the Dock, which GPUI does not reach.
 [target.'cfg(target_os = "macos")'.dependencies]
