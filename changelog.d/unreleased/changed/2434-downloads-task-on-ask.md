@@ -1,0 +1,1 @@
+- **iPhone and iPad: the download Live Activity starts when you ask for downloads.** The background task starts in front whenever downloads you asked for are still to arrive, as iOS expects, rather than only on leaving the app, where iOS could refuse it; stopping it from the Live Activity keeps it stopped until you ask for more.
