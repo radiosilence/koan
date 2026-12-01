@@ -12,13 +12,14 @@ import UIKit
 /// Live Activity of its own on the Lock Screen and in the Dynamic Island,
 /// where the person can also stop it.
 ///
-/// It is asked for when the person asks for downloads, in front, as Apple
-/// means these tasks to start: the number of downloads asked for rising
-/// while the app is active, which only a Download tap does (tracks fetched
-/// to play are not asked for, and put up no activity). It runs on whether
-/// they stay or leave, until nothing is left to arrive. Leaving with
-/// downloads still to fetch and no task running asks again, the fallback
-/// for a task that ended or was never allowed.
+/// It is asked for in front, as Apple means these tasks to start: whenever
+/// the app is active with downloads the person asked for still to arrive
+/// and no task running, checked as the downloads move and as the app comes
+/// forward. Only a Download tap asks for downloads: tracks fetched to play
+/// put up no activity. It runs on whether they stay or leave, until nothing
+/// is left to arrive. One the person stops from the activity stays stopped
+/// until they ask for more. Leaving with anything still to fetch holds the
+/// half-minute any app gets, and asks for a task if none is running.
 ///
 /// The task only keeps the process awake; the engine's download queue does
 /// the fetching, as it does in front. Stopping it, or the system ending it,
@@ -49,11 +50,14 @@ final class DownloadsInBackground {
     private var current: Transfer?
     private var outOfReach = false
     private var waitingRead: Task<Void, Never>?
-    /// The downloads asked for, as last read: `nil` until the first read,
-    /// which only sets where a rise is counted from.
-    private var asked: UInt32?
-    /// A request is with the system and has not begun or been refused.
-    private var pending = false
+    /// The downloads the person asked for still to arrive, as last read.
+    private var owed: UInt32 = 0
+    /// The request with the system that has not begun: a task that begins
+    /// for any other is late, and is let go.
+    private var requested: String?
+    /// The person stopped the task from its activity with this many owed:
+    /// none starts again until they ask for more.
+    private var stoppedAt: UInt32?
 
     /// The running task; the tracks finished when it began and since; when
     /// it last moved, and how far.
@@ -77,7 +81,12 @@ final class DownloadsInBackground {
         ) { [weak self] _ in MainActor.assumeIsolated { self?.leaving() } })
         observers.append(center.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in MainActor.assumeIsolated { self?.releaseHeld() } })
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.releaseHeld()
+                self?.startIfWanted()
+            }
+        })
         let stream = engine.observeTransfers()
         Task { [weak self] in
             while let batch = await stream.next() {
@@ -128,28 +137,38 @@ final class DownloadsInBackground {
             guard let owed = try? await engine.owedDownloads(limit: 0) else { return }
             guard !Task.isCancelled, let self else { return }
             self.waiting = owed.waitingCount
-            // More asked for than before, with the app in front: the person
-            // just tapped Download.
-            let rose = self.asked.map { $0 < owed.owed } ?? false
-            self.asked = owed.owed
-            if rose, UIApplication.shared.applicationState == .active {
-                self.start(leaving: false)
+            self.owed = owed.owed
+            if let stopped = self.stoppedAt, owed.owed > stopped || owed.owed == 0 {
+                self.stoppedAt = nil
             }
+            self.startIfWanted()
             self.report()
         }
     }
 
     // MARK: Starting
 
-    /// The fallback: leaving with downloads still to fetch and no task.
+    /// Leaving: the half-minute any app gets while anything is still to
+    /// fetch and no task keeps it running (released when one begins), and a
+    /// task if the person's downloads want one.
     private func leaving() {
-        start(leaving: true)
+        if remaining > 0, task == nil { hold() }
+        start()
     }
 
-    /// Ask the system for a task, unless one is running or asked for. When
-    /// leaving and refused, the half-minute any app gets instead.
-    private func start(leaving: Bool) {
-        guard remaining > 0, !outOfReach, task == nil, !pending else { return }
+    /// In front, with the person's downloads still to arrive: a task, if
+    /// none is running.
+    private func startIfWanted() {
+        guard UIApplication.shared.applicationState == .active else { return }
+        start()
+    }
+
+    /// Ask the system for a task, unless one is running or asked for, the
+    /// person's downloads want none, or they stopped the last one.
+    private func start() {
+        guard owed > 0, remaining > 0, !outOfReach, stoppedAt == nil,
+              task == nil, requested == nil
+        else { return }
         let identifier = Self.prefix + UUID().uuidString
         let request = BGContinuedProcessingTaskRequest(
             identifier: identifier,
@@ -159,42 +178,42 @@ final class DownloadsInBackground {
         // Now or not at all: a task queued behind others would start after
         // the app is already suspended.
         request.strategy = .fail
-        pending = true
+        requested = identifier
         let registered = BGTaskScheduler.shared.register(
             forTaskWithIdentifier: identifier, using: .main
         ) { [weak self] task in
-            guard let task = task as? BGContinuedProcessingTask else {
-                task.setTaskCompleted(success: false)
-                return
-            }
             MainActor.assumeIsolated {
-                self?.pending = false
-                guard let self else {
+                guard let self, let continued = task as? BGContinuedProcessingTask,
+                      self.requested == identifier, self.task == nil
+                else {
+                    // Not ours to run: of another type, or late for a request
+                    // given up on.
+                    if self?.requested == identifier { self?.requested = nil }
                     task.setTaskCompleted(success: false)
                     return
                 }
-                self.began(task)
+                self.requested = nil
+                self.began(continued)
             }
         }
         guard registered else {
-            pending = false
+            requested = nil
             engine.logNote(message: "downloads: background task not registered")
-            if leaving { hold() }
             return
         }
         do {
             try BGTaskScheduler.shared.submit(request)
             // Accepted, it begins at once (`.fail`); one that never does is
-            // not waited on for ever.
+            // given up on, and a late start is let go.
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(10))
-                guard let self, self.task == nil else { return }
-                self.pending = false
+                guard let self, self.requested == identifier else { return }
+                self.requested = nil
+                BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
             }
         } catch {
-            pending = false
+            requested = nil
             engine.logNote(message: "downloads: background task refused: \(error)")
-            if leaving { hold() }
         }
     }
 
@@ -206,9 +225,14 @@ final class DownloadsInBackground {
         movedTo = -1
         releaseHeld()
         // The person stopped it from the Live Activity, or the system needed
-        // the time back. The downloads stay owed.
+        // the time back. The downloads stay owed; no task starts again until
+        // more are asked for.
         task.expirationHandler = { [weak self] in
-            Task { @MainActor in self?.ended(success: false) }
+            Task { @MainActor in
+                guard let self else { return }
+                self.stoppedAt = self.owed
+                self.ended(success: false)
+            }
         }
         // Nothing arriving for a while ends it: the server out of reach, or
         // nothing left that will move.
