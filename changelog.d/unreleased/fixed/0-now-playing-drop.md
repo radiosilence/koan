@@ -1,0 +1,1 @@
+- **Phone: Now Playing goes down as briskly as it comes up.** Hiding it drops the screen on the curve it rose on, over 350 ms, rather than its rise played backwards, which was slow to start; a slow pull let go past the close point finishes in about a third of a second.

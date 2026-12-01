@@ -173,16 +173,17 @@ impl SlideUp {
     /// How long it takes to come up.
     pub const RISE: Duration = Duration::from_millis(Motion::SETTLE.as_millis() as u64 * 2);
 
-    /// The theme's quick-out run backwards, `cubic-bezier(0.7, 0, 0.8, 0.1)`:
-    /// a screen goes down as it came up, in reverse.
-    const FALL: Ease = Ease::Bezier(0.7, 0.0, 0.8, 0.1);
+    /// How long a screen takes to go back down: quicker than its rise, as
+    /// a dismissal is, on the same quick-out, so it moves at once rather
+    /// than easing into the fall (its rise run backwards was slow to start).
+    pub const DROP: Duration = Duration::from_millis(350);
 
-    /// How long a screen started down now takes to leave (`RISE`, its rise
-    /// in reverse), or nothing where it goes at once. The owner lets it go
-    /// after. A panel that `fits` leaves over `settle_length`.
+    /// How long a screen started down now takes to leave (`DROP`), or
+    /// nothing where it goes at once. The owner lets it go after. A panel
+    /// that `fits` leaves over `Motion::SETTLE`.
     pub fn leave_length(cx: &App) -> Duration {
         if moves(cx) {
-            Self::RISE
+            Self::DROP
         } else {
             Duration::ZERO
         }
@@ -205,7 +206,8 @@ impl SlideUp {
     }
 
     /// Going back down, inert, before its owner drops it: a screen over
-    /// `leave_length`, its rise in reverse; a panel over `Motion::SETTLE`.
+    /// `leave_length` on the quick-out it rose on; a panel over
+    /// `Motion::SETTLE`.
     pub fn leaving(mut self, leaving: bool) -> Self {
         self.leaving = leaving;
         self
@@ -256,7 +258,7 @@ impl RenderOnce for SlideUp {
             if self.fits {
                 animated.to(2, height, Motion::SETTLE, Ease::InOut);
             } else {
-                animated.to(2, height, Self::RISE, Self::FALL);
+                animated.to(2, height, Self::DROP, Ease::QuickOut);
             }
             state.update(cx, |state, _| state.1 = true);
         }

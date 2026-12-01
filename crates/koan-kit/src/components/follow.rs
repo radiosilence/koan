@@ -181,7 +181,9 @@ impl Carry {
     fn least(self) -> f32 {
         match self {
             Carry::Lands => 900.0,
-            Carry::Leaves => 1400.0,
+            // A slow pull let go past where it closes still goes briskly:
+            // most of a screen in about a third of a second.
+            Carry::Leaves => 2400.0,
         }
     }
 
