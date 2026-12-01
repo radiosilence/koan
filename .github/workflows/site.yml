@@ -41,7 +41,7 @@ jobs:
       # renders the docs first, and fails on a link to a page or heading that does not exist. The stylesheet imports the
       # kit's tokens from koan-kit-web/ in the tree.
       - name: Set up mise
-        uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           working_directory: site
 
