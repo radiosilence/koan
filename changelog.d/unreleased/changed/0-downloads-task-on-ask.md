@@ -1,0 +1,1 @@
+- **iPhone and iPad: the download Live Activity starts when you ask for downloads.** Tapping Download starts the background task at once, in front, as iOS expects, rather than only on leaving the app, where iOS could refuse it; leaving with downloads to fetch and no task running still starts one.

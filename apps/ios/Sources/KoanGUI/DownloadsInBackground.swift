@@ -6,11 +6,19 @@ import UIKit
 /// and shows how far they have got there.
 ///
 /// iOS suspends an app soon after it leaves unless it is playing, so a record
-/// asked for and left to arrive would otherwise stop with the first track. On
-/// leaving with downloads still to fetch, this asks for a continued processing task
-/// (iOS 26): the system keeps the app running while the task reports
-/// progress, and draws that progress in a Live Activity of its own on the
-/// Lock Screen and in the Dynamic Island, where the person can also stop it.
+/// asked for and left to arrive would otherwise stop with the first track.
+/// This asks for a continued processing task (iOS 26): the system keeps the
+/// app running while the task reports progress, and draws that progress in a
+/// Live Activity of its own on the Lock Screen and in the Dynamic Island,
+/// where the person can also stop it.
+///
+/// It is asked for when the person asks for downloads, in front, as Apple
+/// means these tasks to start: the number of downloads asked for rising
+/// while the app is active, which only a Download tap does (tracks fetched
+/// to play are not asked for, and put up no activity). It runs on whether
+/// they stay or leave, until nothing is left to arrive. Leaving with
+/// downloads still to fetch and no task running asks again, the fallback
+/// for a task that ended or was never allowed.
 ///
 /// The task only keeps the process awake; the engine's download queue does
 /// the fetching, as it does in front. Stopping it, or the system ending it,
@@ -41,6 +49,11 @@ final class DownloadsInBackground {
     private var current: Transfer?
     private var outOfReach = false
     private var waitingRead: Task<Void, Never>?
+    /// The downloads asked for, as last read: `nil` until the first read,
+    /// which only sets where a rise is counted from.
+    private var asked: UInt32?
+    /// A request is with the system and has not begun or been refused.
+    private var pending = false
 
     /// The running task; the tracks finished when it began and since; when
     /// it last moved, and how far.
@@ -115,14 +128,28 @@ final class DownloadsInBackground {
             guard let owed = try? await engine.owedDownloads(limit: 0) else { return }
             guard !Task.isCancelled, let self else { return }
             self.waiting = owed.waitingCount
+            // More asked for than before, with the app in front: the person
+            // just tapped Download.
+            let rose = self.asked.map { $0 < owed.owed } ?? false
+            self.asked = owed.owed
+            if rose, UIApplication.shared.applicationState == .active {
+                self.start(leaving: false)
+            }
             self.report()
         }
     }
 
-    // MARK: Leaving
+    // MARK: Starting
 
+    /// The fallback: leaving with downloads still to fetch and no task.
     private func leaving() {
-        guard remaining > 0, !outOfReach, task == nil else { return }
+        start(leaving: true)
+    }
+
+    /// Ask the system for a task, unless one is running or asked for. When
+    /// leaving and refused, the half-minute any app gets instead.
+    private func start(leaving: Bool) {
+        guard remaining > 0, !outOfReach, task == nil, !pending else { return }
         let identifier = Self.prefix + UUID().uuidString
         let request = BGContinuedProcessingTaskRequest(
             identifier: identifier,
@@ -132,6 +159,7 @@ final class DownloadsInBackground {
         // Now or not at all: a task queued behind others would start after
         // the app is already suspended.
         request.strategy = .fail
+        pending = true
         let registered = BGTaskScheduler.shared.register(
             forTaskWithIdentifier: identifier, using: .main
         ) { [weak self] task in
@@ -140,6 +168,7 @@ final class DownloadsInBackground {
                 return
             }
             MainActor.assumeIsolated {
+                self?.pending = false
                 guard let self else {
                     task.setTaskCompleted(success: false)
                     return
@@ -148,15 +177,24 @@ final class DownloadsInBackground {
             }
         }
         guard registered else {
+            pending = false
             engine.logNote(message: "downloads: background task not registered")
-            hold()
+            if leaving { hold() }
             return
         }
         do {
             try BGTaskScheduler.shared.submit(request)
+            // Accepted, it begins at once (`.fail`); one that never does is
+            // not waited on for ever.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(10))
+                guard let self, self.task == nil else { return }
+                self.pending = false
+            }
         } catch {
+            pending = false
             engine.logNote(message: "downloads: background task refused: \(error)")
-            hold()
+            if leaving { hold() }
         }
     }
 
