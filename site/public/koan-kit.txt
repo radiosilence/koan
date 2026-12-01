@@ -1272,9 +1272,9 @@ pub struct SlideUp { /* private fields */ }
 
 - `pub fn leave_length(cx: &App) -> Duration`
 
-  How long a screen started down now takes to leave (`RISE`, its rise
-  in reverse), or nothing where it goes at once. The owner lets it go
-  after. A panel that `fits` leaves over `settle_length`.
+  How long a full screen started down now takes to leave (`DROP`),
+  or nothing where it goes at once. The owner lets it go after. A
+  panel that `fits` leaves over `Motion::SETTLE` instead.
 
 - `pub fn new(child: impl IntoElement) -> Self`
 
@@ -1288,7 +1288,8 @@ pub struct SlideUp { /* private fields */ }
 - `pub fn leaving(self, leaving: bool) -> Self`
 
   Going back down, inert, before its owner drops it: a screen over
-  `leave_length`, its rise in reverse; a panel over `Motion::SETTLE`.
+  `leave_length` on the quick-out it rose on; a panel over
+  `Motion::SETTLE`.
 
 Implements `RenderOnce`.
 

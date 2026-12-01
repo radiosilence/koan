@@ -990,7 +990,7 @@ impl TouchShell {
                 return;
             }
             // Down on the GPU: swiped, already going at the finger's speed;
-            // tapped, `SlideUp`'s rise in reverse. Let go once it is down.
+            // tapped, `SlideUp`'s drop. Let go once it is down.
             this.flung = closed.0.is_some();
             let length = closed
                 .0
