@@ -1,0 +1,1 @@
+- **Downloads page: what is arriving first, what finished last, and a heading that fits a phone.** Finished and failed downloads now sit under the queue rather than between the running ones and those waiting, and the time left goes on a line of its own.

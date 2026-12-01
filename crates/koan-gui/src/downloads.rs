@@ -91,6 +91,10 @@ pub struct DownloadsPage {
     keyed: bool,
     /// How many transfers the list shows, as of the last frame.
     count: usize,
+    /// Where the cursor was as of the last frame, and the track under it:
+    /// a row moves when its transfer starts or finishes, and the cursor
+    /// goes with the track rather than staying on its old place.
+    cursor_seen: Option<(usize, i64)>,
     _subscriptions: [Subscription; 6],
 }
 
@@ -142,6 +146,7 @@ impl DownloadsPage {
             spot: Default::default(),
             keyed: false,
             count: 0,
+            cursor_seen: None,
             _limit: cx.spawn(async move |this, cx| {
                 let limit = read.await;
                 this.update(cx, |this, cx| {
@@ -188,15 +193,21 @@ impl DownloadsPage {
     /// each waiting one with its estimated size. A waiting track a transfer
     /// has taken since the list was read is the transfer's row alone, and
     /// one just cancelled is gone.
-    fn listed(&self, cx: &App) -> Vec<Row> {
+    ///
+    /// In the order things happen: what is arriving now, what waits its
+    /// turn, then what finished or failed, which matters least.
+    /// The second value is how many rows come before the finished ones.
+    fn listed(&self, cx: &App) -> (Vec<Row>, usize) {
         let transfers = &self.transfers.read(cx).0;
+        let transfer = |t: &Transfer| Row {
+            transfer: t.clone(),
+            estimate: None,
+            waiting: false,
+        };
         let mut rows: Vec<Row> = transfers
             .iter()
-            .map(|t| Row {
-                transfer: t.clone(),
-                estimate: None,
-                waiting: false,
-            })
+            .filter(|t| !t.state.is_settled())
+            .map(transfer)
             .collect();
         rows.extend(
             self.waiting
@@ -212,7 +223,14 @@ impl DownloadsPage {
                     waiting: true,
                 }),
         );
-        rows
+        let unsettled = rows.len();
+        rows.extend(
+            transfers
+                .iter()
+                .filter(|t| t.state.is_settled())
+                .map(transfer),
+        );
+        (rows, unsettled)
     }
 
     /// Stop downloads the person no longer wants. A waiting one leaves the
@@ -449,10 +467,22 @@ impl DownloadsPage {
 impl Render for DownloadsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = Paint::of(window, cx);
-        let transfers = self.listed(cx);
+        let (transfers, unsettled) = self.listed(cx);
         self.keyed = self.focus.is_focused(window);
         self.count = transfers.len();
+        // The keys left the cursor where it was: if its track moved, follow it.
+        if let Some((at, track)) = self.cursor_seen
+            && self.cursor.at == Some(at)
+            && let Some(now) = transfers.iter().position(|r| r.transfer.track_id == track)
+            && now != at
+        {
+            self.cursor.place(now);
+        }
         self.cursor.clamp(self.count);
+        self.cursor_seen = self
+            .cursor
+            .at
+            .and_then(|at| Some((at, transfers.get(at)?.transfer.track_id)));
         // Waiting past the ones listed, said under them.
         let more = self.waiting_count.saturating_sub(self.waiting.len() as u32);
         let settled = transfers
@@ -475,14 +505,17 @@ impl Render for DownloadsPage {
                     .into_any_element(),
             )
         } else {
+            // The count of those waiting past the list goes under the last
+            // of them, above what finished.
+            let mut drawn: Vec<AnyElement> = transfers
+                .iter()
+                .enumerate()
+                .map(|(index, r)| self.row(index, r, &p, window, cx))
+                .collect();
+            let finished = drawn.split_off(unsettled);
             let rows: Vec<AnyElement> =
                 std::iter::once(crate::components::page_head(header, &p.look).into_any_element())
-                    .chain(
-                        transfers
-                            .iter()
-                            .enumerate()
-                            .map(|(index, r)| self.row(index, r, &p, window, cx)),
-                    )
+                    .chain(drawn)
                     .chain((more > 0).then(|| {
                         TableRow::new("more-waiting", RowKind::Text)
                             .title(
@@ -493,6 +526,7 @@ impl Render for DownloadsPage {
                             )
                             .into_any_element()
                     }))
+                    .chain(finished)
                     .collect();
             (
                 Page::bare(),
@@ -542,7 +576,7 @@ impl crate::library::keys::KeyedList for DownloadsPage {
     fn reveal(&mut self, _: usize, _: &mut Context<Self>) {}
 
     fn activate(&mut self, ix: usize, _: &mut Window, cx: &mut Context<Self>) {
-        let album = self.listed(cx).get(ix).and_then(|r| r.transfer.album_id);
+        let album = self.listed(cx).0.get(ix).and_then(|r| r.transfer.album_id);
         Self::open(&self.nav, album, cx);
     }
 }
@@ -624,16 +658,18 @@ impl Coming {
         }
     }
 
-    /// "~12.3 GB to come, about 1 h 20 min at 2.5 MB/s".
-    fn said(&self) -> Option<String> {
+    /// "~12.3 GB to come", then "1 h 20 min left at 2.5 MB/s": two lines,
+    /// each short enough for a phone's width.
+    fn said(&self) -> Vec<String> {
         if !self.any || self.bytes == 0 {
-            return None;
+            return Vec::new();
         }
-        let size = format!("~{} to come", bytes(self.bytes));
-        Some(match eta(self.bytes, self.rate) {
-            Some(eta) => format!("{size}, about {eta} at {}/s", bytes(self.rate)),
-            None => size,
-        })
+        std::iter::once(format!("~{} to come", bytes(self.bytes)))
+            .chain(
+                eta(self.bytes, self.rate)
+                    .map(|eta| format!("{eta} left at {}/s", bytes(self.rate))),
+            )
+            .collect()
     }
 }
 
@@ -775,6 +811,25 @@ mod tests {
             rate_and_size(&figure(0, 9_000_000, 0)),
             "stalled · 0 bytes of 9 MB"
         );
+    }
+
+    /// What is still to come is two short lines, each fitting a phone.
+    #[test]
+    fn what_is_to_come_is_two_short_lines() {
+        let coming = Coming {
+            bytes: 6_590_000_000,
+            rate: 1_390_000,
+            any: true,
+        };
+        assert_eq!(
+            coming.said(),
+            vec![
+                "~6.59 GB to come".to_owned(),
+                "1 h 19 min left at 1.39 MB/s".to_owned()
+            ]
+        );
+        let stalled = Coming { rate: 0, ..coming };
+        assert_eq!(stalled.said(), vec!["~6.59 GB to come".to_owned()]);
     }
 
     #[test]
