@@ -1075,9 +1075,9 @@ pub struct SlideUp { /* private fields */ }
 
 - `pub fn leave_length(cx: &App) -> Duration`
 
-  How long a screen started down now takes to leave (`DROP`), or
-  nothing where it goes at once. The owner lets it go after. A panel
-  that `fits` leaves over `Motion::SETTLE`.
+  How long a full screen started down now takes to leave (`DROP`),
+  or nothing where it goes at once. The owner lets it go after. A
+  panel that `fits` leaves over `Motion::SETTLE` instead.
 
 - `pub fn new(child: impl IntoElement) -> Self`
 

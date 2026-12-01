@@ -182,7 +182,8 @@ impl Carry {
         match self {
             Carry::Lands => 900.0,
             // A slow pull let go past where it closes still goes briskly:
-            // most of a screen in about a third of a second.
+            // most of a screen in about a third of a second, and a queue
+            // row swiped away in the least time.
             Carry::Leaves => 2400.0,
         }
     }

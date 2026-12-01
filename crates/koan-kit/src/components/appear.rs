@@ -178,9 +178,9 @@ impl SlideUp {
     /// than easing into the fall (its rise run backwards was slow to start).
     pub const DROP: Duration = Duration::from_millis(350);
 
-    /// How long a screen started down now takes to leave (`DROP`), or
-    /// nothing where it goes at once. The owner lets it go after. A panel
-    /// that `fits` leaves over `Motion::SETTLE`.
+    /// How long a full screen started down now takes to leave (`DROP`),
+    /// or nothing where it goes at once. The owner lets it go after. A
+    /// panel that `fits` leaves over `Motion::SETTLE` instead.
     pub fn leave_length(cx: &App) -> Duration {
         if moves(cx) {
             Self::DROP
