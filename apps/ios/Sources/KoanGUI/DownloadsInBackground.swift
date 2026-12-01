@@ -55,9 +55,13 @@ final class DownloadsInBackground {
     /// The request with the system that has not begun: a task that begins
     /// for any other is late, and is let go.
     private var requested: String?
-    /// The person stopped the task from its activity with this many owed:
-    /// none starts again until they ask for more.
+    /// The task was stopped (from its activity, or by the system, which
+    /// does not say which) with this many owed, lowered as they arrive: none
+    /// starts again until more are asked for.
     private var stoppedAt: UInt32?
+    /// The watchdog ended a task that was not moving: none starts again
+    /// until a track arrives.
+    private var stalled = false
 
     /// The running task; the tracks finished when it began and since; when
     /// it last moved, and how far.
@@ -77,7 +81,7 @@ final class DownloadsInBackground {
         self.engine = engine
         let center = NotificationCenter.default
         observers.append(center.addObserver(
-            forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.leaving() } })
         observers.append(center.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
@@ -108,7 +112,9 @@ final class DownloadsInBackground {
                 claimed = Set(
                     transfers.filter { $0.state == .running || $0.state == .queued }.map(\.trackId)
                 )
-                finished = Set(transfers.filter { $0.state == .done }.map(\.trackId))
+                let done = Set(transfers.filter { $0.state == .done }.map(\.trackId))
+                if !done.subtracting(finished).isEmpty { stalled = false }
+                finished = done
                 running = running.filter { runningIds.contains($0.key) }
                 if task != nil { arrived.formUnion(finished.subtracting(finishedBefore)) }
                 moved = true
@@ -138,8 +144,11 @@ final class DownloadsInBackground {
             guard !Task.isCancelled, let self else { return }
             self.waiting = owed.waitingCount
             self.owed = owed.owed
-            if let stopped = self.stoppedAt, owed.owed > stopped || owed.owed == 0 {
-                self.stoppedAt = nil
+            if let stopped = self.stoppedAt {
+                // Lowered as they arrive, so that asking for more after some
+                // have is still more.
+                self.stoppedAt = owed.owed > stopped || owed.owed == 0
+                    ? nil : min(stopped, owed.owed)
             }
             self.startIfWanted()
             self.report()
@@ -166,7 +175,7 @@ final class DownloadsInBackground {
     /// Ask the system for a task, unless one is running or asked for, the
     /// person's downloads want none, or they stopped the last one.
     private func start() {
-        guard owed > 0, remaining > 0, !outOfReach, stoppedAt == nil,
+        guard owed > 0, remaining > 0, !outOfReach, stoppedAt == nil, !stalled,
               task == nil, requested == nil
         else { return }
         let identifier = Self.prefix + UUID().uuidString
@@ -241,6 +250,7 @@ final class DownloadsInBackground {
                 try? await Task.sleep(for: .seconds(15))
                 guard let self, !Task.isCancelled else { return }
                 if ContinuousClock.now - self.movedAt > Self.patience {
+                    self.stalled = true
                     self.ended(success: false)
                     return
                 }
@@ -263,7 +273,9 @@ final class DownloadsInBackground {
     private func report() {
         if remaining == 0 { releaseHeld() }
         guard let task else { return }
-        if remaining == 0 {
+        // Done once the person's downloads are all here, whatever is still
+        // fetched to play.
+        if remaining == 0 || owed == 0 {
             task.progress.completedUnitCount = task.progress.totalUnitCount
             ended(success: true)
             return
