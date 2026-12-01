@@ -140,6 +140,15 @@ pub fn album_bar(album: i64, have: u32, total: u32, cx: &mut App) -> Option<Glid
     handle.0.update(cx, |transfers, _| {
         let done = &transfers.done;
         let album_of = &transfers.album_of;
+        // A bar left from an earlier download whose tracks the listing now
+        // counts starts afresh; one only between two tracks carries on.
+        if transfers
+            .albums
+            .get(&album)
+            .is_some_and(|bar| bar.idle && bar.caught_up(album, have, done, album_of))
+        {
+            transfers.albums.remove(&album);
+        }
         let bar = transfers.albums.entry(album).or_insert_with(|| AlbumBar {
             glides: ProgressGlides::new(RECKONS),
             have,
@@ -153,7 +162,9 @@ pub fn album_bar(album: i64, have: u32, total: u32, cx: &mut App) -> Option<Glid
                 .copied()
                 .collect(),
             floor: 0.0,
+            idle: false,
         });
+        bar.idle = false;
         bar.have = have;
         bar.total = total;
         let report = bar.report(
@@ -182,9 +193,31 @@ struct AlbumBar {
     /// The bar never goes back while it lives: a track finishing leaves the
     /// running shares a moment before the listing counts it.
     floor: f32,
+    /// Nothing of the record is arriving now: between one track finishing
+    /// and the next starting, or done.
+    idle: bool,
 }
 
 impl AlbumBar {
+    /// Tracks finished since the bar was made that the listing does not
+    /// count yet.
+    fn finished(&self, album: i64, done: &HashSet<i64>, album_of: &HashMap<i64, i64>) -> u32 {
+        done.iter()
+            .filter(|t| album_of.get(t) == Some(&album) && !self.counted.contains(t))
+            .count() as u32
+    }
+
+    /// The listing counts every track finished since the bar was made.
+    fn caught_up(
+        &self,
+        album: i64,
+        have: u32,
+        done: &HashSet<i64>,
+        album_of: &HashMap<i64, i64>,
+    ) -> bool {
+        have >= self.base + self.finished(album, done, album_of)
+    }
+
     fn report(
         &mut self,
         album: i64,
@@ -195,10 +228,7 @@ impl AlbumBar {
         at: Instant,
     ) -> ProgressReport {
         let total = self.total.max(1) as f32;
-        let finished = done
-            .iter()
-            .filter(|t| album_of.get(t) == Some(&album) && !self.counted.contains(t))
-            .count() as u32;
+        let finished = self.finished(album, done, album_of);
         let mut here = self.have.max(self.base + finished) as f32;
         let mut rate = 0.0;
         for f in figures {
@@ -264,7 +294,7 @@ impl Transfers {
     fn feed_albums(&mut self, now: Instant) {
         let (figures, running, done, album_of) =
             (&self.figures, &self.running, &self.done, &self.album_of);
-        for (album, bar) in &mut self.albums {
+        for (album, bar) in self.albums.iter_mut().filter(|(_, bar)| !bar.idle) {
             let report = bar.report(*album, figures, running, done, album_of, now);
             bar.glides.take(report);
         }
@@ -281,20 +311,19 @@ impl Transfers {
             .filter(|t| t.state == TransferState::Done)
             .map(|t| t.track_id)
             .collect();
-        // A record with nothing left arriving: its bar stops and goes, and
-        // the tile draws what the listing says.
+        // A record with nothing arriving now: its bar stops where it stands
+        // and is kept, since the next track may only not have started yet.
         let arriving: HashSet<i64> = transfers
             .iter()
             .filter(|t| matches!(t.state, TransferState::Queued | TransferState::Running))
             .filter_map(|t| t.album_id)
             .collect();
-        self.albums.retain(|album, bar| {
-            let keep = arriving.contains(album);
-            if !keep {
+        for (album, bar) in &mut self.albums {
+            if !arriving.contains(album) && !bar.idle {
+                bar.idle = true;
                 bar.glides.end();
             }
-            keep
-        });
+        }
         let running: HashSet<i64> = transfers
             .iter()
             .filter(|t| t.state == TransferState::Running)
@@ -402,8 +431,6 @@ mod tests {
         matches!(mark, Some(Availability::Stored { on_disk: true, .. }))
     }
 
-    /// A finished transfer is the file here at once: no empty cloud while
-    /// the library catches up.
     /// A record's bar is what is here plus each running track's share, a
     /// track finishing before the listing counts it is still counted, and
     /// the bar never goes back.
@@ -416,6 +443,7 @@ mod tests {
             base: 2,
             counted: HashSet::new(),
             floor: 0.0,
+            idle: false,
         };
         let album_of: HashMap<i64, i64> = [(1, 7), (2, 7), (3, 8)].into_iter().collect();
         let figure = |track_id, progress: f64| TransferFigure {
@@ -473,6 +501,8 @@ mod tests {
         assert!((report.share.unwrap() - 0.36).abs() < 1e-6);
     }
 
+    /// A finished transfer is the file here at once: no empty cloud while
+    /// the library catches up.
     #[test]
     fn a_finished_transfer_is_on_this_device() {
         assert!(stored_here(of_track(

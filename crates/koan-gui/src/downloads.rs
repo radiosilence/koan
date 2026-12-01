@@ -73,7 +73,15 @@ pub struct DownloadsPage {
     /// The queue entry playing when the waiting list was last read: another
     /// one puts its track first.
     playing: Option<String>,
+    /// Reads are numbered as asked, and one is taken only if it is newer
+    /// than the last taken: they run side by side and may land out of order.
+    asked: u64,
+    taken: u64,
+    /// Tracks cancelled from the waiting list, hidden until a read asked
+    /// after the cancel landed is taken (the number, once it is asked).
+    cancelled: Vec<(i64, Option<u64>)>,
     _owed: Task<()>,
+    _recheck: Task<()>,
     focus: FocusHandle,
     /// The keyboard's place in the list.
     cursor: crate::components::ListCursor,
@@ -90,11 +98,11 @@ impl DownloadsPage {
     pub fn new(nav: &Entity<Navigator>, cx: &mut Context<Self>) -> Self {
         let mirror = cx.global::<Mirror>().clone();
         let read = engine(cx).cache_limit_bytes();
-        Self {
+        let mut page = Self {
             nav: nav.clone(),
             _subscriptions: [
                 cx.observe(&mirror.transfers, |this, _, cx| {
-                    this._owed = Self::read_owed(cx);
+                    this._owed = this.read_owed(cx);
                     cx.notify();
                 }),
                 // The rates; a running row's bar takes frames of its own.
@@ -107,11 +115,11 @@ impl DownloadsPage {
                     let playing = playback.read(cx).0.queue_item_id.clone();
                     if this.playing != playing {
                         this.playing = playing;
-                        this._owed = Self::read_owed(cx);
+                        this._owed = this.read_owed(cx);
                     }
                 }),
                 cx.observe(&mirror.queue, |this, _, cx| {
-                    this._owed = Self::read_owed(cx);
+                    this._owed = this.read_owed(cx);
                 }),
             ],
             transfers: mirror.transfers,
@@ -124,7 +132,11 @@ impl DownloadsPage {
             waiting_count: 0,
             waiting_bytes: 0,
             playing: None,
-            _owed: Self::read_owed(cx),
+            asked: 0,
+            taken: 0,
+            cancelled: Vec::new(),
+            _owed: Task::ready(()),
+            _recheck: Task::ready(()),
             focus: cx.focus_handle().tab_stop(true),
             cursor: Default::default(),
             spot: Default::default(),
@@ -138,14 +150,24 @@ impl DownloadsPage {
                 })
                 .ok();
             }),
-        }
+        };
+        page._owed = page.read_owed(cx);
+        page
     }
 
-    fn read_owed(cx: &mut Context<Self>) -> Task<()> {
+    fn read_owed(&mut self, cx: &mut Context<Self>) -> Task<()> {
+        self.asked += 1;
+        let number = self.asked;
         let read = engine(cx).owed_downloads(WAITING_SHOWN);
         cx.spawn(async move |this, cx| {
             let Ok(owed) = read.await else { return };
             this.update(cx, |this, cx| {
+                if number <= this.taken {
+                    return;
+                }
+                this.taken = number;
+                this.cancelled
+                    .retain(|(_, after)| after.is_none_or(|after| after > number));
                 if this.owed != owed.owed
                     || this.waiting_count != owed.waiting_count
                     || this.waiting_bytes != owed.waiting_bytes
@@ -163,19 +185,32 @@ impl DownloadsPage {
     }
 
     /// Every row the list shows: the transfers, then what waits its turn,
-    /// each waiting one with its estimated size.
-    fn listed(&self, cx: &App) -> Vec<(Transfer, Option<u64>)> {
-        let mut rows: Vec<_> = self
-            .transfers
-            .read(cx)
-            .0
+    /// each waiting one with its estimated size. A waiting track a transfer
+    /// has taken since the list was read is the transfer's row alone, and
+    /// one just cancelled is gone.
+    fn listed(&self, cx: &App) -> Vec<Row> {
+        let transfers = &self.transfers.read(cx).0;
+        let mut rows: Vec<Row> = transfers
             .iter()
-            .map(|t| (t.clone(), None))
+            .map(|t| Row {
+                transfer: t.clone(),
+                estimate: None,
+                waiting: false,
+            })
             .collect();
         rows.extend(
             self.waiting
                 .iter()
-                .map(|w| (w.transfer.clone(), w.estimated_bytes)),
+                .filter(|w| {
+                    let id = w.transfer.track_id;
+                    !transfers.iter().any(|t| t.track_id == id)
+                        && !self.cancelled.iter().any(|(c, _)| *c == id)
+                })
+                .map(|w| Row {
+                    transfer: w.transfer.clone(),
+                    estimate: w.estimated_bytes,
+                    waiting: true,
+                }),
         );
         rows
     }
@@ -183,22 +218,32 @@ impl DownloadsPage {
     /// Stop downloads the person no longer wants. A waiting one leaves the
     /// list at once, since no transfer settles to say so.
     fn cancel(&mut self, id: i64, cx: &mut Context<Self>) {
-        if let Some(ix) = self.waiting.iter().position(|w| w.transfer.track_id == id) {
-            let gone = self.waiting.remove(ix);
+        if let Some(gone) = self.waiting.iter().find(|w| w.transfer.track_id == id) {
             self.waiting_count = self.waiting_count.saturating_sub(1);
             self.waiting_bytes = self
                 .waiting_bytes
                 .saturating_sub(gone.estimated_bytes.unwrap_or(0));
-            self.owed = self.owed.saturating_sub(1);
+            self.cancelled.push((id, None));
             cx.notify();
         }
         let cancel = engine(cx).cancel_downloads(vec![id]);
-        self._owed = cx.spawn(async move |this, cx| {
+        // Its own task: a read the slices ask for meanwhile replaces
+        // `_owed`, and this one must still be asked once the cancel landed.
+        self._recheck = cx.spawn(async move |this, cx| {
             if let Err(e) = cancel.await {
                 log::warn!("cancel download: {e}");
             }
-            this.update(cx, |this, cx| this._owed = Self::read_owed(cx))
-                .ok();
+            this.update(cx, |this, cx| {
+                let read = this.read_owed(cx);
+                let number = this.asked;
+                for (c, after) in &mut this.cancelled {
+                    if *c == id {
+                        *after = Some(number);
+                    }
+                }
+                this._recheck = read;
+            })
+            .ok();
         });
     }
 
@@ -229,7 +274,14 @@ impl DownloadsPage {
             matches!(self.limit, Some(limit) if limit > 0 && used + coming.bytes > limit);
         // What is listed but not here, said first: a page of rows is
         // otherwise easily taken for music already on this device.
-        let owed = match (self.owed, self.out_of_reach(cx)) {
+        // Queued: what waits its turn and what is on its way now. A failed
+        // download waits for a retry, not in the queue; its row says so.
+        let queued = self.waiting_count
+            + transfers
+                .iter()
+                .filter(|t| matches!(t.state, TransferState::Queued | TransferState::Running))
+                .count() as u32;
+        let owed = match (queued, self.out_of_reach(cx)) {
             (0, _) => None,
             (n, true) => Some(format!("{n} queued, waiting for your server")),
             (n, false) => Some(format!("{n} queued")),
@@ -269,12 +321,12 @@ impl DownloadsPage {
     fn row(
         &self,
         index: usize,
-        t: &Transfer,
-        estimate: Option<u64>,
+        listed: &Row,
         p: &Paint,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let (t, estimate, waiting) = (&listed.transfer, listed.estimate, listed.waiting);
         let id = t.track_id;
         let page = cx.entity().downgrade();
         let figure = self
@@ -372,11 +424,11 @@ impl DownloadsPage {
                         None => status(status_text).into_any_element(),
                     };
                     row.figure_fitted(COMPACT_STATUS, short)
-                        .figure(COMPACT_VERB, verb(t, true, page.clone()))
+                        .figure(COMPACT_VERB, verb(t, true, waiting, page.clone()))
                 } else {
                     row.figure(BAR, div().w_full().children(bar))
                         .figure(STATUS, status(status_text))
-                        .figure(VERB, verb(t, false, page.clone()))
+                        .figure(VERB, verb(t, false, waiting, page.clone()))
                 }
             });
         let album = t.album_id;
@@ -405,7 +457,12 @@ impl Render for DownloadsPage {
         let more = self.waiting_count.saturating_sub(self.waiting.len() as u32);
         let settled = transfers
             .iter()
-            .filter(|(t, _)| matches!(t.state, TransferState::Done | TransferState::Failed))
+            .filter(|r| {
+                matches!(
+                    r.transfer.state,
+                    TransferState::Done | TransferState::Failed
+                )
+            })
             .count();
         let header = self.header(settled, cx);
         // The heading scrolls away with the transfers, which pass under the
@@ -420,9 +477,12 @@ impl Render for DownloadsPage {
         } else {
             let rows: Vec<AnyElement> =
                 std::iter::once(crate::components::page_head(header, &p.look).into_any_element())
-                    .chain(transfers.iter().enumerate().map(|(index, (t, estimate))| {
-                        self.row(index, t, *estimate, &p, window, cx)
-                    }))
+                    .chain(
+                        transfers
+                            .iter()
+                            .enumerate()
+                            .map(|(index, r)| self.row(index, r, &p, window, cx)),
+                    )
                     .chain((more > 0).then(|| {
                         TableRow::new("more-waiting", RowKind::Text)
                             .title(
@@ -482,9 +542,17 @@ impl crate::library::keys::KeyedList for DownloadsPage {
     fn reveal(&mut self, _: usize, _: &mut Context<Self>) {}
 
     fn activate(&mut self, ix: usize, _: &mut Window, cx: &mut Context<Self>) {
-        let album = self.listed(cx).get(ix).and_then(|(t, _)| t.album_id);
+        let album = self.listed(cx).get(ix).and_then(|r| r.transfer.album_id);
         Self::open(&self.nav, album, cx);
     }
+}
+
+/// One row of the list: a transfer, or a track still waiting its turn with
+/// its estimated size.
+struct Row {
+    transfer: Transfer,
+    estimate: Option<u64>,
+    waiting: bool,
 }
 
 /// What a running transfer's status says: its rate, or that it has stalled,
@@ -572,7 +640,12 @@ impl Coming {
 /// A row's one verb: retry a failure, cancel what is still to come, remove
 /// a file that arrived. On a phone, its glyph alone, the word its tooltip
 /// and its name to a screen reader.
-fn verb(t: &Transfer, glyph_only: bool, page: WeakEntity<DownloadsPage>) -> AnyElement {
+fn verb(
+    t: &Transfer,
+    glyph_only: bool,
+    waiting: bool,
+    page: WeakEntity<DownloadsPage>,
+) -> AnyElement {
     let id = t.track_id;
     let title = t.title.clone();
     let (label, icon) = match t.state {
@@ -596,7 +669,7 @@ fn verb(t: &Transfer, glyph_only: bool, page: WeakEntity<DownloadsPage>) -> AnyE
                     command(cx, "retry download", move |e| e.retry_downloads(vec![id]))
                 }
                 TransferState::Queued | TransferState::Running => {
-                    ask_cancel(id, &title, state, page.clone(), window, cx)
+                    ask_cancel(id, &title, waiting, page.clone(), window, cx)
                 }
                 TransferState::Done => ask_remove(id, &title, window, cx),
             }
@@ -607,7 +680,7 @@ fn verb(t: &Transfer, glyph_only: bool, page: WeakEntity<DownloadsPage>) -> AnyE
 fn ask_cancel(
     id: i64,
     title: &str,
-    state: TransferState,
+    waiting: bool,
     page: WeakEntity<DownloadsPage>,
     window: &mut Window,
     cx: &mut App,
@@ -618,10 +691,12 @@ fn ask_cancel(
             verb: "cancel download".into(),
             destructive: false,
             lines: vec![format!("“{title}” stops downloading.").into()],
-            note: Some(if state == TransferState::Running {
-                "It stays here as cancelled, and the queue skips it, until it is retried.".into()
-            } else {
+            // A waiting one has no transfer to settle; one listed in the
+            // store stays, cancelled.
+            note: Some(if waiting {
                 "It leaves this list; asking for it again downloads it.".into()
+            } else {
+                "It stays here as cancelled, and the queue skips it, until it is retried.".into()
             }),
         },
         window,
