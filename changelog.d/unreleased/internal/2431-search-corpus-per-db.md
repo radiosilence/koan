@@ -1,0 +1,1 @@
+- **Search: a corpus per database file.** The fuzzy search cache was one per kind for the whole process, so a second database (tests side by side) replaced the first's and `a_file_corpus_follows_the_library` failed now and then.

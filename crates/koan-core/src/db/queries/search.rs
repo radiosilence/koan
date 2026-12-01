@@ -100,15 +100,19 @@ fn read_corpus(conn: &Connection, kind: CorpusKind) -> Result<Vec<(i64, String)>
 /// The corpus for `kind`, read again only when the library has moved.
 ///
 /// A search field asks on every keystroke, and the library is the same
-/// between them. One cache for the process, keyed on the database file and its
-/// [`library_stamp`](super::library_stamp): every front end, every pooled
-/// connection and every kind of search read the same corpus. An in-memory
-/// database has no name to key on and is read each time.
+/// between them. One cache for the process, a corpus per database file and
+/// kind, read again when its [`library_stamp`](super::library_stamp) moves:
+/// every front end, every pooled connection and every kind of search read the
+/// same corpus, and two databases open in one process (tests side by side, a
+/// server beside an app) never take each other's place. An in-memory database
+/// has no name to key on and is read each time.
 pub fn corpus(conn: &Connection, kind: CorpusKind) -> Result<Corpus, DbError> {
-    let Some(stamp) = corpus_stamp(conn)? else {
+    let Some(file) = database_file(conn) else {
         return Ok(Arc::new(read_corpus(conn, kind)?));
     };
-    if let Some(slot) = CORPORA.lock().get(&kind)
+    let stamp = super::library_stamp(conn)?.key();
+    let key = (file, kind);
+    if let Some(slot) = CORPORA.lock().get(&key)
         && slot.stamp == stamp
     {
         return Ok(Arc::clone(&slot.corpus));
@@ -117,7 +121,7 @@ pub fn corpus(conn: &Connection, kind: CorpusKind) -> Result<Corpus, DbError> {
     // hold up a cached answer for another.
     let corpus: Corpus = Arc::new(read_corpus(conn, kind)?);
     CORPORA.lock().insert(
-        kind,
+        key,
         Slot {
             stamp,
             corpus: Arc::clone(&corpus),
@@ -127,15 +131,9 @@ pub fn corpus(conn: &Connection, kind: CorpusKind) -> Result<Corpus, DbError> {
     Ok(corpus)
 }
 
-/// Which database, and the library in it. `None` for an in-memory database.
-fn corpus_stamp(conn: &Connection) -> Result<Option<u64>, DbError> {
-    use std::hash::{Hash, Hasher};
-    let Some(path) = conn.path().filter(|p| !p.is_empty()) else {
-        return Ok(None);
-    };
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    (path, super::library_stamp(conn)?.key()).hash(&mut hasher);
-    Ok(Some(hasher.finish()))
+/// Which database file `conn` reads. `None` for an in-memory database.
+fn database_file(conn: &Connection) -> Option<String> {
+    conn.path().filter(|p| !p.is_empty()).map(str::to_owned)
 }
 
 /// A kind's corpus as of a stamp, and the last fuzzy fallback read from it: a
@@ -146,7 +144,9 @@ struct Slot {
     last: Option<(String, Vec<i64>)>,
 }
 
-static CORPORA: std::sync::LazyLock<parking_lot::Mutex<HashMap<CorpusKind, Slot>>> =
+type CorpusKey = (String, CorpusKind);
+
+static CORPORA: std::sync::LazyLock<parking_lot::Mutex<HashMap<CorpusKey, Slot>>> =
     std::sync::LazyLock::new(Default::default);
 
 /// The entries of `corpus` that match `query`, best first, as indices into it
@@ -219,7 +219,9 @@ const FUZZY_LIMIT: usize = 200;
 /// typo still finds what was meant.
 pub fn fuzzy_ids(conn: &Connection, kind: CorpusKind, query: &str) -> Result<Vec<i64>, DbError> {
     let corpus = corpus(conn, kind)?;
-    if let Some(slot) = CORPORA.lock().get(&kind)
+    let key = database_file(conn).map(|file| (file, kind));
+    if let Some(key) = &key
+        && let Some(slot) = CORPORA.lock().get(key)
         && Arc::ptr_eq(&slot.corpus, &corpus)
         && let Some((q, ids)) = &slot.last
         && q == query
@@ -239,7 +241,8 @@ pub fn fuzzy_ids(conn: &Connection, kind: CorpusKind, query: &str) -> Result<Vec
         }
         None => Vec::new(),
     };
-    if let Some(slot) = CORPORA.lock().get_mut(&kind)
+    if let Some(key) = &key
+        && let Some(slot) = CORPORA.lock().get_mut(key)
         && Arc::ptr_eq(&slot.corpus, &corpus)
     {
         slot.last = Some((query.to_owned(), ids.clone()));
@@ -322,5 +325,22 @@ mod tests {
         upsert_track(&db.conn, &sample_meta("Two", "Bryn", "Tide")).unwrap();
         let second = corpus(&db.conn, CorpusKind::Album).unwrap();
         assert_eq!(second.len(), 2);
+    }
+
+    /// Two database files read in turn each keep their own corpus: one never
+    /// takes the other's place.
+    #[test]
+    fn two_databases_keep_their_own_corpus() {
+        let dir = tempfile::tempdir().unwrap();
+        let one = Database::open(&dir.path().join("one.db")).unwrap();
+        let two = Database::open(&dir.path().join("two.db")).unwrap();
+        upsert_track(&one.conn, &sample_meta("One", "Ayla", "Moss")).unwrap();
+        upsert_track(&two.conn, &sample_meta("Two", "Bryn", "Tide")).unwrap();
+        let first = corpus(&one.conn, CorpusKind::Album).unwrap();
+        corpus(&two.conn, CorpusKind::Album).unwrap();
+        assert!(Arc::ptr_eq(
+            &first,
+            &corpus(&one.conn, CorpusKind::Album).unwrap()
+        ));
     }
 }
