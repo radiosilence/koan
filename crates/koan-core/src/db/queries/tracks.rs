@@ -946,6 +946,24 @@ pub fn owed_downloads(conn: &Connection) -> Result<Vec<i64>, DbError> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// What fetching these tracks comes to, in bytes, as each one's bit rate
+/// and length say: an estimate, since a server names neither a file's size
+/// nor its exact rate. Tracks missing either are left out.
+pub fn estimated_sizes(conn: &Connection, track_ids: &[i64]) -> Result<Vec<(i64, u64)>, DbError> {
+    if track_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut stmt = conn.prepare_cached(
+        "SELECT id, bitrate * duration_ms / 8 FROM tracks
+         WHERE id IN (SELECT value FROM json_each(?1))
+           AND bitrate > 0 AND duration_ms > 0",
+    )?;
+    let rows = stmt.query_map([super::json_list(track_ids)], |r| {
+        Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?.max(0) as u64))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// One downloaded file eviction may remove.
 #[derive(Debug, Clone)]
 pub struct CachedFile {

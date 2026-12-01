@@ -41,8 +41,8 @@ targets:
 
   # The kōan GUI app: GPUI in Rust, linked as one static library with the
   # uniffi bindings, entered from `Sources/KoanGUI/main.swift`. Swift remains
-  # for push, App Attest, the Live Activity, watching the network and saving on
-  # leaving, driving
+  # for push, App Attest, the Live Activity, watching the network, saving on
+  # leaving and keeping downloads going in the background, driving
   # the same engine (`opened_engine`).
   Koan:
     type: application

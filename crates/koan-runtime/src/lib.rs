@@ -1437,6 +1437,13 @@ impl KoanEngine {
         state::StateStream::devices(&self.out)
     }
 
+    /// `observe`, for a client that reads only the downloads: the
+    /// `Transfers`, `Figures` and `Connection` slices. What the iOS app's
+    /// background task follows, with no queue crossing to it.
+    pub fn observe_transfers(&self) -> Arc<state::StateStream> {
+        state::StateStream::transfers(&self.out)
+    }
+
     /// Forget the transfers that have already settled. Running ones are left
     /// alone — stopping one is a different verb.
     pub fn clear_settled_downloads(&self) {
@@ -5400,15 +5407,59 @@ impl KoanEngine {
         offload::offload(|| Config::cached().cache_limit_bytes()).await
     }
 
-    /// How many downloads the person asked for have not arrived: every one
-    /// owed, listed as a transfer or still waiting its turn.
-    pub async fn owed_downloads(self: Arc<Self>) -> Result<u32, KoanError> {
+    /// What is still to download: how many downloads the person asked for
+    /// have not arrived, and every track waiting its turn, whether asked for
+    /// or fetched to play, in the order the download queue takes them (the
+    /// track under the cursor first, then the queue, then what was asked
+    /// for), with what they come to. The first `limit` are listed. The
+    /// waiting ones are in no slice: the queue hands a worker one at a time,
+    /// and only then is it a transfer.
+    pub async fn owed_downloads(self: Arc<Self>, limit: u32) -> Result<OwedDownloads, KoanError> {
         offload::offload(move || {
             let db = self.db()?;
-            Ok(
-                koan_core::db::queries::owed_downloads(&db.conn)
-                    .map_or(0, |owed| owed.len() as u32),
-            )
+            let owed = queries::owed_downloads(&db.conn).unwrap_or_default();
+            let listed: HashSet<i64> = self
+                .state
+                .downloads()
+                .all()
+                .iter()
+                .map(|d| d.track_id)
+                .collect();
+            // The queue's order, then anything owed it has not taken up yet
+            // (before it has started, say), in the library's order.
+            let mut seen = HashSet::new();
+            let order: Vec<i64> = koan_core::remote::queue::waiting()
+                .into_iter()
+                .chain(owed.iter().copied())
+                .filter(|id| !listed.contains(id) && seen.insert(*id))
+                .collect();
+            let sizes: HashMap<i64, u64> = queries::estimated_sizes(&db.conn, &order)
+                .unwrap_or_default()
+                .into_iter()
+                .collect();
+            let ids = &order[..order.len().min(limit as usize)];
+            let rows: HashMap<i64, queries::TrackRow> = queries::tracks_by_ids(&db.conn, ids)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|r| (r.id, r))
+                .collect();
+            let credits = koan_core::helpers::ListCredits::read_rows(&db.conn, rows.values());
+            Ok(OwedDownloads {
+                owed: owed.len() as u32,
+                waiting_count: order.len() as u32,
+                waiting_bytes: sizes.values().sum(),
+                waiting: ids
+                    .iter()
+                    .filter_map(|id| rows.get(id))
+                    .map(|r| WaitingDownload {
+                        transfer: Transfer::waiting(
+                            r,
+                            types::Credits::from(credits.track(r)).artist,
+                        ),
+                        estimated_bytes: sizes.get(&r.id).copied(),
+                    })
+                    .collect(),
+            })
         })
         .await
     }

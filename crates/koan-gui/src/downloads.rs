@@ -5,7 +5,16 @@
 //! failure keeps its reason.
 //!
 //! The list follows the Transfers slice, which moves a handful of times in a
-//! transfer's life. A running row's bar is its transfer's glide
+//! transfer's life, and below it every track still waiting its turn, asked
+//! for or fetched to play, in the order the download queue will take them:
+//! the queue hands a worker one at a time, so a record asked for whole is a
+//! few transfers and the rest waiting. Read again whenever the transfers
+//! move, the queue is edited or another track plays, which reorders them.
+//!
+//! The heading says what is still to come against the cache: the bytes
+//! running transfers have left and an estimate for those waiting (from each
+//! track's bit rate and length), how long that takes at the rate they are
+//! arriving, and whether it is more than the cache keeps. A running row's bar is its transfer's glide
 //! (`transfers::bar`): the share at each reading and the rate the bytes
 //! arrive at, drawn on the GPU between readings with no frame drawn. The rate
 //! beside it is the Figures slice's, about fifteen readings a second.
@@ -15,7 +24,7 @@
 //! forgets the settled rows.
 
 use koan_kit::app::*;
-use koan_runtime::{Transfer, TransferFigure, TransferState};
+use koan_runtime::{Transfer, TransferFigure, TransferState, WaitingDownload};
 
 use crate::components::sheet as ask;
 use crate::components::{
@@ -30,8 +39,8 @@ use crate::theme::Tone;
 use crate::theme::{Icon, TypeRole};
 use crate::time::bytes;
 
-/// The status column's width, in points: "12.3 MB/s · 45.6 MB of 78.9 MB".
-const STATUS: f32 = 200.0;
+/// The status column's width, in points: "12.3 MB/s · 45.6 of 78.9 MB · 2 min".
+const STATUS: f32 = 240.0;
 /// The bar's, beside it.
 const BAR: f32 = 80.0;
 /// A row's verb.
@@ -41,6 +50,8 @@ const VERB: f32 = 64.0;
 const COMPACT_STATUS: f32 = 64.0;
 /// On a phone, the verb as its glyph alone.
 const COMPACT_VERB: f32 = 44.0;
+/// The waiting downloads listed, at most: the rest are counted under them.
+const WAITING_SHOWN: u32 = 200;
 
 pub struct DownloadsPage {
     nav: Entity<Navigator>,
@@ -54,6 +65,14 @@ pub struct DownloadsPage {
     /// Downloads asked for that have not arrived, listed or waiting their
     /// turn: read again whenever the transfers move.
     owed: u32,
+    /// The first tracks waiting their turn, in the order they will be
+    /// fetched, how many wait in all and what they come to.
+    waiting: Vec<WaitingDownload>,
+    waiting_count: u32,
+    waiting_bytes: u64,
+    /// The queue entry playing when the waiting list was last read: another
+    /// one puts its track first.
+    playing: Option<String>,
     _owed: Task<()>,
     focus: FocusHandle,
     /// The keyboard's place in the list.
@@ -64,7 +83,7 @@ pub struct DownloadsPage {
     keyed: bool,
     /// How many transfers the list shows, as of the last frame.
     count: usize,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 6],
 }
 
 impl DownloadsPage {
@@ -82,6 +101,18 @@ impl DownloadsPage {
                 cx.observe(&mirror.figures, |_, _, cx| cx.notify()),
                 cx.observe(&mirror.cache, |_, _, cx| cx.notify()),
                 cx.observe(&mirror.connection, |_, _, cx| cx.notify()),
+                // Another track playing goes first, and an edited queue
+                // waits in its new order.
+                cx.observe(&mirror.playback, |this, playback, cx| {
+                    let playing = playback.read(cx).0.queue_item_id.clone();
+                    if this.playing != playing {
+                        this.playing = playing;
+                        this._owed = Self::read_owed(cx);
+                    }
+                }),
+                cx.observe(&mirror.queue, |this, _, cx| {
+                    this._owed = Self::read_owed(cx);
+                }),
             ],
             transfers: mirror.transfers,
             figures: mirror.figures,
@@ -89,6 +120,10 @@ impl DownloadsPage {
             connection: mirror.connection,
             limit: None,
             owed: 0,
+            waiting: Vec::new(),
+            waiting_count: 0,
+            waiting_bytes: 0,
+            playing: None,
             _owed: Self::read_owed(cx),
             focus: cx.focus_handle().tab_stop(true),
             cursor: Default::default(),
@@ -107,17 +142,64 @@ impl DownloadsPage {
     }
 
     fn read_owed(cx: &mut Context<Self>) -> Task<()> {
-        let read = engine(cx).owed_downloads();
+        let read = engine(cx).owed_downloads(WAITING_SHOWN);
         cx.spawn(async move |this, cx| {
             let Ok(owed) = read.await else { return };
             this.update(cx, |this, cx| {
-                if this.owed != owed {
-                    this.owed = owed;
+                if this.owed != owed.owed
+                    || this.waiting_count != owed.waiting_count
+                    || this.waiting_bytes != owed.waiting_bytes
+                    || this.waiting != owed.waiting
+                {
+                    this.owed = owed.owed;
+                    this.waiting_count = owed.waiting_count;
+                    this.waiting_bytes = owed.waiting_bytes;
+                    this.waiting = owed.waiting;
                     cx.notify();
                 }
             })
             .ok();
         })
+    }
+
+    /// Every row the list shows: the transfers, then what waits its turn,
+    /// each waiting one with its estimated size.
+    fn listed(&self, cx: &App) -> Vec<(Transfer, Option<u64>)> {
+        let mut rows: Vec<_> = self
+            .transfers
+            .read(cx)
+            .0
+            .iter()
+            .map(|t| (t.clone(), None))
+            .collect();
+        rows.extend(
+            self.waiting
+                .iter()
+                .map(|w| (w.transfer.clone(), w.estimated_bytes)),
+        );
+        rows
+    }
+
+    /// Stop downloads the person no longer wants. A waiting one leaves the
+    /// list at once, since no transfer settles to say so.
+    fn cancel(&mut self, id: i64, cx: &mut Context<Self>) {
+        if let Some(ix) = self.waiting.iter().position(|w| w.transfer.track_id == id) {
+            let gone = self.waiting.remove(ix);
+            self.waiting_count = self.waiting_count.saturating_sub(1);
+            self.waiting_bytes = self
+                .waiting_bytes
+                .saturating_sub(gone.estimated_bytes.unwrap_or(0));
+            self.owed = self.owed.saturating_sub(1);
+            cx.notify();
+        }
+        let cancel = engine(cx).cancel_downloads(vec![id]);
+        self._owed = cx.spawn(async move |this, cx| {
+            if let Err(e) = cancel.await {
+                log::warn!("cancel download: {e}");
+            }
+            this.update(cx, |this, cx| this._owed = Self::read_owed(cx))
+                .ok();
+        });
     }
 
     /// Nothing can be fetched now: waiting downloads wait for the server.
@@ -131,20 +213,36 @@ impl DownloadsPage {
 
     fn header(&self, settled: usize, cx: &mut Context<Self>) -> PageHeader {
         let used = self.cache.read(cx).0;
-        let detail = match self.limit {
+        let figures = self.figures.read(cx).0.clone();
+        let transfers = self.transfers.read(cx).0.clone();
+        let coming = Coming::of(&transfers, &figures, self.waiting_bytes);
+        let cache = match self.limit {
             _ if used == 0 => "nothing cached".to_string(),
             // A limit of nothing keeps only what is playing and next.
             Some(0) => format!("{} cached, kept only while needed", bytes(used)),
             Some(limit) => format!("{} cached of {}", bytes(used), bytes(limit)),
             None => format!("{} cached", bytes(used)),
         };
+        // What all of it would leave in the cache, past what it keeps: the
+        // oldest plays go first, but what was asked for stays.
+        let overflows =
+            matches!(self.limit, Some(limit) if limit > 0 && used + coming.bytes > limit);
         // What is listed but not here, said first: a page of rows is
         // otherwise easily taken for music already on this device.
-        let detail = match (self.owed, self.out_of_reach(cx)) {
-            (0, _) => detail,
-            (n, true) => format!("{n} not downloaded, waiting for your server · {detail}"),
-            (n, false) => format!("{n} not downloaded yet · {detail}"),
+        let owed = match (self.owed, self.out_of_reach(cx)) {
+            (0, _) => None,
+            (n, true) => Some(format!("{n} queued, waiting for your server")),
+            (n, false) => Some(format!("{n} queued")),
         };
+        let line = |text: String, tone: Tone| Text::new(TypeRole::Control).tone(tone).child(text);
+        let detail = Stack::column()
+            .children(
+                owed.into_iter()
+                    .chain(coming.said())
+                    .map(|text| line(text, Tone::Muted)),
+            )
+            .child(line(cache, Tone::Muted))
+            .children(overflows.then(|| line("more than the cache keeps".to_owned(), Tone::Bad)));
         let header = PageHeader::new("downloads").detail(detail);
         if settled == 0 {
             return header;
@@ -172,11 +270,13 @@ impl DownloadsPage {
         &self,
         index: usize,
         t: &Transfer,
+        estimate: Option<u64>,
         p: &Paint,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = t.track_id;
+        let page = cx.entity().downgrade();
         let figure = self
             .figures
             .read(cx)
@@ -188,7 +288,13 @@ impl DownloadsPage {
             TransferState::Queued if self.out_of_reach(cx) => {
                 ("waiting for your server".to_owned(), false)
             }
-            TransferState::Queued => ("waiting".to_owned(), false),
+            TransferState::Queued => (
+                estimate.map_or_else(
+                    || "waiting".to_owned(),
+                    |n| format!("waiting · ~{}", bytes(n)),
+                ),
+                false,
+            ),
             TransferState::Running => (
                 figure.as_ref().map(rate_and_size).unwrap_or_default(),
                 false,
@@ -204,6 +310,12 @@ impl DownloadsPage {
         };
         let line = match (&t.failure_reason, t.album.is_empty()) {
             (Some(reason), _) => reason.clone(),
+            // On a phone the figures have no column of their own: a running
+            // row says its rate and time left under its title.
+            _ if p.look.compact && t.state == TransferState::Running => figure
+                .as_ref()
+                .map(rate_and_size)
+                .unwrap_or_else(|| "starting".to_owned()),
             (None, true) => t.artist.clone(),
             (None, false) => format!("{} — {}", t.artist, t.album),
         };
@@ -250,18 +362,21 @@ impl DownloadsPage {
                 if p.look.compact {
                     let short = match bar {
                         Some(bar) => div().w_full().child(bar).into_any_element(),
-                        // The header says what the queue waits for.
-                        None if t.state == TransferState::Queued => {
-                            status("waiting".to_owned()).into_any_element()
-                        }
+                        // The header says what the queue waits for; a row,
+                        // what it comes to.
+                        None if t.state == TransferState::Queued => status(
+                            estimate
+                                .map_or_else(|| "waiting".to_owned(), |n| format!("~{}", bytes(n))),
+                        )
+                        .into_any_element(),
                         None => status(status_text).into_any_element(),
                     };
                     row.figure_fitted(COMPACT_STATUS, short)
-                        .figure(COMPACT_VERB, verb(t, true))
+                        .figure(COMPACT_VERB, verb(t, true, page.clone()))
                 } else {
                     row.figure(BAR, div().w_full().children(bar))
                         .figure(STATUS, status(status_text))
-                        .figure(VERB, verb(t, false))
+                        .figure(VERB, verb(t, false, page.clone()))
                 }
             });
         let album = t.album_id;
@@ -282,13 +397,15 @@ impl DownloadsPage {
 impl Render for DownloadsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = Paint::of(window, cx);
-        let transfers = self.transfers.read(cx).0.clone();
+        let transfers = self.listed(cx);
         self.keyed = self.focus.is_focused(window);
         self.count = transfers.len();
         self.cursor.clamp(self.count);
+        // Waiting past the ones listed, said under them.
+        let more = self.waiting_count.saturating_sub(self.waiting.len() as u32);
         let settled = transfers
             .iter()
-            .filter(|t| matches!(t.state, TransferState::Done | TransferState::Failed))
+            .filter(|(t, _)| matches!(t.state, TransferState::Done | TransferState::Failed))
             .count();
         let header = self.header(settled, cx);
         // The heading scrolls away with the transfers, which pass under the
@@ -303,12 +420,19 @@ impl Render for DownloadsPage {
         } else {
             let rows: Vec<AnyElement> =
                 std::iter::once(crate::components::page_head(header, &p.look).into_any_element())
-                    .chain(
-                        transfers
-                            .iter()
-                            .enumerate()
-                            .map(|(index, t)| self.row(index, t, &p, window, cx)),
-                    )
+                    .chain(transfers.iter().enumerate().map(|(index, (t, estimate))| {
+                        self.row(index, t, *estimate, &p, window, cx)
+                    }))
+                    .chain((more > 0).then(|| {
+                        TableRow::new("more-waiting", RowKind::Text)
+                            .title(
+                                Text::new(TypeRole::Meta)
+                                    .tone(Tone::Muted)
+                                    .truncate()
+                                    .child(format!("and {more} more waiting")),
+                            )
+                            .into_any_element()
+                    }))
                     .collect();
             (
                 Page::bare(),
@@ -358,13 +482,14 @@ impl crate::library::keys::KeyedList for DownloadsPage {
     fn reveal(&mut self, _: usize, _: &mut Context<Self>) {}
 
     fn activate(&mut self, ix: usize, _: &mut Window, cx: &mut Context<Self>) {
-        let album = self.transfers.read(cx).0.get(ix).and_then(|t| t.album_id);
+        let album = self.listed(cx).get(ix).and_then(|(t, _)| t.album_id);
         Self::open(&self.nav, album, cx);
     }
 }
 
 /// What a running transfer's status says: its rate, or that it has stalled,
-/// and how much of how much has arrived.
+/// how much of how much has arrived, and how long the rest will take at
+/// that rate.
 fn rate_and_size(f: &TransferFigure) -> String {
     let rate = if f.bytes_per_second > 0 {
         format!("{}/s", bytes(f.bytes_per_second))
@@ -374,14 +499,80 @@ fn rate_and_size(f: &TransferFigure) -> String {
     match (f.bytes_written, f.total_bytes) {
         (_, 0) if f.bytes_written == 0 => rate,
         (written, 0) => format!("{rate} · {}", bytes(written)),
-        (written, total) => format!("{rate} · {} of {}", bytes(written), bytes(total)),
+        (written, total) => {
+            let left = total.saturating_sub(written);
+            let eta = eta(left, f.bytes_per_second)
+                .map(|eta| format!(" · {eta}"))
+                .unwrap_or_default();
+            format!("{rate} · {} of {}{eta}", bytes(written), bytes(total))
+        }
+    }
+}
+
+/// How long `left` bytes take at `rate` a second, said roughly: "40 s",
+/// "12 min", "1 h 20 min". `None` while nothing is arriving.
+fn eta(left: u64, rate: u64) -> Option<String> {
+    if rate == 0 {
+        return None;
+    }
+    let secs = left.div_ceil(rate);
+    Some(match secs {
+        0..60 => format!("{secs} s"),
+        60..3600 => format!("{} min", secs.div_ceil(60)),
+        _ => match (secs / 3600, (secs % 3600) / 60) {
+            (h, 0) => format!("{h} h"),
+            (h, m) => format!("{h} h {m} min"),
+        },
+    })
+}
+
+/// What is still to come: the bytes the running transfers have left, an
+/// estimate for those waiting, and the rate they arrive at together.
+struct Coming {
+    bytes: u64,
+    rate: u64,
+    /// Whether any of it is known; nothing running or waiting says nothing.
+    any: bool,
+}
+
+impl Coming {
+    fn of(transfers: &[Transfer], figures: &[TransferFigure], waiting_bytes: u64) -> Self {
+        let running: Vec<&TransferFigure> = figures
+            .iter()
+            .filter(|f| {
+                transfers
+                    .iter()
+                    .any(|t| t.track_id == f.track_id && t.state == TransferState::Running)
+            })
+            .collect();
+        Self {
+            bytes: waiting_bytes
+                + running
+                    .iter()
+                    .map(|f| f.total_bytes.saturating_sub(f.bytes_written))
+                    .sum::<u64>(),
+            rate: running.iter().map(|f| f.bytes_per_second).sum(),
+            any: !running.is_empty() || waiting_bytes > 0,
+        }
+    }
+
+    /// "~12.3 GB to come, about 1 h 20 min at 2.5 MB/s".
+    fn said(&self) -> Option<String> {
+        if !self.any || self.bytes == 0 {
+            return None;
+        }
+        let size = format!("~{} to come", bytes(self.bytes));
+        Some(match eta(self.bytes, self.rate) {
+            Some(eta) => format!("{size}, about {eta} at {}/s", bytes(self.rate)),
+            None => size,
+        })
     }
 }
 
 /// A row's one verb: retry a failure, cancel what is still to come, remove
 /// a file that arrived. On a phone, its glyph alone, the word its tooltip
 /// and its name to a screen reader.
-fn verb(t: &Transfer, glyph_only: bool) -> AnyElement {
+fn verb(t: &Transfer, glyph_only: bool, page: WeakEntity<DownloadsPage>) -> AnyElement {
     let id = t.track_id;
     let title = t.title.clone();
     let (label, icon) = match t.state {
@@ -405,7 +596,7 @@ fn verb(t: &Transfer, glyph_only: bool) -> AnyElement {
                     command(cx, "retry download", move |e| e.retry_downloads(vec![id]))
                 }
                 TransferState::Queued | TransferState::Running => {
-                    ask_cancel(id, &title, window, cx)
+                    ask_cancel(id, &title, state, page.clone(), window, cx)
                 }
                 TransferState::Done => ask_remove(id, &title, window, cx),
             }
@@ -413,20 +604,33 @@ fn verb(t: &Transfer, glyph_only: bool) -> AnyElement {
         .into_any_element()
 }
 
-fn ask_cancel(id: i64, title: &str, window: &mut Window, cx: &mut App) {
+fn ask_cancel(
+    id: i64,
+    title: &str,
+    state: TransferState,
+    page: WeakEntity<DownloadsPage>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     ask::confirm(
         ask::Confirm {
             title: "cancel download".into(),
             verb: "cancel download".into(),
             destructive: false,
             lines: vec![format!("“{title}” stops downloading.").into()],
-            note: Some(
-                "It stays here as cancelled, and the queue skips it, until it is retried.".into(),
-            ),
+            note: Some(if state == TransferState::Running {
+                "It stays here as cancelled, and the queue skips it, until it is retried.".into()
+            } else {
+                "It leaves this list; asking for it again downloads it.".into()
+            }),
         },
         window,
         cx,
-        move |cx| command(cx, "cancel download", move |e| e.cancel_downloads(vec![id])),
+        move |cx| {
+            if page.update(cx, |page, cx| page.cancel(id, cx)).is_err() {
+                command(cx, "cancel download", move |e| e.cancel_downloads(vec![id]));
+            }
+        },
     );
 }
 
@@ -488,9 +692,22 @@ mod tests {
     fn a_running_transfer_says_its_rate_and_how_far() {
         assert_eq!(
             rate_and_size(&figure(3_000_000, 9_000_000, 1_500_000)),
-            "1.5 MB/s · 3 MB of 9 MB"
+            "1.5 MB/s · 3 MB of 9 MB · 4 s"
         );
         assert_eq!(rate_and_size(&figure(3_000_000, 0, 0)), "stalled · 3 MB");
         assert_eq!(rate_and_size(&figure(0, 0, 0)), "stalled");
+        assert_eq!(
+            rate_and_size(&figure(0, 9_000_000, 0)),
+            "stalled · 0 bytes of 9 MB"
+        );
+    }
+
+    #[test]
+    fn how_long_is_said_roughly() {
+        assert_eq!(eta(100, 0), None);
+        assert_eq!(eta(40, 1).as_deref(), Some("40 s"));
+        assert_eq!(eta(61, 1).as_deref(), Some("2 min"));
+        assert_eq!(eta(3600, 1).as_deref(), Some("1 h"));
+        assert_eq!(eta(4800, 1).as_deref(), Some("1 h 20 min"));
     }
 }
