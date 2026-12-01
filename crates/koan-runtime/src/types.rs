@@ -743,7 +743,46 @@ impl TransferState {
     }
 }
 
+/// What is still to download (`owed_downloads`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OwedDownloads {
+    /// Downloads the person asked for that have not arrived, listed as a
+    /// transfer or still waiting their turn.
+    pub owed: u32,
+    /// Tracks waiting their turn, asked for or fetched to play: none is a
+    /// transfer yet.
+    pub waiting_count: u32,
+    /// What those come to, estimated from each one's bit rate and length.
+    pub waiting_bytes: u64,
+    /// The first of them, in the order they will be fetched.
+    pub waiting: Vec<WaitingDownload>,
+}
+
+/// One track waiting its turn to download.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WaitingDownload {
+    /// As a transfer would list it, `Queued`.
+    pub transfer: Transfer,
+    /// Its size as its bit rate and length say, where the library has both.
+    pub estimated_bytes: Option<u64>,
+}
+
 impl Transfer {
+    /// A download asked for and waiting its turn, before the queue lists it.
+    pub(crate) fn waiting(row: &TrackRow, credit: Vec<CreditPart>) -> Self {
+        Self {
+            track_id: row.id,
+            album_id: row.album_id,
+            artist_id: row.artist_id,
+            title: row.title.clone(),
+            artist: row.artist_name.clone(),
+            artist_credit: credit,
+            album: row.album_title.clone(),
+            state: TransferState::Queued,
+            failure_reason: None,
+        }
+    }
+
     /// `row` is the library's track, where it still has it, and `credit` its
     /// artist's credit.
     pub(crate) fn of(

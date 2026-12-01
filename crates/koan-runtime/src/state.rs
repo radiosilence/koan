@@ -373,8 +373,21 @@ impl StateStream {
     /// A cursor that answers with the `Devices` slice alone, for a reader of
     /// nothing else: the rest (a whole queue, say) never crosses to it.
     pub fn devices(state: &Arc<EngineState>) -> Arc<Self> {
+        Self::only(state, &[Slot::Devices])
+    }
+
+    /// A cursor that answers with the downloads alone: the transfers, their
+    /// figures and whether the server can be reached.
+    pub fn transfers(state: &Arc<EngineState>) -> Arc<Self> {
+        Self::only(state, &[Slot::Transfers, Slot::Figures, Slot::Connection])
+    }
+
+    /// A cursor that never answers with any slot but these.
+    fn only(state: &Arc<EngineState>, slots: &[Slot]) -> Arc<Self> {
         let mut seen = [u64::MAX; SLOTS];
-        seen[Slot::Devices as usize] = 0;
+        for slot in slots {
+            seen[*slot as usize] = 0;
+        }
         Arc::new(Self {
             state: Arc::downgrade(state),
             inner: tokio::sync::Mutex::new(Cursor {
@@ -467,6 +480,25 @@ mod tests {
         assert!(matches!(
             batch.as_slice(),
             [StateSlice::Devices { target: Some(t), .. }] if t == "mac"
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_transfers_cursor_hears_only_the_downloads() {
+        let state = EngineState::new();
+        let stream = StateStream::transfers(&state);
+        state.publish(StateSlice::Library { version: 1 });
+        state.publish(StateSlice::History { version: 1 });
+        state.publish(StateSlice::Transfers {
+            transfers: Vec::new(),
+        });
+        state.publish(StateSlice::Figures {
+            figures: Vec::new(),
+        });
+        let batch = stream.next().await.expect("the engine is here");
+        assert!(matches!(
+            batch.as_slice(),
+            [StateSlice::Transfers { .. }, StateSlice::Figures { .. }]
         ));
     }
 

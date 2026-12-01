@@ -57,6 +57,7 @@ pub struct TileArt {
     mark: Option<TileMark>,
     playing: Option<AnyElement>,
     on_device: Option<f32>,
+    on_device_glide: Option<super::Glide>,
     heart: Option<(bool, bool, bool)>,
     id: ElementId,
     pick: Option<bool>,
@@ -88,6 +89,7 @@ impl TileArt {
             mark: None,
             playing: None,
             on_device: None,
+            on_device_glide: None,
             heart: None,
             id: id.into(),
             pick: None,
@@ -133,6 +135,15 @@ impl TileArt {
     /// worth showing: a bar along the foot.
     pub fn on_device(mut self, fraction: Option<f32>) -> Self {
         self.on_device = fraction;
+        self
+    }
+
+    /// The bar's fill as a glide while more of the record arrives, so it
+    /// moves with the bytes on the GPU between reports and between frames.
+    /// Drawn only with `on_device`, which stays its value where the
+    /// renderer draws no shaders.
+    pub fn on_device_glide(mut self, glide: Option<super::Glide>) -> Self {
+        self.on_device_glide = glide;
         self
     }
 
@@ -276,21 +287,31 @@ impl RenderOnce for TileArt {
             );
         }
         if let Some(fraction) = self.on_device {
-            art = art.child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .h(px(Self::BAR))
-                    .bg(pal.rule.hsla())
+            let track = div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .h(px(Self::BAR))
+                .bg(pal.rule.hsla());
+            art = art.child(match self.on_device_glide.filter(|_| super::SHADED) {
+                Some(glide) => track
+                    .overflow_hidden()
+                    .child(super::slider::glide_fill(
+                        glide,
+                        look.color(crate::theme::Tone::Accent),
+                        Self::BAR,
+                    ))
+                    .into_any_element(),
+                None => track
                     .child(
                         div()
                             .h_full()
                             .w(relative(fraction.clamp(0.0, 1.0)))
                             .bg(look.accent.hsla()),
-                    ),
-            );
+                    )
+                    .into_any_element(),
+            });
         }
         let heart = self
             .heart

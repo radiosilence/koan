@@ -36,9 +36,9 @@ use koan_runtime::{
     FuzzyMatch, HeldInfo, ImportSummary, InfoField, Invite, InviteTo, KoanError, LibraryFolder,
     LyricLine, Lyrics, MixerEncoding, MixerFormat, MoveResult, NearbyServer, NewApiKey,
     NewAppPassword, NowPlaying, OrganizeEntry, OrganizePattern, OrganizePlan, OutputChoice,
-    OutputInfo, OutputWait, OutputsInfo, PairingCode, PairingInfo, PairingLink, Placement,
-    PlanOutcome, PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport, QrCode,
-    QueueItem, QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo,
+    OutputInfo, OutputWait, OutputsInfo, OwedDownloads, PairingCode, PairingInfo, PairingLink,
+    Placement, PlanOutcome, PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport,
+    QrCode, QueueItem, QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo,
     RendererOutput, RepeatMode, RunRole, ScanSummary, ScrobblingConnection, SearchKind,
     ServerAccount, ServerExtension, ServerQueue, ServerStanding, Settings, Share, ShareStatus,
     Sharing, ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice, Stats,
@@ -648,6 +648,12 @@ impl KoanEngine {
     /// `observe`, for a client that reads only the `Devices` slice.
     pub fn observe_devices(&self) -> Arc<StateStream> {
         Arc::new(StateStream(self.0.observe_devices()))
+    }
+
+    /// `observe`, for a client that reads only the downloads: the
+    /// `Transfers`, `Figures` and `Connection` slices.
+    pub fn observe_transfers(&self) -> Arc<StateStream> {
+        Arc::new(StateStream(self.0.observe_transfers()))
     }
 
     /// Forget the transfers that have already settled. Running ones are left
@@ -2667,9 +2673,10 @@ impl KoanEngine {
         self.0.clone().cache_limit_bytes().await
     }
 
-    /// How many downloads the person asked for have not arrived.
-    pub async fn owed_downloads(self: Arc<Self>) -> Result<u32, KoanError> {
-        self.0.clone().owed_downloads().await
+    /// The downloads the person asked for that have not arrived: how many,
+    /// and the first `limit` still waiting their turn.
+    pub async fn owed_downloads(self: Arc<Self>, limit: u32) -> Result<OwedDownloads, KoanError> {
+        self.0.clone().owed_downloads(limit).await
     }
 
     /// Delete every downloaded remote track. The library rows stay.
@@ -3304,15 +3311,15 @@ mod types {
         InviteTo, KoanError, LibraryFolder, LyricLine, Lyrics, MixerEncoding, MixerFormat,
         MoveResult, NearbyServer, NewApiKey, NewAppPassword, NowPlaying, OrganizeEntry,
         OrganizePattern, OrganizePlan, OutputChoice, OutputInfo, OutputWait, OutputsInfo,
-        PairingCode, PairingInfo, PairingLink, Placement, PlanOutcome, PlayHistoryEntry, PlayState,
-        Playlist, PlaylistEntry, PlaylistExport, QrCode, QueueItem, QueueLock, RebuildSummary,
-        RecentlyPlayed, ReleaseSection, RendererInfo, RendererOutput, RepeatMode, RunRole,
-        ScanSummary, ScrobblingConnection, SearchKind, ServerAccount, ServerExtension, ServerQueue,
-        ServerStanding, Settings, Share, ShareStatus, Sharing, ShelfKind, ShelfSummary, SleepState,
-        SleepTimer, SquigHit, StateSlice, Stats, StreamFormat, SyncPhase, SyncProgress,
-        SyncSummary, TailscaleStatus, TopShelf, TopShelfRecord, Track, TrackBrowseSort,
-        TrackDetails, TrackListing, TrackSet, TrackSource, Transfer, TransferFigure, TransferState,
-        TxtEntry, VizLevels,
+        OwedDownloads, PairingCode, PairingInfo, PairingLink, Placement, PlanOutcome,
+        PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport, QrCode, QueueItem,
+        QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo, RendererOutput,
+        RepeatMode, RunRole, ScanSummary, ScrobblingConnection, SearchKind, ServerAccount,
+        ServerExtension, ServerQueue, ServerStanding, Settings, Share, ShareStatus, Sharing,
+        ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice, Stats, StreamFormat,
+        SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf, TopShelfRecord, Track,
+        TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource, Transfer,
+        TransferFigure, TransferState, TxtEntry, VizLevels, WaitingDownload,
     };
 
     #[uniffi::remote(Enum)]
@@ -3745,6 +3752,30 @@ mod types {
         /// Smoothed. Zero for a transfer that has settled, and for one that has
         /// stopped moving — which is the case worth seeing.
         pub bytes_per_second: u64,
+    }
+
+    /// What is still to download (`owed_downloads`).
+    #[uniffi::remote(Record)]
+    pub struct OwedDownloads {
+        /// Downloads the person asked for that have not arrived, listed as a
+        /// transfer or still waiting their turn.
+        pub owed: u32,
+        /// Tracks waiting their turn, asked for or fetched to play: none is a
+        /// transfer yet.
+        pub waiting_count: u32,
+        /// What those come to, estimated from each one's bit rate and length.
+        pub waiting_bytes: u64,
+        /// The first of them, in the order they will be fetched.
+        pub waiting: Vec<WaitingDownload>,
+    }
+
+    /// One track waiting its turn to download.
+    #[uniffi::remote(Record)]
+    pub struct WaitingDownload {
+        /// As a transfer would list it, `Queued`.
+        pub transfer: Transfer,
+        /// Its size as its bit rate and length say, where the library has both.
+        pub estimated_bytes: Option<u64>,
     }
 
     #[uniffi::remote(Enum)]

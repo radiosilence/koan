@@ -23,6 +23,7 @@ private let push = PushDelegate()
 private var remoteActivity: RemoteActivityController?
 private var networkWatch: NetworkWatch?
 private var saveOnLeaving: SaveOnLeaving?
+private var downloadsInBackground: DownloadsInBackground?
 koanGuiForwardDelegate(Unmanaged.passUnretained(push).toOpaque())
 koanGuiOnEvents(
     {
@@ -32,6 +33,7 @@ koanGuiOnEvents(
             remoteActivity = RemoteActivityController(engine: engine)
             networkWatch = NetworkWatch(engine: engine)
             saveOnLeaving = SaveOnLeaving(engine: engine)
+            downloadsInBackground = DownloadsInBackground(engine: engine)
         }
     },
     { Task { await PushDelegate.requestAlerts() } },

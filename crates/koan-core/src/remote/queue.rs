@@ -151,6 +151,43 @@ fn cursor_download(state: &SharedPlayerState) -> Option<(i64, QueueItemId)> {
     Some((item.db_id?, id))
 }
 
+/// The queue this process runs, for `waiting` to read. Set as it is spawned.
+static RUNNING: Mutex<std::sync::Weak<Inner>> = Mutex::new(std::sync::Weak::new());
+
+/// The tracks waiting their turn, in the order the workers will take them:
+/// the track under the cursor first, then the playlist's entries in queue
+/// order, then what was asked into the cache. Each once; what is being
+/// fetched, or has arrived, is the download store's and not here. Empty
+/// before a queue is running.
+pub fn waiting() -> Vec<i64> {
+    let Some(inner) = RUNNING.lock().upgrade() else {
+        return Vec::new();
+    };
+    waiting_in(&inner)
+}
+
+fn waiting_in(inner: &Inner) -> Vec<i64> {
+    // Read before the queue's lock: the player's state is never taken
+    // while it is held.
+    let cursor = cursor_download(&inner.state);
+    let store = inner.state.downloads();
+    let q = inner.queue.lock();
+    let first = cursor
+        .filter(|(_, qid)| q.pending.iter().any(|(_, id)| id == qid))
+        .map(|(db_id, _)| db_id);
+    let order: Vec<i64> = first
+        .into_iter()
+        .chain(q.pending.iter().map(|(db_id, _)| *db_id))
+        .chain(q.cache.iter().copied())
+        .collect();
+    drop(q);
+    let mut seen = HashSet::new();
+    order
+        .into_iter()
+        .filter(|id| seen.insert(*id) && !store.in_flight(*id) && !store.arrived(*id))
+        .collect()
+}
+
 /// A track to fetch, and the queue entry it is for — `None` for a track
 /// wanted only in the cache.
 type Job = (i64, Option<QueueItemId>);
@@ -231,6 +268,7 @@ impl DownloadQueue {
             spawned: std::sync::atomic::AtomicUsize::new(0),
         });
 
+        *RUNNING.lock() = Arc::downgrade(&inner);
         let watcher_inner = inner.clone();
         if let Err(e) = std::thread::Builder::new()
             .name("koan-dl-watch".into())
@@ -1298,6 +1336,20 @@ mod tests {
         let (inner, ids, _) = queue_over(&[1, 2, 3]);
         inner.queue.lock().pending.extend(ids.iter().copied());
         (inner, ids)
+    }
+
+    /// The list of what waits is in the order the workers take it: the
+    /// cursor's track first, the playlist next, then the cache's asks.
+    #[test]
+    fn what_waits_is_listed_in_the_order_it_is_fetched() {
+        let (inner, ids, _) = queue_over(&[1, 2, 3]);
+        inner.state.set_cursor(Some(ids[2].1));
+        {
+            let mut q = inner.queue.lock();
+            q.pending.extend(ids.iter().copied());
+            q.cache.extend([9, 2, 8]);
+        }
+        assert_eq!(waiting_in(&inner), vec![3, 1, 2, 9, 8]);
     }
 
     /// The player hears each edge of the server's reach once, with the

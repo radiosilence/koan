@@ -8340,6 +8340,13 @@ pub struct TileArt { /* private fields */ }
   How much of the record is on this device, 0 to 1, while that is
   worth showing: a bar along the foot.
 
+- `pub fn on_device_glide(self, glide: Option<super::Glide>) -> Self`
+
+  The bar's fill as a glide while more of the record arrives, so it
+  moves with the bytes on the GPU between reports and between frames.
+  Drawn only with `on_device`, which stays its value where the
+  renderer draws no shaders.
+
 - `pub fn heart(self, favourite: bool, on_disc: bool, shows: bool) -> Self`
 
   The heart: whether it is a favourite, whether the pointer is on the
