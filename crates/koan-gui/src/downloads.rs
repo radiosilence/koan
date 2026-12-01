@@ -91,6 +91,10 @@ pub struct DownloadsPage {
     keyed: bool,
     /// How many transfers the list shows, as of the last frame.
     count: usize,
+    /// Where the cursor was as of the last frame, and the track under it:
+    /// a row moves when its transfer starts or finishes, and the cursor
+    /// goes with the track rather than staying on its old place.
+    cursor_seen: Option<(usize, i64)>,
     _subscriptions: [Subscription; 6],
 }
 
@@ -142,6 +146,7 @@ impl DownloadsPage {
             spot: Default::default(),
             keyed: false,
             count: 0,
+            cursor_seen: None,
             _limit: cx.spawn(async move |this, cx| {
                 let limit = read.await;
                 this.update(cx, |this, cx| {
@@ -191,7 +196,8 @@ impl DownloadsPage {
     ///
     /// In the order things happen: what is arriving now, what waits its
     /// turn, then what finished or failed, which matters least.
-    fn listed(&self, cx: &App) -> Vec<Row> {
+    /// The second value is how many rows come before the finished ones.
+    fn listed(&self, cx: &App) -> (Vec<Row>, usize) {
         let transfers = &self.transfers.read(cx).0;
         let transfer = |t: &Transfer| Row {
             transfer: t.clone(),
@@ -217,13 +223,14 @@ impl DownloadsPage {
                     waiting: true,
                 }),
         );
+        let unsettled = rows.len();
         rows.extend(
             transfers
                 .iter()
                 .filter(|t| t.state.is_settled())
                 .map(transfer),
         );
-        rows
+        (rows, unsettled)
     }
 
     /// Stop downloads the person no longer wants. A waiting one leaves the
@@ -460,10 +467,22 @@ impl DownloadsPage {
 impl Render for DownloadsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = Paint::of(window, cx);
-        let transfers = self.listed(cx);
+        let (transfers, unsettled) = self.listed(cx);
         self.keyed = self.focus.is_focused(window);
         self.count = transfers.len();
+        // The keys left the cursor where it was: if its track moved, follow it.
+        if let Some((at, track)) = self.cursor_seen
+            && self.cursor.at == Some(at)
+            && let Some(now) = transfers.iter().position(|r| r.transfer.track_id == track)
+            && now != at
+        {
+            self.cursor.place(now);
+        }
         self.cursor.clamp(self.count);
+        self.cursor_seen = self
+            .cursor
+            .at
+            .and_then(|at| Some((at, transfers.get(at)?.transfer.track_id)));
         // Waiting past the ones listed, said under them.
         let more = self.waiting_count.saturating_sub(self.waiting.len() as u32);
         let settled = transfers
@@ -488,10 +507,6 @@ impl Render for DownloadsPage {
         } else {
             // The count of those waiting past the list goes under the last
             // of them, above what finished.
-            let unsettled = transfers
-                .iter()
-                .take_while(|r| !r.transfer.state.is_settled())
-                .count();
             let mut drawn: Vec<AnyElement> = transfers
                 .iter()
                 .enumerate()
@@ -561,7 +576,7 @@ impl crate::library::keys::KeyedList for DownloadsPage {
     fn reveal(&mut self, _: usize, _: &mut Context<Self>) {}
 
     fn activate(&mut self, ix: usize, _: &mut Window, cx: &mut Context<Self>) {
-        let album = self.listed(cx).get(ix).and_then(|r| r.transfer.album_id);
+        let album = self.listed(cx).0.get(ix).and_then(|r| r.transfer.album_id);
         Self::open(&self.nav, album, cx);
     }
 }
