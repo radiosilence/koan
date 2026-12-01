@@ -188,15 +188,20 @@ impl DownloadsPage {
     /// each waiting one with its estimated size. A waiting track a transfer
     /// has taken since the list was read is the transfer's row alone, and
     /// one just cancelled is gone.
+    ///
+    /// In the order things happen: what is arriving now, what waits its
+    /// turn, then what finished or failed, which matters least.
     fn listed(&self, cx: &App) -> Vec<Row> {
         let transfers = &self.transfers.read(cx).0;
+        let transfer = |t: &Transfer| Row {
+            transfer: t.clone(),
+            estimate: None,
+            waiting: false,
+        };
         let mut rows: Vec<Row> = transfers
             .iter()
-            .map(|t| Row {
-                transfer: t.clone(),
-                estimate: None,
-                waiting: false,
-            })
+            .filter(|t| !t.state.is_settled())
+            .map(transfer)
             .collect();
         rows.extend(
             self.waiting
@@ -211,6 +216,12 @@ impl DownloadsPage {
                     estimate: w.estimated_bytes,
                     waiting: true,
                 }),
+        );
+        rows.extend(
+            transfers
+                .iter()
+                .filter(|t| t.state.is_settled())
+                .map(transfer),
         );
         rows
     }
@@ -475,14 +486,21 @@ impl Render for DownloadsPage {
                     .into_any_element(),
             )
         } else {
+            // The count of those waiting past the list goes under the last
+            // of them, above what finished.
+            let unsettled = transfers
+                .iter()
+                .take_while(|r| !r.transfer.state.is_settled())
+                .count();
+            let mut drawn: Vec<AnyElement> = transfers
+                .iter()
+                .enumerate()
+                .map(|(index, r)| self.row(index, r, &p, window, cx))
+                .collect();
+            let finished = drawn.split_off(unsettled);
             let rows: Vec<AnyElement> =
                 std::iter::once(crate::components::page_head(header, &p.look).into_any_element())
-                    .chain(
-                        transfers
-                            .iter()
-                            .enumerate()
-                            .map(|(index, r)| self.row(index, r, &p, window, cx)),
-                    )
+                    .chain(drawn)
                     .chain((more > 0).then(|| {
                         TableRow::new("more-waiting", RowKind::Text)
                             .title(
@@ -493,6 +511,7 @@ impl Render for DownloadsPage {
                             )
                             .into_any_element()
                     }))
+                    .chain(finished)
                     .collect();
             (
                 Page::bare(),
@@ -624,16 +643,18 @@ impl Coming {
         }
     }
 
-    /// "~12.3 GB to come, about 1 h 20 min at 2.5 MB/s".
-    fn said(&self) -> Option<String> {
+    /// "~12.3 GB to come", then "1 h 20 min left at 2.5 MB/s": two lines,
+    /// each short enough for a phone's width.
+    fn said(&self) -> Vec<String> {
         if !self.any || self.bytes == 0 {
-            return None;
+            return Vec::new();
         }
-        let size = format!("~{} to come", bytes(self.bytes));
-        Some(match eta(self.bytes, self.rate) {
-            Some(eta) => format!("{size}, about {eta} at {}/s", bytes(self.rate)),
-            None => size,
-        })
+        std::iter::once(format!("~{} to come", bytes(self.bytes)))
+            .chain(
+                eta(self.bytes, self.rate)
+                    .map(|eta| format!("{eta} left at {}/s", bytes(self.rate))),
+            )
+            .collect()
     }
 }
 
@@ -775,6 +796,25 @@ mod tests {
             rate_and_size(&figure(0, 9_000_000, 0)),
             "stalled · 0 bytes of 9 MB"
         );
+    }
+
+    /// What is still to come is two short lines, each fitting a phone.
+    #[test]
+    fn what_is_to_come_is_two_short_lines() {
+        let coming = Coming {
+            bytes: 6_590_000_000,
+            rate: 1_390_000,
+            any: true,
+        };
+        assert_eq!(
+            coming.said(),
+            vec![
+                "~6.59 GB to come".to_owned(),
+                "1 h 19 min left at 1.39 MB/s".to_owned()
+            ]
+        );
+        let stalled = Coming { rate: 0, ..coming };
+        assert_eq!(stalled.said(), vec!["~6.59 GB to come".to_owned()]);
     }
 
     #[test]
