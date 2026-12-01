@@ -553,6 +553,15 @@ struct AskingHandle(Entity<Asking>);
 
 impl Global for AskingHandle {}
 
+/// Whether a sheet or a question is up over the window. A command from
+/// outside the window (the menu bar's Settings) that would change the page
+/// under it leaves the page alone while one is.
+pub fn showing(cx: &mut App) -> bool {
+    let host = asking(cx);
+    let a = host.read(cx);
+    a.ask.is_some() || a.sheet.is_some()
+}
+
 /// The window's question host, made the first time it is wanted.
 pub fn asking(cx: &mut App) -> Entity<Asking> {
     if let Some(handle) = cx.try_global::<AskingHandle>() {

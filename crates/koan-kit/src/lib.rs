@@ -7,6 +7,7 @@
 
 pub mod app;
 pub mod components;
+pub mod menu_bar;
 pub mod storybook;
 pub mod theme;
 
