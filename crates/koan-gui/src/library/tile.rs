@@ -322,6 +322,12 @@ impl<V: TileHost> Render for TileView<V> {
                     .then(|| crate::levels::bars(p.accent).into_any_element()),
             )
             .on_device(on_device(record.on_device, state.arriving))
+            .on_device_glide(
+                record
+                    .on_device
+                    .filter(|d| state.arriving && d.total > 0)
+                    .and_then(|d| crate::transfers::album_bar(record.id, d.have, d.total, cx)),
+            )
             .heart(
                 state.favourite,
                 hovered == Some(Part::Heart),
