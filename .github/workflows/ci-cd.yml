@@ -1030,21 +1030,35 @@ jobs:
           fi
           docker buildx imagetools create -t "$IMAGE:main" "$IMAGE:$GITHUB_SHA"
 
-  # Every push that changes what the Apple apps contain uploads an iOS build,
-  # a release or not: the workspace version stays and the build number (the
-  # time) rises, so testers always have main. tvOS uploads with releases only.
-  # Nothing waits on this. App Store Connect's processing of an upload takes
-  # anywhere from minutes to an hour and says nothing about the release, so the
-  # rest goes out without it. A failed upload is retried alone, from ios.yml's
+  # Every push to main that changes what the Apple apps contain uploads an
+  # iOS build to the internal testers at once, without waiting for the checks:
+  # a broken build is one tap from the previous one in TestFlight, and waiting
+  # an hour for the tests is the cost worth not paying. The workspace version
+  # stays and the build number (the time) rises, so testers always have main.
+  # Nothing waits on this. A failed upload is retried alone, from ios.yml's
   # manual dispatch.
   testflight:
     name: TestFlight
-    needs: [changes, check-version]
-    if: ${{ !cancelled() && needs.check-version.result == 'success' && (needs.changes.outputs.apple_apps == 'true' || needs.changes.outputs.gui_mac == 'true' || needs.check-version.outputs.should_release == 'true') }}
+    needs: [changes]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.changes.outputs.release != 'true' && (needs.changes.outputs.apple_apps == 'true' || needs.changes.outputs.gui_mac == 'true') }}
     uses: ./.github/workflows/ios.yml
     with:
-      platform: ${{ needs.check-version.outputs.should_release == 'true' && 'both' || 'ios' }}
-      public: ${{ needs.check-version.outputs.should_release == 'true' }}
+      platform: ios
+      public: false
+    secrets: inherit
+
+  # A release's builds, iOS and tvOS, go to the public group too: only once
+  # every check has passed. App Store Connect's processing takes anywhere from
+  # minutes to an hour and says nothing about the release, so the rest goes
+  # out without it.
+  testflight-release:
+    name: TestFlight (release)
+    needs: [changes, check-version]
+    if: ${{ !cancelled() && needs.check-version.result == 'success' && needs.check-version.outputs.should_release == 'true' }}
+    uses: ./.github/workflows/ios.yml
+    with:
+      platform: both
+      public: true
     secrets: inherit
 
   # The bundle the Android job built, to Google Play's internal testing track,
