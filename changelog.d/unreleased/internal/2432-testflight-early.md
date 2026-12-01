@@ -1,0 +1,1 @@
+- **TestFlight from main without waiting for the checks.** A push to main that changes the Apple apps uploads its internal iOS build as soon as the change is classified, rather than after the whole run passes; a release still uploads iOS and tvOS to the public group only once every check is green.
