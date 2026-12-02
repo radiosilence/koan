@@ -891,7 +891,11 @@ impl DownloadStore {
     /// would otherwise keep its own last-reading map and get a different
     /// answer.
     pub fn progressed(&self) {
-        let now = clock_ns();
+        self.progressed_at(clock_ns());
+    }
+
+    /// `progressed`, at `now` on `clock_ns`'s clock.
+    fn progressed_at(&self, now: u64) {
         let last = self.last_sample.load(Ordering::Relaxed);
         let gap = match self.reading_gap.load(Ordering::Relaxed) {
             0 => MIN_SAMPLE_GAP.as_nanos() as u64,
@@ -1415,6 +1419,9 @@ mod tests {
 
     #[test]
     fn readings_keep_the_default_gap_unless_a_front_end_asks_for_more() {
+        // A chunk landing every 5 ms for 400 ms, timed on a clock of the
+        // test's own: a loaded runner's sleeps overshoot, and a count of
+        // readings over real time came out one short there.
         let readings = |gap: Option<Duration>| {
             let store = DownloadStore::new();
             if let Some(gap) = gap {
@@ -1423,13 +1430,10 @@ mod tests {
             let (track_id, _, feed) = running(&store, 1, "train");
             store.started(track_id, 1_000_000);
             let before = store.figures();
-            let start = Instant::now();
-            let mut n = 0;
-            while start.elapsed() < Duration::from_millis(400) {
-                n += 1;
-                feed.set(n);
-                store.progressed();
-                std::thread::sleep(Duration::from_millis(5));
+            let start = clock_ns();
+            for chunk in 0..80u64 {
+                feed.set(chunk + 1);
+                store.progressed_at(start + chunk * 5_000_000);
             }
             store.figures() - before
         };
