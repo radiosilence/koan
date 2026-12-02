@@ -50,10 +50,25 @@ const BACKOFF_BASE: Duration = Duration::from_millis(500);
 
 /// Waits between tries at a server that is not answering, by how many times in
 /// a row it has not. The last repeats for as long as the outage lasts.
-const OUTAGE_BACKOFF: [Duration; 3] = [
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+const OUTAGE_BACKOFF: &[Duration] = &[
     Duration::from_secs(5),
     Duration::from_secs(15),
     Duration::from_secs(60),
+];
+
+/// On a phone, each try at a server out of reach (a home server's address on
+/// mobile data, say) wakes the radio for a lookup and a connect that can
+/// take ten seconds, so the waits grow to five minutes. Nothing that matters
+/// waits on them: the link answering, the app coming forward, the network
+/// changing and a tap on the download each try at once.
+#[cfg(any(target_os = "ios", target_os = "android"))]
+const OUTAGE_BACKOFF: &[Duration] = &[
+    Duration::from_secs(5),
+    Duration::from_secs(15),
+    Duration::from_secs(60),
+    Duration::from_secs(120),
+    Duration::from_secs(300),
 ];
 
 /// Longest `Retry-After` koan honours. A server asking for more is asked again
@@ -1041,8 +1056,14 @@ mod tests {
     #[test]
     fn outage_backoff_steps_then_holds_and_defers_to_retry_after() {
         let s = Duration::from_secs;
-        let schedule: Vec<_> = (1..=5).map(|n| outage_backoff(n, None)).collect();
-        assert_eq!(schedule, [s(5), s(15), s(60), s(60), s(60)]);
+        let schedule: Vec<_> = (1..=7).map(|n| outage_backoff(n, None)).collect();
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        assert_eq!(schedule, [s(5), s(15), s(60), s(60), s(60), s(60), s(60)]);
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        assert_eq!(
+            schedule,
+            [s(5), s(15), s(60), s(120), s(300), s(300), s(300)]
+        );
         assert_eq!(outage_backoff(1, Some(s(2))), s(2));
         assert_eq!(outage_backoff(4, Some(s(0))), s(0));
         assert_eq!(outage_backoff(1, Some(s(86_400))), RETRY_AFTER_CAP);

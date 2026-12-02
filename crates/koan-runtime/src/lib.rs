@@ -632,6 +632,9 @@ impl Drop for KoanEngine {
     /// find out that it had gone.
     fn drop(&mut self) {
         koan_core::signal::engine_changed().bump();
+        // The figures thread waits on the download store's own signal, with
+        // no timeout either.
+        self.state.downloads().moved().bump();
     }
 }
 
@@ -801,6 +804,12 @@ impl VizStream {
     pub async fn next(&self) -> Option<VizLevels> {
         use koan_core::remote::{devices, levels};
         let mut f = self.inner.lock().await;
+        // Counted as a reader once per frame asked for, not again each time
+        // the engine moves while it waits: paused, nothing is published, and
+        // a touch at every move (the artist walk moves it every second or so)
+        // would keep a parked analyser looking thirty times a second for
+        // nobody. A resume wakes it itself (`Player::wake_analyzer`).
+        let mut touched = false;
         loop {
             let target = devices::target();
             if f.view.as_ref().map(|v| v.target()) != target.as_deref() {
@@ -813,6 +822,9 @@ impl VizStream {
             // last answer and this call is returned rather than slept through.
             f.devices.borrow_and_update();
             if f.view.is_some() {
+                // Back on this device's own bars, the analyser may have
+                // parked meanwhile: counted again then.
+                touched = false;
                 f.remote.borrow_and_update();
                 let Following {
                     remote, devices, ..
@@ -831,7 +843,9 @@ impl VizStream {
                 return Some(levels::remote().sample(playing).into());
             }
             let viz = self.viz.upgrade()?;
-            viz.touch();
+            if !std::mem::replace(&mut touched, true) {
+                viz.touch();
+            }
             drop(viz);
             f.local.borrow_and_update();
             let Following { local, devices, .. } = &mut *f;
@@ -1084,6 +1098,9 @@ impl KoanEngine {
                 None => koan_core::remote::link::LinkIdentity::desktop(),
             };
             let engine = Self::build(device_name, identity)?;
+            // A phone keeps the store's quarter second: each reading wakes
+            // every client of the figures, and the rings glide between them.
+            #[cfg(not(target_os = "ios"))]
             engine
                 .state
                 .downloads()
@@ -1096,8 +1113,10 @@ impl KoanEngine {
 
 /// How often the desktop app's engine takes a download reading: about 15 a
 /// second, for the rings and bars it glides between readings on the GPU.
-/// Other front ends keep the store's default, a quarter second, since each
-/// reading wakes every client of the figures.
+/// Other front ends, the same app on iOS among them, keep the store's
+/// default, a quarter second, since each reading wakes every client of the
+/// figures, and on a phone that is battery.
+#[cfg(not(target_os = "ios"))]
 const DESKTOP_READING_GAP: std::time::Duration = std::time::Duration::from_millis(66);
 
 /// Calls for front ends that link the engine as a Rust library, not reached
@@ -5993,11 +6012,10 @@ impl KoanEngine {
                         });
                     }
                     drop(engine);
-                    // Bounded, to notice the engine going: nothing rings this
-                    // when it does.
-                    seen = store
-                        .moved()
-                        .wait_until(seen, std::time::Duration::from_secs(30));
+                    // With no timeout: the engine rings this as it goes
+                    // (`Drop for KoanEngine`), so an idle app's thread never
+                    // wakes to find nothing.
+                    seen = store.moved().wait(seen);
                 }
             })
             .expect("failed to spawn the figures thread");

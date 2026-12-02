@@ -29,6 +29,9 @@ pub fn in_lanes<T: Sync, R: Send>(
     match rayon::ThreadPoolBuilder::new()
         .num_threads(lanes)
         .thread_name(|i| format!("koan-lane-{i}"))
+        // Pages of a sync and the like: waited on by a progress bar, not by
+        // a frame.
+        .start_handler(|_| crate::qos::set_current(crate::qos::Qos::Utility))
         .build()
     {
         Ok(pool) => pool.install(|| items.par_iter().map(ask).collect()),

@@ -116,9 +116,12 @@ fn send_soon(kind: FavouriteKind, change: queries::FavouriteChange) {
     };
     std::thread::Builder::new()
         .name("koan-fav-sync".into())
-        .spawn(move || match crate::db::pool::shared().get() {
-            Ok(db) => deliver(&db, &client, kind, &change),
-            Err(e) => log::warn!("favourite not sent; sent with the next sync: {e}"),
+        .spawn(move || {
+            crate::qos::set_current(crate::qos::Qos::Utility);
+            match crate::db::pool::shared().get() {
+                Ok(db) => deliver(&db, &client, kind, &change),
+                Err(e) => log::warn!("favourite not sent; sent with the next sync: {e}"),
+            }
         })
         .ok();
 }

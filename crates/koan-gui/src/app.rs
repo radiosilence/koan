@@ -52,6 +52,25 @@ pub fn install(engine: &Arc<KoanEngine>, cx: &mut App) {
     answer_links(cx);
     #[cfg(target_os = "ios")]
     crate::platform::ios::started(engine.clone(), cx);
+    #[cfg(target_os = "macos")]
+    follow_low_power(engine.clone(), cx);
+}
+
+/// Low Power Mode on a Mac holds back the work nobody asked for (covers and
+/// artists fetched ahead), as a phone's network watcher does for its own
+/// Low Power Mode and for mobile data.
+#[cfg(target_os = "macos")]
+fn follow_low_power(engine: Arc<KoanEngine>, cx: &mut App) {
+    let mut told = None;
+    let mut tell = move |cx: &mut App| {
+        let low = crate::theme::KoanTheme::low_power(cx);
+        if told != Some(low) {
+            told = Some(low);
+            engine.set_network_constrained(low);
+        }
+    };
+    tell(cx);
+    cx.observe_global::<crate::theme::KoanTheme>(tell).detach();
 }
 
 /// Hands each link waiting to Settings, as an invite or a pairing; anything

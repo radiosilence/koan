@@ -67,7 +67,7 @@ final class RemoteActivityController {
             art: thumbnail(for: device.albumId)
         )
         if let activity, activity.attributes.deviceId == target {
-            guard state != shown else { return }
+            guard !Self.looksTheSame(state, shown) else { return }
             shown = state
             let id = activity.id
             Task.detached { await Self.running(id)?.update(ActivityContent(state: state, staleDate: nil)) }
@@ -75,6 +75,28 @@ final class RemoteActivityController {
             end()
             start(target, state)
         }
+    }
+
+    /// Whether `state` would show what `shown` already does. The device list
+    /// is sent again for reasons of its own (another device moving, a reach
+    /// changing), and each arrival stamps `at` afresh and reckons the playhead
+    /// again, so the states themselves never compare equal while something
+    /// plays: every resend would be an update of the activity, which iOS
+    /// rations and the widget draws again. A playing track is judged by when
+    /// it started, to the second, which is what its progress is drawn from.
+    private static func looksTheSame(
+        _ state: RemoteActivity.ContentState, _ shown: RemoteActivity.ContentState?
+    ) -> Bool {
+        guard let shown else { return false }
+        guard state.device == shown.device, state.linked == shown.linked,
+              state.title == shown.title, state.artist == shown.artist,
+              state.album == shown.album, state.playing == shown.playing,
+              state.durationMs == shown.durationMs, state.art == shown.art
+        else { return false }
+        if state.playing {
+            return abs(state.started.timeIntervalSince(shown.started)) < 1
+        }
+        return state.positionMs / 1000 == shown.positionMs / 1000
     }
 
     /// The record's sleeve at a size the activity can carry, once it has been

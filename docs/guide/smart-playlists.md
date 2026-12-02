@@ -1,6 +1,6 @@
 # Smart playlists
 
-A smart playlist holds whatever matches its rules: the tracks played most this year, favourites not heard in a month, every 24-bit jazz record added since spring. kōan evaluates the rules again when the playlist is read, at most once a minute, and at once when a play or a favourite reaches the server that the rules depend on, so it follows the library and your listening without anyone editing it. Devices linked to a kōan server are told to pull a smart playlist whose contents moved.
+A smart playlist holds whatever matches its rules: the tracks played most this year, favourites not heard in a month, every 24-bit jazz record added since spring. kōan evaluates the rules again when the playlist is read, at most once a minute, and at once when a play or a favourite reaches the server that the rules depend on, so it follows the library and your listening without anyone editing it. Devices linked to a kōan server are told to pull a smart playlist whose contents moved. A phone that is away (suspended by iOS, or playing in the background) pulls it when it next links rather than being woken for it: a playlist that moves because you listened would otherwise wake every suspended device once a track.
 
 To every client it is an ordinary playlist that cannot be edited. Subsonic apps see it marked read-only (OpenSubsonic's `readonly`), kōan's apps refuse drops, removals and reorders on it, and it is not offered under Add to Playlist. Change what it holds by changing its rules.
 

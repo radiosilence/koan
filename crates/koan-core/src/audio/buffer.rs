@@ -50,8 +50,21 @@ pub struct StreamInfo {
 
 /// Handle to a running decode thread. Drop to stop it.
 pub struct DecodeHandle {
-    stop: Arc<AtomicBool>,
+    flags: Arc<DecodeFlags>,
     thread: Option<thread::JoinHandle<()>>,
+}
+
+/// What the player tells a decode thread while it runs. One allocation for
+/// both: a handle is held in every session, and a session in every transport.
+#[derive(Default)]
+pub struct DecodeFlags {
+    /// The session is over.
+    stop: AtomicBool,
+    /// The output is not taking samples (paused, or opened paused): a full
+    /// ring then waits for `hold(false)` rather than for half of it to play,
+    /// which it never would, so a paused koan's decoder does not wake again
+    /// and again to find no room.
+    held: AtomicBool,
 }
 
 impl DecodeHandle {
@@ -59,7 +72,7 @@ impl DecodeHandle {
     /// Unparks it too: a full ring has it parked for as long as the output
     /// takes to drain half of it.
     pub fn signal_stop(&self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.flags.stop.store(true, Ordering::Relaxed);
         if let Some(handle) = &self.thread {
             handle.thread().unpark();
         }
@@ -72,10 +85,26 @@ impl DecodeHandle {
         self.thread.as_ref().map(|t| t.thread().clone())
     }
 
+    /// Whether the output is holding still, so a full ring is waited on
+    /// until this is lifted rather than timed. Lifting it wakes the thread:
+    /// every way the output starts taking samples again must lift it, or the
+    /// ring runs dry before the decoder looks.
+    pub fn hold(&self, held: bool) {
+        if self.flags.held.swap(held, Ordering::Relaxed)
+            && !held
+            && let Some(handle) = &self.thread
+        {
+            handle.thread().unpark();
+        }
+    }
+
     /// Create a DecodeHandle with no real thread (for tests only).
     #[cfg(test)]
-    pub fn new_for_test(stop: Arc<AtomicBool>) -> Self {
-        Self { stop, thread: None }
+    pub fn new_for_test() -> Self {
+        Self {
+            flags: Arc::default(),
+            thread: None,
+        }
     }
 
     /// Signal the decode thread to stop and wait for it.
@@ -599,15 +628,16 @@ where
     N: Fn() -> Option<SourceEntry> + Send + 'static,
     F: FnOnce(&AtomicBool) + Send + 'static,
 {
-    let stop = Arc::new(AtomicBool::new(false));
-    let stop_clone = stop.clone();
+    let flags = Arc::new(DecodeFlags::default());
+    let theirs = flags.clone();
     let thread = thread::Builder::new()
         .name("koan-decode".into())
         .spawn(move || {
             decode_queue_loop(
                 first,
                 producer,
-                &stop_clone,
+                &theirs.stop,
+                &theirs.held,
                 seek_ms,
                 &next_track,
                 &timeline.writer(),
@@ -617,14 +647,14 @@ where
             // Notify the player that the decode loop finished (playlist
             // exhausted or error). Only fire if we weren't explicitly stopped
             // (i.e. this is a natural end, not a seek/skip teardown).
-            if !stop_clone.load(Ordering::Relaxed) {
-                on_finished(&stop_clone);
+            if !theirs.stop.load(Ordering::Relaxed) {
+                on_finished(&theirs.stop);
             }
         })
         .map_err(DecodeError::Io)?;
 
     Ok(DecodeHandle {
-        stop,
+        flags,
         thread: Some(thread),
     })
 }
@@ -653,6 +683,7 @@ fn decode_queue_loop<N>(
     first: SourceEntry,
     mut producer: rtrb::Producer<f32>,
     stop: &AtomicBool,
+    held: &AtomicBool,
     initial_seek_ms: u64,
     next_track: &N,
     timeline: &TimelineWriter<'_>,
@@ -693,6 +724,7 @@ fn decode_queue_loop<N>(
                 mss,
                 &mut producer,
                 stop,
+                held,
                 seek_ms,
                 timeline,
                 viz_buffer,
@@ -741,10 +773,10 @@ fn decode_queue_loop<N>(
     if let (Some(chain), Some(format)) = (chain.as_mut(), format)
         && !stop.load(Ordering::Relaxed)
     {
-        write_ring(&mut producer, chain.flush(), stop, viz_buffer, format);
+        write_ring(&mut producer, chain.flush(), stop, held, viz_buffer, format);
     }
 
-    wait_for_drain(&producer, stop, format);
+    wait_for_drain(&producer, stop, held, format);
 }
 
 /// Write `samples` into the ring, blocking while it is full. False once the
@@ -758,6 +790,7 @@ fn write_ring(
     producer: &mut rtrb::Producer<f32>,
     samples: &[f32],
     stop: &AtomicBool,
+    held: &AtomicBool,
     viz_buffer: Option<&VizBuffer>,
     (sample_rate, channels): PcmFormat,
 ) -> bool {
@@ -775,8 +808,17 @@ fn write_ring(
             // any rate koan plays — to refill against. The viz delay line
             // is read at the playhead, so a refill arriving in one burst
             // reads the same as one trickling in. A stop unparks it.
-            let half = producer.buffer().capacity() / 2;
-            thread::park_timeout(time_to_play(half, Some((sample_rate, channels))));
+            //
+            // While the output holds still nothing drains, and the wait is
+            // for the player to lift the hold (`DecodeHandle::hold`), which
+            // unparks it, rather than a timer that would find no room every
+            // time it fired.
+            if held.load(Ordering::Relaxed) {
+                thread::park();
+            } else {
+                let half = producer.buffer().capacity() / 2;
+                thread::park_timeout(time_to_play(half, Some((sample_rate, channels))));
+            }
             continue;
         }
 
@@ -824,16 +866,26 @@ fn time_to_play(samples: usize, format: Option<PcmFormat>) -> std::time::Duratio
 /// A session ends only once its audio has been heard, so the player can tear
 /// the engine down without clipping the tail of the last track decoded.
 /// Returns early if playback is torn down underneath us.
-fn wait_for_drain(producer: &rtrb::Producer<f32>, stop: &AtomicBool, format: Option<PcmFormat>) {
+fn wait_for_drain(
+    producer: &rtrb::Producer<f32>,
+    stop: &AtomicBool,
+    held: &AtomicBool,
+    format: Option<PcmFormat>,
+) {
     let capacity = producer.buffer().capacity();
     while !stop.load(Ordering::Relaxed) && !producer.is_abandoned() {
         let left = capacity.saturating_sub(producer.slots());
         if left == 0 {
             return;
         }
-        // While the output is paused nothing drains: a few samples left
-        // would otherwise be a wait of microseconds, over and over.
-        thread::park_timeout(time_to_play(left, format).max(DRAIN_POLL_FLOOR));
+        // While the output is paused nothing drains: the wait is for the
+        // hold to lift, which unparks it. Otherwise, a few samples left
+        // would be a wait of microseconds, over and over.
+        if held.load(Ordering::Relaxed) {
+            thread::park();
+        } else {
+            thread::park_timeout(time_to_play(left, format).max(DRAIN_POLL_FLOOR));
+        }
     }
 }
 
@@ -869,6 +921,7 @@ fn decode_single(
     mss: MediaSourceStream<'_>,
     producer: &mut rtrb::Producer<f32>,
     stop: &AtomicBool,
+    held: &AtomicBool,
     seek_ms: u64,
     timeline: &TimelineWriter<'_>,
     viz_buffer: Option<&VizBuffer>,
@@ -1052,7 +1105,7 @@ fn decode_single(
         match chain {
             Some(c) => {
                 let tail = c.set_source_rate(sample_rate);
-                if !write_ring(producer, tail, stop, viz_buffer, format) {
+                if !write_ring(producer, tail, stop, held, viz_buffer, format) {
                     return Ok(Decoded::Complete(format));
                 }
             }
@@ -1204,7 +1257,7 @@ fn decode_single(
             Some(c) => c.process(samples),
             None => (samples, samples.len() as u64),
         };
-        if !write_ring(producer, samples, stop, viz_buffer, format) {
+        if !write_ring(producer, samples, stop, held, viz_buffer, format) {
             return Ok(Decoded::Complete(format));
         }
         timeline.add_written(length);
@@ -1677,6 +1730,7 @@ mod tests {
             mss,
             &mut producer,
             &stop,
+            &AtomicBool::new(false),
             0,
             &tl,
             None,
@@ -1766,6 +1820,7 @@ mod tests {
             SourceEntry::from_file(QueueItemId::new(), paths[0].clone()),
             producer,
             &stop,
+            &AtomicBool::new(false),
             0,
             &next_track,
             &tl,
@@ -1900,16 +1955,46 @@ mod tests {
             consumer
         });
 
-        wait_for_drain(&producer, &stop, None);
+        wait_for_drain(&producer, &stop, &AtomicBool::new(false), None);
         assert_eq!(producer.slots(), 64, "drain must wait for an empty buffer");
         drop(reader.join().unwrap());
+    }
+
+    /// A full ring while the output holds still is waited on until the hold
+    /// is lifted, not looked at again on a timer: a paused koan's decoder
+    /// sleeps through the pause.
+    #[test]
+    fn a_held_ring_waits_for_the_hold_to_lift() {
+        let (mut producer, mut consumer) = rtrb::RingBuffer::<f32>::new(64);
+        for _ in 0..64 {
+            producer.push(0.0).unwrap();
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let held = Arc::new(AtomicBool::new(true));
+        let writing = {
+            let (stop, held) = (stop.clone(), held.clone());
+            std::thread::spawn(move || {
+                // At 1 kHz mono, half this ring plays in 32 ms: an unheld
+                // writer would have looked again several times below.
+                write_ring(&mut producer, &[1.0; 8], &stop, &held, None, (1000, 1));
+                producer
+            })
+        };
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        consumer.read_chunk(8).unwrap().commit_all();
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        assert!(!writing.is_finished(), "a held writer woke on a timer");
+        held.store(false, Ordering::Relaxed);
+        writing.thread().unpark();
+        let producer = writing.join().unwrap();
+        assert_eq!(producer.slots(), 0, "it wrote once let go");
     }
 
     #[test]
     fn drain_returns_when_playback_is_torn_down() {
         let (producer, consumer) = rtrb::RingBuffer::<f32>::new(64);
         let stop = Arc::new(AtomicBool::new(true));
-        wait_for_drain(&producer, &stop, None);
+        wait_for_drain(&producer, &stop, &AtomicBool::new(false), None);
         drop(consumer);
     }
 
@@ -1979,6 +2064,7 @@ mod tests {
             SourceEntry::from_file(QueueItemId::new(), bad),
             producer,
             &stop,
+            &AtomicBool::new(false),
             0,
             &next_track,
             &tl,
@@ -2098,6 +2184,7 @@ mod tests {
             mss,
             &mut producer,
             &stop,
+            &AtomicBool::new(false),
             seek_ms,
             &tl,
             None,

@@ -255,6 +255,9 @@ Each step is logged, on the device choosing (`wake: <name>: Push at +12ms`),
 on the server (`wake: wake push for <name> answered by the relay in 140ms`,
 `wake: <name> linked 2310ms after its wake push`) and on the phone woken
 (`app: push: woken`), so a wake that did not happen shows where it stopped.
+A push lets the phone link and take what the server kept for it, and nothing
+else: it does not browse the network, dial other devices, restart downloads
+or fetch covers and artist pictures ahead for the seconds iOS gives it.
 
 iOS gives an app no way to wake itself on a schedule, so a suspended phone
 stops announcing itself on the network within seconds of going idle. A phone

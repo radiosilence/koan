@@ -8,18 +8,21 @@ use super::*;
 /// playlists that read it, and have the devices that can see any that moved
 /// pull them, so a "most played" list on an idle device does not wait for its
 /// next read.
+///
+/// A linked device pulls at once. One that is away pulls when it next links,
+/// and is not woken for it: a list that moved because someone listened would
+/// otherwise push every suspended phone and tablet awake once a track, the
+/// phone playing it among them.
 pub fn smart_activity(
     db: &koan_core::db::connection::Database,
     user: i64,
     fields: &[koan_core::smart::Field],
 ) {
     match koan_core::db::queries::smart::refresh_after_activity(&db.conn, user, fields) {
-        Ok(moved) if !moved.is_empty() => changed_for(
-            queries::private_owner(&db.conn, &moved)
-                .ok()
-                .flatten()
-                .as_deref(),
-        ),
+        Ok(moved) if !moved.is_empty() => {
+            let owner = queries::private_owner(&db.conn, &moved).ok().flatten();
+            registry().link_or_queue(owner.as_deref(), &LinkCommand::Sync { full: false });
+        }
         Ok(_) => {}
         Err(e) => log::warn!("smart playlists not refreshed after activity: {e}"),
     }

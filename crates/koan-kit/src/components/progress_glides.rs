@@ -106,6 +106,16 @@ impl ProgressGlides {
     /// it was not, or the other way, or this is the first report: what a
     /// page drawing only partial progress must draw again for.
     pub fn take(&mut self, report: ProgressReport) -> bool {
+        // A report repeating a share that stands still (a transfer waiting
+        // its turn, finished, or of unknown size) is the same drawing at a
+        // later time: its glides are left alone. Rewriting them would present
+        // every window drawing them again, a whole list's worth of rings for
+        // each report while anything at all downloads.
+        if self.last.is_some_and(|last| {
+            last.share == report.share && last.rate == 0.0 && report.rate == 0.0
+        }) {
+            return false;
+        }
         let changed = self
             .last
             .is_none_or(|last| last.partial() != report.partial());
@@ -135,5 +145,45 @@ impl ProgressGlides {
             .iter()
             .map(|(_, glide)| glide)
             .chain([&self.reach, &self.bar])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn report(share: Option<f32>, rate: f32, at: Instant) -> ProgressReport {
+        ProgressReport { share, rate, at }
+    }
+
+    /// A finished or waiting transfer reported again is the same drawing:
+    /// its glides are not written again, so no window presents for it.
+    #[test]
+    fn a_standing_share_reported_again_is_left_alone() {
+        let mut glides = ProgressGlides::new(Duration::from_millis(400));
+        let first = Instant::now();
+        glides.take(report(Some(1.0), 0.0, first));
+        let later = first + Duration::from_millis(250);
+        assert!(!glides.take(report(Some(1.0), 0.0, later)));
+        assert_eq!(glides.last().map(|r| r.at), Some(first), "not taken");
+        glides.take(report(None, 0.0, later));
+        assert!(!glides.take(report(None, 0.0, later + Duration::from_secs(1))));
+        assert_eq!(glides.last().map(|r| r.at), Some(later));
+    }
+
+    /// A moving share is taken every time: each report re-anchors its glide.
+    #[test]
+    fn a_moving_share_is_taken_each_report() {
+        let mut glides = ProgressGlides::new(Duration::from_millis(400));
+        let first = Instant::now();
+        glides.take(report(Some(0.2), 0.1, first));
+        let later = first + Duration::from_millis(250);
+        glides.take(report(Some(0.2), 0.1, later));
+        assert_eq!(glides.last().map(|r| r.at), Some(later));
+        // Stalled at a share it had been moving towards: taken, so the glide
+        // stops there.
+        let stalled = later + Duration::from_millis(250);
+        glides.take(report(Some(0.25), 0.0, stalled));
+        assert_eq!(glides.last().map(|r| r.at), Some(stalled));
     }
 }

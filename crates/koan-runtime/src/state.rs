@@ -228,6 +228,11 @@ pub struct EngineState {
     /// Woken on every publish. Carries the clock so a receiver that was busy
     /// still sees it moved.
     tick: tokio::sync::watch::Sender<u64>,
+    /// The same, per slot: what a cursor reading only some slots waits on,
+    /// so the figures moving fifteen times a second during a download do
+    /// not wake a reader of the devices alone (each wake of an app's reader
+    /// is a hop onto its main thread across the bindings, to find nothing).
+    slot_ticks: [tokio::sync::watch::Sender<u64>; SLOTS],
     /// The playhead as clients last heard it, and a wake when it moves: what
     /// a `ClockStream` counts whole seconds from.
     anchor: parking_lot::Mutex<Option<Anchor>>,
@@ -244,6 +249,7 @@ impl EngineState {
             slots: parking_lot::Mutex::new(Slots::default()),
             sending: [const { parking_lot::Mutex::new(()) }; SLOTS],
             tick: tokio::sync::watch::channel(0).0,
+            slot_ticks: std::array::from_fn(|_| tokio::sync::watch::channel(0).0),
             anchor: parking_lot::Mutex::new(None),
             anchor_moved: tokio::sync::watch::channel(0).0,
             duration_ms: std::sync::atomic::AtomicU64::new(0),
@@ -304,6 +310,7 @@ impl EngineState {
         slots.latest[i] = Some(slice);
         drop(slots);
         let _ = self.tick.send(clock);
+        let _ = self.slot_ticks[i].send(clock);
     }
 
     /// The playhead as clients last heard it.
@@ -354,7 +361,40 @@ pub struct StateStream {
 
 struct Cursor {
     seen: [u64; SLOTS],
-    tick: tokio::sync::watch::Receiver<u64>,
+    /// What wakes it: every publish, for a cursor reading everything, or
+    /// only its own slots' publishes.
+    ticks: Vec<tokio::sync::watch::Receiver<u64>>,
+}
+
+impl Cursor {
+    /// Marks every wake seen, before reading, so a publish that lands
+    /// between the read and the wait still counts as a change.
+    fn mark_seen(&mut self) {
+        for tick in &mut self.ticks {
+            tick.borrow_and_update();
+        }
+    }
+
+    /// Until one of its slots moves. `None` once the engine is gone.
+    async fn changed(&mut self) -> Option<()> {
+        if let [tick] = self.ticks.as_mut_slice() {
+            return tick.changed().await.ok();
+        }
+        let mut waits: Vec<_> = self
+            .ticks
+            .iter_mut()
+            .map(|tick| Box::pin(tick.changed()))
+            .collect();
+        std::future::poll_fn(|cx| {
+            for wait in &mut waits {
+                if let std::task::Poll::Ready(moved) = wait.as_mut().poll(cx) {
+                    return std::task::Poll::Ready(moved.ok());
+                }
+            }
+            std::task::Poll::Pending
+        })
+        .await
+    }
 }
 
 impl StateStream {
@@ -365,7 +405,7 @@ impl StateStream {
                 // Nothing seen, so the first read delivers the whole state and
                 // a client needs no separate call to seed itself.
                 seen: [0; SLOTS],
-                tick: state.tick.subscribe(),
+                ticks: vec![state.tick.subscribe()],
             }),
         })
     }
@@ -382,7 +422,8 @@ impl StateStream {
         Self::only(state, &[Slot::Transfers, Slot::Figures, Slot::Connection])
     }
 
-    /// A cursor that never answers with any slot but these.
+    /// A cursor that never answers with any slot but these, and is never
+    /// woken by any other.
     fn only(state: &Arc<EngineState>, slots: &[Slot]) -> Arc<Self> {
         let mut seen = [u64::MAX; SLOTS];
         for slot in slots {
@@ -392,7 +433,10 @@ impl StateStream {
             state: Arc::downgrade(state),
             inner: tokio::sync::Mutex::new(Cursor {
                 seen,
-                tick: state.tick.subscribe(),
+                ticks: slots
+                    .iter()
+                    .map(|slot| state.slot_ticks[*slot as usize].subscribe())
+                    .collect(),
             }),
         })
     }
@@ -411,13 +455,13 @@ impl StateStream {
             // Marked seen *before* reading, so a publish that lands between the
             // read and the wait still counts as a change and `changed()`
             // returns at once rather than sleeping through it.
-            cursor.tick.borrow_and_update();
+            cursor.mark_seen();
             let batch = state.since(&mut cursor.seen);
             if !batch.is_empty() {
                 return Some(batch);
             }
             drop(state);
-            cursor.tick.changed().await.ok()?;
+            cursor.changed().await?;
         }
     }
 }
@@ -500,6 +544,69 @@ mod tests {
             batch.as_slice(),
             [StateSlice::Transfers { .. }, StateSlice::Figures { .. }]
         ));
+    }
+
+    /// Counts the wakes a future's waker is given.
+    struct Wakes(std::sync::atomic::AtomicUsize);
+
+    impl std::task::Wake for Wakes {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// A reader of some slots is not woken by the others: every wake of an
+    /// app's reader crosses to its main thread to find nothing.
+    #[test]
+    fn a_filtered_cursor_sleeps_through_other_slots() {
+        let state = EngineState::new();
+        let stream = StateStream::devices(&state);
+        let wakes = Arc::new(Wakes(std::sync::atomic::AtomicUsize::new(0)));
+        let waker = std::task::Waker::from(wakes.clone());
+        let mut cx = std::task::Context::from_waker(&waker);
+        let mut next = Box::pin(stream.next());
+        assert!(next.as_mut().poll(&mut cx).is_pending());
+        for version in 1..=50 {
+            state.publish(StateSlice::Library { version });
+            state.publish(StateSlice::Figures {
+                figures: Vec::new(),
+            });
+        }
+        let woken = || wakes.0.load(std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(woken(), 0, "woken by slots it does not read");
+        state.publish(StateSlice::Devices {
+            devices: Vec::new(),
+            target: None,
+            target_reach: None,
+        });
+        assert!(woken() > 0, "not woken by its own slot");
+        match next.as_mut().poll(&mut cx) {
+            std::task::Poll::Ready(Some(batch)) => {
+                assert!(matches!(batch.as_slice(), [StateSlice::Devices { .. }]));
+            }
+            other => panic!("expected the devices, got {:?}", other.is_ready()),
+        }
+    }
+
+    /// One of several slots moving wakes a reader of all of them.
+    #[tokio::test]
+    async fn a_filtered_cursor_wakes_for_any_of_its_slots() {
+        let state = EngineState::new();
+        let stream = StateStream::transfers(&state);
+        let waiting = {
+            let stream = stream.clone();
+            tokio::spawn(async move { stream.next().await })
+        };
+        tokio::task::yield_now().await;
+        state.publish(StateSlice::Figures {
+            figures: Vec::new(),
+        });
+        let batch = tokio::time::timeout(Duration::from_secs(5), waiting)
+            .await
+            .expect("woken by its second slot")
+            .expect("not cancelled")
+            .expect("the engine is here");
+        assert!(matches!(batch.as_slice(), [StateSlice::Figures { .. }]));
     }
 
     #[test]

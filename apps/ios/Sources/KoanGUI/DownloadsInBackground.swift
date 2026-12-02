@@ -72,6 +72,13 @@ final class DownloadsInBackground {
     private var movedTo: Int64 = -1
     private var watchdog: Task<Void, Never>?
     private var held = UIBackgroundTaskIdentifier.invalid
+    /// What the task's activity last showed, and when its progress was last
+    /// set: each is updated only when it changed, the progress at most once
+    /// a second, since every update is drawn again on the Lock Screen and
+    /// the figures behind it arrive several times a second.
+    private var shownTitle: (title: String, subtitle: String)?
+    private var shownArrived = -1
+    private var progressAt = ContinuousClock.now
 
     /// What can still arrive: waiting its turn, or claimed by a worker.
     /// Failed downloads wait for a retry and are not counted.
@@ -230,6 +237,8 @@ final class DownloadsInBackground {
         self.task = task
         finishedBefore = finished
         arrived = []
+        shownTitle = nil
+        shownArrived = -1
         movedAt = .now
         movedTo = -1
         releaseHeld()
@@ -287,12 +296,21 @@ final class DownloadsInBackground {
             movedTo = done
             movedAt = .now
         }
-        task.progress.totalUnitCount = total
-        task.progress.completedUnitCount = min(done, total - 1)
-        task.updateTitle(
-            outOfReach ? "Waiting for your server" : "Downloading music",
-            subtitle: subtitle()
-        )
+        let now = ContinuousClock.now
+        if total != task.progress.totalUnitCount || arrived.count != shownArrived
+            || now - progressAt >= .seconds(1)
+        {
+            progressAt = now
+            shownArrived = arrived.count
+            task.progress.totalUnitCount = total
+            task.progress.completedUnitCount = min(done, total - 1)
+        }
+        let title = outOfReach ? "Waiting for your server" : "Downloading music"
+        let subtitle = subtitle()
+        if shownTitle?.title != title || shownTitle?.subtitle != subtitle {
+            shownTitle = (title, subtitle)
+            task.updateTitle(title, subtitle: subtitle)
+        }
     }
 
     /// "3 of 422 · RSHD — Machine Girl".

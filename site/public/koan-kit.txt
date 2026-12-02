@@ -10412,6 +10412,11 @@ pub struct KoanTheme {
   Whether the system lets things move for their own sake: Reduce
   Motion and Low Power Mode off, as the system last said.
 
+- `pub fn low_power(cx: &App) -> bool`
+
+  Whether Low Power Mode is on, as the system last said (macOS and iOS;
+  false elsewhere). Observe the theme global to hear it change.
+
 - `pub fn set_accent(accent: Accent, ease: bool, cx: &mut App)`
 
   Moves the accent to a record's. `ease` is false for a colour already

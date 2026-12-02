@@ -43,6 +43,12 @@ const OUTPUT_START_CHECK: std::time::Duration = std::time::Duration::from_millis
 /// How often to look at a fading pause, for the few checks it takes to reach
 /// silence.
 const FADE_CHECK: std::time::Duration = std::time::Duration::from_millis(50);
+/// How long a pause waits for its fade before stopping the unit regardless:
+/// an output that has stopped calling back (a device gone mid-fade) never
+/// reports silence, and the check above would go on twenty times a second for
+/// as long as it stayed paused. The fade itself takes 150 ms and a period or
+/// two of the output.
+const PAUSE_FADE_LIMIT: std::time::Duration = std::time::Duration::from_secs(1);
 /// How long a DSP change waits for its fade before restarting regardless: an
 /// output that has stopped calling back never reports silence.
 const QUICK_FADE_LIMIT: std::time::Duration = std::time::Duration::from_millis(100);
@@ -204,6 +210,8 @@ pub struct Player {
     session: u64,
     /// Waiting for a pause's fade to reach silence, to hear where it did.
     silence_waiters: Vec<crossbeam_channel::Sender<u64>>,
+    /// When the pause's fade under way began: see `PAUSE_FADE_LIMIT`.
+    pause_fade_since: Option<std::time::Instant>,
     /// The DSP setup last loaded, and the config and device it was loaded
     /// for. Reading impulse responses off disk on every seek would be wasted.
     dsp: Option<DspCache>,
@@ -607,6 +615,7 @@ impl Player {
             quick_start: false,
             session: 0,
             silence_waiters: Vec::new(),
+            pause_fade_since: None,
             renderer: None,
             mode: PlayMode::default(),
             sleep: None,
@@ -1574,7 +1583,8 @@ impl Player {
         );
         let dsp = setup.as_ref().map(|s| s.status(info.sample_rate));
         // A session opened paused leaves the unit stopped: starting it and
-        // stopping it again lets a moment of the track out.
+        // stopping it again lets a moment of the track out. Its decoder fills
+        // the ring and then waits for the resume, not for a timer.
         if start == Run::Playing {
             if std::mem::take(&mut self.quick_start) {
                 engine.fade_in_quickly()?;
@@ -1582,6 +1592,8 @@ impl Player {
                 engine.start()?;
             }
             self.check_output_started();
+        } else {
+            decode_handle.hold(true);
         }
         self.transport = Transport::Loaded(Session {
             track,
@@ -2215,7 +2227,10 @@ impl Player {
                         // the system has stopped (an interruption on iOS) never
                         // calls back: there is nothing to fade, and a fade begun
                         // would leave the output muted for the resume.
-                        Fade::Short if local.engine.is_running() => local.engine.fade_out(),
+                        Fade::Short if local.engine.is_running() => {
+                            local.engine.fade_out();
+                            self.pause_fade_since = Some(std::time::Instant::now());
+                        }
                         _ => {
                             if let Err(e) = local.engine.stop() {
                                 log::error!("pause failed: {}", e);
@@ -2223,6 +2238,9 @@ impl Player {
                             }
                         }
                     }
+                    // Nothing drains a paused ring: the decoder waits for the
+                    // resume rather than waking on a timer to find no room.
+                    local.decode_handle.hold(true);
                 }
                 session.run = Run::Paused;
             }
@@ -2277,7 +2295,10 @@ impl Player {
             log::error!("resume failed: {}", e);
             return;
         }
+        // Wakes the decoder, which the pause left waiting with no timer.
+        local.decode_handle.hold(false);
         session.run = Run::Playing;
+        self.pause_fade_since = None;
         self.check_output_started();
         self.wake_analyzer();
         self.report(PlaybackReportState::Playing);
@@ -2705,15 +2726,22 @@ impl Player {
                 .then(|| (std::time::Instant::now() + OUTPUT_START_CHECK, from));
         }
 
+        let fade_overdue = self
+            .pause_fade_since
+            .is_some_and(|since| since.elapsed() >= PAUSE_FADE_LIMIT);
         if let Some(session) = self.session()
             && session.run == Run::Paused
             && let Some(engine) = session.engine()
             && engine.is_running()
-            && engine.is_silent()
+            && (engine.is_silent() || fade_overdue)
         {
+            if !engine.is_silent() {
+                log::warn!("pause: the output never finished its fade; stopped regardless");
+            }
             if let Err(e) = engine.stop() {
                 log::error!("stopping after fade failed: {}", e);
             }
+            self.pause_fade_since = None;
             self.answer_silence();
         }
 
@@ -4119,7 +4147,7 @@ mod tests {
             lookahead: Default::default(),
             output: Output::Local(Local {
                 engine,
-                decode_handle: buffer::DecodeHandle::new_for_test(Default::default()),
+                decode_handle: buffer::DecodeHandle::new_for_test(),
                 stream: None,
                 _rate_watch: None,
                 dsp: None,
