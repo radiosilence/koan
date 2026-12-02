@@ -2587,6 +2587,14 @@ pub(crate) mod bonjour {
             return;
         };
         let _ = RESTART.set(waker.clone());
+        // Browses that failed in a row, and the last failure said: a browse
+        // the system refuses (Local Network not allowed) fails every time,
+        // and is tried again less and less often rather than every two
+        // seconds for as long as the app runs, with a line in the log each
+        // time. `restart` (the app coming forward, the network changing)
+        // tries at once whatever the wait.
+        let mut failures = 0u32;
+        let mut said: Option<String> = None;
         loop {
             while PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
                 let mut fds = [libc::pollfd {
@@ -2598,8 +2606,24 @@ pub(crate) mod bonjour {
                 unsafe { libc::poll(fds.as_mut_ptr(), 1, -1) };
                 waker.drain();
             }
-            if let Err(e) = browse_once(&waker) {
-                log::warn!("nearby: browsing stopped: {e}");
+            let began = std::time::Instant::now();
+            match browse_once(&waker) {
+                Ok(()) => {
+                    failures = 0;
+                    said = None;
+                }
+                Err(e) => {
+                    // One that browsed a good while before it failed starts
+                    // the waits afresh.
+                    if began.elapsed() > BROWSE_HEALTHY {
+                        failures = 0;
+                    }
+                    failures += 1;
+                    if said.as_deref() != Some(e.as_str()) {
+                        log::warn!("nearby: browsing stopped: {e}");
+                        said = Some(e);
+                    }
+                }
             }
             let mut fds = [libc::pollfd {
                 fd: waker.read_fd(),
@@ -2607,11 +2631,24 @@ pub(crate) mod bonjour {
                 revents: 0,
             }];
             if !RESTART_ASKED.load(std::sync::atomic::Ordering::Relaxed) {
+                let wait = browse_retry(failures).as_millis() as i32;
                 // SAFETY: a live array of the length given.
-                unsafe { libc::poll(fds.as_mut_ptr(), 1, 2000) };
+                unsafe { libc::poll(fds.as_mut_ptr(), 1, wait) };
             }
             waker.drain();
         }
+    }
+
+    /// How long a browse must have run for its failure to count as the
+    /// first.
+    const BROWSE_HEALTHY: std::time::Duration = std::time::Duration::from_secs(60);
+
+    /// The wait before browsing again after `failures` failures in a row:
+    /// two seconds, doubling to five minutes.
+    fn browse_retry(failures: u32) -> std::time::Duration {
+        let doublings = failures.saturating_sub(1).min(8);
+        (std::time::Duration::from_secs(2) * 2u32.pow(doublings))
+            .min(std::time::Duration::from_secs(300))
     }
 
     fn browse_once(waker: &crate::remote::wire::Waker) -> Result<(), String> {

@@ -3,8 +3,11 @@
 //! A phone app in the background runs nothing on its own account: no link to
 //! the server, no nearby browse or dial, no sync, no rescans. Each waits here
 //! and catches up when the app comes forward. Controlling another device lifts
-//! that, since the Live Activity follows it, and so does a push, which holds
-//! the app awake while the link takes what the server kept for it.
+//! that, since the Live Activity follows it. A push lifts the link alone
+//! (`may_link`): it holds the app awake while the link takes what the server
+//! kept for it, and nothing else that was waiting starts up for those seconds
+//! only to be cut off again — no browse, no dials, no covers or artists
+//! fetched ahead, no downloads restarted.
 //!
 //! Being found is passive — the system answers for the advert, and a listener
 //! waiting in `accept` costs nothing until someone connects — so a phone
@@ -27,6 +30,7 @@ struct State {
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Applied {
     awake: bool,
+    link: bool,
     findable: bool,
 }
 
@@ -36,6 +40,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     holds: 0,
     applied: Applied {
         awake: true,
+        link: true,
         findable: true,
     },
 });
@@ -45,7 +50,11 @@ static CHANGED: Condvar = Condvar::new();
 static APPLYING: Mutex<()> = Mutex::new(());
 
 fn is_awake(s: &State) -> bool {
-    !s.background || s.holds > 0 || crate::remote::devices::target().is_some()
+    !s.background || crate::remote::devices::target().is_some()
+}
+
+fn is_linkable(s: &State) -> bool {
+    is_awake(s) || s.holds > 0
 }
 
 fn is_findable(s: &State) -> bool {
@@ -57,6 +66,12 @@ pub fn awake() -> bool {
     is_awake(&STATE.lock())
 }
 
+/// Whether the link to the server may be up: whenever the app is awake, and
+/// while a push holds it awake to take what the server kept.
+pub fn may_link() -> bool {
+    is_linkable(&STATE.lock())
+}
+
 /// Whether this device should listen and advertise itself on the network.
 pub fn findable() -> bool {
     is_findable(&STATE.lock())
@@ -66,6 +81,14 @@ pub fn findable() -> bool {
 pub fn wait_until_awake() {
     let mut s = STATE.lock();
     while !is_awake(&s) {
+        CHANGED.wait(&mut s);
+    }
+}
+
+/// Block until the link may be up.
+pub fn wait_until_linkable() {
+    let mut s = STATE.lock();
+    while !is_linkable(&s) {
         CHANGED.wait(&mut s);
     }
 }
@@ -101,6 +124,7 @@ fn update(f: impl FnOnce(&mut State)) {
         f(&mut s);
         let now = Applied {
             awake: is_awake(&s),
+            link: is_linkable(&s),
             findable: is_findable(&s),
         };
         CHANGED.notify_all();
@@ -123,9 +147,11 @@ fn update(f: impl FnOnce(&mut State)) {
             crate::remote::devices::resume();
         } else {
             log::info!("quiet: nothing runs until asked");
-            crate::remote::link::hang_up();
             crate::remote::nearby::suspend();
         }
+    }
+    if before.link != now.link && !now.link {
+        crate::remote::link::hang_up();
     }
 }
 
@@ -140,6 +166,7 @@ mod tests {
             holds,
             applied: Applied {
                 awake: true,
+                link: true,
                 findable: true,
             },
         }
@@ -165,8 +192,16 @@ mod tests {
     }
 
     #[test]
-    fn a_push_holds_it_awake() {
+    fn a_push_lets_the_link_up_and_nothing_else() {
         let s = state(true, false, 1);
-        assert!(is_awake(&s) && is_findable(&s));
+        assert!(is_linkable(&s));
+        assert!(!is_awake(&s), "work nobody asked for waits for the app");
+        assert!(!is_findable(&s), "paused, it is still not there");
+    }
+
+    #[test]
+    fn the_link_follows_the_app_without_a_push() {
+        assert!(is_linkable(&state(false, false, 0)));
+        assert!(!is_linkable(&state(true, true, 0)));
     }
 }

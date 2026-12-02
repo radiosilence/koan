@@ -201,6 +201,17 @@ impl Animated {
         });
     }
 
+    /// Holds the presents made because this moves with time at least
+    /// `interval` apart, for motion too slow or too decorative to be worth
+    /// every refresh: a wash drifting, a fill creeping a few pixels a
+    /// second, bars fed thirty times a second. A write is still shown at
+    /// once, and while only paced motion is on screen the display link
+    /// slows to it, so a ProMotion screen can refresh no faster. Zero, the
+    /// default, presents at every refresh while it moves.
+    pub fn pace(&self, interval: Duration) {
+        self.0.uniforms.set_present_interval(interval);
+    }
+
     /// Uniform `index`; a change is presented at the next refresh.
     pub fn set(&self, index: usize, value: f32) {
         if self.0.uniforms.set(index, value) {

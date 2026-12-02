@@ -289,6 +289,7 @@ pub fn keep_later(server: String, id: String, size: Option<u32>, data: Vec<u8>) 
         std::thread::Builder::new()
             .name("koan-cover-store".into())
             .spawn(move || {
+                crate::qos::set_current(crate::qos::Qos::Background);
                 for (server, id, size, data) in rx {
                     keep_on(&Config::cached(), &server, &id, size, &data, true);
                 }
@@ -448,7 +449,10 @@ pub fn start() {
     }
     std::thread::Builder::new()
         .name("koan-cover-preload".into())
-        .spawn(run)
+        .spawn(|| {
+            crate::qos::set_current(crate::qos::Qos::Background);
+            run()
+        })
         .ok();
 }
 

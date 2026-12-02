@@ -1,10 +1,14 @@
-//! Keeping the session saved, so an unclean exit costs a second rather than
-//! the queue.
+//! Keeping the session saved, so an unclean exit costs a few seconds rather
+//! than the queue.
 //!
-//! As the Mac app's `PlayerModel` does: while the music plays, the position is
-//! written every second, and the queue too when it has changed since it was
-//! last written; the moment it stops is written once; a queue edited while
-//! nothing plays is written as it changes. A stopped koan sets no timer.
+//! What moves the session is written as it moves: the moment playback stops,
+//! a seek, a track boundary, a stall (each a fresh playhead anchor), a queue
+//! edit. Between those the playhead only counts on, so while the music plays
+//! it is written again once every `HEARTBEAT`, which is all an unclean exit
+//! can lose. A stopped koan sets no timer, and a playing one wakes for this
+//! once in a while rather than every second: on a phone playing for hours
+//! with its screen locked, that is a write and a wake of the main thread
+//! saved every second.
 
 use std::time::Duration;
 
@@ -12,6 +16,14 @@ use koan_kit::app::*;
 
 use crate::engine::engine;
 use crate::mirror::{Mirror, Playhead, Queue};
+
+/// How often the position is written while the music plays and nothing else
+/// moved the session.
+const HEARTBEAT: Duration = Duration::from_secs(30);
+
+/// How long a queue edited while the music plays waits to be written, so a
+/// run of edits (a drag here, an album there) is one write of the queue.
+const EDIT_SETTLE: Duration = Duration::from_secs(1);
 
 pub struct Session {
     playhead: Entity<Playhead>,
@@ -26,6 +38,8 @@ pub struct Session {
     saved_second: Option<u64>,
     playing: bool,
     autosave: Option<Task<()>>,
+    /// A queue edited while playing, waiting out `EDIT_SETTLE`.
+    edited: Option<Task<()>>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -79,22 +93,29 @@ impl Session {
             saved_second: None,
             playing: false,
             autosave: None,
+            edited: None,
         });
         // Playing already when the window opens: start keeping it saved.
         session.update(cx, |session, cx| session.playhead_moved(cx));
         cx.set_global(Kept(session));
     }
 
+    /// A playhead anchor arrived: playback started or stopped, or, while it
+    /// plays, the playhead went somewhere counting on would not have taken
+    /// it (a seek, the next track, a stall). Each is written now.
     fn playhead_moved(&mut self, cx: &mut Context<Self>) {
         let playing = self.playhead.read(cx).playing;
         if playing == self.playing {
+            if playing && self.saved_second != Some(self.second(cx)) {
+                self.save(cx);
+            }
             return;
         }
         self.playing = playing;
         if playing {
             self.autosave = Some(cx.spawn(async move |this, cx| {
                 loop {
-                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                    cx.background_executor().timer(HEARTBEAT).await;
                     if this.update(cx, |this, cx| this.save(cx)).is_err() {
                         return;
                     }
@@ -102,15 +123,36 @@ impl Session {
             }));
         } else {
             self.autosave = None;
-            self.save(cx);
         }
+        self.save(cx);
     }
 
+    /// The queue was sent whole, which an edit does: written now when
+    /// nothing plays, and a moment after the last of a run of edits while it
+    /// plays, rather than waiting for the heartbeat.
     fn queue_moved(&mut self, cx: &mut Context<Self>) {
         let version = self.queue.read(cx).version;
-        if !self.playing && self.saved_version != version && self.writing != Some(version) {
-            self.save(cx);
+        if self.saved_version == version || self.writing == Some(version) {
+            return;
         }
+        if !self.playing {
+            self.save(cx);
+            return;
+        }
+        // Timed from the first edit of a run, not the last notification: a
+        // patch of a row's status arriving meanwhile must not keep putting
+        // the write off.
+        if self.edited.is_some() {
+            return;
+        }
+        self.edited = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(EDIT_SETTLE).await;
+            this.update(cx, |this, cx| {
+                this.edited = None;
+                this.save(cx);
+            })
+            .ok();
+        }));
     }
 
     /// The version is marked written only once the write succeeds, so a

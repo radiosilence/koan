@@ -1185,6 +1185,7 @@ pub fn push_to_remote(id: i64) {
     std::thread::Builder::new()
         .name("koan-playlist-sync".into())
         .spawn(move || {
+            crate::qos::set_current(crate::qos::Qos::Utility);
             let Ok(db) = crate::db::pool::shared().get() else {
                 return;
             };

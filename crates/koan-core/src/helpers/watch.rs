@@ -442,6 +442,7 @@ pub fn spawn_auto_sync(
     std::thread::Builder::new()
         .name("koan-auto-sync".into())
         .spawn(move || {
+            crate::qos::set_current(crate::qos::Qos::Utility);
             // Before the first run, so a change while it runs is heard after.
             let (tx, rx) = std::sync::mpsc::channel();
             crate::signal::forward(crate::signal::config_changed(), tx.clone(), || {

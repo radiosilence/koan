@@ -632,6 +632,9 @@ impl Drop for KoanEngine {
     /// find out that it had gone.
     fn drop(&mut self) {
         koan_core::signal::engine_changed().bump();
+        // The figures thread waits on the download store's own signal, with
+        // no timeout either.
+        self.state.downloads().moved().bump();
     }
 }
 
@@ -726,6 +729,9 @@ pub struct VizStream {
     /// Weak, so a client's loop ends when the engine goes rather than holding
     /// the analyser up. The loop *is* the subscription.
     viz: Weak<VizSnapshot>,
+    /// Whether this device plays: while it does, an engine change counts the
+    /// reader again (see `next`).
+    player: Weak<SharedPlayerState>,
     inner: tokio::sync::Mutex<Following>,
 }
 
@@ -777,13 +783,14 @@ struct Following {
 }
 
 impl VizStream {
-    fn new(viz: &Arc<VizSnapshot>) -> Arc<Self> {
+    fn new(viz: &Arc<VizSnapshot>, player: &Arc<SharedPlayerState>) -> Arc<Self> {
         // Counted as a reader from here rather than at the first frame: an
         // analyser parked for want of one would otherwise never publish the
         // frame this is about to wait for.
         viz.touch();
         Arc::new(Self {
             viz: Arc::downgrade(viz),
+            player: Arc::downgrade(player),
             inner: tokio::sync::Mutex::new(Following {
                 local: viz.subscribe(),
                 remote: koan_core::remote::levels::remote().ticks().subscribe(),
@@ -801,6 +808,15 @@ impl VizStream {
     pub async fn next(&self) -> Option<VizLevels> {
         use koan_core::remote::{devices, levels};
         let mut f = self.inner.lock().await;
+        // Counted as a reader once per frame asked for, and again at an
+        // engine move only while this device plays: paused, nothing is
+        // published, and a touch at every move (the artist walk moves it
+        // every second or so) would keep a parked analyser looking thirty
+        // times a second for nobody. Playing, a move is the output beginning
+        // to play after a lead-in or a stall longer than the analyser waits
+        // for a reader, which would otherwise leave it parked with the bars
+        // down for the rest of the session.
+        let mut touched = false;
         loop {
             let target = devices::target();
             if f.view.as_ref().map(|v| v.target()) != target.as_deref() {
@@ -813,6 +829,9 @@ impl VizStream {
             // last answer and this call is returned rather than slept through.
             f.devices.borrow_and_update();
             if f.view.is_some() {
+                // Back on this device's own bars, the analyser may have
+                // parked meanwhile: counted again then.
+                touched = false;
                 f.remote.borrow_and_update();
                 let Following {
                     remote, devices, ..
@@ -831,7 +850,12 @@ impl VizStream {
                 return Some(levels::remote().sample(playing).into());
             }
             let viz = self.viz.upgrade()?;
-            viz.touch();
+            let playing = self.player.upgrade().is_some_and(|p| {
+                p.playback_state() == koan_core::player::state::PlaybackState::Playing
+            });
+            if !std::mem::replace(&mut touched, true) || playing {
+                viz.touch();
+            }
             drop(viz);
             f.local.borrow_and_update();
             let Following { local, devices, .. } = &mut *f;
@@ -1084,6 +1108,9 @@ impl KoanEngine {
                 None => koan_core::remote::link::LinkIdentity::desktop(),
             };
             let engine = Self::build(device_name, identity)?;
+            // A phone keeps the store's quarter second: each reading wakes
+            // every client of the figures, and the rings glide between them.
+            #[cfg(not(target_os = "ios"))]
             engine
                 .state
                 .downloads()
@@ -1096,8 +1123,10 @@ impl KoanEngine {
 
 /// How often the desktop app's engine takes a download reading: about 15 a
 /// second, for the rings and bars it glides between readings on the GPU.
-/// Other front ends keep the store's default, a quarter second, since each
-/// reading wakes every client of the figures.
+/// Other front ends, the same app on iOS among them, keep the store's
+/// default, a quarter second, since each reading wakes every client of the
+/// figures, and on a phone that is battery.
+#[cfg(not(target_os = "ios"))]
 const DESKTOP_READING_GAP: std::time::Duration = std::time::Duration::from_millis(66);
 
 /// Calls for front ends that link the engine as a Rust library, not reached
@@ -1481,7 +1510,7 @@ impl KoanEngine {
     /// — so a paused koan delivers no messages, wakes nothing, and the thread
     /// that would have produced them is parked rather than looping.
     pub fn viz_stream(&self) -> Arc<VizStream> {
-        VizStream::new(&self.viz)
+        VizStream::new(&self.viz, &self.state)
     }
 
     /// The playhead's whole seconds as it plays, for a client that shows the
@@ -1500,7 +1529,7 @@ impl KoanEngine {
     /// below a display's, and the client never names a rate.
     pub fn viz_keyframes(&self) -> Arc<VizStream> {
         self.set_viz_fps(VIZ_KEYFRAMES);
-        VizStream::new(&self.viz)
+        VizStream::new(&self.viz, &self.state)
     }
 
     /// Run the analyser at the refresh rate of the display it is drawn on.
@@ -5993,11 +6022,10 @@ impl KoanEngine {
                         });
                     }
                     drop(engine);
-                    // Bounded, to notice the engine going: nothing rings this
-                    // when it does.
-                    seen = store
-                        .moved()
-                        .wait_until(seen, std::time::Duration::from_secs(30));
+                    // With no timeout: the engine rings this as it goes
+                    // (`Drop for KoanEngine`), so an idle app's thread never
+                    // wakes to find nothing.
+                    seen = store.moved().wait(seen);
                 }
             })
             .expect("failed to spawn the figures thread");

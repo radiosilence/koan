@@ -485,7 +485,10 @@ pub fn start() {
     }
     std::thread::Builder::new()
         .name("koan-artist-info".into())
-        .spawn(run)
+        .spawn(|| {
+            crate::qos::set_current(crate::qos::Qos::Background);
+            run()
+        })
         .ok();
 }
 

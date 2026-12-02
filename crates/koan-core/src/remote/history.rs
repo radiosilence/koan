@@ -160,6 +160,7 @@ fn flush_in_background() {
     let spawned = std::thread::Builder::new()
         .name("koan-history-flush".into())
         .spawn(|| {
+            crate::qos::set_current(crate::qos::Qos::Utility);
             let Ok(db) = crate::db::pool::shared().get() else {
                 return;
             };

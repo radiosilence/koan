@@ -1098,7 +1098,7 @@ pub fn relink() {
 fn run(local: Local) {
     let mut wait = RETRY_MIN;
     loop {
-        crate::quiet::wait_until_awake();
+        crate::quiet::wait_until_linkable();
         // Before the config is read: a sign-in after this closes the link
         // about to open with what it read.
         let signed_in = SIGN_IN.load(Ordering::SeqCst);
@@ -1480,7 +1480,7 @@ impl wire::Session for LinkSession<'_> {
     }
 
     fn done(&self) -> bool {
-        !crate::quiet::awake() || SIGN_IN.load(Ordering::SeqCst) != self.signed_in
+        !crate::quiet::may_link() || SIGN_IN.load(Ordering::SeqCst) != self.signed_in
     }
 }
 

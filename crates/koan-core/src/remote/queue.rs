@@ -82,6 +82,9 @@ fn ensure_workers(inner: &Arc<Inner>) {
         if let Err(e) = std::thread::Builder::new()
             .name(format!("koan-dl-{have}"))
             .spawn(move || {
+                // Downloads ahead of the cursor: the track under it has a
+                // lane of its own (`koan-dl-prio`) at the default class.
+                crate::qos::set_current(crate::qos::Qos::Utility);
                 // The cache is trimmed once at the start, by the first worker
                 // rather than when the queue is made: a player that never
                 // fetches anything has no business reading the cache's size.

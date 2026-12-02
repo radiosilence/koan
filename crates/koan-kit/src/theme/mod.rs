@@ -511,6 +511,12 @@ impl KoanTheme {
         !cx.reduce_motion() && !cx.global::<KoanTheme>().low_power
     }
 
+    /// Whether Low Power Mode is on, as the system last said (macOS and iOS;
+    /// false elsewhere). Observe the theme global to hear it change.
+    pub fn low_power(cx: &App) -> bool {
+        cx.global::<KoanTheme>().low_power
+    }
+
     /// Moves the accent to a record's. `ease` is false for a colour already
     /// known when the record arrived, which lands with it; with Reduce Motion
     /// every change lands.

@@ -56,7 +56,7 @@ pub struct Slider {
 /// Tracks: 0 the value, 1 a small correction easing out, 2 the turn shown
 /// while the size is unknown; plain value 0 is 1 while it is unknown, and 1
 /// the value a second past the anchor, past which a ring does not reckon.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Glide(
     pub(crate) Animated,
     Arc<parking_lot::Mutex<Option<(f32, f32, Instant)>>>,
@@ -64,6 +64,20 @@ pub struct Glide(
     /// `reckon_for`.
     Arc<parking_lot::Mutex<Option<Duration>>>,
 );
+
+/// How often a glide is presented while it moves: fifteen times a second.
+/// A seek bar's fill moves a few pixels a second, a download's ring less,
+/// and each present here is the whole window's; a seek or a new report is a
+/// write, shown at once.
+const GLIDE_PACE: Duration = Duration::from_millis(66);
+
+impl Default for Glide {
+    fn default() -> Self {
+        let animated = Animated::default();
+        animated.pace(GLIDE_PACE);
+        Self(animated, Arc::default(), Arc::default())
+    }
+}
 
 /// How long a small correction takes to ease out, and the largest one eased
 /// rather than jumped, in seconds of play: a little over what a late report
