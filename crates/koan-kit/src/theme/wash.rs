@@ -73,6 +73,12 @@ const TRAVEL_PERIOD: f32 = 23.0;
 const TURN_PERIOD: f32 = 19.0;
 /// A dissolve between records, and the drift starting or coming to rest.
 const EASE: Duration = Motion::DISSOLVE;
+/// How often the wash is presented while it moves: thirty times a second.
+/// Its swings take thirteen seconds and more, and a dissolve between two
+/// fields this soft steps by a few percent at this rate, which no one can
+/// see; at a ProMotion screen's every refresh it would cost four times the
+/// presents of the whole window for nothing.
+const PACE: Duration = Duration::from_millis(33);
 /// The drift's whole cycle: both swings back where they started. The shader's
 /// clock is counted from a multiple of it, so it stays small and exact.
 const CYCLE: f32 = 598.0;
@@ -751,10 +757,12 @@ impl Wash {
                 .extend(self.previous.replace(held).map(|layer| layer.texture.image));
         }
         // With no record on before, `previous` keeps fading as it was.
+        let shader = Animated::new();
+        shader.pace(PACE);
         self.current = Some(Layer {
             texture,
             opacity: Ramp::still(0.0).toward(1.0, now),
-            shader: Animated::new(),
+            shader,
         });
     }
 

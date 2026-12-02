@@ -55,9 +55,24 @@ fn shade(position: vec2<f32>, size: vec2<f32>, time: f32, u: array<vec4<f32>, 20
 };
 
 /// One slot's bands, written from any thread as keyframes: the GPU glides
-/// each bar to its latest level at the display's rate.
-#[derive(Clone, Default)]
+/// each bar to its latest level, presented at most as often as the bands
+/// arrive (`BARS_PACE`).
+#[derive(Clone)]
 pub struct BarLevels(Animated);
+
+/// How often the bars are presented between the bands' arrivals: no more
+/// often than the analyser's thirty a second, which every write is anyway.
+/// Gliding between them at a ProMotion screen's every refresh would be three
+/// presents of the whole window in four for the same levels.
+const BARS_PACE: std::time::Duration = std::time::Duration::from_millis(33);
+
+impl Default for BarLevels {
+    fn default() -> Self {
+        let animated = Animated::default();
+        animated.pace(BARS_PACE);
+        Self(animated)
+    }
+}
 
 impl BarLevels {
     /// Levels at rest, all bars down.

@@ -416,6 +416,16 @@ pub struct Animated(_);
 
   Uniforms with their clock started now.
 
+- `pub fn pace(&self, interval: Duration)`
+
+  Holds the presents made because this moves with time at least
+  `interval` apart, for motion too slow or too decorative to be worth
+  every refresh: a wash drifting, a fill creeping a few pixels a
+  second, bars fed thirty times a second. A write is still shown at
+  once, and while only paced motion is on screen the display link
+  slows to it, so a ProMotion screen can refresh no faster. Zero, the
+  default, presents at every refresh while it moves.
+
 - `pub fn set(&self, index: usize, value: f32)`
 
   Uniform `index`; a change is presented at the next refresh.
@@ -1717,10 +1727,11 @@ fn shade(position: vec2<f32>, size: vec2<f32>, time: f32, u: array<vec4<f32>, 20
 #### `BarLevels`
 
 *struct* · One slot's bands, written from any thread as keyframes: the GPU glides
-each bar to its latest level at the display's rate.
+each bar to its latest level, presented at most as often as the bands
+arrive (`BARS_PACE`).
 
 ```rust
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct BarLevels(_);
 ```
 
@@ -1740,6 +1751,8 @@ pub struct BarLevels(_);
 - `pub fn target(&self, i: usize) -> f32`
 
   Where bar `i` is gliding to.
+
+Implements `Default`.
 
 #### `BarsPlace`
 
@@ -7789,7 +7802,7 @@ while the size is unknown; plain value 0 is 1 while it is unknown, and 1
 the value a second past the anchor, past which a ring does not reckon.
 
 ```rust
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Glide(pub(crate) _, _, _);
 ```
 
@@ -7838,6 +7851,8 @@ pub struct Glide(pub(crate) _, _, _);
 - `pub fn value(&self) -> f32`
 
   The value as last set, before any motion since.
+
+Implements `Default`.
 
 ### components::slot
 
