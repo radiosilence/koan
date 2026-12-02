@@ -1,0 +1,1 @@
+- **A download test no longer counts on the runner's timer.** `readings_keep_the_default_gap_unless_a_front_end_asks_for_more` drives the store's reading decision on its own clock (`progressed_at`) rather than counting readings over real sleeps, which overshot on a loaded macOS runner and failed main.
