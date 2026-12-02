@@ -317,13 +317,9 @@ struct Saved {
     #[serde(default)]
     nearby: Vec<SeenNearby>,
     /// When each device was last reachable, Unix seconds: kept so a device
-    /// the server no longer lists is not taken for one seen just now. Kept
-    /// to the minute and in order: the list comes down again at every
-    /// device's track change, pause and seek, stamping each linked device
-    /// with the second it arrived, and a file that differs every time is
-    /// written every time.
+    /// the server no longer lists is not taken for one seen just now.
     #[serde(default)]
-    live: std::collections::BTreeMap<String, i64>,
+    live: HashMap<String, i64>,
     /// Devices no list carries any more, kept until forgotten.
     #[serde(default)]
     departed: Vec<Departed>,
@@ -455,11 +451,7 @@ impl Store {
                 .collect(),
             account_library: self.account_library.clone(),
             nearby: self.seen.clone(),
-            live: self
-                .live
-                .iter()
-                .map(|(id, at)| (id.clone(), live_kept(*at)))
-                .collect(),
+            live: self.live.clone(),
             departed: self.departed.clone(),
             used: Some({
                 let mut used: Vec<String> = self.used.iter().cloned().collect();
@@ -473,14 +465,6 @@ impl Store {
             self.unsaved = Some(Unsaved { seq, json });
         }
     }
-}
-
-/// What `live` is kept to on disk, in seconds: see `Saved::live`.
-const LIVE_KEPT_TO: i64 = 60;
-
-/// A time a device was reachable, as `devices.json` keeps it.
-fn live_kept(at: i64) -> i64 {
-    at - at.rem_euclid(LIVE_KEPT_TO)
 }
 
 fn saved_path() -> std::path::PathBuf {
@@ -510,7 +494,7 @@ fn restore() {
             .into_iter()
             .filter(|n| n.at >= cutoff)
             .collect();
-        s.live = saved.live.into_iter().collect();
+        s.live = saved.live;
         s.tv_addrs = saved.tv_addrs;
         s.used = match saved.used {
             Some(used) => used.into_iter().collect(),
@@ -3775,7 +3759,7 @@ pub(crate) mod tests {
             account: vec![device("mac", true), device("phone", true)],
             account_library: None,
             nearby: Vec::new(),
-            live: Default::default(),
+            live: HashMap::new(),
             departed: Vec::new(),
             used: None,
             tv_addrs: HashMap::new(),
@@ -3984,18 +3968,6 @@ pub(crate) mod tests {
 
         set_target(None);
         with(|s| *s = Store::default());
-    }
-
-    /// A linked device is stamped with the second each list arrives; on disk
-    /// it is kept to the minute, so a list arriving again within one writes
-    /// the same bytes and is not written.
-    #[test]
-    fn liveness_is_kept_to_the_minute_on_disk() {
-        assert_eq!(live_kept(1_700_000_000), 1_699_999_980);
-        assert_eq!(live_kept(1_699_999_980), 1_699_999_980);
-        assert_eq!(live_kept(1_700_000_039), 1_699_999_980);
-        assert_eq!(live_kept(1_700_000_040), 1_700_000_040);
-        assert_eq!(live_kept(59), 0);
     }
 
     /// The file keeps what a relaunch reads, and is not rewritten when that
