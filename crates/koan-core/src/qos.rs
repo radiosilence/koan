@@ -44,31 +44,16 @@ pub fn set_current(qos: Qos) {
     let _ = qos;
 }
 
-/// `std::thread::Builder::spawn`, with the thread classed as `qos` before
-/// `f` runs.
-pub fn spawn<F, T>(
-    builder: std::thread::Builder,
-    qos: Qos,
-    f: F,
-) -> std::io::Result<std::thread::JoinHandle<T>>
-where
-    F: FnOnce() -> T + Send + 'static,
-    T: Send + 'static,
-{
-    builder.spawn(move || {
-        set_current(qos);
-        f()
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn a_classed_thread_runs_its_work() {
-        let builder = std::thread::Builder::new().name("koan-qos-test".into());
-        let handle = spawn(builder, Qos::Background, || 6 * 7).expect("spawned");
+        let handle = std::thread::spawn(|| {
+            set_current(Qos::Background);
+            6 * 7
+        });
         assert_eq!(handle.join().expect("joined"), 42);
     }
 }

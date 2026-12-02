@@ -729,6 +729,9 @@ pub struct VizStream {
     /// Weak, so a client's loop ends when the engine goes rather than holding
     /// the analyser up. The loop *is* the subscription.
     viz: Weak<VizSnapshot>,
+    /// Whether this device plays: while it does, an engine change counts the
+    /// reader again (see `next`).
+    player: Weak<SharedPlayerState>,
     inner: tokio::sync::Mutex<Following>,
 }
 
@@ -780,13 +783,14 @@ struct Following {
 }
 
 impl VizStream {
-    fn new(viz: &Arc<VizSnapshot>) -> Arc<Self> {
+    fn new(viz: &Arc<VizSnapshot>, player: &Arc<SharedPlayerState>) -> Arc<Self> {
         // Counted as a reader from here rather than at the first frame: an
         // analyser parked for want of one would otherwise never publish the
         // frame this is about to wait for.
         viz.touch();
         Arc::new(Self {
             viz: Arc::downgrade(viz),
+            player: Arc::downgrade(player),
             inner: tokio::sync::Mutex::new(Following {
                 local: viz.subscribe(),
                 remote: koan_core::remote::levels::remote().ticks().subscribe(),
@@ -804,11 +808,14 @@ impl VizStream {
     pub async fn next(&self) -> Option<VizLevels> {
         use koan_core::remote::{devices, levels};
         let mut f = self.inner.lock().await;
-        // Counted as a reader once per frame asked for, not again each time
-        // the engine moves while it waits: paused, nothing is published, and
-        // a touch at every move (the artist walk moves it every second or so)
-        // would keep a parked analyser looking thirty times a second for
-        // nobody. A resume wakes it itself (`Player::wake_analyzer`).
+        // Counted as a reader once per frame asked for, and again at an
+        // engine move only while this device plays: paused, nothing is
+        // published, and a touch at every move (the artist walk moves it
+        // every second or so) would keep a parked analyser looking thirty
+        // times a second for nobody. Playing, a move is the output beginning
+        // to play after a lead-in or a stall longer than the analyser waits
+        // for a reader, which would otherwise leave it parked with the bars
+        // down for the rest of the session.
         let mut touched = false;
         loop {
             let target = devices::target();
@@ -843,7 +850,10 @@ impl VizStream {
                 return Some(levels::remote().sample(playing).into());
             }
             let viz = self.viz.upgrade()?;
-            if !std::mem::replace(&mut touched, true) {
+            let playing = self.player.upgrade().is_some_and(|p| {
+                p.playback_state() == koan_core::player::state::PlaybackState::Playing
+            });
+            if !std::mem::replace(&mut touched, true) || playing {
                 viz.touch();
             }
             drop(viz);
@@ -1500,7 +1510,7 @@ impl KoanEngine {
     /// — so a paused koan delivers no messages, wakes nothing, and the thread
     /// that would have produced them is parked rather than looping.
     pub fn viz_stream(&self) -> Arc<VizStream> {
-        VizStream::new(&self.viz)
+        VizStream::new(&self.viz, &self.state)
     }
 
     /// The playhead's whole seconds as it plays, for a client that shows the
@@ -1519,7 +1529,7 @@ impl KoanEngine {
     /// below a display's, and the client never names a rate.
     pub fn viz_keyframes(&self) -> Arc<VizStream> {
         self.set_viz_fps(VIZ_KEYFRAMES);
-        VizStream::new(&self.viz)
+        VizStream::new(&self.viz, &self.state)
     }
 
     /// Run the analyser at the refresh rate of the display it is drawn on.
