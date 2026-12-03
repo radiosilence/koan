@@ -1,0 +1,1 @@
+- **A record's page shows its tracks' own numbers.** The kōan app numbered a single-disc record's tracks 1, 2, … by place, so an EP of tracks 2 and 3 showed 1 and 2; it now shows the numbers in the files, and falls back to the place only where a file has none.
