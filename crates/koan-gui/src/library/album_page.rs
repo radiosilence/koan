@@ -32,24 +32,17 @@ fn numbers_by_disc(tracks: &[Track]) -> bool {
     tracks.iter().any(|t| t.disc.unwrap_or(0) > 1)
 }
 
-/// The record's tracks as lines: under a heading per disc where it numbers by
-/// disc, each row showing its own number (or its place in its disc where the
-/// file has none); otherwise its place on the record.
+/// The record's tracks as lines, under a heading per disc where it numbers by
+/// disc, each row showing its own number, or its place in its disc where the
+/// file has none.
 fn lines(tracks: &[Track]) -> Vec<Line> {
-    if !numbers_by_disc(tracks) {
-        return (0..tracks.len())
-            .map(|index| Line::Track {
-                index,
-                number: (index + 1).to_string().into(),
-            })
-            .collect();
-    }
+    let by_disc = numbers_by_disc(tracks);
     let mut out = Vec::new();
     let mut disc: Option<Option<i32>> = None;
     let mut place = 0;
     for (index, track) in tracks.iter().enumerate() {
         let this = track.disc.filter(|d| *d > 0);
-        if disc != Some(this) {
+        if by_disc && disc != Some(this) {
             disc = Some(this);
             place = 0;
             out.push(Line::Disc(match this {
@@ -717,8 +710,14 @@ mod tests {
     }
 
     #[test]
-    fn a_single_disc_numbers_by_place() {
-        let tracks = [track(Some(1), Some(5)), track(Some(1), Some(6))];
+    fn a_single_disc_shows_its_own_numbers() {
+        let tracks = [track(Some(1), Some(2)), track(Some(1), Some(3))];
+        assert_eq!(shown(&lines(&tracks)), ["2", "3"]);
+    }
+
+    #[test]
+    fn untagged_tracks_number_by_place() {
+        let tracks = [track(None, None), track(None, None)];
         assert_eq!(shown(&lines(&tracks)), ["1", "2"]);
     }
 
