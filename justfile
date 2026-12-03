@@ -44,7 +44,22 @@ gui-settings-smoke out="target/gui-settings-smoke":
     rm -rf "{{out}}" && mkdir -p "{{out}}/config"
     url=$(just _demo-server "" "{{out}}")
     trap "just _demo-server-stop '{{out}}'" EXIT
-    port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    # Built before the port is chosen: chosen first, the build's minutes left
+    # it free for anything to take. Chosen below both systems' ephemeral
+    # ranges (macOS from 49152, Linux from 32768), where outgoing connections
+    # take ports, and tried on every interface, as sharing binds.
+    cargo build --release -p koan-gui --features runtime-shaders --example settings_smoke
+    port=$(python3 -c 'import random, socket
+    for p in random.sample(range(20000, 32000), 200):
+        s = socket.socket()
+        try:
+            s.bind(("0.0.0.0", p))
+        except OSError:
+            continue
+        finally:
+            s.close()
+        print(p)
+        break')
     printf '[library]\nfolders = []\n[devices]\nnearby = false\ndiscoverable = false\n[playback]\nmuted = true\nrenderers = false\n[share]\nport = %s\n' "$port" > "{{out}}/config/config.toml"
     KOAN_SMOKE_SERVER="$url" KOAN_SMOKE_USER=owner KOAN_SMOKE_PASSWORD="$(cat "{{out}}/server.password")" \
         KOAN_CONFIG_DIR="$PWD/{{out}}/config" cargo run --release -p koan-gui --features runtime-shaders --example settings_smoke
