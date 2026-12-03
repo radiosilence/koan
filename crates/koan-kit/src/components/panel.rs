@@ -876,10 +876,7 @@ impl Render for Tooltip {
         div()
             .px(along)
             .py(down)
-            .child(super::FadeIn::new(
-                ElementId::named_usize("tooltip", cx.entity_id().as_u64() as usize),
-                panel,
-            ))
+            .child(super::FadeIn::new(ElementId::View(cx.entity_id()), panel))
             .into_any_element()
     }
 }
