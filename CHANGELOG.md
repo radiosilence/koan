@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.77.6
+
+### Added
+
+- **koan-kit has the standard Mac menu bar.** `menu_bar::MenuBar` installs the app menu (About, Settings, Services, Hide, Hide Others, Show All, Quit), Edit on the focused text field (Undo, Redo, Cut, Copy, Paste, Select All) and Window (Minimize, Zoom, Close), with their keys, so an app built on the kit behaves as a Mac app without wiring each item itself.
+- **The Downloads page shows the whole download queue, record tiles fill as the bytes arrive, and downloads keep going on iPhone and iPad after you leave the app.** Under the running transfers, every track waiting its turn is listed in the order it will be fetched, reordering as another track plays; each shows an estimated size, running ones their speed and time left, and the heading what is queued, roughly how much is still to come and how long it will take, and whether it is more than the cache keeps. A record's download bar on its tile moves smoothly with its running tracks rather than a track at a time. Leaving kōan with downloads queued starts an iOS 26 continued processing task, whose Live Activity counts tracks arrived.
+
+### Changed
+
+- **iPhone and iPad: the download Live Activity starts when you ask for downloads.** The background task starts in front whenever downloads you asked for are still to arrive, as iOS expects, rather than only on leaving the app, where iOS could refuse it; stopping it from the Live Activity keeps it stopped until you ask for more.
+
+### Fixed
+
+- **Downloads page: what is arriving first, what finished last, and a heading that fits a phone.** Finished and failed downloads now sit under the queue rather than between the running ones and those waiting, and the time left goes on a line of its own.
+- **Phone: Now Playing goes down as briskly as it comes up.** Hiding it drops the screen on the curve it rose on, over 350 ms, rather than its rise played backwards, which was slow to start; a slow pull let go past the close point finishes in about a third of a second, and a queue row swiped away goes as briskly.
+- **Less battery while playing, paused and downloading.** On iPhone and iPad the screen's display link no longer wakes the app at every refresh while nothing moves, and on every platform the decorative motion behind playback (the wash's drift, the seek bar's fill, a download's ring, the playing bars) is presented thirty or fifteen times a second rather than at every refresh, with the display slowed to match, so a ProMotion screen playing music refreshes about a quarter as often; anything you touch, press or scroll still moves at the full rate, and Low Power Mode holds the rest to thirty a second. The session is saved when it moves (a seek, the next track, a pause, a queue edit) and every 30 seconds while playing, not every second; a paused decoder sleeps until you resume rather than waking to find its buffer full, and a pause whose output stopped answering ends after a second rather than being checked twenty times a second; a push wakes a phone only to link, not to browse the network, dial devices, restart downloads or fetch covers ahead, and a server no longer wakes suspended phones once a track because a play-count smart playlist moved; iPhone and iPad take download readings four times a second rather than fifteen, readers of only the devices or the downloads are no longer woken by everything else, both Live Activities update only when what they show changes, downloads waiting on an unreachable server retry up to every five minutes, a refused network browse backs off to five minutes and logs once, the spectrum analyser parks while paused instead of being woken by every change in the engine, finished and waiting downloads no longer redraw their rings on every report, background work (covers and artists fetched ahead, downloads, syncs) runs at the system's background and utility priorities on Apple devices, and Low Power Mode on a Mac holds back what is fetched ahead as it does on a phone. Playback quality is untouched: nothing in the audio path reads the power state.
+
+### Internal
+
+- **Search: a corpus per database file.** The fuzzy search cache was one per kind for the whole process, so a second database (tests side by side) replaced the first's and `a_file_corpus_follows_the_library` failed now and then.
+- **TestFlight from main without waiting for the checks.** A push to main that changes the Apple apps uploads its internal iOS build as soon as the change is classified, rather than after the whole run passes; a release still uploads iOS and tvOS to the public group only once every check is green.
+- **A download test no longer counts on the runner's timer.** `readings_keep_the_default_gap_unless_a_front_end_asks_for_more` drives the store's reading decision on its own clock (`progressed_at`) rather than counting readings over real sleeps, which overshot on a loaded macOS runner and failed main.
+
 ## 0.77.5
 
 ### Changed
