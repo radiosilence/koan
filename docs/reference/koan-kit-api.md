@@ -6305,7 +6305,8 @@ pub struct Tooltip { /* private fields */ }
 
 - `pub fn view(text: SharedString, _window: &mut Window, cx: &mut App) -> AnyView`
 
-  The view an element's `.tooltip(..)` builder returns.
+  The view an element's `.tooltip(..)` builder returns: the panel clear
+  of the pointer, fading in.
 
 Implements `Render`.
 

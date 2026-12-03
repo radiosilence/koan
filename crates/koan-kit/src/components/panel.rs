@@ -816,17 +816,33 @@ impl RenderOnce for MenuSeparator {
 /// `rule`.
 pub struct Tooltip {
     text: SharedString,
+    /// Standing off the pointer, as one shown by hovering is.
+    clear: bool,
 }
+
+/// How far a hovered tooltip's panel stands from the pointer: GPUI places a
+/// tooltip a point from it, which would lay the panel over the control it
+/// names. Down (or up, when GPUI turns it above the pointer at the window's
+/// foot) past the arrow's length, and along a little.
+const POINTER_CLEARANCE: (Pixels, Pixels) = (px(4.), px(22.));
 
 impl Tooltip {
     /// A tooltip saying `text`.
     pub fn new(text: impl Into<SharedString>) -> Self {
-        Self { text: text.into() }
+        Self {
+            text: text.into(),
+            clear: false,
+        }
     }
 
-    /// The view an element's `.tooltip(..)` builder returns.
+    /// The view an element's `.tooltip(..)` builder returns: the panel clear
+    /// of the pointer, fading in.
     pub fn view(text: SharedString, _window: &mut Window, cx: &mut App) -> AnyView {
-        cx.new(|_| Tooltip::new(text)).into()
+        cx.new(|_| Tooltip {
+            clear: true,
+            ..Tooltip::new(text)
+        })
+        .into()
     }
 }
 
@@ -841,7 +857,7 @@ impl Render for Tooltip {
         #[cfg(debug_assertions)]
         TOOLTIPS_DRAWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let look = Look::of(window, cx);
-        div()
+        let panel = div()
             .px(look.space(Space::S))
             .py(look.space(Space::Xs))
             .bg(look.palette.bg.hsla())
@@ -849,7 +865,22 @@ impl Render for Tooltip {
             .border_color(look.palette.rule.hsla())
             .text_role(TypeRole::Fine, &look)
             .text_color(look.palette.ink.hsla())
-            .child(self.text.clone())
+            .child(self.text.clone());
+        if !self.clear {
+            return panel.into_any_element();
+        }
+        // Clear space round the panel, not hit-tested, so the panel neither
+        // covers the control nor sits under the arrow; each showing is a new
+        // view, so each fades in once.
+        let (along, down) = POINTER_CLEARANCE;
+        div()
+            .px(along)
+            .py(down)
+            .child(super::FadeIn::new(
+                ElementId::named_usize("tooltip", cx.entity_id().as_u64() as usize),
+                panel,
+            ))
+            .into_any_element()
     }
 }
 
