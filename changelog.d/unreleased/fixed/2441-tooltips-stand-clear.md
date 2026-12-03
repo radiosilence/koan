@@ -1,0 +1,1 @@
+- **Tooltips no longer flicker over the control they name.** A tooltip on the desktop app sat a point from the pointer, its panel covering the button under it, which vanished as the tooltip showed and came back as it went. It now stands clear of the pointer and fades in.
