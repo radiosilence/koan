@@ -1233,13 +1233,17 @@ mod tests {
     }
 
     #[test]
-    fn the_whole_queue_stops_short_of_a_whole_library() {
+    fn unset_stops_short_of_a_whole_library() {
         let tracks: Vec<i64> = (1..=1000).collect();
         let (inner, ids, _) = queue_over(&tracks);
         inner.state.set_cursor(Some(ids[0].1));
-        let window = playback_window(&inner.state, &config::Config::default());
-        assert_eq!(window.len(), WHOLE_QUEUE_AHEAD as usize + 1);
+        let mut cfg = config::Config::default();
+        let window = playback_window(&inner.state, &cfg);
+        assert_eq!(window.len(), config::DOWNLOAD_AHEAD_DEFAULT as usize + 1);
         assert_eq!(window[0], ids[0], "from the cursor");
+
+        cfg.remote.download_ahead = Some(config::DOWNLOAD_AHEAD_ALL);
+        assert_eq!(playback_window(&inner.state, &cfg).len(), 1000);
     }
 
     #[test]
