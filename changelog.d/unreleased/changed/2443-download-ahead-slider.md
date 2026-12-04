@@ -1,0 +1,1 @@
+- **Download ahead is a slider.** Its stops run 0, 1, 2, 3, 5, 10, 25, 50, 100, 250 and ∞; ∞ fetches the whole queue however long, where the old "whole queue" stopped at 250. Unset still means 250.

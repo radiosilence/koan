@@ -1,6 +1,8 @@
 //! What the download cache keeps, read from the limit as the core reads it,
 //! and turning a typed limit into one.
 
+use koan_core::config::{DOWNLOAD_AHEAD_ALL, DOWNLOAD_AHEAD_DEFAULT};
+
 /// How much of what is downloaded to play the cache keeps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Keeping {
@@ -76,25 +78,38 @@ pub fn lowers(limit: &str, current: &str, stored: u64) -> bool {
     bytes < stored && now.is_none_or(|now| bytes < now)
 }
 
-/// Download ahead's choices: none to ten, a number set by hand past them as
-/// itself, and the whole queue as `None`.
-pub fn ahead_options(set: Option<u32>) -> Vec<(String, Option<u32>)> {
-    let mut options = vec![
-        ("Playing track only".to_owned(), Some(0)),
-        ("1 track".to_owned(), Some(1)),
-    ];
-    options.extend((2..=10).map(|n| (format!("{n} tracks"), Some(n))));
-    if let Some(n) = set.filter(|n| *n > 10) {
-        options.push((format!("{n} tracks"), Some(n)));
+/// Download ahead's stops along its slider, the whole queue last. Unset
+/// counts as the default's stop; a number set by hand between two stops is a
+/// stop of its own.
+pub fn ahead_stops(set: Option<u32>) -> Vec<u32> {
+    let mut stops = vec![0, 1, 2, 3, 5, 10, 25, 50, 100, 250, DOWNLOAD_AHEAD_ALL];
+    if let Some(n) = set.filter(|n| !stops.contains(n)) {
+        let at = stops.partition_point(|s| *s < n);
+        stops.insert(at, n);
     }
-    options.push(("Whole queue, up to 250".to_owned(), None));
-    options
+    stops
+}
+
+/// Where `set` sits among `stops`.
+pub fn ahead_stop(stops: &[u32], set: Option<u32>) -> usize {
+    let n = set.unwrap_or(DOWNLOAD_AHEAD_DEFAULT);
+    stops.iter().position(|s| *s == n).unwrap_or(0)
+}
+
+/// A download-ahead value in words, for its row.
+pub fn ahead_label(n: u32) -> String {
+    match n {
+        0 => "Playing track only".into(),
+        1 => "1 track".into(),
+        DOWNLOAD_AHEAD_ALL => "Whole queue".into(),
+        n => format!("{n} tracks"),
+    }
 }
 
 /// The note under the downloads section.
-pub fn downloads_note(ahead: Option<u32>, keeping: Keeping) -> String {
+pub fn downloads_note(ahead: u32, keeping: Keeping) -> String {
     let mut lines = Vec::new();
-    if ahead == Some(0) {
+    if ahead == 0 {
         lines.push(
             "Nothing plays gaplessly, and each track waits for its download before it starts.",
         );
@@ -143,11 +158,14 @@ mod tests {
     }
 
     #[test]
-    fn offers_download_ahead() {
-        let options = ahead_options(Some(3));
-        assert_eq!(options.first().unwrap().1, Some(0));
-        assert_eq!(options.last().unwrap().1, None);
-        assert_eq!(options.len(), 12);
-        assert!(ahead_options(Some(25)).iter().any(|o| o.1 == Some(25)));
+    fn stops_download_ahead() {
+        let stops = ahead_stops(None);
+        assert_eq!(stops.first(), Some(&0));
+        assert_eq!(stops.last(), Some(&DOWNLOAD_AHEAD_ALL));
+        assert_eq!(stops[ahead_stop(&stops, None)], DOWNLOAD_AHEAD_DEFAULT);
+        let by_hand = ahead_stops(Some(7));
+        assert_eq!(by_hand[ahead_stop(&by_hand, Some(7))], 7);
+        assert!(by_hand.is_sorted());
+        assert_eq!(ahead_label(DOWNLOAD_AHEAD_ALL), "Whole queue");
     }
 }

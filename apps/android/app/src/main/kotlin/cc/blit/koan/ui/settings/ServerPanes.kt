@@ -275,10 +275,25 @@ fun DownloadsPane(model: SettingsModel) {
                 ahead,
                 listOf("Playing track only" to 0, "1 track" to 1) +
                     (2..10).map { "$it tracks" to it } +
+                    listOf(25, 50, 100).map { "$it tracks" to it } +
                     // A number past the choices, set by hand, shows as itself.
-                    listOfNotNull(ahead.takeIf { it > 10 }?.let { "$it tracks" to it }) +
-                    ("Whole queue, up to 250" to -1),
-            ) { n -> model.edit { it.copy(downloadAhead = n.takeIf { it >= 0 }?.toUInt()) } }
+                    listOfNotNull(
+                        ahead.takeIf { it > 10 && it !in listOf(25, 50, 100) && it != Int.MAX_VALUE }
+                            ?.let { "$it tracks" to it },
+                    ) +
+                    ("250 tracks" to -1) +
+                    ("Whole queue" to Int.MAX_VALUE),
+            ) { n ->
+                model.edit {
+                    it.copy(
+                        downloadAhead = when (n) {
+                            -1 -> null
+                            Int.MAX_VALUE -> UInt.MAX_VALUE
+                            else -> n.toUInt()
+                        },
+                    )
+                }
+            }
         }
         item {
             ChoiceRow(

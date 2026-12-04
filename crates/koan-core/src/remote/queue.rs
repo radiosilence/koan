@@ -425,26 +425,29 @@ fn sync(inner: &Arc<Inner>) {
     }
 }
 
-/// How far past the playing track "the whole queue" reaches. A queue holding
-/// a whole library would otherwise fetch the whole library; the window moves
-/// with the cursor, so a queue this long is still fetched as it plays.
-const WHOLE_QUEUE_AHEAD: u32 = 250;
-
 /// The entries to fetch, from the cursor on: as many as `download_ahead`
-/// allows past the playing one ([`WHOLE_QUEUE_AHEAD`] when it is unset), then
+/// allows past the playing one (`config::DOWNLOAD_AHEAD_DEFAULT` when it is
+/// unset), then
 /// as many of those as the cache limit has room for
 /// (`helpers::playback_window`). When the database cannot say, the limit
 /// cuts nothing. A limit of nothing keeps no cache rather than holding the
 /// queue to a track or two; `download_ahead` alone decides how far ahead it
 /// reaches.
 fn playback_window(state: &SharedPlayerState, cfg: &config::Config) -> Vec<(i64, QueueItemId)> {
-    let ahead = cfg.remote.download_ahead.unwrap_or(WHOLE_QUEUE_AHEAD);
+    let ahead = cfg
+        .remote
+        .download_ahead
+        .unwrap_or(config::DOWNLOAD_AHEAD_DEFAULT);
     let mut order = state.playback_order();
     // Counted from the cursor, which leads the order only when it has a track
     // to fetch.
     let cursor = state.cursor();
     let leads = order.first().is_some_and(|(_, id)| Some(*id) == cursor);
-    order.truncate(ahead as usize + usize::from(leads));
+    order.truncate(
+        usize::try_from(ahead)
+            .unwrap_or(usize::MAX)
+            .saturating_add(usize::from(leads)),
+    );
     let Some(limit) = cfg.cache_limit_bytes().filter(|limit| *limit > 0) else {
         return order;
     };
@@ -1230,13 +1233,17 @@ mod tests {
     }
 
     #[test]
-    fn the_whole_queue_stops_short_of_a_whole_library() {
+    fn unset_stops_short_of_a_whole_library() {
         let tracks: Vec<i64> = (1..=1000).collect();
         let (inner, ids, _) = queue_over(&tracks);
         inner.state.set_cursor(Some(ids[0].1));
-        let window = playback_window(&inner.state, &config::Config::default());
-        assert_eq!(window.len(), WHOLE_QUEUE_AHEAD as usize + 1);
+        let mut cfg = config::Config::default();
+        let window = playback_window(&inner.state, &cfg);
+        assert_eq!(window.len(), config::DOWNLOAD_AHEAD_DEFAULT as usize + 1);
         assert_eq!(window[0], ids[0], "from the cursor");
+
+        cfg.remote.download_ahead = Some(config::DOWNLOAD_AHEAD_ALL);
+        assert_eq!(playback_window(&inner.state, &cfg).len(), 1000);
     }
 
     #[test]

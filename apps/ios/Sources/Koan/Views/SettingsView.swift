@@ -557,15 +557,19 @@ private struct RemoteSettings: View {
         return (Double(bytes) / 1_073_741_824).formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
     }
 
-    /// Download ahead's choices: none to ten, and the whole queue as -1.
+    /// Download ahead's choices: none to a hundred, the default (250) as -1,
+    /// and the whole queue.
     private var aheadOptions: [(label: String, value: Int)] {
         var options: [(label: String, value: Int)] = [("Playing track only", 0), ("1 track", 1)]
-        options += (2...10).map { (label: "\($0) tracks", value: $0) }
+        let stops = Array(2...10) + [25, 50, 100]
+        options += stops.map { (label: "\($0) tracks", value: $0) }
         // A number past the choices, set by hand, shows as itself.
-        if let set = model.settings.downloadAhead.map(Int.init), set > 10 {
+        if let set = model.settings.downloadAhead.map(Int.init), set > 10, set != Int(UInt32.max),
+           !stops.contains(set) {
             options.append((label: "\(set) tracks", value: set))
         }
-        options.append((label: "Whole queue, up to 250", value: -1))
+        options.append((label: "250 tracks", value: -1))
+        options.append((label: "Whole queue", value: Int(UInt32.max)))
         return options
     }
 

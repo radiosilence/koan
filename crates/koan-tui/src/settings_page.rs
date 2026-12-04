@@ -836,19 +836,18 @@ const THEMES: [&str; 2] = ["koan", "ansi"];
 const PALETTES: [&str; 5] = ["theme", "rainbow", "mono", "fire", "neon"];
 const FRAME_RATES: [u8; 3] = [30, 60, 120];
 const SYNC_MINUTES: [u64; 5] = [0, 15, 60, 360, 1440];
-const DOWNLOAD_AHEAD: [Option<u32>; 12] = [
+const DOWNLOAD_AHEAD: [Option<u32>; 11] = [
     Some(0),
     Some(1),
     Some(2),
     Some(3),
-    Some(4),
     Some(5),
-    Some(6),
-    Some(7),
-    Some(8),
-    Some(9),
     Some(10),
+    Some(25),
+    Some(50),
+    Some(100),
     None,
+    Some(koan_core::config::DOWNLOAD_AHEAD_ALL),
 ];
 
 /// The palette's name as the page lists it: `spectrum` and `record` are older
@@ -953,7 +952,8 @@ impl Setting {
             },
             Setting::DownloadWorkers => cfg.remote.download_workers.to_string(),
             Setting::DownloadAhead => match cfg.remote.download_ahead {
-                None => "whole queue, up to 250".into(),
+                None => format!("{} tracks", koan_core::config::DOWNLOAD_AHEAD_DEFAULT),
+                Some(koan_core::config::DOWNLOAD_AHEAD_ALL) => "whole queue".into(),
                 Some(1) => "1 track".into(),
                 Some(n) => format!("{n} tracks"),
             },
@@ -1017,8 +1017,8 @@ impl Setting {
                     (c.remote.download_workers as isize + d).clamp(1, 16) as usize;
             }
             Setting::DownloadAhead => {
-                // A number past the steps, set by hand, sits between the
-                // largest and the whole queue.
+                // A number between the steps, set by hand, sits between the
+                // default and the whole queue.
                 let at = DOWNLOAD_AHEAD
                     .iter()
                     .position(|n| *n == c.remote.download_ahead)
