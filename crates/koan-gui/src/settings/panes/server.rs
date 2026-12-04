@@ -3,7 +3,8 @@
 //! server's library.
 
 use crate::components::{
-    Button, ButtonKind, ChoiceCards, CopyText, Picker, Segmented, Stepper, TextField, Toggle,
+    Button, ButtonKind, ChoiceCards, CopyText, Picker, Segmented, Slider, Stepper, TextField,
+    Toggle,
 };
 use crate::theme::{Icon, Look, Tone, TypeRole, label};
 use koan_kit::app::input::{InputEvent, InputState, TextContentType};
@@ -51,6 +52,8 @@ pub struct ServerPane {
     /// which must not ask again.
     asking_limit: bool,
     cache: Entity<Slice<u64>>,
+    /// Download ahead's stop while its slider is dragged, written when let go.
+    ahead_held: Option<u32>,
     pub(super) share: super::share::ShareForm,
     _subscriptions: Vec<Subscription>,
 }
@@ -197,6 +200,7 @@ impl ServerPane {
             choosing_limit: false,
             asking_limit: false,
             cache,
+            ahead_held: None,
             share,
             _subscriptions: subscriptions,
         }
@@ -722,10 +726,12 @@ impl ServerPane {
         } else {
             keeping
         };
-        let ahead = cache::ahead_options(settings.download_ahead);
-        let ahead_index = ahead
-            .iter()
-            .position(|(_, v)| *v == settings.download_ahead);
+        let stops = cache::ahead_stops(settings.download_ahead);
+        let last = (stops.len() - 1) as f32;
+        let ahead = self
+            .ahead_held
+            .unwrap_or_else(|| stops[cache::ahead_stop(&stops, settings.download_ahead)]);
+        let ahead_index = stops.iter().position(|s| *s == ahead).unwrap_or(0);
         let stored = self.cache.read(cx).0;
         let clearing = self.ctx.model.read(cx).conflicts(Uses::DOWNLOADS);
 
@@ -743,14 +749,30 @@ impl ServerPane {
                 model.update(cx, |m, cx| m.edit(cx, move |s| s.download_workers = n))
             })
         };
-        let ahead_picker = {
-            let model = self.ctx.model.clone();
-            let values: Vec<Option<u32>> = ahead.iter().map(|(_, v)| *v).collect();
-            Picker::new("ahead", ahead.iter().map(|(l, _)| l.as_str()), ahead_index)
+        let ahead_slider = {
+            let (moving, landing) = (entity.clone(), entity.clone());
+            Slider::new("ahead", ahead_index as f32 / last)
                 .named("download ahead")
-                .on_change(move |index, _, cx| {
-                    let value = values[*index];
-                    model.update(cx, |m, cx| m.edit(cx, move |s| s.download_ahead = value))
+                .ends("0", "∞")
+                .step(1.0 / last)
+                .on_change(move |f, _, cx| {
+                    let to = stops[(f.clamp(0.0, 1.0) * last).round() as usize];
+                    moving.update(cx, |pane, cx| {
+                        if pane.ahead_held != Some(to) {
+                            pane.ahead_held = Some(to);
+                            cx.notify();
+                        }
+                    })
+                })
+                .on_commit(move |_, _, cx| {
+                    landing.update(cx, |pane, cx| {
+                        let Some(to) = pane.ahead_held.take() else {
+                            return;
+                        };
+                        pane.ctx
+                            .model
+                            .update(cx, |m, cx| m.edit(cx, move |s| s.download_ahead = Some(to)))
+                    })
                 })
         };
         let keeping_picker = Picker::new(
@@ -769,8 +791,9 @@ impl ServerPane {
 
         let mut rows = vec![
             workers.into_any_element(),
-            Row::new("Download ahead")
-                .control(ahead_picker)
+            Row::new(format!("Download ahead: {}", cache::ahead_label(ahead)))
+                .stacked()
+                .control(div().w_full().child(ahead_slider))
                 .into_any_element(),
             Row::new("Keep downloads")
                 .control(keeping_picker)
@@ -799,7 +822,7 @@ impl ServerPane {
                 )
                 .into_any_element(),
         );
-        let note = cache::downloads_note(settings.download_ahead, keeping);
+        let note = cache::downloads_note(ahead, keeping);
         section(
             Some("Downloads"),
             rows,

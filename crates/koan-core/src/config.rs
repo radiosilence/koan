@@ -333,6 +333,15 @@ pub enum ReplayGainMode {
     Album,
 }
 
+/// How far past the playing track downloads reach while `download_ahead` is
+/// unset. A queue holding a whole library would otherwise fetch the whole
+/// library; the window moves with the cursor, so a longer queue is still
+/// fetched as it plays.
+pub const DOWNLOAD_AHEAD_DEFAULT: u32 = 250;
+
+/// `download_ahead` for the whole queue, however long.
+pub const DOWNLOAD_AHEAD_ALL: u32 = u32::MAX;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RemoteConfig {
@@ -371,10 +380,10 @@ pub struct RemoteConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_limit: Option<String>,
     /// How many tracks past the playing one to fetch ahead of time. None
-    /// fetches the whole queue, up to 250 tracks past the playing one. 0
-    /// fetches only the track being played, so nothing plays gaplessly and
-    /// each new track waits for its download; 1 is the least that keeps
-    /// gapless playback.
+    /// fetches up to [`DOWNLOAD_AHEAD_DEFAULT`]; [`DOWNLOAD_AHEAD_ALL`]
+    /// fetches the whole queue however long. 0 fetches only the track being
+    /// played, so nothing plays gaplessly and each new track waits for its
+    /// download; 1 is the least that keeps gapless playback.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_ahead: Option<u32>,
     /// Sync the library from the server on startup, and on a timer for a server
