@@ -7,4 +7,4 @@ publish = false
 description = "Generates koan-ffi's Swift bindings from a built library."
 
 [dependencies]
-uniffi = { version = "0.32", features = ["cli"] }
+uniffi = { version = "0.33", features = ["cli"] }
