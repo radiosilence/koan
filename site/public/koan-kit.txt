@@ -5034,7 +5034,8 @@ Implements `RenderOnce`.
 Names that lead somewhere: a record's title, a credited artist. Plain
 text until the pointer is on one that leads somewhere, then underlined in
 `ink`. A line of them shares one baseline and, too long for its room,
-ends each name in an ellipsis rather than cutting it mid-glyph.
+ends each name in an ellipsis rather than cutting it mid-glyph; or, in
+`name_lines`, wraps onto as many lines as the names need.
 
 #### `link_text`
 
@@ -5045,6 +5046,20 @@ in `ink`, and a click on it is not also a click on what it sits in.
 pub fn link_text(
     id: impl Into<ElementId>,
     text: impl Into<SharedString>,
+    ink: Hsla,
+    on_click: Option<Handler<ClickEvent>>,
+) -> Stateful<Div>
+```
+
+#### `link_element`
+
+*function* · `link_text` holding `content` in place of plain text: a `Ticker`, for a
+name that scrolls through what does not fit.
+
+```rust
+pub fn link_element(
+    id: impl Into<ElementId>,
+    content: impl IntoElement,
     ink: Hsla,
     on_click: Option<Handler<ClickEvent>>,
 ) -> Stateful<Div>
@@ -5067,6 +5082,21 @@ container lets it be; a name that does not fit ends in an ellipsis.
 
 ```rust
 pub fn name_line(
+    children: Vec<AnyElement>,
+    role: TypeRole,
+    color: Hsla,
+    look: &Look,
+) -> Div
+```
+
+#### `name_lines`
+
+*function* · Names in `role` and `color` that wrap onto as many lines as they need,
+between names and, where one is longer than the line, within it: a
+credit of a conductor, an orchestra and a soloist told whole.
+
+```rust
+pub fn name_lines(
     children: Vec<AnyElement>,
     role: TypeRole,
     color: Hsla,
@@ -7171,7 +7201,7 @@ scrolls with them (`RowList::lead`); row indices count the rows alone.
 
 ```rust
 #[derive(Clone)]
-pub struct RowListState(_, _, _);
+pub struct RowListState(_, _, _, _, _);
 ```
 
 - `pub fn new() -> Self`
@@ -7186,6 +7216,34 @@ pub struct RowListState(_, _, _);
 
   `count` rows, none measured, each guessed at as `kind`. The place is
   kept as far as the new rows reach.
+
+- `pub fn remeasure(&self, range: std::ops::Range<usize>)`
+
+  Rows `range` to be measured again as they are next drawn, where what
+  they hold has changed height: a listing's rows arriving where blank
+  ones stood. The place is kept.
+
+- `pub fn remeasure_all(&self)`
+
+  Every row measured again as it is next drawn: the text size changed,
+  and with it how many lines a title takes.
+
+- `pub fn at_text_scale(&self, scale: f32)`
+
+  The rows are drawn at text size `scale` (the look's `scale.text`):
+  every row is measured again where it changed since the last call, as
+  a wrapping title takes another number of lines. Called each frame.
+
+- `pub fn viewport_height(&self) -> Pixels`
+
+  The list's height on screen as of its last layout: nothing before it
+  is first drawn.
+
+- `pub fn shown(&self) -> std::ops::Range<usize>`
+
+  The rows on screen as of the list's last layout, however it got
+  there: a wheel, the scrollbar, the keys, a restored place. Empty
+  before the list is first laid out.
 
 - `pub fn top(&self) -> RowOffset`
 
@@ -7220,6 +7278,12 @@ pub struct RowListState(_, _, _);
   Where row `ix` was laid out last frame, in the window: for a row
   past the viewport's edge, outside it. `None` for a row the list has
   not laid out.
+
+- `pub fn on_shown(&self, f: impl Fn(std::ops::Range<usize>, &mut Window, &mut App) + 'static)`
+
+  Told the rows on screen each time the list is laid out, however
+  they moved: a wheel, the scrollbar, the keys, a
+  revealed row, a restored place.
 
 - `pub fn on_scroll(&self, f: impl Fn(usize, &mut Window, &mut App) + 'static)`
 
@@ -8271,7 +8335,7 @@ pub fn table_list(
 #### `TableRow`
 
 *struct* · A row of a table: leading cells, a title over lines that flexes and
-truncates, and figure columns trailing, at the heights `RowMetrics`
+truncates (or wraps, `wraps`), and figure columns trailing, at the heights `RowMetrics`
 gives its kind.
 
 ```rust
@@ -8282,6 +8346,17 @@ pub struct TableRow { /* private fields */ }
 - `pub fn new(id: impl Into<ElementId>, kind: RowKind) -> Self`
 
   A row of `kind`, given its cells by the methods.
+
+- `pub fn wraps(self, wraps: bool) -> Self`
+
+  The title and its lines wrap onto as many lines as they need rather
+  than ending in an ellipsis, so the row is as tall as its words, its
+  kind's height the least: a classical movement's title is told from
+  its neighbours by its last words. The trailing figures keep to the
+  title's first line, as the iOS lists set them; beside a leading cell
+  taller than the words (a sleeve) the words are centred, and once they
+  wrap taller the cell keeps to their top. Only in a list that measures each row
+  (`RowList`, `ListState`, or every row laid out), never a uniform one.
 
 - `pub fn landed(self, landing: Option<u64>) -> Self`
 
@@ -8463,6 +8538,123 @@ pub struct StatusLine { /* private fields */ }
 - `pub fn new(text: impl Into<SharedString>, tone: Tone, icon: Option<Icon>) -> Self`
 
   A line saying `text` in `tone`, with an optional glyph.
+
+Implements `RenderOnce`.
+
+### components::ticker
+
+A line too long for its room, shown whole by scrolling through it, as a
+player's title does: it rests at its start, scrolls to show its end,
+rests there and returns. Only a line that overflows moves; one that fits
+is drawn as it stands. The GPU moves it: the line is painted once, in
+slices its room wide, each a layer (`AnimatedLayer`) that the `TICKER`
+program shifts at present time, so the views around it are not drawn
+again while it scrolls. Under Reduce Motion, where the renderer draws no
+shaders, and where the room is too narrow to scroll in (a few ems) or the
+line too long for its slices, it ends in an ellipsis instead.
+
+Why slices: a layer's texture holds what its content painted, and its
+content is clipped by its ancestors. A line laid out past its room's edge
+may be past the window's too, and would come back blank. Each slice is
+the line drawn shifted left by its own multiple of the room's width, so
+what it paints lies inside the room; the program draws, at each pixel of
+the room, whichever slice holds the text the scroll has brought there.
+
+#### `TICKER`
+
+*static* · Where a ticker stands at present time. Uniforms 0 and 1: the slice's start
+along the line and its width, 2 how far the line scrolls, 3, 4 and 5 the
+shares of a cycle spent resting at the start, scrolling and resting at
+the end (the rest of it is the return), all in device pixels where they
+are lengths. Track 1: the cycles run, whose fraction is the place in one.
+
+```rust
+pub static TICKER: ShaderProgram = ShaderProgram {
+    name: "koan-ticker",
+    msl: r#"
+float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {
+    float run = koan_track(u, 1, time);
+    float phase = run - floor(run);
+    float rest = u[3];
+    float travel = max(u[4], 0.0001);
+    float hold = u[5];
+    float back = max(1.0 - rest - travel - hold, 0.0001);
+    float t = 0.0;
+    if (phase < rest) {
+        t = 0.0;
+    } else if (phase < rest + travel) {
+        t = smoothstep(0.0, 1.0, (phase - rest) / travel);
+    } else if (phase < rest + travel + hold) {
+        t = 1.0;
+    } else {
+        t = 1.0 - smoothstep(0.0, 1.0, (phase - rest - travel - hold) / back);
+    }
+    // The place along the line shown at this pixel of the room.
+    float x = position.x - u[0] + u[2] * t;
+    if (x < u[0] || x >= u[0] + u[1]) {
+        return float4(0.0);
+    }
+    float4 c = koan_sample(image, tile, float2(x, position.y) / size);
+    float3 rgb = c.a > 0.0 ? c.rgb / c.a : float3(0.0);
+    return float4(rgb, c.a);
+}
+"#,
+    wgsl: r#"
+fn shade(position: vec2<f32>, size: vec2<f32>, time: f32, u: array<vec4<f32>, 20>, tile: vec4<f32>) -> vec4<f32> {
+    let run = koan_track(u, 1u, time);
+    let phase = run - floor(run);
+    let start = u[0].x;
+    let width = u[0].y;
+    let distance = u[0].z;
+    let rest = u[0].w;
+    let travel = max(u[1].x, 0.0001);
+    let hold = u[1].y;
+    let back = max(1.0 - rest - travel - hold, 0.0001);
+    var t = 0.0;
+    if (phase < rest) {
+        t = 0.0;
+    } else if (phase < rest + travel) {
+        t = smoothstep(0.0, 1.0, (phase - rest) / travel);
+    } else if (phase < rest + travel + hold) {
+        t = 1.0;
+    } else {
+        t = 1.0 - smoothstep(0.0, 1.0, (phase - rest - travel - hold) / back);
+    }
+    let x = position.x - start + distance * t;
+    if (x < start || x >= start + width) {
+        return vec4<f32>(0.0);
+    }
+    let c = koan_sample(tile, vec2<f32>(x, position.y) / size);
+    var rgb = vec3<f32>(0.0);
+    if (c.a > 0.0) {
+        rgb = c.rgb / c.a;
+    }
+    return vec4<f32>(rgb, c.a);
+}
+"#,
+    prepare: None,
+};
+```
+
+#### `Ticker`
+
+*struct* · A line of text that scrolls through what does not fit, in the text style
+it sits in. Takes the width it is given, as a truncated line would.
+
+```rust
+#[derive(IntoElement)]
+pub struct Ticker { /* private fields */ }
+```
+
+- `pub fn new(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self`
+
+  `text` on one line, scrolling for as long as it is drawn.
+
+- `pub fn cycles(self, cycles: u32) -> Self`
+
+  Scrolls `cycles` times each time the line changes, and then rests at
+  its start, cut at the room's edge: for a line always in view, such as
+  a player's bar, which would otherwise keep the screen presenting.
 
 Implements `RenderOnce`.
 
@@ -8988,7 +9180,8 @@ pub fn track_at(u: &[f32; gpui::SHADER_UNIFORMS], k: usize, time: f32) -> f32
 
 ### components::two_lines
 
-A title over a line of detail, each cut to the width it is given.
+A title over a line of detail, each cut to the width it is given, or the
+title scrolling through what does not fit (`ticking`).
 
 #### `TwoLines`
 
@@ -9006,6 +9199,11 @@ pub struct TwoLines { /* private fields */ }
 - `pub fn new(title: impl Into<SharedString>) -> Self`
 
   The title, strong.
+
+- `pub fn ticking(self, id: impl Into<ElementId>, cycles: u32) -> Self`
+
+  The title scrolls through what does not fit, `cycles` times each time
+  it changes (`Ticker`), rather than ending in an ellipsis.
 
 - `pub fn subtitle(self, subtitle: impl Into<SharedString>) -> Self`
 

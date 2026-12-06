@@ -5,6 +5,11 @@
 //! scrolls it tells the artwork cache what is on screen, where a flick will
 //! come to rest, and which rows it is heading for, ported from the Mac grid's
 //! `aim`: the sleeves arrive before their tiles do.
+//!
+//! Or, as the person chooses (`Browse::album_view`), a list: a row a record,
+//! its sleeve beside its title, credit, and year · format, the words
+//! wrapping, so a long title is read whole. Rows of differing heights, made only while on
+//! screen (`RowList`).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -12,11 +17,15 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use crate::components::{UniformListScrollHandle, uniform_list};
+use crate::components::{
+    Cover, CoverArt, Inset, RowKind, RowList, RowListState, RowMetrics, Stack, TableRow, Text,
+    UniformListScrollHandle, uniform_list,
+};
 use koan_kit::app::platform::TouchPhase;
 use koan_kit::app::*;
 use koan_runtime::{AlbumSort, BrowseFilter};
 
+use super::browse::AlbumView;
 use super::covers::{Art, Covers, Key, Priority, Sleeve, UPLOAD_BYTES_PER_FRAME};
 use super::drag::{Playable, PlayableDrag};
 use super::nav::Page;
@@ -25,6 +34,7 @@ use super::tile::{Grid, Part, Record, TileHost, TileState, Tiles};
 use super::tokens::{Paint, Type, Typeset};
 use super::{Dismiss, Lib, SelectAll, actions, chrome};
 use crate::navigator::{Listing, Shelf};
+use crate::theme::{Space, Tone};
 
 #[derive(Clone, PartialEq)]
 struct Query {
@@ -114,8 +124,11 @@ pub struct AlbumGrid {
     /// What the list's context menu acts on: the row last right-clicked.
     menu: Option<actions::MenuTarget>,
     starting: HashSet<i64>,
-    /// Where to put the scroll back to once the records are in.
+    /// Where to put the tiles' scroll back to once the records are in.
     restore: Option<Pixels>,
+    /// Where to put the list back to once it is laid out: kept apart from
+    /// the tiles' offset, which means nothing to the list.
+    restore_place: Option<crate::components::RowOffset>,
     rewinds: u64,
     focus: FocusHandle,
     /// The keyboard's place in the grid, by record.
@@ -130,12 +143,27 @@ pub struct AlbumGrid {
     viewport: f32,
     /// Frames asked for while the list has no height.
     waits: u8,
+    /// Drawn as a list rather than tiles, as of the last frame.
+    as_list: bool,
+    /// The list's rows, measured as drawn, led by the page's header.
+    list: RowListState,
+    /// The rows of the list on screen, as it last reported them.
+    listed: Range<usize>,
+    /// What the list was laid for: how many records, which listing, and the
+    /// text size.
+    list_laid: Option<(usize, u64, u32)>,
+    /// Counts the listings that have landed.
+    listings: u64,
     _subscriptions: Vec<Subscription>,
 }
 
 impl AlbumGrid {
     /// Back to where the last visit left the list, once.
     fn restore_scroll(&mut self) {
+        if self.as_list {
+            // Taken as the list is next laid out (`lay_list`).
+            return;
+        }
         if let Some(y) = self.restore.take() {
             self.scroll
                 .0
@@ -161,7 +189,13 @@ impl AlbumGrid {
         let subscriptions = vec![
             // Cached under the window, and draws the accent.
             crate::theme::observe_accent(cx),
-            cx.observe(&lib.browse, |this, _, cx| this.reload(cx)),
+            cx.observe(&lib.browse, |this, browse, cx| {
+                // The view drawn changes nothing the listing answers to.
+                if (browse.read(cx).album_view == AlbumView::List) != this.as_list {
+                    cx.notify();
+                }
+                this.reload(cx)
+            }),
             // A search's own listing follows its query.
             cx.observe(&lib.search, |this, _, cx| this.reload(cx)),
             cx.observe(&lib.nav, |_, _, cx| cx.notify()),
@@ -184,15 +218,25 @@ impl AlbumGrid {
                         loaded,
                     });
                 }
+                // Kept as the view it was left in: the other view, as the
+                // browser shared through `album_view` may be shown next
+                // time, starts at its top rather than at a place of this
+                // one's.
+                let (as_list, top) = (this.as_list, this.list.top());
                 let offset = Pixels::from(this.heading.borrow().offset);
-                this.lib
-                    .nav
-                    .update(cx, |nav, _| nav.remember_offset(page, offset));
+                this.lib.nav.update(cx, |nav, _| {
+                    if as_list {
+                        nav.remember_place(page, top)
+                    } else {
+                        nav.remember_offset(page, offset)
+                    }
+                });
                 this.lib.covers.update(cx, |c, cx| c.release(id, cx));
             }),
         ];
         let rewinds = lib.nav.read(cx).rewinds(page, cx);
         let restore = lib.nav.read(cx).offset(page);
+        let restore_place = lib.nav.read(cx).place(page);
         let search =
             cx.new(|cx| chrome::SearchField::new(lib.browse.clone(), "filter albums", window, cx));
         let filters = cx.new(|cx| chrome::FilterPanel::new(lib.clone(), true, window, cx));
@@ -205,6 +249,7 @@ impl AlbumGrid {
             Some(k) => (k.records, k.order, Some(k.loaded)),
             None => (Rc::new(Vec::new()), Vec::new(), None),
         };
+        let as_list = lib.browse.read(cx).album_view == AlbumView::List;
         let mut this = Self {
             lib,
             scope,
@@ -230,6 +275,7 @@ impl AlbumGrid {
             menu: None,
             starting: HashSet::new(),
             restore,
+            restore_place,
             rewinds,
             focus: cx.focus_handle().tab_stop(true),
             cursor: Default::default(),
@@ -239,6 +285,27 @@ impl AlbumGrid {
             filters,
             viewport: 0.0,
             waits: 0,
+            as_list,
+            list: {
+                let list = RowListState::new();
+                list.set_lead(true, 0, RowKind::Heading);
+                let weak = cx.weak_entity();
+                // The sleeves follow the rows on screen, however the list
+                // moved.
+                list.on_shown(move |visible, _, cx| {
+                    weak.update(cx, |this, cx| {
+                        if this.listed != visible {
+                            this.listed = visible;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                });
+                list
+            },
+            listed: 0..0,
+            list_laid: None,
+            listings: 0,
             _subscriptions: subscriptions,
         };
         // A kept listing draws at once, where the last visit left it. One
@@ -257,6 +324,7 @@ impl AlbumGrid {
             Some(kept) => {
                 if kept == chrome::Kept::Forget {
                     this.restore = None;
+                    this.restore_place = None;
                 }
                 this.records = Rc::new(Vec::new());
                 this.order.clear();
@@ -335,6 +403,7 @@ impl AlbumGrid {
                     Ok(records) => {
                         this.order = records.iter().map(|r| Playable::Album(r.id)).collect();
                         this.records = Rc::new(records.into_iter().map(Rc::new).collect());
+                        this.listings += 1;
                         this.aimed = None;
                         this.loaded = Some(wanted);
                         this.failed = None;
@@ -577,6 +646,228 @@ impl AlbumGrid {
             .px(grid.inset)
             .h(grid.row)
             .children(tiles)
+            .into_any_element()
+    }
+
+    /// The list told what changed under it since it was last laid out: a
+    /// new listing keeps the row at the top, or comes back to where the last
+    /// visit left the list, once; a new text size measures every row again.
+    fn lay_list(&mut self, p: &Paint) {
+        // No list is drawn without records: the place is kept for the
+        // listing that has them, which a revisit may still be waiting for.
+        if self.records.is_empty() {
+            return;
+        }
+        let text = (p.look.scale.text * 100.0).round() as u32;
+        let laid = (self.records.len(), self.listings, text);
+        match self.list_laid {
+            Some(was) if was == laid => {}
+            Some((len, listings, _)) if len == laid.0 && listings == laid.1 => {
+                self.list.remeasure_all();
+            }
+            _ => {
+                let top = self.restore_place.take().unwrap_or_else(|| self.list.top());
+                self.list.reset(self.records.len(), RowKind::Heading);
+                self.list.scroll_to(top);
+            }
+        }
+        self.list_laid = Some(laid);
+    }
+
+    /// A list row's sleeve: a record heading's, as the queue's.
+    fn row_sleeve(p: &Paint) -> Pixels {
+        RowMetrics::heading_sleeve(&p.look)
+    }
+
+    /// What happens once a frame for the list: the sleeves on screen asked
+    /// for first, then a screen's worth either side, and a few new ones taken
+    /// into the atlas.
+    fn list_frame(&mut self, p: &Paint, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.records.len();
+        // The rows on screen as the list was last laid out, or before it has
+        // been, a screenful's guess from its top.
+        let shown = self.list.shown();
+        let visible = if shown.is_empty() {
+            let first = self.list.top().item_ix;
+            first.min(count)..(first + super::keys::PAGE).min(count)
+        } else {
+            shown.start.min(count)..shown.end.min(count)
+        };
+        self.listed = visible.clone();
+        let scale = window.scale_factor();
+        self.scale.set(scale);
+        let side = Self::row_sleeve(p);
+        let reach = visible.len().max(10);
+        let from = visible.start.saturating_sub(reach);
+        let to = (visible.end + reach).min(count);
+        let ranked: Vec<(Key, Priority)> = (from..to)
+            .map(|i| {
+                let priority = if visible.contains(&i) {
+                    Priority::Visible
+                } else {
+                    Priority::Ahead(i.abs_diff(visible.start).min(i.abs_diff(visible.end)) as f32)
+                };
+                (
+                    Key::new(Art::Album(self.records[i].id), side, scale),
+                    priority,
+                )
+            })
+            .collect();
+        let owner = cx.entity_id();
+        self.lib
+            .covers
+            .update(cx, |covers, cx| covers.request(owner, ranked, cx));
+        if self.lib.covers.update(cx, |c, cx| {
+            c.admit(UPLOAD_BYTES_PER_FRAME, Some(window), cx)
+        }) {
+            window.request_animation_frame();
+        }
+    }
+
+    /// The page's header, which a list leads with: a phone's bar names the
+    /// page, so there the filter field alone.
+    fn list_header(&self, p: &Paint) -> AnyElement {
+        if p.look.compact {
+            return Stack::column()
+                .inset_y(Space::M)
+                .child(chrome::with_filter(&self.search, p))
+                .into_any_element();
+        }
+        Stack::column()
+            .inset_bottom(Space::M)
+            .child(chrome::page_header(
+                p,
+                self.scope.map_or("albums", |shelf| {
+                    super::scope::title(shelf, Listing::Albums)
+                }),
+                chrome::count(self.records.len() as u64, "album", "albums"),
+                div(),
+            ))
+            .into_any_element()
+    }
+
+    /// One record as a list's row: its sleeve, which plays it, beside its
+    /// title, credit and year, which wrap; the heart; a click opens it.
+    fn list_row(&mut self, p: &Paint, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+        let Some(record) = self.records.get(ix).cloned() else {
+            return div().into_any_element();
+        };
+        let id = record.id;
+        let item = Playable::Album(id);
+        let selected = self.selection.contains(item);
+        let p = &p.picked(selected);
+        let pick = self.pick();
+        let (drag, after): (PlayableDrag, actions::After) = match (&pick, selected) {
+            (Some(pick), true) => {
+                let entity = cx.entity();
+                (
+                    pick.clone(),
+                    Some(std::rc::Rc::new(move |cx: &mut App| {
+                        entity.update(cx, |this, cx| {
+                            this.selection.end();
+                            cx.notify();
+                        })
+                    })),
+                )
+            }
+            _ => (PlayableDrag::new(&[item], record.title.clone()), None),
+        };
+        let side = Self::row_sleeve(p);
+        let sleeve = self.lib.covers.update(cx, |c: &mut Covers, _| {
+            c.sleeve(Key::new(Art::Album(id), side, self.scale.get()))
+        });
+        let feed = self.lib.feed.read(cx);
+        let favourite = feed.is_favourite(item);
+        let playing = feed.playing_album == Some(id);
+        let view = cx.weak_entity();
+        let click = |part: Part| {
+            super::listen(
+                view.clone(),
+                move |this: &mut AlbumGrid, e: &ClickEvent, window, cx| {
+                    if part != Part::Title {
+                        cx.stop_propagation();
+                    }
+                    this.clicked(id, part, e.modifiers(), window, cx)
+                },
+            )
+        };
+        let key = id as u64;
+        let credit = record.credit.iter().enumerate().map(|(i, (name, artist))| {
+            crate::components::link_element(
+                ("album-row-credit", key << 8 | i as u64),
+                name.clone(),
+                p.ink,
+                artist.map(|artist| crate::components::link_action(click(Part::Artist(artist)))),
+            )
+            .into_any_element()
+        });
+        let detail: Vec<SharedString> = [record.year.clone(), record.codec.clone()]
+            .into_iter()
+            .flatten()
+            .collect();
+        let heart = crate::components::Heart::new(("album-row-heart", key), favourite)
+            .when(!favourite && !p.look.touch, |d| {
+                d.invisible()
+                    .group_hover(crate::components::ROW_GROUP, |s| s.visible())
+            })
+            .on_click(click(Part::Heart));
+        let target = actions::MenuTarget {
+            items: drag.items.clone(),
+            album: None,
+            after,
+        };
+        let count = self.records.len();
+        let spoken = p.a11y.then(|| {
+            let credit: String = record
+                .credit
+                .iter()
+                .map(|(name, _)| name.as_ref())
+                .collect();
+            crate::components::spoken([
+                record.title.as_ref(),
+                credit.as_str(),
+                record.year.as_deref().unwrap_or(""),
+                if playing { "playing" } else { "" },
+                if favourite { "favourite" } else { "" },
+            ])
+        });
+        TableRow::new(("album-row", key), RowKind::Heading)
+            .wraps(true)
+            .when_some(spoken, |row, spoken| row.spoken(spoken))
+            .when(p.a11y, |row| row.place(ix, count))
+            .when(p.a11y, |row| {
+                let list = self.list.clone();
+                row.on_reveal(move |_, _| list.reveal_around(ix))
+            })
+            .selected(selected)
+            .cursor(self.keyed && self.cursor.at == Some(ix))
+            .when(self.keyed && self.cursor.at == Some(ix), |row| {
+                row.spot(&self.spot)
+            })
+            .lead_exact(
+                side,
+                div()
+                    .id(("album-row-sleeve", key))
+                    .cursor_pointer()
+                    .on_click(click(Part::Sleeve))
+                    .child(Cover::new(CoverArt::from(sleeve), side)),
+            )
+            .title(
+                Text::in_tone(if playing { Tone::Accent } else { Tone::Ink })
+                    .picked(selected)
+                    .child(record.title.clone()),
+            )
+            .when(!record.credit.is_empty(), |row| {
+                row.line(div().flex().flex_wrap().min_w_0().children(credit))
+            })
+            .when(!detail.is_empty(), |row| row.line(detail.join(" · ")))
+            .figure(
+                if p.look.touch { 28.0 } else { 20.0 },
+                div().w_full().flex().justify_center().child(heart),
+            )
+            .on_click(click(Part::Title))
+            .on_drag(drag, |drag: &PlayableDrag, at, _, cx| drag.preview(at, cx))
+            .on_mouse_down(MouseButton::Right, actions::mark(view, target))
             .into_any_element()
     }
 
@@ -871,6 +1162,7 @@ impl AlbumGrid {
             .child(chrome::filter_button(&self.filters, &self.lib, cx))
             .child(chrome::album_sort_button(&self.lib, cx))
             .children(chrome::reshuffle_button(&self.lib, cx))
+            .child(chrome::album_view_button(&self.lib, cx))
             .spacer()
             .child(chrome::pick_toggle(self.selection.is_active(), cx))
             .into_any_element()
@@ -889,6 +1181,7 @@ impl Render for AlbumGrid {
                 .borrow()
                 .base_handle
                 .set_offset(Point::default());
+            self.list.scroll_to_top();
         }
         if let Some(width) = self.width.get() {
             let grid = Grid::for_look(width, &p.look);
@@ -897,7 +1190,20 @@ impl Render for AlbumGrid {
             }
         }
         let count = self.records.len();
-        if let Some(grid) = self.grid {
+        self.as_list = self.lib.browse.read(cx).album_view == AlbumView::List;
+        // A place kept for the other view means nothing to this one, nor
+        // after the view is switched later in the visit.
+        if self.as_list {
+            self.restore = None;
+        } else {
+            self.restore_place = None;
+        }
+        if self.as_list {
+            self.lay_list(p);
+            if count > 0 {
+                self.list_frame(p, window, cx);
+            }
+        } else if let Some(grid) = self.grid {
             self.frame(grid, count, window, cx);
         }
         let narrowed = self.lib.browse.read(cx).is_narrowed();
@@ -941,6 +1247,9 @@ impl Render for AlbumGrid {
                 header.into_any_element()
             }
         });
+        // Drawn as a list of rows, header and all: a listing with records in
+        // it, in the list view.
+        let in_list = self.as_list && !held && self.loaded.is_some() && count > 0;
         let body = match self.grid {
             _ if held => div().into_any_element(),
             _ if self.loaded.is_none() => chrome::failed_state(
@@ -952,6 +1261,26 @@ impl Render for AlbumGrid {
             _ if count == 0 => {
                 chrome::empty_state(crate::theme::Icon::Album, empty_title, empty_detail)
                     .into_any_element()
+            }
+            // The header scrolls away with the rows, which pass under the
+            // toolbar.
+            _ if self.as_list => {
+                let rows = cx.entity();
+                let head = cx.entity();
+                RowList::new(&self.list, move |ix, window, cx| {
+                    rows.update(cx, |this, cx| {
+                        let p = Paint::of(window, cx);
+                        this.list_row(&p, ix, cx)
+                    })
+                })
+                .under_bar()
+                .lead(move |window, cx| {
+                    let p = Paint::of(window, cx);
+                    head.read(cx).list_header(&p)
+                })
+                .follow(&self.spot)
+                .named("albums")
+                .into_any_element()
             }
             Some(grid) => uniform_list(
                 "albums",
@@ -1014,7 +1343,9 @@ impl Render for AlbumGrid {
                 .on_scroll(cx.listener(|this, e: &ScrollEvent, _, _| this.scrolled(e)))
                 .child(measure)
                 .child(body)
-                .children(away_header.map(|header| {
+                // The list leads with the header itself; an empty or failed
+                // listing has no list, so it is drawn here as the tiles' is.
+                .children(away_header.filter(|_| !in_list).map(|header| {
                     crate::components::scrolls_away(
                         header,
                         &self.scroll,
@@ -1023,12 +1354,14 @@ impl Render for AlbumGrid {
                         entity,
                     )
                 }))
-                .child(crate::components::keep_clear(&self.spot, &self.scroll))
-                // GPUI's scrollbar over a virtualised list, which koan-kit's ScrollArea cannot wrap.
-                .child(
-                    crate::components::Scrollbar::vertical(&self.scroll)
-                        .when(away, crate::components::Scrollbar::under_bar),
-                ),
+                .when(!self.as_list, |d| {
+                    d.child(crate::components::keep_clear(&self.spot, &self.scroll))
+                        // GPUI's scrollbar over a virtualised list, which koan-kit's ScrollArea cannot wrap.
+                        .child(
+                            crate::components::Scrollbar::vertical(&self.scroll)
+                                .when(away, crate::components::Scrollbar::under_bar),
+                        )
+                }),
         )
         .when(self.selection.is_active(), |d| {
             d.child(chrome::selection_bar(
@@ -1056,10 +1389,16 @@ impl super::keys::KeyedList for AlbumGrid {
     }
 
     fn columns(&self) -> usize {
+        if self.as_list {
+            return 1;
+        }
         self.grid.map_or(1, |grid| grid.columns)
     }
 
     fn page(&self) -> usize {
+        if self.as_list {
+            return super::keys::screenful(self.list.shown().len());
+        }
         self.heading.borrow().visible.len().max(1)
     }
 
@@ -1076,6 +1415,10 @@ impl super::keys::KeyedList for AlbumGrid {
     }
 
     fn reveal(&mut self, ix: usize, _: &mut Context<Self>) {
+        if self.as_list {
+            self.list.reveal(ix);
+            return;
+        }
         if let Some(grid) = self.grid {
             self.scroll.scroll_to_item(
                 ix / grid.columns.max(1),

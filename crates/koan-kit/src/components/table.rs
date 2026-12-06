@@ -42,7 +42,7 @@ pub fn table_list(
 }
 
 /// A row of a table: leading cells, a title over lines that flexes and
-/// truncates, and figure columns trailing, at the heights `RowMetrics`
+/// truncates (or wraps, `wraps`), and figure columns trailing, at the heights `RowMetrics`
 /// gives its kind.
 #[derive(IntoElement)]
 pub struct TableRow {
@@ -63,6 +63,8 @@ pub struct TableRow {
     /// The first of the rows that landed, which the insertion line closes
     /// into.
     seam: bool,
+    /// The title and lines wrap rather than truncate (`wraps`).
+    wraps: bool,
 }
 
 impl TableRow {
@@ -83,7 +85,21 @@ impl TableRow {
             reveal: None,
             landed: None,
             seam: false,
+            wraps: false,
         }
+    }
+
+    /// The title and its lines wrap onto as many lines as they need rather
+    /// than ending in an ellipsis, so the row is as tall as its words, its
+    /// kind's height the least: a classical movement's title is told from
+    /// its neighbours by its last words. The trailing figures keep to the
+    /// title's first line, as the iOS lists set them; beside a leading cell
+    /// taller than the words (a sleeve) the words are centred, and once they
+    /// wrap taller the cell keeps to their top. Only in a list that measures each row
+    /// (`RowList`, `ListState`, or every row laid out), never a uniform one.
+    pub fn wraps(mut self, wraps: bool) -> Self {
+        self.wraps = wraps;
+        self
     }
 
     /// The row has just landed where it is (dropped there, moved there,
@@ -231,6 +247,11 @@ fn clipped(content: AnyElement) -> Div {
         .whitespace_nowrap()
         .text_ellipsis()
         .child(content)
+}
+
+/// A wrapping row's text: as many lines as its words need.
+fn wrapped(content: AnyElement) -> Div {
+    div().min_w(px(0.)).whitespace_normal().child(content)
 }
 
 /// The hover group every row is, for what shows only under the pointer:
@@ -387,8 +408,14 @@ impl RenderOnce for TableRow {
         let p = look.palette;
         let scale = look.scale.size;
         let selected = self.selected;
+        let wraps = self.wraps;
         let on = p.on_selection.hsla();
-        let cell = |cell: Cell| {
+        // A wrapping row's cells stand on the title's first line, their
+        // content centred in it: a leading cell (a sleeve) at least a line
+        // tall, a trailing figure exactly one, so a touch target larger than
+        // the line reaches past it rather than pushing the row taller.
+        let first_line = look.line_height(TypeRole::Body);
+        let cell = |cell: Cell, lead: bool| {
             match cell.width {
                 Width::Points(points) => div().w(px(points * scale)),
                 Width::Exact(width) => div().w(width),
@@ -398,7 +425,16 @@ impl RenderOnce for TableRow {
             .flex()
             .items_center()
             .justify_end()
+            .when(wraps && lead, |d| d.min_h(first_line))
+            .when(wraps && !lead, |d| d.h(first_line))
             .child(cell.content)
+        };
+        let line = |content: AnyElement| {
+            if wraps {
+                wrapped(content)
+            } else {
+                clipped(content)
+            }
         };
         let heading = self.kind == RowKind::Heading;
         let mut base = self.base;
@@ -444,9 +480,68 @@ impl RenderOnce for TableRow {
             ),
             None => base,
         };
+        let height = RowMetrics::height(self.kind, &look);
+        let leading = self.leading.into_iter().map(|c| cell(c, true));
+        let text = div()
+            .flex_1()
+            .min_w(px(0.))
+            .flex()
+            .flex_col()
+            .justify_center()
+            .children(self.title.map(|title| {
+                line(title)
+                    .text_role(TypeRole::Body, &look)
+                    .text_color(if selected { on } else { p.ink.hsla() })
+            }))
+            .children(self.lines.into_iter().map(|content| {
+                line(content)
+                    .text_role(TypeRole::Meta, &look)
+                    .text_color(if selected { on } else { p.muted.hsla() })
+            }));
+        let trailing = self.trailing.into_iter().map(|figure| {
+            cell(figure, false)
+                .text_role(TypeRole::Meta, &look)
+                .text_color(if selected { on } else { p.muted.hsla() })
+        });
+        // A wrapping row holds its cells and words in a band of their own,
+        // centred in the row while it is no taller than its kind. The
+        // leading cells keep to the band's top. The words and the trailing
+        // figures, top-aligned so the figures keep to the first line, are
+        // centred beside a leading cell taller than they are (a sleeve), and
+        // start at its top once they wrap taller.
+        let gap = RowMetrics::column_gap(&look);
+        let content = if wraps {
+            vec![
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .items_start()
+                    .gap(gap)
+                    .children(leading)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .self_center()
+                            .flex()
+                            .items_start()
+                            .gap(gap)
+                            .child(text)
+                            .children(trailing),
+                    )
+                    .into_any_element(),
+            ]
+        } else {
+            leading
+                .map(IntoElement::into_any_element)
+                .chain(std::iter::once(text.into_any_element()))
+                .chain(trailing.map(IntoElement::into_any_element))
+                .collect()
+        };
         base.group(ROW_GROUP)
             .relative()
-            .h(RowMetrics::height(self.kind, &look))
+            .map(|d| if wraps { d.min_h(height) } else { d.h(height) })
             .w_full()
             .flex()
             .items_center()
@@ -464,33 +559,72 @@ impl RenderOnce for TableRow {
                     .border(look.hairline)
                     .border_color(p.strong.hsla())
             }))
-            .children(self.leading.into_iter().map(cell))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .flex()
-                    .flex_col()
-                    .justify_center()
-                    .children(self.title.map(|title| {
-                        clipped(title)
-                            .text_role(TypeRole::Body, &look)
-                            .text_color(if selected { on } else { p.ink.hsla() })
-                    }))
-                    .children(self.lines.into_iter().map(|line| {
-                        clipped(line)
-                            .text_role(TypeRole::Meta, &look)
-                            .text_color(if selected { on } else { p.muted.hsla() })
-                    })),
-            )
-            .children(self.trailing.into_iter().map(|figure| {
-                cell(figure)
-                    .text_role(TypeRole::Meta, &look)
-                    .text_color(if selected { on } else { p.muted.hsla() })
-            }))
+            .children(content)
             .children(
                 (self.cursor && window.last_input_was_keyboard())
                     .then(|| super::cursor_ring(&look, self.spot.as_ref())),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::TestAppContext;
+
+    use super::*;
+    // `gpui::*` brings GPUI's `test` attribute, which would expand its own
+    // `#[test]` into itself.
+    use core::prelude::v1::test;
+
+    struct Row {
+        title: &'static str,
+    }
+
+    impl Render for Row {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(400.)).child(
+                TableRow::new("row", RowKind::Heading)
+                    .wraps(true)
+                    .lead_exact(
+                        px(80.),
+                        div().size(px(80.)).debug_selector(|| "sleeve".into()),
+                    )
+                    .title(div().debug_selector(|| "title".into()).child(self.title))
+                    .figure(40., div().debug_selector(|| "figure".into()).child("3:12")),
+            )
+        }
+    }
+
+    /// A short title beside a tall sleeve sits at the sleeve's middle, its
+    /// figure on its line; one that wraps taller starts at the sleeve's top.
+    #[gpui::test]
+    fn the_words_are_centred_beside_a_taller_sleeve(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let (row, cx) = cx.add_window_view(|_, _| Row { title: "short" });
+        cx.run_until_parked();
+        let sleeve = cx.debug_bounds("sleeve").expect("drawn");
+        let title = cx.debug_bounds("title").expect("drawn");
+        let figure = cx.debug_bounds("figure").expect("drawn");
+        assert!(
+            (title.center().y - sleeve.center().y).abs() < px(1.),
+            "centred: {title:?} beside {sleeve:?}"
+        );
+        assert!(
+            figure.top() >= title.top() - px(1.) && figure.bottom() <= title.bottom() + px(1.),
+            "on its line: {figure:?} beside {title:?}"
+        );
+        row.update(cx, |row, cx| {
+            row.title = "a title of a great many words that wraps onto line after line \
+                         after line after line after line after line after line";
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let sleeve = cx.debug_bounds("sleeve").expect("drawn");
+        let title = cx.debug_bounds("title").expect("drawn");
+        assert!(title.size.height > sleeve.size.height, "wrapped: {title:?}");
+        assert!(
+            (title.top() - sleeve.top()).abs() < px(1.),
+            "from the sleeve's top"
+        );
     }
 }

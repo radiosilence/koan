@@ -100,9 +100,13 @@ pub struct RowState {
     /// What dragging the row carries, and what its menu acts on: the list's
     /// selection when the row is in it, built once for the selection.
     pub drag: PlayableDrag,
-    /// The list's row kind: one for every row, since a list lays out
-    /// uniform rows (`height`, `text_height` or `art_height`).
+    /// The list's row kind: the least height of every row (`height`,
+    /// `text_height` or `art_height`), and the height of each in a list of
+    /// uniform rows.
     pub kind: RowKind,
+    /// The title and credit wrap onto as many lines as they need, in a list
+    /// that measures each row; in a uniform list each is cut to one line.
+    pub wraps: bool,
     /// A glyph before the figures, with what it means under the pointer: a
     /// play another client scrobbled in, in the history.
     pub note: Option<(crate::theme::Icon, &'static str)>,
@@ -182,14 +186,17 @@ pub fn track_row<V: TrackList>(
     let names_artist = state.gathered
         || track.credit_differs
         || page_artist.is_some_and(|a| track.artist_id != Some(a));
-    let mut detail = div().flex().min_w_0();
+    let wraps = state.wraps;
+    // Wrapping, the names break between them and, one longer than the line,
+    // within it; otherwise the record gives way to an ellipsis.
+    let mut detail = div().flex().min_w_0().when(wraps, |d| d.flex_wrap());
     // A right press on a name in a pick acts on the pick, not the name.
     let name_menus = !(state.selected && state.drag.items.len() > 1);
     if names_artist {
         detail = detail.children(track.artist_credit.iter().enumerate().map(|(i, part)| {
             let span = div()
                 .id(("row-credit", key << 8 | i as u64))
-                .flex_none()
+                .map(|d| if wraps { d.min_w_0() } else { d.flex_none() })
                 .child(part.text.clone());
             match part.artist_id {
                 Some(artist) => span
@@ -228,7 +235,7 @@ pub fn track_row<V: TrackList>(
                         )
                     })
                     .min_w_0()
-                    .truncate()
+                    .when(!wraps, |d| d.truncate())
                     .child(track.album_title.clone()),
             );
     }
@@ -279,6 +286,7 @@ pub fn track_row<V: TrackList>(
         ])
     });
     TableRow::new(("row", key), state.kind)
+        .wraps(wraps)
         .when_some(spoken, |row, spoken| row.spoken(spoken))
         .when_some(state.place.filter(|_| p.a11y), |row, (ix, count)| {
             row.place(ix, count)

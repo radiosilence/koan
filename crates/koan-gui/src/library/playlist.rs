@@ -1289,6 +1289,8 @@ impl PlaylistPage {
 impl Render for PlaylistPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = Paint::of(window, cx);
+        // Titles wrap, onto more lines at a larger text size.
+        self.list.at_text_scale(p.look.scale.text);
         #[cfg(feature = "profiler")]
         crate::measure::TOP.store(
             self.list.top().item_ix,

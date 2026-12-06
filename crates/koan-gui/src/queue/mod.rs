@@ -189,8 +189,12 @@ pub struct QueueView {
     /// Their order, so rows after a removed one can close up.
     order: Vec<(String, usize)>,
     /// Under touch, the rows moved up by an edit that removed rows above
-    /// them: how many went, and how many edits have closed rows up.
-    closing: HashMap<String, [i32; 3]>,
+    /// them: by how far, and how many edits have closed rows up.
+    closing: HashMap<String, Closing>,
+    /// The rows on screen as last laid out, by key, with their measured
+    /// heights: what a row closing up over them moves by, since a row that
+    /// wraps is taller than its kind.
+    heights: HashMap<String, Pixels>,
     closings: u64,
     /// How many times picking has been entered or left.
     pick_changes: u64,
@@ -331,6 +335,7 @@ impl QueueView {
             landing: 0,
             order: Vec::new(),
             closing: HashMap::new(),
+            heights: HashMap::new(),
             closings: 0,
             pick_changes: 0,
             pick_shift: None,
@@ -364,22 +369,7 @@ impl QueueView {
         let order = laid_out(&queue.rows, &queue.base);
         self.closing.clear();
         if !gone.is_empty() && gone.len() < self.known.len() {
-            let mut above = [0; 3];
-            let mut was: HashMap<&str, [i32; 3]> = HashMap::new();
-            for (key, kind) in &self.order {
-                was.insert(key, above);
-                above[*kind] += 1;
-            }
-            let mut above = [0; 3];
-            for (key, kind) in &order {
-                if let Some(before) = was.get(key.as_str()) {
-                    let closes = std::array::from_fn(|k| before[k] - above[k]);
-                    if closes != [0; 3] {
-                        self.closing.insert(key.clone(), closes);
-                    }
-                }
-                above[*kind] += 1;
-            }
+            self.closing = closings(&self.order, &order, &self.heights);
             self.closings += 1;
         }
         let closed = !self.closing.is_empty();
@@ -477,6 +467,16 @@ impl QueueView {
         self.whole = queue.whole;
         self.selected.retain(|id| queue.at.contains_key(id));
         let top = self.list.top();
+        // The rows on screen as measured, before the reset forgets them, for
+        // the rows below a removed one to close up by (`land`).
+        self.heights = self
+            .list
+            .shown()
+            .filter_map(|ix| {
+                let (key, _) = self.order.get(ix)?;
+                Some((key.clone(), self.list.row_bounds(ix)?.size.height))
+            })
+            .collect();
         // A hint for the rows not yet measured, so the scrollbar is sized for
         // the whole queue from the first frame.
         self.list.reset(queue.rows.len(), RowKind::Text);
@@ -1123,14 +1123,11 @@ impl QueueView {
                     (id, id.clone())
                 }
             };
-            let closes = self.closing.get(&key).map(|above| {
-                let by = ROW_KINDS
-                    .iter()
-                    .zip(above)
-                    .fold(Pixels::ZERO, |by, (kind, n)| {
-                        by + RowMetrics::height(*kind, &p.look) * *n as f32
-                    });
-                (format!("close:{}:{key}", self.closings), by)
+            let closes = self.closing.get(&key).map(|closing| {
+                (
+                    format!("close:{}:{key}", self.closings),
+                    closing.by(&p.look),
+                )
             });
             let shifts = self
                 .pick_shift
@@ -1481,9 +1478,18 @@ pub(crate) fn line(
     color: Hsla,
     p: &Paint,
 ) -> Div {
+    wrapping(content, role, color, p).truncate()
+}
+
+/// `line`, wrapping onto as many lines as it needs.
+pub(crate) fn wrapping(
+    content: impl Into<SharedString>,
+    role: TypeRole,
+    color: Hsla,
+    p: &Paint,
+) -> Div {
     div()
         .min_w_0()
-        .truncate()
         .text_role(role, &p.look)
         .text_color(color)
         .child(content.into())
@@ -1547,6 +1553,69 @@ pub(crate) struct Look<'a> {
 /// The kinds of row a queue is laid out in, in the order `laid_out` numbers
 /// them.
 const ROW_KINDS: [RowKind; 3] = [RowKind::Heading, RowKind::Text, RowKind::Art];
+
+/// How far a row closes up after an edit: the measured heights of the rows
+/// that went from above it, and how many of each kind went unmeasured.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Closing {
+    measured: Pixels,
+    unmeasured: [i32; 3],
+}
+
+impl Closing {
+    /// Row `key` of kind `kind` counted above: by its measured height, or
+    /// by its kind's where it was not on screen.
+    fn add(&mut self, key: &str, kind: usize, heights: &HashMap<String, Pixels>) {
+        match heights.get(key) {
+            Some(h) => self.measured += *h,
+            None => self.unmeasured[kind] += 1,
+        }
+    }
+
+    fn less(self, other: Self) -> Self {
+        Self {
+            measured: self.measured - other.measured,
+            unmeasured: std::array::from_fn(|k| self.unmeasured[k] - other.unmeasured[k]),
+        }
+    }
+
+    fn by(&self, look: &crate::theme::Look) -> Pixels {
+        ROW_KINDS
+            .iter()
+            .zip(self.unmeasured)
+            .fold(self.measured, |by, (kind, n)| {
+                by + RowMetrics::height(*kind, look) * n as f32
+            })
+    }
+}
+
+/// The rows of `now` that close up after an edit from `was`, and how far:
+/// the rows above each before the edit less those above it after, each
+/// at its measured height where `heights` has it.
+fn closings(
+    was: &[(String, usize)],
+    now: &[(String, usize)],
+    heights: &HashMap<String, Pixels>,
+) -> HashMap<String, Closing> {
+    let mut above = Closing::default();
+    let mut before: HashMap<&str, Closing> = HashMap::new();
+    for (key, kind) in was {
+        before.insert(key, above);
+        above.add(key, *kind, heights);
+    }
+    let mut above = Closing::default();
+    let mut closing = HashMap::new();
+    for (key, kind) in now {
+        if let Some(before) = before.get(key.as_str()) {
+            let closes = before.less(above);
+            if closes != Closing::default() {
+                closing.insert(key.clone(), closes);
+            }
+        }
+        above.add(key, *kind, heights);
+    }
+    closing
+}
 
 fn heading_key(first: &str) -> String {
     format!("head:{first}")
@@ -1828,7 +1897,8 @@ pub(crate) fn track(
     } else {
         row
     };
-    let row = picked_circle(row, look);
+    // Every list of tracks measures its rows, so titles and credits wrap.
+    let row = picked_circle(row.wraps(true), look);
     let row = row.lead(if p.look.icons { MARK } else { MARK_WORD }, mark);
     let row = if grouped {
         row.lead(if numbering.wide { PLACE_WIDE } else { PLACE }, place)
@@ -1838,9 +1908,9 @@ pub(crate) fn track(
             sleeve.unwrap_or_else(|| div().into_any_element()),
         )
     };
-    let row = row.title(line(item.title.clone(), TypeRole::Body, title_color, p));
+    let row = row.title(wrapping(item.title.clone(), TypeRole::Body, title_color, p));
     let row = match secondary {
-        Some(parts) => row.line(names(parts, TypeRole::Meta, p.muted, p)),
+        Some(parts) => row.line(links::name_lines(parts, TypeRole::Meta, p.muted, p)),
         None => row,
     };
     row.figure(
@@ -2321,6 +2391,8 @@ fn page_drop(
 impl Render for QueueView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = Paint::of(window, cx);
+        // Titles wrap, onto more lines at a larger text size.
+        self.list.at_text_scale(p.look.scale.text);
         let top = self.list.top().item_ix;
         self.keep_top(top, cx);
         let count = self.rows(cx).len();
@@ -2467,6 +2539,36 @@ impl Render for QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A row below a removed one closes up by the removed row's measured
+    /// height, a wrapped row's two lines, not its kind's one; a removed row
+    /// never measured counts at its kind's.
+    #[test]
+    fn rows_close_up_by_what_went_as_measured() {
+        let rows = |keys: &[(&str, usize)]| -> Vec<(String, usize)> {
+            keys.iter()
+                .map(|(k, kind)| (k.to_string(), *kind))
+                .collect()
+        };
+        let was = rows(&[("a", 1), ("b", 1), ("c", 1), ("d", 1)]);
+        let now = rows(&[("a", 1), ("d", 1)]);
+        let heights: HashMap<String, Pixels> = [
+            ("b".to_string(), Pixels::from(64.)),
+            ("a".to_string(), Pixels::from(32.)),
+        ]
+        .into_iter()
+        .collect();
+        let closing = closings(&was, &now, &heights);
+        assert_eq!(closing.get("a"), None, "nothing went above it");
+        assert_eq!(
+            closing["d"],
+            Closing {
+                measured: Pixels::from(64.),
+                unmeasured: [0, 1, 0],
+            },
+            "b as measured, c at its kind's height"
+        );
+    }
 
     /// Below the last row the drop is at the end and above the first at the
     /// start, whatever row the pointer last crossed; outside the page there

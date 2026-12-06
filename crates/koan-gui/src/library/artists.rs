@@ -7,9 +7,11 @@
 //! contacts do; any other order is one flat list. The order is held in
 //! `Browse` for the run and never written, so a launch opens on the grouped
 //! list.
+//!
+//! Rows are measured as they are drawn, since a long name wraps: a list of
+//! rows of differing heights (`RowList`), made only while on screen.
 
 use std::collections::HashSet;
-use std::ops::Range;
 
 use koan_kit::app::*;
 use koan_runtime::{Artist, ArtistSort, BrowseFilter};
@@ -19,11 +21,12 @@ use super::nav::Page;
 use super::selection::Selection;
 use super::tokens::{Paint, Type, Typeset};
 use super::{Dismiss, Lib, SelectAll, actions, chrome, rows};
-use crate::components::Text;
-use crate::components::{ROW_GROUP, RowKind, RowMetrics, RowNumber, SectionHeading, TableRow};
+use crate::components::{
+    Inset, ROW_GROUP, RowKind, RowList, RowListState, RowNumber, SectionHeading, Stack, TableRow,
+    Text,
+};
 use crate::navigator::{Listing, Shelf};
-use crate::theme::Icon;
-use crate::theme::Tone;
+use crate::theme::{Icon, Space, Tone};
 
 #[derive(Clone, PartialEq)]
 struct Query {
@@ -100,15 +103,18 @@ pub struct ArtistBrowser {
     loading: Option<(Query, u64)>,
     request: u64,
     _load: Option<Task<()>>,
-    scroll: crate::components::UniformListScrollHandle,
-    /// The header's height on a phone, where the list scrolls it away.
-    header_height: std::rc::Rc<std::cell::Cell<Option<Pixels>>>,
+    list: RowListState,
+    /// What the list's lines were laid for: how many, the listing, whether
+    /// the rows were a phone's, and the text size.
+    laid: (usize, u64, bool, u32),
+    /// Counts the listings laid out.
+    listings: u64,
     selection: Selection,
     pick: Option<(u64, PlayableDrag)>,
     /// What the list's context menu acts on: the row last right-clicked.
     menu: Option<actions::MenuTarget>,
     starting: HashSet<i64>,
-    restore: Option<Pixels>,
+    restore: Option<crate::components::RowOffset>,
     rewinds: u64,
     focus: FocusHandle,
     /// The keyboard's place in the list.
@@ -123,15 +129,38 @@ pub struct ArtistBrowser {
 }
 
 impl ArtistBrowser {
-    /// Back to where the last visit left the list, once.
-    fn restore_scroll(&mut self) {
-        if let Some(y) = self.restore.take() {
-            self.scroll
-                .0
-                .borrow()
-                .base_handle
-                .set_offset(crate::components::offset_down(y));
+    /// The kind every line is guessed at before it is measured.
+    fn kind(p: &Paint) -> RowKind {
+        if p.look.compact {
+            RowKind::Text
+        } else {
+            RowKind::Line
         }
+    }
+
+    /// The list told what has changed under it since it was last laid out:
+    /// a new listing keeps the line at the top, or comes back to where the
+    /// last visit left the list, once.
+    fn lay_list(&mut self, p: &Paint) {
+        // No list is drawn without lines: the place is kept for the listing
+        // that has them, which a revisit may still be waiting for.
+        if self.lines.is_empty() {
+            return;
+        }
+        let text = (p.look.scale.text * 100.0).round() as u32;
+        let laid = (self.lines.len(), self.listings, p.look.compact, text);
+        if laid == self.laid {
+            return;
+        }
+        let (len, listings, compact, _) = self.laid;
+        if len != self.lines.len() || listings != self.listings || compact != p.look.compact {
+            let top = self.restore.take().unwrap_or_else(|| self.list.top());
+            self.list.reset(self.lines.len(), Self::kind(p));
+            self.list.scroll_to(top);
+        } else {
+            self.list.remeasure_all();
+        }
+        self.laid = laid;
     }
 
     pub fn new(lib: Lib, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -173,14 +202,14 @@ impl ArtistBrowser {
                         loaded,
                     });
                 }
-                let offset = -this.scroll.0.borrow().base_handle.offset().y;
+                let top = this.list.top();
                 this.lib
                     .nav
-                    .update(cx, |nav, _| nav.remember_offset(page, offset));
+                    .update(cx, |nav, _| nav.remember_place(page, top));
             }),
         ];
         let rewinds = lib.nav.read(cx).rewinds(page, cx);
-        let restore = lib.nav.read(cx).offset(page);
+        let restore = lib.nav.read(cx).place(page);
         let search =
             cx.new(|cx| chrome::SearchField::new(lib.browse.clone(), "filter artists", window, cx));
         let filters = cx.new(|cx| chrome::FilterPanel::new(lib.clone(), true, window, cx));
@@ -205,8 +234,14 @@ impl ArtistBrowser {
             loading: None,
             request: 0,
             _load: None,
-            scroll: crate::components::UniformListScrollHandle::new(),
-            header_height: Default::default(),
+            list: {
+                let list = RowListState::new();
+                list.set_lead(true, 0, RowKind::Line);
+                list
+            },
+            // As a phone's first frame draws, so its look alone is no change.
+            laid: (0, 0, Paint::of(window, cx).look.compact, 0),
+            listings: 0,
             selection: Selection::default(),
             pick: None,
             menu: None,
@@ -233,10 +268,8 @@ impl ArtistBrowser {
             .as_ref()
             .map(|loaded| chrome::kept(loaded, &query, version))
         {
-            Some(chrome::Kept::Draw) => {
-                this.lay_out();
-                this.restore_scroll();
-            }
+            // Its place comes back as the list is laid out (`lay_list`).
+            Some(chrome::Kept::Draw) => this.lay_out(),
             Some(kept) => {
                 if kept == chrome::Kept::Forget {
                     this.restore = None;
@@ -279,6 +312,7 @@ impl ArtistBrowser {
     fn lay_out(&mut self) {
         let grouped = self.loaded.as_ref().is_some_and(|(q, _)| q.grouped());
         self.lines = lay_out(self.artists.iter().map(|a| a.name.as_str()), grouped);
+        self.listings += 1;
         self.line_of = vec![0; self.artists.len()];
         for (line, l) in self.lines.iter().enumerate() {
             if let Line::Artist(ix) = l {
@@ -317,18 +351,13 @@ impl ArtistBrowser {
                         {
                             this.restore = None;
                             this.cursor.place(0);
-                            this.scroll
-                                .0
-                                .borrow()
-                                .base_handle
-                                .set_offset(Point::default());
+                            this.list.scroll_to_top();
                         }
                         this.order = artists.iter().map(|a| Playable::Artist(a.id)).collect();
                         this.artists = artists;
                         this.loaded = Some(wanted);
                         this.lay_out();
                         this.failed = None;
-                        this.restore_scroll();
                     }
                     Err(e) => {
                         log::warn!("artists: {e}");
@@ -371,7 +400,7 @@ impl ArtistBrowser {
 
     fn row(&mut self, p: &Paint, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let Some(artist) = self.artists.get(index).cloned() else {
-            return div().h(rows::height(p)).into_any_element();
+            return div().into_any_element();
         };
         let id = artist.id;
         let item = Playable::Artist(id);
@@ -411,11 +440,8 @@ impl ArtistBrowser {
             .child(artist.name.clone());
         let play = cx.weak_entity();
         let count = self.artists.len();
-        let (line, lines) = (
-            self.line_of.get(index).copied().unwrap_or(index),
-            self.lines.len(),
-        );
-        let scroll = self.scroll.clone();
+        let line = self.line_of.get(index).copied().unwrap_or(index);
+        let list = self.list.clone();
         let phone = p.look.compact;
         let albums = chrome::count(artist.album_count.max(0) as u64, "album", "albums");
         // A phone's row is the name over its record count, and the heart: no
@@ -424,6 +450,7 @@ impl ArtistBrowser {
             ("artist", id as u64),
             if phone { RowKind::Text } else { RowKind::Line },
         )
+        .wraps(true)
         .when(p.a11y, |row| {
             row.spoken(crate::components::spoken([
                 artist.name.as_str(),
@@ -432,7 +459,7 @@ impl ArtistBrowser {
                 if favourite { "favourite" } else { "" },
             ]))
             .place(index, count)
-            .on_reveal(move |_, _| crate::components::reveal_around(&scroll, line, lines))
+            .on_reveal(move |_, _| list.reveal_around(line))
         })
         .selected(selected)
         .cursor(self.keyed && self.cursor.at == Some(index))
@@ -492,29 +519,25 @@ impl ArtistBrowser {
     fn line(&mut self, p: &Paint, i: usize, cx: &mut Context<Self>) -> AnyElement {
         match self.lines.get(i).cloned() {
             Some(Line::Initial(initial, run)) => {
-                let kind = if p.look.compact {
-                    RowKind::Text
-                } else {
-                    RowKind::Line
-                };
-                let scroll = self.scroll.clone();
-                let lines = self.lines.len();
+                let list = self.list.clone();
                 let heading = SectionHeading::new(initial.as_ref())
                     .id(("artist-initial", run))
-                    .in_row(RowMetrics::height(kind, &p.look));
+                    .in_row(crate::components::RowMetrics::height(
+                        Self::kind(p),
+                        &p.look,
+                    ));
                 let heading = if p.a11y {
-                    heading
-                        .on_reveal(move |_, _| crate::components::reveal_around(&scroll, i, lines))
+                    heading.on_reveal(move |_, _| list.reveal_around(i))
                 } else {
                     heading
                 };
-                div()
-                    .px(RowMetrics::page_margin(&p.look))
+                Stack::column()
+                    .page_margins()
                     .child(heading)
                     .into_any_element()
             }
             Some(Line::Artist(ix)) => self.row(p, ix, cx),
-            None => div().h(rows::height(p)).into_any_element(),
+            None => div().into_any_element(),
         }
     }
 
@@ -561,106 +584,86 @@ impl ArtistBrowser {
     }
 }
 
+impl ArtistBrowser {
+    /// The page's header, which the list leads with: a phone's bar names the
+    /// page, so there the filter field alone, a step below the bar.
+    fn header(&self, p: &Paint) -> AnyElement {
+        if p.look.compact {
+            return Stack::column()
+                .inset_y(Space::M)
+                .child(chrome::with_filter(&self.search, p))
+                .into_any_element();
+        }
+        Stack::column()
+            .inset_bottom(Space::M)
+            .child(chrome::page_header(
+                p,
+                self.scope.map_or("artists", |shelf| {
+                    super::scope::title(shelf, Listing::Artists)
+                }),
+                chrome::count(self.artists.len() as u64, "artist", "artists"),
+                div(),
+            ))
+            .into_any_element()
+    }
+}
+
 impl Render for ArtistBrowser {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = &Paint::of(window, cx);
         let rewinds = self.lib.nav.read(cx).rewinds(self.page, cx);
         if rewinds != self.rewinds {
             self.rewinds = rewinds;
-            self.scroll
-                .0
-                .borrow()
-                .base_handle
-                .set_offset(Point::default());
+            self.list.scroll_to_top();
         }
+        self.lay_list(p);
         let narrowed = self.lib.browse.read(cx).is_narrowed();
         // A shelf's "see all" has no filter of its own: it says what the
         // shelf holds, not what the library browser's filter left.
         let (empty_title, empty_detail) =
             super::scope::empty(self.scope, narrowed, "no artists yet");
-        let header = chrome::page_header(
-            p,
-            self.scope.map_or("artists", |shelf| {
-                super::scope::title(shelf, Listing::Artists)
-            }),
-            chrome::count(self.artists.len() as u64, "artist", "artists"),
-            div(),
-        );
         // Until its first listing lands the page draws nothing, then header,
         // total and rows together.
         let held = self.loaded.is_none() && self.failed.is_none();
-        // The list scrolls its header away with the rows, as the iOS app's
-        // does, and passes under the toolbar.
-        let away = !held;
-        let phone = p.look.compact;
-        // The header starts below the bar, which the list scrolls under; a
-        // phone's filter field a step further down.
-        let bar = crate::components::bar_inset(window, cx);
-        let above = if phone {
-            bar + crate::components::RowMetrics::below_bar(&p.look)
-        } else {
-            bar
-        };
-        let lead = if away {
-            self.header_height.get().unwrap_or_default()
-                + bar
-                + crate::components::RowMetrics::below_bar(&p.look)
-        } else {
-            Pixels::ZERO
-        };
-        let entity = cx.entity_id();
-        // A phone's bar names the page: its list leads with the filter field
-        // alone.
-        let away_header = away.then(|| {
-            if phone {
-                chrome::with_filter(&self.search, p)
-            } else {
-                header.into_any_element()
-            }
-        });
         let body = if held {
             div().into_any_element()
-        } else if self.loaded.is_none() {
-            chrome::failed_state(
-                crate::theme::Icon::Artist,
-                self.failed.as_deref().unwrap_or_default(),
-                cx.listener(|this, _, _, cx| this.retry(cx)),
-            )
-            .into_any_element()
-        } else if self.artists.is_empty() {
-            chrome::empty_state(crate::theme::Icon::Artist, empty_title, empty_detail)
+        } else if self.loaded.is_none() || self.artists.is_empty() {
+            let state = if self.loaded.is_none() {
+                chrome::failed_state(
+                    Icon::Artist,
+                    self.failed.as_deref().unwrap_or_default(),
+                    cx.listener(|this, _, _, cx| this.retry(cx)),
+                )
+                .into_any_element()
+            } else {
+                chrome::empty_state(Icon::Artist, empty_title, empty_detail).into_any_element()
+            };
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .pt(crate::components::bar_inset(window, cx))
+                .child(self.header(p))
+                .child(div().flex_1().min_h_0().child(state))
                 .into_any_element()
         } else {
-            let under_foot = crate::components::rows_under_foot(rows::height(p), window, cx);
-            crate::components::uniform_list(
-                "artists",
-                // Blank rows after the last pass under a phone's foot.
-                self.lines.len() + under_foot.0,
-                cx.processor(|this, range: Range<usize>, window, cx| {
+            // The header scrolls away with the rows, as the iOS app's does,
+            // and they pass under the toolbar.
+            let rows_view = cx.entity();
+            let head = cx.entity();
+            RowList::new(&self.list, move |i, window, cx| {
+                rows_view.update(cx, |this, cx| {
                     let p = Paint::of(window, cx);
-                    range.map(|i| this.line(&p, i, cx)).collect::<Vec<_>>()
-                }),
-            )
-            .track_scroll(&self.scroll)
-            .pt(lead)
-            .size_full()
-            .map(|list| {
-                crate::components::spoken_list("artists-list", "artists")
-                    // Reaching below the page so its blank rows come to the
-                    // foot's height (`rows_under_foot`).
-                    .map(|d| {
-                        if under_foot.1 > Pixels::ZERO {
-                            d.absolute()
-                                .top_0()
-                                .left_0()
-                                .right_0()
-                                .bottom(-under_foot.1)
-                        } else {
-                            d.size_full()
-                        }
-                    })
-                    .child(list)
+                    this.line(&p, i, cx)
+                })
             })
+            .under_bar()
+            .lead(move |window, cx| {
+                let p = Paint::of(window, cx);
+                head.read(cx).header(&p)
+            })
+            .follow(&self.spot)
+            .named("artists")
             .into_any_element()
         };
         self.keyed = self.focus.is_focused(window);
@@ -688,21 +691,7 @@ impl Render for ArtistBrowser {
                 .flex_1()
                 .min_h_0()
                 .relative()
-                .child(body)
-                .child(crate::components::keep_clear(&self.spot, &self.scroll))
-                .child(
-                    crate::components::Scrollbar::vertical(&self.scroll)
-                        .when(away, crate::components::Scrollbar::under_bar),
-                )
-                .children(away_header.map(|header| {
-                    crate::components::scrolls_away(
-                        header,
-                        &self.scroll,
-                        above,
-                        self.header_height.clone(),
-                        entity,
-                    )
-                })),
+                .child(body),
         )
         .when(self.selection.is_active(), |d| {
             d.child(chrome::selection_bar(
@@ -748,16 +737,11 @@ impl super::keys::KeyedList for ArtistBrowser {
     /// which may be cut off.
     fn reveal(&mut self, ix: usize, _: &mut Context<Self>) {
         let line = self.line_of.get(ix).copied().unwrap_or(ix);
-        // The top line as drawn; GPUI's `logical_scroll_top_index` exists
-        // only in its test builds.
-        let top = self.scroll.0.borrow().base_handle.logical_scroll_top().0;
+        let top = self.list.top().item_ix;
         let headed = line.checked_sub(1).filter(|above| {
             line <= top + 1 && matches!(self.lines.get(*above), Some(Line::Initial(..)))
         });
-        self.scroll.scroll_to_item(
-            headed.unwrap_or(line),
-            crate::components::ScrollStrategy::Nearest,
-        );
+        self.list.reveal(headed.unwrap_or(line));
     }
 
     /// Return opens the artist, as a double click does.

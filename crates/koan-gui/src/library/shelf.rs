@@ -569,6 +569,7 @@ impl ShelfPage {
                 cursor: (self.on(s.artists.len() + s.albums.len() + index))
                     .then(|| self.spot.clone()),
                 kind: RowKind::Art,
+                wraps: true,
                 place: Some((index, s.tracks.len())),
                 reveal: None,
             };

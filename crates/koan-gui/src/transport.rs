@@ -983,11 +983,18 @@ impl Render for Transport {
                     // credited artist to the artist.
                     .children(entry.map(|e| {
                         let album = e.album_id.map(crate::navigator::Route::Album);
+                        // A title too long for the bar scrolls through
+                        // what it cuts, twice for each track.
                         let names = links::names(
                             vec![
-                                links::link_as(
+                                links::ticking_link(
                                     "np-title".into(),
+                                    ElementId::NamedInteger(
+                                        "np-title-ticker".into(),
+                                        e.track_id.unwrap_or_default() as u64,
+                                    ),
                                     e.title.clone(),
+                                    Some(2),
                                     album,
                                     e.track_id.map(|track| {
                                         links::target(

@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use koan_kit::app::*;
 
+use crate::components::RowOffset;
 use crate::navigator::Navigator;
 pub use crate::navigator::Route as Page;
 
@@ -59,6 +60,9 @@ pub struct Nav {
     offsets: HashMap<Page, Pixels>,
     /// The same, for pages laid out in items of different heights.
     anchors: HashMap<Page, Anchor>,
+    /// The same, for a list of rows (`RowList`): the row at the top and how
+    /// far into it.
+    places: HashMap<Page, RowOffset>,
     /// The track whose details are open over the page.
     pub info: Option<i64>,
     _navigator: Subscription,
@@ -76,12 +80,14 @@ impl Nav {
             let kept = |page: &Page| !page.names_row() || navigator.holds(*page);
             nav.offsets.retain(|page, _| kept(page));
             nav.anchors.retain(|page, _| kept(page));
+            nav.places.retain(|page, _| kept(page));
             cx.notify()
         });
         Self {
             navigator,
             offsets: HashMap::new(),
             anchors: HashMap::new(),
+            places: HashMap::new(),
             info: None,
             _navigator: watch,
         }
@@ -119,9 +125,25 @@ impl Nav {
         self.offsets.get(&page).copied()
     }
 
-    /// Not a change anyone redraws for, so it does not notify.
+    /// Not a change anyone redraws for, so it does not notify. A page keeps
+    /// one kind of place: this replaces a row list's (`remember_place`).
     pub fn remember_offset(&mut self, page: Page, offset: Pixels) {
+        self.places.remove(&page);
         self.offsets.insert(page, offset);
+    }
+
+    /// Where a page's row list was left, if it was left as a list.
+    pub fn place(&self, page: Page) -> Option<RowOffset> {
+        self.places.get(&page).copied()
+    }
+
+    /// A row list's place, kept as the row and how far into it, so it comes
+    /// back to the same row whatever the rows' heights. Replaces an offset
+    /// the page kept while drawn another way (`remember_offset`), which
+    /// means nothing to a list.
+    pub fn remember_place(&mut self, page: Page, place: RowOffset) {
+        self.offsets.remove(&page);
+        self.places.insert(page, place);
     }
 
     /// The page opens at its top next time: a shelf's "see all" opens its
@@ -129,6 +151,7 @@ impl Nav {
     pub fn forget_place(&mut self, page: Page) {
         self.offsets.remove(&page);
         self.anchors.remove(&page);
+        self.places.remove(&page);
     }
 
     pub fn anchor(&self, page: Page) -> Option<Anchor> {
@@ -154,5 +177,54 @@ impl Nav {
         if self.info.take().is_some() {
             cx.notify();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    use koan_kit::app::test::TestAppContext;
+
+    /// A list's place comes back as the row it was, however far into that
+    /// row it was scrolled: a row taller than any guess at it.
+    #[koan_kit::app::test::test]
+    fn a_place_deep_in_a_tall_row_keeps_the_row(cx: &mut TestAppContext) {
+        let navigator = cx.new(|_| Navigator::default());
+        let nav = cx.new(|cx| Nav::new(navigator, cx));
+        let place = RowOffset {
+            item_ix: 7,
+            offset_in_item: Pixels::from(300.),
+        };
+        nav.update(cx, |nav, _| nav.remember_place(Page::Tracks, place));
+        nav.read_with(cx, |nav, _| {
+            assert_eq!(nav.place(Page::Tracks), Some(place))
+        });
+    }
+
+    /// A page keeps the place of the view it was left in alone: the albums'
+    /// tiles' offset is no place in their list, nor the other way round.
+    #[koan_kit::app::test::test]
+    fn a_page_keeps_one_kind_of_place(cx: &mut TestAppContext) {
+        let navigator = cx.new(|_| Navigator::default());
+        let nav = cx.new(|cx| Nav::new(navigator, cx));
+        let place = RowOffset {
+            item_ix: 3,
+            offset_in_item: Pixels::from(10.),
+        };
+        nav.update(cx, |nav, _| {
+            nav.remember_place(Page::Albums, place);
+            nav.remember_offset(Page::Albums, Pixels::from(900.));
+        });
+        nav.read_with(cx, |nav, _| {
+            assert_eq!(nav.place(Page::Albums), None, "left as tiles");
+            assert_eq!(nav.offset(Page::Albums), Some(Pixels::from(900.)));
+        });
+        nav.update(cx, |nav, _| nav.remember_place(Page::Albums, place));
+        nav.read_with(cx, |nav, _| {
+            assert_eq!(nav.offset(Page::Albums), None, "left as a list");
+            assert_eq!(nav.place(Page::Albums), Some(place));
+        });
     }
 }
