@@ -21,7 +21,7 @@ name = "koan_ffi"
 [dependencies]
 koan-runtime = { path = "../koan-runtime" }
 log = "0.4"
-uniffi = "0.32"
+uniffi = "0.33"
 
 # The app's Context, handed to reqwest's certificate verification: see
 # `android.rs`.
