@@ -114,7 +114,7 @@ pub struct ArtistBrowser {
     /// What the list's context menu acts on: the row last right-clicked.
     menu: Option<actions::MenuTarget>,
     starting: HashSet<i64>,
-    restore: Option<Pixels>,
+    restore: Option<crate::components::RowOffset>,
     rewinds: u64,
     focus: FocusHandle,
     /// The keyboard's place in the list.
@@ -129,13 +129,6 @@ pub struct ArtistBrowser {
 }
 
 impl ArtistBrowser {
-    /// What a place in the list is kept as across visits: every line
-    /// reckoned one height, so the same line comes back
-    /// (`RowListState::distance_of`).
-    fn reckoned() -> Pixels {
-        crate::components::RowMetrics::estimate(RowKind::Line)
-    }
-
     /// The kind every line is guessed at before it is measured.
     fn kind(p: &Paint) -> RowKind {
         if p.look.compact {
@@ -156,10 +149,7 @@ impl ArtistBrowser {
         }
         let (_, listings, compact, _) = self.laid;
         if listings != self.listings || compact != p.look.compact {
-            let top = match self.restore.take() {
-                Some(y) => RowListState::place_of(y, Self::reckoned()),
-                None => self.list.top(),
-            };
+            let top = self.restore.take().unwrap_or_else(|| self.list.top());
             self.list.reset(self.lines.len(), Self::kind(p));
             self.list.scroll_to(top);
         } else {
@@ -207,14 +197,14 @@ impl ArtistBrowser {
                         loaded,
                     });
                 }
-                let offset = RowListState::distance_of(this.list.top(), Self::reckoned());
+                let top = this.list.top();
                 this.lib
                     .nav
-                    .update(cx, |nav, _| nav.remember_offset(page, offset));
+                    .update(cx, |nav, _| nav.remember_place(page, top));
             }),
         ];
         let rewinds = lib.nav.read(cx).rewinds(page, cx);
-        let restore = lib.nav.read(cx).offset(page);
+        let restore = lib.nav.read(cx).place(page);
         let search =
             cx.new(|cx| chrome::SearchField::new(lib.browse.clone(), "filter artists", window, cx));
         let filters = cx.new(|cx| chrome::FilterPanel::new(lib.clone(), true, window, cx));

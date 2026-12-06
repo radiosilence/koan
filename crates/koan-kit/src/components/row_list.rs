@@ -24,7 +24,12 @@ pub struct RowListState(
     std::rc::Rc<std::cell::Cell<usize>>,
     /// A row to centre when the list next draws (`centre`).
     std::rc::Rc<std::cell::Cell<Option<usize>>>,
+    /// Told the rows on screen each time the list is laid out (`on_shown`).
+    std::rc::Rc<std::cell::RefCell<Option<Shown>>>,
 );
+
+/// Told the rows on screen.
+type Shown = Box<dyn Fn(std::ops::Range<usize>, &mut Window, &mut App)>;
 
 impl Default for RowListState {
     fn default() -> Self {
@@ -38,6 +43,7 @@ impl RowListState {
         // How far past the screen rows are made ahead of a scroll.
         Self(
             ListState::new(0, ListAlignment::Top, px(400.)),
+            Default::default(),
             Default::default(),
             Default::default(),
         )
@@ -86,23 +92,21 @@ impl RowListState {
         self.0.viewport_bounds().size.height
     }
 
-    /// A place as a distance down the rows, every row reckoned at `row`:
-    /// for keeping a place across visits as one number, which `place_of`
-    /// turns back into the same row.
-    pub fn distance_of(at: RowOffset, row: Pixels) -> Pixels {
-        row * at.item_ix as f32 + at.offset_in_item
-    }
-
-    /// The place `distance_of` reckoned.
-    pub fn place_of(distance: Pixels, row: Pixels) -> RowOffset {
-        if row <= Pixels::ZERO || distance <= Pixels::ZERO {
-            return RowOffset::default();
+    /// The rows on screen as of the list's last layout, however it got
+    /// there: a wheel, the scrollbar, the keys, a restored place. Empty
+    /// before the list is first laid out.
+    pub fn shown(&self) -> std::ops::Range<usize> {
+        let lead = self.lead();
+        let bottom = self.0.viewport_bounds().bottom();
+        let first = self.0.logical_scroll_top().item_ix;
+        let mut end = first;
+        while end < self.0.item_count() {
+            match self.0.bounds_for_item(end) {
+                Some(b) if b.top() < bottom => end += 1,
+                _ => break,
+            }
         }
-        let item_ix = (distance / row).floor() as usize;
-        RowOffset {
-            item_ix,
-            offset_in_item: distance - row * item_ix as f32,
-        }
+        first.saturating_sub(lead)..end.saturating_sub(lead)
     }
 
     /// The row at the top; within the leading header, the first row.
@@ -174,22 +178,11 @@ impl RowListState {
         self.0.bounds_for_item(ix + self.lead())
     }
 
-    /// Called as the list scrolls, with the rows on screen.
-    pub fn on_scroll_range(
-        &self,
-        f: impl Fn(std::ops::Range<usize>, &mut Window, &mut App) + 'static,
-    ) {
-        let lead = self.1.clone();
-        self.0
-            .set_scroll_handler(move |event: &ListScrollEvent, window, cx| {
-                let lead = lead.get();
-                let range = &event.visible_range;
-                f(
-                    range.start.saturating_sub(lead)..range.end.saturating_sub(lead),
-                    window,
-                    cx,
-                )
-            });
+    /// Told the rows on screen each time the list is laid out, however
+    /// they moved: a wheel, the scrollbar, the keys, a
+    /// revealed row, a restored place.
+    pub fn on_shown(&self, f: impl Fn(std::ops::Range<usize>, &mut Window, &mut App) + 'static) {
+        *self.3.borrow_mut() = Some(Box::new(f));
     }
 
     /// Called as the list scrolls, with the first row on screen. The list's
@@ -316,6 +309,20 @@ impl RenderOnce for RowList {
                 // scrolls, and ends its last row above it.
                 .pb(under_foot)
             })
+            .child({
+                // Laid out after the list: the rows it now shows.
+                let state = self.state.clone();
+                canvas(
+                    move |_, window, cx| {
+                        if let Some(f) = state.3.borrow().as_ref() {
+                            f(state.shown(), window, cx);
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_0()
+            })
             .when_some(self.follow, |d, spot| {
                 d.child(super::keep_clear(&spot, &self.state.0))
             })
@@ -324,5 +331,87 @@ impl RenderOnce for RowList {
                     .when(self.under_bar, Scrollbar::under_bar)
                     .when(self.under_foot, Scrollbar::under_foot),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use gpui::{TestAppContext, VisualTestContext};
+
+    use super::*;
+    // `gpui::*` brings GPUI's `test` attribute, which would expand its own
+    // `#[test]` into itself.
+    use core::prelude::v1::test;
+
+    struct Page {
+        list: RowListState,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .child(RowList::new(&self.list, |ix, _, _| {
+                    div()
+                        .h(px(20.))
+                        .child(format!("row {ix}"))
+                        .into_any_element()
+                }))
+        }
+    }
+
+    /// Every range a list told, in order.
+    type Told = Rc<RefCell<Vec<std::ops::Range<usize>>>>;
+
+    /// A list of a hundred rows with a header, and every range it told.
+    fn page(cx: &mut TestAppContext) -> (Entity<Page>, Told, &mut VisualTestContext) {
+        cx.update(crate::theme::init);
+        let told = Rc::new(RefCell::new(Vec::new()));
+        let list = RowListState::new();
+        list.set_lead(true, 100, RowKind::Line);
+        let heard = told.clone();
+        list.on_shown(move |shown, _, _| heard.borrow_mut().push(shown));
+        assert!(list.shown().is_empty(), "nothing shown before a layout");
+        let (page, cx) = cx.add_window_view(|_, _| Page { list });
+        cx.run_until_parked();
+        (page, told, cx)
+    }
+
+    /// The first layout tells the rows it shows: a page needs no wheel to
+    /// learn which rows' artwork to ask for.
+    #[gpui::test]
+    fn the_first_layout_tells_the_rows_shown(cx: &mut TestAppContext) {
+        let (page, told, cx) = page(cx);
+        let last = told.borrow().last().cloned().expect("told");
+        assert_eq!(last.start, 0);
+        assert!(last.len() > 1, "a screenful, not one row: {last:?}");
+        page.read_with(cx, |p, _| assert_eq!(p.list.shown(), last));
+    }
+
+    /// A move by anything but the wheel is told too: a place restored, a
+    /// scroll to the top on a rewind.
+    #[gpui::test]
+    fn a_move_without_the_wheel_is_told(cx: &mut TestAppContext) {
+        let (page, told, cx) = page(cx);
+        page.update(cx, |p, cx| {
+            p.list.scroll_to(RowOffset {
+                item_ix: 30,
+                offset_in_item: Pixels::ZERO,
+            });
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let last = told.borrow().last().cloned().expect("told");
+        assert_eq!(last.start, 30, "the restored place: {last:?}");
+        page.update(cx, |p, cx| {
+            p.list.scroll_to_top();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let last = told.borrow().last().cloned().expect("told");
+        assert_eq!(last.start, 0, "back to the top: {last:?}");
     }
 }

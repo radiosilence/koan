@@ -124,8 +124,11 @@ pub struct AlbumGrid {
     /// What the list's context menu acts on: the row last right-clicked.
     menu: Option<actions::MenuTarget>,
     starting: HashSet<i64>,
-    /// Where to put the scroll back to once the records are in.
+    /// Where to put the tiles' scroll back to once the records are in.
     restore: Option<Pixels>,
+    /// Where to put the list back to once it is laid out: kept apart from
+    /// the tiles' offset, which means nothing to the list.
+    restore_place: Option<crate::components::RowOffset>,
     rewinds: u64,
     focus: FocusHandle,
     /// The keyboard's place in the grid, by record.
@@ -155,12 +158,6 @@ pub struct AlbumGrid {
 }
 
 impl AlbumGrid {
-    /// What a place in the list is kept as across visits: every row reckoned
-    /// one height, so the same row comes back (`RowListState::distance_of`).
-    fn reckoned() -> Pixels {
-        RowMetrics::estimate(RowKind::Heading)
-    }
-
     /// Back to where the last visit left the list, once.
     fn restore_scroll(&mut self) {
         if self.as_list {
@@ -221,19 +218,25 @@ impl AlbumGrid {
                         loaded,
                     });
                 }
-                let offset = if this.as_list {
-                    RowListState::distance_of(this.list.top(), Self::reckoned())
-                } else {
-                    Pixels::from(this.heading.borrow().offset)
-                };
-                this.lib
-                    .nav
-                    .update(cx, |nav, _| nav.remember_offset(page, offset));
+                // Kept as the view it was left in: the other view, as the
+                // browser shared through `album_view` may be shown next
+                // time, starts at its top rather than at a place of this
+                // one's.
+                let (as_list, top) = (this.as_list, this.list.top());
+                let offset = Pixels::from(this.heading.borrow().offset);
+                this.lib.nav.update(cx, |nav, _| {
+                    if as_list {
+                        nav.remember_place(page, top)
+                    } else {
+                        nav.remember_offset(page, offset)
+                    }
+                });
                 this.lib.covers.update(cx, |c, cx| c.release(id, cx));
             }),
         ];
         let rewinds = lib.nav.read(cx).rewinds(page, cx);
         let restore = lib.nav.read(cx).offset(page);
+        let restore_place = lib.nav.read(cx).place(page);
         let search =
             cx.new(|cx| chrome::SearchField::new(lib.browse.clone(), "filter albums", window, cx));
         let filters = cx.new(|cx| chrome::FilterPanel::new(lib.clone(), true, window, cx));
@@ -272,6 +275,7 @@ impl AlbumGrid {
             menu: None,
             starting: HashSet::new(),
             restore,
+            restore_place,
             rewinds,
             focus: cx.focus_handle().tab_stop(true),
             cursor: Default::default(),
@@ -286,8 +290,9 @@ impl AlbumGrid {
                 let list = RowListState::new();
                 list.set_lead(true, 0, RowKind::Heading);
                 let weak = cx.weak_entity();
-                // The sleeves follow the rows on screen.
-                list.on_scroll_range(move |visible, _, cx| {
+                // The sleeves follow the rows on screen, however the list
+                // moved.
+                list.on_shown(move |visible, _, cx| {
                     weak.update(cx, |this, cx| {
                         if this.listed != visible {
                             this.listed = visible;
@@ -319,6 +324,7 @@ impl AlbumGrid {
             Some(kept) => {
                 if kept == chrome::Kept::Forget {
                     this.restore = None;
+                    this.restore_place = None;
                 }
                 this.records = Rc::new(Vec::new());
                 this.order.clear();
@@ -655,10 +661,7 @@ impl AlbumGrid {
                 self.list.remeasure_all();
             }
             _ => {
-                let top = match self.restore.take() {
-                    Some(y) => RowListState::place_of(y, Self::reckoned()),
-                    None => self.list.top(),
-                };
+                let top = self.restore_place.take().unwrap_or_else(|| self.list.top());
                 self.list.reset(self.records.len(), RowKind::Heading);
                 self.list.scroll_to(top);
             }
@@ -676,14 +679,16 @@ impl AlbumGrid {
     /// into the atlas.
     fn list_frame(&mut self, p: &Paint, window: &mut Window, cx: &mut Context<Self>) {
         let count = self.records.len();
-        let visible = if self.listed.is_empty() {
+        // The rows on screen as the list was last laid out, or before it has
+        // been, a screenful's guess from its top.
+        let shown = self.list.shown();
+        let visible = if shown.is_empty() {
             let first = self.list.top().item_ix;
-            let row = f32::from(RowMetrics::height(RowKind::Heading, &p.look)).max(1.0);
-            let shown = (f32::from(self.list.viewport_height()) / row).ceil() as usize + 1;
-            first.min(count)..(first + shown).min(count)
+            first.min(count)..(first + super::keys::PAGE).min(count)
         } else {
-            self.listed.start.min(count)..self.listed.end.min(count)
+            shown.start.min(count)..shown.end.min(count)
         };
+        self.listed = visible.clone();
         let scale = window.scale_factor();
         self.scale.set(scale);
         let side = Self::row_sleeve(p);
@@ -1171,6 +1176,7 @@ impl Render for AlbumGrid {
                 .borrow()
                 .base_handle
                 .set_offset(Point::default());
+            self.list.scroll_to_top();
         }
         if let Some(width) = self.width.get() {
             let grid = Grid::for_look(width, &p.look);
@@ -1229,6 +1235,9 @@ impl Render for AlbumGrid {
                 header.into_any_element()
             }
         });
+        // Drawn as a list of rows, header and all: a listing with records in
+        // it, in the list view.
+        let in_list = self.as_list && !held && self.loaded.is_some() && count > 0;
         let body = match self.grid {
             _ if held => div().into_any_element(),
             _ if self.loaded.is_none() => chrome::failed_state(
@@ -1322,7 +1331,9 @@ impl Render for AlbumGrid {
                 .on_scroll(cx.listener(|this, e: &ScrollEvent, _, _| this.scrolled(e)))
                 .child(measure)
                 .child(body)
-                .children(away_header.filter(|_| !self.as_list).map(|header| {
+                // The list leads with the header itself; an empty or failed
+                // listing has no list, so it is drawn here as the tiles' is.
+                .children(away_header.filter(|_| !in_list).map(|header| {
                     crate::components::scrolls_away(
                         header,
                         &self.scroll,
@@ -1374,7 +1385,7 @@ impl super::keys::KeyedList for AlbumGrid {
 
     fn page(&self) -> usize {
         if self.as_list {
-            return self.listed.len().max(1);
+            return super::keys::screenful(self.list.shown().len());
         }
         self.heading.borrow().visible.len().max(1)
     }

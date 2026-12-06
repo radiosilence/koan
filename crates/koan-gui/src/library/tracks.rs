@@ -84,7 +84,7 @@ pub struct TrackBrowser {
     pick: Option<(u64, PlayableDrag)>,
     /// What the list's context menu acts on: the row last right-clicked.
     menu: Option<actions::MenuTarget>,
-    restore: Option<Pixels>,
+    restore: Option<crate::components::RowOffset>,
     rewinds: u64,
     focus: FocusHandle,
     search: Entity<chrome::SearchField>,
@@ -93,12 +93,6 @@ pub struct TrackBrowser {
 }
 
 impl TrackBrowser {
-    /// What a place in the list is kept as across visits: every row reckoned
-    /// one height, so the same row comes back (`RowListState::distance_of`).
-    fn reckoned() -> Pixels {
-        crate::components::RowMetrics::estimate(RowKind::Art)
-    }
-
     /// The list told what has changed under it since it was last laid out.
     fn lay_list(&mut self, p: &Paint) {
         let text = (p.look.scale.text * 100.0).round() as u32;
@@ -110,10 +104,7 @@ impl TrackBrowser {
         if total != self.total || listings != self.listings {
             // A new listing keeps the row at the top, or comes back to where
             // the last visit left the list, once.
-            let top = match self.restore.take() {
-                Some(y) => RowListState::place_of(y, Self::reckoned()),
-                None => self.list.top(),
-            };
+            let top = self.restore.take().unwrap_or_else(|| self.list.top());
             self.list.reset(self.total as usize, RowKind::Art);
             self.list.scroll_to(top);
         } else {
@@ -170,15 +161,15 @@ impl TrackBrowser {
                         loaded,
                     });
                 }
-                let offset = RowListState::distance_of(this.list.top(), Self::reckoned());
+                let top = this.list.top();
                 this.lib
                     .nav
-                    .update(cx, |nav, _| nav.remember_offset(page, offset));
+                    .update(cx, |nav, _| nav.remember_place(page, top));
                 this.lib.covers.update(cx, |c, cx| c.release(id, cx));
             }),
         ];
         let rewinds = lib.nav.read(cx).rewinds(page, cx);
-        let restore = lib.nav.read(cx).offset(page);
+        let restore = lib.nav.read(cx).place(page);
         let search =
             cx.new(|cx| chrome::SearchField::new(lib.browse.clone(), "filter tracks", window, cx));
         let filters = cx.new(|cx| chrome::FilterPanel::new(lib.clone(), false, window, cx));
@@ -206,8 +197,9 @@ impl TrackBrowser {
                 let list = RowListState::new();
                 list.set_lead(true, 0, RowKind::Art);
                 let weak = cx.weak_entity();
-                // The covers follow the rows on screen.
-                list.on_scroll_range(move |visible, _, cx| {
+                // The covers follow the rows on screen, however the list
+                // moved.
+                list.on_shown(move |visible, _, cx| {
                     weak.update(cx, |this, cx| {
                         if this.visible != visible {
                             this.visible = visible;
@@ -611,15 +603,15 @@ impl Render for TrackBrowser {
             super::scope::empty(self.scope, narrowed, "no tracks yet");
         let scale = window.scale_factor();
         let lead_width = rows::lead_width(p, self.total as usize, window);
-        // The rows on screen as the list last reported them, or from its top
-        // before it has: as many as its height holds at the least row's.
-        let visible = if self.visible.is_empty() {
+        // The rows on screen as the list was last laid out, or before it has
+        // been, a screenful's guess from its top.
+        let total = self.total as usize;
+        let shown = self.list.shown();
+        let visible = if shown.is_empty() {
             let first = self.list.top().item_ix;
-            let row = f32::from(rows::art_height(p)).max(1.0);
-            let shown = (f32::from(self.list.viewport_height()) / row).ceil() as usize + 1;
-            first.min(self.total as usize)..(first + shown).min(self.total as usize)
+            first.min(total)..(first + super::keys::PAGE).min(total)
         } else {
-            self.visible.start.min(self.total as usize)..self.visible.end.min(self.total as usize)
+            shown.start.min(total)..shown.end.min(total)
         };
         self.aim(visible, window, cx);
         // Until its first listing lands the page draws nothing, then header,

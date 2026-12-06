@@ -7004,7 +7004,7 @@ scrolls with them (`RowList::lead`); row indices count the rows alone.
 
 ```rust
 #[derive(Clone)]
-pub struct RowListState(_, _, _);
+pub struct RowListState(_, _, _, _);
 ```
 
 - `pub fn new() -> Self`
@@ -7036,15 +7036,11 @@ pub struct RowListState(_, _, _);
   The list's height on screen as of its last layout: nothing before it
   is first drawn.
 
-- `pub fn distance_of(at: RowOffset, row: Pixels) -> Pixels`
+- `pub fn shown(&self) -> std::ops::Range<usize>`
 
-  A place as a distance down the rows, every row reckoned at `row`:
-  for keeping a place across visits as one number, which `place_of`
-  turns back into the same row.
-
-- `pub fn place_of(distance: Pixels, row: Pixels) -> RowOffset`
-
-  The place `distance_of` reckoned.
+  The rows on screen as of the list's last layout, however it got
+  there: a wheel, the scrollbar, the keys, a restored place. Empty
+  before the list is first laid out.
 
 - `pub fn top(&self) -> RowOffset`
 
@@ -7080,9 +7076,11 @@ pub struct RowListState(_, _, _);
   past the viewport's edge, outside it. `None` for a row the list has
   not laid out.
 
-- `pub fn on_scroll_range(&self, f: impl Fn(std::ops::Range<usize>, &mut Window, &mut App) + 'static)`
+- `pub fn on_shown(&self, f: impl Fn(std::ops::Range<usize>, &mut Window, &mut App) + 'static)`
 
-  Called as the list scrolls, with the rows on screen.
+  Told the rows on screen each time the list is laid out, however
+  they moved: a wheel, the scrollbar, the keys, a
+  revealed row, a restored place.
 
 - `pub fn on_scroll(&self, f: impl Fn(usize, &mut Window, &mut App) + 'static)`
 
