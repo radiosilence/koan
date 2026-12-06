@@ -4,7 +4,8 @@
 //! state directory (`places::state`): these are one front end's runtime
 //! state, not engine settings, so they stay out of `config.toml` and out of
 //! the config directory. The artist sort is held for the run alone: a launch
-//! opens the artist browser grouped by name.
+//! opens the artist browser grouped by name. The album browser's view, its
+//! tiles or a list, is kept with them.
 
 use std::path::PathBuf;
 
@@ -16,12 +17,39 @@ use serde::{Deserialize, Serialize};
 const DEFAULT_ALBUM_SORT: AlbumSort = AlbumSort::RecentlyAdded;
 const DEFAULT_TRACK_SORT: TrackBrowseSort = TrackBrowseSort::Artist;
 
+/// How the album browser draws its records: the grid of sleeves, or a list
+/// of rows whose titles wrap.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AlbumView {
+    #[default]
+    Tiles,
+    List,
+}
+
+impl AlbumView {
+    fn key(self) -> &'static str {
+        match self {
+            AlbumView::Tiles => "tiles",
+            AlbumView::List => "list",
+        }
+    }
+
+    fn of_key(key: &str) -> Option<Self> {
+        match key {
+            "tiles" => Some(AlbumView::Tiles),
+            "list" => Some(AlbumView::List),
+            _ => None,
+        }
+    }
+}
+
 pub struct Browse {
     writer: Writer,
     pub filter: BrowseFilter,
     pub search: String,
     pub album_sort: AlbumSort,
     pub track_sort: TrackBrowseSort,
+    pub album_view: AlbumView,
     /// The artist sort chosen this run, never written: without one the
     /// listing takes the natural order (`effective_artist_sort`).
     pub artist_sort: Option<ArtistSort>,
@@ -60,6 +88,11 @@ impl Browse {
                 .as_deref()
                 .and_then(track_sort)
                 .unwrap_or(DEFAULT_TRACK_SORT),
+            album_view: stored
+                .album_view
+                .as_deref()
+                .and_then(AlbumView::of_key)
+                .unwrap_or_default(),
             artist_sort: None,
             seed: seed(),
         }
@@ -75,6 +108,7 @@ impl Browse {
             search: String::new(),
             album_sort: DEFAULT_ALBUM_SORT,
             track_sort: DEFAULT_TRACK_SORT,
+            album_view: AlbumView::default(),
             artist_sort: None,
             seed: seed(),
         }
@@ -176,6 +210,7 @@ impl Browse {
             browse.search.clear();
             browse.album_sort = DEFAULT_ALBUM_SORT;
             browse.track_sort = DEFAULT_TRACK_SORT;
+            browse.album_view = AlbumView::default();
         });
     }
 
@@ -192,6 +227,7 @@ impl Browse {
             genre: f.genre.clone(),
             album_sort: Some(album_sort_key(self.album_sort).into()),
             track_sort: Some(track_sort_key(self.track_sort).into()),
+            album_view: Some(self.album_view.key().into()),
         });
     }
 }
@@ -280,6 +316,7 @@ struct Stored {
     genre: Option<String>,
     album_sort: Option<String>,
     track_sort: Option<String>,
+    album_view: Option<String>,
 }
 
 /// The sorts a menu offers under the current filter and search.
@@ -395,6 +432,20 @@ mod tests {
     }
 
     #[test]
+    fn the_album_view_reads_back_and_defaults_to_tiles() {
+        for view in [AlbumView::Tiles, AlbumView::List] {
+            assert_eq!(AlbumView::of_key(view.key()), Some(view));
+        }
+        assert_eq!(AlbumView::of_key("nonsense"), None);
+        let stored: Stored = serde_json::from_str("{}").unwrap();
+        assert_eq!(
+            stored.album_view.as_deref().and_then(AlbumView::of_key),
+            None
+        );
+        assert_eq!(AlbumView::default(), AlbumView::Tiles);
+    }
+
+    #[test]
     fn a_sort_offered_only_with_a_filter_falls_back_without_it() {
         let mut browse = Browse {
             writer: Writer::spawn(),
@@ -402,6 +453,7 @@ mod tests {
             search: String::new(),
             album_sort: AlbumSort::LastPlayed,
             track_sort: TrackBrowseSort::BestMatch,
+            album_view: AlbumView::List,
             artist_sort: Some(ArtistSort::LastPlayed),
             seed: 0,
         };

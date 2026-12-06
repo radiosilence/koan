@@ -1,7 +1,8 @@
 //! Names that lead somewhere: a record's title, a credited artist. Plain
 //! text until the pointer is on one that leads somewhere, then underlined in
 //! `ink`. A line of them shares one baseline and, too long for its room,
-//! ends each name in an ellipsis rather than cutting it mid-glyph.
+//! ends each name in an ellipsis rather than cutting it mid-glyph; or, in
+//! `name_lines`, wraps onto as many lines as the names need.
 
 use std::sync::Arc;
 
@@ -19,8 +20,24 @@ pub fn link_text(
     ink: Hsla,
     on_click: Option<Handler<ClickEvent>>,
 ) -> Stateful<Div> {
-    // Shrinks with the others on its line, to an ellipsis.
-    let name = div().id(id.into()).min_w_0().truncate().child(text.into());
+    link_element(id, text.into(), ink, on_click)
+}
+
+/// `link_text` holding `content` in place of plain text: a `Ticker`, for a
+/// name that scrolls through what does not fit.
+pub fn link_element(
+    id: impl Into<ElementId>,
+    content: impl IntoElement,
+    ink: Hsla,
+    on_click: Option<Handler<ClickEvent>>,
+) -> Stateful<Div> {
+    // Shrinks with the others on its line, to an ellipsis where its line
+    // ends them (`name_line`), or wraps where its lines wrap (`name_lines`).
+    let name = div()
+        .id(id.into())
+        .min_w_0()
+        .overflow_hidden()
+        .child(content);
     let Some(run) = on_click else {
         return name;
     };
@@ -47,6 +64,21 @@ pub fn name_line(children: Vec<AnyElement>, role: TypeRole, color: Hsla, look: &
         .min_w_0()
         .overflow_hidden()
         .whitespace_nowrap()
+        .text_ellipsis()
+        .text_role(role, look)
+        .text_color(color)
+        .children(children)
+}
+
+/// Names in `role` and `color` that wrap onto as many lines as they need,
+/// between names and, where one is longer than the line, within it: a
+/// credit of a conductor, an orchestra and a soloist told whole.
+pub fn name_lines(children: Vec<AnyElement>, role: TypeRole, color: Hsla, look: &Look) -> Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .min_w_0()
+        .whitespace_normal()
         .text_role(role, look)
         .text_color(color)
         .children(children)

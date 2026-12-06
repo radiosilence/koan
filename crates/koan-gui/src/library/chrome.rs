@@ -764,3 +764,20 @@ mod tests {
         assert_eq!(count(1_234_567, "track", "tracks"), "1,234,567 tracks");
     }
 }
+
+/// The album browser's view: the grid of sleeves, or a list whose titles
+/// wrap. The button offers the other one.
+pub fn album_view_button(lib: &Lib, cx: &App) -> ToolbarButton {
+    let view = lib.browse.read(cx).album_view;
+    let (icon, label, next) = match view {
+        browse::AlbumView::Tiles => (
+            Icon::QueueSection,
+            "show as a list",
+            browse::AlbumView::List,
+        ),
+        browse::AlbumView::List => (Icon::Album, "show as tiles", browse::AlbumView::Tiles),
+    };
+    let browse = lib.browse.clone();
+    ToolbarButton::new("album-view", icon, label)
+        .on_click(move |_, _, cx| browse.update(cx, |b, cx| b.update(cx, |b| b.album_view = next)))
+}

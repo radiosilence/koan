@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.77.7
+
+### Security
+
+- **TLS prefers post-quantum key exchange.** rustls moves to 0.23.48, which always offers the hybrid X25519MLKEM768 group first, so a TLS session with a server that supports it cannot be decrypted later by a quantum computer.
+
+### Changed
+
+- **Download ahead is a slider.** Its stops run 0, 1, 2, 3, 5, 10, 25, 50, 100, 250 and ∞; ∞ fetches the whole queue however long, where the old "whole queue" stopped at 250. Unset still means 250.
+
+### Fixed
+
+- **Tooltips no longer flicker over the control they name.** A tooltip on the desktop app sat a point from the pointer, its panel covering the button under it, which vanished as the tooltip showed and came back as it went. It now stands clear of the pointer and fades in.
+- **A record's page shows its tracks' own numbers.** The kōan app numbered a single-disc record's tracks 1, 2, … by place, so an EP of tracks 2 and 3 showed 1 and 2; it now shows the numbers in the files, and falls back to the place only where a file has none.
+
+### Internal
+
+- **Cargo dependencies updated.** `cargo update` moves 73 crate(s) to their newest releases: `android_system_properties`, `anstream`, `anstyle`, `anstyle-parse`, `anstyle-query`, `anstyle-wincon`, `anyhow`, `arrayvec`, `async-compression`, `async-task`, `brotli`, `brotli-decompressor`, `byteorder`, `cc`, `colorchoice`, `compression-codecs`, `constant_time_eq`, `crc32fast`, `ctrlc`, `datastar`, `env_filter`, `find-msvc-tools`, `futures-lite`, `h2`, `hashbrown`, `http`, `hyper`, `image-webp`, `ipnet`, `jiff`, `jiff-core`, `jiff-static`, `koan-relay-client`, `litrs`, `mac_address`, `owo-colors`, `oxc_sourcemap`, `pathfinder_simd`, `pest`, `pest_derive`, `pest_generator`, `pest_meta`, `pin-project`, `pin-project-internal`, `pin-project-lite`, `polling`, `postcard`, `rangemap`, `rmcp`, `rmcp-macros`, `rustc-hash`, `rustls`, `sha2`, `simd_helpers`, `which`, `windows-link`, `windows-sys`, `windows-sys`, `yeslogic-fontconfig-sys`, `zbus`, `zbus_macros`, `zbus_utils`, `zcheapstr`, `zerocopy`, `zerocopy-derive`, `zip`, `zlib-rs`, `zruntime`, `zstd`, `zstd-safe`, `zstd-sys`, `zune-core`.
+
 ## 0.77.6
 
 ### Added

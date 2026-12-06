@@ -17,6 +17,15 @@ use crate::components::{CursorSpot, ListCursor, Moved, list_actions as keys};
 /// screenful: about one at the rows' height in a window of ordinary size.
 pub const PAGE: usize = 12;
 
+/// How many rows Page Up and Page Down move in a list showing `shown` rows:
+/// `PAGE` before it has been laid out and shows none.
+pub fn screenful(shown: usize) -> usize {
+    match shown {
+        0 => PAGE,
+        shown => shown,
+    }
+}
+
 pub trait KeyedList: Sized + 'static {
     fn cursor(&mut self) -> &mut ListCursor;
     /// Where the cursor was laid out, for a page whose scroll area follows
@@ -200,6 +209,14 @@ pub fn line_below(lines: &[Range<usize>], at: usize, rows: isize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A list not yet laid out still pages by a screenful's guess, not by
+    /// one row.
+    #[test]
+    fn a_list_not_laid_out_pages_by_a_guess() {
+        assert_eq!(screenful(0), PAGE);
+        assert_eq!(screenful(23), 23);
+    }
 
     /// Down a column across a short row and into a list of tracks, and
     /// back.

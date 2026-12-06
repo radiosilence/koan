@@ -92,6 +92,7 @@ mod stepper;
 mod suggestions;
 mod table;
 mod tabs;
+mod ticker;
 mod tile;
 mod toggle;
 mod toolbar;
@@ -177,7 +178,7 @@ pub use inspector::{Inspector, plain_text};
 pub use layer::{AnimatedLayer, LAYER};
 pub use layout::{Divider, Inset, Stack, Text};
 pub use level::Level;
-pub use link_text::{link_action, link_text, name_line};
+pub use link_text::{link_action, link_element, link_text, name_line, name_lines};
 pub use lists::{
     List, ListAlignment, ListOffset, ListState, OVERDRAW, ScrollStrategy, UniformList,
     UniformListScrollHandle, list, list_scrollbar, offset_down, reveal_around, reveal_around_list,
@@ -219,6 +220,7 @@ pub use stepper::Stepper;
 pub use suggestions::{SuggestionHeading, SuggestionPanel, SuggestionRow};
 pub use table::{ROW_GROUP, RowNumber, TableRow, table_list};
 pub use tabs::{StatusLine, TabStrip};
+pub use ticker::{TICKER, Ticker};
 pub use tile::{TileArt, TileMark, TileSleeve, origin_probe, text_widths};
 pub use toggle::{CheckBox, IconToggle, Toggle};
 pub use toolbar::{

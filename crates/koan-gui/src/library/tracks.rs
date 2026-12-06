@@ -6,14 +6,17 @@
 //! library change) is read into a fresh list and swapped in once it covers
 //! the rows on screen, so the old one stays up meanwhile and nothing is
 //! drawn from two listings at once.
+//!
+//! Rows are measured as they are drawn, since a long title wraps: a list of
+//! rows of differing heights (`RowList`), made only while on screen.
 
 use std::collections::HashSet;
 use std::ops::Range;
 
+use crate::components::{Inset, RowKind, RowList, RowListState, Stack};
+use crate::theme::Space;
 use koan_kit::app::*;
 use koan_runtime::{BrowseFilter, Track, TrackBrowseSort};
-// virtualised lists and their scroll state, which GPUI owns and koan-kit's rows sit in.
-use crate::components::{UniformListScrollHandle, uniform_list};
 
 use super::covers::{Art, Key, Priority};
 use super::drag::{Playable, PlayableDrag};
@@ -61,9 +64,14 @@ pub struct TrackBrowser {
     stale: bool,
     request: u64,
     _load: Option<Task<()>>,
-    scroll: UniformListScrollHandle,
-    /// The header's height on a phone, where the list scrolls it away.
-    header_height: std::rc::Rc<std::cell::Cell<Option<Pixels>>>,
+    /// The rows, measured as drawn, led by the page's header.
+    list: RowListState,
+    /// What the list's rows were laid for: the listing's length, how many
+    /// rows had arrived, which listing, and the text size. The rows that
+    /// arrive are measured again, a new listing or text size all of them.
+    laid: (u64, usize, u64, u32),
+    /// Counts the listings swapped in.
+    listings: u64,
     /// The keyboard's place in the list.
     cursor: crate::components::ListCursor,
     /// Where the cursor was laid out, for the menu key and the scroll.
@@ -76,28 +84,38 @@ pub struct TrackBrowser {
     pick: Option<(u64, PlayableDrag)>,
     /// What the list's context menu acts on: the row last right-clicked.
     menu: Option<actions::MenuTarget>,
-    restore: Option<Pixels>,
+    restore: Option<crate::components::RowOffset>,
     rewinds: u64,
     focus: FocusHandle,
     search: Entity<chrome::SearchField>,
     filters: Entity<chrome::FilterPanel>,
-    /// The list's height as of the last frame, to tell when it moved.
-    viewport: f32,
-    /// Frames asked for while the list has no height.
-    waits: u8,
     _subscriptions: Vec<Subscription>,
 }
 
 impl TrackBrowser {
-    /// Back to where the last visit left the list, once.
-    fn restore_scroll(&mut self) {
-        if let Some(y) = self.restore.take() {
-            self.scroll
-                .0
-                .borrow()
-                .base_handle
-                .set_offset(crate::components::offset_down(y));
+    /// The list told what has changed under it since it was last laid out.
+    fn lay_list(&mut self, p: &Paint) {
+        let text = (p.look.scale.text * 100.0).round() as u32;
+        let laid = (self.total, self.tracks.len(), self.listings, text);
+        let (total, len, listings, was) = self.laid;
+        if laid == self.laid {
+            return;
         }
+        if total != self.total || listings != self.listings {
+            // A new listing keeps the row at the top, or comes back to where
+            // the last visit left the list, once.
+            let top = self.restore.take().unwrap_or_else(|| self.list.top());
+            self.list.reset(self.total as usize, RowKind::Art);
+            self.list.scroll_to(top);
+        } else {
+            if was != text {
+                self.list.remeasure_all();
+            }
+            if self.tracks.len() > len {
+                self.list.remeasure(len..self.tracks.len());
+            }
+        }
+        self.laid = laid;
     }
 
     pub fn new(lib: Lib, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -143,15 +161,15 @@ impl TrackBrowser {
                         loaded,
                     });
                 }
-                let offset = -this.scroll.0.borrow().base_handle.offset().y;
+                let top = this.list.top();
                 this.lib
                     .nav
-                    .update(cx, |nav, _| nav.remember_offset(page, offset));
+                    .update(cx, |nav, _| nav.remember_place(page, top));
                 this.lib.covers.update(cx, |c, cx| c.release(id, cx));
             }),
         ];
         let rewinds = lib.nav.read(cx).rewinds(page, cx);
-        let restore = lib.nav.read(cx).offset(page);
+        let restore = lib.nav.read(cx).place(page);
         let search =
             cx.new(|cx| chrome::SearchField::new(lib.browse.clone(), "filter tracks", window, cx));
         let filters = cx.new(|cx| chrome::FilterPanel::new(lib.clone(), false, window, cx));
@@ -175,8 +193,25 @@ impl TrackBrowser {
             stale: false,
             request: 0,
             _load: None,
-            scroll: UniformListScrollHandle::new(),
-            header_height: Default::default(),
+            list: {
+                let list = RowListState::new();
+                list.set_lead(true, 0, RowKind::Art);
+                let weak = cx.weak_entity();
+                // The covers follow the rows on screen, however the list
+                // moved.
+                list.on_shown(move |visible, _, cx| {
+                    weak.update(cx, |this, cx| {
+                        if this.visible != visible {
+                            this.visible = visible;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                });
+                list
+            },
+            laid: (0, 0, 0, 0),
+            listings: 0,
             cursor: Default::default(),
             spot: Default::default(),
             keyed: false,
@@ -189,8 +224,6 @@ impl TrackBrowser {
             focus: cx.focus_handle().tab_stop(true),
             search,
             filters,
-            viewport: 0.0,
-            waits: 0,
             _subscriptions: subscriptions,
         };
         // A kept listing draws at once, where the last visit left it. One
@@ -205,7 +238,8 @@ impl TrackBrowser {
             .as_ref()
             .map(|loaded| chrome::kept(loaded, &query, version))
         {
-            Some(chrome::Kept::Draw) => this.restore_scroll(),
+            // Its place comes back as the list is laid out (`lay_list`).
+            Some(chrome::Kept::Draw) => {}
             Some(kept) => {
                 if kept == chrome::Kept::Forget {
                     this.restore = None;
@@ -321,10 +355,10 @@ impl TrackBrowser {
                                     };
                                     this.cursor.relocate(&ids(&this.tracks), &ids(&tracks));
                                     this.tracks = tracks;
+                                    this.listings += 1;
                                     this.total = page.total;
                                     this.loaded = Some(wanted.clone());
                                     this.failed = None;
-                                    this.restore_scroll();
                                     cx.notify();
                                 }
                             }
@@ -428,13 +462,34 @@ impl TrackBrowser {
             drag,
             note: None,
             cursor: (self.keyed && self.cursor.at == Some(index)).then(|| self.spot.clone()),
-            kind: crate::components::RowKind::Art,
+            kind: RowKind::Art,
+            wraps: true,
             place: Some((index, self.total as usize)),
-            reveal: p
-                .a11y
-                .then(|| Reveal::Uniform(self.scroll.clone(), index, self.total as usize)),
+            reveal: p.a11y.then(|| Reveal::Rows(self.list.clone(), index)),
         };
         rows::track_row(p, &self.tracks[index], index, state, sleeve, None, cx)
+    }
+
+    /// The page's header, which the list leads with: a phone's bar names the
+    /// page, so there the filter field alone, a step below the bar.
+    fn header(&self, p: &Paint) -> AnyElement {
+        if p.look.compact {
+            return Stack::column()
+                .inset_y(Space::M)
+                .child(chrome::with_filter(&self.search, p))
+                .into_any_element();
+        }
+        Stack::column()
+            .inset_bottom(Space::M)
+            .child(chrome::page_header(
+                p,
+                self.scope.map_or("tracks", |shelf| {
+                    super::scope::title(shelf, Listing::Tracks)
+                }),
+                chrome::count(self.total, "track", "tracks"),
+                div(),
+            ))
+            .into_any_element()
     }
 
     fn order(&self) -> Vec<Playable> {
@@ -538,136 +593,72 @@ impl Render for TrackBrowser {
         let rewinds = self.lib.nav.read(cx).rewinds(self.page, cx);
         if rewinds != self.rewinds {
             self.rewinds = rewinds;
-            self.scroll
-                .0
-                .borrow()
-                .base_handle
-                .set_offset(Point::default());
+            self.list.scroll_to_top();
         }
+        self.lay_list(p);
         let narrowed = self.lib.browse.read(cx).is_narrowed();
         // A shelf's "see all" has no filter of its own: it says what the
         // shelf holds, not what the library browser's filter left.
         let (empty_title, empty_detail) =
             super::scope::empty(self.scope, narrowed, "no tracks yet");
-        let header = chrome::page_header(
-            p,
-            self.scope.map_or("tracks", |shelf| {
-                super::scope::title(shelf, Listing::Tracks)
-            }),
-            chrome::count(self.total, "track", "tracks"),
-            div(),
-        );
         let scale = window.scale_factor();
         let lead_width = rows::lead_width(p, self.total as usize, window);
-        // The rows on screen from the scroll's offset, rows being one height;
-        // none above the first, however far a scroll went past the top.
-        let (offset, viewport) = {
-            let state = self.scroll.0.borrow();
-            (
-                (-f32::from(state.base_handle.offset().y)).max(0.0),
-                f32::from(state.base_handle.bounds().size.height),
-            )
+        // The rows on screen as the list was last laid out, or before it has
+        // been, a screenful's guess from its top.
+        let total = self.total as usize;
+        let shown = self.list.shown();
+        let visible = if shown.is_empty() {
+            let first = self.list.top().item_ix;
+            first.min(total)..(first + super::keys::PAGE).min(total)
+        } else {
+            shown.start.min(total)..shown.end.min(total)
         };
-        // The list's bounds come from its last layout: none yet on the first
-        // frame it is drawn, and the old ones just after a resize. Another
-        // frame follows to aim from the real ones; a list at no height at all
-        // (a collapsed pane) gets two tries and then waits for a resize. An
-        // empty listing draws no list, so it has no bounds to wait for.
-        if self.total > 0 {
-            if viewport != self.viewport {
-                self.viewport = viewport;
-                self.waits = 0;
-                window.request_animation_frame();
-            } else if viewport <= 0.0 && self.waits < 2 {
-                self.waits += 1;
-                window.request_animation_frame();
-            }
-        }
-        let row = f32::from(rows::art_height(p)).max(1.0);
-        let last = (((offset + viewport) / row).ceil() as usize).min(self.total as usize);
-        let first = ((offset / row).floor() as usize).min(last);
-        self.aim(first..last, window, cx);
+        self.aim(visible, window, cx);
         // Until its first listing lands the page draws nothing, then header,
         // total and rows together.
         let held = self.loaded.is_none() && self.failed.is_none();
-        // The list scrolls its header away with the rows, as the iOS app's
-        // does, and passes under the toolbar.
-        let away = !held;
-        let phone = p.look.compact;
-        // The header starts below the bar, which the list scrolls under; a
-        // phone's filter field a step further down.
-        let bar = crate::components::bar_inset(window, cx);
-        let above = if phone {
-            bar + crate::components::RowMetrics::below_bar(&p.look)
-        } else {
-            bar
-        };
-        let lead = if away {
-            self.header_height.get().unwrap_or_default()
-                + bar
-                + crate::components::RowMetrics::below_bar(&p.look)
-        } else {
-            Pixels::ZERO
-        };
-        let entity = cx.entity_id();
-        // A phone's bar names the page: its list leads with the filter field
-        // alone.
-        let away_header = away.then(|| {
-            if phone {
-                chrome::with_filter(&self.search, p)
-            } else {
-                header.into_any_element()
-            }
-        });
         let body = if held {
             div().into_any_element()
-        } else if self.loaded.is_none() {
-            chrome::failed_state(
-                crate::theme::Icon::Track,
-                self.failed.as_deref().unwrap_or_default(),
-                cx.listener(|this, _, _, cx| this.retry(cx)),
-            )
-            .into_any_element()
-        } else if self.total == 0 {
-            chrome::empty_state(crate::theme::Icon::Track, empty_title, empty_detail)
+        } else if self.loaded.is_none() || self.total == 0 {
+            let state = if self.loaded.is_none() {
+                chrome::failed_state(
+                    crate::theme::Icon::Track,
+                    self.failed.as_deref().unwrap_or_default(),
+                    cx.listener(|this, _, _, cx| this.retry(cx)),
+                )
+                .into_any_element()
+            } else {
+                chrome::empty_state(crate::theme::Icon::Track, empty_title, empty_detail)
+                    .into_any_element()
+            };
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .pt(crate::components::bar_inset(window, cx))
+                .child(self.header(p))
+                .child(div().flex_1().min_h_0().child(state))
                 .into_any_element()
         } else {
-            let under_foot = crate::components::rows_under_foot(rows::art_height(p), window, cx);
             // Rows past what has arrived are drawn empty, so the scroll bar
-            // is the listing's length from the first page.
-            uniform_list(
-                "tracks",
-                // Blank rows after the last pass under a phone's foot.
-                self.total as usize + under_foot.0,
-                // Builds rows only: uniform_list also calls it to measure a
-                // row, so the cover requests happen once a frame in `render`.
-                cx.processor(move |this, range: Range<usize>, window, cx| {
+            // is the listing's length from the first page. The header
+            // scrolls away with the rows, as the iOS app's does, and they
+            // pass under the toolbar.
+            let rows_view = cx.entity();
+            let head = cx.entity();
+            RowList::new(&self.list, move |i, window, cx| {
+                rows_view.update(cx, |this, cx| {
                     let p = Paint::of(window, cx);
-                    range
-                        .map(|i| this.row(&p, i, scale, lead_width, cx))
-                        .collect::<Vec<_>>()
-                }),
-            )
-            .track_scroll(&self.scroll)
-            .pt(lead)
-            .size_full()
-            .map(|list| {
-                crate::components::spoken_list("tracks-list", "tracks")
-                    // Reaching below the page so its blank rows come to the
-                    // foot's height (`rows_under_foot`).
-                    .map(|d| {
-                        if under_foot.1 > Pixels::ZERO {
-                            d.absolute()
-                                .top_0()
-                                .left_0()
-                                .right_0()
-                                .bottom(-under_foot.1)
-                        } else {
-                            d.size_full()
-                        }
-                    })
-                    .child(list)
+                    this.row(&p, i, scale, lead_width, cx)
+                })
             })
+            .under_bar()
+            .lead(move |window, cx| {
+                let p = Paint::of(window, cx);
+                head.read(cx).header(&p)
+            })
+            .follow(&self.spot)
+            .named("tracks")
             .into_any_element()
         };
         self.keyed = self.focus.is_focused(window);
@@ -694,22 +685,7 @@ impl Render for TrackBrowser {
                     .flex_1()
                     .min_h_0()
                     .relative()
-                    .child(body)
-                    .child(crate::components::keep_clear(&self.spot, &self.scroll))
-                    // GPUI's scrollbar over a virtualised list, which koan-kit's ScrollArea cannot wrap.
-                    .child(
-                        crate::components::Scrollbar::vertical(&self.scroll)
-                            .when(away, crate::components::Scrollbar::under_bar),
-                    )
-                    .children(away_header.map(|header| {
-                        crate::components::scrolls_away(
-                            header,
-                            &self.scroll,
-                            above,
-                            self.header_height.clone(),
-                            entity,
-                        )
-                    })),
+                    .child(body),
             )
             .when(self.selection.is_active(), |d| {
                 d.child(chrome::selection_bar(
@@ -759,8 +735,7 @@ impl super::keys::KeyedList for TrackBrowser {
     }
 
     fn reveal(&mut self, ix: usize, _: &mut Context<Self>) {
-        self.scroll
-            .scroll_to_item(ix, crate::components::ScrollStrategy::Nearest);
+        self.list.reveal(ix);
     }
 
     fn activate(&mut self, ix: usize, _: &mut Window, cx: &mut Context<Self>) {

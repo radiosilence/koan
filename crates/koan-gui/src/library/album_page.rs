@@ -314,6 +314,7 @@ impl AlbumPage {
             out_of_reach: feed.out_of_reach,
             drag,
             kind,
+            wraps: true,
             note: None,
             cursor: (self.keyed && self.cursor.at == Some(index)).then(|| self.spot.clone()),
             place: Some((index, self.tracks.len())),

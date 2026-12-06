@@ -428,6 +428,7 @@ impl HistoryPage {
                     out_of_reach: feed.out_of_reach,
                     drag,
                     kind: RowKind::Art,
+                    wraps: true,
                     note: elsewhere.then_some((Icon::Renderer, "Scrobbled by another client")),
                     cursor: (self.keyed && self.cursor.at == Some(ix)).then(|| self.spot.clone()),
                     place: Some((ix, self.entries.len())),
@@ -653,6 +654,9 @@ impl HistoryPage {
 
 impl Render for HistoryPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Titles wrap, onto more lines at a larger text size.
+        self.list
+            .at_text_scale(Paint::of(window, cx).look.scale.text);
         if self.lib.covers.update(cx, |c, cx| {
             c.admit(UPLOAD_BYTES_PER_FRAME, Some(window), cx)
         }) {
