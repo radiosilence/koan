@@ -46,6 +46,38 @@ pub fn link_as(
     nav: &Entity<Navigator>,
     ink: Hsla,
 ) -> Stateful<Div> {
+    link_of(id, text.into(), route, thing, nav, ink)
+}
+
+/// `link_as`, its name scrolling through what does not fit (`Ticker`):
+/// for as long as it is drawn, or `cycles` times after each change.
+#[allow(clippy::too_many_arguments)]
+pub fn ticking_link(
+    id: ElementId,
+    ticker: ElementId,
+    text: impl Into<SharedString>,
+    cycles: Option<u32>,
+    route: Option<Route>,
+    thing: Option<MenuTarget>,
+    nav: &Entity<Navigator>,
+    ink: Hsla,
+) -> Stateful<Div> {
+    let ticker = crate::components::Ticker::new(ticker, text);
+    let ticker = match cycles {
+        Some(n) => ticker.cycles(n),
+        None => ticker,
+    };
+    link_of(id, ticker, route, thing, nav, ink)
+}
+
+fn link_of(
+    id: ElementId,
+    content: impl IntoElement,
+    route: Option<Route>,
+    thing: Option<MenuTarget>,
+    nav: &Entity<Navigator>,
+    ink: Hsla,
+) -> Stateful<Div> {
     let nav = nav.clone();
     let go = route.map(|route| {
         crate::components::link_action(move |_, _, cx| {
@@ -56,7 +88,7 @@ pub fn link_as(
             })
         })
     });
-    let name = crate::components::link_text(id, text, ink, go);
+    let name = crate::components::link_element(id, content, ink, go);
     match thing {
         Some(thing) => name.on_mouse_down(MouseButton::Right, press(thing)),
         None => name,
@@ -140,4 +172,10 @@ pub fn credit(
 /// ellipsis.
 pub fn names(children: Vec<AnyElement>, role: TypeRole, color: Hsla, p: &Paint) -> Div {
     crate::components::name_line(children, role, color, &p.look)
+}
+
+/// Names that wrap onto as many lines as they need, as a wrapping row's
+/// credit does.
+pub fn name_lines(children: Vec<AnyElement>, role: TypeRole, color: Hsla, p: &Paint) -> Div {
+    crate::components::name_lines(children, role, color, &p.look)
 }

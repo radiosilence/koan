@@ -609,6 +609,7 @@ impl ArtistPage {
                     out_of_reach: feed.out_of_reach,
                     drag,
                     kind: crate::components::RowKind::Art,
+                    wraps: true,
                     note: None,
                     cursor: (self.keyed
                         && self.cursor.at

@@ -428,6 +428,7 @@ impl HistoryPage {
                     out_of_reach: feed.out_of_reach,
                     drag,
                     kind: RowKind::Art,
+                    wraps: true,
                     note: elsewhere.then_some((Icon::Renderer, "Scrobbled by another client")),
                     cursor: (self.keyed && self.cursor.at == Some(ix)).then(|| self.spot.clone()),
                     place: Some((ix, self.entries.len())),

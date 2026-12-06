@@ -63,6 +63,48 @@ impl RowListState {
             .reset_with_uniform_height(count + self.lead(), RowMetrics::estimate(kind));
     }
 
+    /// Rows `range` to be measured again as they are next drawn, where what
+    /// they hold has changed height: a listing's rows arriving where blank
+    /// ones stood. The place is kept.
+    pub fn remeasure(&self, range: std::ops::Range<usize>) {
+        if range.is_empty() {
+            return;
+        }
+        let lead = self.lead();
+        self.0.remeasure_items(range.start + lead..range.end + lead);
+    }
+
+    /// Every row measured again as it is next drawn: the text size changed,
+    /// and with it how many lines a title takes.
+    pub fn remeasure_all(&self) {
+        self.0.remeasure();
+    }
+
+    /// The list's height on screen as of its last layout: nothing before it
+    /// is first drawn.
+    pub fn viewport_height(&self) -> Pixels {
+        self.0.viewport_bounds().size.height
+    }
+
+    /// A place as a distance down the rows, every row reckoned at `row`:
+    /// for keeping a place across visits as one number, which `place_of`
+    /// turns back into the same row.
+    pub fn distance_of(at: RowOffset, row: Pixels) -> Pixels {
+        row * at.item_ix as f32 + at.offset_in_item
+    }
+
+    /// The place `distance_of` reckoned.
+    pub fn place_of(distance: Pixels, row: Pixels) -> RowOffset {
+        if row <= Pixels::ZERO || distance <= Pixels::ZERO {
+            return RowOffset::default();
+        }
+        let item_ix = (distance / row).floor() as usize;
+        RowOffset {
+            item_ix,
+            offset_in_item: distance - row * item_ix as f32,
+        }
+    }
+
     /// The row at the top; within the leading header, the first row.
     pub fn top(&self) -> RowOffset {
         let top = self.0.logical_scroll_top();
@@ -130,6 +172,24 @@ impl RowListState {
     /// not laid out.
     pub fn row_bounds(&self, ix: usize) -> Option<Bounds<Pixels>> {
         self.0.bounds_for_item(ix + self.lead())
+    }
+
+    /// Called as the list scrolls, with the rows on screen.
+    pub fn on_scroll_range(
+        &self,
+        f: impl Fn(std::ops::Range<usize>, &mut Window, &mut App) + 'static,
+    ) {
+        let lead = self.1.clone();
+        self.0
+            .set_scroll_handler(move |event: &ListScrollEvent, window, cx| {
+                let lead = lead.get();
+                let range = &event.visible_range;
+                f(
+                    range.start.saturating_sub(lead)..range.end.saturating_sub(lead),
+                    window,
+                    cx,
+                )
+            });
     }
 
     /// Called as the list scrolls, with the first row on screen. The list's

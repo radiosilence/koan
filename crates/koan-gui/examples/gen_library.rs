@@ -6,7 +6,8 @@
 //! Needs `ffmpeg` for the one seed file; every track is a copy of it, tagged
 //! with lofty, so 50 000 tracks take seconds rather than an encode each. The
 //! covers are `cover.jpg` beside the tracks, which the scanner prefers to
-//! embedded art.
+//! embedded art. The classical records' tracks have a symphony's long
+//! movement titles, so the lists' wrapping rows are drawn too.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -61,7 +62,12 @@ fn main() {
         for n in 1..=tracks {
             let file = folder.join(format!("{n:02} Track {n}.flac"));
             std::fs::copy(&seed, &file).expect("copy seed");
-            tag(&file, &artist, &album, n, year, genre);
+            let title = if genre == "Classical" {
+                movement(a, n)
+            } else {
+                format!("Track {n}")
+            };
+            tag(&file, &artist, &album, &title, n, year, genre);
         }
     }
     std::fs::remove_file(seed).ok();
@@ -75,12 +81,31 @@ fn main() {
     );
 }
 
-fn tag(file: &Path, artist: &str, album: &str, n: u32, year: u32, genre: &str) {
+/// A movement's title, as a box set of symphonies tags its tracks: long, and
+/// told from its neighbours only by its last words.
+fn movement(record: u32, n: u32) -> String {
+    const KEYS: [&str; 4] = ["D minor", "F major", "E minor", "C major"];
+    const MOVEMENTS: [&str; 4] = [
+        "I. Allegro maestoso",
+        "II. Poco adagio",
+        "III. Scherzo. Vivace – Poco meno mosso",
+        "IV. Finale. Allegro",
+    ];
+    let symphony = record % 9 + 1 + (n - 1) / 4;
+    format!(
+        "Symphony No. {symphony} in {}, Op. {}: {}",
+        KEYS[(symphony as usize) % KEYS.len()],
+        60 + symphony * 7,
+        MOVEMENTS[((n - 1) % 4) as usize]
+    )
+}
+
+fn tag(file: &Path, artist: &str, album: &str, title: &str, n: u32, year: u32, genre: &str) {
     let mut tag = Tag::new(TagType::VorbisComments);
     tag.set_artist(artist.to_string());
     tag.insert_text(ItemKey::AlbumArtist, artist.to_string());
     tag.set_album(album.to_string());
-    tag.set_title(format!("Track {n}"));
+    tag.set_title(title.to_string());
     tag.set_track(n);
     tag.set_genre(genre.to_string());
     tag.insert_text(ItemKey::Year, year.to_string());

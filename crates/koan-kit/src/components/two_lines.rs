@@ -1,7 +1,10 @@
-//! A title over a line of detail, each cut to the width it is given.
+//! A title over a line of detail, each cut to the width it is given, or the
+//! title scrolling through what does not fit (`ticking`).
 
 use gpui::prelude::FluentBuilder;
-use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div};
+use gpui::{
+    App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
+};
 
 use super::Text;
 use crate::theme::{Tone, TypeRole};
@@ -15,6 +18,7 @@ use crate::theme::{Tone, TypeRole};
 pub struct TwoLines {
     title: SharedString,
     subtitle: Option<SharedString>,
+    ticking: Option<(ElementId, u32)>,
 }
 
 impl TwoLines {
@@ -23,7 +27,15 @@ impl TwoLines {
         Self {
             title: title.into(),
             subtitle: None,
+            ticking: None,
         }
+    }
+
+    /// The title scrolls through what does not fit, `cycles` times each time
+    /// it changes (`Ticker`), rather than ending in an ellipsis.
+    pub fn ticking(mut self, id: impl Into<ElementId>, cycles: u32) -> Self {
+        self.ticking = Some((id.into(), cycles));
+        self
     }
 
     /// The line under the title, smaller and muted.
@@ -40,12 +52,14 @@ impl RenderOnce for TwoLines {
             .min_w_0()
             .flex()
             .flex_col()
-            .child(
-                Text::new(TypeRole::Meta)
-                    .tone(Tone::Strong)
-                    .truncate()
-                    .child(self.title),
-            )
+            .child(Text::new(TypeRole::Meta).tone(Tone::Strong).map(|text| {
+                match self.ticking {
+                    Some((id, cycles)) => text
+                        .min_w_0()
+                        .child(super::Ticker::new(id, self.title).cycles(cycles)),
+                    None => text.truncate().child(self.title),
+                }
+            }))
             .when_some(self.subtitle, |lines, subtitle| {
                 lines.child(
                     Text::new(TypeRole::Fine)

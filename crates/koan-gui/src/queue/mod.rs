@@ -1481,9 +1481,18 @@ pub(crate) fn line(
     color: Hsla,
     p: &Paint,
 ) -> Div {
+    wrapping(content, role, color, p).truncate()
+}
+
+/// `line`, wrapping onto as many lines as it needs.
+pub(crate) fn wrapping(
+    content: impl Into<SharedString>,
+    role: TypeRole,
+    color: Hsla,
+    p: &Paint,
+) -> Div {
     div()
         .min_w_0()
-        .truncate()
         .text_role(role, &p.look)
         .text_color(color)
         .child(content.into())
@@ -1828,7 +1837,8 @@ pub(crate) fn track(
     } else {
         row
     };
-    let row = picked_circle(row, look);
+    // Every list of tracks measures its rows, so titles and credits wrap.
+    let row = picked_circle(row.wraps(true), look);
     let row = row.lead(if p.look.icons { MARK } else { MARK_WORD }, mark);
     let row = if grouped {
         row.lead(if numbering.wide { PLACE_WIDE } else { PLACE }, place)
@@ -1838,9 +1848,9 @@ pub(crate) fn track(
             sleeve.unwrap_or_else(|| div().into_any_element()),
         )
     };
-    let row = row.title(line(item.title.clone(), TypeRole::Body, title_color, p));
+    let row = row.title(wrapping(item.title.clone(), TypeRole::Body, title_color, p));
     let row = match secondary {
-        Some(parts) => row.line(names(parts, TypeRole::Meta, p.muted, p)),
+        Some(parts) => row.line(links::name_lines(parts, TypeRole::Meta, p.muted, p)),
         None => row,
     };
     row.figure(

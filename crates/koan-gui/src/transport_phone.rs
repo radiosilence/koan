@@ -136,7 +136,10 @@ impl Transport {
                     })
                     .child(crate::components::FadeIn::new(
                         ElementId::NamedInteger("mini-titles".into(), track_id),
+                        // A title too long for the bar scrolls through what
+                        // it cuts, twice for each track.
                         crate::components::TwoLines::new(title)
+                            .ticking(("mini-title-ticker", track_id), 2)
                             .when_some(detail, |lines, detail| lines.subtitle(detail)),
                     )),
             )
@@ -269,14 +272,20 @@ impl Transport {
                             Stack::column()
                                 .space(Space::Xs)
                                 .w_full()
-                                // The title opens the track's details, as on iOS.
+                                // The title opens the track's details, as on iOS,
+                                // and scrolls through what does not fit.
                                 .child(
                                     Text::new(TypeRole::TitleSmall)
                                         .tone(Tone::Strong)
                                         .id("np-full-title")
                                         .w_full()
-                                        .truncate()
-                                        .child(e.title.clone())
+                                        .child(crate::components::Ticker::new(
+                                            ElementId::NamedInteger(
+                                                "np-full-title-ticker".into(),
+                                                e.track_id.unwrap_or_default() as u64,
+                                            ),
+                                            e.title.clone(),
+                                        ))
                                         .when_some(e.track_id, |d, track| {
                                             d.on_click(cx.listener(move |_, _, _, cx| {
                                                 cx.emit(ShowInfo(track))
@@ -287,10 +296,26 @@ impl Transport {
                                 .when(!e.album.is_empty(), |d| {
                                     d.child(links::names(
                                         vec![
-                                            links::link(
+                                            links::ticking_link(
                                                 "np-full-album".into(),
+                                                ElementId::NamedInteger(
+                                                    "np-full-album-ticker".into(),
+                                                    e.album_id.unwrap_or_default() as u64,
+                                                ),
                                                 e.album.clone(),
+                                                None,
                                                 album,
+                                                album.and_then(|route| match route {
+                                                    crate::navigator::Route::Album(id) => {
+                                                        Some(links::target(
+                                                            crate::library::drag::Playable::Album(
+                                                                id,
+                                                            ),
+                                                            None,
+                                                        ))
+                                                    }
+                                                    _ => None,
+                                                }),
                                                 &self.nav,
                                                 p.muted,
                                             )

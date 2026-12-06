@@ -345,6 +345,38 @@ impl StoryContent {
                             .size_full(),
                         )
                         .into_any_element(),
+                    SectionHeader::new("Rows that wrap: the cells on the first line")
+                        .into_any_element(),
+                    div()
+                        .w(look.spaced(360.0))
+                        .border(look.hairline)
+                        .border_color(look.palette.rule.hsla())
+                        .children(
+                            [
+                                (
+                                    "1",
+                                    "Symphony No. 7 in D minor, Op. 70: I. Allegro maestoso",
+                                    "Czech Philharmonic, Jiří Bělohlávek",
+                                ),
+                                ("2", "Largo", "Czech Philharmonic"),
+                                (
+                                    "3",
+                                    "Symphony No. 7 in D minor, Op. 70: III. Scherzo. Vivace – Poco meno mosso",
+                                    "Czech Philharmonic, Jiří Bělohlávek",
+                                ),
+                            ]
+                            .into_iter()
+                            .enumerate()
+                            .map(|(ix, (number, title, credit))| {
+                                TableRow::new(("story-wrap", ix), RowKind::Text)
+                                    .wraps(true)
+                                    .lead(20.0, number)
+                                    .title(div().child(title))
+                                    .line(div().child(credit))
+                                    .figure(40.0, "9:41")
+                            }),
+                        )
+                        .into_any_element(),
                     SectionHeader::new("Rows measured as drawn").into_any_element(),
                     frame(180.0)
                         .child(RowList::new(&self.more.rows, move |index, _, _| {
@@ -561,6 +593,36 @@ impl StoryContent {
                         story.more.arriving = !story.more.arriving
                     }))
                     .into_any_element(),
+                    SectionHeader::new(
+                        "A ticker: a line too long for its room scrolls through it; one that fits stands",
+                    )
+                    .into_any_element(),
+                    Stack::column()
+                        .space(Space::S)
+                        .w(look.spaced(240.0))
+                        .child(
+                            Text::new(TypeRole::TitleSmall).tone(Tone::Strong).child(
+                                crate::components::Ticker::new(
+                                    "story-ticker",
+                                    "Symphony No. 1 in C minor, Op. 3 \"The Bells of Zlonice\": I. Maestoso – Allegro",
+                                ),
+                            ),
+                        )
+                        .child(
+                            Text::new(TypeRole::Meta).tone(Tone::Muted).child(
+                                crate::components::Ticker::new(
+                                    "story-ticker-twice",
+                                    "Dvořák: The Symphonies – Czech Philharmonic, Jiří Bělohlávek (twice, then rests)",
+                                )
+                                .cycles(2),
+                            ),
+                        )
+                        .child(
+                            Text::new(TypeRole::Body)
+                                .tone(Tone::Ink)
+                                .child(crate::components::Ticker::new("story-ticker-fits", "Largo")),
+                        )
+                        .into_any_element(),
                     SectionHeader::new("Playing bars").into_any_element(),
                     div()
                         .flex()
