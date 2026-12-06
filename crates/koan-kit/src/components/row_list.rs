@@ -26,6 +26,8 @@ pub struct RowListState(
     std::rc::Rc<std::cell::Cell<Option<usize>>>,
     /// Told the rows on screen each time the list is laid out (`on_shown`).
     std::rc::Rc<std::cell::RefCell<Option<Shown>>>,
+    /// The text size the rows were measured at, in hundredths (`at_text_scale`).
+    std::rc::Rc<std::cell::Cell<Option<u32>>>,
 );
 
 /// Told the rows on screen.
@@ -43,6 +45,7 @@ impl RowListState {
         // How far past the screen rows are made ahead of a scroll.
         Self(
             ListState::new(0, ListAlignment::Top, px(400.)),
+            Default::default(),
             Default::default(),
             Default::default(),
             Default::default(),
@@ -84,6 +87,16 @@ impl RowListState {
     /// and with it how many lines a title takes.
     pub fn remeasure_all(&self) {
         self.0.remeasure();
+    }
+
+    /// The rows are drawn at text size `scale` (the look's `scale.text`):
+    /// every row is measured again where it changed since the last call, as
+    /// a wrapping title takes another number of lines. Called each frame.
+    pub fn at_text_scale(&self, scale: f32) {
+        let size = (scale * 100.0).round() as u32;
+        if self.4.replace(Some(size)).is_some_and(|was| was != size) {
+            self.remeasure_all();
+        }
     }
 
     /// The list's height on screen as of its last layout: nothing before it

@@ -142,13 +142,18 @@ impl ArtistBrowser {
     /// a new listing keeps the line at the top, or comes back to where the
     /// last visit left the list, once.
     fn lay_list(&mut self, p: &Paint) {
+        // No list is drawn without lines: the place is kept for the listing
+        // that has them, which a revisit may still be waiting for.
+        if self.lines.is_empty() {
+            return;
+        }
         let text = (p.look.scale.text * 100.0).round() as u32;
         let laid = (self.lines.len(), self.listings, p.look.compact, text);
         if laid == self.laid {
             return;
         }
-        let (_, listings, compact, _) = self.laid;
-        if listings != self.listings || compact != p.look.compact {
+        let (len, listings, compact, _) = self.laid;
+        if len != self.lines.len() || listings != self.listings || compact != p.look.compact {
             let top = self.restore.take().unwrap_or_else(|| self.list.top());
             self.list.reset(self.lines.len(), Self::kind(p));
             self.list.scroll_to(top);
@@ -234,7 +239,8 @@ impl ArtistBrowser {
                 list.set_lead(true, 0, RowKind::Line);
                 list
             },
-            laid: (0, 0, false, 0),
+            // As a phone's first frame draws, so its look alone is no change.
+            laid: (0, 0, Paint::of(window, cx).look.compact, 0),
             listings: 0,
             selection: Selection::default(),
             pick: None,

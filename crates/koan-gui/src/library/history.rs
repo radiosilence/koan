@@ -654,6 +654,9 @@ impl HistoryPage {
 
 impl Render for HistoryPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Titles wrap, onto more lines at a larger text size.
+        self.list
+            .at_text_scale(Paint::of(window, cx).look.scale.text);
         if self.lib.covers.update(cx, |c, cx| {
             c.admit(UPLOAD_BYTES_PER_FRAME, Some(window), cx)
         }) {

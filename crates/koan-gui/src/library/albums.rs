@@ -7,8 +7,8 @@
 //! `aim`: the sleeves arrive before their tiles do.
 //!
 //! Or, as the person chooses (`Browse::album_view`), a list: a row a record,
-//! its sleeve beside its title, credit and year, the words wrapping, so a
-//! long title is read whole. Rows of differing heights, made only while on
+//! its sleeve beside its title, credit, and year · format, the words
+//! wrapping, so a long title is read whole. Rows of differing heights, made only while on
 //! screen (`RowList`).
 
 use std::cell::{Cell, RefCell};
@@ -653,6 +653,11 @@ impl AlbumGrid {
     /// new listing keeps the row at the top, or comes back to where the last
     /// visit left the list, once; a new text size measures every row again.
     fn lay_list(&mut self, p: &Paint) {
+        // No list is drawn without records: the place is kept for the
+        // listing that has them, which a revisit may still be waiting for.
+        if self.records.is_empty() {
+            return;
+        }
         let text = (p.look.scale.text * 100.0).round() as u32;
         let laid = (self.records.len(), self.listings, text);
         match self.list_laid {
@@ -1186,6 +1191,13 @@ impl Render for AlbumGrid {
         }
         let count = self.records.len();
         self.as_list = self.lib.browse.read(cx).album_view == AlbumView::List;
+        // A place kept for the other view means nothing to this one, nor
+        // after the view is switched later in the visit.
+        if self.as_list {
+            self.restore = None;
+        } else {
+            self.restore_place = None;
+        }
         if self.as_list {
             self.lay_list(p);
             if count > 0 {

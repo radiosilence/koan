@@ -92,8 +92,10 @@ impl TableRow {
     /// The title and its lines wrap onto as many lines as they need rather
     /// than ending in an ellipsis, so the row is as tall as its words, its
     /// kind's height the least: a classical movement's title is told from
-    /// its neighbours by its last words. The cells keep to the title's first
-    /// line, as the iOS lists set them. Only in a list that measures each row
+    /// its neighbours by its last words. The trailing figures keep to the
+    /// title's first line, as the iOS lists set them; beside a leading cell
+    /// taller than the words (a sleeve) the words are centred, and once they
+    /// wrap taller the cell keeps to their top. Only in a list that measures each row
     /// (`RowList`, `ListState`, or every row laid out), never a uniform one.
     pub fn wraps(mut self, wraps: bool) -> Self {
         self.wraps = wraps;
@@ -502,8 +504,12 @@ impl RenderOnce for TableRow {
                 .text_color(if selected { on } else { p.muted.hsla() })
         });
         // A wrapping row holds its cells and words in a band of their own,
-        // top-aligned so the cells keep to the first line, and centred in
-        // the row while it is no taller than its kind.
+        // centred in the row while it is no taller than its kind. The
+        // leading cells keep to the band's top. The words and the trailing
+        // figures, top-aligned so the figures keep to the first line, are
+        // centred beside a leading cell taller than they are (a sleeve), and
+        // start at its top once they wrap taller.
+        let gap = RowMetrics::column_gap(&look);
         let content = if wraps {
             vec![
                 div()
@@ -511,10 +517,19 @@ impl RenderOnce for TableRow {
                     .min_w(px(0.))
                     .flex()
                     .items_start()
-                    .gap(RowMetrics::column_gap(&look))
+                    .gap(gap)
                     .children(leading)
-                    .child(text)
-                    .children(trailing)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .self_center()
+                            .flex()
+                            .items_start()
+                            .gap(gap)
+                            .child(text)
+                            .children(trailing),
+                    )
                     .into_any_element(),
             ]
         } else {
@@ -549,5 +564,67 @@ impl RenderOnce for TableRow {
                 (self.cursor && window.last_input_was_keyboard())
                     .then(|| super::cursor_ring(&look, self.spot.as_ref())),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::TestAppContext;
+
+    use super::*;
+    // `gpui::*` brings GPUI's `test` attribute, which would expand its own
+    // `#[test]` into itself.
+    use core::prelude::v1::test;
+
+    struct Row {
+        title: &'static str,
+    }
+
+    impl Render for Row {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(400.)).child(
+                TableRow::new("row", RowKind::Heading)
+                    .wraps(true)
+                    .lead_exact(
+                        px(80.),
+                        div().size(px(80.)).debug_selector(|| "sleeve".into()),
+                    )
+                    .title(div().debug_selector(|| "title".into()).child(self.title))
+                    .figure(40., div().debug_selector(|| "figure".into()).child("3:12")),
+            )
+        }
+    }
+
+    /// A short title beside a tall sleeve sits at the sleeve's middle, its
+    /// figure on its line; one that wraps taller starts at the sleeve's top.
+    #[gpui::test]
+    fn the_words_are_centred_beside_a_taller_sleeve(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let (row, cx) = cx.add_window_view(|_, _| Row { title: "short" });
+        cx.run_until_parked();
+        let sleeve = cx.debug_bounds("sleeve").expect("drawn");
+        let title = cx.debug_bounds("title").expect("drawn");
+        let figure = cx.debug_bounds("figure").expect("drawn");
+        assert!(
+            (title.center().y - sleeve.center().y).abs() < px(1.),
+            "centred: {title:?} beside {sleeve:?}"
+        );
+        assert!(
+            figure.top() >= title.top() - px(1.) && figure.bottom() <= title.bottom() + px(1.),
+            "on its line: {figure:?} beside {title:?}"
+        );
+        row.update(cx, |row, cx| {
+            row.title = "a title of a great many words that wraps onto line after line \
+                         after line after line after line after line after line";
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let sleeve = cx.debug_bounds("sleeve").expect("drawn");
+        let title = cx.debug_bounds("title").expect("drawn");
+        assert!(title.size.height > sleeve.size.height, "wrapped: {title:?}");
+        assert!(
+            (title.top() - sleeve.top()).abs() < px(1.),
+            "from the sleeve's top"
+        );
     }
 }

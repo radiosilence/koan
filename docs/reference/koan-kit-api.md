@@ -7004,7 +7004,7 @@ scrolls with them (`RowList::lead`); row indices count the rows alone.
 
 ```rust
 #[derive(Clone)]
-pub struct RowListState(_, _, _, _);
+pub struct RowListState(_, _, _, _, _);
 ```
 
 - `pub fn new() -> Self`
@@ -7030,6 +7030,12 @@ pub struct RowListState(_, _, _, _);
 
   Every row measured again as it is next drawn: the text size changed,
   and with it how many lines a title takes.
+
+- `pub fn at_text_scale(&self, scale: f32)`
+
+  The rows are drawn at text size `scale` (the look's `scale.text`):
+  every row is measured again where it changed since the last call, as
+  a wrapping title takes another number of lines. Called each frame.
 
 - `pub fn viewport_height(&self) -> Pixels`
 
@@ -8149,8 +8155,10 @@ pub struct TableRow { /* private fields */ }
   The title and its lines wrap onto as many lines as they need rather
   than ending in an ellipsis, so the row is as tall as its words, its
   kind's height the least: a classical movement's title is told from
-  its neighbours by its last words. The cells keep to the title's first
-  line, as the iOS lists set them. Only in a list that measures each row
+  its neighbours by its last words. The trailing figures keep to the
+  title's first line, as the iOS lists set them; beside a leading cell
+  taller than the words (a sleeve) the words are centred, and once they
+  wrap taller the cell keeps to their top. Only in a list that measures each row
   (`RowList`, `ListState`, or every row laid out), never a uniform one.
 
 - `pub fn landed(self, landing: Option<u64>) -> Self`
@@ -8344,8 +8352,9 @@ rests there and returns. Only a line that overflows moves; one that fits
 is drawn as it stands. The GPU moves it: the line is painted once, in
 slices its room wide, each a layer (`AnimatedLayer`) that the `TICKER`
 program shifts at present time, so the views around it are not drawn
-again while it scrolls. Under Reduce Motion, and where the renderer draws
-no shaders, it ends in an ellipsis instead.
+again while it scrolls. Under Reduce Motion, where the renderer draws no
+shaders, and where the room is too narrow to scroll in (a few ems) or the
+line too long for its slices, it ends in an ellipsis instead.
 
 Why slices: a layer's texture holds what its content painted, and its
 content is clipped by its ancestors. A line laid out past its room's edge
