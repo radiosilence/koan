@@ -63,7 +63,7 @@ Always:
 | App config | `serde` + `figment`; `toml_edit` for writes | Layered files and environment; edits keep comments |
 | Desktop and mobile UI | GPUI through `koan-kit`; SwiftUI on tvOS and Compose on Android, where GPUI does not run | One codebase and one look, drawn on the GPU |
 | Native bindings | `uniffi` for Swift and Kotlin; a C ABI where only C will do, its header checked by a test | Bindings the compiler checks |
-| Static sites | A Rust generator, pandoc over `docs/`, or hand-written HTML, served by nano-web | The browser gets HTML, CSS and a font |
+| Static sites | An axum and askama app prerendered by sandō (`sdo build`), served by nano-web | Pages are templates checked at compile time, assets get hashed names, and the browser gets HTML, CSS and a font |
 | Packaging | A static musl binary in a `scratch` image on GHCR (glibc only where the binary needs the system's libraries) | Nothing in the image to patch or exploit but the binary |
 | Deployment | A Pulumi component package per service (TypeScript, Zod), deployed by jaritanet to k3s | The service ships how it is run |
 | Deploy code; scripts in a TypeScript repository | TypeScript (§5) on Node 24; `aube` (package manager), `tsc`, Zod, vitest | Private code runs from source; only a published package is built |

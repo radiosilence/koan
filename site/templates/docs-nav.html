@@ -1,0 +1,8 @@
+{% for section in sections %}
+      <h2>{{ section.name }}</h2>
+      <ul>
+{% for page in section.pages %}
+        <li><a href="/docs/{{ page.slug }}/"{% if page.slug == slug %} aria-current="page"{% endif %}>{{ page.title }}</a></li>
+{% endfor %}
+      </ul>
+{% endfor %}

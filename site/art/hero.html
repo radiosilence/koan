@@ -4,7 +4,7 @@
   1600x1000, screenshotted by a headless Chrome from site/ with a transparent background, then saved as WebP. It draws
   on public/screens, so make it again when those change:
     chrome --headless --hide-scrollbars --force-device-scale-factor=2 --window-size=1600,1000 \
-      --default-background-color=00000000 --allow-file-access-from-files --screenshot=hero.png "file://$PWD/src/hero.html"
+      --default-background-color=00000000 --allow-file-access-from-files --screenshot=hero.png "file://$PWD/art/hero.html"
   At phone widths the page shows public/screens/hero-narrow.webp instead: the same command with --window-size=780,900
   and #narrow on the URL. Each picture keeps its shadow's blur plus offset clear of the canvas edges it does not run
   off, or the screenshot cuts the shadow.
