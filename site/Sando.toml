@@ -23,6 +23,8 @@ fixed = [
 # Pages nothing links: the invite and pairing pages are opened from links the apps make, the storybook from its own
 # host, and Apple fetches the association file.
 entries = ["/join/", "/pair/", "/ui/", "/.well-known/apple-app-site-association", "/koan-kit.txt"]
+# The storybook's demo endpoints, which only the kit's own `--serve` answers.
+skip = ["/stub/"]
 
 # The site's stylesheet, from the templates' classes and the web kit's tokens.
 [[steps]]

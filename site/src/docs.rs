@@ -128,8 +128,7 @@ fn changelog(root: &Path) -> anyhow::Result<String> {
 fn slug(source: &str) -> String {
     Path::new(source)
         .file_stem()
-        .map(|stem| stem.to_string_lossy().to_lowercase())
-        .unwrap_or_default()
+        .map_or_else(String::new, |stem| stem.to_string_lossy().to_lowercase())
 }
 
 fn page(
@@ -207,9 +206,11 @@ fn page(
 /// A link to another markdown file becomes a link to its page; anything
 /// with a scheme is left as written.
 fn link_target(url: &str) -> String {
-    let has_scheme = url
-        .split_once(':')
-        .is_some_and(|(scheme, _)| scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c)));
+    let has_scheme = url.split_once(':').is_some_and(|(scheme, _)| {
+        scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+    });
     if has_scheme {
         return url.to_owned();
     }

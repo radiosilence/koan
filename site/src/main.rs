@@ -185,9 +185,8 @@ fn attribute_values<'a>(html: &'a str, prefix: &'a str) -> impl Iterator<Item = 
 /// SIGINT or SIGTERM: `sdo build` ends the app with SIGINT once its crawl is
 /// done.
 async fn shutdown() {
-    let mut terminate =
-        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("installing a SIGTERM handler");
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        .expect("installing a SIGTERM handler");
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
         _ = terminate.recv() => {}

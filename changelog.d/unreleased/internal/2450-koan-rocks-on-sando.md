@@ -1,0 +1,1 @@
+- **koan.rocks is built with sandō.** The site is an axum app rendering askama templates and the docs, prerendered by `sdo build`; pandoc and the docs script are gone, and every asset is published at a content-hashed name.

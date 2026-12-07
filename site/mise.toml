@@ -3,7 +3,7 @@
 # toolchain and the library cannot disagree. The Tailwind CLI compiles the stylesheets, which import the web kit's
 # tokens from koan-kit-web/ in the tree; nano-web is the server the image runs, for previewing dist/. Rust comes from
 # the repository's mise.toml. The changelog page runs scripts/changelog.py, so python3 is needed too.
-"cargo:https://github.com/radiosilence/sando" = "rev:a24b97c5a37dbdf426ff9817265e7d689cf0bf0e"
+"cargo:https://github.com/radiosilence/sando" = { version = "rev:6180fd3509ffdfc3f867175a7d3d834555a2d1e6", crate = "sando-cli" }
 "github:radiosilence/nano-web" = "1"
 "github:tailwindlabs/tailwindcss" = "4"
 
