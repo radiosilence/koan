@@ -24,8 +24,8 @@ keywords = "music player,library,gapless,flac,lossless,self-hosted,server,offlin
 
 # 170. Can be changed without a new version.
 promotional_text = """
-A fast, native player for the music library on your own server. Gapless, lossless where the file is, and a queue \
-that does what you tell it.\
+A fast, native player for the music library on your own server. Gapless, lossless where the file is, with albums \
+kept together in the queue.\
 """
 
 # 4000.
@@ -33,12 +33,12 @@ description = """
 kōan plays the music library you already have, from a Subsonic-compatible server such as Navidrome or a kōan server. \
 It is built for large collections, which browse and search as quickly as small ones.
 
-YOUR LIBRARY, PROPERLY
+LIBRARY
 Albums, artists and tracks as your tags describe them, with full-size artwork. Artist pages group records into \
 albums, EPs and singles, live recordings and compilations, and a reissue sits at the year it first came out. Search \
 covers the whole library at once, and sorting and filtering happen as you type.
 
-A QUEUE THAT BEHAVES
+QUEUE
 Albums stay grouped in the queue. Add, reorder and remove as you like; what is playing is never interrupted by an edit. \
 Playback is gapless, so live albums and continuous mixes play as recorded.
 
