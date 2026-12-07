@@ -9,7 +9,9 @@
 {%- when Some(s) %}
 <p class="m-0">Connected as <strong>{{ s.account_name }}</strong> since {{ self.since(s) }}.</p>
 {%- if let Some(m) = message %}<p class="m-0">{{ m }}</p>{% endif %}
-<p class="m-0">{{ self.state(s) }}</p>
+{%- if let Some(state) = self.state(s) %}
+<p class="m-0">{{ state }}</p>
+{%- endif %}
 {%- if s.error.is_some() %}
 <p class="m-0">Disconnect, then connect again with a current token. Plays recorded meanwhile are kept and sent.</p>
 {%- endif %}
