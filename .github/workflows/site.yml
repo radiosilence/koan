@@ -47,7 +47,7 @@ jobs:
 
       - name: Lint and test the app
         working-directory: site
-        run: cargo clippy --all-targets -- -D warnings && cargo test
+        run: rustup component add clippy && cargo clippy --all-targets -- -D warnings && cargo test
 
       - name: Prerender the site
         working-directory: site
