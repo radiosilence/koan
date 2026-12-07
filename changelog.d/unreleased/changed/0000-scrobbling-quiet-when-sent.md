@@ -1,0 +1,1 @@
+- **Scrobbling in the web UI says nothing while all is well.** A connection shows its error or the plays still waiting to be sent, and no longer a standing confirmation that every play has been sent, as in the apps and the terminal UI.

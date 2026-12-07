@@ -33,14 +33,15 @@ fn plays(n: i64) -> String {
 }
 
 /// A connection's state, in its tone: its last error, or how many plays are
-/// still to send.
-fn state(s: &ScrobbleService) -> kit::Status<'static> {
+/// still to send. Nothing while every play has been sent.
+fn state(s: &ScrobbleService) -> Option<kit::Status<'static>> {
     match &s.error {
-        Some(e) => kit::Status::bad(e.clone()),
-        None if s.pending > 0 => {
-            kit::Status::wait(format!("{} waiting to be sent", plays(s.pending)))
-        }
-        None => kit::Status::ok("Every play has been sent"),
+        Some(e) => Some(kit::Status::bad(e.clone())),
+        None if s.pending > 0 => Some(kit::Status::wait(format!(
+            "{} waiting to be sent",
+            plays(s.pending)
+        ))),
+        None => None,
     }
 }
 
@@ -77,7 +78,7 @@ impl ListenBrainz<'_> {
             .confirm("Stop sending your plays to ListenBrainz?", "Disconnect")
     }
 
-    fn state(&self, s: &ScrobbleService) -> kit::Status<'static> {
+    fn state(&self, s: &ScrobbleService) -> Option<kit::Status<'static>> {
         state(s)
     }
 
@@ -112,7 +113,7 @@ impl Lastfm<'_> {
             .confirm("Stop sending your plays to Last.fm?", "Disconnect")
     }
 
-    fn state(&self, s: &ScrobbleService) -> kit::Status<'static> {
+    fn state(&self, s: &ScrobbleService) -> Option<kit::Status<'static>> {
         state(s)
     }
 
