@@ -1,0 +1,51 @@
+# koan.rocks: an axum app rendering askama templates and docs/, crawled by `sdo build` into dist/, which the image
+# serves with nano-web.
+
+[site]
+origin = "https://koan.rocks"
+
+[app]
+package = "koan-site"
+ready = "/healthz"
+
+[assets]
+dir = "public"
+# Asked for by name from outside the site: the App Store listing's privacy page is a page, but these are files that
+# Apple, link previews, browsers and readers of the kit's text copy fetch at fixed URLs.
+fixed = [
+    ".well-known/apple-app-site-association",
+    "apple-touch-icon.png",
+    "koan-kit.txt",
+    "og.jpg",
+]
+
+[prerender]
+# Pages nothing links: the invite and pairing pages are opened from links the apps make, the storybook from its own
+# host, and Apple fetches the association file.
+entries = ["/join/", "/pair/", "/ui/", "/.well-known/apple-app-site-association", "/koan-kit.txt"]
+# The storybook's demo endpoints, which only the kit's own `--serve` answers.
+skip = ["/stub/"]
+
+# The site's stylesheet, from the templates' classes and the web kit's tokens.
+[[steps]]
+name = "tailwind"
+build = "tailwindcss --input styles/style.css --output {assets}/style.css --minify"
+watch = "tailwindcss --input styles/style.css --output {assets}/style.css --watch"
+on = ["styles/**"]
+
+# The web kit's storybook at ui.koan.rocks, from koan-kit-web/ as it is in this commit. Under ui/ so that its
+# relative links resolve both there and at koan.rocks/ui/.
+[[steps]]
+name = "storybook"
+build = "tailwindcss --input ../koan-kit-web/storybook/in.css --output {assets}/ui/out.css --minify && cp ../koan-kit-web/geist-mono.woff2 {assets}/ui/"
+watch = "tailwindcss --input ../koan-kit-web/storybook/in.css --output {assets}/ui/out.css --watch"
+
+[dev]
+# What the app reads from the rest of the repository.
+watch = [
+    "../docs",
+    "../CHANGELOG.md",
+    "../changelog.d",
+    "../scripts/changelog.py",
+    "../koan-kit-web/storybook/index.html",
+]

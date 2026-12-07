@@ -1,42 +1,29 @@
-<!doctype html>
-<html lang="en-GB">
+{% extends "layout.html" %}
 
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>kōan: An OpenSubsonic compatible music client/server for your own remote or local library, for macOS, iOS, Linux, Android, and tvOS.</title>
-  <meta name="description"
-    content="kōan plays your own music on every device: GPU-drawn apps for macOS, Linux and iPhone, Apple TV, Android, a terminal player and a server. It plays local files and any OpenSubsonic server.">
-  <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+{% block title %}kōan: An OpenSubsonic compatible music client/server for your own remote or local library, for macOS, iOS, Linux, Android, and tvOS.{% endblock %}
+
+{% block meta %}
+  <meta name="description" content="kōan plays your own music on every device: GPU-drawn apps for macOS, Linux and iPhone, Apple TV, Android, a terminal player and a server. It plays local files and any OpenSubsonic server.">
   <link rel="canonical" href="https://koan.rocks/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://koan.rocks/">
   <meta property="og:title" content="kōan">
-  <meta property="og:description"
-    content="Your player, your server, your remote and your EQ, on every device you listen on.">
+  <meta property="og:description" content="Your player, your server, your remote and your EQ, on every device you listen on.">
   <meta property="og:image" content="https://koan.rocks/og.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="kōan: the desktop app on a record's page, beside Now Playing on an iPhone">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="kōan">
-  <meta name="twitter:description"
-    content="Your player, your server, your remote and your EQ, on every device you listen on.">
+  <meta name="twitter:description" content="Your player, your server, your remote and your EQ, on every device you listen on.">
   <meta name="twitter:image" content="https://koan.rocks/og.jpg">
-  <link rel="icon" href="/icon-32.png" sizes="32x32">
-  <link rel="icon" href="/icon-192.png" sizes="192x192">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="preload" href="/geist-mono.woff2?v=4a0c51217eb6bd13" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/style.css">
-</head>
+{% endblock %}
 
-<body>
+{% block body %}
   <a class="absolute -top-12 left-4 z-10 bg-surface px-3 py-2 focus:top-4" href="#main">Skip to content</a>
 
   <header class="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-5">
-    <a class="flex items-center gap-3 text-ink no-underline" href="/"><img src="/icon-32.png"
+    <a class="flex items-center gap-3 text-ink no-underline" href="/"><img src="{{ assets.href("icon-32.png") }}"
         width="32" height="32" alt="">kōan</a>
     <nav
       class="flex flex-wrap gap-x-2.5 gap-y-1 text-control whitespace-nowrap sm:gap-x-5 [&>a]:text-muted [&>a]:no-underline [&>a:hover]:text-ink"
@@ -55,8 +42,8 @@
   <main id="main">
     <figure class="mx-auto max-w-6xl px-5 pt-4">
       <picture>
-        <source media="(max-width: 640px)" srcset="/screens/hero-narrow.webp" width="1560" height="1800">
-        <img class="h-auto w-full" src="/screens/hero.webp" width="3200" height="2000" fetchpriority="high"
+        <source media="(max-width: 640px)" srcset="{{ assets.href("screens/hero-narrow.webp") }}" width="1560" height="1800">
+        <img class="h-auto w-full" src="{{ assets.href("screens/hero.webp") }}" width="3200" height="2000" fetchpriority="high"
           alt="The kōan desktop app on a record's page, beside Now Playing on an iPhone">
       </picture>
     </figure>
@@ -67,7 +54,7 @@
       <p class="text-title-sm/snug">An OpenSubsonic compatible music client/server for your own remote or local library, for macOS, iOS, Linux, Android, and tvOS.</p>
       <p>Designed to make enjoying self-hosted collections painless and with the quality and features we had with streaming services.</p>
       <ul>
-        <li><strong>Own stuff again,</strong> music is one of the most important things to us, we need to fight back against the concept of renting everything in our lives, kōan makes this easy for anyone.<li>
+        <li><strong>Own stuff again,</strong> music is one of the most important things to us, we need to fight back against the concept of renting everything in our lives, kōan makes this easy for anyone.</li>
         <li><strong>Bit-perfect and gapless,</strong> (where the system allows) high quality audios is kind of the point of this.</li>
         <li><strong>GPU accelerated UI,</strong> with GPUI on macOS, Linux, iPhone and iPad (and Compose on Android). 120Hz is easy.</li>
         <li><strong>Can be used as a client, server, or a combination of both.</strong> On the desktop, you can pick local files and share them to you mobile client (requires Tailscale or your own tunnel/mesh for remote access).</li>
@@ -125,13 +112,13 @@
       <p>&mdash; <a href="https://github.com/radiosilence">@radiosilence</a></p>
     </section>
 
-    <div class="mx-auto my-6 grid max-w-5xl items-start gap-6 px-5 md:grid-cols-2">
+    <div id="player" class="mx-auto my-6 grid scroll-mt-4 max-w-5xl items-start gap-6 px-5 md:grid-cols-2">
       <figure>
-        <img class="h-auto w-full border border-rule" src="/screens/gui-albums.webp" width="2000"
+        <img class="h-auto w-full border border-rule" src="{{ assets.href("screens/gui-albums.webp") }}" width="2000"
           height="1086" loading="lazy" decoding="async" alt="The album grid in the desktop app">
       </figure>
       <figure>
-        <img class="h-auto w-full border border-rule" src="/screens/gui-queue.webp" width="2000"
+        <img class="h-auto w-full border border-rule" src="{{ assets.href("screens/gui-queue.webp") }}" width="2000"
           height="1086" loading="lazy" decoding="async" alt="The queue in the desktop app, grouped by record">
       </figure>
     </div>
@@ -139,10 +126,10 @@
     <div class="carousel my-8" role="region" aria-roledescription="carousel" aria-label="Screenshots of kōan on iPhone">
       <button type="button" class="carousel-btn left-1" data-dir="-1" aria-label="Previous screenshots">‹</button>
       <div class="carousel-track" tabindex="0">
-        <img class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface" src="/screens/gui-phone-now-playing.webp" width="660" height="1435" loading="lazy" decoding="async" alt="Now Playing on iPhone">
-        <img class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface" src="/screens/gui-phone-album.webp" width="660" height="1435" loading="lazy" decoding="async" alt="A record's page on iPhone">
-        <img class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface" src="/screens/gui-phone-queue.webp" width="660" height="1435" loading="lazy" decoding="async" alt="The queue on iPhone">
-        <img class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface" src="/screens/gui-phone-library.webp" width="660" height="1435" loading="lazy" decoding="async" alt="The Library tab on iPhone">
+        <img class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface" src="{{ assets.href("screens/gui-phone-now-playing.webp") }}" width="660" height="1435" loading="lazy" decoding="async" alt="Now Playing on iPhone">
+        <img class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface" src="{{ assets.href("screens/gui-phone-album.webp") }}" width="660" height="1435" loading="lazy" decoding="async" alt="A record's page on iPhone">
+        <img class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface" src="{{ assets.href("screens/gui-phone-queue.webp") }}" width="660" height="1435" loading="lazy" decoding="async" alt="The queue on iPhone">
+        <img class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface" src="{{ assets.href("screens/gui-phone-library.webp") }}" width="660" height="1435" loading="lazy" decoding="async" alt="The Library tab on iPhone">
       </div>
       <button type="button" class="carousel-btn right-1" data-dir="1" aria-label="Next screenshots">›</button>
     </div>
@@ -165,11 +152,11 @@
 
     <div class="mx-auto my-6 grid max-w-5xl items-start gap-6 px-5 md:grid-cols-2">
       <figure>
-        <img class="h-auto w-full border border-rule" src="/screens/web-albums.webp" width="1600"
+        <img class="h-auto w-full border border-rule" src="{{ assets.href("screens/web-albums.webp") }}" width="1600"
           height="1000" loading="lazy" decoding="async" alt="A kōan server's web UI: the album grid">
       </figure>
       <figure>
-        <img class="h-auto w-full border border-rule" src="/screens/gui-share.webp" width="1800"
+        <img class="h-auto w-full border border-rule" src="{{ assets.href("screens/gui-share.webp") }}" width="1800"
           height="960" loading="lazy" decoding="async" alt="Settings in the desktop app: this computer sharing its library">
       </figure>
     </div>
@@ -187,11 +174,11 @@
 
     <div class="mx-auto my-6 grid max-w-5xl items-start gap-6 px-5 md:grid-cols-2">
       <figure>
-        <img class="h-auto w-full border border-rule" src="/screens/tv-now-playing.webp" width="2400"
+        <img class="h-auto w-full border border-rule" src="{{ assets.href("screens/tv-now-playing.webp") }}" width="2400"
           height="1350" loading="lazy" decoding="async" alt="Now Playing on Apple TV: the sleeve, the track and what comes next">
       </figure>
       <figure>
-        <img class="h-auto w-full border border-rule" src="/screens/tui-now-playing.webp" width="2000"
+        <img class="h-auto w-full border border-rule" src="{{ assets.href("screens/tui-now-playing.webp") }}" width="2000"
           height="1600" loading="lazy" decoding="async" alt="The terminal UI's Now playing page: the cover, signal path, meters, spectrum and lyrics">
       </figure>
     </div>
@@ -209,11 +196,11 @@
 
     <div class="mx-auto my-6 flex max-w-5xl items-start gap-6 px-5">
       <figure class="min-w-0 flex-3">
-        <img class="h-auto w-full border border-rule" src="/screens/gui-eq.webp" width="2000"
+        <img class="h-auto w-full border border-rule" src="{{ assets.href("screens/gui-eq.webp") }}" width="2000"
           height="1086" loading="lazy" decoding="async" alt="The EQ page in the desktop app: a device's chain and the response graph">
       </figure>
       <figure class="min-w-0 flex-1">
-        <img class="h-auto w-full border border-rule" src="/screens/gui-phone-eq.webp" width="750"
+        <img class="h-auto w-full border border-rule" src="{{ assets.href("screens/gui-phone-eq.webp") }}" width="750"
           height="1624" loading="lazy" decoding="async" alt="The EQ screen on iPhone">
       </figure>
     </div>
@@ -246,7 +233,7 @@
     <p>kōan is open source under the GNU AGPL. <a href="https://github.com/radiosilence/koan">Source</a> · <a
         href="https://github.com/radiosilence/koan/releases">Releases</a> · <a href="/docs/changelog/">Changelog</a></p>
     <p>Written with AI-assisted coding, by <a href="https://github.com/radiosilence">@radiosilence</a>.</p>
-    <p>This site has no tracking, analytics or cookies. <a href="/privacy.html">Privacy</a></p>
+    <p>This site has no tracking, analytics or cookies. <a href="/privacy/">Privacy</a></p>
   </footer>
   <dialog id="zoom" class="zoom" aria-label="Screenshot, full size"><img src="" alt=""></dialog>
   <script>
@@ -288,6 +275,4 @@
       update();
     }
   </script>
-</body>
-
-</html>
+{% endblock %}
