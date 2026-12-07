@@ -1,6 +1,6 @@
 name: Site
 
-# Builds the koan.rocks image and, on main, publishes it and asks the jaritanet deployment to pick it up. What version
+# Prerenders koan.rocks and builds its image, and, on main, publishes it and asks the jaritanet deployment to pick it up. What version
 # is deployed, and how the pin is moved, belong to jaritanet's updater; this only says a build exists.
 
 # packages: write pushes the image.
@@ -10,7 +10,7 @@ permissions:
 
 on:
   # Every push to main, not only site changes: the deployment deploys the image tagged with main's head, so every head
-  # needs one. It's a copy of a few files, so building it costs next to nothing.
+  # needs one. The app's build is cached, so most runs only render and crawl.
   push:
     branches: [main]
   pull_request:
@@ -32,34 +32,30 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # A placeholder left in the pages would be published as-is. Text files only: an image's bytes can match.
-      - name: No placeholders
-        run: "! grep -rnI '__[A-Z]*__' site/public"
-
-      # The documentation pages and the stylesheet are generated rather than committed, and the image serves public/ as
-      # it is, so they have to exist before the build. pandoc and the Tailwind CLI come from site/mise.toml; the css task
-      # renders the docs first, and fails on a link to a page or heading that does not exist. The stylesheet imports the
-      # kit's tokens from koan-kit-web/ in the tree.
+      # The site is an axum app (site/) that sdo prerenders into site/dist/: the askama templates, docs/ and the
+      # changelog rendered, every asset at a hashed name. sdo, the Tailwind CLI and nano-web come from site/mise.toml,
+      # Rust from the repository's. The app refuses to start on a link to a heading that does not exist, the crawl fails
+      # on a link to a page that does not, and kit-check reads the templates' classes against the web kit.
       - name: Set up mise
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           working_directory: site
 
-      - name: Build the docs, the stylesheet and the kit's storybook
-        working-directory: site
-        run: mise run css && mise run ui
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: site
 
-      # The server marks every file immutable for a year, so a stylesheet at a fixed URL is never fetched again once a
-      # browser has it: new markup would render against old rules. Its URL carries a hash of its content instead.
-      - name: Stamp the stylesheet URL
+      - name: Lint and test the app
         working-directory: site
-        run: |
-          v=$(sha256sum public/style.css | cut -c1-12)
-          find public -name '*.html' -exec sed -i "s|href=\"/style.css\"|href=\"/style.css?v=$v\"|" {} +
-          grep -q "style.css?v=$v" public/index.html public/docs/index.html
-          v=$(sha256sum public/ui/out.css | cut -c1-12)
-          sed -i "s|href=\"out.css\"|href=\"out.css?v=$v\"|" public/ui/index.html
-          grep -q "out.css?v=$v" public/ui/index.html
+        run: cargo clippy --all-targets -- -D warnings && cargo test
+
+      - name: Prerender the site
+        working-directory: site
+        run: mise run build
+
+      # A placeholder left in the pages would be published as-is. Text files only: an image's bytes can match.
+      - name: No placeholders
+        run: "! grep -rnI '__[A-Z]*__' site/dist"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

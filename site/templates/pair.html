@@ -1,24 +1,16 @@
-<!doctype html>
-<html lang="en-GB">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in a device · kōan</title>
+{% extends "layout.html" %}
+
+{% block title %}Sign in a device · kōan{% endblock %}
+
+{% block meta %}
   <meta name="description" content="A device waiting to be signed in to a kōan server.">
   <meta name="robots" content="noindex">
   <meta name="referrer" content="no-referrer">
-  <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <link rel="icon" href="/icon-32.png" sizes="32x32">
-  <link rel="icon" href="/icon-192.png" sizes="192x192">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="preload" href="/geist-mono.woff2?v=4a0c51217eb6bd13" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/style.css">
-</head>
-<body>
+{% endblock %}
+
+{% block body %}
   <header class="mx-auto flex max-w-2xl items-center px-5 py-5">
-    <a class="flex items-center gap-3 text-ink no-underline" href="/"><img src="/icon-32.png" width="32" height="32" alt="">kōan</a>
+    <a class="flex items-center gap-3 text-ink no-underline" href="/"><img src="{{ assets.href("icon-32.png") }}" width="32" height="32" alt="">kōan</a>
   </header>
 
   <main id="main" class="mx-auto max-w-2xl px-5 pt-8 pb-12">
@@ -61,5 +53,4 @@
       document.getElementById("pair").hidden = false;
     })();
   </script>
-</body>
-</html>
+{% endblock %}

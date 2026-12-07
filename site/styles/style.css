@@ -1,6 +1,5 @@
 @import "tailwindcss" source(none);
-@source "../public/**/*.html";
-@source "./docs.html";
+@source "../templates";
 
 /* The tokens alone: the site's markup is its own, so the web kit's element defaults and controls would only fight it. */
 @import "../../koan-kit-web/tokens.css";
@@ -115,7 +114,7 @@
   }
 }
 
-/* Documentation pages: markdown rendered by pandoc, so styled by context rather than class. */
+/* Documentation pages: markdown rendered by the app, so styled by context rather than class. */
 @layer components {
   .doc h1 {
     @apply mb-6 text-display font-extralight lowercase;
@@ -287,31 +286,28 @@
 }
 
 /*
- * Code in the documentation, highlighted by pandoc. It marks tokens with short classes; four colours cover them:
- * keywords in the brand green, strings, literals and names, with comments muted as on the homepage.
+ * Code in the documentation, highlighted by syntect. Each span carries its TextMate scope as classes (`hl-keyword`,
+ * `hl-string`); four colours cover them: keywords in the brand green, strings, literals and types, and names, with
+ * comments muted as on the homepage.
  */
 @layer components {
-  .sourceCode a {
-    @apply no-underline;
-  }
-
-  .sourceCode :is(.kw, .cf, .op) {
+  .code :is(.hl-keyword, .hl-storage) {
     color: var(--brand);
   }
 
-  .sourceCode :is(.st, .ss, .ch, .vs, .sc) {
+  .code .hl-string {
     color: var(--code-string);
   }
 
-  .sourceCode :is(.dv, .bn, .fl, .cn, .dt) {
-    color: var(--code-number);
-  }
-
-  .sourceCode :is(.fu, .bu, .at, .va, .ot, .im) {
+  .code :is(.hl-entity, .hl-support, .hl-variable) {
     color: var(--code-name);
   }
 
-  .sourceCode :is(.co, .do, .an, .cv, .in) {
+  .code :is(.hl-constant, .hl-entity.hl-type, .hl-support.hl-type, .hl-storage.hl-type) {
+    color: var(--code-number);
+  }
+
+  .code .hl-comment {
     @apply text-muted;
   }
 }

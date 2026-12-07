@@ -1,0 +1,31 @@
+[package]
+name = "koan-site"
+description = "koan.rocks, prerendered by sandō"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+# A workspace of its own, so koan's checks and lockfile leave the site alone: it is built only by `sdo`, in site.yml.
+[workspace]
+
+[dependencies]
+anyhow = "1"
+askama = "0.16"
+axum = "0.8.9"
+comrak = { version = "1.2", default-features = false }
+# sandō from the commit that adds `[dev].watch`, until a release carries it; mise.toml pins sdo to the same commit.
+sando = { git = "https://github.com/radiosilence/sando", rev = "a24b97c5a37dbdf426ff9817265e7d689cf0bf0e", features = ["assets"] }
+syntect = { version = "5.3", default-features = false, features = ["html", "regex-fancy"] }
+# Syntaxes syntect lacks, TOML, TypeScript and GraphQL among them.
+two-face = { version = "0.4.5", default-features = false, features = ["syntect-fancy"] }
+tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "signal"] }
+
+[build-dependencies]
+sando = { git = "https://github.com/radiosilence/sando", rev = "a24b97c5a37dbdf426ff9817265e7d689cf0bf0e", default-features = false, features = ["build"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
