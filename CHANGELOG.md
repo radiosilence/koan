@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.77.8
+
+### Changed
+
+- **Long titles are read whole.** In the kōan GUI app, track rows on record, artist, history, shelf and track pages and in the queue wrap their titles and credits onto as many lines as they need, as do names in the artist browser, the number, heart and duration kept to the first line; Now Playing, the mini player and the transport scroll a title too long for them back and forth (Reduce Motion keeps the ellipsis); and the album browser can show its records as a list, sleeve beside wrapping title and credit, from a toggle in its controls, kept across launches.
+- **Scrobbling in the web UI says nothing while all is well.** A connection shows its error or the plays still waiting to be sent, and no longer a standing confirmation that every play has been sent, as in the apps and the terminal UI.
+- **The sign-in, rebuild and saved-pattern notes describe what happens, not where it is stored.** They no longer name configuration files or database rows.
+- **The App Store listing names its sections plainly.** The library and queue headings and the promotional text say what the app does rather than using slogans.
+- **Web UI record, artist and playlist pages drop the kind label above the title.** The cover, title and credit already say what the page is.
+
+### Fixed
+
+- **No more flicker on the Mac.** Since 0.77.6, clicking, typing or seeking while music played could show the new picture and then, for a moment, the old one again. The Mac now keeps its display at its own refresh rate while the background and the playing bars move; iPhone and iPad still slow theirs.
+
+### Internal
+
+- **koan.rocks is built with sandō.** The site is an axum app rendering askama templates and the docs, prerendered by `sdo build`; pandoc and the docs script are gone, and every asset is published at a content-hashed name.
+
 ## 0.77.7
 
 ### Security
