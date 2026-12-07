@@ -1,0 +1,1 @@
+- **No more flicker on the Mac.** Since 0.77.6, clicking, typing or seeking while music played could show the new picture and then, for a moment, the old one again. The Mac now keeps its display at its own refresh rate while the background and the playing bars move; iPhone and iPad still slow theirs.
