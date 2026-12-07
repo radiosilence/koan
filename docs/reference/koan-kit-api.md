@@ -225,9 +225,9 @@ pub struct Animated(_);
   `interval` apart, for motion too slow or too decorative to be worth
   every refresh: a wash drifting, a fill creeping a few pixels a
   second, bars fed thirty times a second. A write is still shown at
-  once, and while only paced motion is on screen the display link
-  slows to it, so a ProMotion screen can refresh no faster. Zero, the
-  default, presents at every refresh while it moves.
+  once, and while only paced motion is on screen an iPhone's or iPad's
+  display link slows to it, so a ProMotion screen can refresh no
+  faster. Zero, the default, presents at every refresh while it moves.
 
 - `pub fn set(&self, index: usize, value: f32)`
 
