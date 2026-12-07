@@ -80,6 +80,7 @@ pub fn render(root: &Path, assets: &Assets) -> anyhow::Result<(Vec<Section>, Vec
     let highlighter = Highlighter {
         syntaxes: two_face::syntax::extra_newlines(),
     };
+    let public = root.join("site/public");
     let mut sections: Vec<Section> = Vec::new();
     let mut docs = Vec::new();
     for &(section, source) in PAGES {
@@ -89,7 +90,7 @@ pub fn render(root: &Path, assets: &Assets) -> anyhow::Result<(Vec<Section>, Vec
             std::fs::read_to_string(root.join(source))
                 .with_context(|| format!("reading {source}"))?
         };
-        let doc = page(slug(source), &markdown, assets, &highlighter)
+        let doc = page(slug(source), &markdown, assets, &public, &highlighter)
             .with_context(|| format!("rendering {source}"))?;
         let entry = Entry {
             slug: doc.slug.clone(),
@@ -135,6 +136,7 @@ fn page(
     slug: String,
     markdown: &str,
     assets: &Assets,
+    public: &Path,
     highlighter: &Highlighter,
 ) -> anyhow::Result<Doc> {
     let mut options = Options::default();
@@ -181,8 +183,12 @@ fn page(
         match &mut data.value {
             NodeValue::Link(link) => link.url = link_target(&link.url),
             NodeValue::Image(image) => {
-                if let Some((_, published)) = image.url.split_once("site/public/") {
-                    image.url = assets.href(published);
+                if let Some((_, name)) = image.url.split_once("site/public/") {
+                    // `href` panics on a name it has not published; say which picture instead.
+                    if !public.join(name).is_file() {
+                        bail!("a picture that is not in site/public: {}", image.url);
+                    }
+                    image.url = assets.href(name);
                 }
             }
             NodeValue::CodeBlock(block) => {
@@ -199,7 +205,7 @@ fn page(
         slug,
         title,
         toc,
-        body: with_ids(&html, &ids),
+        body: with_ids(&html, &ids)?,
     })
 }
 
@@ -228,9 +234,13 @@ fn link_target(url: &str) -> String {
 }
 
 /// Gives each heading its id, in document order. The renderer writes a
-/// heading as a bare `<hN>`, and code is escaped, so each such tag is one.
-fn with_ids(html: &str, ids: &[String]) -> String {
+/// heading as a bare `<hN>` and code is escaped, so each such tag is one,
+/// unless the markdown holds a heading as raw HTML: then the counts differ
+/// and every id after it would be wrong, so that fails instead.
+fn with_ids(html: &str, ids: &[String]) -> anyhow::Result<String> {
     let mut out = String::with_capacity(html.len() + ids.len() * 24);
+    let mut found = 0;
+    let expected = ids.len();
     let mut ids = ids.iter();
     let mut rest = html;
     while let Some(at) = rest.find("<h") {
@@ -238,6 +248,7 @@ fn with_ids(html: &str, ids: &[String]) -> String {
         let bytes = tag.as_bytes();
         let heading = bytes.len() > 3 && (b'1'..=b'6').contains(&bytes[2]) && bytes[3] == b'>';
         out.push_str(&rest[..at]);
+        found += usize::from(heading);
         if heading && let Some(id) = ids.next() {
             out.push_str(&tag[..3]);
             out.push_str(" id=\"");
@@ -250,7 +261,10 @@ fn with_ids(html: &str, ids: &[String]) -> String {
         }
     }
     out.push_str(rest);
-    out
+    if found != expected {
+        bail!("a heading written as raw HTML; write it as markdown");
+    }
+    Ok(out)
 }
 
 struct Highlighter {
@@ -298,8 +312,9 @@ mod tests {
     fn headings_get_their_ids_in_order() {
         let html = "<h2>A</h2>\n<p>x<hr></p><h3>B</h3>";
         assert_eq!(
-            with_ids(html, &["a".into(), "b".into()]),
+            with_ids(html, &["a".into(), "b".into()]).expect("ids"),
             "<h2 id=\"a\">A</h2>\n<p>x<hr></p><h3 id=\"b\">B</h3>"
         );
+        assert!(with_ids("<h2>raw</h2>", &[]).is_err());
     }
 }

@@ -158,8 +158,13 @@ fn check_anchors(pages: &BTreeMap<String, String>) -> anyhow::Result<()> {
             if anchor.is_empty() {
                 continue;
             }
+            // The site's own absolute URLs, and paths without their trailing slash, name the same page.
+            let path = path.strip_prefix(ORIGIN).unwrap_or(path);
             let path = if path.is_empty() { from.as_str() } else { path };
-            let Some(target) = pages.get(path) else {
+            let Some(target) = pages
+                .get(path)
+                .or_else(|| pages.get(&format!("{}/", path.trim_end_matches('/'))))
+            else {
                 continue;
             };
             if !target.contains(&format!("id=\"{anchor}\"")) {
