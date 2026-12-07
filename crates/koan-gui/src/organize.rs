@@ -339,9 +339,9 @@ impl OrganizeSheet {
             return None;
         }
         Some(if self.patterns.iter().any(|p| p.name == name) {
-            format!("Replaces the pattern “{name}” in config.toml.")
+            format!("Replaces the saved pattern “{name}”.")
         } else {
-            format!("Stored in config.toml as “{name}”, for every kōan on this config.")
+            format!("Saved as a new pattern, “{name}”.")
         })
     }
 

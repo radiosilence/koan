@@ -650,7 +650,7 @@ impl ServerPane {
             sections.push(section(
                 Some("Subsonic or Navidrome"),
                 rows,
-                Some("Paste an invite here, or into Server URL, and kōan fills in the rest. The account is checked against the server, then saved to config.local.toml, readable only by you.".into()),
+                Some("Paste an invite here, or into Server URL, and kōan fills in the rest. The account is checked against the server, then kept on this device, readable only by you.".into()),
                 look,
             ));
         }

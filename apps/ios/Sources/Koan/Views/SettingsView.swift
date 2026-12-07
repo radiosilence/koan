@@ -246,9 +246,8 @@ private struct LibrarySettings: View {
             } footer: {
                 Text("""
                     Forgets every artist, album and track so the next scan builds \
-                    them again from your files. Favourites survive — they are kept \
-                    against file paths. Lyrics, play counts and audio analysis do \
-                    not; they are tied to rows that will not exist.
+                    them again from your files. Favourites are kept. Lyrics, play \
+                    counts and audio analysis are lost.
                     """)
                     .koanText(.fine, .muted)
             }
@@ -443,7 +442,7 @@ private struct RemoteSettings: View {
                 } header: {
                     KoanSectionHeader("Subsonic or Navidrome")
                 } footer: {
-                    Text("Paste an invite here, or into Server URL, and kōan fills in the rest. The account is checked against the server, then saved to config.local.toml, readable only by you.")
+                    Text("Paste an invite here, or into Server URL, and kōan fills in the rest. The account is checked against the server, then kept on this device, readable only by you.")
                         .koanText(.fine, .muted)
                 }
                 // An invite, or an address with the account in it, pasted

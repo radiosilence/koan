@@ -88,7 +88,7 @@ struct OrganizeSheet: View {
                     Button("Save") { organize.saveEditing() }
                         .koanButton(.prominent)
                         .disabled(!organize.isModified)
-                        .help("Store this pattern in config.toml under its name")
+                        .help("Save this pattern under its name")
                 } else {
                     Button("Edit") { organize.beginEditing() }
                         .koanButton(.standard)
