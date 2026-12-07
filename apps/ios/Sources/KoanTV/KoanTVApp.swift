@@ -30,7 +30,6 @@ struct KoanTVApp: App {
                         .environment(state.nav)
                         .environment(state.search)
                         .environment(state.art)
-                        .environment(state.organize)
                         .environment(state.playlists)
                         .environment(state.activity)
                         .environment(state.levels)

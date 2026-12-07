@@ -36,7 +36,6 @@ enum Icon {
     static let favourite = "heart"
     static let favourited = "heart.fill"
     static let share = "link"
-    static let organize = "folder.badge.gearshape"
     static let remove = "minus.circle"
     static let deselect = "xmark.circle"
     static let clear = "trash"
