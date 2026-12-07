@@ -1,0 +1,1 @@
+- **The App Store listing names its sections plainly.** The library and queue headings and the promotional text say what the app does rather than using slogans.
