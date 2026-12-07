@@ -1,5 +1,5 @@
 {%- import "parts/macros.html" as m -%}
-{% call m::kicker("Artist") %}{% endcall %}<h1 class="normal-case">{{ artist.name }}</h1><p class="mt-0 mb-3.5 text-muted">{{ self.sub() }}</p>
+<h1 class="normal-case">{{ artist.name }}</h1><p class="mt-0 mb-3.5 text-muted">{{ self.sub() }}</p>
 {%- if let Some(heart) = heart %}
 {#- Sharing and favouriting are the same accounts' to do. #}
 <div class="mb-5 flex flex-wrap items-center gap-2">{{ self.share_button() }}{{ heart }}</div>
