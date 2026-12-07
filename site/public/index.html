@@ -64,33 +64,30 @@
     <section class="mx-auto max-w-2xl px-5 pt-8 pb-4">
       <!-- kit: raw, the wordmark is a logo set larger than the type scale goes. -->
       <h1 class="mb-6 text-[60px] font-extralight sm:text-[72px]">kōan</h1>
-      <p class="text-title-sm/snug">Your player, your server, your remote and your EQ, on every device you listen on.</p>
-      <p>One Rust engine runs on macOS, Linux, iPhone, Apple TV, Android, a terminal and a server. It plays folders on
-        your computer, a kōan server, or any OpenSubsonic server such as Navidrome.</p>
+      <p class="text-title-sm/snug">A music player and server for your own library, for macOS, iOS, Linux, Android, and tvOS.</p>
+      <p>Designed to make enjoying self-hosted collections painless and with the quality and features we had with streaming services.</p>
       <ul>
-        <li><strong>Bit-perfect and gapless,</strong> where the system allows. The output switches to each track's sample
-          rate.</li>
-        <li><strong>A fast UI on macOS, Linux, iPhone and iPad,</strong> drawn on the GPU with GPUI, Zed's UI framework; Apple TV, Android, a terminal and a server besides.</li>
-        <li><strong>Folders and a server in one library.</strong> On the desktop, a track you have on disk plays from the
-          file.</li>
-        <li><strong>No signal needed.</strong> A phone fetches the queue ahead and keeps what it plays.</li>
-        <li><strong>EQ and convolution per output,</strong> from AutoEQ or imported from Equalizer APO, CamillaDSP, REW and Roon.</li>
-        <li><strong>Any kōan app controls another,</strong> and Move here brings the queue to the device in your hand; a phone or Mac on an Apple TV's network can wake it from standby to play.</li>
-        <li><strong>Network amps get the original file</strong> over UPnP.</li>
-        <li><strong>The desktop app can serve its library,</strong> and a QR code signs your phone in.</li>
-        <li><strong>Two-step sign-in and passkeys</strong> on a kōan server: an authenticator app or a security key
-          beside the password, or a passkey on its own.</li>
+        <li><strong>Own stuff again,</strong> music is one of the most important things to us, we need to fight back against the concept of renting everything in our lives, kōan makes this easy for anyone.<li>
+        <li><strong>Bit-perfect and gapless,</strong> (where the system allows) high quality audios is kind of the point of this.</li>
+        <li><strong>GPU accelerated UI,</strong> with GPUI on macOS, Linux, iPhone and iPad (and Compose on Android). 120Hz is easy.</li>
+        <li><strong>Can be used as a client, server, or a combination of both.</strong> On the desktop, you can pick local files and share them to you mobile client (requires Tailscale or your own tunnel/mesh for remote access).</li>
+        <li><strong>Configurably aggressive caching.</strong> I constantly forgot to download a whole album before hopping on the tube, kōan will automatically cache your entire queue by default (this can be turned off).</li>
+        <li><strong>EQ and convolution per output,</strong> from AutoEQ or imported from Equalizer APO, CamillaDSP, REW and Roon. I spent a lot of time looking at how IEM users like to stack corrections and tunings, so have built a highly configurable DSP system that works on anything (even AirPods :P)</li>
+        <li><strong>Remote control/handoff - kōan apps can control each other on the same network (or account via relay),</strong> and Move here brings the queue to the device in your hand; a phone or Mac on an Apple TV's network can wake it from standby to play.</li>
+        <li><strong>Network amps get the original file</strong> over UPnP, or a stream if DSPing (yes, DSP or room EQ work with your fancy DLNA amp).</li>
+        <li><strong>Modern, standards compliant authentication</strong> QR code sign-in, MFA, passkeys, pairing codes, API keys, app passwords (for compatibility), OAuth2, etc.</li>
       </ul>
       <p class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
         <a class="border border-brand px-5 py-3 text-brand no-underline hover:bg-hover/30"
           href="https://github.com/radiosilence/koan/releases/latest/download/Koan.dmg">Download for Mac</a>
         <a href="https://testflight.apple.com/join/96w2gjFz">iPhone and Apple TV</a>
         <a href="#install">Linux, Android, terminal, server</a>
-        <a href="https://demo.koan.rocks">Try the demo</a>
+        <a href="https://demo.koan.rocks">Try the web UI demo</a>
       </p>
     </section>
 
     <section class="mx-auto max-w-2xl px-5 pt-8">
+    <p>Slightly longer intro I wrote that gives more of a background...</p>
       <p>It's a music player and server, for local collections and remote ones (anything OpenSubsonic). Remote
         libraries sit behind a fairly aggressive local cache. It handles multi-terabyte libraries with ease and has all
         the core audio features you'd want, like gapless and bit-perfect output (where the system allows). It's built
@@ -128,15 +125,6 @@
       <p>&mdash; <a href="https://github.com/radiosilence">@radiosilence</a></p>
     </section>
 
-    <section id="player" class="mx-auto max-w-2xl scroll-mt-4 px-5 pt-8">
-      <h2>Your player</h2>
-      <p>The desktop app runs on macOS and Linux, and the same app runs on iPhone. It is drawn with GPUI, the GPU
-        framework built for the Zed editor, and links the audio engine directly.</p>
-      <p>The parts that move are shaders: the colour wash from the record's sleeve, the playing bars, the seek bar, the
-        lyrics and the answer to a press. They run at the display's refresh rate, full screen on a 4K display holds
-        120 fps, and nothing is drawn while nothing moves.</p>
-    </section>
-
     <div class="mx-auto my-6 grid max-w-5xl items-start gap-6 px-5 md:grid-cols-2">
       <figure>
         <img class="h-auto w-full border border-rule" src="/screens/gui-albums.webp" width="2000"
@@ -158,23 +146,6 @@
       </div>
       <button type="button" class="carousel-btn right-1" data-dir="1" aria-label="Next screenshots">›</button>
     </div>
-
-    <section id="new" class="mx-auto max-w-2xl scroll-mt-4 px-5 py-8">
-      <h2>New in the GPUI apps</h2>
-      <ul>
-        <li>The iPhone app is now the GPUI app. It updates the previous one in place, keeping your library, sign-in and
-          downloads.</li>
-        <li>The window takes the colours of the record or artist on the page.</li>
-        <li>Pages scroll under a toolbar and transport that frost as content passes beneath them.</li>
-        <li>Every button answers a press, and its glyph moves as its verb means: queue drops onto a line, shuffle crosses
-          its arrows.</li>
-        <li>Lyrics sit in a panel you can resize, and a click on a line seeks to it.</li>
-        <li>On a first launch the desktop app sets up your folders, sharing them with your phone, reaching them through
-          Tailscale, or signing in to a server.</li>
-        <li>The desktop app updates itself, checking each download against the digest GitHub publishes.</li>
-      </ul>
-      <p>The rest is in the <a href="/docs/changelog/">changelog</a>.</p>
-    </section>
 
     <section id="server" class="mx-auto max-w-2xl scroll-mt-4 px-5 pt-8">
       <h2>Your server</h2>
@@ -233,10 +204,11 @@
         convolution on the phone as on the desktop. Bands are edited on a response graph, an EQ can follow you to every
         device on a kōan server, and a UPnP amp can be sent a processed stream.
         <a href="/docs/dsp/">EQ and convolution</a>.</p>
+    <p>You can also search measurements for cans that aren't in AutoEQ, import them as corrections, and then add tunings on top.</p>
     </section>
 
     <div class="mx-auto my-6 flex max-w-5xl items-start gap-6 px-5">
-      <figure class="min-w-0 flex-[3]">
+      <figure class="min-w-0 flex-3">
         <img class="h-auto w-full border border-rule" src="/screens/gui-eq.webp" width="2000"
           height="1086" loading="lazy" decoding="async" alt="The EQ page in the desktop app: a device's chain and the response graph">
       </figure>
