@@ -339,9 +339,9 @@ impl OrganizeSheet {
             return None;
         }
         Some(if self.patterns.iter().any(|p| p.name == name) {
-            format!("Replaces the saved pattern “{name}”.")
+            format!("Replaces the saved pattern “{name}”, in the terminal UI too.")
         } else {
-            format!("Saved as a new pattern, “{name}”.")
+            format!("Saved as “{name}”, for the terminal UI too.")
         })
     }
 

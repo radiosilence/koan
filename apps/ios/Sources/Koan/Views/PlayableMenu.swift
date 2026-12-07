@@ -35,9 +35,9 @@ enum Playable {
     }
 
     /// Whether this *is* something in the library, rather than a list pointing
-    /// at things in it. Favouriting, sharing and organizing all act on library
-    /// rows; a playlist has none of its own, and offering them on one would
-    /// mean silently acting on its members instead.
+    /// at things in it. Favouriting and sharing act on library rows; a
+    /// playlist has none of its own, and offering them on one would mean
+    /// silently acting on its members instead.
     var isLibraryContent: Bool {
         if case .playlist = self { false } else { true }
     }
