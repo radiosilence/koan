@@ -32,7 +32,6 @@ struct QueueView: View {
     @Environment(EngineMirror.self) private var mirror
     @Environment(Navigator.self) private var nav
     @Environment(LibraryModel.self) private var library
-    @Environment(OrganizeModel.self) private var organize
     @Environment(UIState.self) private var ui
     @Environment(PlaylistsModel.self) private var playlists
     /// The queue outlives the page you are on — see `StageView`. Anything
@@ -333,7 +332,6 @@ struct QueueView: View {
         Divider()
         AddToPlaylistMenu { [.tracks(ids: group.items.compactMap(\.trackId))] }
         Divider()
-        organizeButton(trackIds: group.items.compactMap(\.trackId), title: group.album)
         if let trackId = group.items.compactMap(\.trackId).first {
             Button { showInLibrary(trackId: trackId, highlight: false) } label: {
                 Label("Go to Album", koan: Icon.album)
@@ -380,7 +378,6 @@ struct QueueView: View {
             Divider()
             AddToPlaylistMenu { [.tracks(ids: [trackId])] }
             Divider()
-            organizeButton(trackIds: [trackId], title: item.title)
             let favourited = library.isFavourite(track: trackId)
             Button { library.toggleFavourite(track: trackId) } label: {
                 Label(
@@ -481,7 +478,6 @@ struct QueueView: View {
             Divider()
             AddToPlaylistMenu { [.tracks(ids: trackIds(in: ids))] }
             Divider()
-            organizeButton(trackIds: trackIds(in: ids), title: nil)
             Button { library.downloadToCache(trackIds: trackIds(in: ids)) } label: {
                 Label("Download to Cache", koan: Icon.downloads)
             }
@@ -492,18 +488,10 @@ struct QueueView: View {
     }
 
     /// Library track IDs behind a set of rows. A queue item with no row — a
-    /// file whose import failed — has no metadata to build a path from.
+    /// file whose import failed — has no track.
     private func trackIds(in rowIds: Set<String>) -> [Int64] {
         let wanted = Set(itemIds(in: rowIds))
         return player.queue.filter { wanted.contains($0.queueItemId) }.compactMap(\.trackId)
-    }
-
-    /// `title` names the one thing being organized; a multi-selection has no
-    /// name, so it is described by its size instead.
-    @ViewBuilder
-    private func organizeButton(trackIds: [Int64], title: String?) -> some View {
-        // Renames files on disk; a phone has no library folder, and no
-        // Organize window to open.
     }
 
     // MARK: - Reordering

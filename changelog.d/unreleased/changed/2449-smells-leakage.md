@@ -1,0 +1,1 @@
+- **The sign-in, rebuild and saved-pattern notes describe what happens, not where it is stored.** They no longer name configuration files or database rows.

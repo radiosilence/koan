@@ -360,10 +360,7 @@ impl Widget for OrganizeOverlay<'_> {
         // --- Pattern list ---
         let pat_focused = self.state.focus == OrganizeFocus::PatternList;
         if self.state.patterns.is_empty() {
-            let msg = Line::from(Span::styled(
-                " No patterns in config.toml",
-                self.theme.hint_desc,
-            ));
+            let msg = Line::from(Span::styled(" No saved patterns", self.theme.hint_desc));
             Paragraph::new(msg).render(chunks[0], buf);
         } else {
             for (i, (name, fmt)) in self.state.patterns.iter().enumerate() {

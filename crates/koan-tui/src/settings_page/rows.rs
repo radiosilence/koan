@@ -274,8 +274,7 @@ fn library(page: &SettingsPage, rows: &mut Rows) {
     rows.button("clear library index\u{2026}", "", Op::AskRebuild);
     rows.note(
         "Forgets every artist, album and track so the next scan builds them again from \
-         your files. Favourites survive: they are kept against file paths. Lyrics, play \
-         counts and audio analysis do not; they are tied to rows that will not exist.",
+         your files. Favourites are kept. Lyrics, play counts and audio analysis are lost.",
     );
 }
 
@@ -335,7 +334,7 @@ fn server(page: &SettingsPage, rows: &mut Rows) {
         rows.button("sign in", "", Op::SignIn);
         rows.note(
             "Paste an invite into server url and kōan fills in the rest. The account is \
-             checked against the server, then saved to config.local.toml, readable only by you.",
+             checked against the server, then kept on this device, readable only by you.",
         );
     }
 

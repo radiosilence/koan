@@ -1,0 +1,1 @@
+- **Web UI record, artist and playlist pages drop the kind label above the title.** The cover, title and credit already say what the page is.

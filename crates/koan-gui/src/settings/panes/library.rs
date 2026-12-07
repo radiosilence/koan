@@ -285,7 +285,7 @@ impl Render for LibraryPane {
                 section(
                     Some("Rebuild"),
                     vec![rebuild],
-                    Some("Forgets every artist, album and track so the next scan builds them again from your files. Favourites survive — they are kept against file paths. Lyrics, play counts and audio analysis do not; they are tied to rows that will not exist.".into()),
+                    Some("Forgets every artist, album and track so the next scan builds them again from your files. Favourites are kept. Lyrics, play counts and audio analysis are lost.".into()),
                     &look,
                 ),
                 section(

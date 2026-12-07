@@ -18,7 +18,6 @@ final class AppState {
     let nav: Navigator
     let search: SearchModel
     let art: CoverArtCache
-    let organize: OrganizeModel
     let playlists: PlaylistsModel
     let activity: ActivityModel
     let levels: PlayingLevels
@@ -55,7 +54,6 @@ final class AppState {
         self.search = SearchModel(engine: engine, nav: nav)
         let art = CoverArtCache(engine: engine)
         self.art = art
-        self.organize = OrganizeModel(engine: engine)
         let playlists = PlaylistsModel(engine: engine)
         self.playlists = playlists
         let activity = ActivityModel()
@@ -71,7 +69,6 @@ final class AppState {
         dsp.mirror = mirror
         nav.playlists = playlists
         player.activity = activity
-        organize.activity = activity
         // Playlist failures go where every other engine failure goes rather
         // than into a modal of their own.
         playlists.report = { [weak player] message in player?.lastError = message }

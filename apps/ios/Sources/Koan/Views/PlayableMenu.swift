@@ -35,9 +35,9 @@ enum Playable {
     }
 
     /// Whether this *is* something in the library, rather than a list pointing
-    /// at things in it. Favouriting, sharing and organizing all act on library
-    /// rows; a playlist has none of its own, and offering them on one would
-    /// mean silently acting on its members instead.
+    /// at things in it. Favouriting and sharing act on library rows; a
+    /// playlist has none of its own, and offering them on one would mean
+    /// silently acting on its members instead.
     var isLibraryContent: Bool {
         if case .playlist = self { false } else { true }
     }
@@ -103,7 +103,6 @@ struct PlayableMenu: View {
     @Environment(PlayerModel.self) private var player
     @Environment(Navigator.self) private var nav
     @Environment(LibraryModel.self) private var library
-    @Environment(OrganizeModel.self) private var organize
 
     var body: some View {
         Button { playNow(shuffled: false) } label: {
@@ -125,7 +124,7 @@ struct PlayableMenu: View {
 
         AddToPlaylistMenu { [playable.source] }
 
-        // Favouriting, sharing and organizing act on library rows. A playlist
+        // Favouriting and sharing act on library rows. A playlist
         // has none of its own, so offering them on one would silently act on
         // its members instead.
         if playable.isLibraryContent {
@@ -137,8 +136,6 @@ struct PlayableMenu: View {
             Button { Share.link(for: playable, engine: library.engine, player: player) } label: {
                 Label(Share.label, koan: Icon.share)
             }
-            // Renames files on disk; a phone has no library folder, and no
-            // Organize window to open.
             // The cache looks after itself on a television, which has nowhere
             // to keep a library for later.
         }
