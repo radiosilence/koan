@@ -85,7 +85,7 @@ fn pages(repo: &Path, assets: &Assets) -> anyhow::Result<BTreeMap<String, String
     let mut pages = BTreeMap::new();
     pages.insert("/".to_owned(), Index { assets }.render()?);
     pages.insert("/compare/".to_owned(), Compare { assets }.render()?);
-    pages.insert("/privacy.html".to_owned(), Privacy { assets }.render()?);
+    pages.insert("/privacy/".to_owned(), Privacy { assets }.render()?);
     pages.insert("/join/".to_owned(), Join { assets }.render()?);
     pages.insert("/pair/".to_owned(), Pair { assets }.render()?);
     pages.insert("/ui/".to_owned(), storybook(repo, assets)?);
