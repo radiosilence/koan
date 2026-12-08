@@ -226,7 +226,7 @@ fn entry(
     let available = {
         let a = action();
         let here = match &from {
-            Some(from) => window.is_action_available_in(a.as_ref(), from),
+            Some(from) => window.is_action_available_in(a.as_ref(), from, cx),
             None => window.is_action_available(a.as_ref(), cx),
         };
         here || cx.is_action_available(a.as_ref())

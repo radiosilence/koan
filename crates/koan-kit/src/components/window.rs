@@ -19,19 +19,28 @@ pub fn host(view: impl Into<AnyView>, window: &mut Window, cx: &mut App) -> Enti
     cx.new(|_| super::Root::new(view))
 }
 
-/// Opens a window with `build`'s view under `host`, handing back both.
+/// Opens a window with `build`'s view under `host`, handing back both. The
+/// window opens as the app next turns; dropping the task before then
+/// cancels it.
 fn open_hosted<V: Render>(
     options: WindowOptions,
     cx: &mut App,
-    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
-) -> Result<(AnyWindowHandle, Entity<V>)> {
-    let mut built = None;
-    let window = cx.open_window(options, |window, cx| {
-        let view = build(window, cx);
-        built = Some(view.clone());
-        host(view, window, cx)
-    })?;
-    Ok((window.into(), built.expect("the window ran its build")))
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+) -> Task<Result<(AnyWindowHandle, Entity<V>)>> {
+    let built = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let opening = cx.open_window(options, {
+        let built = built.clone();
+        move |window, cx| {
+            let view = build(window, cx);
+            *built.borrow_mut() = Some(view.clone());
+            host(view, window, cx)
+        }
+    });
+    cx.spawn(async move |_| {
+        let window = opening.await?;
+        let view = built.borrow_mut().take().expect("the window ran its build");
+        Ok((window.into(), view))
+    })
 }
 
 /// A window of the app's own beside the main one: titled, centred at its
@@ -113,12 +122,12 @@ impl SecondaryWindow {
     }
 
     /// Opens it with `build`'s view as its content, under the root koan-kit's
-    /// sheets, menus and fields draw in.
+    /// sheets, menus and fields draw in, as the app next turns.
     pub fn open<V: Render>(
         self,
         cx: &mut App,
-        build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
-    ) -> Result<(AnyWindowHandle, Entity<V>)> {
+        build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+    ) -> Task<Result<(AnyWindowHandle, Entity<V>)>> {
         let options = self.options(cx);
         open_hosted(options, cx, build)
     }
@@ -197,12 +206,12 @@ impl MainWindow {
     }
 
     /// Opens it with `build`'s view as its content, under the root koan-kit's
-    /// sheets, menus and fields draw in.
+    /// sheets, menus and fields draw in, as the app next turns.
     pub fn open<V: Render>(
         self,
         cx: &mut App,
-        build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
-    ) -> Result<AnyWindowHandle> {
+        build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+    ) -> Task<Result<AnyWindowHandle>> {
         let (w, h) = self.size;
         let bounds = self.place.unwrap_or_else(|| {
             WindowBounds::Windowed(Bounds::centered(None, size(px(w), px(h)), cx))
@@ -220,7 +229,8 @@ impl MainWindow {
             app_id: Some(self.app_id.to_string()),
             ..Default::default()
         };
-        open_hosted(options, cx, build).map(|(handle, _)| handle)
+        let opening = open_hosted(options, cx, build);
+        cx.spawn(async move |_| opening.await.map(|(handle, _)| handle))
     }
 }
 

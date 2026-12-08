@@ -45,7 +45,13 @@ fn seen_path() -> PathBuf {
 
 /// The guide's window and view while it is open.
 #[derive(Default)]
-struct Slot(Option<(AnyWindowHandle, WeakEntity<SetupWindow>)>);
+struct Slot {
+    window: Option<(AnyWindowHandle, WeakEntity<SetupWindow>)>,
+    /// Being opened, so that it is not opened twice.
+    opening: bool,
+    /// Settings took over while it was opening: closed as it opens.
+    close_on_open: bool,
+}
 
 impl Global for Slot {}
 
@@ -88,31 +94,55 @@ pub fn offer_at_launch(cx: &mut App) {
 
 /// Opens the guide, or brings the open one forward.
 pub fn open(cx: &mut App) {
-    if let Some((handle, _)) = cx.try_global::<Slot>().and_then(|slot| slot.0.clone())
+    if let Some((handle, _)) = cx.try_global::<Slot>().and_then(|slot| slot.window.clone())
         && handle
             .update(cx, |_, window, _| window.activate_window())
             .is_ok()
     {
         return;
     }
-    let opened = crate::components::SecondaryWindow::new("Set Up kōan", crate::app::APP_ID)
+    let slot = cx.default_global::<Slot>();
+    slot.close_on_open = false;
+    if std::mem::replace(&mut slot.opening, true) {
+        return;
+    }
+    let opening = crate::components::SecondaryWindow::new("Set Up kōan", crate::app::APP_ID)
         .size(760.0, 760.0)
         .min(560.0, 560.0)
         .transparent_titlebar()
         .open(cx, |window, cx| cx.new(|cx| SetupWindow::new(window, cx)));
-    match opened {
-        Ok((handle, view)) => {
-            cx.set_global(Slot(Some((handle, view.downgrade()))));
-            crate::platform::residency::settle_dock(cx);
-        }
-        Err(e) => log::error!("the setup window did not open: {e}"),
-    }
+    cx.spawn(async move |cx| {
+        let opened = opening.await;
+        cx.update(|cx| match opened {
+            Ok((handle, view)) => {
+                let slot = cx.global_mut::<Slot>();
+                slot.opening = false;
+                slot.window = Some((handle, view.downgrade()));
+                if std::mem::take(&mut slot.close_on_open) {
+                    close(cx);
+                    return;
+                }
+                crate::platform::residency::settle_dock(cx);
+            }
+            Err(e) => {
+                cx.default_global::<Slot>().opening = false;
+                log::error!("the setup window did not open: {e}");
+            }
+        });
+    })
+    .detach();
 }
 
 /// Closes the guide, as seen, when Settings takes over: an invite or a
 /// pairing link opened it on a pane of its own.
 pub fn close(cx: &mut App) {
-    let Some((handle, view)) = cx.try_global::<Slot>().and_then(|slot| slot.0.clone()) else {
+    let Some(slot) = cx.try_global::<Slot>() else {
+        return;
+    };
+    let Some((handle, view)) = slot.window.clone() else {
+        if slot.opening {
+            cx.global_mut::<Slot>().close_on_open = true;
+        }
         return;
     };
     handle
@@ -153,7 +183,7 @@ pub fn after_reset(cx: &mut App) {
         }
     });
     // A guide already open starts again from the beginning.
-    if let Some((handle, view)) = cx.try_global::<Slot>().and_then(|slot| slot.0.clone()) {
+    if let Some((handle, view)) = cx.try_global::<Slot>().and_then(|slot| slot.window.clone()) {
         handle
             .update(cx, |_, window, cx| {
                 view.update(cx, |setup, cx| setup.start_over(window, cx))
@@ -352,9 +382,12 @@ impl SetupWindow {
                 let id = window.window_handle().window_id();
                 move |_, cx| {
                     if let Some(slot) = cx.try_global::<Slot>()
-                        && slot.0.as_ref().is_some_and(|(h, _)| h.window_id() == id)
+                        && slot
+                            .window
+                            .as_ref()
+                            .is_some_and(|(h, _)| h.window_id() == id)
                     {
-                        cx.global_mut::<Slot>().0 = None;
+                        cx.global_mut::<Slot>().window = None;
                     }
                 }
             }),

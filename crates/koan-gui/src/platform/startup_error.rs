@@ -42,24 +42,25 @@ pub fn show(message: String, mut opened: UnboundedReceiver<Opened>, cx: &mut App
         .size(480.0, 300.0)
         .options(cx);
     let message = message.into();
-    match cx.open_window(options, |_, cx| cx.new(|_| StartupError { message })) {
-        Ok(window) => {
-            cx.spawn(async move |cx| {
-                while opened.next().await.is_some() {
-                    cx.update(|cx| {
-                        window
-                            .update(cx, |_, window, _| window.activate_window())
-                            .ok();
-                        cx.activate(true);
-                    });
-                }
-            })
-            .detach();
+    let opening = cx.open_window(options, |_, cx| cx.new(|_| StartupError { message }));
+    cx.spawn(async move |cx| {
+        let window = match opening.await {
+            Ok(window) => window,
+            Err(e) => {
+                log::error!("could not show the startup error: {e}");
+                cx.update(|cx| cx.quit());
+                return;
+            }
+        };
+        while opened.next().await.is_some() {
+            cx.update(|cx| {
+                window
+                    .update(cx, |_, window, _| window.activate_window())
+                    .ok();
+                cx.activate(true);
+            });
         }
-        Err(e) => {
-            log::error!("could not show the startup error: {e}");
-            cx.quit();
-        }
-    }
+    })
+    .detach();
     cx.activate(true);
 }

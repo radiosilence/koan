@@ -33,14 +33,22 @@ pub struct Settings {
     pub model: Entity<SettingsModel>,
     pub sharing: Entity<Sharing>,
     window: Option<(AnyWindowHandle, WeakEntity<SettingsWindow>)>,
+    /// The window is being opened: asked again meanwhile, it is not opened
+    /// twice.
+    opening: bool,
+    /// What the requests made while it opened ask of the window, in order.
+    waiting: Vec<Request>,
 }
+
+/// Something asked of the Settings window, done once it is open.
+type Request = Box<dyn FnOnce(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>)>;
 
 impl Global for Settings {}
 
 impl Settings {
-    /// Whether the Settings window is open.
+    /// Whether the Settings window is open or opening.
     pub fn is_open(&self) -> bool {
-        self.window.is_some()
+        self.window.is_some() || self.opening
     }
 }
 
@@ -53,6 +61,8 @@ pub fn install(engine: Arc<KoanEngine>, cx: &mut App) {
         model,
         sharing,
         window: None,
+        opening: false,
+        waiting: Vec::new(),
     });
     // Quitting with a device waiting to pair declines it rather than leaving
     // it waiting; the answer is sent as the app goes, within the time the
@@ -111,36 +121,81 @@ pub fn open(cx: &mut App) {
     if crate::mobile::open_settings(None, cx) {
         return;
     }
+    with_window(cx, |_, _, _| {});
+}
+
+/// Brings the Settings window forward, opening it first if it is closed, and
+/// then does `then` to it.
+fn with_window(
+    cx: &mut App,
+    then: impl FnOnce(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>) + 'static,
+) {
     let held = cx.global::<Settings>().window.clone();
-    if let Some((handle, _)) = held
-        && handle
-            .update(cx, |_, window, _| window.activate_window())
-            .is_ok()
-    {
+    if let Some((handle, view)) = held {
+        let mut then = Some(then);
+        let done = handle.update(cx, |_, window, cx| {
+            window.activate_window();
+            view.update(cx, |settings, cx| {
+                if let Some(then) = then.take() {
+                    then(settings, window, cx);
+                }
+            })
+        });
+        match (done.and_then(|done| done), then) {
+            (Ok(()), _) => return,
+            // Closed meanwhile: opened again below.
+            (Err(_), Some(then)) => {
+                cx.global_mut::<Settings>().window = None;
+                return with_window(cx, then);
+            }
+            (Err(_), None) => return,
+        }
+    }
+    let settings = cx.global_mut::<Settings>();
+    settings.waiting.push(Box::new(then));
+    if std::mem::replace(&mut settings.opening, true) {
         return;
     }
     let model = cx.global::<Settings>().model.clone();
     // Activation is not reported by every Linux compositor, so the file is
     // read again on opening as well.
     model.update(cx, |model, cx| model.reload(cx));
-    let opened = crate::components::SecondaryWindow::new("Settings", crate::app::APP_ID)
+    let opening = crate::components::SecondaryWindow::new("Settings", crate::app::APP_ID)
         .size(900.0, 820.0)
         .min(600.0, 480.0)
         .transparent_titlebar()
         .open(cx, |window, cx| {
             cx.new(|cx| SettingsWindow::new(Tab::General, window, cx))
         });
-    match opened {
-        Ok((handle, view)) => {
-            cx.global_mut::<Settings>().window = Some((handle, view.downgrade()));
-            // Opened from the menu bar with no window: in the Dock again.
-            crate::platform::residency::settle_dock(cx);
-            // Now the Settings window: it takes what a closed one left unseen.
-            let model = cx.global::<Settings>().model.clone();
-            model.update(cx, |_, cx| cx.notify());
-        }
-        Err(e) => log::error!("the settings window did not open: {e}"),
-    }
+    cx.spawn(async move |cx| {
+        let opened = opening.await;
+        cx.update(|cx| {
+            let settings = cx.global_mut::<Settings>();
+            settings.opening = false;
+            let waiting = std::mem::take(&mut settings.waiting);
+            match opened {
+                Ok((handle, view)) => {
+                    cx.global_mut::<Settings>().window = Some((handle, view.downgrade()));
+                    // Opened from the menu bar with no window: in the Dock again.
+                    crate::platform::residency::settle_dock(cx);
+                    // Now the Settings window: it takes what a closed one left unseen.
+                    let model = cx.global::<Settings>().model.clone();
+                    model.update(cx, |_, cx| cx.notify());
+                    handle
+                        .update(cx, |_, window, cx| {
+                            view.update(cx, |settings, cx| {
+                                for then in waiting {
+                                    then(settings, window, cx);
+                                }
+                            })
+                        })
+                        .ok();
+                }
+                Err(e) => log::error!("the settings window did not open: {e}"),
+            }
+        });
+    })
+    .detach();
 }
 
 /// A link from outside that Settings answers.
@@ -170,15 +225,9 @@ pub fn answer(link: Incoming, cx: &mut App) {
     }
     // Settings takes it from here, on a pane of its own.
     crate::setup::close(cx);
-    open(cx);
-    let Some((handle, view)) = cx.global::<Settings>().window.clone() else {
-        return;
-    };
-    handle
-        .update(cx, |_, window, cx| {
-            view.update(cx, |settings, cx| settings.answer(link, window, cx))
-        })
-        .ok();
+    with_window(cx, move |settings, window, cx| {
+        settings.answer(link, window, cx)
+    });
 }
 
 /// Opens Settings on the server's pane: the sign-in the banner offers.
@@ -186,15 +235,9 @@ pub fn open_server(cx: &mut App) {
     if crate::mobile::open_settings(Some(Tab::Server), cx) {
         return;
     }
-    open(cx);
-    let Some((handle, view)) = cx.global::<Settings>().window.clone() else {
-        return;
-    };
-    handle
-        .update(cx, |_, window, cx| {
-            view.update(cx, |settings, cx| settings.choose(Tab::Server, window, cx))
-        })
-        .ok();
+    with_window(cx, |settings, window, cx| {
+        settings.choose(Tab::Server, window, cx);
+    });
 }
 
 /// Whether signing in to the demonstration server can work now: signed in
@@ -216,20 +259,12 @@ pub fn open_eq(device: Option<String>, cx: &mut App) {
     if crate::mobile::open_eq(device.clone(), cx) {
         return;
     }
-    open(cx);
-    let Some((handle, view)) = cx.global::<Settings>().window.clone() else {
-        return;
-    };
-    handle
-        .update(cx, |_, window, cx| {
-            view.update(cx, |settings, cx| {
-                settings.choose(Tab::Eq, window, cx);
-                if let Some(page) = settings.eq_page() {
-                    page.update(cx, |page, cx| page.show(device, cx));
-                }
-            })
-        })
-        .ok();
+    with_window(cx, move |settings, window, cx| {
+        settings.choose(Tab::Eq, window, cx);
+        if let Some(page) = settings.eq_page() {
+            page.update(cx, |page, cx| page.show(device, cx));
+        }
+    });
 }
 
 /// Whether two addresses name one server: scheme and host compared without

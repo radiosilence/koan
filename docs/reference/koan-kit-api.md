@@ -9115,10 +9115,10 @@ pub struct SecondaryWindow { /* private fields */ }
   The strip a window with a transparent title bar keeps along its top:
   the height of the title bar it replaces.
 
-- `pub fn open<V: Render>(self, cx: &mut App, build: impl FnOnce(&mut Window, &mut App) -> Entity<V>) -> Result<(AnyWindowHandle, Entity<V>)>`
+- `pub fn open<V: Render>(self, cx: &mut App, build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static) -> Task<Result<(AnyWindowHandle, Entity<V>)>>`
 
   Opens it with `build`'s view as its content, under the root koan-kit's
-  sheets, menus and fields draw in.
+  sheets, menus and fields draw in, as the app next turns.
 
 - `pub fn options(self, cx: &App) -> WindowOptions`
 
@@ -9156,10 +9156,10 @@ pub struct MainWindow { /* private fields */ }
 
   Where the window's buttons stand on macOS: on the toolbar's ground.
 
-- `pub fn open<V: Render>(self, cx: &mut App, build: impl FnOnce(&mut Window, &mut App) -> Entity<V>) -> Result<AnyWindowHandle>`
+- `pub fn open<V: Render>(self, cx: &mut App, build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static) -> Task<Result<AnyWindowHandle>>`
 
   Opens it with `build`'s view as its content, under the root koan-kit's
-  sheets, menus and fields draw in.
+  sheets, menus and fields draw in, as the app next turns.
 
 #### `draws_decorations`
 

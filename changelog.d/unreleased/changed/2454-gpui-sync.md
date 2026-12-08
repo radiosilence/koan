@@ -1,0 +1,1 @@
+- **Mac windows keep drawing after the display sleeps.** A window no longer stops updating when its display sleeps and wakes, and frames reach the screen sooner; the wash and the playing bars still move without waking the app between frames.
