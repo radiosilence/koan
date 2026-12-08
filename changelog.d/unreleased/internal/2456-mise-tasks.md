@@ -1,0 +1,1 @@
+- **Tasks are mise file tasks.** `just` is gone: each task is a script under `mise-tasks/`, grouped by what it builds and named the same way in every group, with its arguments documented by `mise run <task> --help` and completed by the shell. `mise tasks` lists them.
