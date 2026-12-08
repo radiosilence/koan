@@ -814,7 +814,7 @@ fn draw_placeholder(size: u32) -> Bytes {
     // from the web kit's tokens (koan-kit-web/tokens.css).
     const SURFACE: [f32; 3] = [42.0, 42.0, 42.0];
     const MUTED: [f32; 3] = [145.0, 145.0, 145.0];
-    // `just icons` writes each glyph as absolute `M`/`L` polylines, which is
+    // `mise run icons` writes each glyph as absolute `M`/`L` polylines, which is
     // all this reads; the test below fails if that changes.
     // The glyph's 24-unit box, with the ring spanning 2.5–21.5, scaled so the
     // ring is as wide as the apps' (60% of the inset box).

@@ -1,15 +1,14 @@
 [tools]
 rust = "latest"
-just = "latest"
 "aqua:rhysd/actionlint" = "1.7.12"
 "aqua:koalaman/shellcheck" = "0.11.0"
 lefthook = "2.2.2"
 "github:tailwindlabs/tailwindcss" = "4.3.3"
 # Installs the theme the stylesheets import (package.json).
 aube = "2.8.5"
-# Runs the theme's kit-check in `just css` and the site's css task.
+# Runs the web kit's kit-check in `web:css` and the site's build.
 node = "24.22.3"
-# Bundles the Zod the web scripts import into one module (`just zod`).
+# Bundles the Zod the web scripts import into one module (`web:zod`).
 bun = "1.4.5"
 # Typechecks the web UI's scripts; build.rs strips their types.
 "github:microsoft/typescript-go" = { version = "7.0.2", version_prefix = "typescript/v" }
@@ -17,7 +16,17 @@ xcodegen = "2.46.0"
 # The Android app: Gradle's JDK, and the Rust core cross-compiled against the NDK.
 java = "temurin-21.0.13+9.0.LTS"
 "cargo:cargo-ndk" = "4.1.2"
-# Formats the askama templates (`just fmt`) and checks them in CI, as the editor does.
+# Formats the askama templates (`fmt`) and checks them in CI, as the editor does.
 # Our own tool, so mise's wait before installing a new release is off: CI runs the
 # release the editor runs.
 "github:radiosilence/askama-analyzer" = { version = "latest", minimum_release_age = "0" }
+
+# Tasks are the scripts in mise-tasks/. Values several of them share, as env
+# for those that `extends` this: env here, rather than in [env], stays out of
+# the shell.
+[task_templates.koan.env]
+BUNDLE_ID = "cc.blit.koan"
+GUI_ID = "cc.blit.koan.desktop"
+MACOS_DEPLOYMENT_TARGET = "26.0"
+IOS_DEPLOYMENT_TARGET = "26.0"
+TV_DEPLOYMENT_TARGET = "26.0"

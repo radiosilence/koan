@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Serve dist/ with nano-web, as the image does, on http://localhost:3000"
+#MISE depends=["build"]
+set -euo pipefail
+nano-web serve dist --port 3000

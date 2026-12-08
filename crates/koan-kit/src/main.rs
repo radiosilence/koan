@@ -1,6 +1,6 @@
 //! `cargo run -p koan-kit`: the storybook in a window. Its offscreen PNGs
 //! are `cargo run -p koan-kit --example storybook -- DIR`. `KOAN_STORY`
-//! opens it on a page by its slug (`rainbow`), which is how `just kit-ios`
+//! opens it on a page by its slug (`rainbow`), which is how `mise run kit:ios`
 //! reaches a page on a simulator nothing taps.
 
 use gpui::{App, AppContext};

@@ -1,5 +1,5 @@
 /*
- * The web UI's stylesheet, compiled by Tailwind into assets/ui.css (`just css`). The compiled file is committed:
+ * The web UI's stylesheet, compiled by Tailwind into assets/ui.css (`mise run web:css`). The compiled file is committed:
  * the crate embeds it, and building koan must not need the Tailwind CLI.
  *
  * The pages are drawn with the kōan web kit (koan-kit-web/, imported from the tree, so the web UI is always drawn with the

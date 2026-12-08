@@ -4,7 +4,7 @@ import XCTest
 /// keeps a screenshot of each page.
 ///
 /// Not an assertion suite, like the phone's walk: what is worth checking about
-/// these pages is how they look and where focus goes. `just tv-walk` runs it
+/// these pages is how they look and where focus goes. `mise run tv:walk` runs it
 /// against the server named in the `KOAN_REMOTE__*` environment and exports the
 /// screenshots.
 ///
@@ -22,7 +22,7 @@ final class TVWalkTests: XCTestCase {
         // Silent, and blind to UPnP renderers: tests share a machine with its owner.
         app.launchEnvironment["KOAN_PLAYBACK__MUTED"] = "true"
         app.launchEnvironment["KOAN_PLAYBACK__RENDERERS"] = "false"
-        // The account, passed through from `just tv-walk`: the test runner
+        // The account, passed through from `mise run tv:walk`: the test runner
         // sees `TEST_RUNNER_KOAN_*` as `KOAN_*`, and the app sees nothing it
         // is not handed.
         for (key, value) in ProcessInfo.processInfo.environment where key.hasPrefix("KOAN_") {

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Prerender the site into dist/, and check its classes against the web kit"
+set -euo pipefail
+sdo build
+# art/ is drawn into images, not served, so it is not checked.
+node ../koan-kit-web/kit-check.mjs templates src

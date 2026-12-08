@@ -50,7 +50,7 @@ css:
 }
 ```
 
-`styles/kit` is a symlink `just css` makes, so it is gitignored; the compiled stylesheet is committed, as §8 asks, so `cargo build` needs neither Node nor Tailwind. The components use the kit's own classes and no utilities, so the app's Tailwind needs to scan only the app's templates.
+`styles/kit` is a symlink `mise run web:css` makes, so it is gitignored; the compiled stylesheet is committed, as §8 asks, so `cargo build` needs neither Node nor Tailwind. The components use the kit's own classes and no utilities, so the app's Tailwind needs to scan only the app's templates.
 
 ### The page
 

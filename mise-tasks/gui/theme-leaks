@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Count koan-gui's styling that bypasses koan-kit"
+#USAGE flag "--update" help="Lower the baseline to the current counts"
+#
+# koan-gui's pages choosing a look by hand rather than from koan-kit, against
+# a baseline that only falls (`--update` lowers it). docs/design/koan-kit.md.
+set -euo pipefail
+python3 scripts/gui-theme-leaks.py "$@"

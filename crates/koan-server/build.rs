@@ -1,7 +1,7 @@
 //! Compiles the web UI's scripts, `scripts/*.ts`, into `OUT_DIR/*.js`, which
 //! the crate embeds. Only the types are removed: the scripts are written in
 //! erasable TypeScript for the browsers they run in, so nothing is lowered or
-//! minified. tsc typechecks them (`just js`); this only strips.
+//! minified. tsc typechecks them (`mise run web:typecheck`); this only strips.
 
 use std::path::Path;
 

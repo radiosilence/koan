@@ -44,7 +44,7 @@ reqwest = { version = "0.13", default-features = false, features = [
 rusqlite = { version = "0.43", features = ["bundled"] }
 walkdir = "2.5"
 
-# The desktop app's test loop (`just gui-run`): dependencies optimised fully,
+# The desktop app's test loop (`mise run gui:run`): dependencies optimised fully,
 # without their debug checks, built once and kept; the workspace's own crates at opt-level 1, rebuilt
 # incrementally, with debug assertions and overflow checks on. Audio, the
 # decoders and GPUI run at release speed while an edit rebuilds only the

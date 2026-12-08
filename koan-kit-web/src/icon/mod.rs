@@ -1,6 +1,6 @@
 //! The kōan icon set, drawn as inline SVG.
 //!
-//! `glyphs` is compiled by koan's `just icons` from the SVGs every kōan app draws (`apps/ios/Resources/Icons`), and
+//! `glyphs` is compiled by koan's `mise run icons` from the SVGs every kōan app draws (`apps/ios/Resources/Icons`), and
 //! from the few only the web draws (`koan-kit-web/icons`). Each glyph is plain strokes on a 24-unit grid on the theme's
 //! stroke rule (koan's docs/design/koan-theme.md#icons): square caps, mitred joins, the colour of the text beside it,
 //! and a width set by the size it is drawn at, so a small glyph is not spindly and a large one is not heavy.

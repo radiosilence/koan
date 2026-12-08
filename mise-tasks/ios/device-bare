@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+#MISE description="Build, install and open the iOS app on an iPhone without Xcode"
+#MISE extends="koan"
+#USAGE arg "<device>" help="The phone's UDID"
+#USAGE complete "device" run="xcrun devicectl list devices 2>/dev/null | grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' || true"
+#USAGE arg "<profile>" help="A development .mobileprovision naming the phone"
+#
+# The kōan GUI app on an iPhone, without Xcode: a release build for the device,
+# bundled with `ios/Info.plist` and a development profile that names the phone
+# (made in App Store Connect), signed with the profile's entitlements,
+# installed and launched. The bundle id is the profile's, and no extensions go
+# in; `mise run ios:device` is the whole app. The device is a UDID, always given:
+# the Mac may see phones that are not for testing.
+set -euo pipefail
+IPHONEOS_DEPLOYMENT_TARGET=${IOS_DEPLOYMENT_TARGET} cargo build --release -p koan-gui --bin koan-gui --target aarch64-apple-ios
+app=target/koan-gui-phone/koan-gui.app
+rm -rf "$app" && mkdir -p "$app"
+cp "${CARGO_TARGET_DIR:-target}/aarch64-apple-ios/release/koan-gui" "$app/koan-gui"
+cp crates/koan-gui/ios/Info.plist "$app/Info.plist"
+entitlements=$(mktemp "${TMPDIR:-/tmp}/koan-gui-entitlements.XXXXXX")
+security cms -D -i "${usage_profile}" | plutil -extract Entitlements xml1 -o "$entitlements" -
+bundle=$(/usr/libexec/PlistBuddy -c 'Print :application-identifier' "$entitlements" | cut -d. -f2-)
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $bundle" -c 'Set :CFBundleShortVersionString 1.0' -c 'Set :CFBundleVersion 1' "$app/Info.plist"
+# The icon and launch screen, compiled from the app's catalog, and the keys naming them.
+icons=$(mktemp "${TMPDIR:-/tmp}/koan-gui-icons.XXXXXX")
+/usr/bin/actool apps/ios/Resources/Assets.xcassets \
+    --compile "$app" --platform iphoneos \
+    --minimum-deployment-target ${IOS_DEPLOYMENT_TARGET} \
+    --app-icon AppIcon --include-all-app-icons \
+    --output-partial-info-plist "$icons" >/dev/null
+/usr/libexec/PlistBuddy -c "Merge $icons" "$app/Info.plist"
+rm -f "$icons"
+cp "${usage_profile}" "$app/embedded.mobileprovision"
+identity=$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ {print $2; exit}')
+codesign --force --sign "$identity" --entitlements "$entitlements" "$app"
+rm -f "$entitlements"
+xcrun devicectl device install app --device "${usage_device}" "$app"
+xcrun devicectl device process launch --device "${usage_device}" "$bundle"

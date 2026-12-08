@@ -21,7 +21,7 @@ import java.util.regex.Pattern
  * `WalkTests` does, in the same order and under the same names.
  *
  * Not an assertion suite: what is worth checking about the pages is how they
- * look. `just android-walk` signs the app in to a throwaway server, sets the
+ * look. `mise run android:walk` signs the app in to a throwaway server, sets the
  * look and the appearance, runs this once for each, and pulls the screenshots.
  * A page that cannot be reached is skipped, so the rest are still taken, and
  * the walk fails at the end naming every page it missed.

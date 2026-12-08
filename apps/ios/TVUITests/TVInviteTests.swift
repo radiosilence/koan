@@ -5,7 +5,7 @@ import XCTest
 ///
 /// The invite arrives as koan.rocks' link; a television has no browser to open
 /// that in, so it is handed to the app as `koan://join`, which carries the same
-/// account in its fragment. `just tv-join` passes the link in; without one the
+/// account in its fragment. `mise run tv:test:join` passes the link in; without one the
 /// test is skipped.
 @MainActor
 final class TVInviteTests: XCTestCase {

@@ -12,7 +12,7 @@ readme = "README.md"
 description = "The kōan web kit as askama components wired for Datastar: buttons, fields, sheets, notices and the rest, drawn with the kit's own stylesheet, which the crate carries"
 keywords = ["askama", "datastar", "components", "design-system", "tailwind"]
 categories = ["web-programming", "template-engine"]
-# The stylesheet travels with the markup: an app's `just css` imports theme.css from the crate's source, so one
+# The stylesheet travels with the markup: an app's `mise run web:css` imports theme.css from the crate's source, so one
 # version in Cargo.lock names both, and kit-check runs from there too.
 include = [
   "src/",

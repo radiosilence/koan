@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Bundle the Zod the web scripts import"
+#MISE depends=["web:deps"]
+#MISE sources=["crates/koan-server/vendor/zod.ts", "package.json", "aube-lock.yaml"]
+#MISE outputs=["crates/koan-server/assets/zod.js"]
+#
+# Bundle the Zod the web scripts parse JSON with (crates/koan-server/vendor/zod.ts,
+# only what they use) into crates/koan-server/assets/zod.js, which the server
+# embeds and serves through the import map. The output is committed, so
+# `cargo build` needs no Node; CI fails a build where it is stale.
+set -euo pipefail
+bun build crates/koan-server/vendor/zod.ts --target browser --format esm --minify --outfile crates/koan-server/assets/zod.js

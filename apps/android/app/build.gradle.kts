@@ -45,7 +45,7 @@ android {
         // Only what the core is built for: a device would otherwise pick a
         // 32-bit ABI that JNA ships and koan does not, and fail to load.
         ndk { abiFilters += koanAbis.get() }
-        // The walk (`just android-walk`): pages driven and screenshotted on a device.
+        // The walk (`mise run android:walk`): pages driven and screenshotted on a device.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

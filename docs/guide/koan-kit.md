@@ -193,4 +193,4 @@ The same components run on iOS. `Look::touch` says a finger is the pointer, and 
 
 ## The reference
 
-The [API reference](../reference/koan-kit-api.md) is generated from the kit's source by `just kit-reference`, and CI fails when it is out of date, so it always matches the code at the same commit. It lists every public item by the module an app names it from, with its doc comment, its signature and, for a type, its methods and the traits it implements.
+The [API reference](../reference/koan-kit-api.md) is generated from the kit's source by `mise run kit:reference`, and CI fails when it is out of date, so it always matches the code at the same commit. It lists every public item by the module an app names it from, with its doc comment, its signature and, for a type, its methods and the traits it implements.

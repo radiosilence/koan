@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#MISE description="Screenshot every page of the phone layout headlessly"
+#USAGE arg "[out]" default="target/phone-walk"
+#
+# The phone shell walked headlessly at an iPhone's size, under touch: a PNG of
+# each page, Now Playing and a Settings section, dark and light, against the
+# same generated library as `gui:walk`. Fails if Now Playing swiped away does
+# not uncover the page under it as it goes, or changes the screen when let go.
+set -euo pipefail
+lib="target/gui-walk-library"
+[ -d "$lib/config" ] || mise run gui:library "$lib" 300 10
+rm -rf "${usage_out}/config" && mkdir -p "${usage_out}" && cp -R "$lib/config" "${usage_out}/config"
+KOAN_CONFIG_DIR="$PWD/${usage_out}/config" cargo run -p koan-gui --features runtime-shaders --example phone_walk -- "${usage_out}"

@@ -1,4 +1,4 @@
-# The App Store listing for the iOS and tvOS apps, pushed by `just ios-store`
+# The App Store listing for the iOS and tvOS apps, pushed by `mise run ios:store`
 # and promoted to App Review by the `store.yml` workflow. `[tv]` overrides the
 # fields that differ on the Apple TV; everything else is shared.
 #
@@ -73,7 +73,7 @@ kōan does not provide music.\
 first_name = "James"
 last_name = "Cleveland"
 email = "jc@blit.cc"
-# The phone number App Review requires is not kept here: `ios-store` reads it
+# The phone number App Review requires is not kept here: `ios:store` reads it
 # from APPLE_REVIEW_PHONE, in international format.
 demo_required = true
 demo_user = "demo"

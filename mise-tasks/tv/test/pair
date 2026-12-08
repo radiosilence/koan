@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+#MISE description="Test pairing a signed-out TV"
+#MISE depends=["tv:lib appletvsimulator"]
+#MISE extends="koan"
+#USAGE arg "[outcome]" default="approve" {
+#USAGE   choices "approve" "decline" "expire"
+#USAGE }
+#
+# Pair a signed-out television, end to end: `TVPairTests` asks for a code on
+# the simulator and approves it as a phone would. `outcome` is `approve`,
+# `decline` or `expire` (against a server whose codes last 20 seconds). The
+# server and approver are KOAN_PAIR_SERVER, KOAN_PAIR_USER and
+# KOAN_PAIR_PASSWORD, or a throwaway koan and its owner. Screenshots land in
+# target/tv-pair-`outcome`.
+set -euo pipefail
+mise run ios:project
+out=target/tv-pair-${usage_outcome}
+rm -rf "$out" && mkdir -p "$out"
+cleanup=()
+trap 'for c in "${cleanup[@]}"; do eval "$c"; done' EXIT
+server=${KOAN_PAIR_SERVER:-}
+user=${KOAN_PAIR_USER:-}
+password=${KOAN_PAIR_PASSWORD:-}
+if [ -z "$server" ] || [ "${usage_outcome}" = expire ]; then
+    [ "${usage_outcome}" = expire ] && export KOAN_PAIR_TTL_SECS=20
+    server=$(mise run fixture:server "" "$out")
+    cleanup+=("mise run fixture:server-stop '$out'")
+    user=owner
+    password=$(cat "$out/server.password")
+fi
+sim=$(xcrun simctl list devices available -j \
+    | python3 -c 'import json,sys; ds=[d for k,v in json.load(sys.stdin)["devices"].items() if "tvOS-" in k for d in v if d["isAvailable"] and "Apple TV" in d["name"]]; print(next((d["udid"] for d in ds if d["state"]=="Booted"), ds[0]["udid"] if ds else ""))')
+xcrun simctl boot "$sim" 2>/dev/null || true
+xcrun simctl bootstatus "$sim" -b >/dev/null
+cleanup+=("xcrun simctl shutdown '$sim'")
+# Signed out from the start: a fresh install holds no account.
+xcrun simctl uninstall "$sim" ${BUNDLE_ID} 2>/dev/null || true
+TEST_RUNNER_KOAN_PAIR_SERVER=$server TEST_RUNNER_KOAN_PAIR_USER=$user \
+TEST_RUNNER_KOAN_PAIR_PASSWORD=$password TEST_RUNNER_KOAN_PAIR_OUTCOME=${usage_outcome} \
+xcodebuild test -quiet \
+    -project apps/ios/Koan.xcodeproj -scheme KoanTV \
+    -destination "id=$sim" -derivedDataPath target/tv-build \
+    -only-testing:KoanTVUITests/TVPairTests \
+    -resultBundlePath "$out/pair.xcresult" >"$out/test.log" 2>&1 || true
+xcrun xcresulttool export attachments --path "$out/pair.xcresult" --output-path "$out" >/dev/null
+[ -f "$out/server.log" ] && grep -E "pair:|link:" "$out/server.log" || true
+if xcrun xcresulttool get test-results summary --path "$out/pair.xcresult" 2>/dev/null \
+    | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("result") != "Passed")'; then
+    echo "pairing (${usage_outcome}) passed; screenshots in $out"
+else
+    echo "FAIL: pairing (${usage_outcome}); see $out" >&2
+    exit 1
+fi

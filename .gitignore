@@ -31,7 +31,7 @@ config.local.toml
 *.sqlite*
 *.log
 
-# Generated uniffi bindings, produced by `just ffi-bindings`
+# Generated uniffi bindings, produced by `mise run bindings:swift-from`
 apps/ios/Sources/KoanFFI/koan_ffi.swift
 apps/ios/Sources/koan_ffiFFI/koan_ffiFFI.h
 

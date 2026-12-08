@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#MISE description="Run Settings' flows headlessly against the real engine"
+#USAGE arg "[out]" default="target/gui-settings-smoke"
+#
+# Settings driven through its own controls against the real engine, headless:
+# the sharing account made, sharing started and stopped, its port and where
+# invites go changed, then signing in to a throwaway koan server, out and in
+# again. Fails on any panic or a step that does not land.
+set -euo pipefail
+rm -rf "${usage_out}" && mkdir -p "${usage_out}/config"
+url=$(mise run fixture:server "" "${usage_out}")
+trap "mise run fixture:server-stop '${usage_out}'" EXIT
+# Built before the port is chosen: chosen first, the build's minutes left
+# it free for anything to take. Chosen below both systems' ephemeral
+# ranges (macOS from 49152, Linux from 32768), where outgoing connections
+# take ports, and tried on every interface, as sharing binds.
+cargo build --release -p koan-gui --features runtime-shaders --example settings_smoke
+port=$(python3 -c 'import random, socket
+for p in random.sample(range(20000, 32000), 200):
+    s = socket.socket()
+    try:
+        s.bind(("0.0.0.0", p))
+    except OSError:
+        continue
+    finally:
+        s.close()
+    print(p)
+    break')
+printf '[library]\nfolders = []\n[devices]\nnearby = false\ndiscoverable = false\n[playback]\nmuted = true\nrenderers = false\n[share]\nport = %s\n' "$port" > "${usage_out}/config/config.toml"
+KOAN_SMOKE_SERVER="$url" KOAN_SMOKE_USER=owner KOAN_SMOKE_PASSWORD="$(cat "${usage_out}/server.password")" \
+    KOAN_CONFIG_DIR="$PWD/${usage_out}/config" cargo run --release -p koan-gui --features runtime-shaders --example settings_smoke

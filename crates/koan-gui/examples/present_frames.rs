@@ -7,7 +7,7 @@
 //! backdrop blurs. No window is shown and nothing on the screen is read.
 //!
 //! It opens a real engine, so it refuses to run without a throwaway
-//! `KOAN_CONFIG_DIR`; `just gui-present-frames` runs it against the walk's
+//! `KOAN_CONFIG_DIR`; `mise run gui:present-frames` runs it against the walk's
 //! generated library with a queue filled, so the pages run under the bars.
 //! `KOAN_PRESENT_SIZE=n` measures the nth size alone (for a Metal System
 //! Trace), and `KOAN_PRESENT_LAYERS=1` lists the layers and groups a present

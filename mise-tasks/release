@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Open a release pull request"
+#USAGE arg "<version>" help="patch, minor, major, or an exact X.Y.Z"
+#USAGE complete "version" run="printf '%s\\n' patch minor major"
+#USAGE flag "--no-push" help="Stop after the commit"
+#
+# Prepare a release PR: branch, bump the version, write the changelog, commit,
+# push and open the PR. `--no-push` stops before the push.
+set -euo pipefail
+scripts/release.sh "$usage_version" ${usage_no_push:+--no-push}

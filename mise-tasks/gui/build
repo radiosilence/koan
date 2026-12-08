@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Build the desktop app in release"
+#MISE extends="koan"
+set -euo pipefail
+if [ "$(uname -s)" = Darwin ]; then export MACOSX_DEPLOYMENT_TARGET=${MACOS_DEPLOYMENT_TARGET}; fi
+cargo build --release --locked -p koan-gui

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#MISE description="Build, install and open the iOS app on the iPhone plugged in or on Wi-Fi"
+#MISE depends=["ios:lib iphoneos"]
+#MISE extends="koan"
+#USAGE arg "[config]" default="Debug" {
+#USAGE   choices "Debug" "Release"
+#USAGE }
+#
+# Build, install and launch on the iPhone plugged in (or on the same Wi-Fi).
+#
+# Signed with the free personal team unless APPLE_TEAM_ID says otherwise: it
+# needs nothing but the Apple ID Xcode is signed in to, and installs expire
+# after seven days. Installing over the app keeps its library and sign-in.
+#
+# Debug by default, because it builds incrementally; the engine is a release
+# build either way, and the Swift is not where playback spends its time.
+set -euo pipefail
+phone=$(xcrun devicectl list devices | awk '/physical/ && /connected|available/' \
+    | grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' | head -1 || true)
+[ -n "$phone" ] || { echo "No iPhone found — plug it in, or unlock it if it is on Wi-Fi." >&2; exit 1; }
+APPLE_TEAM_ID=${APPLE_TEAM_ID:-2256Q92VF2} mise run ios:project
+# With the App Store Connect key, xcodebuild fetches a development profile
+# itself, one that carries the push entitlement; without it, it needs an
+# account signed in to Xcode.
+auth=(-allowProvisioningUpdates)
+if [ -n "${APPLE_API_KEY_PATH:-}" ]; then
+    auth+=(-authenticationKeyPath "$APPLE_API_KEY_PATH" -authenticationKeyID "$APPLE_API_KEY_ID" -authenticationKeyIssuerID "$APPLE_API_ISSUER_ID")
+fi
+xcodebuild build -quiet \
+    -project apps/ios/Koan.xcodeproj -scheme Koan -configuration ${usage_config} \
+    -destination "id=$phone" -derivedDataPath target/ios-build \
+    "${auth[@]}"
+xcrun devicectl device install app --device "$phone" \
+    "target/ios-build/Build/Products/${usage_config}-iphoneos/koan-gui.app"
+xcrun devicectl device process launch --device "$phone" ${BUNDLE_ID}

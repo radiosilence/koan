@@ -181,7 +181,7 @@ def main() -> int:
         return report(grown)
     shrunk = [p for p, per in baseline.items() if found.get(p, {}) != per]
     if shrunk:
-        print("fewer leaks than the baseline in " + ", ".join(shrunk) + ": run `just gui-theme-leaks --update`.")
+        print("fewer leaks than the baseline in " + ", ".join(shrunk) + ": run `mise run gui:theme-leaks --update`.")
         return report([f"fewer leaks than the baseline in {p}" for p in shrunk])
     print(f"koan-gui: {sum(sum(p.values()) for p in found.values())} leaks left in {len(found)} files, none new")
     return 0

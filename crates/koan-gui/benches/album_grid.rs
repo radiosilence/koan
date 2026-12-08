@@ -4,7 +4,7 @@
 //!
 //! KOAN_CONFIG_DIR=DIR/config cargo bench -p koan-gui --bench album_grid
 //!
-//! The window is 4K: 1920 × 1080 points at a scale of 2. `just gui-library DIR`
+//! The window is 4K: 1920 × 1080 points at a scale of 2. `mise run gui:library DIR`
 //! makes such a library. Each frame scrolls by the
 //! distance the speed covers in the wall time since the last, so the artwork
 //! lanes face the scroll as a person would drive it, however fast the frames

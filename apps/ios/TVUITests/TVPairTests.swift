@@ -5,13 +5,13 @@ import XCTest
 /// The app starts signed out with only the server's address, asks for a code,
 /// and waits for the sign-in page to give way to the app. Given an account,
 /// this test approves the code the way a phone would — `koanPairApprove` with
-/// its credentials — which is `just tv-pair`; without one something else
+/// its credentials — which is `mise run tv:test:pair`; without one something else
 /// must approve it. `KOAN_PAIR_OUTCOME` asks for the other endings instead:
 /// `decline`, which turns the code away, or `expire`, which approves nothing
 /// and waits for the code to lapse; either must say what happened and offer
 /// the code again. With `KOAN_PAIR_DISCOVER`, the TV is given no address and
 /// leaves the local network on: it must find the server announced by kōan on
-/// another device, which is `just tv-discover`. Screenshots of each step are
+/// another device, which is `mise run tv:test:discover`. Screenshots of each step are
 /// kept.
 @MainActor
 final class TVPairTests: XCTestCase {

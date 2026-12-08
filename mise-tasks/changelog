@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Write CHANGELOG.md from changelog.d/"
+#USAGE flag "--check" help="Fail if CHANGELOG.md is stale"
+#USAGE flag "--lint" help="Check the fragments only"
+#USAGE flag "--stdout" help="Print the changelog instead of writing it"
+#USAGE flag "--release <version>" help="Turn the unreleased fragments into this version"
+set -euo pipefail
+python3 scripts/changelog.py "$@"

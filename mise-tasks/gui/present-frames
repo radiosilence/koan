@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#MISE description="Measure a desktop frame's GPU time at three window sizes"
+#USAGE arg "[out]" default="target/gui-present-frames"
+#
+# What a frame of the GPUI app costs the GPU at its usual size, a 4K display
+# and a 6K backing: drawn whole, and presented again with only its shaders
+# moving. Against the walk's generated library with a queue filled.
+set -euo pipefail
+lib="target/gui-walk-library"
+[ -d "$lib/config" ] || mise run gui:library "$lib" 300 10
+rm -rf "${usage_out}/config" && mkdir -p "${usage_out}" && cp -R "$lib/config" "${usage_out}/config"
+printf '\n[devices]\nnearby = false\ndiscoverable = false\n[playback]\nmuted = true\nrenderers = false\n' >> "${usage_out}/config/config.toml"
+KOAN_CONFIG_DIR="$PWD/${usage_out}/config" cargo run --release -p koan-gui --features runtime-shaders --example present_frames

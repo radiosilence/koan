@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#MISE description="Type-check the web UI's scripts"
+#MISE depends=["web:deps"]
+#
+# Typecheck the web UI and share page scripts (crates/koan-server/scripts/*.ts).
+# Cargo strips their types when it builds koan-server (build.rs). Zod's types
+# come from the npm packages, installed first.
+set -euo pipefail
+tsc -p crates/koan-server/scripts

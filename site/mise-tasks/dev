@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run the site on http://localhost:3000, showing each change in the open page"
+set -euo pipefail
+sdo dev

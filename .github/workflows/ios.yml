@@ -89,7 +89,7 @@ jobs:
           toolchain: stable
           targets: aarch64-apple-${{ matrix.platform == 'tvos' && 'tvos' || 'ios' }}
       # The engine builds for the device into a target directory of its own
-      # (see `gui-ios-lib` and `tv-ffi`), which rust-cache does not look in unless
+      # (see `ios:lib` and `tv:lib`), which rust-cache does not look in unless
       # told. Saved even when the archive fails: the Rust built fine, and a
       # failed upload otherwise starts the next attempt from nothing.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -100,11 +100,13 @@ jobs:
           workspaces: |
             . -> target/${{ env.TARGET }}-26.0
             . -> target
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
       - run: brew install xcodegen
       # The key is the one the macOS release notarises with: one App Store
       # Connect key serves both, and it needs the Admin role for the
-      # cloud-managed signing `ios-testflight` relies on.
+      # cloud-managed signing `ios:testflight` relies on.
       - name: Stage the App Store Connect key
         env:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
@@ -139,8 +141,9 @@ jobs:
           security list-keychains -d user -s "${keychains[@]}"
           security find-identity -v -p codesigning "$keychain" | grep -q "Apple Development" \
             || { echo "::error::no Apple Development identity in IOS_CERTIFICATE_P12"; exit 1; }
-      - run: just "$TARGET-testflight" "$KOAN_BUILD"
+      - run: mise run "$TARGET:testflight" "$KOAN_BUILD"
         env:
+          MISE_TASK_RUN_AUTO_INSTALL: "false"
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}

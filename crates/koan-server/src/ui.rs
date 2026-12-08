@@ -66,7 +66,7 @@ const UI_CSS: &str = include_str!("../assets/ui.css");
 const UI_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/ui.js"));
 const PASSKEY_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/passkey.js"));
 /// Zod, which the scripts parse JSON with, bundled into one module by
-/// `just zod` (vendor/zod.ts) and committed, so `cargo build` needs no Node.
+/// `mise run web:zod` (vendor/zod.ts) and committed, so `cargo build` needs no Node.
 const ZOD_JS: &str = include_str!("../assets/zod.js");
 const NO_COVER_SVG: &str = include_str!("../assets/no-cover.svg");
 

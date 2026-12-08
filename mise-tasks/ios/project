@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+#MISE description="Generate the Xcode project"
+#USAGE arg "[build]" default="1"
+#
+# Generate the Xcode project the device build and TestFlight need.
+#
+# SwiftPM has no app product, which is fine for a simulator bundle and not for
+# anything that has to be signed for a device. The project is generated from
+# `apps/ios/project.yml` rather than checked in. The team defaults to empty,
+# which builds but cannot sign. Links what `ios:lib` staged and compiles the
+# bindings it generated, so that runs first.
+set -euo pipefail
+mkdir -p target/ios-project
+KOAN_VERSION=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2) \
+KOAN_BUILD=${usage_build} \
+KOAN_TEAM_ID=${APPLE_TEAM_ID:-} \
+    xcodegen generate --quiet --spec apps/ios/project.yml
+echo "generated apps/ios/Koan.xcodeproj"

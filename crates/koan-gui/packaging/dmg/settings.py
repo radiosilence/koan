@@ -1,4 +1,4 @@
-# dmgbuild settings for the desktop app's DMG. `just gui-bundle` passes the paths in with -D.
+# dmgbuild settings for the desktop app's DMG. `mise run gui:bundle` passes the paths in with -D.
 #
 # dmgbuild writes the window layout into .DS_Store itself rather than scripting
 # Finder, so it works on a runner with no logged-in session. The window size and

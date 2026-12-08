@@ -9,7 +9,7 @@
 //! Headless: no window is shown and nothing on the screen is read. It
 //! refuses a configuration that is not a throwaway one. The server it signs
 //! in to is a throwaway too, named by `KOAN_SMOKE_SERVER`,
-//! `KOAN_SMOKE_USER` and `KOAN_SMOKE_PASSWORD`; `just gui-settings-smoke`
+//! `KOAN_SMOKE_USER` and `KOAN_SMOKE_PASSWORD`; `mise run gui:smoke-settings`
 //! starts one and prepares the configuration.
 
 use std::error::Error;
@@ -201,11 +201,11 @@ fn free_port() -> Result<u16> {
 }
 
 /// Refuses any configuration but a throwaway one: not the person's own, and
-/// holding no library but one `just gui-library` generated.
+/// holding no library but one `mise run gui:library` generated.
 fn throwaway() -> Result {
     let Some(dir) = std::env::var_os("KOAN_CONFIG_DIR") else {
         return Err(
-            "set KOAN_CONFIG_DIR to a throwaway configuration (just gui-settings-smoke)".into(),
+            "set KOAN_CONFIG_DIR to a throwaway configuration (mise run gui:smoke-settings)".into(),
         );
     };
     let dir = std::fs::canonicalize(&dir)?;
@@ -219,7 +219,7 @@ fn throwaway() -> Result {
     for folder in &config.library.folders {
         if !folder.join(".koan-generated").exists() {
             return Err(format!(
-                "{} is not a library `just gui-library` generated",
+                "{} is not a library `mise run gui:library` generated",
                 folder.display()
             )
             .into());

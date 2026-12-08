@@ -6,7 +6,7 @@ name: App Store
 # something a merge should start on its own.
 #
 # Screenshots and the App Review attachment are pushed from a Mac with
-# `just ios-store`, since they are made there and stay with the version record.
+# `mise run ios:store`, since they are made there and stay with the version record.
 
 on:
   workflow_dispatch:

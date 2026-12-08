@@ -15,13 +15,13 @@ git clone https://github.com/radiosilence/koan.git && cd koan
 cargo build --release
 
 # run checks (tests + clippy + actionlint)
-just check
+mise run check
 
 # format
-just fmt
+mise run fmt
 
 # format before every commit (lefthook, from mise)
-just hooks
+mise run setup:hooks
 ```
 
 ### Measuring the tvOS app
@@ -103,8 +103,7 @@ The apps' look is set down in [docs/design/koan-theme.md](docs/design/koan-theme
 and its [rules](docs/design/koan-theme.md#rules) apply to every new screen: one
 prominent action, shared edges and one spacing scale, no system chrome in the
 kōan look, and dense views for technical data. Views name roles from
-`Support/KoanTheme.swift` rather than colours, fonts or materials;
-`just theme-leaks` finds the ones that do not.
+`Support/KoanTheme.swift` rather than colours, fonts or materials.
 
 ## Submitting a PR
 
@@ -122,9 +121,9 @@ ruleset requires, which passes a skipped job and fails a failed or cancelled
 one. A documentation PR runs almost nothing. Adding a new top-level source
 directory means adding it to `changes`, or CI will sit the PR out.
 
-`Cargo.lock`, `justfile` and `mise.toml` count for an app only when the change
+`Cargo.lock`, `mise-tasks/` and `mise.toml` count for an app only when the change
 reaches it (`.github/scripts/native_inputs.py`): a package `koan-ffi` depends
-on, a recipe the Apple jobs run, a tool the Android job installs. A web UI PR
+on, a task the Apple jobs run, a tool the Android job installs. A web UI PR
 that adds a dependency to `koan-server` does not hold a macOS runner.
 
 The macOS job runs on a PR only for what the Linux jobs cannot check: the
@@ -144,7 +143,7 @@ nothing on its own.
 
 ## Releasing
 
-`just release X.Y.Z` (or `patch`, `minor`, `major`, counted from main's current version) branches `release-vX.Y.Z` from `origin/main`, bumps the version in `Cargo.toml`, `deploy/pulumi/package.json` and `deploy/pulumi/src/versions.ts` (CI's `check-version` requires all three to match), refreshes `Cargo.lock`, runs `just changelog --release X.Y.Z`, commits `release: vX.Y.Z`, then pushes and opens the PR. `--no-push` stops after the commit. It never creates tags. Without a terminal, the Release workflow (Actions → Release → Run workflow) does the same from a bump or an exact version, pushing and opening the PR with `RELEASE_TOKEN` so the PR runs CI. Merging the PR publishes the release; main need not wait for it, since the publish step uses `RELEASE_TOKEN`, which may tag a commit main has moved past. Once `gh release view vX.Y.Z` succeeds, dispatch `update-apps.yml` in `radiosilence/jaritanet` to deploy the server.
+`mise run release X.Y.Z` (or `patch`, `minor`, `major`, counted from main's current version) branches `release-vX.Y.Z` from `origin/main`, bumps the version in `Cargo.toml`, `deploy/pulumi/package.json` and `deploy/pulumi/src/versions.ts` (CI's `check-version` requires all three to match), refreshes `Cargo.lock`, runs `mise run changelog --release X.Y.Z`, commits `release: vX.Y.Z`, then pushes and opens the PR. `--no-push` stops after the commit. It never creates tags. Without a terminal, the Release workflow (Actions → Release → Run workflow) does the same from a bump or an exact version, pushing and opening the PR with `RELEASE_TOKEN` so the PR runs CI. Merging the PR publishes the release; main need not wait for it, since the publish step uses `RELEASE_TOKEN`, which may tag a commit main has moved past. Once `gh release view vX.Y.Z` succeeds, dispatch `update-apps.yml` in `radiosilence/jaritanet` to deploy the server.
 
 ## Architecture
 

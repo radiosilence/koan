@@ -68,9 +68,9 @@ sudo dnf install alsa-lib-devel dbus-devel
 sudo pacman -S alsa-lib dbus
 ```
 
-Building the whole workspace on Linux, as `just check` does, also builds the kōan GUI app, which needs GPUI's libraries as well (on Debian and Ubuntu: `libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libx11-xcb-dev libvulkan-dev`).
+Building the whole workspace on Linux, as `mise run check` does, also builds the kōan GUI app, which needs GPUI's libraries as well (on Debian and Ubuntu: `libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libx11-xcb-dev libvulkan-dev`).
 
-The iOS and Apple TV apps are in App Review; until they are released, the [TestFlight beta](https://testflight.apple.com/join/96w2gjFz) installs them on an iPhone, iPad or Apple TV. The iOS app can also be built from source: `just ios-phone` installs it on a plugged-in iPhone, signed with your own (free) Apple developer team. Both need iOS or tvOS 26 and a kōan, Navidrome or other Subsonic server to play from.
+The iOS and Apple TV apps are in App Review; until they are released, the [TestFlight beta](https://testflight.apple.com/join/96w2gjFz) installs them on an iPhone, iPad or Apple TV. The iOS app can also be built from source: `mise run ios:device` installs it on a plugged-in iPhone, signed with your own (free) Apple developer team. Both need iOS or tvOS 26 and a kōan, Navidrome or other Subsonic server to play from.
 
 The Android app is sideloaded from [`koan-android-arm64.apk`](https://github.com/radiosilence/koan/releases/latest/download/koan-android-arm64.apk) on each release, and needs Android 10 or later on a 64-bit ARM phone. See [Android](https://koan.rocks/docs/android/).
 
@@ -196,15 +196,15 @@ The desktop app links the engine in-process through `koan-runtime` rather than t
 ## Dev
 
 ```bash
-just check       # test + clippy + actionlint
-just fmt         # cargo fmt
-just cli         # cargo run -p koan-cli -- <args>
-just gui-run     # build and launch the desktop app
-just gui-bundle  # package the desktop app: .app and DMG on macOS, AppImage and .deb on Linux
-just gui-ios     # build and launch the iOS app on a simulator
-just ios-phone   # install on the iPhone plugged in, signed with your personal team
-just tv-run      # build and launch the Apple TV app on a simulator
-just tv-device   # install on the Apple TV paired with Xcode
+mise run check       # tests, clippy and actionlint
+mise run fmt         # cargo fmt and the templates
+mise run gui:run     # build and launch the desktop app
+mise run gui:bundle  # package the desktop app: .app and DMG on macOS, AppImage and .deb on Linux
+mise run ios:sim     # build and launch the iOS app on a simulator
+mise run ios:device  # install on the iPhone plugged in, signed with your personal team
+mise run tv:sim      # build and launch the Apple TV app on a simulator
+mise run tv:device   # install on the Apple TV paired with Xcode
+mise tasks           # every task, with what it does
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
