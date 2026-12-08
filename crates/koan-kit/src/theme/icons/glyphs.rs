@@ -26,6 +26,7 @@ pub enum Icon {
     Favourite,
     Favourited,
     Share,
+    Organize,
     Remove,
     Deselect,
     Clear,
@@ -145,6 +146,7 @@ impl Icon {
         Icon::Favourite,
         Icon::Favourited,
         Icon::Share,
+        Icon::Organize,
         Icon::Remove,
         Icon::Deselect,
         Icon::Clear,
@@ -265,6 +267,7 @@ impl Icon {
             Icon::Favourite => "favourite",
             Icon::Favourited => "favourited",
             Icon::Share => "share",
+            Icon::Organize => "organize",
             Icon::Remove => "remove",
             Icon::Deselect => "deselect",
             Icon::Clear => "clear",
@@ -386,6 +389,7 @@ impl Icon {
             Icon::Favourite => &HEART,
             Icon::Favourited => &HEART_FILLED,
             Icon::Share => &LINK,
+            Icon::Organize => &ORGANIZE,
             Icon::Remove => &REMOVE,
             Icon::Deselect => &CLOSE,
             Icon::Clear => &TRASH,
@@ -743,6 +747,11 @@ const NEXT: Glyph = Glyph {
 const OPEN_EXTERNAL: Glyph = Glyph {
     name: "open-external",
     strokes: "M11 4.5L4.5 4.5L4.5 19.5L19.5 19.5L19.5 13M14 4.5L19.5 4.5L19.5 10M19.5 4.5L11 13",
+    fills: "",
+};
+const ORGANIZE: Glyph = Glyph {
+    name: "organize",
+    strokes: "M3 5.5L9.5 5.5L11.5 7.5L21 7.5L21 19L3 19ZM7.5 13.5L16 13.5M13.5 11L16 13.5L13.5 16",
     fills: "",
 };
 const PASTE: Glyph = Glyph {
