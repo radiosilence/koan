@@ -334,7 +334,7 @@ jobs:
       - run: askama-analyzer fmt --check
         continue-on-error: true
 
-  # CHANGELOG.md is generated from changelog.d/ (mise-tasks/changelog/_default). A pull
+  # CHANGELOG.md is generated from changelog.d/ (`mise run changelog`, shared from radiosilence/repo-tools). A pull
   # request adds fragments without regenerating it, so only its fragments and
   # the released versions are checked; one that writes CHANGELOG.md, a release
   # or the conversion, must write exactly what the fragments make.
@@ -350,14 +350,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
-      - run: mise-tasks/changelog/test
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install: false
       - env:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = "pull_request" ] && git diff --name-only HEAD^1 HEAD | grep -qx CHANGELOG.md; then
-            mise-tasks/changelog/_default --check
+            mise run changelog --check
           else
-            mise-tasks/changelog/_default --lint
+            mise run changelog --lint
           fi
 
   # The web UI's stylesheets are compiled by Tailwind and committed, since the

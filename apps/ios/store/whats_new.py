@@ -42,8 +42,10 @@ UNLISTED = 15 * 60
 def notes(version):
     # Generated rather than read: the committed file has no Unreleased block,
     # which the fallback below looks for.
-    script = Path(__file__).parents[3] / "scripts" / "changelog.py"
-    text = subprocess.run([sys.executable, script, "--stdout"], check=True, capture_output=True, text=True).stdout
+    root = Path(__file__).parents[3]
+    text = subprocess.run(
+        ["mise", "run", "-q", "changelog", "--stdout"], cwd=root, check=True, capture_output=True, text=True
+    ).stdout
     match = re.search(rf"^## {re.escape(version)}\n(.*?)(?=^## |\Z)", text, re.S | re.M)
     body = match.group(1) if match else ""
     if not body.strip():

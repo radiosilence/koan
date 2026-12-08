@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#MISE description="Refuse a release while the web kit has changed since its version last moved"
+#MISE hide=true
+#USAGE arg "<version>" help="The new version"
+#USAGE arg "<current>" help="The version on main"
+#
+# Run by the shared release before anything changes. The published koan-server
+# names the web kit by the kit's own version (koan-kit-web/, released on its own
+# by koan-kit-web.yml), so the kit in the tree must be the kit that version
+# holds: a change to it since its version last moved would ship a koan-server
+# built against a kit nobody can download. Its docs and storybook do not count.
+set -euo pipefail
+
+# The check needs the history: a shallow clone, as CI's checkout is, would see
+# none and pass anything.
+if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+  git fetch -q --unshallow origin
+fi
+kit_bump=$(git log -1 --format=%H -G '^version = ' origin/main -- koan-kit-web/Cargo.toml)
+[ -n "$kit_bump" ] || exit 0
+kit_changes=$(git diff --name-only "$kit_bump" origin/main -- koan-kit-web/Cargo.toml koan-kit-web/src \
+  koan-kit-web/templates koan-kit-web/kit.css koan-kit-web/tokens.css koan-kit-web/theme.css \
+  koan-kit-web/kit-check.mjs koan-kit-web/geist-mono.woff2)
+if [ -n "$kit_changes" ]; then
+  echo "koan-kit-web/ has changed since its version last moved, so the published koan-server would name a kit" >&2
+  echo "without these changes:" >&2
+  printf '%s\n' "$kit_changes" | sed 's/^/  /' >&2
+  echo "bump the kit's version (koan-kit-web/Cargo.toml, package.json and the pin in Cargo.toml) with its" >&2
+  echo "CHANGELOG.md, merge that, and release again" >&2
+  exit 1
+fi

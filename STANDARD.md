@@ -80,7 +80,6 @@ Every file the standard asks for, and when:
 ```
 CLAUDE.md  README.md  LICENSE                   always (§19)
 CHANGELOG.md  changelog.d/                      always (§20)
-mise-tasks/changelog/{_default,test}            always (§20)
 Cargo.toml  Cargo.lock                          one package at the root, or crates/<name>/ when there are several
 mise-tasks/  mise.toml  lefthook.yml            always (§15)
 .claude/settings.json                           always: the agents' push guard (§15)
@@ -89,7 +88,7 @@ mise-tasks/  mise.toml  lefthook.yml            always (§15)
 .github/workflows/cancel-closed-pr.yml          always (§16)
 .github/dependabot.yml                          always (§16)
 .github/workflows/release.yml                   when it releases (§18)
-mise-tasks/release                              when it releases (§18)
+mise-tasks/release/{check,bump}                 where a release needs more than the shared one does (§18)
 tests/                                          end-to-end tests (§14)
 migrations/                                     SQLite (§6)
 templates/  styles/  assets/                    a web UI (§8)
@@ -276,6 +275,7 @@ The look is specified in koan's [docs/design/koan-theme.md](https://github.com/r
 
 - **`mise.toml` pins every tool but Rust,** so a laptop and CI install the same things (`jdx/mise-action`); Rust tracks the latest stable (§5) with `rustfmt` and `clippy`. A tool whose version changes a lockfile's format (`aube`) is pinned exactly, and CI passes the same version.
 - **mise runs every task, each an executable script in `mise-tasks/`** (bash, or Python run by `uv`), never a string in `mise.toml`, so an editor highlights and shellcheck reads it. A directory is a group: `mise-tasks/gui/run` is `gui:run`. Its header is `#MISE` lines (`description`, which `mise tasks` lists; `depends`, which run first and in parallel; `sources` and `outputs` where skipping an up-to-date run is safe; `hide` for tasks only other tasks call) and `#USAGE` lines for its arguments and flags, which give it `--help` and the shell its completions: `choices` for a closed set, `complete … run=` for a set read at the time, and every flag the script takes declared rather than passed through. Values several tasks share are env in a `[task_templates]` entry they `extends`.
+- **Tasks every repository needs are shared, not copied:** `changelog`, `unreleased`, `release`, `fmt`, `audit` and `setup:hooks` live in radiosilence/repo-tools' `tasks/`, which each `mise.toml` includes from `main` ahead of `mise-tasks` (`[task_config] includes`, with `experimental = true`, since mise counts a git include as experimental). A repository's own task of the same name wins, so one that needs something different keeps its own; anything that would be the same in two repositories goes into repo-tools instead. repo-tools' CI tests and shellchecks the tasks before they reach every repository at once.
 - **Names are the same across repositories.** Every repository has `check` (everything CI checks short of the audit and release builds, as `depends` on `test` and `lint`, which run in parallel), `fast` (the checks that take seconds: `Cargo.lock` clean, `fmt --check`), `fmt`, `setup:hooks` (installs lefthook) and `changelog`; and `release` (completing `patch`, `minor` and `major`), `web:css`, `versions` and `dev` where it releases, has CSS, has more than one version file, or has something to serve. Groups are named for what they build (`gui:`, `ios:`, `web:`), `setup:` holds what runs once per machine, and the same verb means the same job in every group (`build`, `run`, `lib`, `sim`, `device`, `walk`, `typecheck`).
 - **lefthook's pre-commit formats the staged files alone and restages them** (`rustfmt --edition 2024` on stdin: given a path it also rewrites the modules that file declares, and on stdin it cannot read the edition from `Cargo.toml`); its pre-push runs `mise run fast`. Lint and tests are CI's, so a push never waits on a build.
 - **Agents get the same guard:** a `PreToolUse` hook on Bash in `.claude/settings.json` reads the command from its JSON input on stdin; on `git push` it runs the formatter and blocks the call (exit 2, the reason on stderr) if anything changed, rather than amending, since an agent's checkout may lack the git hooks.
@@ -326,7 +326,7 @@ One workflow for the change pipeline, `.github/workflows/ci-cd.yml`, in two halv
 ## 18. Versions and releases
 
 - **One version for each thing a repository releases,** shared by everything that ships with it, so one number names one build of all of it: the crates, the Pulumi package's `package.json`, `APP_VERSION` in `deploy/pulumi/src/versions.ts`, an Android `versionName`. SemVer. `mise run versions` fails when they disagree, on PRs as well as `main`.
-- **`mise run release patch|minor|major|X.Y.Z` is the script that does it, in `mise-tasks/release`:** branch `release-vX.Y.Z` from `origin/main`, bump every version, `cargo update --workspace` (the workspace's own entries only), `changelog.py --release`, commit `release: vX.Y.Z`, push, and open the PR with the notes as its body. It refuses a dirty tree, an existing tag, a version not above `main`'s, or a branch with an open PR. The `Release` workflow does the same from GitHub with `RELEASE_TOKEN`, since a PR opened with the workflow's own token starts no workflows and could never go green.
+- **`mise run release patch|minor|major|X.Y.Z` is the script that does it, shared from repo-tools (§15):** branch `release-vX.Y.Z` from `origin/main`, bump every version, `cargo update --workspace` (the workspace's own entries only), `mise run changelog --release`, commit `release: vX.Y.Z`, push, and open the PR with the notes as its body. It refuses a dirty tree, an existing tag, a version not above `main`'s, or a branch with an open PR. The `Release` workflow does the same from GitHub with `RELEASE_TOKEN`, since a PR opened with the workflow's own token starts no workflows and could never go green.
 - **Merging the release PR is the release.** CD publishes in dependency order: the image's version tags, then the packages (Pulumi, crates.io), then the GitHub release with the binaries attached and the changelog section as notes. Consumers poll releases, so nothing may name an artefact that does not exist yet (the exceptions run after it, §16).
 - **Every publish step is idempotent and fails rather than guesses.** It skips what is already out; only an HTTP 404 means "not out", and any other error fails the job, since a guess releases twice or never. A failed release is retried with `gh workflow run ci-cd.yml` on `main`, which releases whatever version is not out.
 - **Before a release, the docs are checked against what merged since the last one.**
@@ -349,7 +349,7 @@ One workflow for the change pipeline, `.github/workflows/ci-cd.yml`, in two halv
 ## 20. Changelog
 
 - **`CHANGELOG.md` is generated, never edited.** Each PR but Dependabot's (§16) adds one fragment, `changelog.d/unreleased/<section>/<pr>-<slug>.md` (`<slug>.md` for a change pushed straight to `main`), holding one line: `- **Lead.** Detail.` Sections: `breaking`, `added`, `security`, `changed`, `removed`, `fixed`, `tests`, `known-issues`, `internal`. Two open PRs never conflict over the changelog.
-- **`mise-tasks/changelog/_default` and `mise-tasks/changelog/test` are copied verbatim from koan,** never forked, so a fix reaches every repository. `--lint` runs on every PR, `--check` when `CHANGELOG.md` is written; `--release X.Y.Z` cuts a version and `--stdout` previews.
+- **`mise run changelog` is shared from repo-tools (§15),** never copied, so a fix reaches every repository; its tests run there. `mise run unreleased` prints what is waiting to be released and exits 1 when nothing is. `--lint` runs on every PR, `--check` when `CHANGELOG.md` is written; `--release X.Y.Z` cuts a version and `--stdout` previews.
 - **The lead is the outcome as a user sees it; the detail says what was wrong and what happens now,** with any step a user must take. Internal changes go in `internal`, written the same way.
 
   ```markdown
@@ -396,5 +396,5 @@ One line per section that can be checked. Run what can be run, read the rest, an
 - [ ] **§17** The image as §17 describes it, its bases digest-pinned (§16); the Pulumi package's layout; the pod baseline; no CPU limit; network policy denying by default; data volumes retained.
 - [ ] **§18** One version per release, checked on PRs; the release task bumping every version; publishing in order, each step idempotent.
 - [ ] **§19** `CLAUDE.md`, `README.md` and the docs §3 requires, and every command, path and setting they name existing.
-- [ ] **§20** `changelog.py` and `test_changelog.py` byte-identical to koan's; fragments well formed.
+- [ ] **§20** The changelog and release tasks are repo-tools' shared ones; fragments well formed.
 - [ ] **§21** Squash merges, signed commits, titles saying what the change does.
