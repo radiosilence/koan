@@ -1,0 +1,1 @@
+- **Cargo dependencies updated.** `cargo update` moves 18 crate(s) to their newest releases: `async-fs`, `async-process`, `async-signal`, `block-buffer`, `borsh`, `borsh-derive`, `ctutils`, `fontconfig-parser`, `getrandom`, `hyper`, `koan-relay-client`, `mac-notification-sys`, `memchr`, `r-efi`, `signal-hook-registry`, `simd_cesu8`, `sync_wrapper`.
