@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#MISE description="Generate the Swift bindings from a built koan-ffi library"
+#MISE hide=true
+#USAGE arg "<lib>"
+#
+# Generate the Swift bindings from a built koan-ffi library: from the metadata
+# embedded in it, not the sources, so any build of the engine serves, the iOS
+# one included. The generator is a crate of its own and builds nothing else.
+set -euo pipefail
+cargo run -q -p uniffi-bindgen -- \
+    generate --library "${usage_lib}" --language swift --out-dir target/uniffi
+# These directories hold only generated files, so git doesn't carry them.
+mkdir -p apps/ios/Sources/KoanFFI apps/ios/Sources/koan_ffiFFI
+cp target/uniffi/koan_ffi.swift apps/ios/Sources/KoanFFI/
+cp target/uniffi/koan_ffiFFI.h apps/ios/Sources/koan_ffiFFI/

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+#MISE description="Build the engine for a tvOS SDK"
+#MISE extends="koan"
+#USAGE arg "[platform]" default="appletvsimulator" {
+#USAGE   choices "appletvsimulator" "appletvos"
+#USAGE }
+#
+# Build the Rust engine for a tvOS SDK and stage it for the Swift link.
+#
+# `appletvsimulator` or `appletvos`, staged under the SDK's own name so the
+# Xcode project finds the right one through `$(PLATFORM_NAME)`.
+set -euo pipefail
+case "${usage_platform}" in
+    appletvsimulator) triple=aarch64-apple-tvos-sim ;;
+    appletvos) triple=aarch64-apple-tvos ;;
+    *) echo "unknown platform: ${usage_platform}" >&2; exit 1 ;;
+esac
+# As in `ios:lib`: C dependencies compile against the current SDK, and
+# rustc must target the same version.
+export TVOS_DEPLOYMENT_TARGET=${TV_DEPLOYMENT_TARGET}
+out=${CARGO_TARGET_DIR:-target}/tv-${TV_DEPLOYMENT_TARGET}
+cargo rustc --release -p koan-ffi --crate-type staticlib --target "$triple" --target-dir "$out"
+rm -rf "target/tv-link/${usage_platform}" && mkdir -p "target/tv-link/${usage_platform}"
+cp "$out/$triple/release/libkoan_ffi.a" "target/tv-link/${usage_platform}/"
+mise run bindings:swift-from "target/tv-link/${usage_platform}/libkoan_ffi.a"
+echo "koan-ffi ready for ${usage_platform}"

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Package the desktop app for this machine"
+#MISE depends=["gui:build"]
+#
+# Package the desktop app for this machine: on macOS a signed .app and a DMG,
+# on Linux an AppImage and a .deb, all under target/gui.
+set -euo pipefail
+case "$(uname -s)" in
+    Darwin) mise run gui:bundle-macos ;;
+    Linux) mise run gui:bundle-linux ;;
+    *) echo "gui:bundle: macOS and Linux only (see #1600)" >&2; exit 1 ;;
+esac

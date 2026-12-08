@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#MISE description="Favourite records and make playlists on a fixture server"
+#MISE hide=true
+#USAGE arg "<url>"
+#USAGE arg "<key>"
+#
+# What `android:walk` adds to the `fixture:walk-library` a server
+# serves: every record, artist and the long record's tracks favourited, and
+# twenty playlists of the long record.
+set -euo pipefail
+api() { curl -sfG "${usage_url}/rest/$1" --data-urlencode "apiKey=${usage_key}" -d f=json -d v=1.16.1 -d c=seed "${@:2}"; }
+ids() { python3 -c "import json,sys; r=json.load(sys.stdin)['subsonic-response']; print(' '.join(str(x['id']) for x in $1))"; }
+albums=$(api getAlbumList2 -d type=alphabeticalByName -d size=500 | ids "r['albumList2']['album']")
+artists=$(api getArtists | ids "[a for i in r['artists']['index'] for a in i['artist']]")
+long=$(api search3 --data-urlencode "query=Thirty Rooms" -d songCount=0 -d artistCount=0 | ids "r['searchResult3']['album']")
+songs=$(api getAlbum -d id="$long" | ids "r['album']['song']")
+api star $(for a in $albums; do echo -d albumId=$a; done) $(for a in $artists; do echo -d artistId=$a; done) \
+    $(for s in $songs; do echo -d id=$s; done) >/dev/null
+for n in $(seq 20); do
+    api createPlaylist --data-urlencode "name=Playlist $n" $(for s in $songs; do echo -d songId=$s; done) >/dev/null
+done

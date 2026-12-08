@@ -25,6 +25,9 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # A task runs with the tools its job installed, never installing the rest
+  # of mise.toml on the way.
+  MISE_TASK_RUN_AUTO_INSTALL: "false"
   # No debug info in CI builds: nobody attaches a debugger here, and it is
   # most of what the test builds write to the runner's disk.
   CARGO_PROFILE_DEV_DEBUG: "0"
@@ -40,7 +43,7 @@ env:
 # notarisation included, and nor is a manual run, which is how a failed
 # release is retried. The group is chosen before any job runs, so it cannot
 # ask `changes`. A push may release when its head commit is titled
-# `release: ` (as `just release` names its pull request) or changes
+# `release: ` (as `mise run release` names its pull request) or changes
 # `Cargo.toml`, which `changes` compares with the commit before: the
 # second catches a version bump merged under any other title, at the cost of
 # also keeping a dependency change from being cancelled.
@@ -162,7 +165,7 @@ jobs:
           elif [ "$EVENT" != "workflow_dispatch" ] && [ -n "$base" ] && files=$(git diff --name-only "$base" HEAD); then
             echo "changes since $(git rev-parse --short "$base"):"
             printf '%s\n' "$files" | sed 's/^/  /'
-            # Shared build inputs -- the lockfile, the justfile, mise.toml --
+            # Shared build inputs -- the lockfile, the tasks, mise.toml --
             # count for an app only when the change reaches it. Unanswerable,
             # they count.
             inputs=$(python3 .github/scripts/native_inputs.py "$base" HEAD) || inputs=$'apple=true\nandroid=true'
@@ -178,10 +181,10 @@ jobs:
             eval "$(printf '%s\n' "$inputs" | sed 's/^/inputs_/')"
 
             # Anything cargo compiles or that decides how.
-            touches '^crates/|^koan-kit-web/|^tools/|^Cargo\.(toml|lock)$|^docs/guide/koan-kit\.md$|^docs/reference/koan-kit-api\.md$|^site/public/koan-kit\.txt$|^\.cargo/|^rust-toolchain|^justfile$|^mise\.toml$|^\.github/' || rust=false
+            touches '^crates/|^koan-kit-web/|^tools/|^Cargo\.(toml|lock)$|^docs/guide/koan-kit\.md$|^docs/reference/koan-kit-api\.md$|^site/public/koan-kit\.txt$|^\.cargo/|^rust-toolchain|^mise-tasks/|^mise\.toml$|^\.github/' || rust=false
             # The web UI's stylesheets and scripts: their sources, everything
             # Tailwind reads class names from, and the tools.
-            touches '^crates/koan-server/|^koan-kit-web/|^package\.json$|^aube-lock\.yaml$|^scripts/styles-deps\.sh$|^mise\.toml$|^justfile$|^\.github/' || web=false
+            touches '^crates/koan-server/|^koan-kit-web/|^package\.json$|^aube-lock\.yaml$|^mise-tasks/web/|^mise\.toml$|^\.github/' || web=false
             touches '^deploy/|^\.github/' || package=false
             # The image is the Linux binaries in a runtime layer. The Rust
             # jobs already check the code, so a pull request builds them and
@@ -229,7 +232,7 @@ jobs:
             # checks it for any Rust, as it does the Apple apps.
             gui_mac=false
             if [ "$release" = true ] \
-              || touches '^crates/(koan-gui|koan-kit|koan-runtime)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain|^\.github/'; then
+              || touches '^crates/(koan-gui|koan-kit|koan-runtime)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain|^mise-tasks/(gui|fixture)/|^\.github/'; then
               gui_mac=true
             fi
             if [ "$EVENT" != "pull_request" ] && [ "$rust" = true ]; then
@@ -368,14 +371,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: just github:tailwindlabs/tailwindcss node
-      - run: just css
+          install_args: github:tailwindlabs/tailwindcss node
+      - run: mise run web:css
       - name: Compiled stylesheets match their sources
         run: git diff --exit-code crates/koan-server/assets
 
   # The web UI's scripts are TypeScript. Cargo strips their types as it
   # builds koan-server; this typechecks them, and checks that the Zod bundle
-  # they import (assets/zod.js, committed) matches what `just zod` makes.
+  # they import (assets/zod.js, committed) matches what `mise run web:zod` makes.
   js:
     name: Scripts
     runs-on: ubuntu-latest
@@ -389,8 +392,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: just github:microsoft/typescript-go aube node bun
-      - run: just js zod
+          install_args: github:microsoft/typescript-go aube node bun
+      # Both at once; the npm install they share runs once.
+      - run: |
+          mise run web:typecheck ::: web:zod
       - name: The Zod bundle matches its source
         run: git diff --exit-code crates/koan-server/assets/zod.js
 
@@ -498,9 +503,9 @@ jobs:
   # Reported but not part of `checks`: a slow or stuck run never holds up a
   # merge or a release.
   # The app run as it is used: playing, seeking and hovering every page
-  # headless against a muted generated library (`just gui-smoke`), Settings'
-  # flows (`just gui-settings-smoke`) and real windows presenting
-  # (`just gui-present`). Catches the crashes no compile or unit test reaches.
+  # headless against a muted generated library (`mise run gui:smoke`), Settings'
+  # flows (`mise run gui:smoke-settings`) and real windows presenting
+  # (`mise run gui:present`). Catches the crashes no compile or unit test reaches.
   gui-smoke:
     name: GUI smoke (macOS)
     runs-on: xcode-27
@@ -522,16 +527,19 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           shared-key: gui-smoke
           cache-on-failure: true
-      # just runs the recipe; ffmpeg makes the generated library's silent seed.
-      - run: brew install just ffmpeg
-      - run: just gui-smoke
+      # mise runs the tasks; ffmpeg makes the generated library's silent seed.
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
+      - run: brew install ffmpeg
+      - run: mise run gui:smoke
       # Settings' flows against the real engine and a throwaway koan server.
       - if: ${{ !cancelled() }}
-        run: just gui-settings-smoke
+        run: mise run gui:smoke-settings
       # Real windows presenting while resized, minimised, closed and given
       # and taken key: the runner has a display nobody is using.
       - if: ${{ !cancelled() }}
-        run: just gui-present
+        run: mise run gui:present
 
   audit:
     name: Security Audit
@@ -745,15 +753,13 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           shared-key: apple-app
           cache-on-failure: true
-      # just as mise.toml pins it; setup-just found no release for just on
-      # these runners.
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: just
-      - run: just swift-bindings
+          install: false
+      - run: mise run bindings:swift
         env:
           KOAN_FFI_PROFILE: debug
-      - run: just --no-deps ios-typecheck
+      - run: mise run --skip-deps ios:typecheck
 
   # The Apple TV app, on pull requests as well as main: tvOS compiles the
   # shared sources under its own rules, and a break only it sees otherwise
@@ -780,9 +786,9 @@ jobs:
           cache-on-failure: true
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: just
+          install: false
       - run: brew install xcodegen
-      - run: just tv-build
+      - run: mise run tv:build
       # The device target as well as the simulator's: they take different
       # cfgs in places, and only the simulator is built above.
       - if: ${{ !cancelled() }}
@@ -808,7 +814,7 @@ jobs:
       # terminal has them; cargo-ndk is built with mise's Rust.
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: rust java cargo:cargo-ndk just
+          install_args: rust java cargo:cargo-ndk
       - run: rustup target add aarch64-linux-android
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -1120,11 +1126,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: apple-release
-      # just as mise.toml pins it; setup-just found no release for just on
-      # these runners.
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
-        with:
-          install_args: just
       - name: Developer ID
         uses: ./.github/actions/developer-id
         with:
@@ -1178,7 +1179,7 @@ jobs:
           shared-key: gui-release-${{ matrix.name }}
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: just
+          install: false
       - if: runner.os == 'macOS'
         name: Developer ID
         uses: ./.github/actions/developer-id
@@ -1214,7 +1215,7 @@ jobs:
             echo "APPIMAGE_RUNTIME=$runtime"
             echo "APPIMAGE_EXTRACT_AND_RUN=1"
           } >> "$GITHUB_ENV"
-      - run: just gui-bundle
+      - run: mise run gui:bundle
       - name: Name the packages
         env:
           NAME: ${{ matrix.name }}

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Build the engine for Android and its Kotlin bindings"
+#USAGE arg "[abis]" default="arm64-v8a,x86_64"
+#
+# Build koan-core for Android with cargo-ndk and generate the Kotlin bindings,
+# into the app's build directory, where Gradle packages them. Gradle runs the
+# same task before every build of the app. `abis` as Gradle takes them;
+# arm64-v8a alone serves a phone or an emulator on Apple silicon.
+set -euo pipefail
+sdk=$(scripts/android-sdk.sh)
+[ -z "$sdk" ] || export ANDROID_HOME="$sdk"
+(cd apps/android && ./gradlew -q :app:koanFfi -Pabis=${usage_abis})

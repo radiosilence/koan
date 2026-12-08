@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+#MISE description="Type-check the tvOS app's Swift"
+#MISE depends=["bindings:swift"]
+#MISE extends="koan"
+#
+# Type-check the tvOS app's SwiftUI sources against the tvOS SDK: what
+# `ios:typecheck` is for the phone. The phone's Live Activity is left out, since
+# tvOS has no ActivityKit.
+set -euo pipefail
+mod=$(mktemp -d)
+trap 'rm -rf "$mod"' EXIT
+ffi=apps/ios/Sources/koan_ffiFFI
+target=arm64-apple-tvos${TV_DEPLOYMENT_TARGET}-simulator
+xcrun -sdk appletvsimulator swiftc -target "$target" -swift-version 6 \
+    -package-name koan \
+    -emit-module -module-name KoanFFI -enable-upcoming-feature NonisolatedNonsendingByDefault -emit-module-path "$mod/KoanFFI.swiftmodule" \
+    -Xcc -fmodule-map-file="$PWD/$ffi/module.modulemap" -I "$PWD/$ffi" \
+    apps/ios/Sources/KoanFFI/koan_ffi.swift
+xcrun -sdk appletvsimulator swiftc -target "$target" -swift-version 6 \
+    -package-name koan \
+    -wmo -emit-sil -o /dev/null -module-name Koan -I "$mod" \
+    -Xcc -fmodule-map-file="$PWD/$ffi/module.modulemap" -I "$PWD/$ffi" \
+    $(find apps/ios/Sources/KoanIOS -name '*.swift' ! -name 'RemoteActivity*') \
+    $(find apps/ios/Sources/KoanTV -name '*.swift') \
+    $(find apps/ios/Sources/Koan -name '*.swift')
+echo "the shared sources still build for tvOS"

@@ -9,7 +9,7 @@
 //! drawn, and then the frame its answer lands in, as p50 and max.
 //!
 //! KOAN_CONFIG_DIR=… cargo run -p koan-gui --example search_shot -- target/search [QUERY [SIZE [LOOK]]]
-//! The query defaults to "record", which every record of `just gui-library`
+//! The query defaults to "record", which every record of `mise run gui:library`
 //! matches.
 
 use std::error::Error;

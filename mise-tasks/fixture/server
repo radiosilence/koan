@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#MISE description="Start a throwaway koan server for the simulator and emulator tests"
+#MISE hide=true
+#USAGE arg "<library>"
+#USAGE arg "<out>"
+#
+# A throwaway koan for the simulator tasks: `library` (or nothing) served on
+# a free port from a configuration of its own, with an owner account whose
+# password lands in `out`/server.password and an API key in server.key. Prints
+# the server's address.
+# `fixture:server-stop` ends it.
+set -euo pipefail
+cargo build -q -p koan-cli
+koan=${CARGO_TARGET_DIR:-target}/debug/koan
+dir=$(mktemp -d)
+# Its runtime files with it, so nothing outlives the temporary directory.
+export KOAN_PLACES_DIR="$dir/places"
+port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+password=demo-$RANDOM$RANDOM
+[ -z "${usage_library}" ] || printf '[library]\nfolders = ["%s"]\n' "$(cd "${usage_library}" && pwd)" > "$dir/config.toml"
+KOAN_CONFIG_DIR=$dir KOAN_USERNAME=owner KOAN_PASSWORD=$password "$koan" auth setup >/dev/null
+[ -z "${usage_library}" ] || KOAN_CONFIG_DIR=$dir "$koan" scan >/dev/null 2>&1
+KOAN_CONFIG_DIR=$dir KOAN_SUBSONIC__ENABLED=true KOAN_GRAPHQL__AUTH_ENABLED=true KOAN_SERVER__URL=http://127.0.0.1:$port \
+    nohup "$koan" --headless --port "$port" >"${usage_out}/server.log" 2>&1 &
+echo "$! $dir" > "${usage_out}/server.pid"
+echo "$password" > "${usage_out}/server.password"
+# A key as well: a koan server refuses token auth with a password, which is
+# all an account given through the environment can use.
+KOAN_CONFIG_DIR=$dir "$koan" auth api-key create --username owner --name simulator </dev/null 2>/dev/null \
+    | sed 's/\x1b\[[0-9;]*m//g' | awk 'NF == 1 && length($1) > 30 { print $1 }' > "${usage_out}/server.key"
+for _ in $(seq 60); do
+    curl -sf "http://127.0.0.1:$port/rest/ping?f=json" >/dev/null && break
+    sleep 0.5
+done
+echo "http://127.0.0.1:$port"

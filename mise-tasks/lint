@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run clippy with warnings as errors, and actionlint"
+set -euo pipefail
+cargo clippy --all-targets -- -D warnings
+actionlint

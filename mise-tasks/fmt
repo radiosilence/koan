@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Format the Rust and the templates"
+set -euo pipefail
+cargo fmt
+askama-analyzer fmt

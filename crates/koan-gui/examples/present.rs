@@ -10,7 +10,7 @@
 //!
 //! Opens real windows and brings them forward, so it is for a machine
 //! nobody is using: CI's macOS runner. It refuses a configuration that is
-//! not a throwaway one, as `smoke` does. `just gui-present` prepares one and
+//! not a throwaway one, as `smoke` does. `mise run gui:present` prepares one and
 //! runs it.
 
 use std::error::Error;
@@ -140,7 +140,9 @@ async fn opened(cx: &mut AsyncApp) {
 /// muted, and holding only generated libraries.
 fn throwaway() -> Result<(), Box<dyn Error>> {
     let Some(dir) = std::env::var_os("KOAN_CONFIG_DIR") else {
-        return Err("set KOAN_CONFIG_DIR to a throwaway configuration (just gui-present)".into());
+        return Err(
+            "set KOAN_CONFIG_DIR to a throwaway configuration (mise run gui:present)".into(),
+        );
     };
     let dir = std::fs::canonicalize(&dir)?;
     let own = std::env::var_os("HOME")
@@ -154,12 +156,12 @@ fn throwaway() -> Result<(), Box<dyn Error>> {
         return Err("the configuration plays aloud: set [playback] muted = true".into());
     }
     if config.library.folders.is_empty() {
-        return Err("the configuration has no library: run `just gui-library`".into());
+        return Err("the configuration has no library: run `mise run gui:library`".into());
     }
     for folder in &config.library.folders {
         if !folder.join(".koan-generated").exists() {
             return Err(format!(
-                "{} is not a library `just gui-library` generated",
+                "{} is not a library `mise run gui:library` generated",
                 folder.display()
             )
             .into());
@@ -176,7 +178,7 @@ fn prepare(engine: &Arc<KoanEngine>) -> Result<(), Box<dyn Error>> {
     let tracks = block_on(engine.clone().random_tracks(600, None))?;
     let ids: Vec<i64> = tracks.iter().map(|t| t.id).collect();
     if ids.is_empty() {
-        return Err("the library is empty: run `just gui-library` into the config".into());
+        return Err("the library is empty: run `mise run gui:library` into the config".into());
     }
     block_on(engine.clone().replace_queue(ids, Some(0), false))?;
     Ok(())

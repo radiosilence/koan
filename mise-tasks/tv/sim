@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#MISE description="Build, install and open the tvOS app on a simulator"
+#MISE depends=["tv:lib appletvsimulator"]
+#MISE extends="koan"
+#
+# Build, install and launch koan on an Apple TV simulator.
+#
+# A booted Apple TV if there is one, otherwise the first on a runtime that can
+# run the deployment target.
+set -euo pipefail
+mise run ios:project
+sim=$(xcrun simctl list devices available -j \
+    | python3 -c 'import json,sys; want=int("'"${TV_DEPLOYMENT_TARGET}"'".split(".")[0]); ds=[d for k,v in json.load(sys.stdin)["devices"].items() if "tvOS-" in k and int(k.split("tvOS-")[1].split("-")[0])>=want for d in v if d["isAvailable"] and "Apple TV" in d["name"]]; print(next((d["udid"] for d in ds if d["state"]=="Booted"), ds[0]["udid"] if ds else ""))')
+[ -n "$sim" ] || { echo "No Apple TV simulator on tvOS ${TV_DEPLOYMENT_TARGET} or later." >&2; exit 1; }
+xcrun simctl boot "$sim" 2>/dev/null || true
+open -a Simulator
+xcrun simctl bootstatus "$sim" -b
+xcodebuild build -quiet \
+    -project apps/ios/Koan.xcodeproj -scheme KoanTV -configuration Debug \
+    -destination "id=$sim" -derivedDataPath target/tv-build
+xcrun simctl install "$sim" target/tv-build/Build/Products/Debug-appletvsimulator/koan.app
+xcrun simctl launch "$sim" ${BUNDLE_ID}

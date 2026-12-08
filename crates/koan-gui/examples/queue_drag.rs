@@ -7,7 +7,7 @@
 //!
 //! It opens a real engine, so it refuses to run without a throwaway
 //! `KOAN_CONFIG_DIR`, whose library folders it scans first; the library
-//! needs at least four tracks (`just gui-library DIR 2 3`).
+//! needs at least four tracks (`mise run gui:library DIR 2 3`).
 //!
 //! KOAN_CONFIG_DIR=… cargo run -p koan-gui --example queue_drag
 

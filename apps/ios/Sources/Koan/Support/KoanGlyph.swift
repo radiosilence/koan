@@ -2,7 +2,7 @@ import CoreGraphics
 import UIKit
 
 /// One glyph of the kōan icon set: outlines on a 24-unit grid, compiled from
-/// `apps/ios/Resources/Icons` by `just icons` into `KoanGlyphs.swift`.
+/// `apps/ios/Resources/Icons` by `mise run icons` into `KoanGlyphs.swift`.
 ///
 /// Strokes are one width at any size, set by `strokeWidth(for:)` rather than
 /// scaled with the drawing, with square caps and mitred joins. A glyph may

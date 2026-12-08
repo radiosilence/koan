@@ -6,20 +6,3 @@
 "cargo:https://github.com/radiosilence/sando" = { version = "rev:6180fd3509ffdfc3f867175a7d3d834555a2d1e6", crate = "sando-cli" }
 "github:radiosilence/nano-web" = "1"
 "github:tailwindlabs/tailwindcss" = "4"
-
-[tasks.dev]
-description = "Run the site on http://localhost:3000, showing each change in the open page"
-run = "sdo dev"
-
-[tasks.build]
-description = "Prerender the site into dist/, and check the templates' classes against the web kit"
-run = [
-  "sdo build",
-  # art/ is drawn into images, not served, so it is not checked.
-  "node ../koan-kit-web/kit-check.mjs templates src",
-]
-
-[tasks.preview]
-description = "Serve dist/ with nano-web, as the image does, on http://localhost:3000"
-depends = ["build"]
-run = "nano-web serve dist --port 3000"

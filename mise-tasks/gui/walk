@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+#MISE description="Screenshot every page of the desktop app headlessly, and time its scrolling"
+#USAGE arg "[out]" default="target/gui-walk"
+#USAGE arg "[albums]" default="300"
+#USAGE arg "[tracks]" default="10"
+#
+# Walk every page of the kōan GUI app headlessly: a PNG of each, dark and
+# light, and its frame times while scrolled, failing over the 144 Hz budget.
+# Against a generated library, copied fresh for each run.
+set -euo pipefail
+lib="target/gui-walk-library"
+[ -d "$lib/config" ] || mise run gui:library "$lib" ${usage_albums} ${usage_tracks}
+rm -rf "${usage_out}/config" && mkdir -p "${usage_out}" && cp -R "$lib/config" "${usage_out}/config"
+KOAN_CONFIG_DIR="$PWD/${usage_out}/config" cargo run --release -p koan-gui --features runtime-shaders --example walk -- "${usage_out}"

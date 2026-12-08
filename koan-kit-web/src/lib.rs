@@ -56,7 +56,7 @@
 //! # The stylesheet
 //!
 //! The crate carries the kit's CSS: `theme.css`, `tokens.css`, `kit.css`, `kit-check.mjs` and the font. An app's
-//! `just css` finds the crate's source with `cargo metadata` and imports `theme.css` from there, so the version in
+//! `mise run web:css` finds the crate's source with `cargo metadata` and imports `theme.css` from there, so the version in
 //! `Cargo.lock` names both the markup and the rules that draw it. The components use the kit's classes alone, never a
 //! utility an app's Tailwind would have to find, and a test fails on a class the kit has no rule for.
 

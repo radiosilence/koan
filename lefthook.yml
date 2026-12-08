@@ -1,7 +1,7 @@
 # Formatting is fixed before a commit, so a push never carries unformatted
 # code. Each staged file goes through rustfmt on stdin, which formats that file
 # alone: given a path, rustfmt also rewrites the modules it declares, which may
-# hold work not yet staged. Lint and tests are left to CI; `just check` runs
+# hold work not yet staged. Lint and tests are left to CI; `mise run check` runs
 # them by hand.
 pre-commit:
   commands:

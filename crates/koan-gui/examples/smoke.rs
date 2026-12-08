@@ -7,12 +7,12 @@
 //!
 //! Headless, as `walk` is: no window is shown and nothing on the screen is
 //! read. It refuses a configuration that is not a throwaway one: muted, and
-//! with only libraries `just gui-library` generated, so nothing real is
+//! with only libraries `mise run gui:library` generated, so nothing real is
 //! scanned or played and the output device hears silence. Playing seeks,
 //! pauses and resumes during the churn, and the run fails unless the
 //! playing track changed. A watchdog ends a hung run with 124.
 //!
-//! `just gui-smoke` prepares the configuration and runs it.
+//! `mise run gui:smoke` prepares the configuration and runs it.
 //! `KOAN_SMOKE_SECS` (default 30) sets how long the pointer churns over the
 //! queue while it plays.
 
@@ -177,7 +177,7 @@ fn prepare(engine: &std::sync::Arc<KoanEngine>) -> Result<Vec<(String, Route)>, 
     let tracks = block_on(engine.clone().random_tracks(600, None))?;
     let ids: Vec<i64> = tracks.iter().map(|t| t.id).collect();
     if ids.is_empty() {
-        return Err("the library is empty: run `just gui-library` into the config".into());
+        return Err("the library is empty: run `mise run gui:library` into the config".into());
     }
     block_on(engine.clone().replace_queue(ids.clone(), Some(0), false))?;
     let playlist = block_on(engine.clone().create_playlist("Smoke".into(), ids))?;

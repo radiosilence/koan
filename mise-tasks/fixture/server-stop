@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Stop a fixture:server"
+#MISE hide=true
+#USAGE arg "<out>"
+read -r pid dir < "${usage_out}/server.pid" || exit 0
+kill "$pid" 2>/dev/null || true
+rm -rf "$dir" "${usage_out}/server.pid" "${usage_out}/server.password" "${usage_out}/server.key"

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+#MISE description="Build, install and open the tvOS app on the Apple TV"
+#MISE depends=["tv:lib appletvos"]
+#MISE extends="koan"
+#USAGE arg "[config]" default="Debug" {
+#USAGE   choices "Debug" "Release"
+#USAGE }
+#
+# Build, install and launch on the Apple TV on the network.
+#
+# Signed as `ios:device` is, with the personal team unless APPLE_TEAM_ID says
+# otherwise. The TV must be paired in Xcode first.
+set -euo pipefail
+tv=$(xcrun devicectl list devices | awk '/Apple TV/ && /physical/' \
+    | grep -oE '[0-9a-f]{40}|[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}' | head -1 || true)
+[ -n "$tv" ] || { echo "No Apple TV found — pair it in Xcode, and wake it." >&2; exit 1; }
+APPLE_TEAM_ID=${APPLE_TEAM_ID:-2256Q92VF2} mise run ios:project
+auth=(-allowProvisioningUpdates)
+if [ -n "${APPLE_API_KEY_PATH:-}" ]; then
+    auth+=(-authenticationKeyPath "$APPLE_API_KEY_PATH" -authenticationKeyID "$APPLE_API_KEY_ID" -authenticationKeyIssuerID "$APPLE_API_ISSUER_ID")
+fi
+xcodebuild build -quiet \
+    -project apps/ios/Koan.xcodeproj -scheme KoanTV -configuration ${usage_config} \
+    -destination "id=$tv" -derivedDataPath target/tv-build \
+    "${auth[@]}"
+xcrun devicectl device install app --device "$tv" \
+    "target/tv-build/Build/Products/${usage_config}-appletvos/koan.app"
+xcrun devicectl device process launch --device "$tv" ${BUNDLE_ID}

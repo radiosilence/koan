@@ -1,7 +1,7 @@
 import XCTest
 
 /// Each way onto the television, and each way it can go wrong, from a fresh
-/// install against a real server. `just tv-signin` runs one route at a time,
+/// install against a real server. `mise run tv:test:signin` runs one route at a time,
 /// reinstalling the app between them, with the route in `KOAN_SIGNIN_ROUTE`:
 ///
 /// - `password`, `apikey`: the account form, typed with the remote's keyboard.

@@ -156,7 +156,7 @@ def main() -> None:
                 shutil.copyfile(built, kept)
                 print(f"wrote {kept}")
     if stale:
-        sys.exit("out of date with AppIcon.svg (run `just gui-icon`): " + ", ".join(stale))
+        sys.exit("out of date with AppIcon.svg (run `mise run gui:app-icon`): " + ", ".join(stale))
 
 
 if __name__ == "__main__":

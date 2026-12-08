@@ -1,6 +1,6 @@
 //! JSON Schema for the protocol's messages, generated from these types into
 //! `docs/reference/protocol/schema/`. The test fails when the committed files
-//! differ from what the types produce; `just protocol-schema` writes them.
+//! differ from what the types produce; `mise run protocol-schema` writes them.
 //!
 //! The schema states shapes only. Doc comments here speak of Rust names and
 //! modules, so they are left out; what a message means is on the protocol
@@ -94,6 +94,6 @@ fn committed_schemas_match_the_types() {
         .collect();
     assert!(
         stale.is_empty(),
-        "protocol schemas out of date: {stale:?}; run `just protocol-schema` and commit the result"
+        "protocol schemas out of date: {stale:?}; run `mise run protocol-schema` and commit the result"
     );
 }

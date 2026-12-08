@@ -1,6 +1,6 @@
 //! The kōan icon set, drawn through GPUI's SVG sprites.
 //!
-//! `glyphs` is compiled by `just icons` from the SVGs the apps draw
+//! `glyphs` is compiled by `mise run icons` from the SVGs the apps draw
 //! (`apps/ios/Resources/Icons`). The stroke is not scaled with the drawing:
 //! its width is set by the size of the type beside the glyph, so each glyph is
 //! rasterised per stroke width. Every (glyph, width, layer) is a path served

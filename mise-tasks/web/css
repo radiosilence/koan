@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#MISE description="Compile the web UI's stylesheets and check their classes against the kit"
+#
+# Compile the web UI and share page stylesheets. The output is committed, since
+# the server embeds it; CI fails a build where it is stale. They import the
+# kōan web kit from koan-kit-web/ in the tree, the same kit koan-server renders
+# components from. kit-check then fails on markup outside the kit, the kit's
+# own templates included: classes that compile to nothing, such as rounded
+# corners or Tailwind's type sizes, and inline styles.
+set -euo pipefail
+tailwindcss --input crates/koan-server/styles/ui.css --output crates/koan-server/assets/ui.css
+tailwindcss --input crates/koan-server/styles/share.css --output crates/koan-server/assets/share.css
+node koan-kit-web/kit-check.mjs crates/koan-server/templates crates/koan-server/src crates/koan-server/scripts koan-kit-web/templates koan-kit-web/src

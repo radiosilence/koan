@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Run koan-kit's storybook on an iOS simulator"
+#USAGE arg "[story]" default=""
+#USAGE arg "[shot]" default=""
+#
+# koan-kit's storybook on an iOS simulator, through GPUI's iOS backend: a
+# booted simulator if there is one, otherwise the first that can run it.
+# `mise run kit:ios rainbow` opens it on that page (by its slug); a second
+# argument, an absolute path, saves a screenshot once it has drawn.
+set -euo pipefail
+mise run ios:sim-app koan-kit cc.blit.koan.storybook "KOAN_STORY=${usage_story}" "${usage_shot}"

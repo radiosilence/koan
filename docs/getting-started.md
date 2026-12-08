@@ -22,7 +22,7 @@ An output device can take a while to open: a DAC waking from sleep, or the Mac's
 
 ## The iOS app
 
-The iOS app plays from a server; a phone has no music folder to scan. It is in public beta on [TestFlight](https://testflight.apple.com/join/96w2gjFz) until it is on the App Store, or can be built from source onto a phone plugged into a Mac with `just ios-phone`, signed with your own Apple developer team. Sign in under Settings → Server, or open an invite link from the server's admin. It needs iOS 26 or later.
+The iOS app plays from a server; a phone has no music folder to scan. It is in public beta on [TestFlight](https://testflight.apple.com/join/96w2gjFz) until it is on the App Store, or can be built from source onto a phone plugged into a Mac with `mise run ios:device`, signed with your own Apple developer team. Sign in under Settings → Server, or open an invite link from the server's admin. It needs iOS 26 or later.
 
 ### Sample rates on iOS
 

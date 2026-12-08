@@ -35,7 +35,7 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # The design system, and GPUI through it.
 koan-kit = { path = "../koan-kit" }
 # Only so the code GPUI's macros write, which names `gpui::`, resolves.
-# Pages reach GPUI through `koan_kit::raw`, and `just gui-theme-leaks`
+# Pages reach GPUI through `koan_kit::raw`, and `mise run gui:theme-leaks`
 # forbids `gpui::` in source.
 gpui.workspace = true
 # The platform cache directory for artwork.

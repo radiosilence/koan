@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Generate koan-kit's API reference and guide examples"
+#USAGE flag "--check" help="Write nothing; fail on a difference"
+#USAGE flag "--missing" help="List public items with no doc comment"
+#
+# koan-kit's API reference, its guide's examples and the plain-text copy of
+# both, from the kit's sources and doc comments: docs/reference/koan-kit-api.md,
+# docs/guide/koan-kit.md, site/public/koan-kit.txt. `--check` writes nothing
+# and fails on a difference, as CI runs it; `--missing` lists the public
+# items with no doc comment.
+set -euo pipefail
+cargo run -q -p kit-reference -- --root "${MISE_PROJECT_ROOT}" "$@"

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+#MISE description="Run the desktop app headlessly through every page while it plays"
+#USAGE arg "[out]" default="target/gui-smoke"
+#USAGE arg "[secs]" default="30"
+#
+# The kōan GUI app headlessly as it is used: playing, the pointer churning
+# over every page while it redraws, the wheel scrolling; fails on any panic.
+# Against the walk's generated library, copied fresh and muted for each run.
+set -euo pipefail
+lib="target/gui-walk-library"
+# A library from before the generator marked its own is made again.
+[ -f "$lib/music/.koan-generated" ] || { rm -rf "$lib"; mise run gui:library "$lib" 300 10; }
+rm -rf "${usage_out}/config" && mkdir -p "${usage_out}" && cp -R "$lib/config" "${usage_out}/config"
+# Silent, and blind to renderers and the network's devices.
+printf '\n[devices]\nnearby = false\ndiscoverable = false\n[playback]\nmuted = true\nrenderers = false\n' >> "${usage_out}/config/config.toml"
+KOAN_SMOKE_SECS=${usage_secs} KOAN_CONFIG_DIR="$PWD/${usage_out}/config" cargo run --release -p koan-gui --features runtime-shaders --example smoke

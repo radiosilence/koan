@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Compile the kōan icon set into the apps' glyph code"
+#USAGE flag "--check" help="Fail if the generated glyph code is stale"
+#
+# Compile the kōan icon set (apps/ios/Resources/Icons/*.svg) into
+# Support/KoanGlyphs.swift, koan-kit's glyphs, and the web kit's
+# koan-kit-web/src/icon/glyphs.rs, with the glyphs only the web draws
+# (koan-kit-web/icons/*.svg). The output is committed; `--check` fails if stale.
+set -euo pipefail
+python3 scripts/icons.py "$@"

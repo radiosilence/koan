@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Build the sideloadable release APK"
+#USAGE arg "[abis]" default="arm64-v8a"
+#
+# Build the release APK CI builds: minified, signed with this machine's debug
+# key, for sideloading (`adb install`, or open it on the phone).
+set -euo pipefail
+sdk=$(scripts/android-sdk.sh)
+[ -z "$sdk" ] || export ANDROID_HOME="$sdk"
+(cd apps/android && ./gradlew -q :app:assembleRelease -Pabis=${usage_abis})
+echo "$PWD/apps/android/app/build/outputs/apk/release/app-release.apk"

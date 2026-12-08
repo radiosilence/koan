@@ -39,7 +39,7 @@ the app out and removes its downloads. The same goes once for an APK installed
 before releases carried one, which was signed with a key of its own.
 
 The APK is built for 64-bit ARM, which covers current phones and emulators on
-Apple-silicon Macs. To build it yourself, run `just android-apk`; it prints the
+Apple-silicon Macs. To build it yourself, run `mise run android:apk`; it prints the
 path.
 
 ## Signing in

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+#MISE description="Screenshot every page of the tvOS app on a simulator"
+#MISE depends=["tv:lib appletvsimulator"]
+#MISE extends="koan"
+#USAGE arg "[library]" default=""
+#
+# Walk the television app with the remote on a simulator, screenshotting each
+# page into target/tv-walk. Given a music folder, it serves that from a
+# throwaway koan on a free port and signs in as its owner; otherwise it signs in
+# with the account in the environment: KOAN_REMOTE__URL, KOAN_REMOTE__USERNAME
+# and KOAN_REMOTE__API_KEY (or __PASSWORD). The app is reinstalled first, so
+# nothing carries over from an earlier run.
+set -euo pipefail
+mise run ios:project
+out=target/tv-walk
+rm -rf "$out" && mkdir -p "$out"
+cleanup=()
+trap 'for c in "${cleanup[@]}"; do eval "$c"; done' EXIT
+if [ -n "${usage_library}" ]; then
+    url=$(mise run fixture:server "${usage_library}" "$out")
+    cleanup+=("mise run fixture:server-stop '$out'")
+    export KOAN_REMOTE__ENABLED=true KOAN_REMOTE__URL=$url KOAN_REMOTE__USERNAME=owner \
+        KOAN_REMOTE__API_KEY=$(cat "$out/server.key")
+    unset KOAN_REMOTE__PASSWORD
+    export KOAN_WALK_SEARCH=${KOAN_WALK_SEARCH:-Harbour}
+fi
+sim=$(xcrun simctl list devices available -j \
+    | python3 -c 'import json,sys; ds=[d for k,v in json.load(sys.stdin)["devices"].items() if "tvOS-" in k for d in v if d["isAvailable"] and "Apple TV" in d["name"]]; print(next((d["udid"] for d in ds if d["state"]=="Booted"), ds[0]["udid"] if ds else ""))')
+[ -n "$sim" ] || { echo "No Apple TV simulator." >&2; exit 1; }
+xcrun simctl boot "$sim" 2>/dev/null || true
+xcrun simctl bootstatus "$sim" -b >/dev/null
+# A booted simulator is a running copy of tvOS; leave none behind.
+cleanup+=("xcrun simctl shutdown '$sim'")
+xcrun simctl uninstall "$sim" ${BUNDLE_ID} 2>/dev/null || true
+for v in KOAN_REMOTE__ENABLED KOAN_REMOTE__URL KOAN_REMOTE__USERNAME KOAN_REMOTE__API_KEY KOAN_REMOTE__PASSWORD KOAN_WALK_SETTLE KOAN_WALK_SEARCH KOAN_WALK_PLAYLIST; do
+    [ -n "${!v:-}" ] && export "TEST_RUNNER_$v=${!v}"
+done
+xcodebuild test -quiet \
+    -project apps/ios/Koan.xcodeproj -scheme KoanTV \
+    -destination "id=$sim" -derivedDataPath target/tv-build \
+    -only-testing:KoanTVUITests/TVWalkTests \
+    -resultBundlePath "$out/walk.xcresult" || true
+xcrun xcresulttool export attachments --path "$out/walk.xcresult" --output-path "$out"
+echo "screenshots in $out"

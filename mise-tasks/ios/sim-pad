@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Run the iOS app on an iPad simulator"
+#MISE extends="koan"
+#USAGE arg "[shot]" default=""
+set -euo pipefail
+mise run ios:sim-app koan-gui "${BUNDLE_ID}" "" "${usage_shot}" iPad

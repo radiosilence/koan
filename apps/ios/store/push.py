@@ -22,7 +22,7 @@ cancelled first, so the version can be edited and submitted again; one that
 App Review answered is resubmitted with its items marked resolved.
 
 Needs APPLE_API_KEY_PATH, APPLE_API_KEY_ID and APPLE_API_ISSUER_ID, as
-`just ios-testflight` does, and APPLE_REVIEW_PHONE until App Review has one.
+`mise run ios:testflight` does, and APPLE_REVIEW_PHONE until App Review has one.
 """
 
 import argparse

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#MISE description="Generate the small library the walks serve"
+#MISE hide=true
+#USAGE arg "<dir>"
+#
+# The library the walks serve: an artist with fifteen records, one of them
+# thirty tracks long, and forty more artists with a record each. Silent FLACs
+# of two seconds, tagged.
+set -euo pipefail
+mkdir -p "${usage_dir}"
+seed=$(mktemp -d)/seed.flac
+ffmpeg -loglevel error -y -f lavfi -i anullsrc=r=44100:cl=stereo -t 2 -c:a flac "$seed"
+put() {
+    d="${usage_dir}/$1/$2"; mkdir -p "$d"; f="$d/$(printf %02d "$3") $4.flac"; cp "$seed" "$f"
+    metaflac --set-tag="ARTIST=$1" --set-tag="ALBUMARTIST=$1" --set-tag="ALBUM=$2" \
+        --set-tag="TRACKNUMBER=$3" --set-tag="TITLE=$4" "$f"
+}
+for n in $(seq 30); do put "Long Artist" "Thirty Rooms" "$n" "Room $n"; done
+for a in $(seq 14); do for n in 1 2; do put "Long Artist" "Record $a" "$n" "Side $a.$n"; done; done
+for a in $(seq 40); do for n in 1 2; do put "Artist $a" "Album $a" "$n" "Song $a.$n"; done; done
+rm -r "$(dirname "$seed")"

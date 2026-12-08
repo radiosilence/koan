@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Regenerate the desktop app's icons from AppIcon.svg"
+#USAGE flag "--check" help="Fail if the generated icons are stale"
+#
+# Regenerate the desktop app's AppIcon.icns from its AppIcon.svg, AppIcon-launch.png,
+# the same icon on the macOS icon grid, which a build outside a bundle sets at
+# launch, and AppIcon-dev.svg and .icns, the icon with a spindle at the circle's
+# centre, which the dev bundle wears so it is told apart from the installed app.
+set -euo pipefail
+python3 scripts/gui-icon.py "$@"

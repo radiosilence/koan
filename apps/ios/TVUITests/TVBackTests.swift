@@ -2,7 +2,7 @@ import XCTest
 
 /// The remote's Menu button, as tvOS has it: back a page, then from a tab's
 /// root up to the tab bar, and only from the tab bar out of the app. And the
-/// controls that were once out of the remote's reach. `just tv-back` runs it
+/// controls that were once out of the remote's reach. `mise run tv:test:back` runs it
 /// against a throwaway koan serving a generated library.
 @MainActor
 final class TVBackTests: XCTestCase {

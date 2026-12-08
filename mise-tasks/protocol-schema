@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Generate the protocol's JSON Schema from the Rust types"
+#
+# Write the protocol's JSON Schema into docs/reference/protocol/schema/ from
+# the Rust types. `mise run test` fails while the committed files are stale.
+set -euo pipefail
+KOAN_WRITE_PROTOCOL_SCHEMA=1 cargo test -p koan-core --lib remote::schema

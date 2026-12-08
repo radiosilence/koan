@@ -1952,8 +1952,7 @@ extension View {
     /// A page's search field. In the theme on iOS and the Mac, a bare field on
     /// the page's ground under the title with a bare clear button, in place of the
     /// platform's glass capsule (iOS) or glass toolbar item (the Mac).
-    /// `.searchable` everywhere else. `just theme-leaks` flags `.searchable`
-    /// outside this role.
+    /// `.searchable` everywhere else.
     @ViewBuilder
     func koanSearchable(
         text: Binding<String>,
@@ -1981,8 +1980,7 @@ extension View {
     /// theme's tab bar, and its ground. A stack paints an opaque ground behind
     /// every page it pushes, black in dark mode, so each page hands over its
     /// own: the wash in a tab, the sheet's `bg` in a sheet's stack (see
-    /// `koanSheetStack()`). Every push takes this; `just theme-leaks` flags
-    /// one that does not.
+    /// `koanSheetStack()`). Every push takes this.
     func koanPushedPage() -> some View {
         modifier(KoanPushedPage())
     }

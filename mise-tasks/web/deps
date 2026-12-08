@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Install the web scripts' npm packages"
+#MISE hide=true
+#MISE sources=["package.json", "aube-lock.yaml"]
+#MISE outputs=["node_modules/zod/package.json"]
+#
+# Zod, for the scripts' types and the bundle `web:zod` makes. The stylesheets
+# need none: they import the kōan web kit from koan-kit-web/ in the tree.
+set -euo pipefail
+aube install

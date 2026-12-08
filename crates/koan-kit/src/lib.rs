@@ -12,7 +12,7 @@ pub mod storybook;
 pub mod theme;
 
 /// GPUI past the components, for what koan-kit does not cover: each name a
-/// page takes from here is counted by `just gui-theme-leaks`, with a comment
+/// page takes from here is counted by `mise run gui:theme-leaks`, with a comment
 /// saying why.
 pub mod raw {
     pub use crate::app::platform::application;

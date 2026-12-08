@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Screenshot every page of the tablet layout headlessly"
+#USAGE arg "[out]" default="target/pad-walk"
+#USAGE arg "[width]" default="1366"
+#USAGE arg "[height]" default="1024"
+#
+# The tablet layout walked the same way: a 13-inch iPad in landscape, unless
+# `width` and `height` name another window, such as Split View's.
+set -euo pipefail
+KOAN_WALK_WIDTH=${usage_width} KOAN_WALK_HEIGHT=${usage_height} mise run ios:walk "${usage_out}"

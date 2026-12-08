@@ -4,7 +4,7 @@
 //! reach by a route. No window is shown and nothing on the screen is read.
 //!
 //! It opens a real engine on a throwaway `KOAN_CONFIG_DIR` (the walk's
-//! library is the one meant: `just gui-walk` makes it), and refuses to run
+//! library is the one meant: `mise run gui:walk` makes it), and refuses to run
 //! without one. `KOAN_SHEETS` names the sheets to draw, by name, comma
 //! separated; all of them otherwise.
 //!
@@ -109,7 +109,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let picked = futures::executor::block_on(engine.clone().random_tracks(200, None))?;
     let track = picked
         .first()
-        .ok_or("the configuration's library has no tracks: run `just gui-walk` first")?;
+        .ok_or("the configuration's library has no tracks: run `mise run gui:walk` first")?;
     let album = track.album_id.ok_or("the track has no record")?;
     // The record's tracks among those picked: what organise is opened on.
     let tracks = picked

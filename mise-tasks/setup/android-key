@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Create the Android release key and set CI's signing secrets"
+#
+# Create the Android release key, keep it in 1Password (VAULT, default Claude)
+# and set the secrets CI signs with. Once only: a new key cannot update an APK
+# signed with the old one.
+set -euo pipefail
+PATH="$(mise where java)/bin:$PATH" scripts/android-release-key.sh

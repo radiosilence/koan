@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+#MISE description="Run the desktop app on screen while its windows are resized, minimised and closed"
+#USAGE arg "[out]" default="target/gui-present"
+#
+# The kōan GUI app on screen, presenting while its windows are resized,
+# change key, are minimised, closed and reopened; fails on any panic or
+# exception. Opens real windows and takes focus: for CI's macOS runner, or a
+# machine nobody is using.
+set -euo pipefail
+lib="target/gui-walk-library"
+[ -f "$lib/music/.koan-generated" ] || { rm -rf "$lib"; mise run gui:library "$lib" 300 10; }
+rm -rf "${usage_out}/config" && mkdir -p "${usage_out}" && cp -R "$lib/config" "${usage_out}/config"
+printf '\n[devices]\nnearby = false\ndiscoverable = false\n[playback]\nmuted = true\nrenderers = false\n' >> "${usage_out}/config/config.toml"
+KOAN_CONFIG_DIR="$PWD/${usage_out}/config" cargo run --release -p koan-gui --features runtime-shaders --example present

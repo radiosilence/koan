@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+#MISE description="Package the desktop app as a signed .app and a DMG"
+#MISE hide=true
+#MISE extends="koan"
+#
+# Its own bundle id keeps its preferences and privacy grants apart from the
+# SwiftUI app's of earlier releases, as its device id keeps it apart on the
+# network. Signed with a Developer ID when there is one, and the DMG with it.
+set -euo pipefail
+version=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)
+out=target/gui
+app="$out/kōan.app"
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "${CARGO_TARGET_DIR:-target}/release/koan-gui" "$app/Contents/MacOS/koan-gui"
+cp crates/koan-gui/packaging/AppIcon.icns "$app/Contents/Resources/"
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key><string>koan-gui</string>
+    <key>CFBundleIdentifier</key><string>${GUI_ID}</string>
+    <key>CFBundleName</key><string>kōan</string>
+    <key>CFBundleDisplayName</key><string>kōan</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>${version}</string>
+    <key>CFBundleVersion</key><string>${version}</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+    <key>LSMinimumSystemVersion</key><string>${MACOS_DEPLOYMENT_TARGET}</string>
+$(cat crates/koan-gui/packaging/info-keys.plist)
+</dict>
+</plist>
+PLIST
+id="${KOAN_SIGN_IDENTITY:--}"
+case "$id" in
+    "Developer ID Application"*)
+        codesign --force --options runtime --timestamp --sign "$id" "$app" ;;
+    *)
+        codesign --force --deep --sign "$id" "$app" ;;
+esac
+codesign --verify --strict --verbose=2 "$app"
+bg="$out/dmg"
+mkdir -p "$bg"
+swift crates/koan-gui/packaging/dmg/background.swift crates/koan-gui/packaging/AppIcon.svg site/public/geist-mono.woff2 "$bg"
+tiffutil -cathidpicheck "$bg/background.png" "$bg/background@2x.png" -out "$bg/background.tiff" >/dev/null
+if command -v uvx >/dev/null; then dmgbuild=(uvx --from dmgbuild==1.6.7 dmgbuild)
+else dmgbuild=(pipx run --spec dmgbuild==1.6.7 dmgbuild); fi
+rm -f "$out/koan-gui.dmg"
+"${dmgbuild[@]}" -s crates/koan-gui/packaging/dmg/settings.py \
+    -D app="$app" -D background="$bg/background.tiff" \
+    -D volume_icon=crates/koan-gui/packaging/AppIcon.icns \
+    "kōan" "$out/koan-gui.dmg"
+case "$id" in
+    "Developer ID Application"*) codesign --force --timestamp --sign "$id" "$out/koan-gui.dmg" ;;
+esac
+echo "built $app and $out/koan-gui.dmg"

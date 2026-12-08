@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+#MISE description="Build koan-ffi for this machine and generate the Swift bindings"
+#
+# The Swift bindings from a host build of koan-ffi, for the typechecks: the
+# bindings are the same for every target, so no iOS or tvOS build is needed.
+#
+# `KOAN_FFI_PROFILE=debug` builds the dev profile instead, which shares its
+# dependencies with `cargo test`: pull request CI checks the apps against it.
+set -euo pipefail
+profile=${KOAN_FFI_PROFILE:-release}
+case "$profile" in
+    release) cargo rustc --release -p koan-ffi --crate-type staticlib ;;
+    debug) cargo rustc -p koan-ffi --crate-type staticlib ;;
+    *) echo "KOAN_FFI_PROFILE must be release or debug, not $profile" >&2; exit 1 ;;
+esac
+mise run bindings:swift-from "${CARGO_TARGET_DIR:-target}/$profile/libkoan_ffi.a"

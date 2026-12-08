@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#MISE description="Generate a large library for the desktop app's benches"
+#USAGE arg "<dir>"
+#USAGE arg "[albums]" default="5000"
+#USAGE arg "[tracks]" default="10"
+#
+# A large throwaway library for the desktop app: ALBUMS records of TRACKS
+# near-silent FLACs each, five records an artist, a distinct cover.jpg per
+# record, scanned into DIR/config. Run the app on it with
+# `KOAN_CONFIG_DIR=DIR/config cargo run --release -p koan-gui`.
+set -euo pipefail
+cargo run --release -p koan-gui --features runtime-shaders --example gen_library -- "${usage_dir}/music" ${usage_albums} ${usage_tracks}
+mkdir -p "${usage_dir}/config"
+printf '[library]\nfolders = ["%s"]\n' "$(cd "${usage_dir}/music" && pwd)" > "${usage_dir}/config/config.toml"
+KOAN_CONFIG_DIR="${usage_dir}/config" KOAN_PLACES_DIR="${usage_dir}/config/places" cargo run --release -p koan-cli -- scan

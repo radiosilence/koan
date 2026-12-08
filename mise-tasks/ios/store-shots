@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+#MISE description="Frame a walk's screenshots for the App Store"
+#USAGE arg "<src>"
+#USAGE arg "<out>"
+#USAGE arg "[captions]" default="captions" {
+#USAGE   choices "captions" "captions-ipad"
+#USAGE }
+#
+# Frame a walk's screenshots for the App Store: each screen on a blur of its
+# own colours, captioned from apps/ios/store/captions.toml, at the size it was
+# taken. `mise run ios:store-shots <screenshots> target/shots-iphone`, and
+# `captions-ipad` for an iPad's walk.
+set -euo pipefail
+uv run apps/ios/store/frame.py apps/ios/store/${usage_captions}.toml ${usage_src} ${usage_out}
