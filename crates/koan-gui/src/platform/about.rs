@@ -185,13 +185,16 @@ fn show(cx: &mut App) {
         }
     }
 
-    /// The About window while it is open: asked again, it comes to the
-    /// front rather than opening another.
+    /// The About window while it is open, and whether it is being opened:
+    /// asked again, it comes to the front rather than opening another.
     #[derive(Default)]
-    struct Open(Option<koan_kit::app::WindowHandle<AboutWindow>>);
+    struct Open(Option<koan_kit::app::WindowHandle<AboutWindow>>, bool);
 
     impl koan_kit::app::Global for Open {}
 
+    if cx.default_global::<Open>().1 {
+        return;
+    }
     let open = cx.default_global::<Open>().0;
     if let Some(window) = open.filter(|w| cx.windows().contains(&(*w).into())) {
         window
@@ -203,11 +206,20 @@ fn show(cx: &mut App) {
         .size(360.0, 220.0)
         .fixed()
         .options(cx);
-    match cx.open_window(options, |_, cx| cx.new(|_| AboutWindow)) {
-        Ok(window) => {
-            cx.set_global(Open(Some(window)));
-            crate::platform::residency::settle_dock(cx);
-        }
-        Err(e) => log::warn!("about: {e}"),
-    }
+    cx.default_global::<Open>().1 = true;
+    let opening = cx.open_window(options, |_, cx| cx.new(|_| AboutWindow));
+    cx.spawn(async move |cx| {
+        let opened = opening.await;
+        cx.update(|cx| match opened {
+            Ok(window) => {
+                cx.set_global(Open(Some(window), false));
+                crate::platform::residency::settle_dock(cx);
+            }
+            Err(e) => {
+                cx.default_global::<Open>().1 = false;
+                log::warn!("about: {e}");
+            }
+        });
+    })
+    .detach();
 }

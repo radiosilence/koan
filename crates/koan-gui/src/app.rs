@@ -174,8 +174,7 @@ struct MainWindowSlot {
     /// window.
     shell: Option<WeakEntity<Shell>>,
     ready: bool,
-    /// Its saved bounds are being read to open it again: asked again
-    /// meanwhile, it is not opened twice.
+    /// It is being opened: asked again meanwhile, it is not opened twice.
     opening: bool,
 }
 
@@ -229,10 +228,7 @@ pub fn show_window(cx: &mut App) -> bool {
         .spawn(async { window_state::read() });
     cx.spawn(async move |cx| {
         let saved = saved.await;
-        cx.update(|cx| {
-            cx.global_mut::<MainWindowSlot>().opening = false;
-            open_window(saved, cx)
-        });
+        cx.update(|cx| open_window(saved, cx));
     })
     .detach();
     true
@@ -287,10 +283,13 @@ fn open(saved: Option<window_state::Saved>, show: bool, cx: &mut App) {
     crate::measure::start(cx);
 }
 
+/// Opens the main window as the app next turns, and then answers the links
+/// that waited for it.
 fn open_window(saved: Option<window_state::Saved>, cx: &mut App) {
     let place = saved.map(|saved| window_state::place(saved, cx));
+    cx.global_mut::<MainWindowSlot>().opening = true;
     // The `.desktop` file's StartupWMClass names the app on Linux.
-    let opened = crate::components::MainWindow::new("kōan", APP_ID)
+    let opening = crate::components::MainWindow::new("kōan", APP_ID)
         .place(place)
         .min(crate::components::RowMetrics::WINDOW_MIN)
         .buttons_at(crate::components::ToolbarMetrics::WINDOW_BUTTONS_ORIGIN)
@@ -310,14 +309,22 @@ fn open_window(saved: Option<window_state::Saved>, cx: &mut App) {
             cx.global_mut::<MainWindowSlot>().shell = Some(shell.downgrade());
             cx.new(|cx| WindowRoot::new(shell, window, cx))
         });
-    match opened {
-        Ok(handle) => cx.global_mut::<MainWindowSlot>().handle = Some(handle),
-        Err(e) => {
-            log::error!("the window did not open: {e}");
-            cx.quit();
-        }
-    }
-    answer_links(cx);
-    crate::platform::residency::window_opening();
-    cx.activate(true);
+    cx.spawn(async move |cx| {
+        let opened = opening.await;
+        cx.update(|cx| {
+            cx.global_mut::<MainWindowSlot>().opening = false;
+            match opened {
+                Ok(handle) => cx.global_mut::<MainWindowSlot>().handle = Some(handle),
+                Err(e) => {
+                    log::error!("the window did not open: {e}");
+                    cx.quit();
+                    return;
+                }
+            }
+            answer_links(cx);
+            crate::platform::residency::window_opening();
+            cx.activate(true);
+        });
+    })
+    .detach();
 }

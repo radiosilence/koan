@@ -75,9 +75,13 @@ fn main() {
                         quality: 0,
                     })
                 });
-            if let Err(e) = opened {
-                eprintln!("the window did not open: {e}");
-                cx.quit();
-            }
+            // The window opens as the app next turns.
+            cx.spawn(async move |cx| {
+                if let Err(e) = opened.await {
+                    eprintln!("the window did not open: {e}");
+                    cx.update(|cx| cx.quit());
+                }
+            })
+            .detach();
         });
 }

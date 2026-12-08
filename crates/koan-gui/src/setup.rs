@@ -43,9 +43,10 @@ fn seen_path() -> PathBuf {
     koan_core::places::state().join(SEEN)
 }
 
-/// The guide's window and view while it is open.
+/// The guide's window and view while it is open, and whether it is being
+/// opened, so that it is not opened twice.
 #[derive(Default)]
-struct Slot(Option<(AnyWindowHandle, WeakEntity<SetupWindow>)>);
+struct Slot(Option<(AnyWindowHandle, WeakEntity<SetupWindow>)>, bool);
 
 impl Global for Slot {}
 
@@ -95,18 +96,28 @@ pub fn open(cx: &mut App) {
     {
         return;
     }
-    let opened = crate::components::SecondaryWindow::new("Set Up kōan", crate::app::APP_ID)
+    if std::mem::replace(&mut cx.default_global::<Slot>().1, true) {
+        return;
+    }
+    let opening = crate::components::SecondaryWindow::new("Set Up kōan", crate::app::APP_ID)
         .size(760.0, 760.0)
         .min(560.0, 560.0)
         .transparent_titlebar()
         .open(cx, |window, cx| cx.new(|cx| SetupWindow::new(window, cx)));
-    match opened {
-        Ok((handle, view)) => {
-            cx.set_global(Slot(Some((handle, view.downgrade()))));
-            crate::platform::residency::settle_dock(cx);
-        }
-        Err(e) => log::error!("the setup window did not open: {e}"),
-    }
+    cx.spawn(async move |cx| {
+        let opened = opening.await;
+        cx.update(|cx| match opened {
+            Ok((handle, view)) => {
+                cx.set_global(Slot(Some((handle, view.downgrade())), false));
+                crate::platform::residency::settle_dock(cx);
+            }
+            Err(e) => {
+                cx.default_global::<Slot>().1 = false;
+                log::error!("the setup window did not open: {e}");
+            }
+        });
+    })
+    .detach();
 }
 
 /// Closes the guide, as seen, when Settings takes over: an invite or a

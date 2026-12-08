@@ -33,6 +33,9 @@ pub struct Settings {
     pub model: Entity<SettingsModel>,
     pub sharing: Entity<Sharing>,
     window: Option<(AnyWindowHandle, WeakEntity<SettingsWindow>)>,
+    /// The window is being opened: asked again meanwhile, it is not opened
+    /// twice.
+    opening: bool,
 }
 
 impl Global for Settings {}
@@ -53,6 +56,7 @@ pub fn install(engine: Arc<KoanEngine>, cx: &mut App) {
         model,
         sharing,
         window: None,
+        opening: false,
     });
     // Quitting with a device waiting to pair declines it rather than leaving
     // it waiting; the answer is sent as the app goes, within the time the
@@ -119,28 +123,38 @@ pub fn open(cx: &mut App) {
     {
         return;
     }
+    if std::mem::replace(&mut cx.global_mut::<Settings>().opening, true) {
+        return;
+    }
     let model = cx.global::<Settings>().model.clone();
     // Activation is not reported by every Linux compositor, so the file is
     // read again on opening as well.
     model.update(cx, |model, cx| model.reload(cx));
-    let opened = crate::components::SecondaryWindow::new("Settings", crate::app::APP_ID)
+    let opening = crate::components::SecondaryWindow::new("Settings", crate::app::APP_ID)
         .size(900.0, 820.0)
         .min(600.0, 480.0)
         .transparent_titlebar()
         .open(cx, |window, cx| {
             cx.new(|cx| SettingsWindow::new(Tab::General, window, cx))
         });
-    match opened {
-        Ok((handle, view)) => {
-            cx.global_mut::<Settings>().window = Some((handle, view.downgrade()));
-            // Opened from the menu bar with no window: in the Dock again.
-            crate::platform::residency::settle_dock(cx);
-            // Now the Settings window: it takes what a closed one left unseen.
-            let model = cx.global::<Settings>().model.clone();
-            model.update(cx, |_, cx| cx.notify());
-        }
-        Err(e) => log::error!("the settings window did not open: {e}"),
-    }
+    cx.spawn(async move |cx| {
+        let opened = opening.await;
+        cx.update(|cx| {
+            cx.global_mut::<Settings>().opening = false;
+            match opened {
+                Ok((handle, view)) => {
+                    cx.global_mut::<Settings>().window = Some((handle, view.downgrade()));
+                    // Opened from the menu bar with no window: in the Dock again.
+                    crate::platform::residency::settle_dock(cx);
+                    // Now the Settings window: it takes what a closed one left unseen.
+                    let model = cx.global::<Settings>().model.clone();
+                    model.update(cx, |_, cx| cx.notify());
+                }
+                Err(e) => log::error!("the settings window did not open: {e}"),
+            }
+        });
+    })
+    .detach();
 }
 
 /// A link from outside that Settings answers.

@@ -29,9 +29,12 @@ fn main() {
                 }
                 koan_kit::components::host(book, window, cx)
             });
-            if let Err(e) = opened {
-                eprintln!("the storybook's window did not open: {e}");
-                cx.quit();
-            }
+            cx.spawn(async move |cx| {
+                if let Err(e) = opened.await {
+                    eprintln!("the storybook's window did not open: {e}");
+                    cx.update(|cx| cx.quit());
+                }
+            })
+            .detach();
         });
 }

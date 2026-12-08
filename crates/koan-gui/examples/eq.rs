@@ -236,7 +236,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 koan_gui::app::install(&engine, cx);
                 let dsp = Dsp::new(engine.clone(), cx);
                 let bounds = Bounds::centered(None, size(px(WIDTH), px(HEIGHT)), cx);
-                cx.open_window(
+                let opening = cx.open_window(
                     WindowOptions {
                         window_bounds: Some(WindowBounds::Windowed(bounds)),
                         ..Default::default()
@@ -246,8 +246,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                             cx.new(|cx| EqPage::new(dsp.clone(), Some(DEVICE.into()), window, cx));
                         grounded(page, window, cx)
                     },
-                )
-                .expect("the example's window opens");
+                );
+                cx.spawn(async move |_| {
+                    if let Err(e) = opening.await {
+                        eprintln!("the example's window did not open: {e}");
+                    }
+                })
+                .detach();
                 cx.activate(true);
             });
         return Ok(());
