@@ -15,7 +15,7 @@
 set -euo pipefail
 out=$(pwd)/target/android-walk
 rm -rf "$out" && mkdir -p "$out"
-sdk=$(scripts/android-sdk.sh)
+sdk=$(mise-tasks/android/sdk)
 [ -z "$sdk" ] || export ANDROID_HOME="$sdk"
 adb() { "${sdk:+$sdk/platform-tools/}adb" "$@"; }
 cleanup=()

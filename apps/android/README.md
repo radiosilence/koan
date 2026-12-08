@@ -8,7 +8,7 @@ mise run android:lib arm64-v8a   # only the core and the bindings
 mise run android:walk            # screenshot every page on an emulator
 ```
 
-The tasks find the SDK (`scripts/android-sdk.sh`) at `ANDROID_HOME` when it holds one, else where Android Studio or Homebrew's `android-commandlinetools` install it; `local.properties` overrides them. mise provides the JDK and cargo-ndk.
+The tasks find the SDK (`mise-tasks/android/sdk`) at `ANDROID_HOME` when it holds one, else where Android Studio or Homebrew's `android-commandlinetools` install it; `local.properties` overrides them. mise provides the JDK and cargo-ndk.
 
 ## Sideloading
 
@@ -38,7 +38,7 @@ Under `app/src/main/kotlin/cc/blit/koan/`:
 | `art/` | Covers for Coil: `AsyncImage(model = Art.album(id), …)` |
 | `ui/` | `AppShell` (sign-in, tabs, mini player, Now Playing over the tabs) and small shared pieces |
 | `ui/navigation/` | `Tab`, `Navigator` and `LocalNavigator` |
-| `ui/theme/` | The kōan theme (`docs/design/koan-theme.md`): tokens, type, the record accent, the roles pages draw with, `KoanIcon`, and `ThemeSheet`. The glyphs are compiled from the Swift apps' SVGs by `scripts/icons.py`, and the launcher and notification icons drawn from the ensō by `scripts/launcher.py` |
+| `ui/theme/` | The kōan theme (`docs/design/koan-theme.md`): tokens, type, the record accent, the roles pages draw with, `KoanIcon`, and `ThemeSheet`. The glyphs are compiled from the Swift apps' SVGs by `mise-tasks/icons`, and the launcher and notification icons drawn from the ensō by `scripts/launcher.py` |
 | `ui/queue/`, `ui/library/`, `ui/search/`, `ui/settings/` | The four tabs |
 | `ui/playlists/`, `ui/downloads/` | Pages the library opens |
 | `ui/nowplaying/` | Now Playing and the mini player |

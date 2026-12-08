@@ -7,6 +7,6 @@
 # same task before every build of the app. `abis` as Gradle takes them;
 # arm64-v8a alone serves a phone or an emulator on Apple silicon.
 set -euo pipefail
-sdk=$(scripts/android-sdk.sh)
+sdk=$(mise-tasks/android/sdk)
 [ -z "$sdk" ] || export ANDROID_HOME="$sdk"
 (cd apps/android && ./gradlew -q :app:koanFfi -Pabis=${usage_abis})

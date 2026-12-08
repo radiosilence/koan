@@ -80,7 +80,7 @@ Every file the standard asks for, and when:
 ```
 CLAUDE.md  README.md  LICENSE                   always (§19)
 CHANGELOG.md  changelog.d/                      always (§20)
-scripts/changelog.py  scripts/test_changelog.py always (§20)
+mise-tasks/changelog/{_default,test}            always (§20)
 Cargo.toml  Cargo.lock                          one package at the root, or crates/<name>/ when there are several
 mise-tasks/  mise.toml  lefthook.yml            always (§15)
 .claude/settings.json                           always: the agents' push guard (§15)
@@ -89,7 +89,7 @@ mise-tasks/  mise.toml  lefthook.yml            always (§15)
 .github/workflows/cancel-closed-pr.yml          always (§16)
 .github/dependabot.yml                          always (§16)
 .github/workflows/release.yml                   when it releases (§18)
-scripts/release.sh                              when it releases (§18)
+mise-tasks/release                              when it releases (§18)
 tests/                                          end-to-end tests (§14)
 migrations/                                     SQLite (§6)
 templates/  styles/  assets/                    a web UI (§8)
@@ -326,7 +326,7 @@ One workflow for the change pipeline, `.github/workflows/ci-cd.yml`, in two halv
 ## 18. Versions and releases
 
 - **One version for each thing a repository releases,** shared by everything that ships with it, so one number names one build of all of it: the crates, the Pulumi package's `package.json`, `APP_VERSION` in `deploy/pulumi/src/versions.ts`, an Android `versionName`. SemVer. `mise run versions` fails when they disagree, on PRs as well as `main`.
-- **`mise run release patch|minor|major|X.Y.Z` runs `scripts/release.sh`:** branch `release-vX.Y.Z` from `origin/main`, bump every version, `cargo update --workspace` (the workspace's own entries only), `changelog.py --release`, commit `release: vX.Y.Z`, push, and open the PR with the notes as its body. It refuses a dirty tree, an existing tag, a version not above `main`'s, or a branch with an open PR. The `Release` workflow does the same from GitHub with `RELEASE_TOKEN`, since a PR opened with the workflow's own token starts no workflows and could never go green.
+- **`mise run release patch|minor|major|X.Y.Z` is the script that does it, in `mise-tasks/release`:** branch `release-vX.Y.Z` from `origin/main`, bump every version, `cargo update --workspace` (the workspace's own entries only), `changelog.py --release`, commit `release: vX.Y.Z`, push, and open the PR with the notes as its body. It refuses a dirty tree, an existing tag, a version not above `main`'s, or a branch with an open PR. The `Release` workflow does the same from GitHub with `RELEASE_TOKEN`, since a PR opened with the workflow's own token starts no workflows and could never go green.
 - **Merging the release PR is the release.** CD publishes in dependency order: the image's version tags, then the packages (Pulumi, crates.io), then the GitHub release with the binaries attached and the changelog section as notes. Consumers poll releases, so nothing may name an artefact that does not exist yet (the exceptions run after it, §16).
 - **Every publish step is idempotent and fails rather than guesses.** It skips what is already out; only an HTTP 404 means "not out", and any other error fails the job, since a guess releases twice or never. A failed release is retried with `gh workflow run ci-cd.yml` on `main`, which releases whatever version is not out.
 - **Before a release, the docs are checked against what merged since the last one.**
@@ -349,7 +349,7 @@ One workflow for the change pipeline, `.github/workflows/ci-cd.yml`, in two halv
 ## 20. Changelog
 
 - **`CHANGELOG.md` is generated, never edited.** Each PR but Dependabot's (§16) adds one fragment, `changelog.d/unreleased/<section>/<pr>-<slug>.md` (`<slug>.md` for a change pushed straight to `main`), holding one line: `- **Lead.** Detail.` Sections: `breaking`, `added`, `security`, `changed`, `removed`, `fixed`, `tests`, `known-issues`, `internal`. Two open PRs never conflict over the changelog.
-- **`scripts/changelog.py` and `scripts/test_changelog.py` are copied verbatim from koan,** never forked, so a fix reaches every repository. `--lint` runs on every PR, `--check` when `CHANGELOG.md` is written; `--release X.Y.Z` cuts a version and `--stdout` previews.
+- **`mise-tasks/changelog/_default` and `mise-tasks/changelog/test` are copied verbatim from koan,** never forked, so a fix reaches every repository. `--lint` runs on every PR, `--check` when `CHANGELOG.md` is written; `--release X.Y.Z` cuts a version and `--stdout` previews.
 - **The lead is the outcome as a user sees it; the detail says what was wrong and what happens now,** with any step a user must take. Internal changes go in `internal`, written the same way.
 
   ```markdown
@@ -394,7 +394,7 @@ One line per section that can be checked. Run what can be run, read the rest, an
 - [ ] **§15** `mise.toml` pinning every tool but Rust; the tasks in `mise-tasks/`, with `mise run check` passing; lefthook formatting before a commit; the agents' push guard.
 - [ ] **§16** One `ci-cd.yml` ending in `Checks`, with every source directory in a `changes` allowlist; least privilege; actions pinned by SHA and images by digest; `timeout-minutes` everywhere; cargo `--locked`; a blocking audit, every ignore with its reason; `cancel-closed-pr.yml` and Dependabot.
 - [ ] **§17** The image as §17 describes it, its bases digest-pinned (§16); the Pulumi package's layout; the pod baseline; no CPU limit; network policy denying by default; data volumes retained.
-- [ ] **§18** One version per release, checked on PRs; `release.sh` bumping every version; publishing in order, each step idempotent.
+- [ ] **§18** One version per release, checked on PRs; the release task bumping every version; publishing in order, each step idempotent.
 - [ ] **§19** `CLAUDE.md`, `README.md` and the docs §3 requires, and every command, path and setting they name existing.
 - [ ] **§20** `changelog.py` and `test_changelog.py` byte-identical to koan's; fragments well formed.
 - [ ] **§21** Squash merges, signed commits, titles saying what the change does.

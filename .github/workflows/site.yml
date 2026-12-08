@@ -20,7 +20,7 @@ on:
       - "docs/**"
       - "CHANGELOG.md"
       - "changelog.d/**"
-      - "scripts/changelog.py"
+      - "mise-tasks/changelog/_default"
       - ".github/workflows/site.yml"
 
 env:

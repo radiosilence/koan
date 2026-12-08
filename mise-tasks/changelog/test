@@ -1,6 +1,9 @@
-"""Tests for changelog.py, against fixtures in a temporary directory.
+#!/usr/bin/env python3
+#MISE description="Test the changelog generator"
+#MISE hide=true
+"""Tests for the changelog task, against fixtures in a temporary directory.
 
-    python3 -m unittest scripts/test_changelog.py
+    mise run changelog:test
 """
 
 import shutil
@@ -10,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).with_name("changelog.py")
+SCRIPT = Path(__file__).with_name("_default")
 
 RELEASED = """# Changelog
 

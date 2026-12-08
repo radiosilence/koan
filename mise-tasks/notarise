@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
+#MISE description="Notarise a file with Apple, resumably, and wait for the outcome"
+#USAGE arg "<file>" help="What to submit; its name is what the submission is known by"
+#USAGE arg "[timeout]" help="Seconds to wait, 170 minutes unless given"
 # Notarise FILE with Apple, resumably, and wait for the outcome.
 #
-#   scripts/notarise.sh FILE [TIMEOUT]
+#   mise run notarise FILE [TIMEOUT]
 #
 # FILE's name is what the submission is known by, so give it one that names
 # its contents (a version and a hash): a run that finds a submission of that

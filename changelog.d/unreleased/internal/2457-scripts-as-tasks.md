@@ -1,0 +1,1 @@
+- **Scripts are tasks.** `scripts/` is gone: the release script, the changelog generator, the icon compilers, notarisation and the rest are the mise tasks that ran them, with their arguments in `mise run <task> --help`.

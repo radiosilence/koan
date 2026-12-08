@@ -1,4 +1,8 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+#MISE description="Cut the desktop app's Geist Mono faces from the variable font"
+# /// script
+# dependencies = ["fonttools[woff]"]
+# ///
 """Cut koan-gui's Geist Mono faces from the variable font the site ships.
 
 GPUI matches a font by choosing among a family's faces, so a variable font
@@ -9,7 +13,7 @@ site/public/geist-mono.woff2, the file the Mac app bundles, into
 crates/koan-kit/assets/fonts as a static TrueType face. The outputs are
 checked in, so a build needs no Python.
 
-Usage: uvx --from 'fonttools[woff]' python scripts/gui-fonts.py
+Usage: mise run gui:fonts
 """
 
 from pathlib import Path
@@ -17,7 +21,7 @@ from pathlib import Path
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "site/public/geist-mono.woff2"
 OUT = ROOT / "crates/koan-kit/assets/fonts"
 WEIGHTS = {100: "Thin", 200: "ExtraLight", 400: "Regular"}

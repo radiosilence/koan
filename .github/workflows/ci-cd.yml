@@ -330,7 +330,7 @@ jobs:
       - run: askama-analyzer fmt --check
         continue-on-error: true
 
-  # CHANGELOG.md is generated from changelog.d/ (scripts/changelog.py). A pull
+  # CHANGELOG.md is generated from changelog.d/ (mise-tasks/changelog/_default). A pull
   # request adds fragments without regenerating it, so only its fragments and
   # the released versions are checked; one that writes CHANGELOG.md, a release
   # or the conversion, must write exactly what the fragments make.
@@ -346,14 +346,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
-      - run: python3 -m unittest scripts/test_changelog.py
+      - run: mise-tasks/changelog/test
       - env:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = "pull_request" ] && git diff --name-only HEAD^1 HEAD | grep -qx CHANGELOG.md; then
-            python3 scripts/changelog.py --check
+            mise-tasks/changelog/_default --check
           else
-            python3 scripts/changelog.py --lint
+            mise-tasks/changelog/_default --lint
           fi
 
   # The web UI's stylesheets are compiled by Tailwind and committed, since the
@@ -464,7 +464,7 @@ jobs:
           shared-key: gui
           cache-on-failure: true
       # Pages built beside the design system rather than from it.
-      - run: python3 scripts/gui-theme-leaks.py
+      - run: mise-tasks/gui/theme-leaks
       # koan-kit's reference and guide examples, as generated from its sources.
       - run: cargo run -q -p kit-reference -- --check
       - run: cargo clippy -p koan-gui -p koan-kit --all-targets -- -D warnings
@@ -1546,7 +1546,7 @@ jobs:
   # part of releasing, and rcodesign submits, waits and staples from Linux, so
   # nothing here waits for one of the few macOS runners. Failing or timing out
   # fails the run, since the stapled DMG is the release's Mac app; re-running
-  # it waits on the submission already made (`scripts/notarise.sh`) rather
+  # it waits on the submission already made (`mise-tasks/notarise`) rather
   # than submitting again.
   notarise-app:
     name: Notarise the Mac app
@@ -1575,7 +1575,7 @@ jobs:
           hash=$(sha256sum gui/koan-gui-macos-arm64.dmg | cut -c1-12)
           dmg="$RUNNER_TEMP/koan-gui-$VERSION-$hash.dmg"
           cp gui/koan-gui-macos-arm64.dmg "$dmg"
-          scripts/notarise.sh "$dmg"
+          mise-tasks/notarise "$dmg"
           rcodesign staple "$dmg"
           # The ticket in the DMG's signature, where Gatekeeper looks offline.
           # Read whole before searching: rcodesign panics on a closed pipe.
@@ -1663,7 +1663,7 @@ jobs:
   # apart from the release: a ticket for a bare binary is fetched online, so
   # nothing is stapled or published here, and Apple's queue can take hours.
   # Failing or timing out fails this job alone; re-running it waits on the
-  # submission already made (`scripts/notarise.sh`) rather than submitting
+  # submission already made (`mise-tasks/notarise`) rather than submitting
   # again.
   notarise-cli:
     name: Notarise the CLI
@@ -1694,4 +1694,4 @@ jobs:
           hash=$(cat payload/* | sha256sum | cut -c1-12)
           zip="$RUNNER_TEMP/koan-$VERSION-macos-$hash.zip"
           zip -q -j -X "$zip" payload/*
-          scripts/notarise.sh "$zip"
+          mise-tasks/notarise "$zip"

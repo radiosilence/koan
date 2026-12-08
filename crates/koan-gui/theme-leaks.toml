@@ -1,5 +1,5 @@
 # What each koan-gui file still chooses by hand, counted by
-# scripts/gui-theme-leaks.py. Counts only fall: a file moved onto
+# mise-tasks/gui/theme-leaks. Counts only fall: a file moved onto
 # koan-kit's components drops its entry. See docs/design/koan-kit.md.
 
 ["dsp/flows.rs"]
