@@ -2,7 +2,7 @@ name: Apple notary
 description: >
   Installs rcodesign (apple-codesign), which submits to Apple's Notary API and
   staples tickets without macOS, and writes the App Store Connect API key
-  scripts/notarise.sh reads (APPLE_API_KEY_PATH, APPLE_API_KEY_ID,
+  mise-tasks/notarise reads (APPLE_API_KEY_PATH, APPLE_API_KEY_ID,
   APPLE_API_ISSUER_ID). For a Linux x86_64 runner, so notarising never waits
   for one of the few macOS runners.
 

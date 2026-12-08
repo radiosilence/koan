@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+#MISE description="Print the Android SDK directory"
+#MISE hide=true
 # Prints the Android SDK to build with: ANDROID_HOME when it names one, else
 # where Android Studio or Homebrew's android-commandlinetools put it, else
 # nothing. A shell can export an ANDROID_HOME left over from an SDK since

@@ -112,14 +112,14 @@ pub fn render(root: &Path, assets: &Assets) -> anyhow::Result<(Vec<Section>, Vec
 /// included, from koan's own generator.
 fn changelog(root: &Path) -> anyhow::Result<String> {
     let output = Command::new("python3")
-        .arg(root.join("scripts/changelog.py"))
+        .arg(root.join("mise-tasks/changelog/_default"))
         .arg("--stdout")
         .current_dir(root)
         .output()
-        .context("running scripts/changelog.py")?;
+        .context("running mise-tasks/changelog/_default")?;
     if !output.status.success() {
         bail!(
-            "scripts/changelog.py failed: {}",
+            "mise-tasks/changelog/_default failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
     }

@@ -2,7 +2,7 @@
 """Compile the kōan icon set for Android.
 
 Reads every SVG in apps/ios/Resources/Icons, through the parser that
-scripts/icons.py compiles the Swift set with, and writes:
+mise-tasks/icons compiles the Swift set with, and writes:
 
 - one vector drawable per glyph, `res/drawable/koan_<name>.xml`, its paths
   named `stroke` or `fill` by the layer they belong to;

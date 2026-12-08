@@ -2,7 +2,7 @@
 #MISE description="Build, install and open the Android app on the device adb sees"
 #USAGE arg "[abis]" default="arm64-v8a"
 set -euo pipefail
-sdk=$(scripts/android-sdk.sh)
+sdk=$(mise-tasks/android/sdk)
 [ -z "$sdk" ] || export ANDROID_HOME="$sdk"
 (cd apps/android && ./gradlew -q :app:installDebug -Pabis=${usage_abis})
 adb shell am start -n cc.blit.koan/.MainActivity

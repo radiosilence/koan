@@ -5,7 +5,7 @@
 # Build the release APK CI builds: minified, signed with this machine's debug
 # key, for sideloading (`adb install`, or open it on the phone).
 set -euo pipefail
-sdk=$(scripts/android-sdk.sh)
+sdk=$(mise-tasks/android/sdk)
 [ -z "$sdk" ] || export ANDROID_HOME="$sdk"
 (cd apps/android && ./gradlew -q :app:assembleRelease -Pabis=${usage_abis})
 echo "$PWD/apps/android/app/build/outputs/apk/release/app-release.apk"
