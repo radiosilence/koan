@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.77.9
+
+### Changed
+
+- **Mac windows keep drawing after the display sleeps.** A window no longer stops updating when its display sleeps and wakes, and frames reach the screen sooner; the wash and the playing bars still move without waking the app between frames.
+
+### Internal
+
+- **Cargo dependencies updated.** `cargo update` moves 18 crate(s) to their newest releases: `async-fs`, `async-process`, `async-signal`, `block-buffer`, `borsh`, `borsh-derive`, `ctutils`, `fontconfig-parser`, `getrandom`, `hyper`, `koan-relay-client`, `mac-notification-sys`, `memchr`, `r-efi`, `signal-hook-registry`, `simd_cesu8`, `sync_wrapper`.
+
 ## 0.77.8
 
 ### Changed
