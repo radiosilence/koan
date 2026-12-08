@@ -213,7 +213,7 @@ version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -224,7 +224,7 @@ checksum = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -913,7 +913,7 @@ dependencies = [
 [[package]]
 name = "bench_metrics"
 version = "0.1.0"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "anyhow",
  "criterion",
@@ -2258,7 +2258,7 @@ dependencies = [
 [[package]]
 name = "derive_refineable"
 version = "0.1.0"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2314,7 +2314,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2519,7 +2519,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3128,13 +3128,13 @@ dependencies = [
  "log",
  "presser",
  "thiserror 2.0.21",
- "windows 0.58.0",
+ "windows 0.62.2",
 ]
 
 [[package]]
 name = "gpui-koan"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -3205,8 +3205,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-koan-apple"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "anyhow",
  "async-task",
@@ -3243,8 +3243,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-koan-d3d11"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "anyhow",
  "etagere",
@@ -3260,8 +3260,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-koan-ios"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -3283,8 +3283,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-koan-linux"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -3309,8 +3309,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-koan-macos"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -3349,8 +3349,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-koan-macros"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "heck 0.5.0",
  "proc-macro2",
@@ -3360,8 +3360,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-koan-platform"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -3376,8 +3376,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-koan-shared-string"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "schemars",
  "serde",
@@ -3386,8 +3386,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-koan-util"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "anyhow",
  "log",
@@ -3397,8 +3397,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-koan-web"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3427,8 +3427,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-koan-wgpu"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -3454,8 +3454,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-koan-windows"
-version = "0.2.1"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+version = "0.2.2"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -3707,7 +3707,7 @@ dependencies = [
 [[package]]
 name = "http_client"
 version = "0.1.0"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "anyhow",
  "bytes",
@@ -3819,7 +3819,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.58.0",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -4145,7 +4145,7 @@ version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "82cb6a9f675da968c63b6208c641b9dca58fc0133ae53375736b1767b0cab8bd"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7389,7 +7389,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7823,7 +7823,7 @@ dependencies = [
 [[package]]
 name = "refineable"
 version = "0.1.0"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "derive_refineable",
 ]
@@ -8186,7 +8186,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8243,7 +8243,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8318,7 +8318,7 @@ dependencies = [
 [[package]]
 name = "scheduler"
 version = "0.1.0"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "async-task",
  "backtrace",
@@ -8991,7 +8991,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "sum_tree"
 version = "0.1.0"
-source = "git+https://github.com/radiosilence/zed?rev=f03646b09bb5056dab5237d486dbfb88e11538d5#f03646b09bb5056dab5237d486dbfb88e11538d5"
+source = "git+https://github.com/radiosilence/zed?rev=b1442f78ea1b1c29d5a432466824dd7322bde6f3#b1442f78ea1b1c29d5a432466824dd7322bde6f3"
 dependencies = [
  "heapless 0.9.4",
  "rayon",
@@ -9370,7 +9370,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -10786,7 +10786,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
- "ordered-float 4.6.0",
+ "ordered-float 5.5.1",
  "profiling",
  "range-alloc",
  "raw-window-handle",
@@ -10889,7 +10889,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -11387,7 +11387,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
