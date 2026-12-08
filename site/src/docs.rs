@@ -109,17 +109,16 @@ pub fn render(root: &Path, assets: &Assets) -> anyhow::Result<(Vec<Section>, Vec
 }
 
 /// The changelog as the next release would write it, unreleased entries
-/// included, from koan's own generator.
+/// included, from the changelog task radiosilence's repositories share.
 fn changelog(root: &Path) -> anyhow::Result<String> {
-    let output = Command::new("python3")
-        .arg(root.join("mise-tasks/changelog/_default"))
-        .arg("--stdout")
+    let output = Command::new("mise")
+        .args(["run", "-q", "changelog", "--stdout"])
         .current_dir(root)
         .output()
-        .context("running mise-tasks/changelog/_default")?;
+        .context("running `mise run changelog`")?;
     if !output.status.success() {
         bail!(
-            "mise-tasks/changelog/_default failed: {}",
+            "`mise run changelog` failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
     }

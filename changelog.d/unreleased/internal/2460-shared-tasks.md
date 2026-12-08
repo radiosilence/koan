@@ -1,0 +1,1 @@
+- **Shared changelog and release.** `mise run changelog`, `release` and the new `unreleased` come from radiosilence/repo-tools; koan's own release steps (the web kit check, the Android `versionName`) are the `release:check` and `release:bump` tasks the shared release calls, and What's New reads the changelog again.

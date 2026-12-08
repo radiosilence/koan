@@ -46,6 +46,5 @@ watch = [
     "../docs",
     "../CHANGELOG.md",
     "../changelog.d",
-    "../mise-tasks/changelog/_default",
     "../koan-kit-web/storybook/index.html",
 ]
