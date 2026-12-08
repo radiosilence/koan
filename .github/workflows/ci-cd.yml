@@ -159,6 +159,10 @@ jobs:
               ;;
           esac
           touches() { printf '%s\n' "$files" | grep -E "$1" | grep -qvE '\.md$'; }
+          # A workflow change counts for every job on main, and on a pull request
+          # only for the workflow lint: a full run for every CI edit buys nothing
+          # main's own run does not catch.
+          github='|^\.github/'; [ "${{ github.event_name }}" != pull_request ] || github=
           if [ "$state" != "OPEN" ]; then
             echo "pull request #$PR is no longer open -- skipping everything"
             ci=false rust=false web=false deps=false docker=false package=false apple=false apple_apps=false gui_mac=false android=false release=false
@@ -181,21 +185,21 @@ jobs:
             eval "$(printf '%s\n' "$inputs" | sed 's/^/inputs_/')"
 
             # Anything cargo compiles or that decides how.
-            touches '^crates/|^koan-kit-web/|^tools/|^Cargo\.(toml|lock)$|^docs/guide/koan-kit\.md$|^docs/reference/koan-kit-api\.md$|^site/public/koan-kit\.txt$|^\.cargo/|^rust-toolchain|^mise-tasks/|^mise\.toml$|^\.github/' || rust=false
+            touches '^crates/|^koan-kit-web/|^tools/|^Cargo\.(toml|lock)$|^docs/guide/koan-kit\.md$|^docs/reference/koan-kit-api\.md$|^site/public/koan-kit\.txt$|^\.cargo/|^rust-toolchain|^mise-tasks/|^mise\.toml$'"$github" || rust=false
             # The web UI's stylesheets and scripts: their sources, everything
             # Tailwind reads class names from, and the tools.
-            touches '^crates/koan-server/|^koan-kit-web/|^package\.json$|^aube-lock\.yaml$|^mise-tasks/web/|^mise\.toml$|^\.github/' || web=false
-            touches '^deploy/|^\.github/' || package=false
+            touches '^crates/koan-server/|^koan-kit-web/|^package\.json$|^aube-lock\.yaml$|^mise-tasks/web/|^mise\.toml$'"$github" || web=false
+            touches '^deploy/'"$github" || package=false
             # The image is the Linux binaries in a runtime layer. The Rust
             # jobs already check the code, so a pull request builds them and
             # the image only when the recipe changed; main whenever what they
             # contain did, since CD ships them.
             if [ "$EVENT" = "pull_request" ] || [ "$rust" = false ]; then
-              touches '^Dockerfile$|^\.github/' || docker=false
+              touches '^Dockerfile$'"$github" || docker=false
             fi
             if [ "$EVENT" = "pull_request" ]; then
               # A new advisory can land on any day; main audits every push.
-              touches '^Cargo\.lock$|Cargo\.toml$|^\.cargo/|^\.github/' || deps=false
+              touches '^Cargo\.lock$|Cargo\.toml$|^\.cargo/'"$github" || deps=false
             fi
 
             # The macOS runners are few. A pull request holds one only when it
@@ -205,7 +209,7 @@ jobs:
             # then caught on main, which runs the Apple job for any Rust.
             apple=false
             if [ "$release" = true ] || [ "$inputs_apple" = true ] \
-              || touches '^apps/ios/|^crates/(koan-ffi|koan-runtime)/|^tools/uniffi-bindgen/|^\.cargo/|^rust-toolchain|^\.github/' \
+              || touches '^apps/ios/|^crates/(koan-ffi|koan-runtime)/|^tools/uniffi-bindgen/|^\.cargo/|^rust-toolchain'"$github" \
               || touches '^crates/koan-core/src/audio/(coreaudio_backend|device|engine|ios_backend|toolbox)\.rs$'; then
               apple=true
             # A Rust source or manifest changed near code for an Apple target:
@@ -232,7 +236,7 @@ jobs:
             # checks it for any Rust, as it does the Apple apps.
             gui_mac=false
             if [ "$release" = true ] \
-              || touches '^crates/(koan-gui|koan-kit|koan-runtime)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain|^mise-tasks/(gui|fixture)/|^\.github/'; then
+              || touches '^crates/(koan-gui|koan-kit|koan-runtime)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain|^mise-tasks/(gui|fixture)/'"$github"; then
               gui_mac=true
             fi
             if [ "$EVENT" != "pull_request" ] && [ "$rust" = true ]; then
@@ -244,7 +248,7 @@ jobs:
             # break it, nor can the Apple apps or the site.
             android=false
             if [ "$release" = true ] || [ "$inputs_android" = true ] \
-              || touches '^apps/android/|^crates/(koan-auth|koan-core|koan-server|koan-runtime|koan-ffi)/|^tools/|^Cargo\.toml$|^\.cargo/|^rust-toolchain|^\.github/'; then
+              || touches '^apps/android/|^crates/(koan-auth|koan-core|koan-server|koan-runtime|koan-ffi)/|^tools/|^Cargo\.toml$|^\.cargo/|^rust-toolchain'"$github"; then
               android=true
             fi
           fi
