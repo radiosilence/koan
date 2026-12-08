@@ -9,4 +9,4 @@
 # and fails on a difference, as CI runs it; `--missing` lists the public
 # items with no doc comment.
 set -euo pipefail
-cargo run -q -p kit-reference -- --root ${MISE_PROJECT_ROOT} "$@"
+cargo run -q -p kit-reference -- --root "${MISE_PROJECT_ROOT}" "$@"

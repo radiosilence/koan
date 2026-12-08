@@ -8,5 +8,5 @@ set -euo pipefail
 case "$(uname -s)" in
     Darwin) mise run gui:bundle-macos ;;
     Linux) mise run gui:bundle-linux ;;
-    *) echo "gui-bundle: macOS and Linux only (see #1600)" >&2; exit 1 ;;
+    *) echo "gui:bundle: macOS and Linux only (see #1600)" >&2; exit 1 ;;
 esac

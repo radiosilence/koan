@@ -4,7 +4,7 @@
 #USAGE arg "<library>"
 #USAGE arg "<out>"
 #
-# A throwaway koan for the simulator recipes: `library` (or nothing) served on
+# A throwaway koan for the simulator tasks: `library` (or nothing) served on
 # a free port from a configuration of its own, with an owner account whose
 # password lands in `out`/server.password and an API key in server.key. Prints
 # the server's address.

@@ -8,6 +8,6 @@
 # or the committed ones in apps/ios/store/screenshots with `--screenshots`.
 # `--attachment FILE` gives App Review a recording; `--submit` submits, as the
 # `store.yml` workflow does. Needs the same APPLE_API_* environment as
-# ios-testflight.
+# ios:testflight.
 set -euo pipefail
 uv run apps/ios/store/push.py "$@"

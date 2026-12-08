@@ -35,7 +35,7 @@ openssl pkcs12 -export -inkey "$dir/key.pem" -in "$dir/cert.pem" \
     -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 2>/dev/null
 
 # -A lets any tool use the private key without asking, which is the whole
-# point: being asked is what this recipe exists to stop.
+# point: being asked is what this task exists to stop.
 security import "$dir/identity.p12" -k ~/Library/Keychains/login.keychain-db \
     -P koan -T /usr/bin/codesign -A
 

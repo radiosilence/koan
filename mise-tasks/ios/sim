@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #MISE description="Run the iOS app on an iPhone simulator"
+#MISE extends="koan"
 #USAGE arg "[shot]" default=""
 #
 # The kōan GUI app on an iOS simulator, as `kit:ios` runs the storybook: the
 # desktop app's code as it stands, built for the phone; an absolute path
 # saves a screenshot once it has drawn.
 set -euo pipefail
-mise run ios:sim-app koan-gui cc.blit.koan "" "${usage_shot}"
+mise run ios:sim-app koan-gui "${BUNDLE_ID}" "" "${usage_shot}"
