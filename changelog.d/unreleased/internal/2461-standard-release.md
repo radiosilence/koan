@@ -1,0 +1,1 @@
+- **The release moves Android's version itself.** The shared release raises `versionName` with the crates, so koan's `release:bump` hook is gone; `release:check` stays.
