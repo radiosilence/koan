@@ -1,0 +1,1 @@
+- **GPUI synced with Zed's main of 2026-12-09.** The fork's own commits are unchanged; Zed's only GPUI change is a cap on the image bytes it reads, which koan's covers do not go through.
