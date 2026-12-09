@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.5
+
+### Changed
+
+- **Comments and the README name the mise tasks** (`mise run web:css`, `mise run icons`) in place of the just recipes koan no longer has. Nothing the kit draws or exports changed.
+
 ## 0.11.4
 
 ### Fixed
