@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.77.10
+
+### Internal
+
+- **Tasks are mise file tasks.** `just` is gone: each task is a script under `mise-tasks/`, grouped by what it builds and named the same way in every group, with its arguments documented by `mise run <task> --help` and completed by the shell. `mise tasks` lists them. Tasks nothing ran are gone: `build`, `cli`, `clean`, `install-dev`, `watch-dev`, `icons-sheet`, and the SwiftUI `theme-leaks`, whose `// theme: raw` markers nothing checks now.
+- **Scripts are tasks.** `scripts/` is gone: the release script, the changelog generator, the icon compilers, notarisation and the rest are the mise tasks that ran them, with their arguments in `mise run <task> --help`.
+- **Shared tasks from repo-tools' main.** `changelog`, `unreleased`, `release`, `fmt`, `audit` and `setup:hooks` come from radiosilence/repo-tools as a whole directory, so new shared tasks arrive without a change here; a task of the same name here still wins.
+- **Shared changelog and release.** `mise run changelog`, `release` and the new `unreleased` come from radiosilence/repo-tools; the shared release moves the Android `versionName` itself and runs koan's web kit check as its `release:check` task, and What's New reads the changelog again.
+- **The release moves Android's version itself.** The shared release raises `versionName` with the crates, so koan's `release:bump` hook is gone; `release:check` stays.
+- **GPUI synced with Zed's main of 2026-12-09.** The fork's own commits are unchanged; Zed's only GPUI change is a cap on the image bytes it reads, which koan's covers do not go through.
+- **koan-kit-web 0.11.5.** Its comments and README name the mise tasks; nothing it draws changed.
+
 ## 0.77.9
 
 ### Changed
