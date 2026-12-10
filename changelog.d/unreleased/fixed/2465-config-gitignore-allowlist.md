@@ -1,0 +1,1 @@
+- **The config directory's `.gitignore` keeps out everything but `config.toml`.** `koan config init` listed only the log, the database and `config.local.toml`, so device ids, locks and other runtime files reached dotfiles repositories; it now replaces that earlier list and leaves a hand-edited one alone.
