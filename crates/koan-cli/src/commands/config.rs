@@ -146,10 +146,15 @@ pub fn cmd_init() {
         }
     }
 
-    // Write .gitignore if it doesn't exist (keeps logs, db, and local config out of dotfile repos).
+    // Only config.toml is meant to be shared between machines; everything else in the
+    // directory is this machine's state, and new kinds of it appear as koan grows, so the
+    // .gitignore lets config.toml in rather than listing what to keep out. One still holding
+    // the earlier generated list is replaced; one written by hand is left alone.
     let gitignore_path = dir.join(".gitignore");
-    if !gitignore_path.exists() {
-        let gitignore_content = "*.log\n*.db\n*.db-wal\n*.db-shm\nconfig.local.toml\ncache/\n";
+    let earlier = "*.log\n*.db\n*.db-wal\n*.db-shm\nconfig.local.toml\ncache/\n";
+    let stale = std::fs::read_to_string(&gitignore_path).is_ok_and(|text| text == earlier);
+    if !gitignore_path.exists() || stale {
+        let gitignore_content = "*\n!.gitignore\n!config.toml\n";
         if let Err(e) = std::fs::write(&gitignore_path, gitignore_content) {
             eprintln!("{} {}", "error:".red().bold(), e);
         } else {
@@ -157,7 +162,7 @@ pub fn cmd_init() {
                 "  {} {} {}",
                 ".gitignore:".cyan(),
                 gitignore_path.display(),
-                "created".green()
+                if stale { "updated" } else { "created" }.green()
             );
         }
     }

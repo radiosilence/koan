@@ -96,7 +96,7 @@ What it creates:
 |------|---------|
 | `config.toml` | Commented template -- all defaults shown as comments for reference, uncomment to customize |
 | `config.local.toml` | Template for machine-specific settings (library folders, remote server) |
-| `.gitignore` | Ignores `*.log`, `*.db`, `config.local.toml`, `cache/` |
+| `.gitignore` | Ignores everything but `config.toml`, so a config directory kept in a dotfiles repository shares the settings and none of this machine's state. One still holding the earlier generated list is replaced; one you wrote is left alone |
 | `koan.db` | SQLite database (created if missing) |
 | `cache/` | Download cache directory |
 | `thumbs/` | The TUI's album thumbnails, kept to 256 MB with the least recently used dropped first; safe to delete |
