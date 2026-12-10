@@ -6,8 +6,8 @@
 
 `whats_new.py BUILD [PLATFORM] [--public]` waits for build BUILD of the
 workspace version, on PLATFORM (`IOS`, the default, or `TV_OS`), to finish
-processing, then writes that version's CHANGELOG.md section, as plain text, to
-the build's en-GB localization: what testers see when they install it.
+processing, then writes `mise run changelog --notes` (repo-tools' shared task)
+to the build's en-GB localization: what testers see when they install it.
 
 `--public`, which a release passes, also adds the build to the public
 TestFlight group and submits it for beta review, so the public link offers it
@@ -16,7 +16,6 @@ once Apple approves. Builds from other pushes stay with internal testers.
 Needs the same APPLE_API_* environment as push.py.
 """
 
-import re
 import subprocess
 import sys
 import time
@@ -29,8 +28,6 @@ BUNDLE_ID = "cc.blit.koan"
 LOCALE = "en-GB"
 # The external group behind the public TestFlight link.
 PUBLIC_GROUP = "Beta"
-# App Store Connect caps the field at 4000 characters.
-LIMIT = 4000
 # Processing usually takes a few minutes; past this the build has a problem
 # the upload step already reported.
 PATIENCE = 45 * 60
@@ -39,27 +36,13 @@ PATIENCE = 45 * 60
 UNLISTED = 15 * 60
 
 
-def notes(version):
-    # Generated rather than read: the committed file has no Unreleased block,
-    # which the fallback below looks for.
+def notes(version=None):
+    """The shared changelog task's notes: `version`'s entries, or with none
+    what is unreleased since the latest release (that release's own when
+    nothing is unreleased). mise's errors go to the log."""
     root = Path(__file__).parents[3]
-    text = subprocess.run(
-        ["mise", "run", "-q", "changelog", "--stdout"], cwd=root, check=True, capture_output=True, text=True
-    ).stdout
-    match = re.search(rf"^## {re.escape(version)}\n(.*?)(?=^## |\Z)", text, re.S | re.M)
-    body = match.group(1) if match else ""
-    if not body.strip():
-        # Released before the section was written: the unreleased one is it.
-        match = re.search(r"^## Unreleased\n(.*?)(?=^## |\Z)", text, re.S | re.M)
-        body = match.group(1) if match else ""
-    body = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", body)  # links to their text
-    body = re.sub(r"\*\*|`", "", body)
-    body = re.sub(r"^### (.+)$", lambda m: m.group(1).upper(), body, flags=re.M)
-    body = re.sub(r"\n{3,}", "\n\n", body).strip()
-    if len(body) > LIMIT:
-        cut = body.rfind("\n", 0, LIMIT - 40)
-        body = body[:cut] + "\n\n…and more in CHANGELOG.md"
-    return body
+    command = ["mise", "run", "-q", "changelog", "--notes", *([version] if version else [])]
+    return subprocess.run(command, cwd=root, check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 
 
 def main():
@@ -68,9 +51,8 @@ def main():
     build_number = args[0]
     platform = args[1] if len(args) > 1 else "IOS"
     version = workspace_version()
-    text = notes(version)
-    if not text:
-        sys.exit(f"no changelog section for {version}")
+    # A release's builds show the release, whatever has merged since.
+    text = notes(version if public else None)
 
     app = call("GET", f"/v1/apps?filter[bundleId]={BUNDLE_ID}")["data"][0]
     started = time.time()

@@ -1,0 +1,1 @@
+- **TestFlight builds say what changed again.** The job that writes a build's "What to Test" had no mise and failed on every upload; it now has it, and the text comes from the shared changelog task: what is new since the latest release as plain text, or the release's own entries for a release build.
