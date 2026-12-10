@@ -16,7 +16,6 @@ once Apple approves. Builds from other pushes stay with internal testers.
 Needs the same APPLE_API_* environment as push.py.
 """
 
-import re
 import subprocess
 import sys
 import time
@@ -37,14 +36,13 @@ PATIENCE = 45 * 60
 UNLISTED = 15 * 60
 
 
-def notes():
-    """The shared changelog task's notes: what is unreleased since the latest
-    release, or that release's entries when nothing for testers is waiting,
-    so a release's build shows the release."""
+def notes(version=None):
+    """The shared changelog task's notes: `version`'s entries, or with none
+    what is unreleased since the latest release (that release's own when
+    nothing is unreleased). mise's errors go to the log."""
     root = Path(__file__).parents[3]
-    return subprocess.run(
-        ["mise", "run", "-q", "changelog", "--notes"], cwd=root, check=True, capture_output=True, text=True
-    ).stdout.strip()
+    command = ["mise", "run", "-q", "changelog", "--notes", *([version] if version else [])]
+    return subprocess.run(command, cwd=root, check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 
 
 def main():
@@ -53,7 +51,8 @@ def main():
     build_number = args[0]
     platform = args[1] if len(args) > 1 else "IOS"
     version = workspace_version()
-    text = notes()
+    # A release's builds show the release, whatever has merged since.
+    text = notes(version if public else None)
 
     app = call("GET", f"/v1/apps?filter[bundleId]={BUNDLE_ID}")["data"][0]
     started = time.time()
