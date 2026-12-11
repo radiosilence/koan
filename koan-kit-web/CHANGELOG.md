@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+### Added
+
+- **`TopBar::release`, the version running under the wordmark**, linking to its release. A footer's is out of sight until the page is scrolled to its end.
+- **Tabs in the top bar.** `Tabs` inside a `TopBar` take a row along its foot and stay in view with it. A row an app pinned itself sat at the top of the window, underneath the bar.
+
 ## 0.11.5
 
 ### Changed

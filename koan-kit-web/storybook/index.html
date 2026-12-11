@@ -279,17 +279,19 @@ kit::Button::bordered(&#34;go&#34;)).compact()</pre></figcaption>
 <div class="grid gap-6 [&_form]:grid [&_form]:max-w-form [&_form]:gap-4">
   <figure class="m-0 grid grid-cols-1 gap-2">
     <div><header class="topbar">
-  <a href="#frame" class="wordmark" aria-label="dither: your albums">dither</a>
+  <div class="mark"><a href="#frame" class="wordmark" aria-label="dither: your albums">dither</a><a class="release" href="https://github.com/radiosilence/dither/releases/tag/v0.18.6" aria-label="dither 0.18.6">0.18.6</a></div>
   
   <a href="#frame">accounts</a>
   <a href="#frame" aria-current="page">jc</a>
   <a href="#frame">sign out</a>
+  <nav class="tabs scrolls" aria-label="Pages"><span class="tab current"><a href="#frame" aria-current="page">albums</a></span><span class="tab"><a href="#frame">hosts</a></span></nav>
 
 </header></div>
-    <figcaption><pre class="overflow-x-auto text-fine whitespace-pre-wrap text-muted">{% filter kit::wrap(kit::TopBar::new(&#34;dither&#34;, &#34;#frame&#34;).home_label(&#34;dither: your albums&#34;)) %}
+    <figcaption><pre class="overflow-x-auto text-fine whitespace-pre-wrap text-muted">{% filter kit::wrap(kit::TopBar::new(&#34;dither&#34;, &#34;#frame&#34;).home_label(&#34;dither: your albums&#34;).release(kit::Release::new(&#34;dither&#34;, &#34;0.18.6&#34;, &#34;https://github.com/radiosilence/dither&#34;))) %}
   {{ kit::Link::new(&#34;accounts&#34;, &#34;#frame&#34;) }}
   {{ kit::Link::new(&#34;jc&#34;, &#34;#frame&#34;).current(true) }}
   {{ kit::Link::new(&#34;sign out&#34;, &#34;#frame&#34;) }}
+  {{ kit::Tabs::new(&#34;Pages&#34;).scrolls().tab(kit::Tab::new(&#34;albums&#34;, &#34;#frame&#34;).current(true)).tab(kit::Tab::new(&#34;hosts&#34;, &#34;#frame&#34;)) }}
 {% endfilter %}</pre></figcaption>
   </figure>
   <figure class="m-0 grid grid-cols-1 gap-2">

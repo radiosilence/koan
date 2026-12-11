@@ -866,8 +866,14 @@
     @apply text-title-sm font-extralight text-strong lowercase hover:no-underline;
   }
 
-  .topbar > .wordmark {
+  .topbar > .wordmark,
+  .topbar > .mark {
     @apply me-auto;
+  }
+
+  /* The wordmark over the version running. */
+  .mark {
+    @apply grid flex-none justify-items-start;
   }
 
   /* The foot of an app's pages: centred fine print, padded clear of a phone's home indicator. */
@@ -959,6 +965,15 @@
 
   .tabs.scrolls > .tab {
     @apply mb-0 flex-none whitespace-nowrap;
+  }
+
+  /* An app's pages in the bar: a row of their own along its foot, edge to edge, so they stay in view with it. */
+  .topbar:has(> .tabs) {
+    @apply flex-wrap border-b-0 pb-0;
+  }
+
+  .topbar > .tabs {
+    @apply -mx-4 -mt-1 w-[calc(100%+2rem)] max-w-none flex-none border-t border-rule bg-surface px-4 pt-2;
   }
 
   .tab > a {

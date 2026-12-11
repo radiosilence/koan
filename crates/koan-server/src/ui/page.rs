@@ -595,8 +595,11 @@ mod tests {
         assert_eq!(r.status, StatusCode::OK);
         assert!(!r.body.contains("Sign out"));
         assert!(
-            r.body
-                .contains(concat!("kōan ", env!("CARGO_PKG_VERSION"), "</a>")),
+            r.body.contains(concat!(
+                "aria-label=\"kōan ",
+                env!("CARGO_PKG_VERSION"),
+                "\""
+            )),
             "the version shows without an account too"
         );
         let r = send(

@@ -1,0 +1,1 @@
+- **The web UI shows its version under the name.** It sat at the foot of the sidebar; on a phone it stays on the account page.

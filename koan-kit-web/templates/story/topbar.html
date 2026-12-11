@@ -1,5 +1,6 @@
-{% filter kit::wrap(kit::TopBar::new("dither", "#frame").home_label("dither: your albums")) %}
+{% filter kit::wrap(kit::TopBar::new("dither", "#frame").home_label("dither: your albums").release(kit::Release::new("dither", "0.18.6", "https://github.com/radiosilence/dither"))) %}
   {{ kit::Link::new("accounts", "#frame") }}
   {{ kit::Link::new("jc", "#frame").current(true) }}
   {{ kit::Link::new("sign out", "#frame") }}
+  {{ kit::Tabs::new("Pages").scrolls().tab(kit::Tab::new("albums", "#frame").current(true)).tab(kit::Tab::new("hosts", "#frame")) }}
 {% endfilter %}

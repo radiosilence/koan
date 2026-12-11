@@ -1,2 +1,2 @@
 {#- The release a page was built from, linking to its notes. -#}
-<a class="release{{ attrs.classes() }}" href="{{ self.href() }}"{{ attrs }}>{{ app }} {{ version }}</a>
+<a class="release{{ attrs.classes() }}" href="{{ self.href() }}"{% if bare %} aria-label="{{ app }} {{ version }}"{% endif %}{{ attrs }}>{% if !bare %}{{ app }} {% endif %}{{ version }}</a>
