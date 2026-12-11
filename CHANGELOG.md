@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.77.11
+
+### Changed
+
+- **The web UI shows its version under the name.** It sat at the foot of the sidebar; on a phone it stays on the account page.
+
+### Fixed
+
+- **The config directory's `.gitignore` keeps out everything but `config.toml`.** `koan config init` listed only the log, the database and `config.local.toml`, so device ids, locks and other runtime files reached dotfiles repositories; it now replaces that earlier list and leaves a hand-edited one alone.
+- **TestFlight builds say what changed again.** The job that writes a build's "What to Test" had no mise and failed on every upload; it now has it, and the text comes from the shared changelog task: what is new since the latest release as plain text, or the release's own entries for a release build.
+
+### Internal
+
+- **koan-kit-web 0.12.0.** The top bar can show the running version and hold the tabs.
+
 ## 0.77.10
 
 ### Internal
