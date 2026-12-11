@@ -1478,6 +1478,39 @@
   .panel > :last-child {
     margin-bottom: 0px;
   }
+  .item.warn {
+    border-left-style: var(--tw-border-style);
+    border-left-width: 2px;
+    border-left-color: var(--warn);
+  }
+  .item.bad {
+    border-left-style: var(--tw-border-style);
+    border-left-width: 2px;
+    border-left-color: var(--bad);
+  }
+  .item > header {
+    display: flex;
+    min-width: 0px;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: calc(var(--spacing) * 2);
+    row-gap: calc(var(--spacing) * 1.5);
+  }
+  .item > header > strong {
+    min-width: 0px;
+    flex: auto;
+    overflow-wrap: anywhere;
+  }
+  .item > header a {
+    color: var(--ink);
+  }
+  .item > .about {
+    margin-block: 0px;
+    font-size: var(--text-meta);
+    line-height: var(--tw-leading, var(--text-meta--line-height));
+    overflow-wrap: anywhere;
+    color: var(--muted);
+  }
   .notice {
     margin-block: calc(var(--spacing) * 4);
     display: block;

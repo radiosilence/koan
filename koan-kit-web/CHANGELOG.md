@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0
+
+### Added
+
+- **`Item`, one thing of a list as a panel of its own**: its name, how it stands, and a mark on its edge when it wants a person. séanced and mariastew each drew their downloads their own way.
+
 ## 0.12.0
 
 ### Added
