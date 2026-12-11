@@ -79,7 +79,7 @@ impl Pane {
     ) -> Pane {
         let ctx = ctx.clone();
         Pane(match tab {
-            Tab::General => cx.new(|_| general::GeneralPane::new(ctx)).into(),
+            Tab::General => cx.new(|cx| general::GeneralPane::new(ctx, cx)).into(),
             Tab::Library => cx.new(|cx| library::LibraryPane::new(ctx, cx)).into(),
             Tab::Server => cx.new(|cx| server::ServerPane::new(ctx, window, cx)).into(),
             Tab::Account => cx

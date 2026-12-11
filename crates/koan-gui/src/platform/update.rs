@@ -17,13 +17,15 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
+use futures::StreamExt as _;
 use koan_core::updates::{self, Release};
 use koan_kit::app::*;
 
 use super::about::VERSION;
 use crate::components::sheet as ask;
+use crate::components::{Glide, ProgressGlides, ProgressReport};
 use crate::theme::Tone;
 
 /// How often a running kōan looks again, after the check at launch.
@@ -31,6 +33,10 @@ const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often it asks whether `EVERY` has passed: by the wall clock, which
 /// moves while the computer sleeps, as a timer's monotonic clock does not.
 const TICK: Duration = Duration::from_secs(60 * 60);
+/// How often a download in progress is reported to the app.
+const REPORT: Duration = Duration::from_millis(250);
+/// How far past a report the bar is reckoned, a little over `REPORT`.
+const RECKONS: Duration = Duration::from_millis(400);
 
 /// How this copy can be updated.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,9 +77,52 @@ pub enum State {
     Failed(String),
 }
 
+/// The release's file as it arrives, while it does.
+#[derive(Default)]
+pub struct Fetch(pub Option<Fetched>);
+
+pub struct Fetched {
+    pub written: u64,
+    /// The whole, where the server said it.
+    pub total: Option<u64>,
+    /// Bytes a second, smoothed over the reports.
+    pub rate: u64,
+    glides: ProgressGlides,
+    last: Option<(u64, Instant)>,
+}
+
+impl Fetched {
+    /// The bar's glide, filling between reports on the GPU.
+    pub fn bar(&self) -> &Glide {
+        self.glides.bar()
+    }
+
+    fn take(&mut self, written: u64, total: Option<u64>, at: Instant) {
+        if let Some((before, then)) = self.last {
+            let secs = at.saturating_duration_since(then).as_secs_f64();
+            if secs > 0.0 {
+                let now = written.saturating_sub(before) as f64 / secs;
+                self.rate = if self.rate == 0 {
+                    now as u64
+                } else {
+                    (self.rate as f64 * 0.7 + now * 0.3) as u64
+                };
+            }
+        }
+        self.last = Some((written, at));
+        self.written = written;
+        self.total = total;
+        let share = total.map(|t| (written as f32 / t as f32).min(1.0));
+        let rate = total.map_or(0.0, |t| self.rate as f32 / t as f32);
+        self.glides.take(ProgressReport { share, rate, at });
+    }
+}
+
 pub struct Updates {
     pub install: Install,
     pub state: State,
+    /// What `State::Fetching` has fetched so far.
+    pub fetch: Entity<Fetch>,
     /// The app bundle fetched and checked, swapped in when kōan quits.
     staged: Option<PathBuf>,
     /// Open kōan again once the update is in.
@@ -94,9 +143,11 @@ impl Global for Updates {}
 /// Works out how this copy was installed, then checks at launch and daily
 /// while `updates.auto` is on.
 pub fn init(engine: &std::sync::Arc<koan_runtime::KoanEngine>, cx: &mut App) {
+    let fetch = cx.new(|_| Fetch::default());
     cx.set_global(Updates {
         install: Install::Unknown,
         state: State::Idle,
+        fetch,
         staged: None,
         relaunch: false,
         auto: false,
@@ -174,6 +225,12 @@ pub fn install_kind(cx: &App) -> Install {
         .map_or(Install::Unknown, |u| u.install.clone())
 }
 
+/// The download's progress, for a view to observe: `None` without the
+/// updater (an offscreen render).
+pub fn fetch(cx: &App) -> Option<Entity<Fetch>> {
+    cx.try_global::<Updates>().map(|u| u.fetch.clone())
+}
+
 pub fn state(cx: &App) -> State {
     cx.try_global::<Updates>()
         .map_or(State::Idle, |u| u.state.clone())
@@ -240,8 +297,41 @@ pub fn check(cx: &mut App) {
             return;
         }
         cx.update(|cx| set_state(State::Fetching(version.clone()), cx));
+        let (tx, mut rx) = futures::channel::mpsc::unbounded();
+        let reports = cx.spawn(async move |cx| {
+            while let Some((written, total, at)) = rx.next().await {
+                cx.update(|cx| {
+                    let fetch = cx.global::<Updates>().fetch.clone();
+                    fetch.update(cx, |fetch, cx| {
+                        fetch
+                            .0
+                            .get_or_insert_with(|| Fetched {
+                                written: 0,
+                                total: None,
+                                rate: 0,
+                                glides: ProgressGlides::new(RECKONS),
+                                last: None,
+                            })
+                            .take(written, total, at);
+                        cx.notify();
+                    });
+                });
+            }
+        });
         let going = wanted.clone();
-        let Some(staged) = off_thread(move || stage(&install, &release, &going)).await else {
+        let mut sent: Option<Instant> = None;
+        let progress = move |written: u64, total: Option<u64>| {
+            let now = Instant::now();
+            let due = sent.is_none_or(|sent| now.duration_since(sent) >= REPORT)
+                || total == Some(written);
+            if due {
+                sent = Some(now);
+                let _ = tx.unbounded_send((written, total, now));
+            }
+        };
+        let staged = off_thread(move || stage(&install, &release, &going, progress)).await;
+        drop(reports);
+        let Some(staged) = staged else {
             return;
         };
         if !wanted.load(Ordering::Relaxed) {
@@ -351,7 +441,17 @@ pub fn restart(cx: &mut App) {
 }
 
 fn set_state(state: State, cx: &mut App) {
-    cx.global_mut::<Updates>().state = state;
+    let fetching = matches!(state, State::Fetching(_));
+    let updates = cx.global_mut::<Updates>();
+    updates.state = state;
+    let fetch = updates.fetch.clone();
+    if !fetching {
+        fetch.update(cx, |fetch, cx| {
+            if fetch.0.take().is_some() {
+                cx.notify();
+            }
+        });
+    }
     cx.refresh_windows();
 }
 
@@ -443,15 +543,16 @@ fn stage(
     install: &Install,
     release: &Release,
     wanted: &AtomicBool,
+    progress: impl FnMut(u64, Option<u64>),
 ) -> Result<Option<PathBuf>, String> {
     match install {
-        Install::Bundle { id, team, .. } => stage_bundle(id, team, release).map(Some),
+        Install::Bundle { id, team, .. } => stage_bundle(id, team, release, progress).map(Some),
         Install::AppImage(path) => {
             let asset = release
                 .asset(&format!("koan-gui-{}.AppImage", std::env::consts::ARCH))
                 .map_err(|e| e.to_string())?;
             let new = path.with_extension("AppImage.new");
-            updates::fetch(asset, &new).map_err(|e| e.to_string())?;
+            updates::fetch(asset, &new, progress).map_err(|e| e.to_string())?;
             use std::os::unix::fs::PermissionsExt as _;
             if !wanted.load(Ordering::Relaxed) {
                 let _ = std::fs::remove_file(&new);
@@ -471,7 +572,12 @@ fn stage(
 
 /// The DMG fetched, its app copied out and checked: signed by `team`, with
 /// this app's identifier `id`.
-fn stage_bundle(id: &str, team: &str, release: &Release) -> Result<PathBuf, String> {
+fn stage_bundle(
+    id: &str,
+    team: &str,
+    release: &Release,
+    progress: impl FnMut(u64, Option<u64>),
+) -> Result<PathBuf, String> {
     let dir = koan_core::places::cache().join("update");
     let mount = dir.join("mount");
     // An image left attached by a run that was killed while staging.
@@ -485,7 +591,7 @@ fn stage_bundle(id: &str, team: &str, release: &Release) -> Result<PathBuf, Stri
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let dmg = dir.join("Koan.dmg");
     let asset = release.asset("Koan.dmg").map_err(|e| e.to_string())?;
-    updates::fetch(asset, &dmg).map_err(|e| e.to_string())?;
+    updates::fetch(asset, &dmg, progress).map_err(|e| e.to_string())?;
     run(
         "hdiutil",
         &[

@@ -94,8 +94,13 @@ fn parse(version: &str) -> Option<(u64, u64, u64)> {
 
 /// Downloads `asset` to `dest`, through `dest` with `.part` appended, and
 /// renames it into place only once its digest matches the one GitHub
-/// published. An asset published without one is refused.
-pub fn fetch(asset: &Asset, dest: &Path) -> Result<(), UpdateError> {
+/// published. An asset published without one is refused. `progress` hears
+/// the bytes written after each read, and the whole where the server says.
+pub fn fetch(
+    asset: &Asset,
+    dest: &Path,
+    progress: impl FnMut(u64, Option<u64>),
+) -> Result<(), UpdateError> {
     let expected = asset
         .digest
         .as_deref()
@@ -106,7 +111,7 @@ pub fn fetch(asset: &Asset, dest: &Path) -> Result<(), UpdateError> {
         dest.extension()
             .map_or("part".into(), |e| format!("{}.part", e.to_string_lossy())),
     );
-    let written = download(&asset.url, &part).and_then(|got| {
+    let written = download(&asset.url, &part, progress).and_then(|got| {
         if got != expected {
             return Err(UpdateError::Digest);
         }
@@ -118,9 +123,17 @@ pub fn fetch(asset: &Asset, dest: &Path) -> Result<(), UpdateError> {
     written
 }
 
-/// Streams `url` into `to`, and returns its SHA-256 in hex.
-fn download(url: &str, to: &Path) -> Result<String, UpdateError> {
+/// Streams `url` into `to`, telling `progress` the bytes written and the
+/// whole where the server says it, and returns its SHA-256 in hex.
+fn download(
+    url: &str,
+    to: &Path,
+    mut progress: impl FnMut(u64, Option<u64>),
+) -> Result<String, UpdateError> {
     let mut response = client()?.get(url).send()?.error_for_status()?;
+    let total = response.content_length().filter(|&n| n > 0);
+    let mut written = 0;
+    progress(written, total);
     let mut file = std::fs::File::create(to)?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0; 1 << 16];
@@ -131,6 +144,8 @@ fn download(url: &str, to: &Path) -> Result<String, UpdateError> {
         }
         hasher.update(&buf[..n]);
         file.write_all(&buf[..n])?;
+        written += n as u64;
+        progress(written, total);
     }
     file.sync_all()?;
     Ok(hasher
