@@ -2,7 +2,7 @@
 //! running with the window closed and opening at login, and keeping this
 //! copy up to date.
 
-use crate::components::{Button, ButtonKind, Spinner, Toggle};
+use crate::components::{Button, ButtonKind, ProgressRow, Spinner, Toggle};
 use crate::theme::{Icon, Look, Space, Tone, TypeRole};
 use koan_kit::app::*;
 
@@ -12,11 +12,14 @@ use crate::settings::form::{note, page, section, text};
 
 pub struct GeneralPane {
     ctx: Ctx,
+    _fetch: Option<Subscription>,
 }
 
 impl GeneralPane {
-    pub fn new(ctx: Ctx) -> Self {
-        Self { ctx }
+    pub fn new(ctx: Ctx, cx: &mut Context<Self>) -> Self {
+        let fetch = crate::platform::update::fetch(cx)
+            .map(|fetch| cx.observe(&fetch, |_, _, cx| cx.notify()));
+        Self { ctx, _fetch: fetch }
     }
 }
 
@@ -133,7 +136,8 @@ fn updates(
         State::Idle => None,
         State::Checking => Some(("Checking…".to_owned(), Tone::Muted)),
         State::Current => Some(("This is the latest version".to_owned(), Tone::Muted)),
-        State::Fetching(v) => Some((format!("Downloading kōan {v}…"), Tone::Muted)),
+        // Drawn as the download's progress below.
+        State::Fetching(_) => None,
         State::Ready(v) => Some((
             format!("kōan {v} is downloaded, and installed when kōan quits"),
             Tone::Ink,
@@ -169,6 +173,9 @@ fn updates(
         )
         .into_any_element(),
     ];
+    if let State::Fetching(version) = &state {
+        rows.push(fetching(version, cx));
+    }
     if let Some((status, tone)) = status {
         let line = text(status, TypeRole::Fine, tone, look);
         rows.push(if busy {
@@ -194,4 +201,45 @@ fn updates(
         str::to_owned,
     );
     Some(section(Some("Updates"), rows, Some(footer.into()), look))
+}
+
+/// The release's file arriving: how much of how much, its rate and the time
+/// left, over a bar that fills between reports on the GPU. Once it has all
+/// arrived, it is checked.
+fn fetching(version: &str, cx: &App) -> AnyElement {
+    use crate::time::{bytes, eta};
+    let title = format!("Downloading kōan {version}");
+    let fetch = crate::platform::update::fetch(cx);
+    let Some(f) = fetch.as_ref().and_then(|fetch| fetch.read(cx).0.as_ref()) else {
+        return ProgressRow::new("updates-fetch", title)
+            .flush(true)
+            .into_any_element();
+    };
+    let counts = match f.total {
+        Some(total) => format!("{} of {}", bytes(f.written), bytes(total)),
+        None => bytes(f.written),
+    };
+    let detail = match f.total {
+        Some(total) if f.written >= total => "Checking the download…".to_owned(),
+        _ if f.written == 0 => "Starting…".to_owned(),
+        _ if f.rate == 0 => "Stalled".to_owned(),
+        total => {
+            let left = total
+                .and_then(|total| eta(total.saturating_sub(f.written), f.rate))
+                .map(|eta| format!(" · {eta} left"))
+                .unwrap_or_default();
+            format!("{}/s{left}", bytes(f.rate))
+        }
+    };
+    let row = ProgressRow::new("updates-fetch", title)
+        .flush(true)
+        .counts(counts)
+        .detail(detail);
+    match f.total {
+        Some(total) => row
+            .fraction(Some((f.written as f32 / total as f32).min(1.0)))
+            .glide(f.bar()),
+        None => row,
+    }
+    .into_any_element()
 }

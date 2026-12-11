@@ -37,7 +37,7 @@ use crate::navigator::{Navigator, Route};
 use crate::paint::Paint;
 use crate::theme::Tone;
 use crate::theme::{Icon, TypeRole};
-use crate::time::bytes;
+use crate::time::{bytes, eta};
 
 /// The status column's width, in points: "12.3 MB/s · 45.6 of 78.9 MB · 2 min".
 const STATUS: f32 = 240.0;
@@ -609,23 +609,6 @@ fn rate_and_size(f: &TransferFigure) -> String {
             format!("{rate} · {} of {}{eta}", bytes(written), bytes(total))
         }
     }
-}
-
-/// How long `left` bytes take at `rate` a second, said roughly: "40 s",
-/// "12 min", "1 h 20 min". `None` while nothing is arriving.
-fn eta(left: u64, rate: u64) -> Option<String> {
-    if rate == 0 {
-        return None;
-    }
-    let secs = left.div_ceil(rate);
-    Some(match secs {
-        0..60 => format!("{secs} s"),
-        60..3600 => format!("{} min", secs.div_ceil(60)),
-        _ => match (secs / 3600, (secs % 3600) / 60) {
-            (h, 0) => format!("{h} h"),
-            (h, m) => format!("{h} h {m} min"),
-        },
-    })
 }
 
 /// What is still to come: the bytes the running transfers have left, an
