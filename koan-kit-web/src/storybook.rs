@@ -167,7 +167,8 @@ pub fn sections() -> Vec<Section> {
                         .map(|page| kit::Tab::new(page, "/stub/place").in_place()))),
                 entry!(kit::Status::wait("last checked an hour ago").italic()),
                 story!(Card, "story/card.html"),
-                story!(Item, "story/item.html"),
+                story!(TitledCard, "story/titled_card.html"),
+                entry!(kit::Card::new("too slow").trailing("12").tone(kit::Tone::Warn).about("The last 30 days.")),
                 // Shown, not drawn: the page's one Navigation is in its shell, and a second would take every click.
                 Entry {
                     code: "kit::Navigation::new().follows(\"url\") // once, in the shell",

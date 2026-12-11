@@ -1,0 +1,8 @@
+{#- One thing on a panel: its title and how it stands, a line about it, then what the app says of it. -#}
+<article class="panel card{% if let Some(tone) = tone %} edge-{{ tone }}{% endif %}{{ attrs.classes() }}"{{ attrs }}>
+  <header><strong{% if let Some(hint) = hint.present() %} title="{{ hint }}"{% endif %}>{% if let Some(href) = href.present() %}<a href="{{ href }}">{{ title }}</a>{% else %}{{ title }}{% endif %}</strong>{% if !trailing.is_empty() %}<span>{{ trailing }}</span>{% endif %}{% if let Some(status) = status %}{{ status }}{% endif %}</header>
+{%- if !about.is_empty() %}
+  <p class="about">{{ about }}</p>
+{%- endif %}
+  {{ body }}
+</article>

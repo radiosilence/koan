@@ -1,5 +1,0 @@
-{#- One thing of a list: its name and how it stands, then what the app says of it. -#}
-<article class="panel item{% if let Some(tone) = tone %} edge-{{ tone }}{% endif %}{{ attrs.classes() }}"{{ attrs }}>
-  <header><strong{% if let Some(hint) = hint.present() %} title="{{ hint }}"{% endif %}>{% if let Some(href) = href.present() %}<a href="{{ href }}">{{ name }}</a>{% else %}{{ name }}{% endif %}</strong>{% if let Some(status) = status %}{{ status }}{% endif %}</header>
-  {{ body }}
-</article>

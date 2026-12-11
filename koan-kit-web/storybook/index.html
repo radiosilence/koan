@@ -339,19 +339,26 @@ kit::Button::bordered(&#34;go&#34;)).compact()</pre></figcaption>
 {% endfilter %}</pre></figcaption>
   </figure>
   <figure class="m-0 grid grid-cols-1 gap-2">
-    <div><article class="panel item">
-  <header><strong><a href="#item">Untrue</a></strong><span class="status ok">downloading</span></header>
-  
+    <div><article class="panel card">
+  <header><strong><a href="#navigation">Untrue</a></strong><span class="status ok">downloading</span></header>
   <p class="about">from burial-fan</p>
+  
   <div class="transfer" data-kit-transfer data-bytes="12900000" data-total="48300000" data-rate="0" data-at="0" data-init="window.kitTransfer?.(el)"><progress class="meter" value="12900000" max="48300000" aria-label="download"></progress><p><span data-kit-done>12.3 MB</span><span data-kit-of>of 46.1 MB</span></p></div>
   <div class="actions"><button type="button" data-url="/stub/slow" data-indicator="_busye593604237d6" data-class:busy="$_busye593604237d6" data-attr:disabled="$_busye593604237d6" data-on:click="@get(el.dataset.url)">Cancel</button></div>
 
 </article></div>
-    <figcaption><pre class="overflow-x-auto text-fine whitespace-pre-wrap text-muted">{% filter kit::wrap(kit::Item::new(&#34;Untrue&#34;).href(&#34;#item&#34;).status(kit::Status::ok(&#34;downloading&#34;))) %}
-  &#60;p class=&#34;about&#34;&#62;from burial-fan&#60;/p&#62;
+    <figcaption><pre class="overflow-x-auto text-fine whitespace-pre-wrap text-muted">{% filter kit::wrap(kit::Card::new(&#34;Untrue&#34;).href(&#34;#navigation&#34;).status(kit::Status::ok(&#34;downloading&#34;)).about(&#34;from burial-fan&#34;)) %}
   {{ kit::Transfer::new(12_900_000_u64, 48_300_000_u64).label(&#34;download&#34;) }}
   &#60;div class=&#34;actions&#34;&#62;{{ kit::Button::bordered(&#34;Cancel&#34;).get(&#34;/stub/slow&#34;) }}&#60;/div&#62;
 {% endfilter %}</pre></figcaption>
+  </figure>
+  <figure class="m-0 grid grid-cols-1 gap-2">
+    <div><article class="panel card edge-warn">
+  <header><strong>too slow</strong><span>12</span></header>
+  <p class="about">The last 30 days.</p>
+  
+</article></div>
+    <figcaption><pre class="overflow-x-auto text-fine whitespace-pre-wrap text-muted">kit::Card::new(&#34;too slow&#34;).trailing(&#34;12&#34;).tone(kit::Tone::Warn).about(&#34;The last 30 days.&#34;)</pre></figcaption>
   </figure>
   <figure class="m-0 grid grid-cols-1 gap-2">
     <div></div>
