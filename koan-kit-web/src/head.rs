@@ -166,7 +166,8 @@ impl<'a> SkipLink<'a> {
 
 component!(SkipLink);
 
-/// The link to the release a page was built from, as a footer shows it: `slsk 0.25.0`.
+/// The link to the release a page was built from, as a footer shows it: `slsk 0.25.0`. In a [`TopBar`], whose wordmark
+/// names the app, it is the version alone.
 #[must_use = "a release link draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
 #[template(path = "release.html")]
@@ -174,6 +175,8 @@ pub struct Release<'a> {
     app: Text<'a>,
     version: Text<'a>,
     repository: Text<'a>,
+    /// Under the wordmark, which already names the app.
+    bare: bool,
     attrs: Attrs<'a>,
 }
 
@@ -189,6 +192,7 @@ impl<'a> Release<'a> {
             app: app.into(),
             version: version.into(),
             repository: repository.into(),
+            bare: false,
             attrs: Attrs::default(),
         }
     }
@@ -260,12 +264,14 @@ component!(Wordmark);
 /// The bar along the top of an app's pages: its name, leading home, and its navigation and actions at the far end.
 ///
 /// What follows the name is the markup of a `{% filter kit::wrap(bar) %}` block: links and buttons, laid out in a row.
-/// It stays at the top as the page scrolls, clear of a phone's notch.
+/// [`Tabs`](crate::Tabs) among them, the app's pages, take a row of their own along the bar's foot. It stays at the top
+/// as the page scrolls, clear of a phone's notch.
 #[must_use = "a top bar draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
 #[template(path = "topbar.html")]
 pub struct TopBar<'a> {
     wordmark: Wordmark<'a>,
+    release: Option<Release<'a>>,
     items: Markup,
     attrs: Attrs<'a>,
 }
@@ -275,6 +281,7 @@ impl<'a> TopBar<'a> {
     pub fn new(name: impl Into<Text<'a>>, home: impl Into<Text<'a>>) -> Self {
         Self {
             wordmark: Wordmark::new(name, home),
+            release: None,
             items: Markup::default(),
             attrs: Attrs::default(),
         }
@@ -284,6 +291,15 @@ impl<'a> TopBar<'a> {
     /// `"dither: your albums"`.
     pub fn home_label(mut self, label: impl Into<Text<'a>>) -> Self {
         self.wordmark = self.wordmark.home_label(label);
+        self
+    }
+
+    /// The version running, as fine print under the wordmark, linking to its release.
+    pub fn release(mut self, release: Release<'a>) -> Self {
+        self.release = Some(Release {
+            bare: true,
+            ..release
+        });
         self
     }
 
@@ -428,6 +444,13 @@ mod tests {
         assert!(
             in_place.contains("class=\"wordmark\"") && in_place.contains(" data-in-place "),
             "{in_place}"
+        );
+        let released = TopBar::new("dither", "/")
+            .release(Release::new("dither", "1.0.0", "https://x"))
+            .to_string();
+        assert!(
+            released.contains("aria-label=\"dither 1.0.0\">1.0.0</a></div>"),
+            "the version alone, named in full for a screen reader: {released}"
         );
         let alone = Wordmark::new("dither", "/").id("mark").to_string();
         assert!(

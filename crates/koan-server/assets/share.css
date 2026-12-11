@@ -1622,8 +1622,13 @@
       }
     }
   }
-  .topbar > .wordmark {
+  .topbar > .wordmark, .topbar > .mark {
     margin-inline-end: auto;
+  }
+  .mark {
+    display: grid;
+    flex: none;
+    justify-items: start;
   }
   .footer {
     padding-top: calc(var(--spacing) * 6);
@@ -1743,6 +1748,25 @@
     margin-bottom: 0px;
     flex: none;
     white-space: nowrap;
+  }
+  .topbar:has(> .tabs) {
+    flex-wrap: wrap;
+    border-bottom-style: var(--tw-border-style);
+    border-bottom-width: 0px;
+    padding-bottom: 0px;
+  }
+  .topbar > .tabs {
+    margin-inline: calc(var(--spacing) * -4);
+    margin-top: calc(var(--spacing) * -1);
+    width: calc(100% + 2rem);
+    max-width: none;
+    flex: none;
+    border-top-style: var(--tw-border-style);
+    border-top-width: 1px;
+    border-color: var(--rule);
+    background-color: var(--surface);
+    padding-inline: calc(var(--spacing) * 4);
+    padding-top: calc(var(--spacing) * 2);
   }
   .tab > a {
     color: var(--muted);
