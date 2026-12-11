@@ -972,6 +972,46 @@
   .panel > :last-child {
     margin-bottom: 0px;
   }
+  article.card.edge-warn {
+    border-left-style: var(--tw-border-style);
+    border-left-width: 2px;
+    border-left-color: var(--warn);
+  }
+  article.card.edge-bad {
+    border-left-style: var(--tw-border-style);
+    border-left-width: 2px;
+    border-left-color: var(--bad);
+  }
+  article.card > header {
+    display: flex;
+    min-width: 0px;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: calc(var(--spacing) * 2);
+    row-gap: calc(var(--spacing) * 1.5);
+  }
+  article.card > header > strong {
+    min-width: 0px;
+    flex: auto;
+    overflow-wrap: anywhere;
+  }
+  article.card > header a {
+    color: var(--ink);
+  }
+  article.card > header > span:not(.status) {
+    font-size: var(--text-meta);
+    line-height: var(--tw-leading, var(--text-meta--line-height));
+    color: var(--muted);
+    --tw-numeric-spacing: tabular-nums;
+    font-variant-numeric: var(--tw-ordinal,) var(--tw-slashed-zero,) var(--tw-numeric-figure,) var(--tw-numeric-spacing,) var(--tw-numeric-fraction,);
+  }
+  article.card > .about {
+    margin-block: 0px;
+    font-size: var(--text-meta);
+    line-height: var(--tw-leading, var(--text-meta--line-height));
+    overflow-wrap: anywhere;
+    color: var(--muted);
+  }
   .notice {
     margin-block: calc(var(--spacing) * 4);
     display: block;

@@ -64,6 +64,7 @@ mod action;
 mod arg;
 mod attrs;
 mod button;
+mod card;
 mod choice;
 mod content;
 mod cover;
@@ -92,6 +93,7 @@ pub use askama_datastar;
 
 pub use arg::{Amount, AsText, Content, Flag, Markup, Text};
 pub use button::{Button, Weight};
+pub use card::Card;
 pub use choice::{Check, Toggle};
 pub use content::{CopyField, Disclosure, List, Pairs, ScrollsIntoView, scrolls_into_view};
 pub use cover::Cover;
