@@ -1,0 +1,1 @@
+- **Update downloads show their progress.** While kōan fetches a new version, Settings → General shows how much has arrived, the rate and the time left, then that the download is being checked.
