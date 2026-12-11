@@ -1,5 +1,5 @@
 {% filter kit::wrap(kit::Item::new("Untrue").href("#item").status(kit::Status::ok("downloading"))) %}
   <p class="about">from burial-fan</p>
-  {{ kit::Transfer::new(12_900_000_u64, 48_300_000_u64).label("download").class("mt-2") }}
-  <div class="actions mt-2.5">{{ kit::Button::bordered("Cancel").get("/stub/slow") }}</div>
+  {{ kit::Transfer::new(12_900_000_u64, 48_300_000_u64).label("download") }}
+  <div class="actions">{{ kit::Button::bordered("Cancel").get("/stub/slow") }}</div>
 {% endfilter %}
