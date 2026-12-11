@@ -972,12 +972,12 @@
   .panel > :last-child {
     margin-bottom: 0px;
   }
-  .item.warn {
+  .item.edge-warn {
     border-left-style: var(--tw-border-style);
     border-left-width: 2px;
     border-left-color: var(--warn);
   }
-  .item.bad {
+  .item.edge-bad {
     border-left-style: var(--tw-border-style);
     border-left-width: 2px;
     border-left-color: var(--bad);

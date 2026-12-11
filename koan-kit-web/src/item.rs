@@ -105,8 +105,8 @@ mod tests {
     #[test]
     fn only_a_tone_that_wants_attention_marks_the_edge() {
         let marked = |tone| Item::new("x").tone(tone).to_string();
-        assert!(marked(Tone::Warn).contains("class=\"panel item warn\""));
-        assert!(marked(Tone::Bad).contains("class=\"panel item bad\""));
+        assert!(marked(Tone::Warn).contains("class=\"panel item edge-warn\""));
+        assert!(marked(Tone::Bad).contains("class=\"panel item edge-bad\""));
         assert!(marked(Tone::Ok).contains("class=\"panel item\""));
     }
 }

@@ -363,11 +363,11 @@
 
   /* One thing of a list: its name, how it stands at the far end, and a line about it. The edge marks one that wants a
    * person. */
-  .item.warn {
+  .item.edge-warn {
     @apply border-l-2 border-l-warn;
   }
 
-  .item.bad {
+  .item.edge-bad {
     @apply border-l-2 border-l-bad;
   }
 
