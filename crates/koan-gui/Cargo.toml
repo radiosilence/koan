@@ -67,7 +67,7 @@ criterion = "0.8"
 gpui = { workspace = true, features = ["test-support", "bench-support"] }
 gpui_platform = { workspace = true, features = ["bench-support"] }
 # The large test library's tags (examples/gen_library.rs).
-lofty = "0.25"
+lofty = "0.26"
 tempfile = "3"
 
 [[bench]]
