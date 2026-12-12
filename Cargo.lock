@@ -1862,7 +1862,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tinytemplate",
- "walkdir",
+ "walkdir 2.5.1",
 ]
 
 [[package]]
@@ -4289,7 +4289,7 @@ dependencies = [
  "log",
  "simd_cesu8",
  "thiserror 2.0.21",
- "walkdir",
+ "walkdir 2.5.1",
  "windows-link 0.2.1",
 ]
 
@@ -4477,7 +4477,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
- "walkdir",
+ "walkdir 3.1.0",
 ]
 
 [[package]]
@@ -4541,7 +4541,7 @@ dependencies = [
  "unicode-normalization",
  "url",
  "uuid",
- "walkdir",
+ "walkdir 3.1.0",
  "yaml-rust2",
  "zip",
 ]
@@ -5416,7 +5416,7 @@ dependencies = [
  "notify-types",
  "objc2-core-foundation",
  "objc2-core-services",
- "walkdir",
+ "walkdir 2.5.1",
  "windows-sys 0.61.2",
  "xxhash-rust",
 ]
@@ -10394,6 +10394,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "walkdir"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6897e18abc193f58aec41069822e567ed64bd0a906f9fcf8165cc6e64c0f4ed7"
+dependencies = [
+ "cc",
+ "libc",
+ "same-file",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "want"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11604,7 +11616,7 @@ dependencies = [
  "log",
  "pathfinder_geometry",
  "pathfinder_simd",
- "walkdir",
+ "walkdir 2.5.1",
  "winapi",
  "yeslogic-fontconfig-sys",
 ]

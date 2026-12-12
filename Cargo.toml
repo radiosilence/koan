@@ -42,7 +42,7 @@ reqwest = { version = "0.13", default-features = false, features = [
   "system-proxy",
 ] }
 rusqlite = { version = "0.43", features = ["bundled"] }
-walkdir = "2.5"
+walkdir = "3.1"
 
 # The desktop app's test loop (`mise run gui:run`): dependencies optimised fully,
 # without their debug checks, built once and kept; the workspace's own crates at opt-level 1, rebuilt
