@@ -169,6 +169,7 @@ pub struct ProgressRow {
     counts: Option<SharedString>,
     detail: Option<SharedString>,
     fraction: Option<f32>,
+    glide: Option<super::Glide>,
     on_stop: Option<Handler<ClickEvent>>,
     flush: bool,
 }
@@ -182,6 +183,7 @@ impl ProgressRow {
             counts: None,
             detail: None,
             fraction: None,
+            glide: None,
             on_stop: None,
             flush: false,
         }
@@ -208,6 +210,13 @@ impl ProgressRow {
     /// From 0 to 1; left unset, the bar runs a segment.
     pub fn fraction(mut self, fraction: Option<f32>) -> Self {
         self.fraction = fraction;
+        self
+    }
+
+    /// The bar filled from `glide` as it moves (`ProgressBar::glide`): a
+    /// transfer's, fed by its reports.
+    pub fn glide(mut self, glide: &super::Glide) -> Self {
+        self.glide = Some(glide.clone());
         self
     }
 
@@ -318,12 +327,10 @@ impl RenderOnce for ProgressRow {
                 .flex()
                 .items_center()
                 .gap(look.space(Space::S))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(ProgressBar::new((self.id, "bar"), self.fraction)),
-                )
+                .child(div().flex_1().min_w_0().child(match &self.glide {
+                    Some(glide) => ProgressBar::new((self.id, "bar"), self.fraction).glide(glide),
+                    None => ProgressBar::new((self.id, "bar"), self.fraction),
+                }))
                 .children(stop),
         )
         .children(

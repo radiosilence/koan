@@ -51,6 +51,23 @@ pub fn ago(at: i64, now: i64) -> String {
     }
 }
 
+/// How long `left` bytes take at `rate` a second, said roughly: "40 s",
+/// "12 min", "1 h 20 min". `None` while nothing is arriving.
+pub fn eta(left: u64, rate: u64) -> Option<String> {
+    if rate == 0 {
+        return None;
+    }
+    let secs = left.div_ceil(rate);
+    Some(match secs {
+        0..60 => format!("{secs} s"),
+        60..3600 => format!("{} min", secs.div_ceil(60)),
+        _ => match (secs / 3600, (secs % 3600) / 60) {
+            (h, 0) => format!("{h} h"),
+            (h, m) => format!("{h} h {m} min"),
+        },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ago, clock};

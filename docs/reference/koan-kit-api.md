@@ -6812,6 +6812,11 @@ pub struct ProgressRow { /* private fields */ }
 
   From 0 to 1; left unset, the bar runs a segment.
 
+- `pub fn glide(self, glide: &super::Glide) -> Self`
+
+  The bar filled from `glide` as it moves (`ProgressBar::glide`): a
+  transfer's, fed by its reports.
+
 - `pub fn on_stop(self, stop: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self`
 
   A stop button at the bar's end.
