@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.78.0
+
+### Changed
+
+- **Update downloads show their progress.** While kōan fetches a new version, Settings → General shows how much has arrived, the rate and the time left, then that the download is being checked.
+
+### Fixed
+
+- **App Store submissions recover from an unsent draft.** `push.py --submit` sends a draft submission left from an earlier attempt instead of failing to cancel it.
+- **Releases reach public TestFlight reliably.** Adding a just-processed build to the public group is retried while App Store Connect does not yet know it, which left 0.77.11 out of the public link.
+
+### Internal
+
+- **koan-kit-web 0.13.0.** Adds `Card`, one thing on a panel with its title and status.
+
 ## 0.77.11
 
 ### Changed
