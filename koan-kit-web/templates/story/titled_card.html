@@ -1,0 +1,4 @@
+{% filter kit::wrap(kit::Card::new("Untrue").href("#navigation").status(kit::Status::ok("downloading")).about("from burial-fan")) %}
+  {{ kit::Transfer::new(12_900_000_u64, 48_300_000_u64).label("download") }}
+  <div class="actions">{{ kit::Button::bordered("Cancel").get("/stub/slow") }}</div>
+{% endfilter %}

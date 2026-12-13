@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0
+
+### Added
+
+- **`Card`, one thing on a panel of its own**: its title, how it stands, a line about it, and a mark on its edge when it wants a person. Apps wrote the same header by hand for each list, and drew their downloads differently.
+
 ## 0.12.0
 
 ### Added

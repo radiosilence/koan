@@ -361,6 +361,35 @@
     @apply mb-0;
   }
 
+  /* A card: its title, how it stands at the far end, and a line about it. The edge marks one that wants a person. */
+  article.card.edge-warn {
+    @apply border-l-2 border-l-warn;
+  }
+
+  article.card.edge-bad {
+    @apply border-l-2 border-l-bad;
+  }
+
+  article.card > header {
+    @apply flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5;
+  }
+
+  article.card > header > strong {
+    @apply min-w-0 flex-auto wrap-anywhere;
+  }
+
+  article.card > header a {
+    @apply text-ink;
+  }
+
+  article.card > header > span:not(.status) {
+    @apply text-meta text-muted tabular-nums;
+  }
+
+  article.card > .about {
+    @apply my-0 text-meta text-muted wrap-anywhere;
+  }
+
   /* Something the page has to say about itself: a result, an error, a warning. A rule on its leading edge in the tone. */
   .notice {
     @apply my-4 block border-l-2 border-brand py-1 pl-3 text-control;
