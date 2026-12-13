@@ -1,0 +1,1 @@
+- **App Store submissions recover from an unsent draft.** `push.py --submit` sends a draft submission left from an earlier attempt instead of failing to cancel it.

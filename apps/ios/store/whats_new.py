@@ -87,7 +87,21 @@ def main():
 
     if public:
         group = call("GET", f"/v1/betaGroups?filter[app]={app['id']}&filter[name]={PUBLIC_GROUP}")["data"][0]
-        call("POST", f"/v1/betaGroups/{group['id']}/relationships/builds", {"data": [{"type": "builds", "id": build["id"]}]})
+        # A build that has just turned VALID can still be unknown to the
+        # group's relationship for a minute or so, which answers 404.
+        for attempt in range(10):
+            try:
+                call(
+                    "POST",
+                    f"/v1/betaGroups/{group['id']}/relationships/builds",
+                    {"data": [{"type": "builds", "id": build["id"]}]},
+                )
+                break
+            except SystemExit as e:
+                if ": 404" not in str(e) or attempt == 9:
+                    raise
+                print(f"build {build_number} not yet addable to {PUBLIC_GROUP}, waiting")
+                time.sleep(30)
         if not call("GET", f"/v1/builds/{build['id']}/betaAppReviewSubmission").get("data"):
             try:
                 create("betaAppReviewSubmissions", {}, {"build": rel("builds", build["id"])})

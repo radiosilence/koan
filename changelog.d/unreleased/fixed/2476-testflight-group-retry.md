@@ -1,0 +1,1 @@
+- **Releases reach public TestFlight reliably.** Adding a just-processed build to the public group is retried while App Store Connect does not yet know it, which left 0.77.11 out of the public link.
