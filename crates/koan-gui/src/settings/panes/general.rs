@@ -145,6 +145,10 @@ fn updates(
         State::Available { version, .. } => Some((format!("kōan {version} is out"), Tone::Ink)),
         State::Failed(e) => Some((e.clone(), Tone::Bad)),
     };
+    let progress = match &state {
+        State::Fetching(version) => Some(fetching(version, cx)),
+        _ => None,
+    };
     // One button, following the state: look, take what was found, or read
     // about what this install cannot take itself.
     let button = match state {
@@ -173,9 +177,7 @@ fn updates(
         )
         .into_any_element(),
     ];
-    if let State::Fetching(version) = &state {
-        rows.push(fetching(version, cx));
-    }
+    rows.extend(progress);
     if let Some((status, tone)) = status {
         let line = text(status, TypeRole::Fine, tone, look);
         rows.push(if busy {
