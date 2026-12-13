@@ -19,7 +19,8 @@ which is reused until a version is released, so it is given once.
 
 `--submit` sends the version to App Review. A submission already waiting is
 cancelled first, so the version can be edited and submitted again; one that
-App Review answered is resubmitted with its items marked resolved.
+App Review answered is resubmitted with its items marked resolved, and a draft
+never sent is sent.
 
 Needs APPLE_API_KEY_PATH, APPLE_API_KEY_ID and APPLE_API_ISSUER_ID, as
 `mise run ios:testflight` does, and APPLE_REVIEW_PHONE until App Review has one.
@@ -45,8 +46,9 @@ BUNDLE_ID = "cc.blit.koan"
 DISPLAY_TYPES = {"iphone": "APP_IPHONE_67", "ipad": "APP_IPAD_PRO_3GEN_129", "tv": "APP_APPLE_TV"}
 PLATFORMS = {"ios": "IOS", "tvos": "TV_OS"}
 SCREENSHOT_KINDS = {"ios": ["iphone", "ipad"], "tvos": ["tv"]}
-# Submissions that can be cancelled to edit the version again.
-WAITING = {"WAITING_FOR_REVIEW", "READY_FOR_REVIEW"}
+# Submissions that can be cancelled to edit the version again. A draft never
+# sent (READY_FOR_REVIEW) cannot be cancelled: it is reused.
+WAITING = {"WAITING_FOR_REVIEW"}
 EDITABLE = {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED"}
 
 
@@ -177,9 +179,10 @@ def settle(submission_id):
 
 def withdraw(app_id, platform):
     """Cancel a submission waiting for review, which locks the version, and
-    return one App Review answered, to be resubmitted."""
+    return the one to send: App Review's answered one, else a draft never
+    sent, else none."""
     submissions = call("GET", f"/v1/reviewSubmissions?filter[app]={app_id}&filter[platform]={platform}&limit=20")["data"]
-    answered = None
+    answered = draft = None
     for sub in submissions:
         state = sub["attributes"]["state"]
         if state in WAITING:
@@ -188,17 +191,22 @@ def withdraw(app_id, platform):
             print(f"submission {sub['id']} cancelled")
         elif state == "UNRESOLVED_ISSUES":
             answered = sub
-    return answered
+        elif state == "READY_FOR_REVIEW":
+            draft = sub
+    return answered or draft
 
 
 def submit(app_id, platform, version_id, answered):
+    items = []
     if answered:
-        items = call("GET", f"/v1/reviewSubmissions/{answered['id']}/items")["data"]
-        for item in items:
-            patch("reviewSubmissionItems", item["id"], {"resolved": True})
         submission = answered
+        items = call("GET", f"/v1/reviewSubmissions/{answered['id']}/items")["data"]
+        if answered["attributes"]["state"] == "UNRESOLVED_ISSUES":
+            for item in items:
+                patch("reviewSubmissionItems", item["id"], {"resolved": True})
     else:
         submission = create("reviewSubmissions", {"platform": platform}, {"app": rel("apps", app_id)})
+    if not items:
         # Screenshots still processing refuse the item for a minute or two.
         for attempt in range(45):
             try:
