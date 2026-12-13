@@ -291,11 +291,21 @@ impl Gfx {
         let compress = picker
             .capabilities()
             .contains(&Capability::KittyCompression);
+        let shared_memory = picker
+            .capabilities()
+            .contains(&Capability::KittySharedMemory);
         self.next_id = self.next_id.wrapping_add(1).max(1);
         let id = self.next_id;
-        Kitty::new(scaled, fit, id, picker.tmux_detected(), compress)
-            .ok()
-            .map(|k| Drawn::Protocol(Protocol::Kitty(k), Some(id)))
+        Kitty::new(
+            scaled,
+            fit,
+            id,
+            picker.tmux_detected(),
+            compress,
+            shared_memory,
+        )
+        .ok()
+        .map(|k| Drawn::Protocol(Protocol::Kitty(k), Some(id)))
     }
 
     /// The escape sequences that delete, from the terminal, the covers that
