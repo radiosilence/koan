@@ -98,6 +98,7 @@ mod toggle;
 mod toolbar;
 mod touch;
 mod two_lines;
+mod usage_bar;
 mod viewer;
 mod window;
 
@@ -229,6 +230,7 @@ pub use toolbar::{
 };
 pub use touch::{KoanLongPress, KoanTouchDrag};
 pub use two_lines::TwoLines;
+pub use usage_bar::UsageBar;
 pub use viewer::Viewer;
 pub use window::{
     MainWindow, SecondaryWindow, close_button, draws_decorations, host, moves_window,

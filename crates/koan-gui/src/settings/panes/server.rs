@@ -396,12 +396,12 @@ impl ServerPane {
         };
         let message = if limit == "0" {
             format!(
-                "{} of downloads are stored. Tracks fetched to play that are not in the queue ahead are deleted now. Downloads you asked for and favourite records stay.",
+                "{} of downloads are stored. Tracks fetched to play that are not in the queue ahead are deleted now. What you pinned and favourite records stay.",
                 bytes(stored)
             )
         } else {
             format!(
-                "{} of downloads are stored. Those over the limit are deleted now, the tracks played longest ago first. Favourite records stay.",
+                "{} of downloads are stored. Those over the limit are deleted now, the tracks played longest ago first. What you pinned and favourite records stay.",
                 bytes(stored)
             )
         };
@@ -657,6 +657,21 @@ impl ServerPane {
         if self.pinned.is_some() {
             return sections;
         }
+
+        // Offline by hand: the library narrows to what can play here and
+        // nothing is asked of the server. It also comes on by itself while
+        // the server is out of reach, which this does not show.
+        let offline = connection.as_ref().is_some_and(|c| c.offline_manual);
+        sections.push(section(
+            Some("Offline"),
+            vec![
+                Toggle::new("work-offline", "Work offline", offline)
+                    .on_change(|on, _, cx| crate::engine::engine(cx).set_offline(*on))
+                    .into_any_element(),
+            ],
+            Some("Shows only what can play on this device, and asks nothing of the server until it is turned off. Pin what you want to keep for it: what was fetched only to play may be gone when you need it.".into()),
+            look,
+        ));
 
         let mut sync_rows = vec![{
             let model = self.ctx.model.clone();

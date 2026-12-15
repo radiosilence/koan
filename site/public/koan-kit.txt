@@ -9220,6 +9220,47 @@ pub struct TwoLines { /* private fields */ }
 
 Implements `RenderOnce`.
 
+### components::usage_bar
+
+A whole split into kinds: a bar with one segment per kind, each as wide as
+its share of the whole, and under it each kind's swatch and label. For a
+store and what fills it, such as the download cache: what is kept, what
+may go, and how much is free.
+
+The whole is the larger of the capacity and what the kinds add up to, so
+a store over its capacity fills the bar and says so through its legend,
+not by drawing past its end.
+
+#### `UsageBar`
+
+*struct* · A bar of kinds against a capacity.
+
+```rust
+#[derive(IntoElement)]
+pub struct UsageBar { /* private fields */ }
+```
+
+- `pub fn new(id: impl Into<ElementId>) -> Self`
+
+  A bar with no kinds yet, against no capacity: its kinds then fill it
+  whole.
+
+- `pub fn capacity(self, capacity: Option<f64>) -> Self`
+
+  What the store holds at most. The rest of the bar past the kinds is
+  the free part, drawn as the rule.
+
+- `pub fn kind(self, amount: f64, label: impl Into<SharedString>, tone: Tone) -> Self`
+
+  A kind, drawn after those given before it. One of nothing is left out
+  of the bar and the legend.
+
+- `pub fn faint_kind(self, amount: f64, label: impl Into<SharedString>, tone: Tone) -> Self`
+
+  A kind in its tone at half strength.
+
+Implements `RenderOnce`.
+
 ### components::viewer
 
 A picture as large as the window allows, over everything: the Mac's

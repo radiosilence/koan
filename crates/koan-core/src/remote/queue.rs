@@ -343,6 +343,26 @@ impl DownloadQueue {
         crate::signal::engine_changed().bump();
     }
 
+    /// Unpin these tracks. Files already here stay, now as any download
+    /// fetched to play, for eviction to take in its turn; what was asked
+    /// for and has not arrived is fetched no more, unless the queue wants it
+    /// to play. Nothing fails: unpinning is not cancelling.
+    pub fn unpin(&self, track_ids: &[i64]) {
+        if track_ids.is_empty() {
+            return;
+        }
+        let store = self.inner.state.downloads();
+        let mut q = self.inner.queue.lock();
+        q.cache.retain(|track| !track_ids.contains(track));
+        for &track in track_ids {
+            store.unkeep(track);
+        }
+        drop(q);
+        // Evictable from the next trim, which every download ends with.
+        crate::remote::keep::unpin(track_ids);
+        crate::signal::engine_changed().bump();
+    }
+
     /// Fetch these tracks again: the queue entries that failed for them go
     /// back to waiting, which the playlist's next sync fetches, and a track
     /// that was asked into the cache, and that no entry waits on, is fetched
@@ -607,8 +627,8 @@ fn run_download(inner: &Arc<Inner>, db_id: i64) {
     trim_cache(inner, false);
 }
 
-/// A track downloaded because someone asked for the file: eviction takes it
-/// only once everything fetched for playback has gone.
+/// A track downloaded because someone asked for the file: eviction leaves it
+/// alone until it is unpinned.
 fn pin(db_id: i64) {
     let pinned = crate::db::pool::shared()
         .get()

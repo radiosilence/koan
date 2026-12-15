@@ -43,9 +43,10 @@ pub enum Shelf<'a> {
     /// `q` as typed, that kind's closest fuzzy matches, so a typo still finds
     /// what was meant.
     Search(&'a str),
-    /// What can play on this device, downloaded or in the library. Records
-    /// count with any track here, fully there first, and each carries how
-    /// much of it is.
+    /// What is kept on this device: pinned downloads and library files, not
+    /// what was fetched only to play, which eviction may take at any time.
+    /// Records count with any track kept, fully kept first, and each carries
+    /// how much of it is.
     Downloaded,
 }
 
@@ -71,7 +72,7 @@ impl<'a> Shelf<'a> {
             },
             Shelf::Downloaded => AlbumQuery {
                 filter: AlbumFilter {
-                    on_device: true,
+                    kept: true,
                     ..Default::default()
                 },
                 order: AlbumOrder::Downloaded,
@@ -100,7 +101,7 @@ impl<'a> Shelf<'a> {
             },
             Shelf::Downloaded => ArtistQuery {
                 filter: AlbumFilter {
-                    on_device: true,
+                    kept: true,
                     ..Default::default()
                 },
                 order: ArtistOrder::Name,
@@ -139,7 +140,7 @@ impl<'a> Shelf<'a> {
             },
             Shelf::Downloaded => Tracks {
                 filter: TrackFilter {
-                    on_device: true,
+                    kept: true,
                     ..Default::default()
                 },
                 order: TrackOrder::ArtistAlbumDiscTrack,
@@ -449,7 +450,7 @@ mod tests {
     }
 
     #[test]
-    fn downloaded_is_what_can_play_here_fully_there_first() {
+    fn downloaded_is_what_is_kept_here_fully_there_first() {
         let db = db();
         library(&db);
         db.conn
@@ -457,8 +458,17 @@ mod tests {
             .unwrap();
         db.conn
             .execute(
-                "UPDATE tracks SET cached_path = '/cache/' || title
+                "UPDATE tracks SET cached_path = '/cache/' || title, cache_pinned = 1
                   WHERE title IN ('Moss One', 'Tide One', 'Tide Two')",
+                [],
+            )
+            .unwrap();
+        // Fetched only to play: here for now, but not kept, so not on the
+        // shelf.
+        db.conn
+            .execute(
+                "UPDATE tracks SET cached_path = '/cache/' || title
+                  WHERE title = 'Moss Two'",
                 [],
             )
             .unwrap();

@@ -115,8 +115,8 @@ pub fn downloads_note(ahead: u32, keeping: Keeping) -> String {
         );
     }
     match keeping {
-        Keeping::Off => lines.push("Tracks are deleted once played. Downloads you ask for and favourite records stay."),
-        Keeping::Limited => lines.push("Past the limit, the tracks played longest ago are deleted first. Favourite records stay."),
+        Keeping::Off => lines.push("Tracks are deleted once played. What you pin and favourite records stay."),
+        Keeping::Limited => lines.push("Past the limit, the tracks played longest ago are deleted first. What you pin and favourite records stay."),
         Keeping::Unlimited => {}
     }
     lines.join(" ")

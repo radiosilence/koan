@@ -3396,6 +3396,11 @@ impl Player {
                     downloads.cancel(&ids);
                 }
             }
+            PlayerCommand::UnpinDownloads(ids) => {
+                if let Some(downloads) = &self.downloads {
+                    downloads.unpin(&ids);
+                }
+            }
             PlayerCommand::RetryDownloads(ids) => {
                 if let Some(downloads) = &self.downloads {
                     downloads.retry(&ids);

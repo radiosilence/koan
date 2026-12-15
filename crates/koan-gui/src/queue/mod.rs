@@ -1393,18 +1393,29 @@ fn row_menu(menu: Menu, view: &Entity<QueueView>, cx: &mut Context<Menu>) -> Men
     // One track says which of the two applies; a record or a pick is
     // usually part of the way there, and both do.
     let on_disk = one.as_ref().map(|item| item.on_disk);
-    if on_disk != Some(true) {
+    // Pinning applies on disk or not: a track downloaded to play is pinned
+    // where it is.
+    {
         let tracks = tracks.clone();
         menu = menu.item(
-            MenuEntry::new("download to cache")
+            MenuEntry::new("pin to this device")
                 .icon(Icon::Downloads)
                 .on_click(move |_, _, cx| {
                     let tracks = tracks.clone();
-                    command(cx, "download to cache", move |e| {
+                    command(cx, "pin to this device", move |e| {
                         e.download_to_cache(tracks)
                     })
                 }),
         );
+    }
+    if on_disk != Some(false) {
+        let tracks = tracks.clone();
+        menu = menu.item(MenuEntry::new("unpin").icon(Icon::Downloads).on_click(
+            move |_, _, cx| {
+                let tracks = tracks.clone();
+                command(cx, "unpin", move |e| e.unpin_downloads(tracks))
+            },
+        ));
     }
     if on_disk != Some(false) {
         let tracks = tracks.clone();

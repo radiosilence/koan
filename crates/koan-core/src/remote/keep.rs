@@ -14,6 +14,9 @@ use crate::db::queries;
 enum Change {
     Want(Vec<i64>),
     Unwant(Vec<i64>),
+    /// Unpinned: files here stay, unprotected, and what is owed is owed no
+    /// more.
+    Unpin(Vec<i64>),
     /// Downloads were cleared: what is still owed goes to the queue, in
     /// order behind every ask made before the clear.
     Cleared(std::collections::HashSet<i64>),
@@ -49,12 +52,19 @@ fn write(change: &Change) {
             match change {
                 Change::Want(ids) => queries::want_kept(&db.conn, ids),
                 Change::Unwant(ids) => queries::unwant(&db.conn, ids),
+                Change::Unpin(ids) => queries::unpin(&db.conn, ids),
                 Change::Cleared(_) => Ok(()),
             }
             .map_err(|e| e.to_string())
         });
-    if let Err(e) = result {
-        log::warn!("could not record which downloads are wanted: {e}");
+    match result {
+        // A pin or an unpin moves what the Downloaded shelf holds.
+        Ok(()) if matches!(change, Change::Want(_) | Change::Unpin(_)) => {
+            queries::library_written();
+            crate::signal::engine_changed().bump();
+        }
+        Ok(()) => {}
+        Err(e) => log::warn!("could not record which downloads are wanted: {e}"),
     }
 }
 
@@ -80,6 +90,13 @@ pub fn want(track_ids: &[i64]) {
 pub fn unwant(track_ids: &[i64]) {
     if !track_ids.is_empty() {
         send(Change::Unwant(track_ids.to_vec()));
+    }
+}
+
+/// The person unpinned these tracks.
+pub fn unpin(track_ids: &[i64]) {
+    if !track_ids.is_empty() {
+        send(Change::Unpin(track_ids.to_vec()));
     }
 }
 

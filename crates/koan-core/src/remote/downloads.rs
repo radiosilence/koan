@@ -655,6 +655,20 @@ impl DownloadStore {
         std::mem::take(&mut entry.waiters).into_iter().collect()
     }
 
+    /// No longer wanted for its own sake: the person unpinned it. A transfer
+    /// that no queue entry waits on is then abandoned, which its worker
+    /// withdraws, leaving no row; one an entry waits on carries on for it.
+    pub fn unkeep(&self, track_id: i64) {
+        let mut entries = self.entries.write();
+        for entry in entries
+            .iter_mut()
+            .filter(|e| e.download.track_id == track_id && e.is_live())
+        {
+            entry.keep = false;
+            entry.pinned = false;
+        }
+    }
+
     /// Drop the settled rows for these tracks, as they are fetched again.
     /// Returns those of them that were asked into the cache for their own
     /// sake, which a retry fetches into it again.

@@ -11,13 +11,13 @@ use crate::player::state::SharedPlayerState;
 use super::*;
 
 /// Remove downloads until the cache is under the configured limit, a file at
-/// a time: those fetched to play first, then those asked for, least recently
-/// used first within each. Never a file whose album has a favourite in it,
-/// nor a track in `keep` — the playback window, whose files the player may be
-/// reading and which are what it wants next (`playback_window`). A limit of
-/// nothing means no cache rather than no downloads: everything fetched to
-/// play goes, and what was asked for stays until it is removed. Returns what
-/// it freed.
+/// a time, least recently used first. Never a pinned file (one the person
+/// asked for), nor one whose album has a favourite in it, nor a track in
+/// `keep` — the playback window, whose files the player may be reading and
+/// which are what it wants next (`playback_window`). Pins alone over the
+/// limit leave the cache over it: they stay until the person unpins or
+/// removes them. A limit of nothing means no cache rather than no downloads:
+/// everything fetched to play goes. Returns what it freed.
 pub fn evict_cache(
     db: &Database,
     cfg: &Config,
@@ -68,7 +68,7 @@ pub fn evict_cache(
     // A file two tracks record is kept if either is, and removed once.
     let kept: std::collections::HashSet<&str> = files
         .iter()
-        .filter(|f| keep.contains(&f.track_id) || (limit == 0 && f.pinned))
+        .filter(|f| keep.contains(&f.track_id))
         .map(|f| f.path.as_str())
         .collect();
     let mut removed = std::collections::HashSet::new();
@@ -89,12 +89,7 @@ pub fn evict_cache(
                 continue;
             }
         }
-        log::info!(
-            "evicted: {} ({} bytes{})",
-            file.path,
-            file.size,
-            if file.pinned { ", pinned" } else { "" }
-        );
+        log::info!("evicted: {} ({} bytes)", file.path, file.size);
         gone.push(file.track_id);
         current -= file.size;
         freed += file.size;
@@ -140,10 +135,7 @@ pub fn playback_window(
     upcoming: &[i64],
 ) -> Result<usize, crate::db::connection::DbError> {
     let total = queries::total_cache_size(&db.conn)?;
-    let files: Vec<_> = queries::cached_files(&db.conn)?
-        .into_iter()
-        .filter(|f| !f.pinned)
-        .collect();
+    let files = queries::cached_files(&db.conn)?;
     // By file, not by track: two tracks recording one file cost it once.
     let evictable: std::collections::HashMap<&str, i64> =
         files.iter().map(|f| (f.path.as_str(), f.size)).collect();
