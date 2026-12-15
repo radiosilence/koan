@@ -1,0 +1,1 @@
+- **A page header on a narrow window keeps its trailing controls their own size.** A lone button there is no longer stretched across the page and centred.
