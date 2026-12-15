@@ -291,11 +291,13 @@ fn set_system_display(
 /// Whether GNOME's text scaling factor is already in the window's scale:
 /// GNOME on X11, where gnome-settings-daemon folds it into `Xft.dpi`, which
 /// GPUI scales an X11 window by. Other desktops on X11 (XFCE, Cinnamon,
-/// MATE) leave `Xft.dpi` alone, and Wayland never folds it in.
+/// MATE) leave `Xft.dpi` alone, and Wayland never folds it in. Which display
+/// server is in use is GPUI's answer, not the environment's: a session with
+/// both `WAYLAND_DISPLAY` and `DISPLAY` set (XWayland) can still be drawn
+/// through X11 when GPUI falls back to it.
 #[cfg(target_os = "linux")]
-fn text_scaled_by_dpi() -> bool {
-    let x11 =
-        std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some();
+fn text_scaled_by_dpi(cx: &App) -> bool {
+    let x11 = cx.compositor_name() == "X11";
     let gnome = std::env::var("XDG_CURRENT_DESKTOP")
         .is_ok_and(|desktops| desktops.split(':').any(|d| d.eq_ignore_ascii_case("GNOME")));
     x11 && gnome
@@ -319,12 +321,12 @@ fn watch_desktop_settings(cx: &mut App) {
         Contrast(bool),
         Text(f32),
     }
+    let scaled_by_dpi = text_scaled_by_dpi(cx);
     cx.spawn(async move |cx| {
         let Ok(settings) = Settings::new().await else {
             return;
         };
         let contrast = settings.contrast().await.ok().map(|c| c == Contrast::High);
-        let scaled_by_dpi = text_scaled_by_dpi();
         let text = settings
             .read::<f64>(INTERFACE, SCALING)
             .await
