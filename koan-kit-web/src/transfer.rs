@@ -45,12 +45,14 @@ const REPORT: Duration = Duration::from_secs(1);
 ///
 /// A moving transfer never draws less than it last drew: a reading that lands behind where the mover had carried it,
 /// as one does when the rate fell, holds the meter there until the rate catches it up, so readings as often as frames
-/// move it only forward. A reading whose bytes went back, whose total changed or that stands still is drawn as it is.
+/// move it only forward. A reading whose bytes went back, whose total changed or that stands still is drawn as it is,
+/// and so is one once its window has lapsed or the meter has reached the total ahead of it, so a transfer never reads
+/// as more done than it is for longer than one reading's window.
 /// Sizes step in the `data-base` the transfer carries, 1024 without one.
 pub(crate) const MOVE: &str = concat!(
     "window.kitTransfer ??= (k => (",
     "k.size = (b, m) => (m = +m || 1024, (u => u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][u]",
-    " : Math.floor(b) + ' B')([1, 2, 3, 4].filter(u => b >= m ** u).length)),",
+    " : Math.floor(b) + ' B')([1, 2, 3, 4].filter(u => b >= m ** u - m ** (u - 1) / 20).length)),",
     " k.span = ms => (s => s < 60 ? s + 's' : (m => m < 60 ? m + 'm ' + String(s % 60).padStart(2, '0') + 's'",
     " : Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm')(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))),",
     " k.put = (e, v) => e && e.textContent != v && (e.textContent = v),",
@@ -61,7 +63,7 @@ pub(crate) const MOVE: &str = concat!(
     " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? ('wordRate' in d ? d.wordRate : '{}/s').replace('{}', k.size(r, d.base)) : ''),",
     " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? ('wordLeft' in d ? d.wordLeft : '{} left').replace('{}', k.span((n - x) / r * 1000)) : '')),",
     " r > 0 && s < h && !(n && x >= n)))",
-    "((v => (f => (t._kitfloor = {n: n, b: b, x: r > 0 && f && f.n == n && b >= f.b && f.x > v ? f.x : v}).x)(t._kitfloor))",
+    "((v => (f => (t._kitfloor = {n: n, b: b, x: r > 0 && s < h && f && f.n == n && b >= f.b && f.x > v && !(n && f.x >= n) ? f.x : v}).x)(t._kitfloor))",
     "((v => n ? Math.min(n, v) : v)(r > 0 ? b + r * Math.min(s, h) / 1000 : b))))",
     "(performance.now() - seen.t))",
     "(t._kitseen?.key == d.bytes + ' ' + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + ' ' + d.at, t: performance.now()})))",
@@ -130,7 +132,9 @@ impl Units {
         let bytes = bytes.into().0;
         let base = self.step();
         let (mut unit, mut step) = (0, base);
-        while unit < UNITS.len() - 1 && bytes >= step {
+        // A unit is taken once its size rounds to one of it, so 999 950 bytes are 1.0 MB, not 1000.0 KB.
+        #[allow(clippy::cast_precision_loss)]
+        while unit < UNITS.len() - 1 && bytes as f64 >= step as f64 - (step / base) as f64 / 20.0 {
             unit += 1;
             step = step.saturating_mul(base);
         }
@@ -511,6 +515,14 @@ mod tests {
         assert_eq!(Units::Decimal.size(50_000_000_u64), "50.0 MB");
         assert_eq!(Units::Decimal.rate(1_400_000_u64), "1.4 MB/s");
         assert_eq!(Units::Binary.size(50_000_000_u64), size(50_000_000_u64));
+        assert_eq!(Units::Decimal.size(999_949_u64), "999.9 KB");
+        assert_eq!(Units::Decimal.size(999_950_u64), "1.0 MB");
+        assert_eq!(size(1_048_524_u64), "1023.9 KB");
+        assert_eq!(size(1_048_525_u64), "1.0 MB");
+        assert!(
+            MOVE.contains("b >= m ** u - m ** (u - 1) / 20"),
+            "the mover takes a unit as the server does"
+        );
     }
 
     #[test]
@@ -542,9 +554,9 @@ mod tests {
     fn a_moving_transfer_never_draws_less_than_it_drew() {
         assert!(
             MOVE.contains(
-                "t._kitfloor = {n: n, b: b, x: r > 0 && f && f.n == n && b >= f.b && f.x > v ? f.x : v}"
+                "t._kitfloor = {n: n, b: b, x: r > 0 && s < h && f && f.n == n && b >= f.b && f.x > v && !(n && f.x >= n) ? f.x : v}"
             ),
-            "held while moving, on the same total, unless the bytes went back"
+            "held while moving, on the same total, unless the bytes went back, the window lapsed or it reached the total"
         );
     }
 
