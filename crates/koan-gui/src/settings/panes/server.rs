@@ -91,6 +91,7 @@ impl ServerPane {
             window,
             cx,
         );
+        url.update(cx, |state, _| state.set_url());
         let username = field(
             "Username",
             TextContentType::Username,

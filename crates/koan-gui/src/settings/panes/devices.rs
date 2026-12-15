@@ -39,6 +39,7 @@ impl DevicesPane {
         // rest are the app's words, lowercase.
         let code = field("XXXX-XXXX", window, cx);
         let address = field("host or host:port", window, cx);
+        address.update(cx, |state, _| state.set_url());
         let grantee = field("their username on this server", window, cx);
         let subscriptions = vec![
             cx.observe(&ctx.model, |_, _, cx| cx.notify()),

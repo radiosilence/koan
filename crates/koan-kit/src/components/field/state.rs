@@ -233,6 +233,18 @@ impl FieldState {
         self
     }
 
+    /// An address: a software keyboard offers `/`, `.` and `:` beside the
+    /// letters, and changes nothing typed.
+    pub fn url(mut self) -> Self {
+        self.set_url();
+        self
+    }
+
+    /// Makes it take an address, as [`Self::url`] does.
+    pub fn set_url(&mut self) {
+        self.mode = gpui::TextInputMode::Url;
+    }
+
     /// What it holds, for the platform to offer saved values: a username or
     /// a password.
     pub fn content(mut self, content: gpui::TextContentType) -> Self {
