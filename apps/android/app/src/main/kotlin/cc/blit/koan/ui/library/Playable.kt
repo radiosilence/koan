@@ -109,17 +109,19 @@ fun PlayableMenu(playable: Playable, expanded: Boolean, more: @Composable Column
                 }
             }
             if (signedIn) KoanMenuItem("Share", KoanIcons.share) { onDismiss(); app.share(playable) }
-            // A track knows whether its file is here, so it is offered the one
-            // verb that does something; a record or an artist is usually part
-            // of the way there, and both apply.
+            // Pinning applies whether the file is here or not: one downloaded
+            // to play is pinned where it is, and never evicted until unpinned.
+            // A track knows whether its file is here, so removing is offered
+            // only then; a record or an artist is usually part of the way.
             if (playable is Playable.OfTrack) {
+                KoanMenuItem("Pin to Device", KoanIcons.downloads) { act { ids -> downloadToCache(ids) } }
+                KoanMenuItem("Unpin", KoanIcons.downloads) { act { ids -> unpinDownloads(ids) } }
                 if (playable.track.onDisk) {
                     KoanMenuItem("Remove Download", KoanIcons.clear) { act { ids -> clearDownloads(ids) } }
-                } else {
-                    KoanMenuItem("Download", KoanIcons.downloads) { act { ids -> downloadToCache(ids) } }
                 }
             } else {
-                KoanMenuItem("Download All", KoanIcons.downloads) { act { ids -> downloadToCache(ids) } }
+                KoanMenuItem("Pin All to Device", KoanIcons.downloads) { act { ids -> downloadToCache(ids) } }
+                KoanMenuItem("Unpin", KoanIcons.downloads) { act { ids -> unpinDownloads(ids) } }
                 KoanMenuItem("Remove Downloads", KoanIcons.clear) { act { ids -> clearDownloads(ids) } }
             }
             val albumId = when (playable) {

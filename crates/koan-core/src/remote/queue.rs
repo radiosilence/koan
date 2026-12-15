@@ -5,7 +5,6 @@ use std::sync::Arc;
 use parking_lot::{Condvar, Mutex};
 
 use crate::config;
-use crate::db::queries;
 use crate::helpers::download_track;
 use crate::player::commands::PlayerCommand;
 use crate::player::state::{ItemState, QueueItemId, SharedPlayerState};
@@ -594,10 +593,9 @@ fn run_download(inner: &Arc<Inner>, db_id: i64) {
     // Under the queue lock, so no entry can join the transfer between being
     // told and the transfer ending: one arriving after this finds no
     // transfer and is queued afresh.
-    if let Some(Ok(_)) = &result
-        && store.kept(db_id)
-    {
-        pin(db_id);
+    if let Some(Ok(_)) = &result {
+        // Through the keep lane, as an unpin is, so the two land in order.
+        store.pin_if_kept(db_id, || crate::remote::keep::pin_arrived(&[db_id]));
     }
     let mut q = inner.queue.lock();
     let settled = match result {
@@ -625,18 +623,6 @@ fn run_download(inner: &Arc<Inner>, db_id: i64) {
         sync(inner);
     }
     trim_cache(inner, false);
-}
-
-/// A track downloaded because someone asked for the file: eviction leaves it
-/// alone until it is unpinned.
-fn pin(db_id: i64) {
-    let pinned = crate::db::pool::shared()
-        .get()
-        .map_err(|e| e.to_string())
-        .and_then(|db| queries::pin_cached(&db.conn, &[db_id]).map_err(|e| e.to_string()));
-    if let Err(e) = pinned {
-        log::warn!("could not pin the download of track {db_id}: {e}");
-    }
 }
 
 /// How often the cache is checked against its limit, at most: each download

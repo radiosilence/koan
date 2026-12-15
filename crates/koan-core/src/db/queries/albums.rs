@@ -318,9 +318,9 @@ pub(crate) fn playable_here(alias: &str) -> String {
 }
 
 /// A track kept on this device, over tracks aliased `alias`: a file in the
-/// library, or a download the person pinned. What eviction never takes, so
-/// what the Downloaded shelf lists; a download fetched only to play is left
-/// out.
+/// library, or a download the person pinned: what the Downloaded shelf
+/// lists. A download fetched only to play is left out, a favourite record's
+/// too, though eviction leaves those alone while the favourite stands.
 pub(crate) fn kept_here(alias: &str) -> String {
     format!(
         "({alias}.path IS NOT NULL

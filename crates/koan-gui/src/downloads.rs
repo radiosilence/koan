@@ -54,6 +54,8 @@ const VERB: f32 = 64.0;
 const COMPACT_STATUS: f32 = 64.0;
 /// On a phone, the verb as its glyph alone.
 const COMPACT_VERB: f32 = 44.0;
+/// The least time between two reads of the cache by kind.
+const USAGE_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 /// The waiting downloads listed, at most: the rest are counted under them.
 const WAITING_SHOWN: u32 = 200;
 
@@ -66,6 +68,11 @@ pub struct DownloadsPage {
     /// The cache by kind and its limit: read as the page opens and again
     /// whenever the cache's size moves.
     usage: CacheUsage,
+    /// A read under way, and whether another was asked for meanwhile: the
+    /// Cache slice moves with every cover the preload keeps, so reads are
+    /// coalesced, one at a time and at most one a `USAGE_EVERY`.
+    usage_reading: bool,
+    usage_again: bool,
     _usage: Task<()>,
     /// Downloads asked for that have not arrived, listed or waiting their
     /// turn: read again whenever the transfers move.
@@ -100,7 +107,7 @@ pub struct DownloadsPage {
     /// a row moves when its transfer starts or finishes, and the cursor
     /// goes with the track rather than staying on its old place.
     cursor_seen: Option<(usize, i64)>,
-    _subscriptions: [Subscription; 6],
+    _subscriptions: [Subscription; 7],
 }
 
 impl DownloadsPage {
@@ -116,9 +123,12 @@ impl DownloadsPage {
                 // The rates; a running row's bar takes frames of its own.
                 cx.observe(&mirror.figures, |_, _, cx| cx.notify()),
                 cx.observe(&mirror.cache, |this, _, cx| {
-                    this._usage = this.read_usage(cx);
+                    this.ask_usage(cx);
                     cx.notify();
                 }),
+                // A pin or an unpin moves bytes between the bar's kinds
+                // without changing the total, and is a library write.
+                cx.observe(&mirror.library, |this, _, cx| this.ask_usage(cx)),
                 cx.observe(&mirror.connection, |_, _, cx| cx.notify()),
                 // Another track playing goes first, and an edited queue
                 // waits in its new order.
@@ -138,6 +148,8 @@ impl DownloadsPage {
             cache: mirror.cache,
             connection: mirror.connection,
             usage: CacheUsage::default(),
+            usage_reading: false,
+            usage_again: false,
             _usage: Task::ready(()),
             owed: 0,
             waiting: Vec::new(),
@@ -157,24 +169,39 @@ impl DownloadsPage {
             cursor_seen: None,
         };
         page._owed = page.read_owed(cx);
-        page._usage = page.read_usage(cx);
+        page.ask_usage(cx);
         page
     }
 
-    /// Reads the cache by kind. A read asked while another runs replaces
-    /// it, so the last to land is the newest.
-    fn read_usage(&mut self, cx: &mut Context<Self>) -> Task<()> {
+    /// Reads the cache by kind, or, with a read under way, reads again once
+    /// it and a pause have passed.
+    fn ask_usage(&mut self, cx: &mut Context<Self>) {
+        if self.usage_reading {
+            self.usage_again = true;
+            return;
+        }
+        self.usage_reading = true;
         let read = engine(cx).cache_usage();
-        cx.spawn(async move |this, cx| {
-            let Ok(usage) = read.await else { return };
+        self._usage = cx.spawn(async move |this, cx| {
+            let usage = read.await;
             this.update(cx, |this, cx| {
-                if this.usage != usage {
+                if let Ok(usage) = usage
+                    && this.usage != usage
+                {
                     this.usage = usage;
                     cx.notify();
                 }
             })
             .ok();
-        })
+            cx.background_executor().timer(USAGE_EVERY).await;
+            this.update(cx, |this, cx| {
+                this.usage_reading = false;
+                if std::mem::take(&mut this.usage_again) {
+                    this.ask_usage(cx);
+                }
+            })
+            .ok();
+        });
     }
 
     fn read_owed(&mut self, cx: &mut Context<Self>) -> Task<()> {

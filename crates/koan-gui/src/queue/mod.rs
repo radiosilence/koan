@@ -1408,7 +1408,9 @@ fn row_menu(menu: Menu, view: &Entity<QueueView>, cx: &mut Context<Menu>) -> Men
                 }),
         );
     }
-    if on_disk != Some(false) {
+    // Unpinning applies on disk or not too: a pin not yet arrived is fetched
+    // no more.
+    {
         let tracks = tracks.clone();
         menu = menu.item(MenuEntry::new("unpin").icon(Icon::Downloads).on_click(
             move |_, _, cx| {

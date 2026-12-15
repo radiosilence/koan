@@ -14,6 +14,8 @@ use crate::db::queries;
 enum Change {
     Want(Vec<i64>),
     Unwant(Vec<i64>),
+    /// A download asked for arrived: its file is pinned.
+    Arrived(Vec<i64>),
     /// Unpinned: files here stay, unprotected, and what is owed is owed no
     /// more.
     Unpin(Vec<i64>),
@@ -53,13 +55,19 @@ fn write(change: &Change) {
                 Change::Want(ids) => queries::want_kept(&db.conn, ids),
                 Change::Unwant(ids) => queries::unwant(&db.conn, ids),
                 Change::Unpin(ids) => queries::unpin(&db.conn, ids),
+                Change::Arrived(ids) => queries::pin_cached(&db.conn, ids),
                 Change::Cleared(_) => Ok(()),
             }
             .map_err(|e| e.to_string())
         });
     match result {
         // A pin or an unpin moves what the Downloaded shelf holds.
-        Ok(()) if matches!(change, Change::Want(_) | Change::Unpin(_)) => {
+        Ok(())
+            if matches!(
+                change,
+                Change::Want(_) | Change::Unpin(_) | Change::Arrived(_)
+            ) =>
+        {
             queries::library_written();
             crate::signal::engine_changed().bump();
         }
@@ -90,6 +98,14 @@ pub fn want(track_ids: &[i64]) {
 pub fn unwant(track_ids: &[i64]) {
     if !track_ids.is_empty() {
         send(Change::Unwant(track_ids.to_vec()));
+    }
+}
+
+/// Downloads asked for arrived: pin their files. Through the lane, so an
+/// unpin sent after it lands after it.
+pub fn pin_arrived(track_ids: &[i64]) {
+    if !track_ids.is_empty() {
+        send(Change::Arrived(track_ids.to_vec()));
     }
 }
 

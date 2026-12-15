@@ -179,18 +179,23 @@ struct PlayableMenu: View {
     @ViewBuilder
     private var cacheActions: some View {
         if case .track(let track) = playable {
+            Button { act { library.downloadToCache(trackIds: $0) } } label: {
+                Label("Pin to Device", koan: Icon.downloads)
+            }
+            Button { act { library.unpin(trackIds: $0) } } label: {
+                Label("Unpin", koan: Icon.downloads)
+            }
             if track.onDisk {
                 Button { act { library.clearDownloads(trackIds: $0) } } label: {
                     Label("Remove Downloaded File", koan: Icon.clear)
                 }
-            } else {
-                Button { act { library.downloadToCache(trackIds: $0) } } label: {
-                    Label("Download to Cache", koan: Icon.downloads)
-                }
             }
         } else {
             Button { act { library.downloadToCache(trackIds: $0) } } label: {
-                Label("Download All to Cache", koan: Icon.downloads)
+                Label("Pin All to Device", koan: Icon.downloads)
+            }
+            Button { act { library.unpin(trackIds: $0) } } label: {
+                Label("Unpin", koan: Icon.downloads)
             }
             Button { act { library.clearDownloads(trackIds: $0) } } label: {
                 Label("Remove Downloaded Files", koan: Icon.clear)
@@ -257,7 +262,10 @@ struct QueueActions: View {
         // A selection is usually mixed, so both apply: fetching skips what is
         // already down and removing skips what is not.
         Button { library.downloadToCache(trackIds: trackIds) } label: {
-            Label("Download to Cache", koan: Icon.downloads)
+            Label("Pin to Device", koan: Icon.downloads)
+        }
+        Button { library.unpin(trackIds: trackIds) } label: {
+            Label("Unpin", koan: Icon.downloads)
         }
         Button { library.clearDownloads(trackIds: trackIds) } label: {
             Label("Remove Downloaded Files", koan: Icon.clear)

@@ -137,7 +137,8 @@ pub fn playable(thing: &Playable) -> Vec<(String, Action)> {
             play("Play next", PlayNext),
             play("Add to queue", Append),
             rule(),
-            ("Download to cache".into(), Action::Download(ids.clone())),
+            ("Pin to this device".into(), Action::Download(ids.clone())),
+            ("Unpin".into(), Action::Unpin(ids.clone())),
             (
                 "Remove downloaded files".into(),
                 Action::RemoveDownload(ids.clone()),
@@ -176,14 +177,16 @@ pub fn playable(thing: &Playable) -> Vec<(String, Action)> {
             artist,
         } => {
             items.push((unfavourite(favourite, "track"), Action::Favourite(id)));
-            items.push(if on_disk {
-                (
+            // Pinning applies on disk or not: a track downloaded to play is
+            // pinned where it is.
+            items.push(("Pin to this device".into(), Action::Download(ids.clone())));
+            items.push(("Unpin".into(), Action::Unpin(ids.clone())));
+            if on_disk {
+                items.push((
                     "Remove downloaded file".into(),
                     Action::RemoveDownload(ids.clone()),
-                )
-            } else {
-                ("Download to cache".into(), Action::Download(ids.clone()))
-            });
+                ));
+            }
             items.push(("Track info".into(), Action::Info(id)));
             if album.is_some() || artist.is_some() {
                 items.push(rule());
@@ -202,9 +205,10 @@ pub fn playable(thing: &Playable) -> Vec<(String, Action)> {
             items.extend([
                 (unfavourite(favourite, "album"), Action::ToggleAlbum(id)),
                 (
-                    "Download all to cache".into(),
+                    "Pin all to this device".into(),
                     Action::Download(ids.clone()),
                 ),
+                ("Unpin".into(), Action::Unpin(ids.clone())),
                 (
                     "Remove downloaded files".into(),
                     Action::RemoveDownload(ids.clone()),
@@ -222,9 +226,10 @@ pub fn playable(thing: &Playable) -> Vec<(String, Action)> {
             items.extend([
                 (unfavourite(favourite, "artist"), Action::ToggleArtist(id)),
                 (
-                    "Download all to cache".into(),
+                    "Pin all to this device".into(),
                     Action::Download(ids.clone()),
                 ),
+                ("Unpin".into(), Action::Unpin(ids.clone())),
                 (
                     "Remove downloaded files".into(),
                     Action::RemoveDownload(ids.clone()),
@@ -438,7 +443,9 @@ mod tests {
             .collect()
         };
         assert!(menu(true).contains(&"Remove downloaded file".to_string()));
-        assert!(menu(false).contains(&"Download to cache".to_string()));
+        assert!(menu(false).contains(&"Pin to this device".to_string()));
+        assert!(menu(true).contains(&"Unpin".to_string()));
+        assert!(!menu(false).contains(&"Remove downloaded file".to_string()));
         assert!(menu(false).contains(&"Remove favourite".to_string()));
         assert!(!menu(false).contains(&"Shuffle".to_string()));
         assert!(
@@ -508,7 +515,8 @@ mod tests {
                 "Play next",
                 "Add to queue",
                 "",
-                "Download to cache",
+                "Pin to this device",
+                "Unpin",
                 "Remove downloaded files"
             ]
         );

@@ -467,6 +467,22 @@ impl DownloadStore {
             .any(|e| e.download.track_id == track_id && e.is_live() && e.keep)
     }
 
+    /// Run `pin` if the transfer for `track_id` is still kept for its own
+    /// sake, under the lock `unkeep` takes. A pin sent from here is then
+    /// ordered against an unpin: either it is sent before the unpin clears
+    /// the mark, and the unpin's write lands after it, or the unpin came
+    /// first and nothing is sent.
+    pub fn pin_if_kept(&self, track_id: i64, pin: impl FnOnce()) {
+        let entries = self.entries.write();
+        if entries
+            .iter()
+            .any(|e| e.download.track_id == track_id && e.is_live() && e.keep)
+        {
+            pin();
+        }
+        drop(entries);
+    }
+
     /// Whether nothing wants the transfer for `track_id` any more, or there
     /// is no live transfer for it at all.
     pub fn abandoned(&self, track_id: i64) -> bool {
@@ -658,11 +674,12 @@ impl DownloadStore {
     /// No longer wanted for its own sake: the person unpinned it. A transfer
     /// that no queue entry waits on is then abandoned, which its worker
     /// withdraws, leaving no row; one an entry waits on carries on for it.
+    /// A settled row loses its pin too, so retrying it does not pin it again.
     pub fn unkeep(&self, track_id: i64) {
         let mut entries = self.entries.write();
         for entry in entries
             .iter_mut()
-            .filter(|e| e.download.track_id == track_id && e.is_live())
+            .filter(|e| e.download.track_id == track_id)
         {
             entry.keep = false;
             entry.pinned = false;
@@ -1050,6 +1067,28 @@ mod tests {
         let _ = store.end(queued, Outcome::Failed("gone".into()));
         let _ = store.end(2, Outcome::Failed("gone".into()));
         assert_eq!(store.forget_settled(&[queued, 2]), [2]);
+    }
+
+    /// Unpinned after it failed, a retry does not pin it again: the
+    /// unpin reaches finished rows as well as running ones.
+    #[test]
+    fn an_unpin_outlasts_a_retry() {
+        let store = DownloadStore::new();
+        assert!(store.claim(2, None));
+        let _ = store.end(2, Outcome::Failed("gone".into()));
+        store.unkeep(2);
+        assert!(store.forget_settled(&[2]).is_empty());
+    }
+
+    #[test]
+    fn a_pin_is_sent_only_while_kept() {
+        let store = DownloadStore::new();
+        assert!(store.claim(3, None));
+        let mut sent = 0;
+        store.pin_if_kept(3, || sent += 1);
+        store.unkeep(3);
+        store.pin_if_kept(3, || sent += 1);
+        assert_eq!(sent, 1, "after the unpin, nothing is pinned");
     }
 
     #[test]
