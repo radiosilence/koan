@@ -34,10 +34,13 @@ env:
   CARGO_PROFILE_TEST_DEBUG: "0"
 
 # The macOS runners are few, so a run nobody will look at gives way to the
-# next. A pull request's newer push cancels its older run; on main, a newer
-# push cancels an older one that releases nothing. GitHub holds the newer run
-# ("waiting for ... to complete") until the cancelled one has stopped, which
-# takes as long as its slowest job takes to wind down.
+# next. A pull request's newer push cancels its older run, through the group
+# below. On main every push has a group of its own, so a newer push cancels
+# nothing by concurrency: `supersede` cancels an older run that releases
+# nothing only while none of its macOS work has started. One already building
+# for the Apple platforms, or uploading to TestFlight, finishes: cancelling it
+# threw away the slowest part of the run, and with pushes landing every few
+# minutes no upload ever reached the testers.
 #
 # A run that may release is in a group of its own and is never cancelled,
 # notarisation included, and nor is a manual run, which is how a failed
@@ -48,8 +51,8 @@ env:
 # second catches a version bump merged under any other title, at the cost of
 # also keeping a dependency change from being cancelled.
 concurrency:
-  group: "ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || (startsWith(github.event.head_commit.message, 'release: ') || contains(github.event.head_commit.modified, 'Cargo.toml')) && format('release-{0}', github.sha) || 'main' }}"
-  cancel-in-progress: "${{ github.event_name == 'pull_request' || (github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'release: ') && !contains(github.event.head_commit.modified, 'Cargo.toml')) }}"
+  group: "ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || (startsWith(github.event.head_commit.message, 'release: ') || contains(github.event.head_commit.modified, 'Cargo.toml')) && format('release-{0}', github.sha) || format('main-{0}', github.sha) }}"
+  cancel-in-progress: "${{ github.event_name == 'pull_request' }}"
 
 jobs:
   # ── CI ──────────────────────────────────────────────────────────────────
@@ -274,6 +277,44 @@ jobs:
   # start rather than in CD, so the release builds that start alongside the
   # checks find the runners free. A job of its own, so only it holds a token
   # that can cancel runs.
+  # A newer push to main supersedes an older run's results, so the older run
+  # gives its runners back, but only while none of its macOS jobs (the Apple
+  # builds and the TestFlight upload, on `xcode-27`) has started: past that,
+  # cancelling throws the slow work away. A run that may release is never
+  # cancelled here, by the same test the concurrency group makes. A job of its
+  # own, so only it holds a token that can cancel runs.
+  supersede:
+    name: Supersede older runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SELF: ${{ github.run_id }}
+        # Best effort: a run it cannot list or cancel only finishes.
+        run: |
+          for status in requested queued pending waiting in_progress; do
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow ci-cd.yml --status "$status" --limit 100 \
+              --json databaseId,event,headBranch,headSha,displayTitle \
+              --jq '.[] | select(.event == "push" and .headBranch == "main" and (.displayTitle | startswith("release: ") | not)) | "\(.databaseId) \(.headSha)"' || true
+          done | sort -u | while read -r id sha; do
+            [ "$id" -lt "$SELF" ] || continue
+            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.files[].filename' || echo Cargo.toml)
+            printf '%s\n' "$files" | grep -qx Cargo.toml && continue
+            started=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
+              --jq '.jobs[] | select((.labels | join(" ") | test("xcode|macos")) and (.status == "in_progress" or (.status == "completed" and .conclusion != "skipped" and .conclusion != "cancelled"))) | .name' || echo unknown)
+            if [ -n "$started" ]; then
+              echo "keeping run $id: its macOS work has started ($(echo "$started" | head -1))"
+              continue
+            fi
+            echo "cancelling run $id"
+            gh run cancel "$id" --repo "$GITHUB_REPOSITORY" || true
+          done
+
   make-room:
     name: Make room for the release
     runs-on: ubuntu-latest
