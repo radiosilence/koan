@@ -3252,7 +3252,8 @@ Implements `RenderOnce`.
 #### `FieldWidth`
 
 *enum* · How wide a field is drawn for what it takes, on the size scale so it
-grows with the text; without one it takes the width it is given.
+grows with the text, or the whole width of its place (`Fill`); without
+one it takes the width it is given.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3263,6 +3264,9 @@ pub enum FieldWidth {
     Number,
     /// A name: a username. 200 points.
     Name,
+    /// The whole width of where it stands: an address, a token, a
+    /// sentence, in a form's row or a sheet.
+    Fill,
 }
 ```
 

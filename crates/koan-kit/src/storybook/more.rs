@@ -808,6 +808,9 @@ impl StoryContent {
                         .child(TextField::new(&self.more.filter).width(FieldWidth::Number))
                         .child(TextField::new(&self.more.filter).width(FieldWidth::Name))
                         .into_any_element(),
+                    TextField::new(&self.more.filter)
+                        .width(FieldWidth::Fill)
+                        .into_any_element(),
                     SectionHeader::new("A phone list's leading field").into_any_element(),
                     FieldLead::new(FilterField::new(&self.more.filter).label("filter").fill())
                         .into_any_element(),
