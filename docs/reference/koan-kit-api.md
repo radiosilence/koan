@@ -3020,7 +3020,8 @@ pub struct TextField { /* private fields */ }
 
 - `pub fn width(self, width: FieldWidth) -> Self`
 
-  Drawn as wide as what it takes (`FieldWidth`).
+  Drawn at a width on the size scale for what it takes, or across its
+  place with `Fill` (`FieldWidth`).
 
 - `pub fn label(self, label: impl Into<SharedString>) -> Self`
 
@@ -3051,7 +3052,9 @@ Implements `RenderOnce`.
 #### `FieldWidth`
 
 *enum* · How wide a field is drawn for what it takes, on the size scale so it
-grows with the text; without one it takes the width it is given.
+grows with the text, or the whole width of its place (`Fill`). Without
+one it takes only the width its container stretches it to: in a row that
+sizes by its content, that is none.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3062,6 +3065,11 @@ pub enum FieldWidth {
     Number,
     /// A name: a username. 200 points.
     Name,
+    /// The whole width of where it stands, and never narrower than a
+    /// `Name`: an address, a token, a sentence. Where the row sizes by its
+    /// content, as a phone's unstacked form row does, that is all it has,
+    /// so a field meant to span the row is in a stacked one.
+    Fill,
 }
 ```
 

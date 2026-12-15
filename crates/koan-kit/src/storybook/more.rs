@@ -27,6 +27,9 @@ use crate::theme::{HAIRLINE, Icon, KoanStyled, Look, Space, Tone, TypeRole};
 pub struct State {
     collection: CollectionWidth,
     filter: Entity<InputState>,
+    /// One field each for the widths, since fields over one state would
+    /// share its geometry and select against whichever painted last.
+    widths: [Entity<InputState>; 4],
     command: Entity<InputState>,
     rows: RowListState,
     split: Pixels,
@@ -54,6 +57,13 @@ impl State {
         Self {
             collection: CollectionWidth::default(),
             filter: cx.new(|cx| InputState::new(window, cx).default_value("low")),
+            widths: [
+                "1984",
+                "4533",
+                "polar bear",
+                "https://pics.example/albums/w1xn5c",
+            ]
+            .map(|value| cx.new(|cx| InputState::new(window, cx).default_value(value))),
             command: cx.new(|cx| InputState::new(window, cx).default_value("polar")),
             rows,
             split: px(220.0),
@@ -804,9 +814,12 @@ impl StoryContent {
                     SectionHeader::new("Field widths").into_any_element(),
                     Stack::row()
                         .space(Space::M)
-                        .child(TextField::new(&self.more.filter).width(FieldWidth::Figure))
-                        .child(TextField::new(&self.more.filter).width(FieldWidth::Number))
-                        .child(TextField::new(&self.more.filter).width(FieldWidth::Name))
+                        .child(TextField::new(&self.more.widths[0]).width(FieldWidth::Figure))
+                        .child(TextField::new(&self.more.widths[1]).width(FieldWidth::Number))
+                        .child(TextField::new(&self.more.widths[2]).width(FieldWidth::Name))
+                        .into_any_element(),
+                    TextField::new(&self.more.widths[3])
+                        .width(FieldWidth::Fill)
                         .into_any_element(),
                     SectionHeader::new("A phone list's leading field").into_any_element(),
                     FieldLead::new(FilterField::new(&self.more.filter).label("filter").fill())

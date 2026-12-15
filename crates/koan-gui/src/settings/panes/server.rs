@@ -3,8 +3,8 @@
 //! server's library.
 
 use crate::components::{
-    Button, ButtonKind, ChoiceCards, CopyText, Picker, Segmented, Slider, Stepper, TextField,
-    Toggle,
+    Button, ButtonKind, ChoiceCards, CopyText, FieldWidth, Picker, Segmented, Slider, Stepper,
+    TextField, Toggle,
 };
 use crate::theme::{Icon, Look, Tone, TypeRole, label};
 use koan_kit::app::input::{InputEvent, InputState, TextContentType};
@@ -557,11 +557,11 @@ impl ServerPane {
             let rows = vec![
                 Row::new("Server URL")
                     .stacked()
-                    .control(div().w_full().child(TextField::new(&self.url)))
+                    .control(TextField::new(&self.url).width(FieldWidth::Fill))
                     .into_any_element(),
                 Row::new("Username")
                     .stacked()
-                    .control(div().w_full().child(TextField::new(&self.username)))
+                    .control(TextField::new(&self.username).width(FieldWidth::Fill))
                     .into_any_element(),
                 Row::new("Sign in with")
                     .control(
@@ -588,7 +588,7 @@ impl ServerPane {
                     .into_any_element(),
                 Row::new(secret_label)
                     .stacked()
-                    .control(div().w_full().child(TextField::new(&self.secret)))
+                    .control(TextField::new(&self.secret).width(FieldWidth::Fill))
                     .into_any_element(),
             ];
             let mut rows = rows;
@@ -597,7 +597,7 @@ impl ServerPane {
                 rows.push(
                     Row::new("Code")
                         .stacked()
-                        .control(div().w_full().child(TextField::new(&self.code)))
+                        .control(TextField::new(&self.code).width(FieldWidth::Fill))
                         .into_any_element(),
                 );
             }
@@ -817,10 +817,7 @@ impl ServerPane {
         if shown == Keeping::Limited {
             rows.push(
                 Row::new("Limit in GB")
-                    .control(
-                        TextField::new(&self.cache_limit)
-                            .width(crate::components::FieldWidth::Number),
-                    )
+                    .control(TextField::new(&self.cache_limit).width(FieldWidth::Number))
                     .into_any_element(),
             );
         }

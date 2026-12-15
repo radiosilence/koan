@@ -2,7 +2,7 @@
 //! assistants over MCP, and scrobbling to ListenBrainz. Each where the
 //! server has it.
 
-use crate::components::{Button, ButtonKind, CopyButton, CopyText, Spinner, TextField};
+use crate::components::{Button, ButtonKind, CopyButton, CopyText, FieldWidth, Spinner, TextField};
 use crate::theme::{Icon, Look, Tone, TypeRole};
 use koan_kit::app::input::{InputEvent, InputState};
 use koan_kit::app::*;
@@ -275,7 +275,7 @@ impl IntegrationsPane {
                 rows.push(
                     Row::new("User token")
                         .stacked()
-                        .control(div().w_full().child(TextField::new(&self.token)))
+                        .control(TextField::new(&self.token).width(FieldWidth::Fill))
                         .into_any_element(),
                 );
                 rows.push(buttons(
