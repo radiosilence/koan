@@ -26,7 +26,7 @@ pub fn rgba(capture: gpui::BgraImage) -> image::RgbaImage {
     let size = capture.size();
     let (width, height) = (size.width.0 as u32, size.height.0 as u32);
     let mut pixels = capture.into_bytes();
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     image::RgbaImage::from_raw(width, height, pixels).expect("a capture holds its pixels")
