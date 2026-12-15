@@ -2,7 +2,8 @@
 //!
 //! A server reads a transfer now and then: bytes done, the total and the rate. The page draws each reading as a
 //! [`Meter`] and a line of bytes, rate and time left, and the page's one mover ([`MOVE`]) advances both from the rate
-//! four times a second until the next reading replaces it. It stops at the total, at a rate of nought, and two report
+//! until the next reading replaces it: the meter every frame, so it glides, and the line four times a second, which is
+//! as often as figures can be read. It stops at the total, at a rate of nought, and two report
 //! intervals after the reading arrived, so a transfer that has stalled without saying so stops moving rather than
 //! running on.
 //!
@@ -35,8 +36,10 @@ const REPORT: Duration = Duration::from_secs(1);
 /// The mover reads a transfer's reading from its `data-bytes`, `data-total`, `data-rate` and `data-at`, and the report
 /// interval from `data-every`, and writes every part of its line from them, so a reading set by the page's script
 /// draws as one from the server does. It keeps when each reading arrived on the element itself, which a morph keeps, and
-/// takes a reading as new when its bytes or instant change. One timer redraws every moving transfer and stops once
-/// none is moving or the page is hidden; it starts again when the page shows or a reading arrives. It writes only a
+/// takes a reading as new when its bytes or instant change. One animation frame loop redraws every moving transfer's
+/// meter each frame and its line every 250ms, a reading's line at once and a transfer's line as it stops, and stops once
+/// none is moving or the page is
+/// hidden; it starts again when the page shows or a reading arrives. It writes only a
 /// value or text that differs from what it would write.
 pub(crate) const MOVE: &str = concat!(
     "window.kitTransfer ??= (k => (",
@@ -45,20 +48,21 @@ pub(crate) const MOVE: &str = concat!(
     " k.span = ms => (s => s < 60 ? s + 's' : (m => m < 60 ? m + 'm ' + String(s % 60).padStart(2, '0') + 's'",
     " : Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm')(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))),",
     " k.put = (e, v) => e && e.textContent != v && (e.textContent = v),",
-    " k.f = t => (d => (b => (n => (r => (h => (seen => (s => (x => (",
+    " k.f = (t, say) => (d => (b => (n => (r => (h => (seen => (s => (x => (",
     "(p => p && (n ? (p.max != n && (p.max = n), p.value != x && (p.value = x)) : p.hasAttribute('value') && p.removeAttribute('value')))(t.querySelector('progress')),",
-    " k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : ''),",
+    " (say || !(r > 0 && s < h && !(n && x >= n))) && (k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : ''),",
     " k.put(t.querySelector('[data-kit-of]'), n ? 'of ' + k.size(n) : ''),",
     " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? k.size(r) + '/s' : ''),",
-    " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? k.span((n - x) / r * 1000) + ' left' : ''),",
+    " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? k.span((n - x) / r * 1000) + ' left' : '')),",
     " r > 0 && s < h && !(n && x >= n)))",
     "((v => n ? Math.min(n, v) : v)(r > 0 ? b + r * Math.min(s, h) / 1000 : b)))",
     "(performance.now() - seen.t))",
     "(t._kitseen?.key == d.bytes + ' ' + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + ' ' + d.at, t: performance.now()})))",
     "(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset),",
-    " k.tick = () => k.ticking = !document.hidden && [...document.querySelectorAll('[data-kit-transfer]')].map(k.f)",
-    ".some(Boolean) && setTimeout(k.tick, 250),",
-    " k.go = t => k.f(t) && !k.ticking && !document.hidden && (k.ticking = setTimeout(k.tick, 250)),",
+    " k.tick = now => k.ticking = !document.hidden && (say => (say && (k.said = now),",
+    " [...document.querySelectorAll('[data-kit-transfer]')].map(t => k.f(t, say)).some(Boolean)))(!(now - k.said < 250))",
+    " && requestAnimationFrame(k.tick),",
+    " k.go = t => k.f(t, true) && !k.ticking && !document.hidden && (k.ticking = requestAnimationFrame(k.tick)),",
     " new MutationObserver(ms => ms.forEach(x => (t => t && k.go(t))",
     "((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest('[data-kit-transfer]'))))",
     ".observe(document.documentElement, {subtree: true, characterData: true,",
@@ -409,6 +413,23 @@ mod tests {
         assert!(
             MOVE.ends_with("k.ticking = setTimeout(k.tick), k.go))({})"),
             "draws what is already there"
+        );
+        assert!(
+            MOVE.contains("&& requestAnimationFrame(k.tick)"),
+            "the meter glides, a frame at a time"
+        );
+        assert!(
+            MOVE.contains("!(now - k.said < 250)"),
+            "the line is redrawn four times a second"
+        );
+        assert!(
+            MOVE.contains("k.go = t => k.f(t, true)"),
+            "a reading's line is drawn at once"
+        );
+        assert!(!MOVE.contains("setTimeout(k.tick, 250)"));
+        assert!(
+            MOVE.contains("(say || !(r > 0 && s < h && !(n && x >= n))) && (k.put("),
+            "a transfer that stops draws its last figures"
         );
         assert!(MOVE.contains("2 * (+d.every || 1000)"));
         assert!(MOVE.contains("Math.min(n, v)"));

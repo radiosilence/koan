@@ -1,0 +1,1 @@
+- **koan-kit-web 0.14.1.** A transfer's meter glides, redrawn every frame rather than four times a second.
