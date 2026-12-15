@@ -357,7 +357,8 @@ impl DownloadQueue {
             store.unkeep(track);
         }
         drop(q);
-        // Evictable from the next trim, which every download ends with.
+        // Evictable at once: the keep lane asks for a trim once the mark is
+        // cleared.
         crate::remote::keep::unpin(track_ids);
         crate::signal::engine_changed().bump();
     }
@@ -675,12 +676,13 @@ fn trim_cache(inner: &Inner, now: bool) {
     }
 }
 
-/// Moved whenever the cache limit or how far ahead to fetch is changed.
+/// Moved whenever the cache limit, how far ahead to fetch, or what eviction
+/// may take is changed.
 static LIMIT_CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// The cache limit, or how far ahead to fetch, was changed: work the window
-/// out again and evict down to the new limit now, rather than at the next
-/// download.
+/// The cache limit, how far ahead to fetch, or what eviction may take (an
+/// unpin) was changed: work the window out again and evict down to the
+/// limit now, rather than at the next download.
 pub fn cache_limit_changed() {
     LIMIT_CHANGES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     crate::signal::engine_changed().bump();

@@ -33,7 +33,7 @@ The number of tracks past the playing one that are fetched before they are reach
 
 ## Pinned downloads
 
-A download is either pinned or fetched to play. **Pin to Device** (in the library's and the queue's menus) pins tracks: it fetches them now, behind what is playing, and keeps them until you unpin or remove them. Eviction never takes a pinned download, whatever the limit. A track already downloaded to play is pinned where it is, with nothing fetched again. **Unpin** leaves the files on the device but makes them ordinary downloads, which eviction takes in their turn; a pinned track that has not arrived yet is then fetched no more, unless the queue needs it to play. **Remove Downloaded Files…** deletes them.
+A download is either pinned or fetched to play. **Pin to Device** (in the library's and the queue's menus) pins tracks: it fetches them now, behind what is playing, and keeps them until you unpin or remove them. Eviction never takes a pinned download, whatever the limit. A track already downloaded to play is pinned where it is, with nothing fetched again. **Unpin** leaves the files on the device but makes them ordinary downloads, which eviction takes in their turn, at once if the cache is over its limit; a pinned track that has not arrived yet is then fetched no more, unless the queue needs it to play. **Remove Downloaded Files…** deletes them.
 
 The **Downloaded** shelf, and the **downloaded** browse filter, list what is pinned and what is in your library folders; a download fetched only to play is not listed, since it may be gone by the time you want it.
 

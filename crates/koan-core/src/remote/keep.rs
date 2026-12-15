@@ -70,6 +70,12 @@ fn write(change: &Change) {
         {
             queries::library_written();
             crate::signal::engine_changed().bump();
+            // An unpin gives eviction files it may take: trim now, once the
+            // mark is cleared, rather than at the next download, so a cache
+            // over its limit comes down when it is unpinned.
+            if matches!(change, Change::Unpin(_)) {
+                crate::remote::queue::cache_limit_changed();
+            }
         }
         Ok(()) => {}
         Err(e) => log::warn!("could not record which downloads are wanted: {e}"),
