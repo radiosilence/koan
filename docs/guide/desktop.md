@@ -4,7 +4,7 @@ kōan's desktop app runs on macOS and Linux. It is drawn with GPUI and links the
 
 ## Installing
 
-Each release carries a DMG for macOS 26 or later on Apple silicon, and an AppImage and a `.deb` for Linux on x86-64 and ARM64, which need glibc 2.35 or later (Ubuntu 22.04, Debian 12 and their successors). On a Mac it is `Koan.dmg`, and installs as `kōan.app`.
+Each release carries a DMG for macOS 26 or later on Apple silicon, and an AppImage and a `.deb` for Linux on x86-64 and ARM64, which need glibc 2.35 or later (Ubuntu 22.04, Debian 12 and their successors). It draws on X11 or Wayland, whichever the session runs, through Vulkan. The `.deb` names the libraries it needs; the AppImage carries none of them and takes them from the system: libxkbcommon and its X11 part, libxcb, Wayland's client library, fontconfig and a Vulkan driver, which every desktop installation has (`libxkbcommon-x11-0 libxcb1 libwayland-client0 libfontconfig1 libvulkan1` on Debian and Ubuntu, for a minimal one). On a Mac it is `Koan.dmg`, and installs as `kōan.app`.
 
 ## Setting up
 
