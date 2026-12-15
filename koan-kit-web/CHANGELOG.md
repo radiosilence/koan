@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.1
+
+### Fixed
+
+- **A transfer's meter glides.** The mover redraws the meter every frame and the line of figures four times a second, a new reading's line at once. It drew both four times a second, so the meter moved in steps.
+
 ## 0.14.0
 
 ### Added
