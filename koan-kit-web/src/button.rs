@@ -28,6 +28,9 @@ pub enum Weight {
     Quiet,
     /// Goes somewhere, or a lesser action inline with text: underlined.
     Link,
+    /// Laid over a picture or a video, on a veil of the ground so it reads whatever is under it: the arrows between
+    /// pictures, a video's start. A glyph alone takes a 48-pixel target, since a picture gives no edge to aim by.
+    Over,
 }
 
 impl Weight {
@@ -39,6 +42,7 @@ impl Weight {
             Self::Standard => Some("standard"),
             Self::Quiet => Some("quiet"),
             Self::Link => Some("link"),
+            Self::Over => Some("over"),
         }
     }
 
@@ -47,7 +51,7 @@ impl Weight {
         match self {
             Self::Primary => 18.0,
             Self::Standard => 16.8,
-            Self::Bordered | Self::Quiet | Self::Link => 15.6,
+            Self::Bordered | Self::Quiet | Self::Link | Self::Over => 15.6,
         }
     }
 }
@@ -176,6 +180,11 @@ impl<'a> Button<'a> {
     /// Underlined, for an action inline with text.
     pub fn link(label: impl Into<Text<'a>>) -> Self {
         Self::new(Weight::Link, label)
+    }
+
+    /// Laid over a picture or a video, on a veil of the ground: `kit::Button::over("next").icon_only(icon::CHEVRON_RIGHT)`.
+    pub fn over(label: impl Into<Text<'a>>) -> Self {
+        Self::new(Weight::Over, label)
     }
 
     /// Another weight, for a button whose weight the view decides.
@@ -447,6 +456,10 @@ impl<'a> Button<'a> {
             classes.push("button");
         }
         if self.icon_only {
+            // A glyph alone is drawn the same at every weight but over a picture, whose veil it keeps.
+            if self.weight == Weight::Over {
+                classes.push("over");
+            }
             classes.push("icon-button");
         } else if let Some(class) = self.weight.class() {
             classes.push(class);
@@ -585,6 +598,8 @@ impl<'a> Button<'a> {
     fn px(&self) -> f64 {
         if self.compact {
             15.6
+        } else if self.icon_only && self.weight == Weight::Over {
+            24.0
         } else if self.icon_only {
             18.0
         } else {
@@ -752,6 +767,18 @@ mod tests {
     use super::*;
     use crate::icon;
     use crate::link::Link;
+
+    #[test]
+    fn a_button_over_a_picture_is_a_glyph_on_a_larger_target() {
+        let next = Button::over("next image")
+            .icon_only(icon::CHEVRON_RIGHT)
+            .to_string();
+        assert!(next.contains("class=\"over icon-button\""), "{next}");
+        assert!(next.contains("aria-label=\"next image\""), "{next}");
+        assert!(next.contains("width=\"24\""), "{next}");
+        let worded = Button::over("play").to_string();
+        assert!(worded.contains("class=\"over\""), "{worded}");
+    }
 
     #[test]
     fn a_post_carries_its_url_as_data_and_the_expression_is_constant() {

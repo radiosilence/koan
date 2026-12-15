@@ -856,6 +856,32 @@
       }
     }
   }
+  .over {
+    border-color: transparent;
+    background-color: var(--bg);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--bg) 60%, transparent);
+    }
+    color: var(--ink);
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--bg);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--bg) 80%, transparent);
+        }
+      }
+    }
+    &:active {
+      background-color: var(--bg);
+      @supports (color: color-mix(in lab, red, red)) {
+        background-color: color-mix(in oklab, var(--bg) 90%, transparent);
+      }
+    }
+  }
+  .over.icon-button {
+    width: calc(var(--spacing) * 12);
+    height: calc(var(--spacing) * 12);
+  }
   :is(button, .button) > .icon.pressed {
     display: none;
   }
@@ -920,6 +946,50 @@
   .field.repeat > [data-repeat="add"] {
     justify-self: flex-start;
   }
+  :is(input, textarea).inline {
+    height: auto;
+    width: 100%;
+    border-style: var(--tw-border-style);
+    border-width: 0px;
+    border-bottom-style: var(--tw-border-style);
+    border-bottom-width: 1px;
+    border-color: transparent;
+    background-color: transparent;
+    padding-inline: 0px;
+    padding-block: var(--spacing);
+    font-size: var(--text-body);
+    line-height: var(--tw-leading, var(--text-body--line-height));
+    color: var(--ink);
+    &:hover {
+      @media (hover: hover) {
+        border-color: var(--rule);
+      }
+    }
+    &:focus {
+      border-color: var(--brand);
+    }
+    &:focus {
+      --tw-outline-style: none;
+      outline-style: none;
+    }
+  }
+  textarea.inline {
+    min-height: 2lh;
+    resize: none;
+    white-space: pre-wrap;
+    field-sizing: content;
+  }
+  input.inline.heading {
+    font-size: var(--text-display);
+    line-height: var(--tw-leading, var(--text-display--line-height));
+    --tw-font-weight: var(--font-weight-extralight);
+    font-weight: var(--font-weight-extralight);
+    color: var(--strong);
+    @media (width < 40rem) {
+      font-size: var(--text-title);
+      line-height: var(--tw-leading, var(--text-title--line-height));
+    }
+  }
   .combo {
     display: inline-flex;
     align-items: stretch;
@@ -935,6 +1005,14 @@
     position: relative;
     z-index: 10;
     outline-offset: calc(2px * -1);
+  }
+  :is(.copy, .combo).grows {
+    min-width: 0px;
+    flex: 1 1 16ch;
+  }
+  .combo.grows, .copy.grows > .combo {
+    display: flex;
+    min-width: 0px;
   }
   .copy {
     display: grid;

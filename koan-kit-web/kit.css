@@ -228,6 +228,17 @@
     @apply inline-grid size-(--control-height) place-items-center border-0 bg-transparent p-0 text-ink hover:bg-hover/30;
   }
 
+  /* Over a picture or a video: on a veil of the ground, darker under the pointer, so it reads on any picture. A glyph
+   * alone takes a 48px target, since a picture gives no edge to aim by. After the glyph button, whose ground it
+   * replaces. */
+  .over {
+    @apply border-transparent bg-bg/60 text-ink hover:bg-bg/80 active:bg-bg/90;
+  }
+
+  .over.icon-button {
+    @apply size-12;
+  }
+
   /* A button's `pressed` glyph stands in for its other glyphs while it is pressed (play and pause, mute) or has just
    * copied its value, and is hidden otherwise. */
   :is(button, .button) > .icon.pressed {
@@ -307,6 +318,22 @@
     @apply justify-self-start;
   }
 
+  /* Edited in place: the text it holds rather than a box, across its row, with a hairline under it while pointed at and
+   * the accent's while focused, which stands for the focus ring. A textarea grows with what it holds from two lines.
+   * In a heading's type for a page's title, keeping the case it was typed in. */
+  :is(input, textarea).inline {
+    @apply h-auto w-full border-0 border-b border-transparent bg-transparent px-0 py-1 text-body text-ink hover:border-rule focus:border-brand focus:outline-none;
+  }
+
+  textarea.inline {
+    @apply min-h-[2lh] resize-none whitespace-pre-wrap;
+    field-sizing: content;
+  }
+
+  input.inline.heading {
+    @apply text-display font-extralight text-strong max-sm:text-title;
+  }
+
   /* A field joined to the action it feeds: the two share a border and read as one control. The field takes the spare
    * width and the action keeps its own; a focused part is lifted so its outline is not hidden under its neighbour. */
   .combo {
@@ -326,6 +353,17 @@
   /* Its outline inside it, so it does not cross the neighbour it is joined to. */
   .combo > :focus-visible {
     @apply relative z-10 -outline-offset-2;
+  }
+
+  /* A copy field taking the room it is given: filling a column and narrowing with it, or taking a row's spare width
+   * and a line of its own once it would be narrower than 16 characters. */
+  :is(.copy, .combo).grows {
+    @apply min-w-0 flex-[1_1_16ch];
+  }
+
+  .combo.grows,
+  .copy.grows > .combo {
+    @apply flex min-w-0;
   }
 
   /* A value to copy with what it is for above it, in a field's note's type but leading, since it is read first. */

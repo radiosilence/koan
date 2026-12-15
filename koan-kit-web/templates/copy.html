@@ -3,11 +3,11 @@
     hand. In the glyph form a tick stands in for the glyph while it is copied. A description leads, above the field it
     describes, the two in a block that takes the component's attributes. -#}
 {%- if let Some(words) = description.present() %}
-<div class="copy{{ attrs.classes() }}"{{ attrs }}>
+<div class="copy{% if grows %} grows{% endif %}{{ attrs.classes() }}"{{ attrs }}>
 <p id="{{ self.description_id() }}" class="description">{{ words }}</p>
 <span class="combo{% if compact %} compact{% endif %}">
 {%- else %}
-<span class="combo{% if compact %} compact{% endif %}{{ attrs.classes() }}"{{ attrs }}>
+<span class="combo{% if compact %} compact{% endif %}{% if grows %} grows{% endif %}{{ attrs.classes() }}"{{ attrs }}>
 {%- endif %}
   <input readonly value="{{ value }}"{% if let Some(id) = self.input_id() %} id="{{ id }}"{% endif %}{% if let Some(name) = name.present() %} name="{{ name }}"{% endif %} aria-label="{{ label }}"{% if !description.is_empty() %} aria-describedby="{{ self.description_id() }}"{% endif %} data-on:focus="el.select()">
 {%- if icon %}
