@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.0
+
+### Added
+
+- **`Units` and `Transfer::units`, sizes in steps of 1000:** a transfer on a page whose other sizes count in 1000s writes its own in the same (`Units::Decimal`), and so does the mover, which reads the step from `data-base`. `Units::size` and `Units::rate` write a size in either; `size` and `rate` stay in 1024s.
+
+### Changed
+
+- **A moving transfer's meter never runs backwards:** a reading that lands behind where the mover had carried it holds the meter there until the rate catches it up, so readings as often as frames, as a page's script sets for an upload, move it only forward. A reading whose bytes went back, whose total changed or that stands still is drawn as it is.
+
 ## 0.15.0
 
 ### Added

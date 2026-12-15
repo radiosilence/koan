@@ -1,0 +1,1 @@
+- **koan-kit-web 0.16.0.** `Transfer` writes sizes in steps of 1000 when told, and its meter never runs backwards between readings.
