@@ -46,7 +46,7 @@ pub(crate) const MOVE: &str = concat!(
     " : Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm')(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))),",
     " k.put = (e, v) => e && e.textContent != v && (e.textContent = v),",
     " k.f = t => (d => (b => (n => (r => (h => (seen => (s => (x => (",
-    "(p => p && n && (p.max != n && (p.max = n), p.value != x && (p.value = x)))(t.querySelector('progress')),",
+    "(p => p && (n ? (p.max != n && (p.max = n), p.value != x && (p.value = x)) : p.hasAttribute('value') && p.removeAttribute('value')))(t.querySelector('progress')),",
     " k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : ''),",
     " k.put(t.querySelector('[data-kit-of]'), n ? 'of ' + k.size(n) : ''),",
     " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? k.size(r) + '/s' : ''),",
@@ -373,6 +373,7 @@ mod tests {
             "k.put(t.querySelector('[data-kit-of]'), n ? 'of ' + k.size(n) : '')",
             "k.put(t.querySelector('[data-kit-rate]'), r > 0 ? k.size(r) + '/s' : '')",
             "p.max != n && (p.max = n), p.value != x && (p.value = x)",
+            "p.hasAttribute('value') && p.removeAttribute('value')",
         ] {
             assert!(MOVE.contains(part), "{part}");
         }

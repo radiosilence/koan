@@ -239,6 +239,11 @@
     @apply size-12;
   }
 
+  /* Destructive over a picture: the veil kept, the glyph or label in `bad`. */
+  .over.bad {
+    @apply text-bad hover:text-bad;
+  }
+
   /* A button's `pressed` glyph stands in for its other glyphs while it is pressed (play and pause, mute) or has just
    * copied its value, and is hidden otherwise. */
   :is(button, .button) > .icon.pressed {
@@ -320,7 +325,8 @@
 
   /* Edited in place: the text it holds rather than a box, across its row, with a hairline under it while pointed at and
    * the accent's while focused, which stands for the focus ring. A textarea grows with what it holds from two lines.
-   * In a heading's type for a page's title, keeping the case it was typed in. */
+   * In a heading's type for a page's title, keeping the case it was typed in; that rule, and the one keeping a compact
+   * field edited in place free of a box, follow the compact size, whose selectors outweigh these. */
   :is(input, textarea).inline {
     @apply h-auto w-full border-0 border-b border-transparent bg-transparent px-0 py-1 text-body text-ink hover:border-rule focus:border-brand focus:outline-none;
   }
@@ -328,10 +334,6 @@
   textarea.inline {
     @apply min-h-[2lh] resize-none whitespace-pre-wrap;
     field-sizing: content;
-  }
-
-  input.inline.heading {
-    @apply text-display font-extralight text-strong max-sm:text-title;
   }
 
   /* A field joined to the action it feeds: the two share a border and read as one control. The field takes the spare
@@ -1132,6 +1134,17 @@
   :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select).compact,
   .compact :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select) {
     @apply h-(--control-height-compact);
+  }
+
+  /* Edited in place at the compact size: `meta` type, still no box. A heading keeps its type. */
+  :is(input, textarea).inline.compact,
+  .compact :is(input, textarea).inline {
+    @apply h-auto px-0 py-1;
+  }
+
+  input.inline.heading,
+  .compact input.inline.heading {
+    @apply text-display font-extralight text-strong max-sm:text-title;
   }
 
   :is(button, .button):not(.link).compact,

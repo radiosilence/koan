@@ -4,13 +4,13 @@
 
 ### Added
 
-- **`Button::over`, a control laid over a picture or a video,** on a veil of the ground so it reads whatever is under it, and a glyph alone on a 48px target. Apps restyled a quiet button's ground and size to draw the arrows between pictures and a video's start.
-- **`Input::inline`, `Input::heading` and `Textarea::inline`, a field edited in place:** the text it holds rather than a box, with a hairline under it while pointed at and the accent's while focused; a textarea grows with what it holds. `heading` is in the page heading's type, for a title. Apps restyled a field's padding and type to draw one.
+- **`Button::over`, a control laid over a picture or a video,** on a veil of the ground so it reads whatever is under it, and a glyph alone on a 48px target. With `bad`, its glyph or label is in the error colour on the same veil. Apps restyled a quiet button's ground and size to draw the arrows between pictures and a video's start.
+- **`Input::inline`, `Input::heading` and `Textarea::inline`, a field edited in place:** the text it holds rather than a box, with a hairline under it while pointed at and the accent's while focused; a textarea grows with what it holds. `heading` is in the page heading's type, for a title. At the compact size, or in a compact container, it takes `meta` type and still draws no box. Apps restyled a field's padding and type to draw one.
 - **`CopyField::grows`, a copy field that takes the room it is given:** it fills a column and narrows with it, or takes a row's spare width. A copy field was as wide as its value's field, which overflowed a column narrower than that.
 
 ### Changed
 
-- **A transfer's line is drawn whole from its attributes,** the total and the rate with the bytes done and the time left, and its meter's maximum with its value, so a page's script can feed a transfer by setting `data-bytes`, `data-total`, `data-rate` and `data-at`, as for an upload the browser sends. Every part of the line is in the markup, empty while it has nothing to say.
+- **A transfer's line is drawn whole from its attributes,** the total and the rate with the bytes done and the time left, and its meter's maximum with its value, so a page's script can feed a transfer by setting `data-bytes`, `data-total`, `data-rate` and `data-at`, as for an upload the browser sends; a total set back to 0 returns the meter to waiting. Every part of the line is in the markup, empty while it has nothing to say.
 
 ## 0.13.0
 

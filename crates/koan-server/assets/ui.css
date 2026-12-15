@@ -1388,6 +1388,14 @@
     width: calc(var(--spacing) * 12);
     height: calc(var(--spacing) * 12);
   }
+  .over.bad {
+    color: var(--bad);
+    &:hover {
+      @media (hover: hover) {
+        color: var(--bad);
+      }
+    }
+  }
   :is(button, .button) > .icon.pressed {
     display: none;
   }
@@ -1484,17 +1492,6 @@
     resize: none;
     white-space: pre-wrap;
     field-sizing: content;
-  }
-  input.inline.heading {
-    font-size: var(--text-display);
-    line-height: var(--tw-leading, var(--text-display--line-height));
-    --tw-font-weight: var(--font-weight-extralight);
-    font-weight: var(--font-weight-extralight);
-    color: var(--strong);
-    @media (width < 40rem) {
-      font-size: var(--text-title);
-      line-height: var(--tw-leading, var(--text-title--line-height));
-    }
   }
   .combo {
     display: inline-flex;
@@ -2477,6 +2474,22 @@
   }
   :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select).compact, .compact :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select) {
     height: var(--control-height-compact);
+  }
+  :is(input, textarea).inline.compact, .compact :is(input, textarea).inline {
+    height: auto;
+    padding-inline: 0px;
+    padding-block: var(--spacing);
+  }
+  input.inline.heading, .compact input.inline.heading {
+    font-size: var(--text-display);
+    line-height: var(--tw-leading, var(--text-display--line-height));
+    --tw-font-weight: var(--font-weight-extralight);
+    font-weight: var(--font-weight-extralight);
+    color: var(--strong);
+    @media (width < 40rem) {
+      font-size: var(--text-title);
+      line-height: var(--tw-leading, var(--text-title--line-height));
+    }
   }
   :is(button, .button):not(.link).compact, .compact :is(button, .button):not(.link) {
     min-height: var(--control-height-compact);
