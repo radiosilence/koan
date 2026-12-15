@@ -52,9 +52,9 @@ pub(crate) const MOVE: &str = concat!(
     " k.f = (t, say) => (d => (b => (n => (r => (h => (seen => (s => (x => (",
     "(p => p && (n ? (p.max != n && (p.max = n), p.value != x && (p.value = x)) : p.hasAttribute('value') && p.removeAttribute('value')))(t.querySelector('progress')),",
     " (say || !(r > 0 && s < h && !(n && x >= n))) && (k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : ''),",
-    " k.put(t.querySelector('[data-kit-of]'), n ? (d.wordOf || 'of {}').replace('{}', k.size(n)) : ''),",
-    " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? (d.wordRate || '{}/s').replace('{}', k.size(r)) : ''),",
-    " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? (d.wordLeft || '{} left').replace('{}', k.span((n - x) / r * 1000)) : '')),",
+    " k.put(t.querySelector('[data-kit-of]'), n ? ('wordOf' in d ? d.wordOf : 'of {}').replace('{}', k.size(n)) : ''),",
+    " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? ('wordRate' in d ? d.wordRate : '{}/s').replace('{}', k.size(r)) : ''),",
+    " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? ('wordLeft' in d ? d.wordLeft : '{} left').replace('{}', k.span((n - x) / r * 1000)) : '')),",
     " r > 0 && s < h && !(n && x >= n)))",
     "((v => n ? Math.min(n, v) : v)(r > 0 ? b + r * Math.min(s, h) / 1000 : b)))",
     "(performance.now() - seen.t))",
@@ -67,7 +67,7 @@ pub(crate) const MOVE: &str = concat!(
     " new MutationObserver(ms => ms.forEach(x => (t => t && k.go(t))",
     "((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest('[data-kit-transfer]'))))",
     ".observe(document.documentElement, {subtree: true, characterData: true,",
-    " attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at']}),",
+    " attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at', 'data-word-of', 'data-word-rate', 'data-word-left']}),",
     " document.addEventListener('visibilitychange', () => !k.ticking && k.tick()),",
     " k.ticking = setTimeout(k.tick), k.go))({})",
 );
@@ -401,15 +401,15 @@ mod tests {
     fn the_mover_draws_every_part_a_script_can_set() {
         for part in [
             "k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : '')",
-            "k.put(t.querySelector('[data-kit-of]'), n ? (d.wordOf || 'of {}').replace('{}', k.size(n)) : '')",
-            "k.put(t.querySelector('[data-kit-rate]'), r > 0 ? (d.wordRate || '{}/s').replace('{}', k.size(r)) : '')",
+            "k.put(t.querySelector('[data-kit-of]'), n ? ('wordOf' in d ? d.wordOf : 'of {}').replace('{}', k.size(n)) : '')",
+            "k.put(t.querySelector('[data-kit-rate]'), r > 0 ? ('wordRate' in d ? d.wordRate : '{}/s').replace('{}', k.size(r)) : '')",
             "p.max != n && (p.max = n), p.value != x && (p.value = x)",
             "p.hasAttribute('value') && p.removeAttribute('value')",
         ] {
             assert!(MOVE.contains(part), "{part}");
         }
         assert!(
-            MOVE.contains("attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at']"),
+            MOVE.contains("attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at', 'data-word-of', 'data-word-rate', 'data-word-left']"),
             "a reading set by script is heard"
         );
     }
@@ -428,6 +428,14 @@ mod tests {
         ] {
             assert!(html.contains(part), "{part}: {html}");
         }
+        let empty = Transfer::new(5_u64, 10_u64)
+            .words("", "{}/s", "{} left")
+            .to_string();
+        assert!(empty.contains("<span data-kit-of></span>"), "{empty}");
+        assert!(
+            MOVE.contains("('wordOf' in d ? d.wordOf : 'of {}')"),
+            "an empty word stays empty in the mover too"
+        );
         assert!(
             !Transfer::new(5_u64, 10_u64)
                 .to_string()
@@ -435,9 +443,9 @@ mod tests {
             "English needs no words"
         );
         for part in [
-            "(d.wordOf || 'of {}')",
-            "(d.wordRate || '{}/s')",
-            "(d.wordLeft || '{} left')",
+            "('wordOf' in d ? d.wordOf : 'of {}')",
+            "('wordRate' in d ? d.wordRate : '{}/s')",
+            "('wordLeft' in d ? d.wordLeft : '{} left')",
         ] {
             assert!(MOVE.contains(part), "the mover writes the same: {part}");
         }
