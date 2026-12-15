@@ -1,7 +1,7 @@
 //! Server → Shares its library: the first account, sharing on and off, the
 //! port, and where invites send phones away from home.
 
-use crate::components::{Button, ButtonKind, CopyText, Picker, TextField, Toggle};
+use crate::components::{Button, ButtonKind, CopyText, FieldWidth, Picker, TextField, Toggle};
 use crate::theme::{Icon, Look, Tone, TypeRole};
 use koan_kit::app::input::{InputEvent, InputState, TextContentType};
 use koan_kit::app::*;
@@ -333,15 +333,15 @@ impl ShareForm {
         let mut rows = vec![
             Row::new("Username")
                 .stacked()
-                .control(div().w_full().child(TextField::new(&self.username)))
+                .control(TextField::new(&self.username).width(FieldWidth::Fill))
                 .into_any_element(),
             Row::new("Password")
                 .stacked()
-                .control(div().w_full().child(TextField::new(&self.password)))
+                .control(TextField::new(&self.password).width(FieldWidth::Fill))
                 .into_any_element(),
             Row::new("Again")
                 .stacked()
-                .control(div().w_full().child(TextField::new(&self.again)))
+                .control(TextField::new(&self.again).width(FieldWidth::Fill))
                 .into_any_element(),
         ];
         if let Some(error) = &self.account_error {
@@ -419,7 +419,7 @@ impl ShareForm {
         );
         rows.push(
             Row::new("Port")
-                .control(TextField::new(&self.port).width(crate::components::FieldWidth::Number))
+                .control(TextField::new(&self.port).width(FieldWidth::Number))
                 .into_any_element(),
         );
         section(
@@ -517,7 +517,7 @@ fn away_from_home(
             rows.push(
                 Row::new("Address")
                     .stacked()
-                    .control(div().w_full().child(TextField::new(address)))
+                    .control(TextField::new(address).width(FieldWidth::Fill))
                     .into_any_element(),
             );
         } else if let Some(current) = addresses.current.clone() {

@@ -1,0 +1,1 @@
+- **The kōan GUI app opens a window on Linux.** GPUI's Linux platform was built without X11 or Wayland, so the app had no display server to open a window on and no text system to draw words with; koan-kit now builds both.

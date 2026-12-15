@@ -14,7 +14,10 @@
 //! The heading says what is still to come against the cache: the bytes
 //! running transfers have left and an estimate for those waiting (from each
 //! track's bit rate and length), how long that takes at the rate they are
-//! arriving, and whether it is more than the cache keeps. A running row's bar is its transfer's glide
+//! arriving, and whether it is more than the cache keeps. Under it the cache
+//! as a bar: pinned downloads, which stay until unpinned or removed, those
+//! fetched to play, which eviction takes, and kept covers, against the limit.
+//! A running row's bar is its transfer's glide
 //! (`transfers::bar`): the share at each reading and the rate the bytes
 //! arrive at, drawn on the GPU between readings with no frame drawn. The rate
 //! beside it is the Figures slice's, about fifteen readings a second.
@@ -24,11 +27,12 @@
 //! forgets the settled rows.
 
 use koan_kit::app::*;
-use koan_runtime::{Transfer, TransferFigure, TransferState, WaitingDownload};
+use koan_runtime::{CacheUsage, Transfer, TransferFigure, TransferState, WaitingDownload};
 
 use crate::components::sheet as ask;
 use crate::components::{
     Button, ButtonKind, EmptyState, Page, PageHeader, ProgressBar, RowKind, ScrollArea, TableRow,
+    UsageBar,
 };
 use crate::components::{Stack, Text};
 use crate::engine::{command, engine};
@@ -50,6 +54,8 @@ const VERB: f32 = 64.0;
 const COMPACT_STATUS: f32 = 64.0;
 /// On a phone, the verb as its glyph alone.
 const COMPACT_VERB: f32 = 44.0;
+/// The least time between two reads of the cache by kind.
+const USAGE_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 /// The waiting downloads listed, at most: the rest are counted under them.
 const WAITING_SHOWN: u32 = 200;
 
@@ -59,9 +65,15 @@ pub struct DownloadsPage {
     figures: Entity<Slice<Vec<TransferFigure>>>,
     cache: Entity<Slice<u64>>,
     connection: Entity<Slice<Option<koan_runtime::ConnectionInfo>>>,
-    /// The cache's limit in bytes, `None` for none; read as the page opens.
-    limit: Option<u64>,
-    _limit: Task<()>,
+    /// The cache by kind and its limit: read as the page opens and again
+    /// whenever the cache's size moves.
+    usage: CacheUsage,
+    /// A read under way, and whether another was asked for meanwhile: the
+    /// Cache slice moves with every cover the preload keeps, so reads are
+    /// coalesced, one at a time and at most one a `USAGE_EVERY`.
+    usage_reading: bool,
+    usage_again: bool,
+    _usage: Task<()>,
     /// Downloads asked for that have not arrived, listed or waiting their
     /// turn: read again whenever the transfers move.
     owed: u32,
@@ -95,13 +107,12 @@ pub struct DownloadsPage {
     /// a row moves when its transfer starts or finishes, and the cursor
     /// goes with the track rather than staying on its old place.
     cursor_seen: Option<(usize, i64)>,
-    _subscriptions: [Subscription; 6],
+    _subscriptions: [Subscription; 7],
 }
 
 impl DownloadsPage {
     pub fn new(nav: &Entity<Navigator>, cx: &mut Context<Self>) -> Self {
         let mirror = cx.global::<Mirror>().clone();
-        let read = engine(cx).cache_limit_bytes();
         let mut page = Self {
             nav: nav.clone(),
             _subscriptions: [
@@ -111,7 +122,13 @@ impl DownloadsPage {
                 }),
                 // The rates; a running row's bar takes frames of its own.
                 cx.observe(&mirror.figures, |_, _, cx| cx.notify()),
-                cx.observe(&mirror.cache, |_, _, cx| cx.notify()),
+                cx.observe(&mirror.cache, |this, _, cx| {
+                    this.ask_usage(cx);
+                    cx.notify();
+                }),
+                // A pin or an unpin moves bytes between the bar's kinds
+                // without changing the total, and is a library write.
+                cx.observe(&mirror.library, |this, _, cx| this.ask_usage(cx)),
                 cx.observe(&mirror.connection, |_, _, cx| cx.notify()),
                 // Another track playing goes first, and an edited queue
                 // waits in its new order.
@@ -130,7 +147,10 @@ impl DownloadsPage {
             figures: mirror.figures,
             cache: mirror.cache,
             connection: mirror.connection,
-            limit: None,
+            usage: CacheUsage::default(),
+            usage_reading: false,
+            usage_again: false,
+            _usage: Task::ready(()),
             owed: 0,
             waiting: Vec::new(),
             waiting_count: 0,
@@ -147,17 +167,41 @@ impl DownloadsPage {
             keyed: false,
             count: 0,
             cursor_seen: None,
-            _limit: cx.spawn(async move |this, cx| {
-                let limit = read.await;
-                this.update(cx, |this, cx| {
-                    this.limit = limit;
-                    cx.notify();
-                })
-                .ok();
-            }),
         };
         page._owed = page.read_owed(cx);
+        page.ask_usage(cx);
         page
+    }
+
+    /// Reads the cache by kind, or, with a read under way, reads again once
+    /// it and a pause have passed.
+    fn ask_usage(&mut self, cx: &mut Context<Self>) {
+        if self.usage_reading {
+            self.usage_again = true;
+            return;
+        }
+        self.usage_reading = true;
+        let read = engine(cx).cache_usage();
+        self._usage = cx.spawn(async move |this, cx| {
+            let usage = read.await;
+            this.update(cx, |this, cx| {
+                if let Ok(usage) = usage
+                    && this.usage != usage
+                {
+                    this.usage = usage;
+                    cx.notify();
+                }
+            })
+            .ok();
+            cx.background_executor().timer(USAGE_EVERY).await;
+            this.update(cx, |this, cx| {
+                this.usage_reading = false;
+                if std::mem::take(&mut this.usage_again) {
+                    this.ask_usage(cx);
+                }
+            })
+            .ok();
+        });
     }
 
     fn read_owed(&mut self, cx: &mut Context<Self>) -> Task<()> {
@@ -279,7 +323,8 @@ impl DownloadsPage {
         let figures = self.figures.read(cx).0.clone();
         let transfers = self.transfers.read(cx).0.clone();
         let coming = Coming::of(&transfers, &figures, self.waiting_bytes);
-        let cache = match self.limit {
+        let limit = self.usage.limit;
+        let cache = match limit {
             _ if used == 0 => "nothing cached".to_string(),
             // A limit of nothing keeps only what is playing and next.
             Some(0) => format!("{} cached, kept only while needed", bytes(used)),
@@ -288,8 +333,7 @@ impl DownloadsPage {
         };
         // What all of it would leave in the cache, past what it keeps: the
         // oldest plays go first, but what was asked for stays.
-        let overflows =
-            matches!(self.limit, Some(limit) if limit > 0 && used + coming.bytes > limit);
+        let overflows = matches!(limit, Some(limit) if limit > 0 && used + coming.bytes > limit);
         // What is listed but not here, said first: a page of rows is
         // otherwise easily taken for music already on this device.
         // Queued: what waits its turn and what is on its way now. A failed
@@ -312,7 +356,8 @@ impl DownloadsPage {
                     .map(|text| line(text, Tone::Muted)),
             )
             .child(line(cache, Tone::Muted))
-            .children(overflows.then(|| line("more than the cache keeps".to_owned(), Tone::Bad)));
+            .children(overflows.then(|| line("more than the cache keeps".to_owned(), Tone::Bad)))
+            .children(usage_bar(&self.usage));
         let header = PageHeader::new("downloads").detail(detail);
         if settled == 0 {
             return header;
@@ -766,6 +811,64 @@ fn ask_clear_settled(settled: usize, window: &mut Window, cx: &mut App) {
         cx,
         |cx| engine(cx).clear_settled_downloads(),
     );
+}
+
+/// The cache as a bar: pinned downloads in the accent, favourite records'
+/// beside them, those fetched to play fainter, kept covers muted, against the
+/// limit. What eviction never takes (pins and favourites) past the limit is
+/// said in the bad tone, since nothing evicts it. Nothing while the cache is
+/// empty, or while it keeps only what plays (a limit of nothing).
+fn usage_bar(usage: &CacheUsage) -> Option<UsageBar> {
+    let CacheUsage {
+        pinned,
+        favourites,
+        fetched,
+        artwork,
+        limit,
+    } = *usage;
+    if pinned + favourites + fetched + artwork == 0 || limit == Some(0) {
+        return None;
+    }
+    // What eviction never takes, over the limit: it cannot be met.
+    let kept = pinned + favourites;
+    let over = limit.is_some_and(|limit| kept > limit);
+    let pinned_label = match limit {
+        Some(limit) if over && favourites > 0 => format!(
+            "pinned {}, with favourites over the {} limit",
+            bytes(pinned),
+            bytes(limit)
+        ),
+        Some(limit) if over => format!("pinned {}, over the {} limit", bytes(pinned), bytes(limit)),
+        _ => format!("pinned {}", bytes(pinned)),
+    };
+    let mut bar = UsageBar::new("cache-usage")
+        .capacity(limit.map(|l| l as f64))
+        .kind(
+            pinned as f64,
+            pinned_label,
+            if over { Tone::Bad } else { Tone::Accent },
+        );
+    // Favourite records' downloads are kept as pins are, but were not pinned:
+    // a kind of their own, shown only when there are any.
+    if favourites > 0 {
+        bar = bar.kind(
+            favourites as f64,
+            format!("favourite records {}", bytes(favourites)),
+            if over { Tone::Bad } else { Tone::Strong },
+        );
+    }
+    Some(
+        bar.faint_kind(
+            fetched as f64,
+            format!("fetched to play {}", bytes(fetched)),
+            Tone::Accent,
+        )
+        .kind(
+            artwork as f64,
+            format!("covers {}", bytes(artwork)),
+            Tone::Muted,
+        ),
+    )
 }
 
 #[cfg(test)]

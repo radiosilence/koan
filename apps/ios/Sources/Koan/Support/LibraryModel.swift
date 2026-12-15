@@ -791,14 +791,22 @@ final class LibraryModel {
         }
     }
 
-    /// Fetch these tracks into the cache without queueing them.
-    ///
-    /// Tracks already downloaded are skipped, so asking for a record you have
-    /// most of costs only the rest of it.
+    /// Pin these tracks to this device: fetched now, without queueing them,
+    /// and never evicted until unpinned. Tracks already downloaded are pinned
+    /// where they are, so asking for a record you have most of costs only the
+    /// rest of it.
     func downloadToCache(trackIds: [Int64]) {
         guard !trackIds.isEmpty else { return }
         let engine = self.engine
         Task { try? await engine.downloadToCache(trackIds: trackIds) }
+    }
+
+    /// Unpin these tracks: their files stay, for eviction to take in turn,
+    /// and what has not arrived is fetched no more.
+    func unpin(trackIds: [Int64]) {
+        guard !trackIds.isEmpty else { return }
+        let engine = self.engine
+        Task { try? await engine.unpinDownloads(trackIds: trackIds) }
     }
 
     /// Full rescan of every configured folder. Minutes on a big library, so it

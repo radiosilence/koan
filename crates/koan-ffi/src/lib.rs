@@ -25,7 +25,7 @@ use std::sync::Arc;
 use koan_runtime::{
     AccountRole, Album, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo, AppPasswordInfo,
     Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk, Assistants, AttestedKey,
-    AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices, BrowseFilter, CacheCleared,
+    AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices, BrowseFilter, CacheCleared, CacheUsage,
     CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt, CoverPreload, CreditPart, DeletedDsp,
     Device, DeviceInfo, DeviceReach, DspBand, DspBandBounds, DspBandKind, DspBrush,
     DspChannelLayout, DspCurve, DspDeviceAction, DspEarKind, DspEdited, DspEqJoin, DspImportPlan,
@@ -2673,6 +2673,18 @@ impl KoanEngine {
         self.0.clone().cache_limit_bytes().await
     }
 
+    /// What the download cache holds, pinned, fetched to play and covers,
+    /// and its limit: for drawing the cache as a bar.
+    pub async fn cache_usage(self: Arc<Self>) -> Result<CacheUsage, KoanError> {
+        self.0.clone().cache_usage().await
+    }
+
+    /// Unpin these tracks: their downloads stay, but evictable, and what has
+    /// not arrived is fetched no more.
+    pub async fn unpin_downloads(self: Arc<Self>, track_ids: Vec<i64>) -> Result<(), KoanError> {
+        self.0.clone().unpin_downloads(track_ids).await
+    }
+
     /// The downloads the person asked for that have not arrived: how many,
     /// and the first `limit` still waiting their turn.
     pub async fn owed_downloads(self: Arc<Self>, limit: u32) -> Result<OwedDownloads, KoanError> {
@@ -2958,26 +2970,26 @@ mod serve {
         AccountRole, Album, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo, AppPasswordInfo,
         Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk, Assistants,
         AttestedKey, AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices, BrowseFilter,
-        CacheCleared, CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt, CoverPreload,
-        CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand, DspBandBounds,
-        DspBandKind, DspBrush, DspChannelLayout, DspCurve, DspDeviceAction, DspEarKind, DspEdited,
-        DspEqJoin, DspImportPlan, DspImportRefusal, DspImportSummary, DspImpulse, DspInfo, DspJoin,
-        DspLayerCurve, DspLayerInfo, DspMadeAgainstPreview, DspMeasurementReading, DspMixOutput,
-        DspMixSource, DspOutputState, DspOverview, DspPoint, DspProfileDetail, DspProfileSummary,
-        DspResponse, DspRole, DspSavedCopy, DspStarter, DspTargetName, DspTargetOption, DspTargets,
-        DspTuningEntry, EntryStatus, FuzzyMatch, HeldInfo, ImportSummary, InfoField, Invite,
-        InviteTo, KoanError, LibraryFolder, LyricLine, Lyrics, MixerEncoding, MixerFormat,
-        MoveResult, NearbyServer, NewApiKey, NewAppPassword, NowPlaying, OrganizeEntry,
-        OrganizePattern, OrganizePlan, OutputChoice, OutputInfo, OutputWait, OutputsInfo,
-        PairingCode, PairingInfo, PairingLink, Placement, PlanOutcome, PlayHistoryEntry, PlayState,
-        Playlist, PlaylistEntry, PlaylistExport, QrCode, QueueItem, QueueLock, RebuildSummary,
-        RecentlyPlayed, ReleaseSection, RendererInfo, RendererOutput, RepeatMode, RunRole,
-        ScanSummary, ScrobblingConnection, SearchKind, ServerAccount, ServerExtension, ServerQueue,
-        ServerStanding, Settings, Share, ShareStatus, Sharing, ShelfKind, ShelfSummary, SleepState,
-        SleepTimer, SquigHit, StateSlice, Stats, StreamFormat, SyncPhase, SyncProgress,
-        SyncSummary, TailscaleStatus, TopShelf, TopShelfRecord, Track, TrackBrowseSort,
-        TrackDetails, TrackListing, TrackSet, TrackSource, Transfer, TransferFigure, TransferState,
-        TxtEntry, VizLevels,
+        CacheCleared, CacheUsage, CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt,
+        CoverPreload, CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand,
+        DspBandBounds, DspBandKind, DspBrush, DspChannelLayout, DspCurve, DspDeviceAction,
+        DspEarKind, DspEdited, DspEqJoin, DspImportPlan, DspImportRefusal, DspImportSummary,
+        DspImpulse, DspInfo, DspJoin, DspLayerCurve, DspLayerInfo, DspMadeAgainstPreview,
+        DspMeasurementReading, DspMixOutput, DspMixSource, DspOutputState, DspOverview, DspPoint,
+        DspProfileDetail, DspProfileSummary, DspResponse, DspRole, DspSavedCopy, DspStarter,
+        DspTargetName, DspTargetOption, DspTargets, DspTuningEntry, EntryStatus, FuzzyMatch,
+        HeldInfo, ImportSummary, InfoField, Invite, InviteTo, KoanError, LibraryFolder, LyricLine,
+        Lyrics, MixerEncoding, MixerFormat, MoveResult, NearbyServer, NewApiKey, NewAppPassword,
+        NowPlaying, OrganizeEntry, OrganizePattern, OrganizePlan, OutputChoice, OutputInfo,
+        OutputWait, OutputsInfo, PairingCode, PairingInfo, PairingLink, Placement, PlanOutcome,
+        PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport, QrCode, QueueItem,
+        QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo, RendererOutput,
+        RepeatMode, RunRole, ScanSummary, ScrobblingConnection, SearchKind, ServerAccount,
+        ServerExtension, ServerQueue, ServerStanding, Settings, Share, ShareStatus, Sharing,
+        ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice, Stats, StreamFormat,
+        SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf, TopShelfRecord, Track,
+        TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource, Transfer,
+        TransferFigure, TransferState, TxtEntry, VizLevels,
     };
 
     /// Where the library is being served, while it is.
@@ -3126,26 +3138,26 @@ mod state {
         AccountRole, Album, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo, AppPasswordInfo,
         Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk, Assistants,
         AttestedKey, AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices, BrowseFilter,
-        CacheCleared, CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt, CoverPreload,
-        CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand, DspBandBounds,
-        DspBandKind, DspBrush, DspChannelLayout, DspCurve, DspDeviceAction, DspEarKind, DspEdited,
-        DspEqJoin, DspImportPlan, DspImportRefusal, DspImportSummary, DspImpulse, DspInfo, DspJoin,
-        DspLayerCurve, DspLayerInfo, DspMadeAgainstPreview, DspMeasurementReading, DspMixOutput,
-        DspMixSource, DspOutputState, DspOverview, DspPoint, DspProfileDetail, DspProfileSummary,
-        DspResponse, DspRole, DspSavedCopy, DspStarter, DspTargetName, DspTargetOption, DspTargets,
-        DspTuningEntry, EntryStatus, FuzzyMatch, HeldInfo, ImportSummary, InfoField, Invite,
-        InviteTo, KoanError, LibraryFolder, LyricLine, Lyrics, MixerEncoding, MixerFormat,
-        MoveResult, NearbyServer, NewApiKey, NewAppPassword, NowPlaying, OrganizeEntry,
-        OrganizePattern, OrganizePlan, OutputChoice, OutputInfo, OutputWait, OutputsInfo,
-        PairingCode, PairingInfo, PairingLink, Placement, PlanOutcome, PlayHistoryEntry, PlayState,
-        Playlist, PlaylistEntry, PlaylistExport, QrCode, QueueItem, QueueLock, RebuildSummary,
-        RecentlyPlayed, ReleaseSection, RendererInfo, RendererOutput, RepeatMode, RunRole,
-        ScanSummary, ScrobblingConnection, SearchKind, ServerAccount, ServerExtension, ServerQueue,
-        ServerStanding, Settings, Share, ShareStatus, Sharing, ShelfKind, ShelfSummary, SleepState,
-        SleepTimer, SquigHit, StateSlice, Stats, StreamFormat, SyncPhase, SyncProgress,
-        SyncSummary, TailscaleStatus, TopShelf, TopShelfRecord, Track, TrackBrowseSort,
-        TrackDetails, TrackListing, TrackSet, TrackSource, Transfer, TransferFigure, TransferState,
-        TxtEntry, VizLevels,
+        CacheCleared, CacheUsage, CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt,
+        CoverPreload, CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand,
+        DspBandBounds, DspBandKind, DspBrush, DspChannelLayout, DspCurve, DspDeviceAction,
+        DspEarKind, DspEdited, DspEqJoin, DspImportPlan, DspImportRefusal, DspImportSummary,
+        DspImpulse, DspInfo, DspJoin, DspLayerCurve, DspLayerInfo, DspMadeAgainstPreview,
+        DspMeasurementReading, DspMixOutput, DspMixSource, DspOutputState, DspOverview, DspPoint,
+        DspProfileDetail, DspProfileSummary, DspResponse, DspRole, DspSavedCopy, DspStarter,
+        DspTargetName, DspTargetOption, DspTargets, DspTuningEntry, EntryStatus, FuzzyMatch,
+        HeldInfo, ImportSummary, InfoField, Invite, InviteTo, KoanError, LibraryFolder, LyricLine,
+        Lyrics, MixerEncoding, MixerFormat, MoveResult, NearbyServer, NewApiKey, NewAppPassword,
+        NowPlaying, OrganizeEntry, OrganizePattern, OrganizePlan, OutputChoice, OutputInfo,
+        OutputWait, OutputsInfo, PairingCode, PairingInfo, PairingLink, Placement, PlanOutcome,
+        PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport, QrCode, QueueItem,
+        QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo, RendererOutput,
+        RepeatMode, RunRole, ScanSummary, ScrobblingConnection, SearchKind, ServerAccount,
+        ServerExtension, ServerQueue, ServerStanding, Settings, Share, ShareStatus, Sharing,
+        ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice, Stats, StreamFormat,
+        SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf, TopShelfRecord, Track,
+        TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource, Transfer,
+        TransferFigure, TransferState, TxtEntry, VizLevels,
     };
 
     /// One slice of engine state, whole.
@@ -3300,26 +3312,26 @@ mod types {
         AccountRole, Album, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo, AppPasswordInfo,
         Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk, Assistants,
         AttestedKey, AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices, BrowseFilter,
-        CacheCleared, CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt, CoverPreload,
-        CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand, DspBandBounds,
-        DspBandKind, DspBrush, DspChannelLayout, DspCurve, DspDeviceAction, DspEarKind, DspEdited,
-        DspEqJoin, DspImportPlan, DspImportRefusal, DspImportSummary, DspImpulse, DspInfo, DspJoin,
-        DspLayerCurve, DspLayerInfo, DspMadeAgainstPreview, DspMeasurementReading, DspMixOutput,
-        DspMixSource, DspOutputState, DspOverview, DspPoint, DspProfileDetail, DspProfileSummary,
-        DspResponse, DspRole, DspSavedCopy, DspStarter, DspTargetName, DspTargetOption, DspTargets,
-        DspTuningEntry, EntryStatus, FuzzyMatch, HeldInfo, ImportSummary, InfoField, Invite,
-        InviteTo, KoanError, LibraryFolder, LyricLine, Lyrics, MixerEncoding, MixerFormat,
-        MoveResult, NearbyServer, NewApiKey, NewAppPassword, NowPlaying, OrganizeEntry,
-        OrganizePattern, OrganizePlan, OutputChoice, OutputInfo, OutputWait, OutputsInfo,
-        OwedDownloads, PairingCode, PairingInfo, PairingLink, Placement, PlanOutcome,
-        PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport, QrCode, QueueItem,
-        QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo, RendererOutput,
-        RepeatMode, RunRole, ScanSummary, ScrobblingConnection, SearchKind, ServerAccount,
-        ServerExtension, ServerQueue, ServerStanding, Settings, Share, ShareStatus, Sharing,
-        ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice, Stats, StreamFormat,
-        SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf, TopShelfRecord, Track,
-        TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource, Transfer,
-        TransferFigure, TransferState, TxtEntry, VizLevels, WaitingDownload,
+        CacheCleared, CacheUsage, CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt,
+        CoverPreload, CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand,
+        DspBandBounds, DspBandKind, DspBrush, DspChannelLayout, DspCurve, DspDeviceAction,
+        DspEarKind, DspEdited, DspEqJoin, DspImportPlan, DspImportRefusal, DspImportSummary,
+        DspImpulse, DspInfo, DspJoin, DspLayerCurve, DspLayerInfo, DspMadeAgainstPreview,
+        DspMeasurementReading, DspMixOutput, DspMixSource, DspOutputState, DspOverview, DspPoint,
+        DspProfileDetail, DspProfileSummary, DspResponse, DspRole, DspSavedCopy, DspStarter,
+        DspTargetName, DspTargetOption, DspTargets, DspTuningEntry, EntryStatus, FuzzyMatch,
+        HeldInfo, ImportSummary, InfoField, Invite, InviteTo, KoanError, LibraryFolder, LyricLine,
+        Lyrics, MixerEncoding, MixerFormat, MoveResult, NearbyServer, NewApiKey, NewAppPassword,
+        NowPlaying, OrganizeEntry, OrganizePattern, OrganizePlan, OutputChoice, OutputInfo,
+        OutputWait, OutputsInfo, OwedDownloads, PairingCode, PairingInfo, PairingLink, Placement,
+        PlanOutcome, PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport, QrCode,
+        QueueItem, QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo,
+        RendererOutput, RepeatMode, RunRole, ScanSummary, ScrobblingConnection, SearchKind,
+        ServerAccount, ServerExtension, ServerQueue, ServerStanding, Settings, Share, ShareStatus,
+        Sharing, ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice, Stats,
+        StreamFormat, SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf,
+        TopShelfRecord, Track, TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource,
+        Transfer, TransferFigure, TransferState, TxtEntry, VizLevels, WaitingDownload,
     };
 
     #[uniffi::remote(Enum)]
@@ -4846,6 +4858,16 @@ mod types {
     pub struct CacheCleared {
         pub files: u64,
         pub bytes: u64,
+    }
+
+    /// What the download cache holds, by kind, against its limit.
+    #[uniffi::remote(Record)]
+    pub struct CacheUsage {
+        pub pinned: u64,
+        pub favourites: u64,
+        pub fetched: u64,
+        pub artwork: u64,
+        pub limit: Option<u64>,
     }
 
     /// The spectrum reduced to three numbers, for indicators that move with the

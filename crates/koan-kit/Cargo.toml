@@ -83,3 +83,8 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
 # signals.
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.14", default-features = false, features = ["async-io", "settings"] }
+# The display servers. The fork builds GPUI's Linux platform without them
+# unless asked, and without them every window on Linux is headless: no
+# window opens and text has no system to shape it (offscreen drawings come
+# out without a word). The kit asks, so every app drawn with it gets them.
+gpui_platform = { workspace = true, features = ["x11", "wayland"] }

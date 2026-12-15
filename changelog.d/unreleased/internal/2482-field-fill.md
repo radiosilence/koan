@@ -1,0 +1,1 @@
+- **koan-kit: `FieldWidth::Fill`, a text field as wide as its place.** Settings' address, account, token and sign-in code fields take it rather than a wrapper of their own, and other apps built on the kit, dither's among them, get it too.

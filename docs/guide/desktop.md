@@ -4,7 +4,7 @@ kōan's desktop app runs on macOS and Linux. It is drawn with GPUI and links the
 
 ## Installing
 
-Each release carries a DMG for macOS 26 or later on Apple silicon, and an AppImage and a `.deb` for Linux on x86-64 and ARM64, which need glibc 2.35 or later (Ubuntu 22.04, Debian 12 and their successors). On a Mac it is `Koan.dmg`, and installs as `kōan.app`.
+Each release carries a DMG for macOS 26 or later on Apple silicon, and an AppImage and a `.deb` for Linux on x86-64 and ARM64, which need glibc 2.35 or later (Ubuntu 22.04, Debian 12 and their successors). It draws on X11 or Wayland, whichever the session runs, through Vulkan. The `.deb` names the libraries it needs; the AppImage carries none of them and takes them from the system: libxkbcommon and its X11 part, libxcb, Wayland's client library, fontconfig and a Vulkan driver, which every desktop installation has (`libxkbcommon-x11-0 libxcb1 libwayland-client0 libfontconfig1 libvulkan1` on Debian and Ubuntu, for a minimal one). On a Mac it is `Koan.dmg`, and installs as `kōan.app`.
 
 ## Setting up
 
@@ -26,7 +26,7 @@ The desktop app is this computer to the server and the network: named after it (
 
 Files and folders dropped on the queue are added to the library where they lie and appended to the queue; dropped on a playlist, they are added to it. Folders are walked, so dropping a rip queues the album. On Linux, files opened with the app from the file manager, and on both, files named on the command line (`koan-gui ~/Music/new/*.flac`), are queued the same way. Nothing is moved: [organize](file-organization.md) is what puts them under a library folder.
 
-The same context menu has download to cache, which fetches a remote library's tracks onto this device now, and remove downloaded files, which asks first and deletes those copies; they stay on the server and download again when played. The queue's menu has them too, with organise.
+The same context menu has pin to device, which fetches a remote library's tracks onto this device now and keeps them until unpinned (eviction never takes a pin, and a track already downloaded to play is pinned where it is), unpin, which leaves the files for eviction to take in its turn, and remove downloaded files, which asks first and deletes those copies; they stay on the server and download again when played. The queue's menu has them too, with organise. The Downloaded shelf lists what is pinned and what is in the library folders, and the Downloads page draws the cache as a bar of pinned downloads, favourite records' downloads, those fetched to play, and covers, against the limit. See [Cache management](../recipes/cache-management.md).
 
 Organise… in the context menu of a track, a record, an artist or a pick opens a sheet over the window: a pattern from `[organize.patterns]` or one typed for this once, the library folder to move into, and whether cover art, cue sheets and logs go with the music. A pattern typed or changed can be saved under a name, which stores it in `config.toml`, where the terminal UI finds it too; the sheet says whether the name is new or replaces one before it saves. Every file is listed with where it would go, as the pattern is typed; once typing rests the plan is checked against the disk, so a destination already taken shows as blocked before anything moves. Organising asks once more with the counts. Nothing is ever overwritten.
 

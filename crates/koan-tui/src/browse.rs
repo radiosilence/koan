@@ -136,8 +136,10 @@ pub enum Action {
     Menu(String, Vec<(String, Action)>),
     /// Open the panel of filters, for the browser on screen.
     OpenFilters,
-    /// Fetch these tracks to this device, or let the copies go.
+    /// Pin these tracks to this device (fetched now and never evicted),
+    /// unpin them, or let the copies go.
     Download(Vec<i64>),
+    Unpin(Vec<i64>),
     RemoveDownload(Vec<i64>),
     /// Open a browser set up as a shelf is: its "See all".
     SeeAll(SeeAll),

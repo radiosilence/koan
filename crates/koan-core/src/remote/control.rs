@@ -786,6 +786,7 @@ pub fn to_link(cmd: PlayerCommand) -> Result<Routed, String> {
         | PlayerCommand::ReachChanged
         | PlayerCommand::CacheTracks(_)
         | PlayerCommand::CancelDownloads(_)
+        | PlayerCommand::UnpinDownloads(_)
         | PlayerCommand::RetryDownloads(_)
         | PlayerCommand::SignedOut
         | PlayerCommand::DecodeFinished(_)

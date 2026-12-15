@@ -188,14 +188,28 @@ pub fn organise(lib: &Lib, items: &[Playable], window: &mut Window, cx: &mut App
         .detach();
 }
 
-/// Fetches the pick's tracks onto this device now, as the Mac's "download
-/// to cache" does: wanted for their own sake, behind what is playing.
+/// Pins the pick's tracks to this device: fetched now, behind what is
+/// playing, and kept until unpinned or removed, which eviction never does.
+/// Tracks already downloaded to play are pinned where they are.
 pub fn download(lib: &Lib, items: &[Playable], cx: &mut App) {
     let (engine, items) = (lib.engine.clone(), items.to_vec());
     cx.background_spawn(async move {
         let ids = track_ids_of(engine.clone(), items).await;
         if let Err(e) = engine.download_to_cache(ids).await {
-            log::warn!("download to cache: {e}");
+            log::warn!("pin to this device: {e}");
+        }
+    })
+    .detach();
+}
+
+/// Unpins the pick's tracks: their downloads stay, but as anything fetched
+/// to play, for eviction to take; what has not arrived is fetched no more.
+pub fn unpin(lib: &Lib, items: &[Playable], cx: &mut App) {
+    let (engine, items) = (lib.engine.clone(), items.to_vec());
+    cx.background_spawn(async move {
+        let ids = track_ids_of(engine.clone(), items).await;
+        if let Err(e) = engine.unpin_downloads(ids).await {
+            log::warn!("unpin: {e}");
         }
     })
     .detach();
@@ -474,18 +488,25 @@ pub fn menu_beside(
                 },
             ));
     }
-    // A remote library's files on this device: fetched now, or let go.
+    // A remote library's files on this device: pinned (fetched now and
+    // kept), unpinned (left for eviction), or let go.
     let (fetch_lib, fetch_items) = (lib.clone(), items.clone());
+    let (unpin_lib, unpin_items) = (lib.clone(), items.clone());
     let (drop_lib, drop_items) = (lib.clone(), items.clone());
     menu = menu
         .item(
             MenuEntry::new(if container {
-                "download all to cache"
+                "pin all to device"
             } else {
-                "download to cache"
+                "pin to device"
             })
             .icon(Icon::Downloads)
             .on_click(move |_, _, cx| download(&fetch_lib, &fetch_items, cx)),
+        )
+        .item(
+            MenuEntry::new("unpin")
+                .icon(Icon::Downloads)
+                .on_click(move |_, _, cx| unpin(&unpin_lib, &unpin_items, cx)),
         )
         .item(
             MenuEntry::new("remove downloaded files…")

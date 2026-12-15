@@ -3,8 +3,8 @@
 //! server's library.
 
 use crate::components::{
-    Button, ButtonKind, ChoiceCards, CopyText, Picker, Segmented, Slider, Stepper, TextField,
-    Toggle,
+    Button, ButtonKind, ChoiceCards, CopyText, FieldWidth, Picker, Segmented, Slider, Stepper,
+    TextField, Toggle,
 };
 use crate::theme::{Icon, Look, Tone, TypeRole, label};
 use koan_kit::app::input::{InputEvent, InputState, TextContentType};
@@ -396,12 +396,12 @@ impl ServerPane {
         };
         let message = if limit == "0" {
             format!(
-                "{} of downloads are stored. Tracks fetched to play that are not in the queue ahead are deleted now. Downloads you asked for and favourite records stay.",
+                "{} of downloads are stored. Tracks fetched to play that are not in the queue ahead are deleted now. What you pinned and favourite records stay.",
                 bytes(stored)
             )
         } else {
             format!(
-                "{} of downloads are stored. Those over the limit are deleted now, the tracks played longest ago first. Favourite records stay.",
+                "{} of downloads are stored. Those over the limit are deleted now, the tracks played longest ago first. What you pinned and favourite records stay.",
                 bytes(stored)
             )
         };
@@ -557,11 +557,11 @@ impl ServerPane {
             let rows = vec![
                 Row::new("Server URL")
                     .stacked()
-                    .control(div().w_full().child(TextField::new(&self.url)))
+                    .control(TextField::new(&self.url).width(FieldWidth::Fill))
                     .into_any_element(),
                 Row::new("Username")
                     .stacked()
-                    .control(div().w_full().child(TextField::new(&self.username)))
+                    .control(TextField::new(&self.username).width(FieldWidth::Fill))
                     .into_any_element(),
                 Row::new("Sign in with")
                     .control(
@@ -588,7 +588,7 @@ impl ServerPane {
                     .into_any_element(),
                 Row::new(secret_label)
                     .stacked()
-                    .control(div().w_full().child(TextField::new(&self.secret)))
+                    .control(TextField::new(&self.secret).width(FieldWidth::Fill))
                     .into_any_element(),
             ];
             let mut rows = rows;
@@ -597,7 +597,7 @@ impl ServerPane {
                 rows.push(
                     Row::new("Code")
                         .stacked()
-                        .control(div().w_full().child(TextField::new(&self.code)))
+                        .control(TextField::new(&self.code).width(FieldWidth::Fill))
                         .into_any_element(),
                 );
             }
@@ -657,6 +657,21 @@ impl ServerPane {
         if self.pinned.is_some() {
             return sections;
         }
+
+        // Offline by hand: the library narrows to what can play here and
+        // nothing is asked of the server. It also comes on by itself while
+        // the server is out of reach, which this does not show.
+        let offline = connection.as_ref().is_some_and(|c| c.offline_manual);
+        sections.push(section(
+            Some("Offline"),
+            vec![
+                Toggle::new("work-offline", "Work offline", offline)
+                    .on_change(|on, _, cx| crate::engine::engine(cx).set_offline(*on))
+                    .into_any_element(),
+            ],
+            Some("Shows only what can play on this device, and asks nothing of the server until it is turned off or kōan quits: it is not kept across launches. Pin what you want to keep for it: what was fetched only to play may be gone when you need it.".into()),
+            look,
+        ));
 
         let mut sync_rows = vec![{
             let model = self.ctx.model.clone();
@@ -802,10 +817,7 @@ impl ServerPane {
         if shown == Keeping::Limited {
             rows.push(
                 Row::new("Limit in GB")
-                    .control(
-                        TextField::new(&self.cache_limit)
-                            .width(crate::components::FieldWidth::Number),
-                    )
+                    .control(TextField::new(&self.cache_limit).width(FieldWidth::Number))
                     .into_any_element(),
             );
         }

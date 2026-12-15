@@ -3020,7 +3020,8 @@ pub struct TextField { /* private fields */ }
 
 - `pub fn width(self, width: FieldWidth) -> Self`
 
-  Drawn as wide as what it takes (`FieldWidth`).
+  Drawn at a width on the size scale for what it takes, or across its
+  place with `Fill` (`FieldWidth`).
 
 - `pub fn label(self, label: impl Into<SharedString>) -> Self`
 
@@ -3051,7 +3052,9 @@ Implements `RenderOnce`.
 #### `FieldWidth`
 
 *enum* · How wide a field is drawn for what it takes, on the size scale so it
-grows with the text; without one it takes the width it is given.
+grows with the text, or the whole width of its place (`Fill`). Without
+one it takes only the width its container stretches it to: in a row that
+sizes by its content, that is none.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3062,6 +3065,11 @@ pub enum FieldWidth {
     Number,
     /// A name: a username. 200 points.
     Name,
+    /// The whole width of where it stands, and never narrower than a
+    /// `Name`: an address, a token, a sentence. Where the row sizes by its
+    /// content, as a phone's unstacked form row does, that is all it has,
+    /// so a field meant to span the row is in a stacked one.
+    Fill,
 }
 ```
 
@@ -9016,6 +9024,47 @@ pub struct TwoLines { /* private fields */ }
 - `pub fn subtitle(self, subtitle: impl Into<SharedString>) -> Self`
 
   The line under the title, smaller and muted.
+
+Implements `RenderOnce`.
+
+### components::usage_bar
+
+A whole split into kinds: a bar with one segment per kind, each as wide as
+its share of the whole, and under it each kind's swatch and label. For a
+store and what fills it, such as the download cache: what is kept, what
+may go, and how much is free.
+
+The whole is the larger of the capacity and what the kinds add up to, so
+a store over its capacity fills the bar and says so through its legend,
+not by drawing past its end.
+
+#### `UsageBar`
+
+*struct* · A bar of kinds against a capacity.
+
+```rust
+#[derive(IntoElement)]
+pub struct UsageBar { /* private fields */ }
+```
+
+- `pub fn new(id: impl Into<ElementId>) -> Self`
+
+  A bar with no kinds yet, against no capacity: its kinds then fill it
+  whole.
+
+- `pub fn capacity(self, capacity: Option<f64>) -> Self`
+
+  What the store holds at most. The rest of the bar past the kinds is
+  the free part, drawn as the rule.
+
+- `pub fn kind(self, amount: f64, label: impl Into<SharedString>, tone: Tone) -> Self`
+
+  A kind, drawn after those given before it. One of nothing is left out
+  of the bar and the legend.
+
+- `pub fn faint_kind(self, amount: f64, label: impl Into<SharedString>, tone: Tone) -> Self`
+
+  A kind in its tone at half strength.
 
 Implements `RenderOnce`.
 

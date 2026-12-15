@@ -5436,6 +5436,26 @@ impl KoanEngine {
         offload::offload(|| Config::cached().cache_limit_bytes()).await
     }
 
+    /// What the download cache holds, pinned, fetched to play and covers,
+    /// and its limit: for drawing the cache as a bar. Reads the database and
+    /// walks the kept covers, so it is asked for when a page opens or the
+    /// Cache slice moves, not per frame.
+    pub async fn cache_usage(self: Arc<Self>) -> Result<CacheUsage, KoanError> {
+        offload::offload(move || {
+            let db = self.db()?;
+            let cfg = Config::cached();
+            let split = queries::cache_split(&db.conn).map_err(db_err)?;
+            Ok(CacheUsage {
+                pinned: split.pinned,
+                favourites: split.favourite,
+                fetched: split.other,
+                artwork: koan_core::remote::covers::bytes(&cfg),
+                limit: cfg.cache_limit_bytes(),
+            })
+        })
+        .await
+    }
+
     /// What is still to download: how many downloads the person asked for
     /// have not arrived, and every track waiting its turn, whether asked for
     /// or fetched to play, in the order the download queue takes them (the
@@ -5538,12 +5558,25 @@ impl KoanEngine {
     /// The transfers get identities of their own rather than borrowing a queue
     /// item's, because there is no queue item: they appear in the download
     /// store and nowhere else.
-    pub async fn download_to_cache(self: Arc<Self>, track_ids: Vec<i64>) -> Result<(), KoanError> {
-        offload::offload(move || {
-            // This device's cache, whichever device is being controlled.
-            self.send_local(PlayerCommand::CacheTracks(track_ids))
-        })
-        .await
+    pub fn download_to_cache(
+        self: Arc<Self>,
+        track_ids: Vec<i64>,
+    ) -> impl Future<Output = Result<(), KoanError>> + Send + 'static {
+        // On the command lane, as an unpin is, so the two land in the order
+        // made. This device's cache, whichever device is being controlled.
+        offload::sequenced(move || self.send_local(PlayerCommand::CacheTracks(track_ids)))
+    }
+
+    /// Unpin these tracks: their downloads stay on this device, but as
+    /// anything fetched to play does, for eviction to take when the cache is
+    /// over its limit, and what was asked for and has not arrived is fetched
+    /// no more. Pinning is `download_to_cache`, on a track already here too.
+    pub fn unpin_downloads(
+        self: Arc<Self>,
+        track_ids: Vec<i64>,
+    ) -> impl Future<Output = Result<(), KoanError>> + Send + 'static {
+        // On the command lane, so a pin and an unpin land in the order made.
+        offload::sequenced(move || self.send_local(PlayerCommand::UnpinDownloads(track_ids)))
     }
 
     /// Stop fetching these tracks. Queue entries waiting on them fail as

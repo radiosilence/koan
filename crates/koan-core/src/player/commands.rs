@@ -155,6 +155,8 @@ pub enum PlayerCommand {
     CacheTracks(Vec<i64>),
     /// Stop fetching these tracks: see `DownloadQueue::cancel`.
     CancelDownloads(Vec<i64>),
+    /// Unpin these tracks: see `DownloadQueue::unpin`.
+    UnpinDownloads(Vec<i64>),
     /// Fetch these tracks again after a failure or a cancel: see
     /// `DownloadQueue::retry`.
     RetryDownloads(Vec<i64>),

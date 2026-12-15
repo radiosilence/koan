@@ -55,8 +55,8 @@ fn words(shelf: &ShelfKind) -> Words {
         ShelfKind::Downloaded => Words {
             title: "downloaded",
             icon: Icon::OnDevice,
-            empty: "nothing downloaded yet",
-            detail: "Records you play or download from your server appear here, with how much of each is on this device.",
+            empty: "nothing pinned yet",
+            detail: "Records you pin to this device appear here, with how much of each has arrived. What is downloaded only to play is not listed: it goes when the cache needs the room.",
         },
         ShelfKind::Search { .. } => Words {
             title: "results",

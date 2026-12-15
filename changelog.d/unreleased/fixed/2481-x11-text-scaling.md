@@ -1,0 +1,1 @@
+- **GNOME's large text is applied once on Linux, whichever display server draws the window.** Whether GNOME's text scaling factor was already in the window's scale was guessed from the environment, which an XWayland session answers wrongly; it is now GPUI's own answer.

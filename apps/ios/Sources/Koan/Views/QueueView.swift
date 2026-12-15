@@ -389,13 +389,15 @@ struct QueueView: View {
                 Label("Go to Album", koan: Icon.album)
             }
             TrackInfoButton(trackId: trackId)
+            Button { library.downloadToCache(trackIds: [trackId]) } label: {
+                Label("Pin to Device", koan: Icon.downloads)
+            }
+            Button { library.unpin(trackIds: [trackId]) } label: {
+                Label("Unpin", koan: Icon.downloads)
+            }
             if item.onDisk {
                 Button { library.clearDownloads(trackIds: [trackId]) } label: {
                     Label("Remove Downloaded File", koan: Icon.clear)
-                }
-            } else {
-                Button { library.downloadToCache(trackIds: [trackId]) } label: {
-                    Label("Download to Cache", koan: Icon.downloads)
                 }
             }
             Button {
@@ -479,7 +481,10 @@ struct QueueView: View {
             AddToPlaylistMenu { [.tracks(ids: trackIds(in: ids))] }
             Divider()
             Button { library.downloadToCache(trackIds: trackIds(in: ids)) } label: {
-                Label("Download to Cache", koan: Icon.downloads)
+                Label("Pin to Device", koan: Icon.downloads)
+            }
+            Button { library.unpin(trackIds: trackIds(in: ids)) } label: {
+                Label("Unpin", koan: Icon.downloads)
             }
             Button { library.clearDownloads(trackIds: trackIds(in: ids)) } label: {
                 Label("Remove Downloaded Files", koan: Icon.clear)

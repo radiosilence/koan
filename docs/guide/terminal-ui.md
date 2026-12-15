@@ -19,7 +19,7 @@ The TUI follows the shape of the Mac and mobile apps: pages you move between, a 
 | `9` | Settings | The settings that otherwise mean editing `config.toml` |
 | `0` | Search | Artists, albums and tracks that match what you type |
 
-The **Tracks** page lists every track in the library and **Downloaded** what can play on this device; both are reached from the sidebar and from a shelf's headings. The wheel and the scrollbars (which can be dragged) scroll every page.
+The **Tracks** page lists every track in the library and **Downloaded** what is kept on this device, pinned downloads and library files; both are reached from the sidebar and from a shelf's headings. The wheel and the scrollbars (which can be dragged) scroll every page.
 
 Opening an album or an artist, from a tile, a link or the keys below, goes to its page. Both sit under Albums and Artists in the sidebar and in history.
 
@@ -47,7 +47,7 @@ Every action with a key has a way to reach it by pointer. `m`, or `⋯ actions` 
 
 - play (which replaces the queue), play next, add to queue and, for an album or an artist, shuffle
 - add to playlist
-- favourite or remove the favourite, download to cache or remove the downloaded file, track info
+- favourite or remove the favourite, pin to device (kept until unpinned; eviction never takes a pin), unpin, remove the downloaded file, track info
 - go to the album and the artist; a record or track credited to several artists has a "Go to" item for each, named as the credit spells it
 
 `Enter` or a click runs an item, and the cursor steps over the lines. `Esc` or a click outside closes the menu.

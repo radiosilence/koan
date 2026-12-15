@@ -5,7 +5,6 @@ use std::sync::Arc;
 use parking_lot::{Condvar, Mutex};
 
 use crate::config;
-use crate::db::queries;
 use crate::helpers::download_track;
 use crate::player::commands::PlayerCommand;
 use crate::player::state::{ItemState, QueueItemId, SharedPlayerState};
@@ -343,6 +342,27 @@ impl DownloadQueue {
         crate::signal::engine_changed().bump();
     }
 
+    /// Unpin these tracks. Files already here stay, now as any download
+    /// fetched to play, for eviction to take in its turn; what was asked
+    /// for and has not arrived is fetched no more, unless the queue wants it
+    /// to play. Nothing fails: unpinning is not cancelling.
+    pub fn unpin(&self, track_ids: &[i64]) {
+        if track_ids.is_empty() {
+            return;
+        }
+        let store = self.inner.state.downloads();
+        let mut q = self.inner.queue.lock();
+        q.cache.retain(|track| !track_ids.contains(track));
+        for &track in track_ids {
+            store.unkeep(track);
+        }
+        drop(q);
+        // Evictable at once: the keep lane asks for a trim once the mark is
+        // cleared.
+        crate::remote::keep::unpin(track_ids);
+        crate::signal::engine_changed().bump();
+    }
+
     /// Fetch these tracks again: the queue entries that failed for them go
     /// back to waiting, which the playlist's next sync fetches, and a track
     /// that was asked into the cache, and that no entry waits on, is fetched
@@ -376,11 +396,12 @@ impl DownloadQueue {
 }
 
 /// Queue `track_ids` for the cache behind what is there, leaving out any
-/// already waiting or being fetched.
+/// already waiting. One being fetched is kept for its own sake again: it may
+/// have been unpinned while it ran, and left alone it would be withdrawn.
 fn owe_into(q: &mut Queue, store: &DownloadStore, track_ids: Vec<i64>) {
     for track in track_ids {
         let queued = q.cache.contains(&track) || q.pending.iter().any(|(t, _)| *t == track);
-        if !queued && !store.in_flight(track) {
+        if !queued && !store.join(track, None) {
             q.cache.push_back(track);
         }
     }
@@ -574,10 +595,9 @@ fn run_download(inner: &Arc<Inner>, db_id: i64) {
     // Under the queue lock, so no entry can join the transfer between being
     // told and the transfer ending: one arriving after this finds no
     // transfer and is queued afresh.
-    if let Some(Ok(_)) = &result
-        && store.kept(db_id)
-    {
-        pin(db_id);
+    if let Some(Ok(_)) = &result {
+        // Through the keep lane, as an unpin is, so the two land in order.
+        store.pin_if_kept(db_id, || crate::remote::keep::pin_arrived(&[db_id]));
     }
     let mut q = inner.queue.lock();
     let settled = match result {
@@ -605,18 +625,6 @@ fn run_download(inner: &Arc<Inner>, db_id: i64) {
         sync(inner);
     }
     trim_cache(inner, false);
-}
-
-/// A track downloaded because someone asked for the file: eviction takes it
-/// only once everything fetched for playback has gone.
-fn pin(db_id: i64) {
-    let pinned = crate::db::pool::shared()
-        .get()
-        .map_err(|e| e.to_string())
-        .and_then(|db| queries::pin_cached(&db.conn, &[db_id]).map_err(|e| e.to_string()));
-    if let Err(e) = pinned {
-        log::warn!("could not pin the download of track {db_id}: {e}");
-    }
 }
 
 /// How often the cache is checked against its limit, at most: each download
@@ -668,12 +676,13 @@ fn trim_cache(inner: &Inner, now: bool) {
     }
 }
 
-/// Moved whenever the cache limit or how far ahead to fetch is changed.
+/// Moved whenever the cache limit, how far ahead to fetch, or what eviction
+/// may take is changed.
 static LIMIT_CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// The cache limit, or how far ahead to fetch, was changed: work the window
-/// out again and evict down to the new limit now, rather than at the next
-/// download.
+/// The cache limit, how far ahead to fetch, or what eviction may take (an
+/// unpin) was changed: work the window out again and evict down to the
+/// limit now, rather than at the next download.
 pub fn cache_limit_changed() {
     LIMIT_CHANGES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     crate::signal::engine_changed().bump();

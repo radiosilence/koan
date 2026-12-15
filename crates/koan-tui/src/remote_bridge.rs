@@ -310,6 +310,7 @@ fn command_loop(client: GraphQLClient, rx: Receiver<PlayerCommand>) {
             | PlayerCommand::DecodeFinished(_)
             | PlayerCommand::RestorePlayMode(_)
             | PlayerCommand::CancelDownloads(_)
+            | PlayerCommand::UnpinDownloads(_)
             | PlayerCommand::RetryDownloads(_)
             | PlayerCommand::TrackQueued => {
                 log::debug!("ignoring {:?} in remote mode", cmd);

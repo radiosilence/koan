@@ -60,7 +60,9 @@ pub struct TextField {
 }
 
 /// How wide a field is drawn for what it takes, on the size scale so it
-/// grows with the text; without one it takes the width it is given.
+/// grows with the text, or the whole width of its place (`Fill`). Without
+/// one it takes only the width its container stretches it to: in a row that
+/// sizes by its content, that is none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldWidth {
     /// A short figure: a year. 64 points.
@@ -69,14 +71,21 @@ pub enum FieldWidth {
     Number,
     /// A name: a username. 200 points.
     Name,
+    /// The whole width of where it stands, and never narrower than a
+    /// `Name`: an address, a token, a sentence. Where the row sizes by its
+    /// content, as a phone's unstacked form row does, that is all it has,
+    /// so a field meant to span the row is in a stacked one.
+    Fill,
 }
 
 impl FieldWidth {
-    fn points(self) -> f32 {
+    /// Its width in points, or `None` for one that takes its place's.
+    fn points(self) -> Option<f32> {
         match self {
-            FieldWidth::Figure => 64.0,
-            FieldWidth::Number => 120.0,
-            FieldWidth::Name => 200.0,
+            FieldWidth::Figure => Some(64.0),
+            FieldWidth::Number => Some(120.0),
+            FieldWidth::Name => Some(200.0),
+            FieldWidth::Fill => None,
         }
     }
 }
@@ -95,7 +104,8 @@ impl TextField {
         }
     }
 
-    /// Drawn as wide as what it takes (`FieldWidth`).
+    /// Drawn at a width on the size scale for what it takes, or across its
+    /// place with `Fill` (`FieldWidth`).
     pub fn width(mut self, width: FieldWidth) -> Self {
         self.width = Some(width);
         self
@@ -158,8 +168,11 @@ impl RenderOnce for TextField {
             .flex()
             .items_center()
             .min_w_0()
-            .when_some(self.width, |field, width| {
-                field.w(look.sized(width.points())).flex_none()
+            .when_some(self.width, |field, width| match width.points() {
+                Some(points) => field.w(look.sized(points)).flex_none(),
+                None => field
+                    .w_full()
+                    .min_w(look.sized(FieldWidth::Name.points().unwrap_or_default())),
             })
             .when(self.ground, |field| {
                 field
