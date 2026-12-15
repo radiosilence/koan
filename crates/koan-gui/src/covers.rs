@@ -249,11 +249,11 @@ impl Covers {
 
 fn format(mime: &str) -> ImageFormat {
     match mime {
-        "image/png" => ImageFormat::Png,
-        "image/gif" => ImageFormat::Gif,
-        "image/webp" => ImageFormat::Webp,
-        "image/bmp" => ImageFormat::Bmp,
-        _ => ImageFormat::Jpeg,
+        "image/png" => ImageFormat::PNG,
+        "image/gif" => ImageFormat::GIF,
+        "image/webp" => ImageFormat::WEBP,
+        "image/bmp" => ImageFormat::BMP,
+        _ => ImageFormat::JPEG,
     }
 }
 

@@ -9,7 +9,7 @@ The Mac app got its consistency from SwiftUI's containers. `Form`, `Section`, `L
 ## Crates
 
 ```
-GPUI (radiosilence/zed, gpui-koan-*)  ->  koan-kit  ->  koan-gui
+GPUI (radiosilence/gpui, gpui-koan-*)  ->  koan-kit  ->  koan-gui
 ```
 
 koan-kit takes GPUI, its platform and its test harness from the vendored GPUI crates, and every component from itself: the text field, the window's root (`Root`) and focus trap (`focus_trap`), the scrollbar (`Scrollbar`) and the panels controls open (`opens_panel`).

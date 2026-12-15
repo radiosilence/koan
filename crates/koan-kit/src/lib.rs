@@ -19,3 +19,15 @@ pub mod raw {
     pub use gpui::*;
     pub use gpui_platform as platform;
 }
+
+/// A window's capture with its channels in the order image files keep them.
+/// GPUI captures in BGRA, as the renderer draws.
+pub fn rgba(capture: gpui::BgraImage) -> image::RgbaImage {
+    let size = capture.size();
+    let (width, height) = (size.width.0 as u32, size.height.0 as u32);
+    let mut pixels = capture.into_bytes();
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    image::RgbaImage::from_raw(width, height, pixels).expect("a capture holds its pixels")
+}

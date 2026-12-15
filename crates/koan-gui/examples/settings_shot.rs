@@ -75,7 +75,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         cx.update_window(window.into(), |_, window, _| window.refresh())?;
         cx.run_until_parked();
         let path = out.join(format!("settings-{name}.png"));
-        cx.capture_screenshot(window.into())?.save(&path)?;
+        koan_kit::rgba(cx.capture_screenshot(window.into())?).save(&path)?;
         println!("{}", path.display());
         cx.update_window(window.into(), |_, window, _| window.remove_window())?;
         Ok(())

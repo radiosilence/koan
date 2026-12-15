@@ -67,7 +67,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             cx.update(|cx| book.update(cx, |book, cx| book.show(*story, cx)));
             cx.update_window(window.into(), |_, window, _| window.refresh())?;
             cx.run_until_parked();
-            shots[index].push(cx.capture_screenshot(window.into())?);
+            shots[index].push(koan_kit::rgba(cx.capture_screenshot(window.into())?));
         }
     }
 

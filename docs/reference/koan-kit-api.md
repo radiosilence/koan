@@ -4,6 +4,24 @@
 
 Every item an app can name through koan-kit's public paths, with its doc comment and signature, grouped by the module it is named from and then by the file it is written in. The [guide](../guide/koan-kit.md) says how the parts fit together. `koan_kit::raw`, GPUI re-exported whole, is left out: an app reaches for it only where nothing here serves, and says why.
 
+## `koan_kit`
+
+kōan's design system for GPUI: the theme (tokens, type roles, Geist Mono,
+the icon set, the accent, the wash) and the components every page is
+built from. It knows nothing of the engine or of kōan's data, so it is
+built and tested alone; `cargo run -p koan-kit` opens the storybook, which
+shows every component.
+The design is `docs/design/koan-kit.md`.
+
+#### `rgba`
+
+*function* · A window's capture with its channels in the order image files keep them.
+GPUI captures in BGRA, as the renderer draws.
+
+```rust
+pub fn rgba(capture: gpui::BgraImage) -> image::RgbaImage
+```
+
 ## `koan_kit::app`
 
 The app model a koan-kit app is written in, and the composition its pages

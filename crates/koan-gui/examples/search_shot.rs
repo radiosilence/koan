@@ -100,18 +100,18 @@ fn main() -> Result<(), Box<dyn Error>> {
                 key(&mut cx, window, Box::leak(c.to_string().into_boxed_str()))?;
             }
             settle(&mut cx, window)?;
-            cx.capture_screenshot(window)?
+            koan_kit::rgba(cx.capture_screenshot(window)?)
                 .save(out.join(format!("search-{name}-{look}.png")))?;
             act(&mut cx, window, Box::new(MoveDown))?;
             settle(&mut cx, window)?;
-            cx.capture_screenshot(window)?
+            koan_kit::rgba(cx.capture_screenshot(window)?)
                 .save(out.join(format!("search-{name}-lit-{look}.png")))?;
             // Down to the last row, "All results…", scrolled into view.
             for _ in 0..20 {
                 act(&mut cx, window, Box::new(MoveDown))?;
             }
             settle(&mut cx, window)?;
-            cx.capture_screenshot(window)?
+            koan_kit::rgba(cx.capture_screenshot(window)?)
                 .save(out.join(format!("search-{name}-last-{look}.png")))?;
             if name == "small" {
                 // Back to the top, then the wheel over the middle of the
@@ -136,7 +136,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     cx.run_until_parked();
                 }
                 settle(&mut cx, window)?;
-                cx.capture_screenshot(window)?
+                koan_kit::rgba(cx.capture_screenshot(window)?)
                     .save(out.join(format!("search-{name}-wheel-{look}.png")))?;
             }
             // Escape twice: the query emptied, then the box closed.

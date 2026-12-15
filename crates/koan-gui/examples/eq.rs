@@ -322,7 +322,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         })?;
         cx.allow_parking();
         settle(&mut cx, window.into())?;
-        shots.push(cx.capture_screenshot(window.into())?);
+        shots.push(koan_kit::rgba(cx.capture_screenshot(window.into())?));
     }
     let (w, h) = (shots[0].width(), shots[0].height());
     let mut sheet = image::RgbaImage::new(w * 2, h);
@@ -387,7 +387,7 @@ fn phone_shots(
             theme::pin_appearance(Some(dark), window, cx)
         })?;
         settle(cx, window)?;
-        shots.push(cx.capture_screenshot(window)?);
+        shots.push(koan_kit::rgba(cx.capture_screenshot(window)?));
     }
     let (w, h) = (shots[0].width(), shots[0].height());
     let mut sheet = image::RgbaImage::new(w * 2, h);

@@ -196,19 +196,19 @@ fn main() -> Result<(), Box<dyn Error>> {
                 "phone-{name}-{}.png",
                 if dark { "dark" } else { "light" }
             ));
-            cx.capture_screenshot(window)?.save(&file)?;
+            koan_kit::rgba(cx.capture_screenshot(window)?).save(&file)?;
         }
         if page {
             scroll(&mut cx, window, SCROLLED)?;
             settle(&mut cx, window)?;
             let file = out.join(format!("phone-{name}-scrolled.png"));
-            cx.capture_screenshot(window)?.save(&file)?;
+            koan_kit::rgba(cx.capture_screenshot(window)?).save(&file)?;
             scroll(&mut cx, window, -SCROLLED)?;
             // The far end, its last row clear of the foot.
             scroll(&mut cx, window, TO_END)?;
             settle(&mut cx, window)?;
             let file = out.join(format!("phone-{name}-end.png"));
-            cx.capture_screenshot(window)?.save(&file)?;
+            koan_kit::rgba(cx.capture_screenshot(window)?).save(&file)?;
             scroll(&mut cx, window, -TO_END)?;
         }
     }
@@ -336,7 +336,7 @@ fn across(
             window.bounds_changed(cx);
         })?;
         settle(cx, window)?;
-        cx.capture_screenshot(window)?
+        koan_kit::rgba(cx.capture_screenshot(window)?)
             .save(out.join(format!("phone-across-{name}.png")))?;
         let at = cx.update(|cx| shell.read(cx).route(cx));
         if at != route {
@@ -385,7 +385,7 @@ fn swipe_back(
             "phone-swipe-back-{}.png",
             if dark { "dark" } else { "light" }
         ));
-        cx.capture_screenshot(window)?.save(&file)?;
+        koan_kit::rgba(cx.capture_screenshot(window)?).save(&file)?;
     }
     gesture(cx, BackGesturePhase::Committed, 0.45)?;
     cx.run_until_parked();
@@ -469,7 +469,7 @@ fn swipe_close(
         cx.update_window(window, |_, window, cx| window.simulate_next_frame(cx))?;
         cx.run_until_parked();
         let open = cx.update(|cx| shell.read(cx).now_playing_open());
-        Ok((open, cx.capture_screenshot(window)?))
+        Ok((open, koan_kit::rgba(cx.capture_screenshot(window)?)))
     };
     let mut frames = Vec::new();
     let mut y = 300.0;

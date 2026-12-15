@@ -10,13 +10,13 @@ repository = "https://github.com/radiosilence/koan"
 license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
-# GPUI from koan's fork of Zed (radiosilence/zed, branch `koan`): Zed's GPUI
-# with koan's commits, each proposed upstream, published as gpui-koan-*.
-# Pinned to a revision; the library names stay Zed's (`gpui`,
-# `gpui_platform`).
-gpui = { package = "gpui-koan", git = "https://github.com/radiosilence/zed", rev = "3740917b7f12c0a0023a79c78bbe4047802b3c63" }
+# GPUI from koan's fork of it (radiosilence/gpui, branch `koan`):
+# zed-industries/gpui's main with koan's changes, the crates renamed
+# gpui-koan-*. Pinned to a revision; the library names stay upstream's
+# (`gpui`, `gpui_platform`).
+gpui = { package = "gpui-koan", git = "https://github.com/radiosilence/gpui", rev = "e55e3c5e9886cf8607d14233877485511706e132" }
 # `font-kit` is the macOS text system: without it GPUI draws no text.
-gpui_platform = { package = "gpui-koan-platform", git = "https://github.com/radiosilence/zed", rev = "3740917b7f12c0a0023a79c78bbe4047802b3c63", features = ["font-kit"] }
+gpui_platform = { package = "gpui-koan-platform", git = "https://github.com/radiosilence/gpui", rev = "e55e3c5e9886cf8607d14233877485511706e132", features = ["font-kit"] }
 # kōan's push relay's client: radiosilence/koan-push-relay.
 koan-relay-client = "0.1.2"
 # Internal crates. Keep the version in step with [workspace.package] above —

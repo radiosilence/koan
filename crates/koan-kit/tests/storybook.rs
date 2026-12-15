@@ -59,6 +59,7 @@ fn every_page_draws_in_both_appearances() {
             let shot = cx
                 .capture_screenshot(window.into())
                 .unwrap_or_else(|e| panic!("{} did not draw: {e}", story.slug()));
+            let shot = koan_kit::rgba(shot);
             let drawn = colours(&shot);
             assert!(
                 drawn > 16,

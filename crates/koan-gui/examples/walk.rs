@@ -144,7 +144,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 page.name,
                 if dark { "dark" } else { "light" }
             ));
-            cx.capture_screenshot(window)?.save(&file)?;
+            koan_kit::rgba(cx.capture_screenshot(window)?).save(&file)?;
         }
         // Scrolled a little way, the page under the toolbar.
         for _ in 0..SHOT_STEPS {
@@ -160,7 +160,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 page.name,
                 if dark { "dark" } else { "light" }
             ));
-            cx.capture_screenshot(window)?.save(&file)?;
+            koan_kit::rgba(cx.capture_screenshot(window)?).save(&file)?;
         }
         for _ in 0..SHOT_STEPS {
             wheel(&mut cx, window, 1.0)?;

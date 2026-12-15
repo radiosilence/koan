@@ -158,7 +158,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             settle(&mut cx, window)?;
             cx.update_window(window, |_, window, cx| open(&record, window, cx))?;
             settle(&mut cx, window)?;
-            shots.push(cx.capture_screenshot(window)?);
+            shots.push(koan_kit::rgba(cx.capture_screenshot(window)?));
             // Closed as a person closes it, before the next: the app's sheets
             // outlive a window. The search box takes Escape twice, once to
             // clear its query.

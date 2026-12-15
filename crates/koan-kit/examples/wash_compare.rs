@@ -111,7 +111,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             cx.new(|_| Baked(baked))
         })?;
         cx.run_until_parked();
-        let before = cx.capture_screenshot(window.into())?;
+        let before = koan_kit::rgba(cx.capture_screenshot(window.into())?);
 
         let bg = Palette::of(dark).bg.hsla().to_rgb();
         let animated = Animated::new();
@@ -125,7 +125,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             cx.new(|_| Shaded(shaded, animated))
         })?;
         cx.run_until_parked();
-        let after = cx.capture_screenshot(window.into())?;
+        let after = koan_kit::rgba(cx.capture_screenshot(window.into())?);
 
         let (mut sum, mut worst, mut n) = (0u64, 0u8, 0u64);
         for (a, b) in before.pixels().zip(after.pixels()) {
