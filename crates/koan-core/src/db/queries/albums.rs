@@ -300,10 +300,33 @@ pub struct OnDevice {
 /// What a listing narrowed to the device selects after the album columns, and
 /// what `AlbumOrder::Downloaded` sorts by. Correlated rather than joined, so
 /// only the records that pass the narrowing are counted.
-const ON_DEVICE_COLUMNS: &str = ",
-    (SELECT SUM(COALESCE(d.cached_path, d.path) IS NOT NULL) FROM tracks d WHERE d.album_id = al.id) AS have,
+/// How much of each record is here: `have` counts its tracks that `here`
+/// (over tracks aliased `d`) holds for.
+fn on_device_columns(here: &str) -> String {
+    format!(
+        ",
+    (SELECT SUM({here}) FROM tracks d WHERE d.album_id = al.id) AS have,
     (SELECT COUNT(*) FROM tracks d WHERE d.album_id = al.id) AS total,
-    (SELECT MAX(COALESCE(d.cache_download_date, 0)) FROM tracks d WHERE d.album_id = al.id) AS fetched";
+    (SELECT MAX(COALESCE(d.cache_download_date, 0)) FROM tracks d WHERE d.album_id = al.id) AS fetched"
+    )
+}
+
+/// A track that can play here, over tracks aliased `alias`: downloaded, or a
+/// file in the library.
+pub(crate) fn playable_here(alias: &str) -> String {
+    format!("COALESCE({alias}.cached_path, {alias}.path) IS NOT NULL")
+}
+
+/// A track kept on this device, over tracks aliased `alias`: a file in the
+/// library, or a download the person pinned: what the Downloaded shelf
+/// lists. A download fetched only to play is left out, a favourite record's
+/// too, though eviction leaves those alone while the favourite stands.
+pub(crate) fn kept_here(alias: &str) -> String {
+    format!(
+        "({alias}.path IS NOT NULL
+          OR ({alias}.cached_path IS NOT NULL AND {alias}.cache_pinned != 0))"
+    )
+}
 
 /// Narrowing by what the records are, shared by the album and artist listings:
 /// an artist passes when any of their albums does.
@@ -330,6 +353,9 @@ pub struct AlbumFilter<'a> {
     /// Records with at least one track that can play here: downloaded, or a
     /// file in the library. What offline narrows to.
     pub on_device: bool,
+    /// Records with at least one track kept here (`kept_here`): a file in the
+    /// library or a pinned download. The Downloaded shelf.
+    pub kept: bool,
 }
 
 impl AlbumFilter<'_> {
@@ -364,11 +390,16 @@ impl AlbumFilter<'_> {
             params.push(Box::new(to));
         }
         if self.on_device {
-            wheres.push(
-                "EXISTS (SELECT 1 FROM tracks d WHERE d.album_id = al.id
-                         AND COALESCE(d.cached_path, d.path) IS NOT NULL)"
-                    .into(),
-            );
+            wheres.push(format!(
+                "EXISTS (SELECT 1 FROM tracks d WHERE d.album_id = al.id AND {})",
+                playable_here("d")
+            ));
+        }
+        if self.kept {
+            wheres.push(format!(
+                "EXISTS (SELECT 1 FROM tracks d WHERE d.album_id = al.id AND {})",
+                kept_here("d")
+            ));
         }
         if let Some(genre) = self.genre {
             wheres.push(
@@ -482,13 +513,24 @@ pub fn list_albums_counted(
 
 fn list_albums_resolved(conn: &Connection, q: &AlbumQuery) -> Result<Vec<AlbumRow>, DbError> {
     let (body, mut params) = album_body(conn, q)?;
-    let counted = q.filter.on_device || q.order == AlbumOrder::Downloaded;
+    let counted = q.filter.on_device || q.filter.kept || q.order == AlbumOrder::Downloaded;
+    // Narrowed to what is kept, a record counts what is kept of it (offline
+    // too: what is kept can play); anything else counts what can play.
+    let here = if q.filter.kept {
+        kept_here("d")
+    } else {
+        playable_here("d")
+    };
     let mut sql = format!(
         "SELECT al.id, al.title, al.artist_id, a.name, al.date,
                 al.total_discs, al.total_tracks, al.codec, al.label, al.remote_id,
                 al.added_at, al.release_types{}
          {body} ORDER BY ",
-        if counted { ON_DEVICE_COLUMNS } else { "" }
+        if counted {
+            on_device_columns(&here)
+        } else {
+            String::new()
+        }
     );
     let order = match q.order {
         AlbumOrder::LastPlayed if q.played.is_none() => AlbumOrder::RecentlyAdded,

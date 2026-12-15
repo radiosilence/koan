@@ -1,0 +1,1 @@
+- **Pinned downloads stay.** A download you pin (**Pin to Device**, formerly Download to Cache) is never evicted, whatever the cache limit; **Unpin** leaves its files for eviction to take in turn. Pinning a track already downloaded to play keeps it where it is, and the Downloaded shelf and filter list what is pinned or in your library folders, not what was fetched only to play.

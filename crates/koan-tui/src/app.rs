@@ -88,6 +88,7 @@ pub enum ContextAction {
     GoToAlbumArtist,
     AddToPlaylist,
     Download,
+    Unpin,
     RemoveDownload,
     /// A rule between groups of items.
     Separator,
@@ -1968,23 +1969,47 @@ impl App {
                 self.open_actions_menu(title, items);
             }
             browse::Action::Download(ids) => {
-                let wanted: Vec<i64> = koan_core::db::pool::shared()
+                // Every track from a server is pinned; those already
+                // downloaded to play are pinned where they are.
+                let rows = koan_core::db::pool::shared()
+                    .get()
+                    .ok()
+                    .and_then(|db| koan_core::db::queries::tracks_by_ids(&db.conn, &ids).ok())
+                    .unwrap_or_default();
+                let fetch = rows.iter().filter(|t| super::tasks::needs_fetch(t)).count();
+                let wanted: Vec<i64> = rows
+                    .iter()
+                    .filter(|t| t.remote_id.is_some() && t.path.is_none())
+                    .map(|t| t.id)
+                    .collect();
+                let plural = |n: usize| if n == 1 { "" } else { "s" };
+                let line = match (wanted.len(), fetch) {
+                    (0, _) => "nothing to pin: these are library files".into(),
+                    (n, 0) => format!("pinned {n} track{}, already here", plural(n)),
+                    (n, f) => format!("pinned {n} track{}, downloading {f}", plural(n)),
+                };
+                self.tx.send(PlayerCommand::CacheTracks(wanted)).ok();
+                self.say(line);
+            }
+            browse::Action::Unpin(ids) => {
+                // Only a server's tracks are ever pinned: a library file is
+                // the person's own and was never in the cache's reach.
+                let pinned = koan_core::db::pool::shared()
                     .get()
                     .ok()
                     .and_then(|db| koan_core::db::queries::tracks_by_ids(&db.conn, &ids).ok())
                     .unwrap_or_default()
-                    .into_iter()
-                    .filter(super::tasks::needs_fetch)
-                    .map(|t| t.id)
-                    .collect();
-                let n = wanted.len();
-                let line = if n == 0 {
-                    "nothing to download: already on this device".into()
-                } else {
-                    format!("downloading {n} track{}", if n == 1 { "" } else { "s" })
-                };
-                self.tx.send(PlayerCommand::CacheTracks(wanted)).ok();
-                self.say(line);
+                    .iter()
+                    .filter(|t| t.remote_id.is_some() && t.path.is_none())
+                    .count();
+                self.tx.send(PlayerCommand::UnpinDownloads(ids)).ok();
+                self.say(match pinned {
+                    0 => "nothing to unpin: these are library files".into(),
+                    n => format!(
+                        "unpinned {n} track{}: eviction may take them",
+                        if n == 1 { "" } else { "s" }
+                    ),
+                });
             }
             browse::Action::RemoveDownload(ids) => {
                 let (tx, state) = (self.task_tx.clone(), Arc::clone(&self.state));
@@ -2830,6 +2855,14 @@ impl App {
                     return;
                 }
                 self.apply_browse(browse::Action::Download(ids));
+            }
+            ContextAction::Unpin => {
+                let ids = self.queue_choice();
+                if ids.is_empty() {
+                    self.say("that track is not in the library");
+                    return;
+                }
+                self.apply_browse(browse::Action::Unpin(ids));
             }
             ContextAction::RemoveDownload => {
                 let ids = self.queue_choice();

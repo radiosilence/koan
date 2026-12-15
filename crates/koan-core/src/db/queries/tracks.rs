@@ -886,7 +886,7 @@ pub fn set_cached_path(conn: &Connection, track_id: i64, path: &str) -> Result<(
     Ok(())
 }
 
-/// Mark these tracks' downloads as asked for, so eviction takes them last.
+/// Mark these tracks' downloads as asked for, so eviction leaves them alone.
 /// Tracks with no download are left alone.
 pub fn pin_cached(conn: &Connection, track_ids: &[i64]) -> Result<(), DbError> {
     if track_ids.is_empty() {
@@ -932,6 +932,21 @@ pub fn unwant(conn: &Connection, track_ids: &[i64]) -> Result<(), DbError> {
     Ok(())
 }
 
+/// Unpin these tracks: a file already here stays, as any other download
+/// does, until eviction or the person removes it; one not yet here is owed no
+/// more.
+pub fn unpin(conn: &Connection, track_ids: &[i64]) -> Result<(), DbError> {
+    if track_ids.is_empty() {
+        return Ok(());
+    }
+    conn.execute(
+        "UPDATE tracks SET cache_pinned = 0
+         WHERE id IN (SELECT value FROM json_each(?1)) AND cache_pinned != 0",
+        [super::json_list(track_ids)],
+    )?;
+    Ok(())
+}
+
 /// Tracks the person asked for whose files have not arrived: pinned, with
 /// a copy on the server and none recorded here. In library order, so an
 /// album arrives in its running order.
@@ -970,14 +985,12 @@ pub struct CachedFile {
     pub track_id: i64,
     pub path: String,
     pub size: i64,
-    pub pinned: bool,
 }
 
-/// Downloaded files in the order eviction takes them: everything fetched to
-/// play before anything downloaded on request, least recently used first
-/// within each. A file whose album has a favourite in it is never listed, nor
-/// is one shared with such a file's track. A file recorded by several tracks
-/// is listed once per track, and the caller removes it once.
+/// Downloaded files in the order eviction takes them, least recently used
+/// first. A pinned file is never listed, nor is a file whose album has a
+/// favourite in it, nor one shared with either's track. A file recorded by
+/// several tracks is listed once per track, and the caller removes it once.
 ///
 /// A download counts as a use: a record fetched for offline listening has
 /// never been played, and ranking it by plays alone would make it the first to go.
@@ -985,7 +998,7 @@ pub fn cached_files_lru(conn: &Connection) -> Result<Vec<CachedFile>, DbError> {
     // play_history is pre-aggregated rather than queried per track. Rows with
     // no recorded use sort first (NULL before any value).
     let mut stmt = conn.prepare(
-        "SELECT t.id, t.cached_path, COALESCE(t.cache_size_bytes, 0), t.cache_pinned != 0
+        "SELECT t.id, t.cached_path, COALESCE(t.cache_size_bytes, 0)
          FROM tracks t
          LEFT JOIN (SELECT track_id, MAX(played_at) as last_play
                     FROM play_history GROUP BY track_id) ph_max
@@ -996,8 +1009,9 @@ pub fn cached_files_lru(conn: &Connection) -> Result<Vec<CachedFile>, DbError> {
                              JOIN tracks ft ON ft.id = f.track_id
                                            AND (ft.id = s.id OR ft.album_id = s.album_id)
                            WHERE s.cached_path = t.cached_path)
-         ORDER BY t.cache_pinned != 0,
-                  NULLIF(MAX(COALESCE(ph_max.last_play, 0), COALESCE(t.cache_download_date, 0)), 0),
+           AND NOT EXISTS (SELECT 1 FROM tracks p
+                           WHERE p.cached_path = t.cached_path AND p.cache_pinned != 0)
+         ORDER BY NULLIF(MAX(COALESCE(ph_max.last_play, 0), COALESCE(t.cache_download_date, 0)), 0),
                   t.album_id, t.disc, t.track_number",
     )?;
     let rows = stmt.query_map([], |row| {
@@ -1005,7 +1019,6 @@ pub fn cached_files_lru(conn: &Connection) -> Result<Vec<CachedFile>, DbError> {
             track_id: row.get(0)?,
             path: row.get(1)?,
             size: row.get(2)?,
-            pinned: row.get(3)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -1015,21 +1028,22 @@ pub fn cached_files_lru(conn: &Connection) -> Result<Vec<CachedFile>, DbError> {
 /// them, which then need not rank them against the whole play history.
 pub fn cached_files(conn: &Connection) -> Result<Vec<CachedFile>, DbError> {
     let mut stmt = conn.prepare_cached(
-        "SELECT t.id, t.cached_path, COALESCE(t.cache_size_bytes, 0), t.cache_pinned != 0
+        "SELECT t.id, t.cached_path, COALESCE(t.cache_size_bytes, 0)
          FROM tracks t
          WHERE t.cached_path IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM tracks s
                              JOIN favourites f
                              JOIN tracks ft ON ft.id = f.track_id
                                            AND (ft.id = s.id OR ft.album_id = s.album_id)
-                           WHERE s.cached_path = t.cached_path)",
+                           WHERE s.cached_path = t.cached_path)
+           AND NOT EXISTS (SELECT 1 FROM tracks p
+                           WHERE p.cached_path = t.cached_path AND p.cache_pinned != 0)",
     )?;
     let rows = stmt.query_map([], |row| {
         Ok(CachedFile {
             track_id: row.get(0)?,
             path: row.get(1)?,
             size: row.get(2)?,
-            pinned: row.get(3)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -1074,6 +1088,46 @@ pub fn total_cache_size(conn: &Connection) -> Result<i64, DbError> {
         |row| row.get(0),
     )?;
     Ok(size)
+}
+
+/// The download cache's bytes by what eviction does with them, each file
+/// counted once: pinned (any track recording it is pinned), then in a
+/// favourite record (not pinned, but never evicted either), then the rest.
+pub fn cache_split(conn: &Connection) -> Result<CacheSplit, DbError> {
+    let (pinned, favourite, other) = conn.query_row(
+        "SELECT COALESCE(SUM(CASE WHEN pinned THEN size END), 0),
+                COALESCE(SUM(CASE WHEN NOT pinned AND favourite THEN size END), 0),
+                COALESCE(SUM(CASE WHEN NOT pinned AND NOT favourite THEN size END), 0)
+         FROM (SELECT MAX(t.cache_size_bytes) AS size,
+                      MAX(t.cache_pinned != 0) AS pinned,
+                      MAX(EXISTS (SELECT 1 FROM favourites f
+                                    JOIN tracks ft ON ft.id = f.track_id
+                                                  AND (ft.id = t.id OR ft.album_id = t.album_id)))
+                        AS favourite
+               FROM tracks t WHERE t.cached_path IS NOT NULL GROUP BY t.cached_path)",
+        [],
+        |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        },
+    )?;
+    Ok(CacheSplit {
+        pinned: pinned.max(0) as u64,
+        favourite: favourite.max(0) as u64,
+        other: other.max(0) as u64,
+    })
+}
+
+/// Downloaded bytes by what eviction does with them: pinned and favourite
+/// records' it never takes; the rest, fetched to play, it does.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CacheSplit {
+    pub pinned: u64,
+    pub favourite: u64,
+    pub other: u64,
 }
 
 /// Resolve the best playback source for a track. Local > Cached > Remote.
@@ -3722,10 +3776,10 @@ mod tests {
     }
 
     #[test]
-    fn pinned_downloads_are_evicted_after_everything_fetched_to_play() {
+    fn pinned_downloads_are_never_evicted() {
         crate::config::isolate_config_for_tests();
         let db = test_db();
-        // The pinned album is the least recently used, and still goes last.
+        // The pinned album is the least recently used, and still stays.
         let ids = cached_tracks(
             &db,
             &[
@@ -3740,9 +3794,38 @@ mod tests {
         crate::helpers::evict_cache(&db, &cfg, &Default::default(), false);
         assert_eq!(still_cached(&db, &ids), vec![ids[0]]);
 
+        // Over the limit on pins alone, the pins stay.
         cfg.remote.cache_limit = Some("5MB".into());
         crate::helpers::evict_cache(&db, &cfg, &Default::default(), false);
-        assert!(still_cached(&db, &ids).is_empty(), "pinned is not forever");
+        assert_eq!(still_cached(&db, &ids), vec![ids[0]]);
+
+        // Unpinned, it goes like any other.
+        unpin(&db.conn, &[ids[0]]).unwrap();
+        crate::helpers::evict_cache(&db, &cfg, &Default::default(), false);
+        assert!(still_cached(&db, &ids).is_empty());
+    }
+
+    #[test]
+    fn the_cache_splits_into_pinned_and_fetched_to_play() {
+        let db = test_db();
+        let ids = cached_tracks(&db, &[("Pinned", 1000, true), ("Played", 2000, false)]);
+        let split = cache_split(&db.conn).unwrap();
+        assert_eq!(
+            split,
+            CacheSplit {
+                pinned: 10_000_000,
+                favourite: 0,
+                other: 10_000_000
+            }
+        );
+        unpin(&db.conn, &[ids[0]]).unwrap();
+        assert_eq!(cache_split(&db.conn).unwrap().other, 20_000_000);
+
+        // A favourite's record is kept whatever eviction wants.
+        crate::db::queries::add_favourite(&db.conn, crate::db::queries::LOCAL_USER, ids[1])
+            .unwrap();
+        let split = cache_split(&db.conn).unwrap();
+        assert_eq!((split.favourite, split.other), (10_000_000, 10_000_000));
     }
 
     #[test]

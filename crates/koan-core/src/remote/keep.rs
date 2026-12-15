@@ -14,6 +14,11 @@ use crate::db::queries;
 enum Change {
     Want(Vec<i64>),
     Unwant(Vec<i64>),
+    /// A download asked for arrived: its file is pinned.
+    Arrived(Vec<i64>),
+    /// Unpinned: files here stay, unprotected, and what is owed is owed no
+    /// more.
+    Unpin(Vec<i64>),
     /// Downloads were cleared: what is still owed goes to the queue, in
     /// order behind every ask made before the clear.
     Cleared(std::collections::HashSet<i64>),
@@ -49,12 +54,31 @@ fn write(change: &Change) {
             match change {
                 Change::Want(ids) => queries::want_kept(&db.conn, ids),
                 Change::Unwant(ids) => queries::unwant(&db.conn, ids),
+                Change::Unpin(ids) => queries::unpin(&db.conn, ids),
+                Change::Arrived(ids) => queries::pin_cached(&db.conn, ids),
                 Change::Cleared(_) => Ok(()),
             }
             .map_err(|e| e.to_string())
         });
-    if let Err(e) = result {
-        log::warn!("could not record which downloads are wanted: {e}");
+    match result {
+        // A pin or an unpin moves what the Downloaded shelf holds.
+        Ok(())
+            if matches!(
+                change,
+                Change::Want(_) | Change::Unpin(_) | Change::Arrived(_)
+            ) =>
+        {
+            queries::library_written();
+            crate::signal::engine_changed().bump();
+            // An unpin gives eviction files it may take: trim now, once the
+            // mark is cleared, rather than at the next download, so a cache
+            // over its limit comes down when it is unpinned.
+            if matches!(change, Change::Unpin(_)) {
+                crate::remote::queue::cache_limit_changed();
+            }
+        }
+        Ok(()) => {}
+        Err(e) => log::warn!("could not record which downloads are wanted: {e}"),
     }
 }
 
@@ -80,6 +104,26 @@ pub fn want(track_ids: &[i64]) {
 pub fn unwant(track_ids: &[i64]) {
     if !track_ids.is_empty() {
         send(Change::Unwant(track_ids.to_vec()));
+    }
+}
+
+/// Downloads asked for arrived: pin their files. Through the lane, so an
+/// unpin sent after it lands after it. Only ever enqueues, since its caller
+/// holds the download store's lock: without the lane it does nothing, and
+/// the mark `want` set when the track was asked for stands.
+pub fn pin_arrived(track_ids: &[i64]) {
+    if track_ids.is_empty() {
+        return;
+    }
+    if let Some(lane) = lane() {
+        lane.send(Change::Arrived(track_ids.to_vec())).ok();
+    }
+}
+
+/// The person unpinned these tracks.
+pub fn unpin(track_ids: &[i64]) {
+    if !track_ids.is_empty() {
+        send(Change::Unpin(track_ids.to_vec()));
     }
 }
 

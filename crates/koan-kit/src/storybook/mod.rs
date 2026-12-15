@@ -28,7 +28,7 @@ use crate::components::{
     RowKind, RowMetrics, ScrollArea, SectionHeader, SectionHeading, Segmented, SelectionBar,
     Slider, Sparkline, Spinner, StatusBlock, StatusLine, Stepper, TabStrip, TableRow, TextArea,
     TextField, TileArt, TileMark, TileSleeve, Toggle, Toolbar, ToolbarButton, ToolbarTitle,
-    Tooltip, TwoLines,
+    Tooltip, TwoLines, UsageBar,
 };
 use crate::theme::{
     self, Accent, HAIRLINE, Icon, KoanIcon, KoanStyled, KoanTheme, Look, Space, Tone, TypeRole,
@@ -1068,6 +1068,25 @@ impl StoryContent {
                         Meter::new("meter-coloured", 0.85)
                             .color(look.palette.muted.hsla())
                             .height(px(6.0)),
+                    )
+                    .into_any_element(),
+                SectionHeader::new("Usage").into_any_element(),
+                div()
+                    .w(look.spaced(320.0))
+                    .child(
+                        UsageBar::new("usage")
+                            .capacity(Some(10.0))
+                            .kind(4.2, "pinned 4.2 GB", Tone::Accent)
+                            .faint_kind(2.1, "fetched to play 2.1 GB", Tone::Muted)
+                            .kind(0.3, "covers 300 MB", Tone::Muted),
+                    )
+                    .into_any_element(),
+                div()
+                    .w(look.spaced(320.0))
+                    .child(
+                        UsageBar::new("usage-over")
+                            .capacity(Some(4.0))
+                            .kind(5.0, "pinned 5 GB, over the 4 GB limit", Tone::Bad),
                     )
                     .into_any_element(),
                 SectionHeader::new("Rings").into_any_element(),

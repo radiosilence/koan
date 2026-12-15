@@ -682,15 +682,17 @@ private fun TrackItems(row: QueueRow, trackIds: List<Long>, act: (() -> Unit) ->
         val (title, name) = if (heading) "Share Album" to (row as QueueRow.Album).group.album else "Share" to first.title
         KoanMenuItem(title, KoanIcons.share) { act { app.share(name) { trackIds } } }
     }
-    // A track knows whether its file is here; a run is usually part of the way there, and both apply.
+    // Pinning applies on disk or not. A track knows whether its file is here, so
+    // removing is offered only then; a run is usually part of the way there.
     if (trackId != null) {
+        KoanMenuItem("Pin to Device", KoanIcons.downloads) { act { app.mirror.launch { downloadToCache(listOf(trackId)) } } }
+        KoanMenuItem("Unpin", KoanIcons.downloads) { act { app.mirror.launch { unpinDownloads(listOf(trackId)) } } }
         if (first.onDisk) {
             KoanMenuItem("Remove Download", KoanIcons.clear) { act { app.mirror.launch { clearDownloads(listOf(trackId)) } } }
-        } else {
-            KoanMenuItem("Download", KoanIcons.downloads) { act { app.mirror.launch { downloadToCache(listOf(trackId)) } } }
         }
     } else {
-        KoanMenuItem("Download All", KoanIcons.downloads) { act { app.mirror.launch { downloadToCache(trackIds) } } }
+        KoanMenuItem("Pin All to Device", KoanIcons.downloads) { act { app.mirror.launch { downloadToCache(trackIds) } } }
+        KoanMenuItem("Unpin", KoanIcons.downloads) { act { app.mirror.launch { unpinDownloads(trackIds) } } }
         KoanMenuItem("Remove Downloads", KoanIcons.clear) { act { app.mirror.launch { clearDownloads(trackIds) } } }
     }
 }

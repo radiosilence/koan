@@ -67,12 +67,12 @@ pub fn queue_items(of: MenuFor, share: bool) -> Vec<(ContextAction, &'static str
                     ),
                     (GoToAlbum, "Go to album", 'a'),
                     (GoToArtist, "Go to artist", 'r'),
-                    if on_disk {
-                        (RemoveDownload, "Remove downloaded file", 'u')
-                    } else {
-                        (Download, "Download to cache", 'l')
-                    },
+                    (Download, "Pin to device", 'l'),
+                    (Unpin, "Unpin", 'n'),
                 ]);
+                if on_disk {
+                    items.push((RemoveDownload, "Remove downloaded file", 'u'));
+                }
                 if share {
                     items.push((CopyShareLink, "Copy share link", 's'));
                 }
@@ -95,7 +95,8 @@ pub fn queue_items(of: MenuFor, share: bool) -> Vec<(ContextAction, &'static str
                     },
                     'f',
                 ),
-                (Download, "Download to cache", 'l'),
+                (Download, "Pin to device", 'l'),
+                (Unpin, "Unpin", 'n'),
                 (RemoveDownload, "Remove downloaded files", 'u'),
             ]);
             if share {
@@ -263,7 +264,7 @@ mod tests {
             on_disk: true,
         });
         assert!(track.contains(&"Remove favourite") && track.contains(&"Remove downloaded file"));
-        assert!(!track.contains(&"Download to cache"));
+        assert!(track.contains(&"Pin to device") && track.contains(&"Unpin"));
         assert!(labels(MenuFor::Album).contains(&"Remove album"));
         assert!(!labels(MenuFor::Tracks { favourite: false }).contains(&"Play"));
     }

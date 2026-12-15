@@ -8,22 +8,27 @@ import cc.blit.koan.ui.theme.KoanIcons
 import cc.blit.koan.ui.theme.KoanMenuItem
 
 /**
- * Fetching for offline, and throwing the copies away. Both skip what does not
- * apply: fetching passes over what is already here, removing over what is not.
+ * Pinning for offline, unpinning, and throwing the copies away. Pinning
+ * fetches what is not here and keeps what is; removing passes over what is
+ * not here.
  */
 object Downloads {
     fun fetch(mirror: EngineMirror, trackIds: suspend KoanEngine.() -> List<Long>) =
         mirror.launch { trackIds().takeIf { it.isNotEmpty() }?.let { downloadToCache(it) } }
+
+    fun unpin(mirror: EngineMirror, trackIds: suspend KoanEngine.() -> List<Long>) =
+        mirror.launch { trackIds().takeIf { it.isNotEmpty() }?.let { unpinDownloads(it) } }
 
     fun remove(mirror: EngineMirror, trackIds: suspend KoanEngine.() -> List<Long>) =
         mirror.launch { trackIds().takeIf { it.isNotEmpty() }?.let { clearDownloads(it) } }
 }
 
 /**
- * A menu's download items, offered according to what is here. One track knows
- * whether its bytes are on the device (`onDisk`), so it gets one verb; a record,
- * a playlist or a selection (`onDisk = null`) is usually partly there, and gets
- * both.
+ * A menu's download items, offered according to what is here. Pin and unpin
+ * apply whether the bytes are here or not; removing is offered to one track
+ * (`onDisk`) only when its bytes are on the device, and to a record, a
+ * playlist or a selection (`onDisk = null`), which is usually partly there,
+ * always.
  *
  * `trackIds` is resolved against the engine when an item is picked; `dismiss`
  * closes the menu.
@@ -31,11 +36,13 @@ object Downloads {
 @Composable
 fun DownloadMenuItems(onDisk: Boolean?, dismiss: () -> Unit, trackIds: suspend KoanEngine.() -> List<Long>) {
     val mirror = koanApp().mirror
-    if (onDisk != true) {
-        KoanMenuItem(if (onDisk == null) "Download All" else "Download", KoanIcons.downloads) {
-            dismiss()
-            Downloads.fetch(mirror, trackIds)
-        }
+    KoanMenuItem(if (onDisk == null) "Pin All to Device" else "Pin to Device", KoanIcons.downloads) {
+        dismiss()
+        Downloads.fetch(mirror, trackIds)
+    }
+    KoanMenuItem("Unpin", KoanIcons.downloads) {
+        dismiss()
+        Downloads.unpin(mirror, trackIds)
     }
     if (onDisk != false) {
         KoanMenuItem(if (onDisk == null) "Remove Downloads" else "Remove Download", KoanIcons.clear) {

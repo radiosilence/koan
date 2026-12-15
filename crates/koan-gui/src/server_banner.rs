@@ -2,6 +2,8 @@
 //! for as long as that holds. Other devices see this one as unreachable and
 //! their commands are refused, so the reason belongs on its own screen.
 //! Offline by choice shows nothing; the engine decides (`ServerStanding`).
+//! Out of reach, it offers to work offline, which Settings → Server turns
+//! off again.
 //!
 //! Out of reach with nothing in the queue on this device, the banner says
 //! that instead, in the engine's words (`NowPlaying::start_failure`): the
@@ -108,7 +110,10 @@ impl Render for ServerBanner {
             Tone::Bad,
         );
         let banner = if unreachable {
-            banner
+            // Offline by choice is no standing to show, so the banner goes.
+            banner.action("work offline", |_, _, cx| {
+                crate::engine::engine(cx).set_offline(true)
+            })
         } else {
             banner.action("sign in", |_, _, cx| crate::settings::open_server(cx))
         };

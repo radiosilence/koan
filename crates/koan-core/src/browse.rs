@@ -20,7 +20,8 @@ pub struct BrowseFilter {
     /// Only what was played in the last `shelves::RECENT_DAYS`: the Recently
     /// Played shelf as a filter.
     pub recent: bool,
-    /// Only what can play on this device: the Downloaded shelf as a filter.
+    /// Only what is kept on this device, library files and pinned downloads:
+    /// the Downloaded shelf as a filter.
     pub downloaded: bool,
     /// Only albums in a lossless codec. Tracks are narrowed by codec instead.
     pub lossless: bool,
@@ -62,7 +63,8 @@ impl BrowseFilter {
             year_from: self.year_from,
             year_to: self.year_to,
             genre: trimmed(self.genre.as_deref()),
-            on_device: self.downloaded || crate::remote::offline::active(),
+            kept: self.downloaded,
+            on_device: crate::remote::offline::active(),
             ..Default::default()
         }
     }
@@ -303,7 +305,8 @@ pub fn tracks(filter: &BrowseFilter, search: Option<&str>, sort: TrackSort) -> T
             genre: trimmed(filter.genre.as_deref()).map(str::to_owned),
             year_start: filter.year_from,
             year_end: filter.year_to,
-            on_device: filter.downloaded || crate::remote::offline::active(),
+            kept: filter.downloaded,
+            on_device: crate::remote::offline::active(),
             ..Default::default()
         },
         order,
