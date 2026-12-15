@@ -316,6 +316,10 @@ pub fn sections() -> Vec<Section> {
                     .label("download")),
                 entry!(kit::Transfer::new(31_000_000_u64, 48_300_000_u64).tone(kit::Tone::Warn).label("download")),
                 entry!(kit::Transfer::new(2_400_000_u64, 0_u64).rate(310_000_u64, STORY_AT).label("upload")),
+                entry!(kit::Transfer::new(31_000_000_u64, 48_300_000_u64)
+                    .rate(2_100_000_u64, STORY_AT)
+                    .units(kit::Units::Decimal)
+                    .label("upload")),
                 // A transfer the page's script reads, drawn with nothing done: the script sets its data-bytes,
                 // data-total, data-rate and data-at, and the mover draws the rest.
                 entry!(kit::Transfer::new(0_u64, 0_u64).label("upload").id("story-upload")),
