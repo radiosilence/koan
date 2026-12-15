@@ -252,6 +252,7 @@ pub struct CopyField<'a> {
     name: Text<'a>,
     icon: bool,
     compact: bool,
+    grows: bool,
     attrs: Attrs<'a>,
 }
 
@@ -271,6 +272,7 @@ impl<'a> CopyField<'a> {
             name: Text::default(),
             icon: false,
             compact: false,
+            grows: false,
             attrs: Attrs::default(),
         }
     }
@@ -305,6 +307,14 @@ impl<'a> CopyField<'a> {
     /// The size of a compact field.
     pub fn compact(mut self) -> Self {
         self.compact = true;
+        self
+    }
+
+    /// Taking the room it is given, rather than the field's own width: it fills a column, narrowing with it, and in a
+    /// row of controls takes the spare width, on a line of its own once that would be narrower than 16 characters. For
+    /// a link to copy beside its page's other controls, or in a panel narrower than the link.
+    pub fn grows(mut self) -> Self {
+        self.grows = true;
         self
     }
 
@@ -366,6 +376,28 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_growing_copy_field_marks_its_outer_box() {
+        let bare = CopyField::new("link", "https://x.test/a", "copy")
+            .grows()
+            .to_string();
+        assert!(
+            bare.trim_start().starts_with("<span class=\"combo grows\""),
+            "{bare}"
+        );
+        let described = CopyField::new("link", "https://x.test/a", "copy")
+            .description("Paste it anywhere.")
+            .grows()
+            .to_string();
+        assert!(
+            described
+                .trim_start()
+                .starts_with("<div class=\"copy grows\""),
+            "{described}"
+        );
+        assert!(described.contains("<span class=\"combo\">"), "{described}");
+    }
 
     #[test]
     fn pairs_take_words_and_markup() {

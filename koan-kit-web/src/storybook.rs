@@ -101,6 +101,7 @@ pub fn sections() -> Vec<Section> {
                 entry!(kit::Button::quiet("play").icon_only(kit::icon::PLAY).toggles(kit::icon::PAUSE, false)),
                 entry!(kit::Button::quiet("mute").icon_only(kit::icon::VOLUME).toggles(kit::icon::MUTED, true)),
                 entry!(kit::Button::quiet("pin").icon_only(kit::icon::PIN).compact()),
+                entry!(kit::Button::over("next image").icon_only(kit::icon::CHEVRON_RIGHT)),
             ],
         },
         Section {
@@ -229,6 +230,8 @@ pub fn sections() -> Vec<Section> {
                     .value("Text a person wrote keeps its Case.")
                     .warning("Saved on this device only.")),
                 entry!(kit::Field::number("slots", "upload slots").value("4").min(0).max(20).short()),
+                entry!(kit::Input::text("title").value("Holiday, 2024").placeholder("untitled").label("title").heading()),
+                entry!(kit::Textarea::new("caption").placeholder("Add a caption").label("caption").inline()),
                 entry!(kit::Field::text("a-genre", "genre").placeholder("leave as is").clearable("clear-genre", "clear")),
                 entry!(kit::Field::select("show", "which albums", [("", "every album"), ("dups", "held more than once")]).submits()),
                 entry!(kit::Field::select("model", "model", ["…"]).loads("/stub/model").id("story-model")),
@@ -313,6 +316,9 @@ pub fn sections() -> Vec<Section> {
                     .label("download")),
                 entry!(kit::Transfer::new(31_000_000_u64, 48_300_000_u64).tone(kit::Tone::Warn).label("download")),
                 entry!(kit::Transfer::new(2_400_000_u64, 0_u64).rate(310_000_u64, STORY_AT).label("upload")),
+                // A transfer the page's script reads, drawn with nothing done: the script sets its data-bytes,
+                // data-total, data-rate and data-at, and the mover draws the rest.
+                entry!(kit::Transfer::new(0_u64, 0_u64).label("upload").id("story-upload")),
             ],
         },
         Section {
@@ -364,6 +370,7 @@ pub fn sections() -> Vec<Section> {
                     .id("story-connector")),
                 entry!(kit::Qr::new("https://koan.rocks/join/x1").expect("fits").label("invite link")),
                 entry!(kit::CopyField::new("share link", "https://dither.example/a/x1", "copy").copied("copied").icon_only().name("link").id("story-share")),
+                entry!(kit::CopyField::new("album link", "https://dither.example/a/x1", "copy link").copied("copied").grows().name("album").id("story-grows")),
             ],
         },
         Section {

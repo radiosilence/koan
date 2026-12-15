@@ -95,9 +95,22 @@ struct Common<'a> {
     autofocus: bool,
     compact: bool,
     short: bool,
+    inline: Inline,
     submits: bool,
     bind: Option<&'static str>,
     attrs: Attrs<'a>,
+}
+
+/// Whether a control is drawn as a box, or as the text it holds, edited in place.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Inline {
+    /// A box, as every control is.
+    #[default]
+    Boxed,
+    /// The text it holds, in the body's type.
+    Text,
+    /// The text it holds, in the page heading's type.
+    Heading,
 }
 
 /// What a control that [`submits`](Input::submits) does on `change`.
@@ -150,7 +163,12 @@ impl Common<'_> {
     fn class(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let compact = if self.compact { " compact" } else { "" };
         let short = if self.short { " short" } else { "" };
-        let classes = format!("{compact}{short}{}", self.attrs.classes());
+        let inline = match self.inline {
+            Inline::Boxed => "",
+            Inline::Text => " in-place",
+            Inline::Heading => " in-place heading",
+        };
+        let classes = format!("{compact}{short}{inline}{}", self.attrs.classes());
         if !classes.is_empty() {
             write!(f, " class=\"{}\"", classes.trim_start())?;
         }
@@ -409,6 +427,21 @@ impl<'a> Input<'a> {
         self
     }
 
+    /// Edited in place: drawn as the text it holds, across its row, with a hairline under it while pointed at and the
+    /// accent's while focused. For a value read far more often than changed, such as a title, saved as it is typed. It
+    /// keeps the case it was typed in.
+    pub fn inline(mut self) -> Self {
+        self.common.inline = Inline::Text;
+        self
+    }
+
+    /// [`inline`](Self::inline), in the type of the page's heading, for the page's title edited in place. The page
+    /// still needs its heading for a screen reader, since a field's value is not one.
+    pub fn heading(mut self) -> Self {
+        self.common.inline = Inline::Heading;
+        self
+    }
+
     /// The name it is sent under.
     pub(crate) fn field_name(&self) -> &str {
         self.common.name.as_str()
@@ -588,6 +621,13 @@ impl<'a> Textarea<'a> {
     /// Shown but not edited.
     pub fn readonly(mut self) -> Self {
         self.readonly = true;
+        self
+    }
+
+    /// Edited in place: drawn as the text it holds, growing with it from two lines, with a hairline under it while
+    /// pointed at and the accent's while focused. For a description or a caption, saved as it is typed.
+    pub fn inline(mut self) -> Self {
+        self.common.inline = Inline::Text;
         self
     }
 
@@ -1196,6 +1236,20 @@ component!(Combo);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_field_edited_in_place_is_drawn_as_its_text() {
+        let title = Input::text("title")
+            .value("Holiday")
+            .heading()
+            .label("title")
+            .to_string();
+        assert!(title.contains("class=\"in-place heading\""), "{title}");
+        let caption = Textarea::new("caption").inline().compact().to_string();
+        assert!(caption.contains("class=\"compact in-place\""), "{caption}");
+        let boxed = Input::text("title").to_string();
+        assert!(!boxed.contains("in-place"), "{boxed}");
+    }
 
     #[test]
     fn a_hint_is_named_by_its_field() {

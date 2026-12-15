@@ -10,6 +10,11 @@
 //! is wrong still sees it move at its rate. The measurement's instant tells one reading from the next. The same reading
 //! renders the same markup every time, so a stream that sends a region only when it differs sends one holding a
 //! transfer only when the reading changes.
+//!
+//! A page's script can read a transfer itself, such as an upload the browser is sending: drawn once by the server,
+//! with nothing done, it is fed by setting its `data-bytes`, `data-total`, `data-rate` and `data-at`, and the mover
+//! redraws all of it, meter and line, from each reading and moves it on from there. `data-at` is any number that differs
+//! from one reading to the next, such as `Date.now()`.
 
 use std::time::Duration;
 
@@ -28,7 +33,8 @@ const REPORT: Duration = Duration::from_secs(1);
 /// and each one arriving later starts itself ([`START`]).
 ///
 /// The mover reads a transfer's reading from its `data-bytes`, `data-total`, `data-rate` and `data-at`, and the report
-/// interval from `data-every`. It keeps when each reading arrived on the element itself, which a morph keeps, and
+/// interval from `data-every`, and writes every part of its line from them, so a reading set by the page's script
+/// draws as one from the server does. It keeps when each reading arrived on the element itself, which a morph keeps, and
 /// takes a reading as new when its bytes or instant change. One timer redraws every moving transfer and stops once
 /// none is moving or the page is hidden; it starts again when the page shows or a reading arrives. It writes only a
 /// value or text that differs from what it would write.
@@ -40,11 +46,13 @@ pub(crate) const MOVE: &str = concat!(
     " : Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm')(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))),",
     " k.put = (e, v) => e && e.textContent != v && (e.textContent = v),",
     " k.f = t => (d => (b => (n => (r => (h => (seen => (s => (x => (",
-    "(p => p && n && p.value != x && (p.value = x))(t.querySelector('progress')),",
+    "(p => p && (n ? (p.max != n && (p.max = n), p.value != x && (p.value = x)) : p.hasAttribute('value') && p.removeAttribute('value')))(t.querySelector('progress')),",
     " k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : ''),",
+    " k.put(t.querySelector('[data-kit-of]'), n ? 'of ' + k.size(n) : ''),",
+    " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? k.size(r) + '/s' : ''),",
     " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? k.span((n - x) / r * 1000) + ' left' : ''),",
     " r > 0 && s < h && !(n && x >= n)))",
-    "(r > 0 ? (v => n ? Math.min(n, v) : v)(b + r * Math.min(s, h) / 1000) : b))",
+    "((v => n ? Math.min(n, v) : v)(r > 0 ? b + r * Math.min(s, h) / 1000 : b)))",
     "(performance.now() - seen.t))",
     "(t._kitseen?.key == d.bytes + ' ' + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + ' ' + d.at, t: performance.now()})))",
     "(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset),",
@@ -200,16 +208,27 @@ impl<'a> Transfer<'a> {
         }
     }
 
-    fn moving(&self) -> bool {
-        self.rate > 0
+    /// The total, read on from the bytes done; nothing while it is not known.
+    fn of(&self) -> String {
+        if self.total > 0 {
+            format!("of {}", size(self.total))
+        } else {
+            String::new()
+        }
     }
 
-    fn counts_down(&self) -> bool {
-        self.moving() && self.total > 0
+    /// The rate; nothing while it stands still.
+    fn speed(&self) -> String {
+        if self.rate > 0 {
+            rate(self.rate)
+        } else {
+            String::new()
+        }
     }
 
+    /// The time left at the rate, against a known total; nothing while either is not known, or once it is done.
     fn left(&self) -> String {
-        if self.bytes >= self.total {
+        if self.rate == 0 || self.total == 0 || self.bytes >= self.total {
             return String::new();
         }
         let millis = u128::from(self.total - self.bytes) * 1000 / u128::from(self.rate);
@@ -261,7 +280,10 @@ mod tests {
             html.contains("<span data-kit-done>10.0 MB</span><span data-kit-of>of 40.0 MB</span>"),
             "{html}"
         );
-        assert!(html.contains("<span>1.0 MB/s</span>"), "{html}");
+        assert!(
+            html.contains("<span data-kit-rate>1.0 MB/s</span>"),
+            "{html}"
+        );
         assert!(
             html.contains("<span data-kit-left>30s left</span>"),
             "{html}"
@@ -283,8 +305,10 @@ mod tests {
     fn a_still_transfer_has_no_rate_or_instant() {
         let html = Transfer::new(5_u64, 10_u64).rate(0_u64, AT).to_string();
         assert!(html.contains("data-rate=\"0\" data-at=\"0\""), "{html}");
-        assert!(!html.contains("/s<"), "{html}");
-        assert!(!html.contains("data-kit-left"), "{html}");
+        assert!(
+            html.contains("<span data-kit-rate></span><span data-kit-left></span>"),
+            "{html}"
+        );
         assert!(
             html.contains("<span data-kit-done>5 B</span><span data-kit-of>of 10 B</span>"),
             "{html}"
@@ -302,25 +326,20 @@ mod tests {
         );
         assert!(!html.contains("value="), "{html}");
         assert!(
-            html.contains("<span data-kit-done></span><span>1.0 KB/s</span>"),
+            html.contains(
+                "<span data-kit-done></span><span data-kit-of></span><span data-kit-rate>1.0 KB/s</span><span data-kit-left></span>"
+            ),
             "{html}"
         );
-        assert!(!html.contains("data-kit-of"), "{html}");
-        assert!(!html.contains("data-kit-left"), "{html}");
     }
 
     #[test]
     fn an_unknown_total_draws_no_bytes() {
         let html = Transfer::new(0_u64, 0_u64).to_string();
-        assert!(
-            html.contains("<p><span data-kit-done></span></p>"),
-            "{html}"
-        );
+        let nothing = "<p><span data-kit-done></span><span data-kit-of></span><span data-kit-rate></span><span data-kit-left></span></p>";
+        assert!(html.contains(nothing), "{html}");
         let metadata = Transfer::new(16_384_u64, 0_u64).to_string();
-        assert!(
-            metadata.contains("<p><span data-kit-done></span></p>"),
-            "{metadata}"
-        );
+        assert!(metadata.contains(nothing), "{metadata}");
         let started = Transfer::new(0_u64, 10_u64).to_string();
         assert!(
             started.contains("<span data-kit-done>0 B</span>"),
@@ -344,6 +363,23 @@ mod tests {
         assert!(
             clock.contains(" data-init__kit=\"window.kitTransfer ??="),
             "{clock}"
+        );
+    }
+
+    #[test]
+    fn the_mover_draws_every_part_a_script_can_set() {
+        for part in [
+            "k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : '')",
+            "k.put(t.querySelector('[data-kit-of]'), n ? 'of ' + k.size(n) : '')",
+            "k.put(t.querySelector('[data-kit-rate]'), r > 0 ? k.size(r) + '/s' : '')",
+            "p.max != n && (p.max = n), p.value != x && (p.value = x)",
+            "p.hasAttribute('value') && p.removeAttribute('value')",
+        ] {
+            assert!(MOVE.contains(part), "{part}");
+        }
+        assert!(
+            MOVE.contains("attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at']"),
+            "a reading set by script is heard"
         );
     }
 

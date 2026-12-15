@@ -99,11 +99,11 @@ Text is escaped wherever it lands. Markup is a separate type, built from a compo
 
 | Component | What it draws |
 |---|---|
-| `Button` | Every action. Its weight is its constructor (`primary`, `bordered`, `standard`, `quiet`, `link`); `bad`, `fill`, `icon`, `icon_only`, `toggles`, `compact`, `busy`, `disabled` qualify it; one action says what it does: `post`, `get`, `href`, `opens`, `closes`, `submit`; `sends` makes a request submit a form's fields, and `in_place` makes a link load its page in place |
+| `Button` | Every action. Its weight is its constructor (`primary`, `bordered`, `standard`, `quiet`, `link`, `over` for a control laid over a picture); `bad`, `fill`, `icon`, `icon_only`, `toggles`, `compact`, `busy`, `disabled` qualify it; one action says what it does: `post`, `get`, `href`, `opens`, `closes`, `submit`; `sends` makes a request submit a form's fields, and `in_place` makes a link load its page in place |
 | `Link` | A link in the page's look, which can load its page in place and mark the page shown |
 | `Form` | A form's attributes for the app's own `<form>` (`post`, `get`, `plain`, `live`), and its submit |
 | `Field` | A label, a control and a note under it, linked by `aria-describedby`: `text`, `password`, `email`, `url`, `number`, `select`, `textarea`, `custom`; `hint`, `error`, `warning`; `short` for a few digits, `submits` to send its form on change, `clearable` for a box that sends it as cleared |
-| `Input`, `Select`, `Textarea` | The controls, alone or in a field |
+| `Input`, `Select`, `Textarea` | The controls, alone or in a field; `inline` draws an input or a textarea as the text it holds, edited in place, and `heading` an input in the page heading's type |
 | `Combo` | A control joined to the button it feeds |
 | `Check`, `Toggle` | A box leading its words inline, alone (`bare`), or as a row of a list with a picture and a detail; a settings row with the box trailing. Each a checkbox or a radio |
 | `RepeatField` | Rows of one input, sent under one name, which the kit adds, removes and fills from a paste of several values |
@@ -111,10 +111,10 @@ Text is escaped wherever it lands. Markup is a separate type, built from a compo
 | `Status`, `Meter`, `Spinner` | A state in a tone, in words (`neutral` for one settled but not verified); progress as a hairline, named for a screen reader; the ensō, for anything on its way |
 | `Notice`, `Flash`, `Empty` | A message in place; one over the page; what stands where a list would be |
 | `Sheet`, `Confirm` | A dialog opened through `commandfor`, kept above an on-screen keyboard, whose body can load as it opens; the page's one sheet for asking before a change |
-| `Pairs`, `List`, `Disclosure`, `CopyField` | Labels and values, optional or from a template's loops; values someone else chose, each behind a marker; a summary, words or markup, that opens or loads; a value to copy, with a word or a glyph and what it is for |
+| `Pairs`, `List`, `Disclosure`, `CopyField` | Labels and values, optional or from a template's loops; values someone else chose, each behind a marker; a summary, words or markup, that opens or loads; a value to copy, with a word or a glyph and what it is for, and `grows` to take its row's or column's room |
 | `Card` | One thing on a panel of its own, such as a download or a peer: its title, a status or a count at the far end, a line about it, and a mark along its edge when it wants a person |
 | `Time` | An instant, drawn in UTC and rewritten in the reader's zone: a date, a time, a clock or how long ago; or a counter of the time spent since it or left until it, stepping each second against the server's clock |
-| `Transfer`, `size`, `rate` | Bytes on their way: a meter and a line of bytes done, rate and time left, moved from the rate between the server's readings and stopped at the total, at a rate of nought or two report intervals past the reading; timed from when the page received it, so the reader's clock does not matter. Moved by one script per page, which `server_clock()` on the `<body>` installs. `size` and `rate` write sizes and rates in the same words |
+| `Transfer`, `size`, `rate` | Bytes on their way: a meter and a line of bytes done, rate and time left, moved from the rate between the server's readings and stopped at the total, at a rate of nought or two report intervals past the reading; timed from when the page received it, so the reader's clock does not matter. Moved by one script per page, which `server_clock()` on the `<body>` installs; a page's script can feed one too, by setting its `data-bytes`, `data-total`, `data-rate` and `data-at`. `size` and `rate` write sizes and rates in the same words |
 | `Tabs`, `Tab` | A row of addresses, each with a count, actions, a tone and a busy state; wrapped, or scrolled sideways (`scrolls`) for a navigation of more tabs than fit |
 | `Head`, `ImportMap`, `SkipLink`, `TopBar`, `Wordmark`, `Footer`, `Release` | The page around the content; the wordmark alone for a page without the bar |
 | `scrolls_into_view()` | The attribute that brings a region the server draws into view as it arrives |
