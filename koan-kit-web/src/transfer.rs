@@ -34,7 +34,8 @@ const REPORT: Duration = Duration::from_secs(1);
 /// and each one arriving later starts itself ([`START`]).
 ///
 /// The mover reads a transfer's reading from its `data-bytes`, `data-total`, `data-rate` and `data-at`, and the report
-/// interval from `data-every`, and writes every part of its line from them, so a reading set by the page's script
+/// interval from `data-every`, and the line's words from `data-word-of`, `data-word-rate` and `data-word-left`, English
+/// where they are absent, and writes every part of its line from them, so a reading set by the page's script
 /// draws as one from the server does. It keeps when each reading arrived on the element itself, which a morph keeps, and
 /// takes a reading as new when its bytes or instant change. One animation frame loop redraws every moving transfer's
 /// meter each frame and its line every 250ms, a reading's line at once and a transfer's line as it stops, and stops once
@@ -51,9 +52,9 @@ pub(crate) const MOVE: &str = concat!(
     " k.f = (t, say) => (d => (b => (n => (r => (h => (seen => (s => (x => (",
     "(p => p && (n ? (p.max != n && (p.max = n), p.value != x && (p.value = x)) : p.hasAttribute('value') && p.removeAttribute('value')))(t.querySelector('progress')),",
     " (say || !(r > 0 && s < h && !(n && x >= n))) && (k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : ''),",
-    " k.put(t.querySelector('[data-kit-of]'), n ? 'of ' + k.size(n) : ''),",
-    " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? k.size(r) + '/s' : ''),",
-    " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? k.span((n - x) / r * 1000) + ' left' : '')),",
+    " k.put(t.querySelector('[data-kit-of]'), n ? (d.wordOf || 'of {}').replace('{}', k.size(n)) : ''),",
+    " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? (d.wordRate || '{}/s').replace('{}', k.size(r)) : ''),",
+    " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? (d.wordLeft || '{} left').replace('{}', k.span((n - x) / r * 1000)) : '')),",
     " r > 0 && s < h && !(n && x >= n)))",
     "((v => n ? Math.min(n, v) : v)(r > 0 ? b + r * Math.min(s, h) / 1000 : b)))",
     "(performance.now() - seen.t))",
@@ -135,6 +136,7 @@ pub struct Transfer<'a> {
     every: Option<u128>,
     tone: Option<Tone>,
     label: Text<'a>,
+    words: Option<[Text<'a>; 3]>,
     attrs: Attrs<'a>,
 }
 
@@ -150,6 +152,7 @@ impl<'a> Transfer<'a> {
             every: None,
             tone: None,
             label: Text::default(),
+            words: None,
             attrs: Attrs::default(),
         }
     }
@@ -189,6 +192,26 @@ impl<'a> Transfer<'a> {
         self
     }
 
+    /// The line's words, for a page in another language than English: the total, read on from the bytes done
+    /// (`"of {}"`), the rate (`"{}/s"`) and the time left (`"{} left"`), `{}` standing for the figure. The mover writes
+    /// them too, as it advances the line. The figures stay the kit's: sizes in steps of 1024 and spans in `s`, `m`
+    /// and `h`.
+    pub fn words(
+        mut self,
+        of: impl Into<Text<'a>>,
+        rate: impl Into<Text<'a>>,
+        left: impl Into<Text<'a>>,
+    ) -> Self {
+        self.words = Some([of.into(), rate.into(), left.into()]);
+        self
+    }
+
+    /// One of the line's words with `figure` in its place, or the English when the page gave none.
+    fn word(&self, which: usize, english: &str, figure: &str) -> String {
+        let pattern = self.words.as_ref().map_or(english, |w| w[which].as_str());
+        pattern.replacen("{}", figure, 1)
+    }
+
     fn meter(&self) -> Meter<'a> {
         let meter = if self.total > 0 {
             Meter::new(self.bytes.min(self.total), self.total)
@@ -215,7 +238,7 @@ impl<'a> Transfer<'a> {
     /// The total, read on from the bytes done; nothing while it is not known.
     fn of(&self) -> String {
         if self.total > 0 {
-            format!("of {}", size(self.total))
+            self.word(0, "of {}", &size(self.total))
         } else {
             String::new()
         }
@@ -224,7 +247,7 @@ impl<'a> Transfer<'a> {
     /// The rate; nothing while it stands still.
     fn speed(&self) -> String {
         if self.rate > 0 {
-            rate(self.rate)
+            self.word(1, "{}/s", &size(self.rate))
         } else {
             String::new()
         }
@@ -236,7 +259,11 @@ impl<'a> Transfer<'a> {
             return String::new();
         }
         let millis = u128::from(self.total - self.bytes) * 1000 / u128::from(self.rate);
-        format!("{} left", span(i64::try_from(millis).unwrap_or(i64::MAX)))
+        self.word(
+            2,
+            "{} left",
+            &span(i64::try_from(millis).unwrap_or(i64::MAX)),
+        )
     }
 }
 
@@ -374,8 +401,8 @@ mod tests {
     fn the_mover_draws_every_part_a_script_can_set() {
         for part in [
             "k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : '')",
-            "k.put(t.querySelector('[data-kit-of]'), n ? 'of ' + k.size(n) : '')",
-            "k.put(t.querySelector('[data-kit-rate]'), r > 0 ? k.size(r) + '/s' : '')",
+            "k.put(t.querySelector('[data-kit-of]'), n ? (d.wordOf || 'of {}').replace('{}', k.size(n)) : '')",
+            "k.put(t.querySelector('[data-kit-rate]'), r > 0 ? (d.wordRate || '{}/s').replace('{}', k.size(r)) : '')",
             "p.max != n && (p.max = n), p.value != x && (p.value = x)",
             "p.hasAttribute('value') && p.removeAttribute('value')",
         ] {
@@ -385,6 +412,35 @@ mod tests {
             MOVE.contains("attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at']"),
             "a reading set by script is heard"
         );
+    }
+
+    #[test]
+    fn a_page_gives_the_line_its_words() {
+        let html = Transfer::new(10 * 1024 * 1024_u64, 40 * 1024 * 1024_u64)
+            .rate(1024 * 1024_u64, AT)
+            .words("von {}", "{} pro s", "noch {}")
+            .to_string();
+        for part in [
+            "data-word-of=\"von {}\" data-word-rate=\"{} pro s\" data-word-left=\"noch {}\"",
+            "<span data-kit-of>von 40.0 MB</span>",
+            "<span data-kit-rate>1.0 MB pro s</span>",
+            "<span data-kit-left>noch 30s</span>",
+        ] {
+            assert!(html.contains(part), "{part}: {html}");
+        }
+        assert!(
+            !Transfer::new(5_u64, 10_u64)
+                .to_string()
+                .contains("data-word"),
+            "English needs no words"
+        );
+        for part in [
+            "(d.wordOf || 'of {}')",
+            "(d.wordRate || '{}/s')",
+            "(d.wordLeft || '{} left')",
+        ] {
+            assert!(MOVE.contains(part), "the mover writes the same: {part}");
+        }
     }
 
     #[test]

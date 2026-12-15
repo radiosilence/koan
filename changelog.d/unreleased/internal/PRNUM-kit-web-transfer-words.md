@@ -1,0 +1,1 @@
+- **koan-kit-web 0.15.0.** A transfer's line takes its words from the page, for one in another language than English.
