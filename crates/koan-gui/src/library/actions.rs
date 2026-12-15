@@ -496,9 +496,9 @@ pub fn menu_beside(
     menu = menu
         .item(
             MenuEntry::new(if container {
-                "pin all to this device"
+                "pin all to device"
             } else {
-                "pin to this device"
+                "pin to device"
             })
             .icon(Icon::Downloads)
             .on_click(move |_, _, cx| download(&fetch_lib, &fetch_items, cx)),

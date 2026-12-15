@@ -14,8 +14,8 @@ struct OnDeviceView: View {
             summary: library.visibleShelf,
             empty: EmptyShelf(
                 icon: Icon.onDevice,
-                title: "Nothing downloaded yet",
-                detail: "Records you play or download from your server appear here, with how much of each is on this device."
+                title: "Nothing pinned yet",
+                detail: "Records you pin to this device appear here, with how much of each is down. Pinned downloads stay until you unpin them."
             )
         )
     }

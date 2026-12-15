@@ -395,11 +395,12 @@ impl DownloadQueue {
 }
 
 /// Queue `track_ids` for the cache behind what is there, leaving out any
-/// already waiting or being fetched.
+/// already waiting. One being fetched is kept for its own sake again: it may
+/// have been unpinned while it ran, and left alone it would be withdrawn.
 fn owe_into(q: &mut Queue, store: &DownloadStore, track_ids: Vec<i64>) {
     for track in track_ids {
         let queued = q.cache.contains(&track) || q.pending.iter().any(|(t, _)| *t == track);
-        if !queued && !store.in_flight(track) {
+        if !queued && !store.join(track, None) {
             q.cache.push_back(track);
         }
     }

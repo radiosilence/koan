@@ -1992,12 +1992,24 @@ impl App {
                 self.say(line);
             }
             browse::Action::Unpin(ids) => {
-                let n = ids.len();
+                // Only a server's tracks are ever pinned: a library file is
+                // the person's own and was never in the cache's reach.
+                let pinned = koan_core::db::pool::shared()
+                    .get()
+                    .ok()
+                    .and_then(|db| koan_core::db::queries::tracks_by_ids(&db.conn, &ids).ok())
+                    .unwrap_or_default()
+                    .iter()
+                    .filter(|t| t.remote_id.is_some() && t.path.is_none())
+                    .count();
                 self.tx.send(PlayerCommand::UnpinDownloads(ids)).ok();
-                self.say(format!(
-                    "unpinned {n} track{}: eviction may take them",
-                    if n == 1 { "" } else { "s" }
-                ));
+                self.say(match pinned {
+                    0 => "nothing to unpin: these are library files".into(),
+                    n => format!(
+                        "unpinned {n} track{}: eviction may take them",
+                        if n == 1 { "" } else { "s" }
+                    ),
+                });
             }
             browse::Action::RemoveDownload(ids) => {
                 let (tx, state) = (self.task_tx.clone(), Arc::clone(&self.state));

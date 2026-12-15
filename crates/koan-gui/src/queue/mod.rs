@@ -1398,13 +1398,11 @@ fn row_menu(menu: Menu, view: &Entity<QueueView>, cx: &mut Context<Menu>) -> Men
     {
         let tracks = tracks.clone();
         menu = menu.item(
-            MenuEntry::new("pin to this device")
+            MenuEntry::new("pin to device")
                 .icon(Icon::Downloads)
                 .on_click(move |_, _, cx| {
                     let tracks = tracks.clone();
-                    command(cx, "pin to this device", move |e| {
-                        e.download_to_cache(tracks)
-                    })
+                    command(cx, "pin to device", move |e| e.download_to_cache(tracks))
                 }),
         );
     }

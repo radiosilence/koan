@@ -471,7 +471,8 @@ impl DownloadStore {
     /// sake, under the lock `unkeep` takes. A pin sent from here is then
     /// ordered against an unpin: either it is sent before the unpin clears
     /// the mark, and the unpin's write lands after it, or the unpin came
-    /// first and nothing is sent.
+    /// first and nothing is sent. `pin` runs under the lock, so it must only
+    /// enqueue: the keep lane's send, never a database write.
     pub fn pin_if_kept(&self, track_id: i64, pin: impl FnOnce()) {
         let entries = self.entries.write();
         if entries

@@ -47,7 +47,7 @@ Every action with a key has a way to reach it by pointer. `m`, or `⋯ actions` 
 
 - play (which replaces the queue), play next, add to queue and, for an album or an artist, shuffle
 - add to playlist
-- favourite or remove the favourite, pin to this device (kept until unpinned; eviction never takes a pin), unpin, remove the downloaded file, track info
+- favourite or remove the favourite, pin to device (kept until unpinned; eviction never takes a pin), unpin, remove the downloaded file, track info
 - go to the album and the artist; a record or track credited to several artists has a "Go to" item for each, named as the credit spells it
 
 `Enter` or a click runs an item, and the cursor steps over the lines. `Esc` or a click outside closes the menu.

@@ -137,7 +137,7 @@ pub fn playable(thing: &Playable) -> Vec<(String, Action)> {
             play("Play next", PlayNext),
             play("Add to queue", Append),
             rule(),
-            ("Pin to this device".into(), Action::Download(ids.clone())),
+            ("Pin to device".into(), Action::Download(ids.clone())),
             ("Unpin".into(), Action::Unpin(ids.clone())),
             (
                 "Remove downloaded files".into(),
@@ -179,7 +179,7 @@ pub fn playable(thing: &Playable) -> Vec<(String, Action)> {
             items.push((unfavourite(favourite, "track"), Action::Favourite(id)));
             // Pinning applies on disk or not: a track downloaded to play is
             // pinned where it is.
-            items.push(("Pin to this device".into(), Action::Download(ids.clone())));
+            items.push(("Pin to device".into(), Action::Download(ids.clone())));
             items.push(("Unpin".into(), Action::Unpin(ids.clone())));
             if on_disk {
                 items.push((
@@ -204,10 +204,7 @@ pub fn playable(thing: &Playable) -> Vec<(String, Action)> {
         Playable::Album { id, favourite, .. } => {
             items.extend([
                 (unfavourite(favourite, "album"), Action::ToggleAlbum(id)),
-                (
-                    "Pin all to this device".into(),
-                    Action::Download(ids.clone()),
-                ),
+                ("Pin all to device".into(), Action::Download(ids.clone())),
                 ("Unpin".into(), Action::Unpin(ids.clone())),
                 (
                     "Remove downloaded files".into(),
@@ -225,10 +222,7 @@ pub fn playable(thing: &Playable) -> Vec<(String, Action)> {
         Playable::Artist { id, favourite, .. } => {
             items.extend([
                 (unfavourite(favourite, "artist"), Action::ToggleArtist(id)),
-                (
-                    "Pin all to this device".into(),
-                    Action::Download(ids.clone()),
-                ),
+                ("Pin all to device".into(), Action::Download(ids.clone())),
                 ("Unpin".into(), Action::Unpin(ids.clone())),
                 (
                     "Remove downloaded files".into(),
@@ -443,7 +437,7 @@ mod tests {
             .collect()
         };
         assert!(menu(true).contains(&"Remove downloaded file".to_string()));
-        assert!(menu(false).contains(&"Pin to this device".to_string()));
+        assert!(menu(false).contains(&"Pin to device".to_string()));
         assert!(menu(true).contains(&"Unpin".to_string()));
         assert!(!menu(false).contains(&"Remove downloaded file".to_string()));
         assert!(menu(false).contains(&"Remove favourite".to_string()));
@@ -515,7 +509,7 @@ mod tests {
                 "Play next",
                 "Add to queue",
                 "",
-                "Pin to this device",
+                "Pin to device",
                 "Unpin",
                 "Remove downloaded files"
             ]

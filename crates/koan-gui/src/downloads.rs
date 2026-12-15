@@ -813,43 +813,61 @@ fn ask_clear_settled(settled: usize, window: &mut Window, cx: &mut App) {
     );
 }
 
-/// The cache as a bar: pinned downloads in the accent, those fetched to play
-/// fainter, kept covers muted, against the limit. Pinned past the limit is
+/// The cache as a bar: pinned downloads in the accent, favourite records'
+/// beside them, those fetched to play fainter, kept covers muted, against the
+/// limit. What eviction never takes (pins and favourites) past the limit is
 /// said in the bad tone, since nothing evicts it. Nothing while the cache is
 /// empty, or while it keeps only what plays (a limit of nothing).
 fn usage_bar(usage: &CacheUsage) -> Option<UsageBar> {
     let CacheUsage {
         pinned,
+        favourites,
         fetched,
         artwork,
         limit,
     } = *usage;
-    if pinned + fetched + artwork == 0 || limit == Some(0) {
+    if pinned + favourites + fetched + artwork == 0 || limit == Some(0) {
         return None;
     }
-    let over = limit.is_some_and(|limit| pinned > limit);
+    // What eviction never takes, over the limit: it cannot be met.
+    let kept = pinned + favourites;
+    let over = limit.is_some_and(|limit| kept > limit);
     let pinned_label = match limit {
+        Some(limit) if over && favourites > 0 => format!(
+            "pinned {}, with favourites over the {} limit",
+            bytes(pinned),
+            bytes(limit)
+        ),
         Some(limit) if over => format!("pinned {}, over the {} limit", bytes(pinned), bytes(limit)),
         _ => format!("pinned {}", bytes(pinned)),
     };
+    let mut bar = UsageBar::new("cache-usage")
+        .capacity(limit.map(|l| l as f64))
+        .kind(
+            pinned as f64,
+            pinned_label,
+            if over { Tone::Bad } else { Tone::Accent },
+        );
+    // Favourite records' downloads are kept as pins are, but were not pinned:
+    // a kind of their own, shown only when there are any.
+    if favourites > 0 {
+        bar = bar.kind(
+            favourites as f64,
+            format!("favourite records {}", bytes(favourites)),
+            if over { Tone::Bad } else { Tone::Strong },
+        );
+    }
     Some(
-        UsageBar::new("cache-usage")
-            .capacity(limit.map(|l| l as f64))
-            .kind(
-                pinned as f64,
-                pinned_label,
-                if over { Tone::Bad } else { Tone::Accent },
-            )
-            .faint_kind(
-                fetched as f64,
-                format!("fetched to play {}", bytes(fetched)),
-                Tone::Accent,
-            )
-            .kind(
-                artwork as f64,
-                format!("covers {}", bytes(artwork)),
-                Tone::Muted,
-            ),
+        bar.faint_kind(
+            fetched as f64,
+            format!("fetched to play {}", bytes(fetched)),
+            Tone::Accent,
+        )
+        .kind(
+            artwork as f64,
+            format!("covers {}", bytes(artwork)),
+            Tone::Muted,
+        ),
     )
 }
 

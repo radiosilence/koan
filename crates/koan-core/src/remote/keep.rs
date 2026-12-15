@@ -102,10 +102,15 @@ pub fn unwant(track_ids: &[i64]) {
 }
 
 /// Downloads asked for arrived: pin their files. Through the lane, so an
-/// unpin sent after it lands after it.
+/// unpin sent after it lands after it. Only ever enqueues, since its caller
+/// holds the download store's lock: without the lane it does nothing, and
+/// the mark `want` set when the track was asked for stands.
 pub fn pin_arrived(track_ids: &[i64]) {
-    if !track_ids.is_empty() {
-        send(Change::Arrived(track_ids.to_vec()));
+    if track_ids.is_empty() {
+        return;
+    }
+    if let Some(lane) = lane() {
+        lane.send(Change::Arrived(track_ids.to_vec())).ok();
     }
 }
 

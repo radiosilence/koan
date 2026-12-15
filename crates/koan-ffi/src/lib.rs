@@ -4864,6 +4864,7 @@ mod types {
     #[uniffi::remote(Record)]
     pub struct CacheUsage {
         pub pinned: u64,
+        pub favourites: u64,
         pub fetched: u64,
         pub artwork: u64,
         pub limit: Option<u64>,

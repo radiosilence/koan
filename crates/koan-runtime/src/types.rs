@@ -2634,12 +2634,13 @@ pub struct CacheCleared {
 }
 
 /// What the download cache holds, by kind, against its limit: the cache bar.
-/// Pinned downloads are the person's and are never evicted; fetched ones were
-/// downloaded to play and go first when the cache is over its limit, after
-/// kept covers. A favourite's record is fetched but stays too.
+/// Pinned downloads are the person's and are never evicted, nor are
+/// favourite records' downloads; fetched ones were downloaded to play and go
+/// when the cache is over its limit, after kept covers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CacheUsage {
     pub pinned: u64,
+    pub favourites: u64,
     pub fetched: u64,
     pub artwork: u64,
     /// The limit in bytes, or `None` with none set.

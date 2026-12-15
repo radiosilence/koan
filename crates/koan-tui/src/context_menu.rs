@@ -67,7 +67,7 @@ pub fn queue_items(of: MenuFor, share: bool) -> Vec<(ContextAction, &'static str
                     ),
                     (GoToAlbum, "Go to album", 'a'),
                     (GoToArtist, "Go to artist", 'r'),
-                    (Download, "Pin to this device", 'l'),
+                    (Download, "Pin to device", 'l'),
                     (Unpin, "Unpin", 'n'),
                 ]);
                 if on_disk {
@@ -95,7 +95,7 @@ pub fn queue_items(of: MenuFor, share: bool) -> Vec<(ContextAction, &'static str
                     },
                     'f',
                 ),
-                (Download, "Pin to this device", 'l'),
+                (Download, "Pin to device", 'l'),
                 (Unpin, "Unpin", 'n'),
                 (RemoveDownload, "Remove downloaded files", 'u'),
             ]);
@@ -264,7 +264,7 @@ mod tests {
             on_disk: true,
         });
         assert!(track.contains(&"Remove favourite") && track.contains(&"Remove downloaded file"));
-        assert!(track.contains(&"Pin to this device") && track.contains(&"Unpin"));
+        assert!(track.contains(&"Pin to device") && track.contains(&"Unpin"));
         assert!(labels(MenuFor::Album).contains(&"Remove album"));
         assert!(!labels(MenuFor::Tracks { favourite: false }).contains(&"Play"));
     }

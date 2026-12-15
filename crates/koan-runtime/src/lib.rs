@@ -5447,6 +5447,7 @@ impl KoanEngine {
             let split = queries::cache_split(&db.conn).map_err(db_err)?;
             Ok(CacheUsage {
                 pinned: split.pinned,
+                favourites: split.favourite,
                 fetched: split.other,
                 artwork: koan_core::remote::covers::bytes(&cfg),
                 limit: cfg.cache_limit_bytes(),
@@ -5557,12 +5558,13 @@ impl KoanEngine {
     /// The transfers get identities of their own rather than borrowing a queue
     /// item's, because there is no queue item: they appear in the download
     /// store and nowhere else.
-    pub async fn download_to_cache(self: Arc<Self>, track_ids: Vec<i64>) -> Result<(), KoanError> {
-        offload::offload(move || {
-            // This device's cache, whichever device is being controlled.
-            self.send_local(PlayerCommand::CacheTracks(track_ids))
-        })
-        .await
+    pub fn download_to_cache(
+        self: Arc<Self>,
+        track_ids: Vec<i64>,
+    ) -> impl Future<Output = Result<(), KoanError>> + Send + 'static {
+        // On the command lane, as an unpin is, so the two land in the order
+        // made. This device's cache, whichever device is being controlled.
+        offload::sequenced(move || self.send_local(PlayerCommand::CacheTracks(track_ids)))
     }
 
     /// Unpin these tracks: their downloads stay on this device, but as

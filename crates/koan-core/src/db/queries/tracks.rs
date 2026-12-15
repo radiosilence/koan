@@ -1090,27 +1090,43 @@ pub fn total_cache_size(conn: &Connection) -> Result<i64, DbError> {
     Ok(size)
 }
 
-/// The download cache's bytes as pinned and not: a file any pinned track
-/// records counts as pinned, and once.
+/// The download cache's bytes by what eviction does with them, each file
+/// counted once: pinned (any track recording it is pinned), then in a
+/// favourite record (not pinned, but never evicted either), then the rest.
 pub fn cache_split(conn: &Connection) -> Result<CacheSplit, DbError> {
-    let (pinned, other) = conn.query_row(
+    let (pinned, favourite, other) = conn.query_row(
         "SELECT COALESCE(SUM(CASE WHEN pinned THEN size END), 0),
-                COALESCE(SUM(CASE WHEN pinned THEN NULL ELSE size END), 0)
-         FROM (SELECT MAX(cache_size_bytes) AS size, MAX(cache_pinned != 0) AS pinned
-               FROM tracks WHERE cached_path IS NOT NULL GROUP BY cached_path)",
+                COALESCE(SUM(CASE WHEN NOT pinned AND favourite THEN size END), 0),
+                COALESCE(SUM(CASE WHEN NOT pinned AND NOT favourite THEN size END), 0)
+         FROM (SELECT MAX(t.cache_size_bytes) AS size,
+                      MAX(t.cache_pinned != 0) AS pinned,
+                      MAX(EXISTS (SELECT 1 FROM favourites f
+                                    JOIN tracks ft ON ft.id = f.track_id
+                                                  AND (ft.id = t.id OR ft.album_id = t.album_id)))
+                        AS favourite
+               FROM tracks t WHERE t.cached_path IS NOT NULL GROUP BY t.cached_path)",
         [],
-        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        },
     )?;
     Ok(CacheSplit {
         pinned: pinned.max(0) as u64,
+        favourite: favourite.max(0) as u64,
         other: other.max(0) as u64,
     })
 }
 
-/// Downloaded bytes the person pinned, and the rest: what was fetched to play.
+/// Downloaded bytes by what eviction does with them: pinned and favourite
+/// records' it never takes; the rest, fetched to play, it does.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CacheSplit {
     pub pinned: u64,
+    pub favourite: u64,
     pub other: u64,
 }
 
@@ -3798,11 +3814,18 @@ mod tests {
             split,
             CacheSplit {
                 pinned: 10_000_000,
+                favourite: 0,
                 other: 10_000_000
             }
         );
         unpin(&db.conn, &[ids[0]]).unwrap();
         assert_eq!(cache_split(&db.conn).unwrap().other, 20_000_000);
+
+        // A favourite's record is kept whatever eviction wants.
+        crate::db::queries::add_favourite(&db.conn, crate::db::queries::LOCAL_USER, ids[1])
+            .unwrap();
+        let split = cache_split(&db.conn).unwrap();
+        assert_eq!((split.favourite, split.other), (10_000_000, 10_000_000));
     }
 
     #[test]

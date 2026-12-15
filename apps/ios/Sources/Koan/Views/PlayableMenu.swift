@@ -174,8 +174,9 @@ struct PlayableMenu: View {
     ///
     /// A single track knows whether its bytes are on the machine, so it is
     /// offered one verb rather than two with one of them inert. A record or an
-    /// artist is usually part of the way there, and both apply: fetching skips
-    /// what is already down, and removing skips what is not.
+    /// artist is usually part of the way there, and all apply: pinning keeps
+    /// what is already down and fetches the rest, unpinning leaves the files
+    /// to eviction, and removing skips what is not down.
     @ViewBuilder
     private var cacheActions: some View {
         if case .track(let track) = playable {
@@ -259,8 +260,8 @@ struct QueueActions: View {
             Label("Add to Queue", koan: Icon.queue)
         }
         Divider()
-        // A selection is usually mixed, so both apply: fetching skips what is
-        // already down and removing skips what is not.
+        // A selection is usually mixed, so all apply: pinning keeps what is
+        // already down and fetches the rest, and removing skips what is not.
         Button { library.downloadToCache(trackIds: trackIds) } label: {
             Label("Pin to Device", koan: Icon.downloads)
         }

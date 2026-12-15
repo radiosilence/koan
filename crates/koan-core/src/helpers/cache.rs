@@ -37,8 +37,17 @@ pub fn evict_cache(
         }
     };
     let artwork = crate::remote::covers::bytes(cfg) as i64;
+    // What eviction never takes (pins and favourite records) over the limit
+    // alone: it cannot be met, so the covers stay. Trimming them would free
+    // nothing that brings the cache under, and take those records' sleeves,
+    // which pages would fetch again only for the next trim to delete. What
+    // was fetched to play still goes, as the limit asks.
+    let unevictable = queries::cache_split(&db.conn)
+        .map(|s| (s.pinned + s.favourite) as i64)
+        .unwrap_or(0);
+    let pins_over = limit > 0 && unevictable >= limit;
     let mut covers_freed: i64 = 0;
-    if downloads + artwork > limit {
+    if downloads + artwork > limit && !pins_over {
         covers_freed =
             crate::remote::covers::trim(cfg, (downloads + artwork - limit) as u64) as i64;
         if covers_freed > 0 {
