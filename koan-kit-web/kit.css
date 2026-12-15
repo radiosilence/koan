@@ -232,7 +232,7 @@
    * alone takes a 48px target, since a picture gives no edge to aim by. After the glyph button, whose ground it
    * replaces. */
   .over {
-    @apply border-transparent bg-bg/60 text-ink hover:bg-bg/80 active:bg-bg/90;
+    @apply border-transparent bg-bg/60 text-ink hover:bg-bg/80 active:bg-bg/90 disabled:hover:bg-bg/60;
   }
 
   .over.icon-button {
@@ -325,13 +325,13 @@
 
   /* Edited in place: the text it holds rather than a box, across its row, with a hairline under it while pointed at and
    * the accent's while focused, which stands for the focus ring. A textarea grows with what it holds from two lines.
-   * In a heading's type for a page's title, keeping the case it was typed in; that rule, and the one keeping a compact
+   * Not `inline`, which is Tailwind's display utility. In a heading's type for a page's title, keeping the case it was typed in; that rule, and the one keeping a compact
    * field edited in place free of a box, follow the compact size, whose selectors outweigh these. */
-  :is(input, textarea).inline {
+  :is(input, textarea).in-place {
     @apply h-auto w-full border-0 border-b border-transparent bg-transparent px-0 py-1 text-body text-ink hover:border-rule focus:border-brand focus:outline-none;
   }
 
-  textarea.inline {
+  textarea.in-place {
     @apply min-h-[2lh] resize-none whitespace-pre-wrap;
     field-sizing: content;
   }
@@ -1137,13 +1137,13 @@
   }
 
   /* Edited in place at the compact size: `meta` type, still no box. A heading keeps its type. */
-  :is(input, textarea).inline.compact,
-  .compact :is(input, textarea).inline {
+  :is(input, textarea).in-place.compact,
+  .compact :is(input, textarea).in-place {
     @apply h-auto px-0 py-1;
   }
 
-  input.inline.heading,
-  .compact input.inline.heading {
+  input.in-place.heading,
+  .compact input.in-place.heading {
     @apply text-display font-extralight text-strong max-sm:text-title;
   }
 

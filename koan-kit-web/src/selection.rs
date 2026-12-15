@@ -52,9 +52,10 @@ const CHANGE: &str = concat!(
 /// What a selection does after Datastar applies a patch anywhere on the page: recount, once the patch has landed.
 const PATCHED: &str = "evt.detail.type == 'datastar-patch-elements' && el._kitsoon?.()";
 
-/// What a selection does with Enter in one of its boxes: nothing. A browser submits a form on Enter in a box through
-/// its first submit button, which in a selection is whichever action comes first, hidden or not.
-const ENTER: &str = "evt.key == 'Enter' && evt.target.type == 'checkbox' && evt.preventDefault()";
+/// What a selection does with Enter in one of its own boxes or radios, those outside it that name it with `form=`
+/// included: nothing. A browser submits a form on Enter in one through its first submit button, which in a selection
+/// is whichever action comes first, hidden or not. Enter in a text field still submits, as [`Button::sends`] says.
+const ENTER: &str = "evt.key == 'Enter' && evt.target.form == el && ['checkbox', 'radio'].includes(evt.target.type) && evt.preventDefault()";
 
 /// Rows to tick and act on together: `kit::Selection::new("albums", "path")` round a list whose rows each hold a box
 /// sent as `path`.
@@ -225,7 +226,7 @@ mod tests {
             .all_have("spare")
             .to_string();
         assert!(
-            html.starts_with("<form data-kit-selection data-name=\"path\" data-total=\"240\" data-none=\"Tick an album.\" data-all-tags=\"spare\" id=\"albums\""),
+            html.starts_with("<form autocomplete=\"off\" data-kit-selection data-name=\"path\" data-total=\"240\" data-none=\"Tick an album.\" data-all-tags=\"spare\" id=\"albums\""),
             "{html}"
         );
         assert!(html.contains("data-on:change=\""), "{html}");
@@ -251,8 +252,17 @@ mod tests {
     fn enter_in_a_box_sends_no_action() {
         let html = Selection::new("albums", "path").to_string();
         assert!(
-            html.contains("data-on:keydown=\"evt.key == &#39;Enter&#39; &#38;&#38; evt.target.type == &#39;checkbox&#39; &#38;&#38; evt.preventDefault()\""),
-            "{html}"
+            html.contains("data-on:keydown__document=\""),
+            "a box naming the form from outside it is heard too: {html}"
+        );
+        assert!(
+            ENTER.contains("evt.target.form == el")
+                && ENTER.contains("['checkbox', 'radio'].includes(evt.target.type)"),
+            "its own boxes and radios, never a text field's Enter"
+        );
+        assert!(
+            html.starts_with("<form autocomplete=\"off\""),
+            "a reload restores no ticks the page does not know of: {html}"
         );
     }
 

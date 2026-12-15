@@ -165,8 +165,8 @@ impl Common<'_> {
         let short = if self.short { " short" } else { "" };
         let inline = match self.inline {
             Inline::Boxed => "",
-            Inline::Text => " inline",
-            Inline::Heading => " inline heading",
+            Inline::Text => " in-place",
+            Inline::Heading => " in-place heading",
         };
         let classes = format!("{compact}{short}{inline}{}", self.attrs.classes());
         if !classes.is_empty() {
@@ -1244,11 +1244,11 @@ mod tests {
             .heading()
             .label("title")
             .to_string();
-        assert!(title.contains("class=\"inline heading\""), "{title}");
+        assert!(title.contains("class=\"in-place heading\""), "{title}");
         let caption = Textarea::new("caption").inline().compact().to_string();
-        assert!(caption.contains("class=\"compact inline\""), "{caption}");
+        assert!(caption.contains("class=\"compact in-place\""), "{caption}");
         let boxed = Input::text("title").to_string();
-        assert!(!boxed.contains("inline"), "{boxed}");
+        assert!(!boxed.contains("in-place"), "{boxed}");
     }
 
     #[test]

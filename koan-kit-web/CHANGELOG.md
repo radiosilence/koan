@@ -14,7 +14,9 @@
 
 ### Fixed
 
-- **Enter in a selection's box sends nothing.** A browser submits a form on Enter in a box through its first submit button, so it pressed whichever of the bar's actions came first, hidden or not.
+- **Enter in a selection's box or radio sends nothing,** one outside it naming it with `form=` included. A browser submits a form on Enter in one through its first submit button, so it pressed whichever of the bar's actions came first, hidden or not.
+- **A reload restores no ticks in a selection.** It is `autocomplete="off"`: a browser restoring a form's boxes ticked them behind the page's back, and an action sent them.
+- **A transfer fed by script never shows more done than its total,** as the server's drawing never did.
 
 ## 0.13.0
 

@@ -52,7 +52,7 @@ pub(crate) const MOVE: &str = concat!(
     " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? k.size(r) + '/s' : ''),",
     " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? k.span((n - x) / r * 1000) + ' left' : ''),",
     " r > 0 && s < h && !(n && x >= n)))",
-    "(r > 0 ? (v => n ? Math.min(n, v) : v)(b + r * Math.min(s, h) / 1000) : b))",
+    "((v => n ? Math.min(n, v) : v)(r > 0 ? b + r * Math.min(s, h) / 1000 : b)))",
     "(performance.now() - seen.t))",
     "(t._kitseen?.key == d.bytes + ' ' + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + ' ' + d.at, t: performance.now()})))",
     "(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset),",
