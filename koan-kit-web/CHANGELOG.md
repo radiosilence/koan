@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0
+
+### Added
+
+- **`Transfer::words`, a transfer's line in the page's language:** the total, the rate and the time left as words with `{}` for the figure (`"of {}"`, `"{}/s"`, `"{} left"`), which the server writes and the mover writes again as it advances. Without them the line is English, as before. The figures stay the kit's.
+
 ## 0.14.1
 
 ### Fixed
