@@ -401,7 +401,10 @@ impl PageHeader {
                 )
             })
             .children(self.body)
-            .children(self.trailing)
+            // A row of its own, as beside the title: in the column it would
+            // stretch to the width, and a lone button would sit in the middle
+            // of it.
+            .children(self.trailing.map(|t| div().flex().items_center().child(t)))
     }
 }
 
