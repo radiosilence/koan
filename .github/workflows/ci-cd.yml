@@ -270,19 +270,15 @@ jobs:
             echo "version=$version"
           } | tee -a "$GITHUB_OUTPUT"
 
-  # GitHub has no priority among its runners, and the account's few macOS
-  # ones are what a release waits on. A release cancels this repository's
-  # pull request runs, which are re-run from their page or by the next push,
-  # and main's earlier non-release runs, which a newer one supersedes. At the
-  # start rather than in CD, so the release builds that start alongside the
-  # checks find the runners free. A job of its own, so only it holds a token
-  # that can cancel runs.
   # A newer push to main supersedes an older run's results, so the older run
   # gives its runners back, but only while none of its macOS jobs (the Apple
   # builds and the TestFlight upload, on `xcode-27`) has started: past that,
   # cancelling throws the slow work away. A run that may release is never
   # cancelled here, by the same test the concurrency group makes. A job of its
-  # own, so only it holds a token that can cancel runs.
+  # own, so only it holds a token that can cancel runs. Two main runs can
+  # then finish side by side; their TestFlight and Google Play builds are
+  # numbered by the time each started, so an older run that uploads after a
+  # newer one may be refused as not newer, which costs only that upload.
   supersede:
     name: Supersede older runs
     runs-on: ubuntu-latest
@@ -315,6 +311,13 @@ jobs:
             gh run cancel "$id" --repo "$GITHUB_REPOSITORY" || true
           done
 
+  # GitHub has no priority among its runners, and the account's few macOS
+  # ones are what a release waits on. A release cancels this repository's
+  # pull request runs, which are re-run from their page or by the next push,
+  # and main's earlier non-release runs, which a newer one supersedes. At the
+  # start rather than in CD, so the release builds that start alongside the
+  # checks find the runners free. A job of its own, so only it holds a token
+  # that can cancel runs.
   make-room:
     name: Make room for the release
     runs-on: ubuntu-latest
@@ -947,7 +950,7 @@ jobs:
     name: Checks
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [changes, actionlint, fmt, changelog, css, js, linux, gui, gui-mac, audit, pulumi-package, linux-build, container, macos, ios, tvos, android]
+    needs: [changes, supersede, actionlint, fmt, changelog, css, js, linux, gui, gui-mac, audit, pulumi-package, linux-build, container, macos, ios, tvos, android]
     if: always()
     steps:
       - env:
