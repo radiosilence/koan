@@ -1,0 +1,1 @@
+- **GPUI comes from its own repository.** GPUI left Zed's repository, so the app takes it from radiosilence/gpui, a fork of zed-industries/gpui, in place of the fork of Zed. koan-kit gains `rgba`, which converts a window's capture to the channel order image files use.
