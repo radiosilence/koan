@@ -12,6 +12,10 @@
 
 - **A transfer's line is drawn whole from its attributes,** the total and the rate with the bytes done and the time left, and its meter's maximum with its value, so a page's script can feed a transfer by setting `data-bytes`, `data-total`, `data-rate` and `data-at`, as for an upload the browser sends; a total set back to 0 returns the meter to waiting. Every part of the line is in the markup, empty while it has nothing to say.
 
+### Fixed
+
+- **Enter in a selection's box sends nothing.** A browser submits a form on Enter in a box through its first submit button, so it pressed whichever of the bar's actions came first, hidden or not.
+
 ## 0.13.0
 
 ### Added

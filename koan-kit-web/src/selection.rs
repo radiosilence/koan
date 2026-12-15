@@ -52,6 +52,10 @@ const CHANGE: &str = concat!(
 /// What a selection does after Datastar applies a patch anywhere on the page: recount, once the patch has landed.
 const PATCHED: &str = "evt.detail.type == 'datastar-patch-elements' && el._kitsoon?.()";
 
+/// What a selection does with Enter in one of its boxes: nothing. A browser submits a form on Enter in a box through
+/// its first submit button, which in a selection is whichever action comes first, hidden or not.
+const ENTER: &str = "evt.key == 'Enter' && evt.target.type == 'checkbox' && evt.preventDefault()";
+
 /// Rows to tick and act on together: `kit::Selection::new("albums", "path")` round a list whose rows each hold a box
 /// sent as `path`.
 ///
@@ -240,6 +244,15 @@ mod tests {
         assert!(
             !COUNT.contains("[name="),
             "the rows' name is compared, never written into a selector"
+        );
+    }
+
+    #[test]
+    fn enter_in_a_box_sends_no_action() {
+        let html = Selection::new("albums", "path").to_string();
+        assert!(
+            html.contains("data-on:keydown=\"evt.key == &#39;Enter&#39; &#38;&#38; evt.target.type == &#39;checkbox&#39; &#38;&#38; evt.preventDefault()\""),
+            "{html}"
         );
     }
 

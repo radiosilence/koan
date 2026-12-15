@@ -3,6 +3,6 @@
 <form{% if !attrs.classes().is_empty() %} class="{{ attrs.class_names() }}"{% endif %} data-kit-selection data-name="{{ name }}"
 {%- if let Some(total) = total %} data-total="{{ total }}"{% endif %}
 {%- if let Some(none) = none.present() %} data-none="{{ none }}"{% endif %}
-{%- if !all_tags.is_empty() %} data-all-tags="{{ self.all_tags() }}"{% endif %}{{ attrs }} data-init="{{ crate::selection::COUNT }}" data-on:change="{{ crate::selection::CHANGE }}" data-on:datastar-fetch__document="{{ crate::selection::PATCHED }}">
+{%- if !all_tags.is_empty() %} data-all-tags="{{ self.all_tags() }}"{% endif %}{{ attrs }} data-init="{{ crate::selection::COUNT }}" data-on:change="{{ crate::selection::CHANGE }}" data-on:datastar-fetch__document="{{ crate::selection::PATCHED }}" data-on:keydown="{{ crate::selection::ENTER }}">
 {{- rows -}}
 </form>
