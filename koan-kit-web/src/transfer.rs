@@ -37,7 +37,8 @@ const REPORT: Duration = Duration::from_secs(1);
 /// interval from `data-every`, and writes every part of its line from them, so a reading set by the page's script
 /// draws as one from the server does. It keeps when each reading arrived on the element itself, which a morph keeps, and
 /// takes a reading as new when its bytes or instant change. One animation frame loop redraws every moving transfer's
-/// meter each frame and its line every 250ms, a reading's line at once, and stops once none is moving or the page is
+/// meter each frame and its line every 250ms, a reading's line at once and a transfer's line as it stops, and stops once
+/// none is moving or the page is
 /// hidden; it starts again when the page shows or a reading arrives. It writes only a
 /// value or text that differs from what it would write.
 pub(crate) const MOVE: &str = concat!(
@@ -49,7 +50,7 @@ pub(crate) const MOVE: &str = concat!(
     " k.put = (e, v) => e && e.textContent != v && (e.textContent = v),",
     " k.f = (t, say) => (d => (b => (n => (r => (h => (seen => (s => (x => (",
     "(p => p && (n ? (p.max != n && (p.max = n), p.value != x && (p.value = x)) : p.hasAttribute('value') && p.removeAttribute('value')))(t.querySelector('progress')),",
-    " say && (k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : ''),",
+    " (say || !(r > 0 && s < h && !(n && x >= n))) && (k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : ''),",
     " k.put(t.querySelector('[data-kit-of]'), n ? 'of ' + k.size(n) : ''),",
     " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? k.size(r) + '/s' : ''),",
     " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? k.span((n - x) / r * 1000) + ' left' : '')),",
@@ -426,6 +427,10 @@ mod tests {
             "a reading's line is drawn at once"
         );
         assert!(!MOVE.contains("setTimeout(k.tick, 250)"));
+        assert!(
+            MOVE.contains("(say || !(r > 0 && s < h && !(n && x >= n))) && (k.put("),
+            "a transfer that stops draws its last figures"
+        );
         assert!(MOVE.contains("2 * (+d.every || 1000)"));
         assert!(MOVE.contains("Math.min(n, v)"));
         assert!(MOVE.contains("r > 0 && s < h && !(n && x >= n)"));
