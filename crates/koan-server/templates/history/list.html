@@ -1,18 +1,24 @@
 {#- The account's plays, grouped by day, and links to newer and earlier pages: one region the forget action replaces. -#}
 <div id="{{ self.id() }}">
-{%- if plays.is_empty() && first %}
-{{ kit::Empty::new("Nothing played yet.").detail("What you play here, in the kōan apps or in a Subsonic app signed in as you, is listed by day.").icon(crate::icon::HISTORY) }}
-{%- else %}
-<ol class="tracks" data-context="one">
-{%- for (day, row) in plays %}
-{%- if let Some(day) = day %}<li class="disc">{{ day }}</li>{% endif %}{{ row }}
-{%- endfor %}
-</ol>
-{%- if newer.is_some() || earlier.is_some() %}
-<p class="mt-5 flex gap-4">
-{%- if let Some(href) = newer %}<a href="{{ href }}">Newer</a>{% endif -%}
-{%- if let Some(href) = earlier %}<a href="{{ href }}">Earlier</a>{% endif -%}
-</p>
-{%- endif %}
-{%- endif %}
+  {%- if plays.is_empty() && first %}
+    {{
+        kit::Empty::new("Nothing played yet.")
+            .detail(
+                "What you play here, in the kōan apps or in a Subsonic app signed in as you, is listed by day.",
+            )
+            .icon(crate::icon::HISTORY)
+    }}
+  {%- else %}
+    <ol class="tracks" data-context="one">
+      {%- for (day, row) in plays %}
+        {%- if let Some(day) = day %}<li class="disc">{{ day }}</li>{% endif %}{{ row }}
+      {%- endfor %}
+    </ol>
+    {%- if newer.is_some() || earlier.is_some() %}
+      <p class="mt-5 flex gap-4">
+        {%- if let Some(href) = newer %}<a href="{{ href }}">Newer</a>{% endif -%}
+        {%- if let Some(href) = earlier %}<a href="{{ href }}">Earlier</a>{% endif -%}
+      </p>
+    {%- endif %}
+  {%- endif %}
 </div>

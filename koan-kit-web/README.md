@@ -52,6 +52,12 @@ css:
 
 `styles/kit` is a symlink `mise run web:css` makes, so it is gitignored; the compiled stylesheet is committed, as §8 asks, so `cargo build` needs neither Node nor Tailwind. The components use the kit's own classes and no utilities, so the app's Tailwind needs to scan only the app's templates.
 
+### Colours
+
+Most apps override `--brand` alone, which keeps them recognisably one family. A site with an identity of its own overrides the neutrals too, after the import and in both schemes: `--bg`, `--surface`, `--rule`, `--hover`, `--ink`, `--strong` and `--muted`. Every control is drawn from them. Text in `--ink`, `--strong`, `--muted` and `--brand` should reach 4.5:1 on `--bg` and `--surface`. `--ok`, `--warn` and `--bad` are the theme's statuses, the same in every app.
+
+The browser's chrome takes its colour from the markup, so a site that overrides `--bg` gives `Head` the same two values: `kit::Head::new(css).grounds("#333333", "#ffffff")`.
+
 ### The page
 
 askama resolves `{% extends %}` against the app's own templates, so an app keeps its base template and places the kit's parts in it:
@@ -80,7 +86,7 @@ Its view's module has `use koan_kit_web as kit;`. A title that comes from a bloc
 .route("/assets/datastar.js", get(askama_datastar::script::serve))
 ```
 
-The Content Security Policy needs `img-src 'self' data:` for the checkbox's tick and the select's chevron, `script-src 'self' 'unsafe-eval'` for Datastar, and an import map's `ImportMap::csp_source()` when the page has one.
+The Content Security Policy needs `img-src 'self' data:` for the checkbox's tick, `script-src 'self' 'unsafe-eval'` for Datastar, and an import map's `ImportMap::csp_source()` when the page has one.
 
 ## Components
 

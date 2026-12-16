@@ -3,4 +3,9 @@
     recomputes the relative ones each minute and steps the counters each second, read against the server's clock the
     page carries once in `data-kit-now`. The same instant renders the same markup every time. -#}
 {%- let utc = self.utc() -%}
-<time datetime="{{ utc.iso() }}" data-at="{{ at }}" data-time="{{ self.kind() }}"{% if !attrs.classes().is_empty() %} class="{{ attrs.class_names() }}"{% endif %}{{ attrs }} data-init="{{ crate::time::LOCALISE }}">{{ self.reading() }}</time>
+<time
+  datetime="{{ utc.iso() }}"
+  data-at="{{ at }}"
+  data-time="{{ self.kind() }}"{% if !attrs.classes().is_empty() %} class="{{ attrs.class_names() }}"{% endif %}{{ attrs }}
+  data-init="{{ crate::time::LOCALISE }}"
+>{{ self.reading() }}</time>

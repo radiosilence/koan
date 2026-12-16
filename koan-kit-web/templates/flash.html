@@ -7,22 +7,24 @@
     person pressed nothing. The handlers listen from a hidden element beside the region, which no flash replaces, so a
     flash patch cannot strip them. -#}
 {%- if self.hears_failures() -%}
-<div id="flash-failures" hidden
-  {%- if let Some(words) = failed.present() %} data-failed="{{ words }}"{% endif %}
-  {%- if let Some(words) = unreachable.present() %} data-unreachable="{{ words }}"{% endif %}
-  {%- if let Some(path) = sign_in.present() %} data-sign-in="{{ path }}"{% endif %}
-  data-on:datastar-fetch__document="(d => d.type == 'error' &amp;&amp; d.argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (m => m &amp;&amp; !d.el?.dataset?.reopenUrl &amp;&amp; dispatchEvent(new CustomEvent('kit-flash', {detail: {message: m, bad: true}})))(d.type == 'error' ? el.dataset.failed : d.type == 'retries-failed' ? el.dataset.unreachable : ''))(evt.detail)"></div>
+  <div id="flash-failures" hidden
+    {%- if let Some(words) = failed.present() %} data-failed="{{ words }}"{% endif %}
+    {%- if let Some(words) = unreachable.present() %} data-unreachable="{{ words }}"{% endif %}
+    {%- if let Some(path) = sign_in.present() %} data-sign-in="{{ path }}"{% endif %}
+    data-on:datastar-fetch__document="(d => d.type == 'error' &amp;&amp; d.argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (m => m &amp;&amp; !d.el?.dataset?.reopenUrl &amp;&amp; dispatchEvent(new CustomEvent('kit-flash', {detail: {message: m, bad: true}})))(d.type == 'error' ? el.dataset.failed : d.type == 'retries-failed' ? el.dataset.unreachable : ''))(evt.detail)"></div>
 {% endif -%}
 <div{{ attrs }}{% if !attrs.classes().is_empty() %} class="{{ attrs.classes() }}"{% endif %} role="status"
   data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)">
-{%- if let Some(message) = message.present() -%}
-{%- if self.lasting() %}
-  <p class="toast{% if bad %} bad{% endif %}"{% if bad %} role="alert"{% endif %}{% if dismiss.is_empty() %} data-on:click="evt.target.closest('a') || el.remove()"{% endif %}>{{ message }}
-  {%- if let Some((href, label)) = link %} <a href="{{ href }}">{{ label }}</a>{% endif -%}
-  {%- if let Some(label) = dismiss.present() %} <button type="button" class="link" data-on:click="el.parentElement.remove()">{{ label }}</button>{% endif -%}
-  </p>
-{%- else %}
-  <p id="{{ self::serial() }}" class="toast brief">{{ message }}</p>
-{%- endif %}
-{% endif -%}
+  {%- if let Some(message) = message.present() -%}
+    {%- if self.lasting() %}
+      <p
+        class="toast{% if bad %} bad{% endif %}"{% if bad %} role="alert"{% endif %}{% if dismiss.is_empty() %} data-on:click="evt.target.closest('a') || el.remove()"{% endif %}
+      >{{ message }}
+        {%- if let Some((href, label)) = link %} <a href="{{ href }}">{{ label }}</a>{% endif -%}
+        {%- if let Some(label) = dismiss.present() %} <button type="button" class="link" data-on:click="el.parentElement.remove()">{{ label }}</button>{% endif -%}
+      </p>
+    {%- else %}
+      <p id="{{ self::serial() }}" class="toast brief">{{ message }}</p>
+    {%- endif %}
+  {% endif -%}
 </div>

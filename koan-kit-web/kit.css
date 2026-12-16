@@ -107,7 +107,12 @@
   /* Drawn rather than native, which on Safari is a rounded menu button whatever the border says. */
   select {
     @apply cursor-pointer appearance-none pr-8;
-    background: var(--chevron) right 10px center / 10px no-repeat;
+    /* The chevron's two strokes, each corner to corner of a 5px square. Gradients, since a select has no pseudo-element
+     * to mask and an image cannot read the theme's colours. */
+    --stroke: transparent calc(50% - 1px), var(--muted) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 1px);
+    background:
+      linear-gradient(45deg, var(--stroke)) right 15px center / 5px 5px no-repeat,
+      linear-gradient(-45deg, var(--stroke)) right 10px center / 5px 5px no-repeat;
   }
 
   ::placeholder {
@@ -117,12 +122,15 @@
   /* The toggle: a square box, outlined off, filled with a tick on. A choice of one is the same box. */
   input[type="checkbox"],
   input[type="radio"] {
-    @apply m-0 size-3.5 flex-none cursor-pointer appearance-none border border-muted bg-transparent p-0 align-[-2px] checked:border-brand;
+    @apply m-0 size-3.5 flex-none cursor-pointer appearance-none border border-muted bg-transparent p-0 align-[-2px] checked:border-brand checked:bg-brand;
   }
 
-  input[type="checkbox"]:checked,
-  input[type="radio"]:checked {
-    background: var(--brand) var(--tick) center / 100% no-repeat;
+  /* The tick, in the ground's colour: a mask, since an image cannot read the theme's. */
+  input[type="checkbox"]:checked::before,
+  input[type="radio"]:checked::before {
+    content: "";
+    @apply block size-full bg-bg;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.5l2.5 2.5L11 4.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='square'/%3E%3C/svg%3E") center / 100% no-repeat;
   }
 
   /* The slider: a hairline track, the part done thicker in the accent, and a square thumb shown only while it is in
@@ -1159,7 +1167,7 @@
 
   :is(select.compact, .compact select) {
     @apply pr-6;
-    background-position: right 7px center;
+    background-position: right 12px center, right 7px center;
   }
 
   :is(button, .button):not(.link, .icon-button).compact,
