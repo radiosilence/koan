@@ -269,6 +269,12 @@ impl<S: ScrollSource> Element for Scrollbar<S> {
         }
         if max <= px(0.5) || bounds.size.height <= px(0.0) {
             bar.borrow_mut().drawn = Some(offset);
+            // With no thumb to draw, nothing listens for the release.
+            let held = bar.borrow_mut().grab.take().is_some();
+            if held {
+                self.source.end_drag();
+                Bar::rest(&bar, window.current_view(), cx);
+            }
             return Prepaint {
                 hitbox: None,
                 thumb: None,
@@ -819,5 +825,39 @@ mod tests {
         touch(TouchPhase::Moved, point(at.x, bounds.top()), cx);
         assert_eq!(offset(&page, cx), max, "faded, it takes nothing");
         touch(TouchPhase::Ended, at, cx);
+    }
+
+    /// Content that shrinks to fit while the thumb is held lets it go: once
+    /// it scrolls again, a press held elsewhere does not move it.
+    #[gpui::test]
+    fn content_shrinking_to_fit_lets_go(cx: &mut TestAppContext) {
+        let (page, cx) = touch_page(cx);
+        scroll(&page, cx);
+        let bounds = cx.debug_bounds("page").expect("drawn");
+        let at = point(bounds.right() - px(20.0), bounds.top() + px(25.0));
+        touch(TouchPhase::Started, at, cx);
+        cx.executor().advance_clock(Duration::from_millis(600));
+        cx.run_until_parked();
+        let foot = point(at.x, bounds.bottom());
+        touch(TouchPhase::Moved, foot, cx);
+        assert!(offset(&page, cx) > px(100.0), "held");
+        let rows = |rows, cx: &mut VisualTestContext| {
+            page.update(cx, |p, cx| {
+                p.rows = rows;
+                cx.notify();
+            });
+            cx.run_until_parked();
+        };
+        rows(3, cx);
+        touch(TouchPhase::Ended, foot, cx);
+        rows(50, cx);
+        let before = offset(&page, cx);
+        cx.simulate_event(LongPressEvent {
+            phase: TouchPhase::Moved,
+            start_position: bounds.center(),
+            position: bounds.center(),
+        });
+        cx.run_until_parked();
+        assert_eq!(offset(&page, cx), before);
     }
 }
