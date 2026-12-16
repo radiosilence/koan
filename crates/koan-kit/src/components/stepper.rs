@@ -166,7 +166,7 @@ impl RenderOnce for Stepper {
         }
         row.flex()
             .items_center()
-            .gap(look.space(Space::Xs))
+            .gap(look.space(Space::M))
             .min_h(HIT)
             .when(self.disabled, |row| row.opacity(DISABLED_OPACITY))
             .child(
@@ -186,14 +186,20 @@ impl RenderOnce for Stepper {
                         .child(shown),
                 )
             }))
-            .child(button(
-                "down",
-                Icon::Subtract,
-                "less",
-                down,
-                self.value > self.min,
-            ))
-            .child(button("up", Icon::Add, "more", up, self.value < self.max))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .gap(look.space(Space::Xs))
+                    .child(button(
+                        "down",
+                        Icon::Subtract,
+                        "less",
+                        down,
+                        self.value > self.min,
+                    ))
+                    .child(button("up", Icon::Add, "more", up, self.value < self.max)),
+            )
     }
 }
 
