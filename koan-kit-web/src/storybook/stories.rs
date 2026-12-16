@@ -612,10 +612,7 @@ fn status() -> Vec<Component> {
         },
         Component {
             name: "Transfer",
-            needs: vec![
-                need(Piece::Datastar, &[]),
-                need(Piece::ServerClock, &["rate"]),
-            ],
+            needs: vec![need(Piece::Datastar, &[]), need(Piece::ServerClock, &[])],
             asks: vec![],
             entries: vec![
                 entry!(

@@ -817,7 +817,9 @@ mod tests {
                                     code.contains(&format!(".{prop}("))
                                         || code.contains(&format!("::{prop}("))
                                 }))
-                    });
+                    })
+                    // Any component takes a Datastar attribute of the app's own.
+                    || (piece == Piece::Datastar && code.contains(".datastar("));
                 if relies != states {
                     wrong.push(format!("{}: {}", piece.name(), entry.code));
                 }
