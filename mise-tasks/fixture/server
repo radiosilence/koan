@@ -10,8 +10,14 @@
 # the server's address.
 # `fixture:server-stop` ends it.
 set -euo pipefail
-cargo build -q -p koan-cli
-koan=${CARGO_TARGET_DIR:-target}/debug/koan
+# KOAN_SERVER_BIN, when set, is a koan already built, run as it is
+# (gui:smoke-settings passes CI's).
+if [ -n "${KOAN_SERVER_BIN:-}" ]; then
+    koan=$KOAN_SERVER_BIN
+else
+    cargo build -q -p koan-cli
+    koan=${CARGO_TARGET_DIR:-target}/debug/koan
+fi
 dir=$(mktemp -d)
 # Its runtime files with it, so nothing outlives the temporary directory.
 export KOAN_PLACES_DIR="$dir/places"

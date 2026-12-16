@@ -384,6 +384,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install_args: github:radiosilence/askama-analyzer
       # Advisory until the templates are formatted; it becomes blocking then.
       - run: askama-analyzer fmt --check
@@ -407,6 +408,7 @@ jobs:
           fetch-depth: 2
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install: false
       - env:
           EVENT: ${{ github.event_name }}
@@ -432,6 +434,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install_args: github:tailwindlabs/tailwindcss node
       - run: mise run web:css
       - name: Compiled stylesheets match their sources
@@ -453,6 +456,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install_args: github:microsoft/typescript-go aube node bun
       # Both at once; the npm install they share runs once.
       - run: |
@@ -543,7 +547,9 @@ jobs:
     runs-on: xcode-27
     needs: changes
     if: needs.changes.outputs.gui_mac == 'true'
-    timeout-minutes: 60
+    timeout-minutes: 90
+    outputs:
+      smoke_bin: ${{ steps.upload.outcome }}
     concurrency:
       group: gui-mac-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
@@ -563,8 +569,31 @@ jobs:
       - run: cargo clippy -p koan-gui -p koan-kit --all-targets -- -D warnings
       # The frame-time measurement, built only with this feature.
       - run: cargo clippy -p koan-gui -p koan-kit --all-targets --features profiler -- -D warnings
+      # In the `gui-dev` profile (the app at -O1 with debug assertions, its
+      # dependencies at -O3) and with the shaders compiled ahead, as a
+      # release has them: the examples it builds are quick enough for the
+      # smoke job below to run as they are, rather than build the app again.
+      # koan-cli is in the same invocation, so its dependencies resolve and
+      # compile once with the app's. The same build, its binaries gathered
+      # as below and named by KOAN_GUI_BIN, reproduces a smoke run locally.
       - if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
-        run: cargo test -p koan-gui -p koan-kit --all-targets
+        run: cargo test --profile gui-dev -p koan-gui -p koan-kit -p koan-cli --all-targets
+      - id: smoke-bin
+        if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/gui-bin"
+          for b in smoke settings_smoke present gen_library; do
+            cp "target/gui-dev/examples/$b" "$RUNNER_TEMP/gui-bin/"
+          done
+          cp target/gui-dev/koan "$RUNNER_TEMP/gui-bin/"
+      - id: upload
+        if: ${{ !cancelled() && steps.smoke-bin.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gui-smoke-bin
+          path: ${{ runner.temp }}/gui-bin
+          # Long enough to re-run the smoke job alone after a weekend.
+          retention-days: 5
 
   # Reported but not part of `checks`: a slow or stuck run never holds up a
   # merge or a release.
@@ -572,11 +601,14 @@ jobs:
   # headless against a muted generated library (`mise run gui:smoke`), Settings'
   # flows (`mise run gui:smoke-settings`) and real windows presenting
   # (`mise run gui:present`). Catches the crashes no compile or unit test reaches.
+  # It runs the binaries the GUI job built, so it compiles nothing.
   gui-smoke:
     name: GUI smoke (macOS)
     runs-on: xcode-27
-    needs: changes
-    if: needs.changes.outputs.gui_mac == 'true'
+    needs: [changes, gui-mac]
+    # Only once the binaries are uploaded: a GUI job that failed to build
+    # reports that itself, and this would fail again only for want of them.
+    if: ${{ !cancelled() && needs.gui-mac.outputs.smoke_bin == 'success' }}
     timeout-minutes: 60
     concurrency:
       group: gui-smoke-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -585,17 +617,15 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "26.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          shared-key: gui-smoke
-          cache-on-failure: true
+          name: gui-smoke-bin
+          path: ${{ runner.temp }}/gui-bin
+      - run: chmod +x "$RUNNER_TEMP"/gui-bin/* && echo "KOAN_GUI_BIN=$RUNNER_TEMP/gui-bin" >> "$GITHUB_ENV"
       # mise runs the tasks; ffmpeg makes the generated library's silent seed.
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install: false
       - run: brew install ffmpeg
       - run: mise run gui:smoke
@@ -821,6 +851,7 @@ jobs:
           cache-on-failure: true
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install: false
       - run: mise run bindings:swift
         env:
@@ -852,6 +883,7 @@ jobs:
           cache-on-failure: true
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install: false
       - run: brew install xcodegen
       - run: mise run tv:build
@@ -880,6 +912,7 @@ jobs:
       # terminal has them; cargo-ndk is built with mise's Rust.
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install_args: rust java cargo:cargo-ndk
       - run: rustup target add aarch64-linux-android
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -1189,9 +1222,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+      # Shared with the GUI's macOS release build: the same target and
+      # profile, and that job runs on every push to main, so this cache stays
+      # warm between releases rather than being evicted from the repository's
+      # 10 GB.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: apple-release
+          shared-key: mac-release
       - name: Developer ID
         uses: ./.github/actions/developer-id
         with:
@@ -1248,9 +1285,10 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: gui-release-${{ matrix.name }}
+          shared-key: ${{ matrix.name == 'macos-arm64' && 'mac-release' || format('gui-release-{0}', matrix.name) }}
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install: false
       - if: runner.os == 'macOS'
         name: Developer ID
