@@ -176,13 +176,14 @@ mod tests {
         let cx = looks(cx, Rc::new(Cell::new(1)));
         assert!(tree(cx).to_string().contains("RadioGroup"));
         for (name, at, on) in [
-            ("kōan", 1, "False"),
-            ("system", 2, "True"),
-            ("plain", 3, "False"),
+            ("kōan", 0, "False"),
+            ("system", 1, "True"),
+            ("plain", 2, "False"),
         ] {
             let (_, option) = node(cx, name);
             assert_eq!(option["role"], "RadioButton");
             assert_eq!(option["toggled"], on, "{name}");
+            // AccessKit counts positions from zero.
             assert_eq!(option["position_in_set"], at, "{name}");
             assert_eq!(option["size_of_set"], 3, "{name}");
         }

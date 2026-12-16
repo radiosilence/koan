@@ -444,12 +444,13 @@ mod tests {
         let cx = music(cx, Rc::new(Cell::new(Some(1))));
         assert!(tree(cx).to_string().contains("RadioGroup"));
         for (name, at, on) in [
-            ("on this computer. Files here.", 1, "False"),
-            ("on a server", 2, "True"),
+            ("on this computer. Files here.", 0, "False"),
+            ("on a server", 1, "True"),
         ] {
             let (_, card) = node(cx, name);
             assert_eq!(card["role"], "RadioButton");
             assert_eq!(card["toggled"], on, "{name}");
+            // AccessKit counts positions from zero.
             assert_eq!(card["position_in_set"], at, "{name}");
             assert_eq!(card["size_of_set"], 2, "{name}");
         }
