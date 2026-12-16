@@ -102,6 +102,18 @@ while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
 exec "$path"
 "#;
 
+/// Whether `release` carries the file `install` updates from. A release is
+/// published before the files its macOS runners build are attached, so one
+/// without them is not offered until they are.
+pub(super) fn attached(app: &Updater, install: &Install, release: &Release) -> bool {
+    let name = match install {
+        Install::AppImage(_) => format!("{}-{}.AppImage", app.appimage, std::env::consts::ARCH),
+        _ if cfg!(target_os = "macos") => app.dmg.replace("{version}", &release.version),
+        _ => return true,
+    };
+    release.asset(&name).is_ok()
+}
+
 /// Fetches and checks the release's file for `install`. The AppImage is put
 /// in place at once, unless `wanted` was cleared meanwhile; a bundle is
 /// staged and its path returned.

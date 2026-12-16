@@ -1,0 +1,1 @@
+- **A release no longer waits for macOS runners.** The GitHub release, crates and image publish once the Linux and Android builds pass; the macOS CLI, the notarised Mac app and the Linux GUI packages are attached as each finishes, with Homebrew following them, and a release push no longer runs the macOS GUI checks main already ran on the same tree.

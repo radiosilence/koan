@@ -389,6 +389,25 @@ pub fn check(cx: &mut App) {
                 return;
             }
         };
+        // Its files still to come: asked again at the next tick, as a check
+        // that failed is, and meanwhile this version is the latest there is.
+        if !install::attached(&app, &install, &release) {
+            log::info!(
+                "updates: {} has no file for this install yet",
+                release.version
+            );
+            cx.update(|cx| {
+                set_state(State::Current, cx);
+                if take_tell(cx) {
+                    let app = cx.global::<Updates>().app.clone();
+                    (app.notice)(
+                        format!("{} {} is the latest version", app.name, app.version),
+                        cx,
+                    );
+                }
+            });
+            return;
+        }
         let version = release.version.clone();
         if let Install::Told(_) = install {
             cx.update(|cx| {
