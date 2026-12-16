@@ -1,0 +1,1 @@
+- **Lists in sheets stretch at their ends.** A sheet, the add to playlist picker and the search box pulled past their first or last row stretch and spring back, where they stopped dead, with whatever stands above the list staying put. On the desktop, the queue and the downloads stretch under a trackpad as the library pages do.

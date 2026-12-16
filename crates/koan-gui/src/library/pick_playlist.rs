@@ -18,7 +18,7 @@ use super::covers::{Art, Key, Priority, UPLOAD_BYTES_PER_FRAME};
 use super::drag::{Playable, sources};
 use crate::components::sheet as ask;
 use crate::components::{
-    Button, ButtonKind, EmptyState, FieldState, FilterField, InputEvent, Mosaic, NavRow,
+    Button, ButtonKind, EmptyState, FieldState, FilterField, Giving, InputEvent, Mosaic, NavRow,
     RowMetrics, Scrollbar, UniformListScrollHandle, uniform_list,
 };
 use crate::components::{Inset, Stack};
@@ -319,7 +319,9 @@ impl Render for PickPlaylist {
                 .flex_1()
                 .min_h_0()
                 .relative()
-                .child(
+                .child(Giving::new(
+                    "pick-playlist-gives",
+                    &self.scroll,
                     uniform_list(
                         "pick-playlist-list",
                         self.shown.len(),
@@ -329,7 +331,7 @@ impl Render for PickPlaylist {
                     )
                     .track_scroll(&self.scroll)
                     .size_full(),
-                )
+                ))
                 .child(Scrollbar::vertical(&self.scroll))
                 .into_any_element(),
         };

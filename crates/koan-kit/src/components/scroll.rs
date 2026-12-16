@@ -26,6 +26,7 @@ pub struct ScrollArea {
     shrinks: bool,
     under_bar: bool,
     under_foot: bool,
+    gives: bool,
     handle: Option<ScrollHandle>,
 }
 
@@ -55,6 +56,7 @@ impl ScrollArea {
             shrinks: false,
             under_bar: false,
             under_foot: false,
+            gives: false,
             handle: None,
         }
     }
@@ -70,6 +72,7 @@ impl ScrollArea {
             shrinks: false,
             under_bar: false,
             under_foot: false,
+            gives: false,
             handle: None,
         }
     }
@@ -98,6 +101,13 @@ impl ScrollArea {
     /// under the phone's foot alone (`foot_inset`).
     pub fn under_foot(mut self) -> Self {
         self.under_foot = true;
+        self
+    }
+
+    /// Its ends give under a finger or a trackpad (`Giving`): for a sheet, a
+    /// menu or a panel. A page's give with the whole page (`Elastic`).
+    pub fn gives(mut self) -> Self {
+        self.gives = true;
         self
     }
 
@@ -134,6 +144,7 @@ impl RenderOnce for ScrollArea {
                 .read(cx)
                 .clone(),
         };
+        let giving = self.gives.then(|| child(&self.id, "gives"));
         let revealed = window.use_keyed_state(child(&self.id, "revealed"), cx, |_, _| None);
         if *revealed.read(cx) != self.reveal {
             revealed.update(cx, |r, _| *r = self.reveal);
@@ -284,9 +295,8 @@ impl RenderOnce for ScrollArea {
             .relative()
             .size_full()
             .when(self.shrinks, |d| d.flex_1().min_h_0().flex().flex_col())
-            .child(super::AnimatedLayer::new(
-                &clearing,
-                match self.content {
+            .child({
+                let area = match self.content {
                     Content::Column(column) if !spaced => scrolled.child(column(false)),
                     Content::Column(column) => scrolled
                         .flex()
@@ -303,8 +313,13 @@ impl RenderOnce for ScrollArea {
                         .children(spacer(under_bar))
                         .children(items.into_iter().map(|item| div().flex_none().child(item)))
                         .children(spacer(under_foot)),
-                },
-            ))
+                };
+                let area = match giving {
+                    Some(id) => super::Giving::new(id, &handle, area).into_any_element(),
+                    None => area.into_any_element(),
+                };
+                super::AnimatedLayer::new(&clearing, area)
+            })
             .children(follow)
             .child(clear_of_keyboard)
             .child(

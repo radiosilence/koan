@@ -870,6 +870,142 @@ impl Elastic {
     }
 }
 
+/// A list whose ends give within its own place, what stands around it staying
+/// put: a sheet's body under its head, a picker under its filter. `child` is
+/// what scrolls and `source` its scroll. One that fits does not give, as a
+/// UIKit scroll view's does not.
+///
+/// For a list no `Elastic` page holds: inside one, both would give at once.
+#[derive(IntoElement)]
+pub struct Giving<S: super::ScrollSource> {
+    id: ElementId,
+    source: S,
+    child: AnyElement,
+}
+
+impl<S: super::ScrollSource> Giving<S> {
+    /// `child`, scrolled through `source`, its ends giving. It is laid out
+    /// as it would be unwrapped.
+    pub fn new(id: impl Into<ElementId>, source: &S, child: impl IntoElement) -> Self {
+        Self {
+            id: id.into(),
+            source: source.clone(),
+            child: child.into_any_element(),
+        }
+    }
+}
+
+impl<S: super::ScrollSource> RenderOnce for Giving<S> {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let elastic = window
+            .use_keyed_state(self.id, cx, |_, _| Elastic::new())
+            .read(cx)
+            .clone();
+        let layered = elastic.state.borrow().layered;
+        let child = if layered {
+            elastic.follow.layer(self.child).into_any_element()
+        } else {
+            self.child
+        };
+        GivingList {
+            elastic,
+            source: self.source,
+            child,
+        }
+    }
+}
+
+/// `Giving`'s element: its child's layout, and the listener before it, so
+/// that the list under a finger hears a step first as it bubbles.
+struct GivingList<S> {
+    elastic: Elastic,
+    source: S,
+    child: AnyElement,
+}
+
+impl<S: super::ScrollSource> Element for GivingList<S> {
+    type RequestLayoutState = ();
+    type PrepaintState = Hitbox;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Hitbox {
+        let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+        self.child.prepaint(window, cx);
+        hitbox
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        hitbox: &mut Hitbox,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let (elastic, source, hitbox) = (self.elastic.clone(), self.source.clone(), hitbox.clone());
+        let view = window.current_view();
+        let dimension = f32::from(bounds.size.height);
+        window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+            let gives = match event.source {
+                ScrollSource::Touch => true,
+                ScrollSource::Pointer => event.delta.precise(),
+            };
+            if !gives {
+                return;
+            }
+            // A gesture begun here is followed to its end wherever the list
+            // has gone since: a scroll is hit-tested where the finger landed,
+            // and a list that moved or shrank from under there would never
+            // hear the lift. Only as it is captured, so that what stands
+            // there now keeps the steps the list has no use for.
+            let held = elastic.state.borrow().finger && event.touch_phase != TouchPhase::Started;
+            if !hitbox.should_handle_scroll(window) {
+                if held && phase == DispatchPhase::Capture {
+                    elastic.heard(event, phase, dimension, view, window, cx);
+                }
+                return;
+            }
+            let max = source.max_offset();
+            if max <= px(0.5) && !held && !elastic.state.borrow().layered {
+                return;
+            }
+            elastic.heard(event, phase, dimension, view, window, cx);
+            if phase == DispatchPhase::Capture {
+                let offset = source.offset().y;
+                scroll_ends(offset >= px(-0.5), offset <= px(0.5) - max);
+            }
+        });
+        self.child.paint(window, cx);
+    }
+}
+
 /// Whether a pull from `was` to `shown` (as drawn) crosses the threshold
 /// where letting go refreshes: felt then, as UIKit's refresh control
 /// answers.
@@ -1458,6 +1594,121 @@ mod tests {
         touch(TouchPhase::Started, 300., at, cx);
         drag(300., 200., 8, at, cx);
         assert!(give(&page, cx).0 < -30.);
+    }
+
+    /// A sheet's body of `tall` points under a head, in a panel no taller
+    /// than `PANEL`.
+    struct Sheet {
+        tall: f32,
+        head: f32,
+    }
+
+    const HEAD: f32 = 60.0;
+    const PANEL: f32 = 400.0;
+
+    impl Render for Sheet {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let look = crate::theme::Look::of(window, cx);
+            let panel = div()
+                .w(px(300.))
+                .max_h(px(PANEL))
+                .flex()
+                .flex_col()
+                .debug_selector(|| "panel".into())
+                .child(div().flex_none().h(px(self.head)))
+                .child(
+                    crate::components::sheet::body("body", &look)
+                        .p(px(0.))
+                        .debug_selector(|| "body".into())
+                        .child(
+                            div()
+                                .flex_none()
+                                .h(px(self.tall))
+                                .debug_selector(|| "rows".into()),
+                        ),
+                );
+            // Held as a scrim holds it: at its content's height.
+            div().size_full().flex().items_start().child(panel)
+        }
+    }
+
+    fn sheet(tall: f32, cx: &mut TestAppContext) -> (Entity<Sheet>, &mut VisualTestContext) {
+        cx.update(|cx| {
+            crate::theme::init(cx);
+            crate::theme::KoanTheme::set_touch(true, cx);
+        });
+        let (sheet, cx) = cx.add_window_view(move |_, _| Sheet { tall, head: HEAD });
+        cx.run_until_parked();
+        (sheet, cx)
+    }
+
+    /// The layer groups in the frame drawn last: one while a list gives.
+    fn groups(cx: &mut VisualTestContext) -> usize {
+        cx.run_until_parked();
+        cx.update(|window, _| window.rendered_scene().layer_groups.len())
+    }
+
+    #[gpui::test]
+    fn a_sheets_body_gives_within_its_place(cx: &mut TestAppContext) {
+        let (_, cx) = sheet(3000., cx);
+        let body = cx.debug_bounds("body").unwrap();
+        assert_eq!(body.size.height, px(PANEL - HEAD));
+        assert_eq!(groups(cx), 0);
+        let at = Instant::now();
+        touch(TouchPhase::Started, 150., at, cx);
+        let at = drag(150., 300., 12, at, cx);
+        assert_eq!(groups(cx), 1);
+        // Only the GPU moves it: the body and its rows stand where they did.
+        assert_eq!(cx.debug_bounds("body").unwrap(), body);
+        assert_eq!(cx.debug_bounds("rows").unwrap().top(), body.top());
+        touch(TouchPhase::Ended, 300., at + FRAME, cx);
+        frames_until_still(cx);
+        cx.executor().advance_clock(Duration::from_secs(2));
+        assert_eq!(groups(cx), 0);
+    }
+
+    #[gpui::test]
+    fn a_body_moved_from_under_the_finger_still_springs_back(cx: &mut TestAppContext) {
+        let (sheet, cx) = sheet(3000., cx);
+        let at = Instant::now();
+        touch(TouchPhase::Started, 100., at, cx);
+        let at = drag(100., 200., 8, at, cx);
+        assert_eq!(groups(cx), 1);
+        // The head grows past where the finger landed.
+        sheet.update(cx, |sheet, cx| {
+            sheet.head = 200.;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let at = drag(200., 260., 4, at, cx);
+        touch(TouchPhase::Ended, 260., at + FRAME, cx);
+        frames_until_still(cx);
+        cx.executor().advance_clock(Duration::from_secs(2));
+        assert_eq!(groups(cx), 0);
+    }
+
+    #[gpui::test]
+    fn a_sheets_body_with_room_scrolls(cx: &mut TestAppContext) {
+        let (_, cx) = sheet(3000., cx);
+        let top = cx.debug_bounds("rows").unwrap().top();
+        let at = Instant::now();
+        touch(TouchPhase::Started, 350., at, cx);
+        drag(350., 150., 12, at, cx);
+        assert_eq!(groups(cx), 0);
+        assert!(cx.debug_bounds("rows").unwrap().top() < top - px(100.));
+    }
+
+    #[gpui::test]
+    fn a_body_that_fits_neither_gives_nor_grows(cx: &mut TestAppContext) {
+        let (_, cx) = sheet(100., cx);
+        assert_eq!(
+            cx.debug_bounds("panel").unwrap().size.height,
+            px(HEAD + 100.)
+        );
+        let at = Instant::now();
+        touch(TouchPhase::Started, 80., at, cx);
+        drag(80., 250., 12, at, cx);
+        assert_eq!(groups(cx), 0);
     }
 
     /// A trackpad's scroll step of `dy` points, in `phase`.
