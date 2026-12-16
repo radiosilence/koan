@@ -7,9 +7,11 @@
 
 pub mod app;
 pub mod components;
+pub mod format;
 pub mod menu_bar;
 pub mod storybook;
 pub mod theme;
+pub mod update;
 
 /// GPUI past the components, for what koan-kit does not cover: each name a
 /// page takes from here is counted by `mise run gui:theme-leaks`, with a comment

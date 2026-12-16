@@ -28,6 +28,13 @@ parking_lot = "0.13"
 smallvec = "1"
 # A text field's word and character boundaries.
 unicode-segmentation = "1.13"
+# The updater: GitHub's releases, and each download checked against the
+# digest GitHub published.
+log = "0.4"
+reqwest = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
+thiserror = "2"
 
 [[test]]
 name = "storybook"
@@ -54,6 +61,7 @@ objc2-foundation = { version = "0.3.2", features = [
   "NSOperation",
   "NSProcessInfo",
   "NSString",
+  "NSURL",
   "block2",
 ] }
 

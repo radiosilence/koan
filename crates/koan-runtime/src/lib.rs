@@ -8316,6 +8316,10 @@ fn read_settings(db: Option<&koan_core::db::connection::Database>) -> Settings {
         },
         devices_keep_running: cfg.devices.keep_running,
         updates_auto: cfg.updates.auto,
+        updates_main: cfg
+            .updates
+            .channel
+            .map(|c| c == config::UpdateChannel::Main),
         share_enabled: cfg.share.enabled,
         share_port: cfg.share.port,
         share_invite_to: cfg.share.invite_to.into(),
@@ -8401,6 +8405,15 @@ fn write_settings(read: Option<&Settings>, s: &Settings) -> Result<(), KoanError
         }
         if edited!(updates_auto) {
             cfg.updates.auto = s.updates_auto;
+        }
+        if edited!(updates_main) {
+            cfg.updates.channel = s.updates_main.map(|main| {
+                if main {
+                    config::UpdateChannel::Main
+                } else {
+                    config::UpdateChannel::Stable
+                }
+            });
         }
         if edited!(share_enabled) {
             cfg.share.enabled = s.share_enabled;

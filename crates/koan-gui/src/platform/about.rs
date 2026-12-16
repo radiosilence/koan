@@ -7,7 +7,7 @@ use koan_kit::app::App;
 use super::actions::About;
 
 /// The version, and the commit it was built from.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = env!("KOAN_VERSION");
 pub const BUILD: &str = env!("KOAN_BUILD");
 const SITE: &str = "https://koan.rocks";
 const SOURCE: &str = "https://github.com/radiosilence/koan";

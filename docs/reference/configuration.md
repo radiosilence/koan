@@ -28,7 +28,7 @@ Three kinds of setting are machine-scoped and always land in
 | Kind | Settings |
 |------|----------|
 | Secrets | `remote.password/api_key/device_key`, `subsonic.password`, `auth.refresh_token`, `lastfm.api_key`, `lastfm.secret` |
-| This machine's paths, disk, hardware and account | `library.folders`, `remote.enabled/url/username/server_url`, `remote.cache_dir`, `remote.cache_limit`, `remote.download_ahead`, `remote.play_queue`, `server.url`, `auth.server`, `playback.output_device/renderer/renderer_name/renderers/muted/rate_switch_lead_in_ms`, `subsonic.enabled/port/username/transcode/ffmpeg`, `devices.nearby/discoverable/port/addresses/nearby_control/refused/keep_running`, `updates.auto`, `appearance.text_size`, everything under `dsp` |
+| This machine's paths, disk, hardware and account | `library.folders`, `remote.enabled/url/username/server_url`, `remote.cache_dir`, `remote.cache_limit`, `remote.download_ahead`, `remote.play_queue`, `server.url`, `auth.server`, `playback.output_device/renderer/renderer_name/renderers/muted/rate_switch_lead_in_ms`, `subsonic.enabled/port/username/transcode/ffmpeg`, `devices.nearby/discoverable/port/addresses/nearby_control/refused/keep_running`, `updates.auto/channel`, `appearance.text_size`, everything under `dsp` |
 | Volatile UI state -- flipped by a keypress or a mouse drag | `playback.art_size/art_graphics/tui_theme/queue_grouped`, `visualizer.enabled`, `visualizer.mode`, `visualizer.matrix_overlay`, `visualizer.bass_shake`, `appearance.rainbow` |
 
 Everything else is taste, travels between machines, and goes in `config.toml`.
@@ -582,7 +582,15 @@ release at launch and once a day after.
 # config.local.toml -- how this machine's copy was installed decides what an update can do
 [updates]
 auto = true                         # fetch each new release and install it when kōan quits
+channel = "main"                    # or "stable"; unset, the channel this build came from
 ```
+
+`channel = "main"` follows a build of each change to main as well as the
+releases (a build from main, installed from its cask, follows it until
+`channel` says otherwise): it is kōan's beta, the desktop's counterpart to the internal
+TestFlight builds. A build from main may change the database in ways a
+release cannot read yet, so going back to `"stable"` installs nothing older:
+the build stays until a release passes it.
 
 A DMG or Homebrew cask install on macOS and an AppImage on Linux update
 themselves: the release is downloaded, checked against the digest GitHub
