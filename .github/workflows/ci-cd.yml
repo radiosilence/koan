@@ -195,11 +195,9 @@ jobs:
             # Tailwind reads class names from, and the tools.
             touches '^crates/koan-server/|^koan-kit-web/|^package\.json$|^aube-lock\.yaml$|^mise-tasks/web/|^mise\.toml$'"$github" || web=false
             touches '^deploy/'"$github" || package=false
-            # The image is the Linux binaries in a runtime layer. The Rust
-            # jobs already check the code, so a pull request builds them and
-            # the image only when the recipe changed; main whenever what they
-            # contain did, since CD ships them.
-            if [ "$EVENT" = "pull_request" ] || [ "$rust" = false ]; then
+            # The image is the Linux binaries in a runtime layer: built on
+            # main whenever what they contain changed, since CD ships them.
+            if [ "$rust" = false ]; then
               touches '^Dockerfile$'"$github" || docker=false
             fi
             if [ "$EVENT" = "pull_request" ]; then
@@ -207,11 +205,9 @@ jobs:
               touches '^Cargo\.lock$|Cargo\.toml$|^\.cargo/'"$github" || deps=false
             fi
 
-            # The macOS runners are few. A pull request holds one only when it
-            # touches what the Linux jobs cannot see: the apps and the FFI they
-            # link, Rust compiled for Apple platforms alone, or a shared input
-            # that reaches them. A shared change that breaks only on macOS is
-            # then caught on main, which runs the Apple job for any Rust.
+            # The Apple jobs run when a push touches what the Linux jobs
+            # cannot see: the apps and the FFI they link, Rust compiled for
+            # Apple platforms alone, or a shared input that reaches them.
             apple=false
             if [ "$release" = true ] || [ "$inputs_apple" = true ] \
               || touches '^apps/ios/|^crates/(koan-ffi|koan-runtime)/|^tools/uniffi-bindgen/|^\.cargo/|^rust-toolchain'"$github" \
@@ -236,9 +232,8 @@ jobs:
             fi
 
             # The kōan GUI app on macOS: its Now Playing backend, menus and ⌘
-            # bindings build there alone. A pull request holds a macOS runner
-            # for it when the app or the engine surface it links changed; main
-            # checks it for any Rust, as it does the Apple apps.
+            # bindings build there alone. Main checks it for any Rust, as it
+            # does the Apple apps.
             gui_mac=false
             if [ "$release" = true ] \
               || touches '^crates/(koan-gui|koan-kit|koan-runtime)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain|^mise-tasks/(gui|fixture)/'"$github"; then
@@ -256,6 +251,15 @@ jobs:
               || touches '^apps/android/|^crates/(koan-auth|koan-core|koan-server|koan-runtime|koan-ffi)/|^tools/|^Cargo\.toml$|^\.cargo/|^rust-toolchain'"$github"; then
               android=true
             fi
+          fi
+          # A pull request is for review and main is where a change is
+          # tested (STANDARD §16): a pull request runs the checks on Linux
+          # and builds nothing. It never holds a macOS runner, which would
+          # queue main's builds and TestFlight uploads behind it; whatever
+          # breaks only on macOS, in Android's build or in the image is
+          # found on main and fixed forward.
+          if [ "$EVENT" = "pull_request" ]; then
+            apple=false gui_mac=false android=false docker=false
           fi
           {
             echo "ci=$ci"

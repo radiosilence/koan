@@ -92,7 +92,7 @@ A PR is for review and code quality; main is where a change is tested. Every pus
 
 - Once a change is reviewed (`/code-review` with its findings fixed, or the user's go-ahead), squash-merge it to main straight away with the admin bypass, without waiting for the PR's CI: `gh api -X PUT repos/radiosilence/koan/pulls/N/merge -f merge_method=squash -f sha=<head>`. A draft is marked ready first (`gh api -X POST repos/radiosilence/koan/pulls/N/ccr/ready_for_review`).
 - Then watch main's run, not the PR's. A newer push to main cancels an older run only while none of its macOS jobs has started (`supersede` in `ci-cd.yml`), so a run already building for the Apple platforms or uploading to TestFlight finishes. If main goes red, fix forward: a PR off main with the fix, reviewed and merged the same way.
-- PR CI is advice, not a gate: read a failure it reports, but do not wait on it or re-run it. Once a PR is merged, cancel its run, which only holds runners main needs.
+- PR CI is advice, not a gate: read a failure it reports, but do not wait on it or re-run it. A PR runs the basic checks on Linux alone (fmt, clippy, the tests, the linters); every build and every macOS job runs on main, so a PR never holds a macOS runner (STANDARD §16). Once a PR is merged, cancel its run, which only holds runners main needs.
 - Main's CI matters only before a release: cut one only from a main whose run is green (see Releasing).
 
 ## Changelog
