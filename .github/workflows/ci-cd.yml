@@ -464,6 +464,11 @@ jobs:
     concurrency:
       group: linux-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
+    # The web kit's transfer tests run its mover in this Chrome, which the
+    # runner image ships. Named, so a runner without it fails them rather
+    # than skipping, as they do on a machine with no browser.
+    env:
+      CHROME_BIN: google-chrome
     steps:
       # Toolchains the image ships and nothing here uses, for disk.
       - name: Make room
