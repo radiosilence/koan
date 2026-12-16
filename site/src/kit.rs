@@ -356,19 +356,21 @@ fn version(repo: &Path) -> anyhow::Result<String> {
 
 /// Each icon as koan-kit names it. The set is the web kit's, whose drawings these are.
 fn glyphs(source: &str) -> anyhow::Result<Vec<(Html, String)>> {
-    let plain = |name: &str| name.replace('-', "").to_lowercase();
-    let drawn: BTreeMap<String, _> = kit::icon::ALL
-        .iter()
-        .map(|glyph| (plain(glyph.name), glyph))
-        .collect();
     let named: Vec<(Html, String)> = source
         .lines()
-        .filter_map(|line| line.trim().strip_prefix("Icon::")?.split_once(" => \""))
-        .filter_map(|(icon, name)| {
-            let glyph = drawn.get(&plain(name.trim_end_matches("\",")))?;
-            Some((glyph.svg(24).html(), icon.to_owned()))
+        .filter_map(|line| {
+            let (icon, drawing) = line.trim().strip_prefix("Icon::")?.split_once(" => &")?;
+            Some((icon, drawing.trim_end_matches(',')))
         })
-        .collect();
+        .map(|(icon, drawing)| {
+            let name = drawing.to_lowercase().replace('_', "-");
+            let glyph = kit::icon::ALL
+                .iter()
+                .find(|glyph| glyph.name == name)
+                .with_context(|| format!("the web kit has no {name}, which {icon} draws"))?;
+            Ok((glyph.svg(24).html(), icon.to_owned()))
+        })
+        .collect::<anyhow::Result<_>>()?;
     if named.is_empty() {
         bail!("koan-kit's icons are no longer named as they were");
     }
