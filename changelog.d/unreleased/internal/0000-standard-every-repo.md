@@ -1,0 +1,1 @@
+- **The standard's PR rule covers every repository and release PRs.** A pull request builds nothing whether or not the repository releases, and a release builds on the push that merges its PR.
