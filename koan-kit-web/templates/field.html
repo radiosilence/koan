@@ -9,15 +9,15 @@
 <{{ element }} class="field{% if let Some((Some(tone), _)) = note %} {{ tone }}{% endif %}{{ attrs.classes() }}"
 {%- if let Some(url) = loads.present() %} data-url="{{ url }}" data-init="@get(el.dataset.url)" aria-busy="true"{% endif %}
 {%- if self.is_group() %} role="group"{% if let Some(id) = label_id %} aria-labelledby="{{ id }}"{% endif %}{% if self.is_custom() && note.is_some() %} aria-describedby="{{ self.note_id() }}"{% endif %}{% endif %}{{ attrs }}>
-<span{% if let Some(id) = label_id %} id="{{ id }}"{% endif %}>{{ label }}</span>
-{%- if let Some(clear) = self.clear_box() %}
+  <span{% if let Some(id) = label_id %} id="{{ id }}"{% endif %}>{{ label }}</span>
+  {%- if let Some(clear) = self.clear_box() %}
   <span class="clearable">{{ self.control() }}{{ clear }}</span>
-{%- else if loads.is_empty() %}
+  {%- else if loads.is_empty() %}
   {{ self.control() }}
-{%- else %}
+  {%- else %}
   <span class="skeleton" inert>{{ self.control() }}</span>
-{%- endif %}
-{%- if let Some((_, text)) = note %}
+  {%- endif %}
+  {%- if let Some((_, text)) = note %}
   <small id="{{ self.note_id() }}">{{ text }}</small>
-{%- endif %}
+  {%- endif %}
 </{{ element }}>

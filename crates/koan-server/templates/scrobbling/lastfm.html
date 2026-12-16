@@ -1,27 +1,23 @@
 {#- The Last.fm section: what the server lacks to offer it, the link that sends the person to Last.fm, or the connection. -#}
 <div id="{{ self.id() }}" class="grid max-w-form gap-3">
-  {%- match service %}
-    {%- when None %}
-      {%- if offered %}
-        <p class="m-0">You will be sent to Last.fm to approve kōan, then back here. The plays in your history from the last two weeks are sent when you connect: Last.fm takes no older ones.</p>
-        <div><a class="button" data-whole href="{{ self.connect() }}">Connect Last.fm</a></div>
-      {%- else %}
-        {{
-            kit::Notice::new(
-                "Last.fm is not set up on this server. Its admin needs to add a Last.fm API key and secret.",
-            )
-        }}
-      {%- endif %}
-      {%- if let Some(m) = message %}{{ kit::Notice::bad(m) }}{% endif %}
-    {%- when Some(s) %}
-      <p class="m-0">Connected as <strong>{{ s.account_name }}</strong> since {{ self.since(s) }}.</p>
-      {%- if let Some(m) = message %}{{ kit::Notice::bad(m) }}{% endif %}
-      {%- if let Some(state) = self.state(s) %}
-        <p class="m-0">{{ state }}</p>
-      {%- endif %}
-      {%- if s.error.is_some() %}
-        <p class="m-0">Disconnect, then connect again. Plays recorded meanwhile are kept and sent.</p>
-      {%- endif %}
-      <div>{{ self.disconnect() }}</div>
-  {%- endmatch %}
+{%- match service %}
+{%- when None %}
+{%- if offered %}
+<p class="m-0">You will be sent to Last.fm to approve kōan, then back here. The plays in your history from the last two weeks are sent when you connect: Last.fm takes no older ones.</p>
+<div><a class="button" data-whole href="{{ self.connect() }}">Connect Last.fm</a></div>
+{%- else %}
+{{ kit::Notice::new("Last.fm is not set up on this server. Its admin needs to add a Last.fm API key and secret.") }}
+{%- endif %}
+{%- if let Some(m) = message %}{{ kit::Notice::bad(m) }}{% endif %}
+{%- when Some(s) %}
+<p class="m-0">Connected as <strong>{{ s.account_name }}</strong> since {{ self.since(s) }}.</p>
+{%- if let Some(m) = message %}{{ kit::Notice::bad(m) }}{% endif %}
+{%- if let Some(state) = self.state(s) %}
+<p class="m-0">{{ state }}</p>
+{%- endif %}
+{%- if s.error.is_some() %}
+<p class="m-0">Disconnect, then connect again. Plays recorded meanwhile are kept and sent.</p>
+{%- endif %}
+<div>{{ self.disconnect() }}</div>
+{%- endmatch %}
 </div>

@@ -3,40 +3,26 @@
 {% block title %}kōan: An OpenSubsonic compatible music client/server for your own remote or local library, for macOS, iOS, Linux, Android, and tvOS.{% endblock %}
 
 {% block meta %}
-  <meta
-    name="description"
-    content="kōan plays your own music on every device: GPU-drawn apps for macOS, Linux and iPhone, Apple TV, Android, a terminal player and a server. It plays local files and any OpenSubsonic server."
-  >
+  <meta name="description" content="kōan plays your own music on every device: GPU-drawn apps for macOS, Linux and iPhone, Apple TV, Android, a terminal player and a server. It plays local files and any OpenSubsonic server.">
   <link rel="canonical" href="https://koan.rocks/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://koan.rocks/">
   <meta property="og:title" content="kōan">
-  <meta
-    property="og:description"
-    content="Your player, your server, your remote and your EQ, on every device you listen on."
-  >
+  <meta property="og:description" content="Your player, your server, your remote and your EQ, on every device you listen on.">
   <meta property="og:image" content="https://koan.rocks/og.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta
-    property="og:image:alt"
-    content="kōan: the desktop app on a record's page, beside Now Playing on an iPhone"
-  >
+  <meta property="og:image:alt" content="kōan: the desktop app on a record's page, beside Now Playing on an iPhone">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="kōan">
-  <meta
-    name="twitter:description"
-    content="Your player, your server, your remote and your EQ, on every device you listen on."
-  >
+  <meta name="twitter:description" content="Your player, your server, your remote and your EQ, on every device you listen on.">
   <meta name="twitter:image" content="https://koan.rocks/og.jpg">
 {% endblock %}
 
 {% block body %}
   <a class="absolute -top-12 left-4 z-10 bg-surface px-3 py-2 focus:top-4" href="#main">Skip to content</a>
 
-  <header
-    class="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-5"
-  >
+  <header class="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-5">
     <a class="flex items-center gap-3 text-ink no-underline" href="/"><img src="{{ assets.href("icon-32.png") }}"
         width="32" height="32" alt="">kōan</a>
     <nav
@@ -56,12 +42,7 @@
   <main id="main">
     <figure class="mx-auto max-w-6xl px-5 pt-4">
       <picture>
-        <source
-          media="(max-width: 640px)"
-          srcset="{{ assets.href("screens/hero-narrow.webp") }}"
-          width="1560"
-          height="1800"
-        >
+        <source media="(max-width: 640px)" srcset="{{ assets.href("screens/hero-narrow.webp") }}" width="1560" height="1800">
         <img class="h-auto w-full" src="{{ assets.href("screens/hero.webp") }}" width="3200" height="2000" fetchpriority="high"
           alt="The kōan desktop app on a record's page, beside Now Playing on an iPhone">
       </picture>
@@ -93,7 +74,7 @@
     </section>
 
     <section class="mx-auto max-w-2xl px-5 pt-8">
-      <p>Slightly longer intro I wrote that gives more of a background...</p>
+    <p>Slightly longer intro I wrote that gives more of a background...</p>
       <p>It's a music player and server, for local collections and remote ones (anything OpenSubsonic). Remote
         libraries sit behind a fairly aggressive local cache. It handles multi-terabyte libraries with ease and has all
         the core audio features you'd want, like gapless and bit-perfect output (where the system allows). It's built
@@ -131,10 +112,7 @@
       <p>&mdash; <a href="https://github.com/radiosilence">@radiosilence</a></p>
     </section>
 
-    <div
-      id="player"
-      class="mx-auto my-6 grid scroll-mt-4 max-w-5xl items-start gap-6 px-5 md:grid-cols-2"
-    >
+    <div id="player" class="mx-auto my-6 grid scroll-mt-4 max-w-5xl items-start gap-6 px-5 md:grid-cols-2">
       <figure>
         <img class="h-auto w-full border border-rule" src="{{ assets.href("screens/gui-albums.webp") }}" width="2000"
           height="1086" loading="lazy" decoding="async" alt="The album grid in the desktop app">
@@ -145,55 +123,13 @@
       </figure>
     </div>
 
-    <div
-      class="carousel my-8"
-      role="region"
-      aria-roledescription="carousel"
-      aria-label="Screenshots of kōan on iPhone"
-    >
-      <button
-        type="button"
-        class="carousel-btn left-1"
-        data-dir="-1"
-        aria-label="Previous screenshots"
-      >‹</button>
+    <div class="carousel my-8" role="region" aria-roledescription="carousel" aria-label="Screenshots of kōan on iPhone">
+      <button type="button" class="carousel-btn left-1" data-dir="-1" aria-label="Previous screenshots">‹</button>
       <div class="carousel-track" tabindex="0">
-        <img
-          class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface"
-          src="{{ assets.href("screens/gui-phone-now-playing.webp") }}"
-          width="660"
-          height="1435"
-          loading="lazy"
-          decoding="async"
-          alt="Now Playing on iPhone"
-        >
-        <img
-          class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface"
-          src="{{ assets.href("screens/gui-phone-album.webp") }}"
-          width="660"
-          height="1435"
-          loading="lazy"
-          decoding="async"
-          alt="A record's page on iPhone"
-        >
-        <img
-          class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface"
-          src="{{ assets.href("screens/gui-phone-queue.webp") }}"
-          width="660"
-          height="1435"
-          loading="lazy"
-          decoding="async"
-          alt="The queue on iPhone"
-        >
-        <img
-          class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface"
-          src="{{ assets.href("screens/gui-phone-library.webp") }}"
-          width="660"
-          height="1435"
-          loading="lazy"
-          decoding="async"
-          alt="The Library tab on iPhone"
-        >
+        <img class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface" src="{{ assets.href("screens/gui-phone-now-playing.webp") }}" width="660" height="1435" loading="lazy" decoding="async" alt="Now Playing on iPhone">
+        <img class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface" src="{{ assets.href("screens/gui-phone-album.webp") }}" width="660" height="1435" loading="lazy" decoding="async" alt="A record's page on iPhone">
+        <img class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface" src="{{ assets.href("screens/gui-phone-queue.webp") }}" width="660" height="1435" loading="lazy" decoding="async" alt="The queue on iPhone">
+        <img class="h-[min(30rem,60vh)] w-auto flex-none border border-rule bg-surface" src="{{ assets.href("screens/gui-phone-library.webp") }}" width="660" height="1435" loading="lazy" decoding="async" alt="The Library tab on iPhone">
       </div>
       <button type="button" class="carousel-btn right-1" data-dir="1" aria-label="Next screenshots">›</button>
     </div>
@@ -255,7 +191,7 @@
         convolution on the phone as on the desktop. Bands are edited on a response graph, an EQ can follow you to every
         device on a kōan server, and a UPnP amp can be sent a processed stream.
         <a href="/docs/dsp/">EQ and convolution</a>.</p>
-      <p>You can also search measurements for cans that aren't in AutoEQ, import them as corrections, and then add tunings on top.</p>
+    <p>You can also search measurements for cans that aren't in AutoEQ, import them as corrections, and then add tunings on top.</p>
     </section>
 
     <div class="mx-auto my-6 flex max-w-5xl items-start gap-6 px-5">
@@ -269,10 +205,7 @@
       </figure>
     </div>
 
-    <section
-      id="install"
-      class="mx-auto mt-8 max-w-2xl scroll-mt-4 border-t border-rule px-5 py-12"
-    >
+    <section id="install" class="mx-auto mt-8 max-w-2xl scroll-mt-4 border-t border-rule px-5 py-12">
       <h2>On every device</h2>
       <ul>
         <li><strong>Mac:</strong> <a href="https://github.com/radiosilence/koan/releases/latest/download/Koan.dmg"><code>Koan.dmg</code></a>,
@@ -296,9 +229,7 @@
     </section>
   </main>
 
-  <footer
-    class="mx-auto max-w-2xl border-t border-rule px-5 pt-8 pb-12 text-control text-muted [&>p]:my-1"
-  >
+  <footer class="mx-auto max-w-2xl border-t border-rule px-5 pt-8 pb-12 text-control text-muted [&>p]:my-1">
     <p>kōan is open source under the GNU AGPL. <a href="https://github.com/radiosilence/koan">Source</a> · <a
         href="https://github.com/radiosilence/koan/releases">Releases</a> · <a href="/docs/changelog/">Changelog</a></p>
     <p>Written with AI-assisted coding, by <a href="https://github.com/radiosilence">@radiosilence</a>.</p>

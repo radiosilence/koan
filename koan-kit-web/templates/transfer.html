@@ -5,5 +5,5 @@
 {%- if let Some(every) = every %} data-every="{{ every }}"{% endif %}
 {%- if let Some(base) = self.base() %} data-base="{{ base }}"{% endif %}
 {%- if let Some([of, rate, left]) = words %} data-word-of="{{ of }}" data-word-rate="{{ rate }}" data-word-left="{{ left }}"{% endif %}{{ attrs }} data-init="{{ crate::transfer::START }}">
-  {{- self.meter() -}}
-  <p><span data-kit-done>{{ self.done() }}</span><span data-kit-of>{{ self.of() }}</span><span data-kit-rate>{{ self.speed() }}</span><span data-kit-left>{{ self.left() }}</span></p></div>
+{{- self.meter() -}}
+<p><span data-kit-done>{{ self.done() }}</span><span data-kit-of>{{ self.of() }}</span><span data-kit-rate>{{ self.speed() }}</span><span data-kit-left>{{ self.left() }}</span></p></div>

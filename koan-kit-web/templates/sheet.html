@@ -8,17 +8,17 @@
   <header>
     <h2 id="{{ attrs.id() }}-title">{{ title }}</h2>
     {%- if !close.is_empty() %}
-      <button type="button" class="quiet" commandfor="{{ attrs.id() }}" command="close">{{ close }}</button>
+    <button type="button" class="quiet" commandfor="{{ attrs.id() }}" command="close">{{ close }}</button>
     {%- endif %}
   </header>
   {%- if !body.is_empty() || !loads.is_empty() %}
-    <section>{{ body }}</section>
+  <section>{{ body }}</section>
   {%- endif %}
   {%- if !actions.is_empty() %}
-    <footer class="actions">
-      {%- for action in actions %}
-        {{ action }}
-      {%- endfor %}
-    </footer>
+  <footer class="actions">
+    {%- for action in actions %}
+    {{ action }}
+    {%- endfor %}
+  </footer>
   {%- endif %}
 </dialog>
