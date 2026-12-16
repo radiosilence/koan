@@ -392,7 +392,10 @@ pub fn check(cx: &mut App) {
         // Its files still to come: asked again at the next tick, as a check
         // that failed is, and meanwhile this version is the latest there is.
         if !install::attached(&app, &install, &release) {
-            log::info!("updates: {} has no file for this install yet", release.version);
+            log::info!(
+                "updates: {} has no file for this install yet",
+                release.version
+            );
             cx.update(|cx| {
                 set_state(State::Current, cx);
                 if take_tell(cx) {
