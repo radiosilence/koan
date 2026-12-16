@@ -265,7 +265,7 @@ impl Shell {
             footer: kit::Footer::new()
                 .body(kit::Link::new(
                     "koan-kit is the same design for GPUI",
-                    "https://koan.rocks/docs/guide/koan-kit/",
+                    "https://koan.rocks/docs/koan-kit/",
                 ))
                 .html(),
             confirm: kit::Confirm::new("cancel").html(),
