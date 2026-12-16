@@ -1519,10 +1519,11 @@ pub enum Availability {
     /// unknown.
     Transferring(RingGlide),
     Stored { on_server: bool, on_disk: bool },
-    /// On the server and downloaded, and pinned: kept for good, where
-    /// `Stored` with both is a download fetched to play that eviction may
-    /// take.
-    Pinned,
+    /// Saved: the person asked to keep it on this device, which eviction
+    /// never takes, where `Stored` is a download cached to play that it may.
+    /// A solid disk once the file is here, an empty one while it is owed,
+    /// and a dotted one while it is owed and the server cannot be reached.
+    Saved { on_disk: bool, reachable: bool },
 }
 ```
 
@@ -11782,7 +11783,9 @@ pub enum Icon {
     Info,
     Cloud,
     CloudKept,
-    CloudPinned,
+    Saved,
+    SavedPending,
+    SavedAway,
     CloudMissing,
     CloudProblem,
     Wifi,

@@ -301,7 +301,7 @@ impl Feed {
 
     /// Whether this track is pinned to the device, whether or not its file
     /// has arrived.
-    pub fn is_pinned(&self, track: i64) -> bool {
+    pub fn is_saved(&self, track: i64) -> bool {
         self.pins.tracks.contains(&track)
     }
 
@@ -309,7 +309,7 @@ impl Feed {
     /// them is not wholly pinned, unpin while any of them has a pin. A
     /// record or artist with nothing pinned is offered pin alone; a track is
     /// one or the other.
-    pub fn pin_choices(&self, items: &[Playable]) -> (bool, bool) {
+    pub fn save_choices(&self, items: &[Playable]) -> (bool, bool) {
         let share = |counts: Option<&(u32, u32)>| match counts {
             Some(&(pinned, pinnable)) => (pinned < pinnable, pinned > 0),
             None => (true, false),
@@ -317,7 +317,7 @@ impl Feed {
         items.iter().fold((false, false), |(pin, unpin), item| {
             let (p, u) = match *item {
                 Playable::Track(id) => {
-                    let on = self.is_pinned(id);
+                    let on = self.is_saved(id);
                     (!on, on)
                 }
                 Playable::Album(id) => share(self.pins.albums.get(&id)),

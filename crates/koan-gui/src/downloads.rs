@@ -776,11 +776,11 @@ fn ask_cancel(
 fn ask_remove(id: i64, title: &str, window: &mut Window, cx: &mut App) {
     ask::confirm(
         ask::Confirm {
-            title: "remove downloaded file".into(),
+            title: "remove cached file".into(),
             verb: "remove".into(),
             destructive: true,
             lines: vec![format!("The copy of “{title}” on this device is deleted.").into()],
-            note: Some("It stays on the server and downloads again when played.".into()),
+            note: Some("It stays on the server and is cached again when played; if it was saved, it is unsaved.".into()),
         },
         window,
         cx,
@@ -813,61 +813,45 @@ fn ask_clear_settled(settled: usize, window: &mut Window, cx: &mut App) {
     );
 }
 
-/// The cache as a bar: pinned downloads in the accent, favourite records'
-/// beside them, those fetched to play fainter, kept covers muted, against the
-/// limit. What eviction never takes (pins and favourites) past the limit is
-/// said in the bad tone, since nothing evicts it. Nothing while the cache is
-/// empty, or while it keeps only what plays (a limit of nothing).
-fn usage_bar(usage: &CacheUsage) -> Option<UsageBar> {
+/// The cache as a bar: saved downloads in the accent, those cached to play
+/// fainter, kept covers muted, against the limit. Saved downloads past the
+/// limit are said in the bad tone, since nothing evicts them. Nothing while
+/// the cache is empty, or while it keeps only what plays (a limit of
+/// nothing). The Downloads page and Settings → Storage both draw it.
+pub(crate) fn usage_bar(usage: &CacheUsage) -> Option<UsageBar> {
     let CacheUsage {
         pinned,
-        favourites,
         fetched,
         artwork,
         limit,
     } = *usage;
-    if pinned + favourites + fetched + artwork == 0 || limit == Some(0) {
+    if pinned + fetched + artwork == 0 || limit == Some(0) {
         return None;
     }
     // What eviction never takes, over the limit: it cannot be met.
-    let kept = pinned + favourites;
-    let over = limit.is_some_and(|limit| kept > limit);
-    let pinned_label = match limit {
-        Some(limit) if over && favourites > 0 => format!(
-            "pinned {}, with favourites over the {} limit",
-            bytes(pinned),
-            bytes(limit)
-        ),
-        Some(limit) if over => format!("pinned {}, over the {} limit", bytes(pinned), bytes(limit)),
-        _ => format!("pinned {}", bytes(pinned)),
+    let over = limit.is_some_and(|limit| pinned > limit);
+    let saved_label = match limit {
+        Some(limit) if over => format!("saved {}, over the {} limit", bytes(pinned), bytes(limit)),
+        _ => format!("saved {}", bytes(pinned)),
     };
-    let mut bar = UsageBar::new("cache-usage")
-        .capacity(limit.map(|l| l as f64))
-        .kind(
-            pinned as f64,
-            pinned_label,
-            if over { Tone::Bad } else { Tone::Accent },
-        );
-    // Favourite records' downloads are kept as pins are, but were not pinned:
-    // a kind of their own, shown only when there are any.
-    if favourites > 0 {
-        bar = bar.kind(
-            favourites as f64,
-            format!("favourite records {}", bytes(favourites)),
-            if over { Tone::Bad } else { Tone::Strong },
-        );
-    }
     Some(
-        bar.faint_kind(
-            fetched as f64,
-            format!("fetched to play {}", bytes(fetched)),
-            Tone::Accent,
-        )
-        .kind(
-            artwork as f64,
-            format!("covers {}", bytes(artwork)),
-            Tone::Muted,
-        ),
+        UsageBar::new("cache-usage")
+            .capacity(limit.map(|l| l as f64))
+            .kind(
+                pinned as f64,
+                saved_label,
+                if over { Tone::Bad } else { Tone::Accent },
+            )
+            .faint_kind(
+                fetched as f64,
+                format!("cached to play {}", bytes(fetched)),
+                Tone::Accent,
+            )
+            .kind(
+                artwork as f64,
+                format!("covers {}", bytes(artwork)),
+                Tone::Muted,
+            ),
     )
 }
 

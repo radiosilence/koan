@@ -112,10 +112,11 @@ pub struct ArtistQuery<'a> {
     /// Albums that count; an artist with none left is not listed, and the
     /// counts are of what is left.
     pub filter: super::albums::AlbumFilter<'a>,
-    /// Only artists every track of whose records is kept here
-    /// (`albums::kept_here`): the Downloaded shelf, where an artist half here
-    /// opens onto records that are not.
-    pub all_kept: bool,
+    /// Only artists every track of whose records passes the filter's own
+    /// rule: saved (`albums::saved_here`) when `filter.saved`, otherwise on
+    /// this device (`albums::playable_here`). The Saved and Downloaded
+    /// shelves, where an artist half there opens onto records that are not.
+    pub whole: bool,
     pub order: ArtistOrder,
     /// `order` read backwards, from its last row to its first.
     pub descending: bool,
@@ -339,14 +340,15 @@ fn artist_body(
         wheres.push("a.name LIKE ? COLLATE NOCASE ESCAPE '\\'".into());
     }
     q.filter.push(&mut wheres, &mut params);
-    if q.all_kept {
+    if q.whole {
         // Over the records the other narrowing lets through, so a lossless
         // artist whose MP3s are not here still counts as whole. Not over
         // `kept` itself, which would let a record with nothing here through.
         let mut narrowed = Vec::new();
         let mut narrowed_params = Vec::new();
         super::albums::AlbumFilter {
-            kept: false,
+            saved: false,
+            on_device: false,
             ..q.filter
         }
         .push(&mut narrowed, &mut narrowed_params);
@@ -364,7 +366,11 @@ fn artist_body(
                 .iter()
                 .map(|w| format!(" AND {w}"))
                 .collect::<String>(),
-            super::albums::kept_here("d")
+            if q.filter.saved {
+                super::albums::saved_here("d")
+            } else {
+                super::albums::playable_here("d")
+            }
         ));
         params.extend(narrowed_params);
     }

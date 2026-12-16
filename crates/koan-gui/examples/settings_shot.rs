@@ -83,6 +83,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for (tab, name) in [
         (Tab::Library, "library"),
         (Tab::Server, "server"),
+        (Tab::Storage, "storage"),
         (Tab::Account, "account"),
         (Tab::People, "people"),
         (Tab::Playback, "playback"),

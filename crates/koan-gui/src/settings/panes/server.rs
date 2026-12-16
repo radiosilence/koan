@@ -1,21 +1,18 @@
 //! Server: what this device does about servers. It signs in to one, or, on
-//! the desktop, is one, sharing its own library; and what it keeps of a
-//! server's library.
+//! the desktop, is one, sharing its own library. What it keeps of a server's
+//! library is Storage's.
 
 use crate::components::{
-    Button, ButtonKind, ChoiceCards, CopyText, FieldWidth, Picker, Segmented, Slider, Stepper,
-    TextField, Toggle,
+    Button, ButtonKind, ChoiceCards, CopyText, FieldWidth, Picker, Segmented, TextField, Toggle,
 };
 use crate::theme::{Icon, Look, Tone, TypeRole, label};
 use koan_kit::app::input::{InputEvent, InputState, TextContentType};
 use koan_kit::app::*;
 use koan_runtime::{ConnectionInfo, Settings};
 
-use super::cache::{self, Keeping};
-use crate::mirror::{Mirror, Slice};
 use crate::settings::Ctx;
 use crate::settings::form::{Row, buttons, note, page, section, text};
-use crate::settings::model::{Uses, bytes, count};
+use crate::settings::model::{Uses, count};
 use crate::settings::sheet::{Action, Sheet};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -44,16 +41,6 @@ pub struct ServerPane {
     /// The second factor, asked for once the account has said it wants one.
     code: Entity<InputState>,
     with_key: bool,
-    cache_limit: Entity<InputState>,
-    /// "Up to a limit" chosen and no limit typed yet: nothing is written,
-    /// and nothing deleted, until there is a number.
-    choosing_limit: bool,
-    /// The limit's own question is up: focus moving into it blurs the field,
-    /// which must not ask again.
-    asking_limit: bool,
-    cache: Entity<Slice<u64>>,
-    /// Download ahead's stop while its slider is dragged, written when let go.
-    ahead_held: Option<u32>,
     pub(super) share: super::share::ShareForm,
     _subscriptions: Vec<Subscription>,
 }
@@ -74,15 +61,9 @@ impl ServerPane {
                     .default_value(value)
             })
         };
-        let (url_value, user_value, limit_value) = settings
+        let (url_value, user_value) = settings
             .as_ref()
-            .map(|s| {
-                (
-                    s.remote_url.clone(),
-                    s.remote_username.clone(),
-                    cache::limit_gb(&s.cache_limit),
-                )
-            })
+            .map(|s| (s.remote_url.clone(), s.remote_username.clone()))
             .unwrap_or_default();
         let url = field(
             "Server URL",
@@ -113,8 +94,6 @@ impl ServerPane {
             window,
             cx,
         );
-        let cache_limit = field("50", TextContentType::Unspecified, limit_value, window, cx);
-        let cache = cx.global::<Mirror>().cache.clone();
         let share = super::share::ShareForm::new(&ctx, window, cx);
         let subscriptions = vec![
             // The secret goes once it has signed in, and stays for another
@@ -138,7 +117,6 @@ impl ServerPane {
                     cx.notify();
                 }
             }),
-            cx.observe(&cache, |_, _, cx| cx.notify()),
             // An invite, or an address with the account in it, pasted where
             // the address goes.
             cx.subscribe_in(
@@ -170,23 +148,6 @@ impl ServerPane {
                     _ => {}
                 },
             ),
-            cx.subscribe_in(
-                &cache_limit,
-                window,
-                |pane, _, event: &InputEvent, window, cx| {
-                    // Focus moving into the limit's own question blurs the
-                    // field too: that question is the one being asked. Any
-                    // other sheet takes the typed limit with it.
-                    let commit = match event {
-                        InputEvent::PressEnter { .. } => true,
-                        InputEvent::Blur => !pane.asking_limit,
-                        _ => false,
-                    };
-                    if commit {
-                        pane.commit_cache_limit(window, cx);
-                    }
-                },
-            ),
         ];
         Self {
             ctx,
@@ -197,11 +158,6 @@ impl ServerPane {
             secret,
             code,
             with_key: false,
-            cache_limit,
-            choosing_limit: false,
-            asking_limit: false,
-            cache,
-            ahead_held: None,
             share,
             _subscriptions: subscriptions,
         }
@@ -345,128 +301,6 @@ impl ServerPane {
             .update(cx, |s, cx| s.show(sheet, window, cx));
     }
 
-    fn keep(&mut self, choice: Keeping, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(settings) = self.ctx.model.read(cx).settings() else {
-            return;
-        };
-        let keeping = Keeping::of(&settings.cache_limit);
-        if choice == Keeping::Limited {
-            self.choosing_limit = keeping != Keeping::Limited;
-            if self.choosing_limit {
-                self.cache_limit.update(cx, |s, cx| s.focus(window, cx));
-            }
-            cx.notify();
-            return;
-        }
-        // Back from a limit not yet typed, to what is already set.
-        self.choosing_limit = false;
-        cx.notify();
-        if choice == keeping {
-            return;
-        }
-        let stored = self.cache.read(cx).0;
-        if choice == Keeping::Off && stored > 0 {
-            self.confirm_limit("0".into(), stored, window, cx);
-        } else {
-            let limit = if choice == Keeping::Off { "0" } else { "" };
-            self.set_limit(limit.into(), cx);
-        }
-    }
-
-    fn set_limit(&mut self, limit: String, cx: &mut Context<Self>) {
-        self.choosing_limit = false;
-        self.ctx.model.update(cx, |m, cx| {
-            if m.settings().is_some_and(|s| s.cache_limit != limit) {
-                m.edit(cx, move |s| s.cache_limit = limit.clone());
-            }
-        });
-    }
-
-    /// Asks before downloads are deleted, saying how much is stored.
-    fn confirm_limit(
-        &mut self,
-        limit: String,
-        stored: u64,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let title = if limit == "0" {
-            "Keep only what plays next?".to_owned()
-        } else {
-            format!("Lower the limit to {limit}?")
-        };
-        let message = if limit == "0" {
-            format!(
-                "{} of downloads are stored. Tracks fetched to play that are not in the queue ahead are deleted now. What you pinned and favourite records stay.",
-                bytes(stored)
-            )
-        } else {
-            format!(
-                "{} of downloads are stored. Those over the limit are deleted now, the tracks played longest ago first. What you pinned and favourite records stay.",
-                bytes(stored)
-            )
-        };
-        let pane = cx.entity();
-        let kept = pane.clone();
-        let sheet = Sheet::new(title)
-            .message(message)
-            // Cancelled, the field shows the limit kept, so leaving it does
-            // not ask again.
-            .dismiss_with("Cancel", move |window, cx| {
-                kept.update(cx, |pane, cx| {
-                    pane.asking_limit = false;
-                    pane.show_stored_limit(window, cx)
-                })
-            })
-            .action(
-                Action::new("Delete Downloads", move |_, _, cx| {
-                    let limit = limit.clone();
-                    pane.update(cx, |pane, cx| {
-                        pane.asking_limit = false;
-                        pane.set_limit(limit, cx)
-                    })
-                })
-                .destructive(),
-            );
-        self.asking_limit = true;
-        self.ctx
-            .sheets
-            .update(cx, |s, cx| s.show(sheet, window, cx));
-    }
-
-    /// The field back to the limit stored.
-    fn show_stored_limit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(settings) = self.ctx.model.read(cx).settings() else {
-            return;
-        };
-        let stored = cache::limit_gb(&settings.cache_limit);
-        self.cache_limit
-            .update(cx, |s, cx| s.set_value(stored, window, cx));
-    }
-
-    fn commit_cache_limit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let typed = self.cache_limit.read(cx).value().to_string();
-        let Some(settings) = self.ctx.model.read(cx).settings() else {
-            return;
-        };
-        if typed.trim() == cache::limit_gb(&settings.cache_limit) {
-            return;
-        }
-        let current = settings.cache_limit.clone();
-        match cache::parse_limit(&typed) {
-            None => {}
-            Some(Err(why)) => self.ctx.model.update(cx, |m, cx| m.report(why, cx)),
-            Some(Ok(limit)) => {
-                let stored = self.cache.read(cx).0;
-                if cache::lowers(&limit, &current, stored) {
-                    self.confirm_limit(limit, stored, window, cx);
-                } else {
-                    self.set_limit(limit, cx);
-                }
-            }
-        }
-    }
-
     fn connect_sections(
         &self,
         settings: &Settings,
@@ -547,6 +381,21 @@ impl ServerPane {
             if self.pinned.is_some() {
                 return sections;
             }
+            // Offline by hand: the library narrows to what can play here and
+            // nothing is asked of the server. It also comes on by itself while
+            // the server is out of reach, which this does not show.
+            let offline = connection.as_ref().is_some_and(|c| c.offline_manual);
+            sections.push(section(
+            Some("Offline"),
+            vec![
+                Toggle::new("work-offline", "Work offline", offline)
+                    .on_change(|on, _, cx| crate::engine::engine(cx).set_offline(*on))
+                    .into_any_element(),
+            ],
+            Some("Shows only what can play on this device, and asks nothing of the server until it is turned off or kōan quits: it is not kept across launches. Save what you want to keep for it: what was only cached to play may be gone when you need it.".into()),
+            look,
+        ));
+
             sections.push(offers(connection, look));
         } else {
             let signing_in = model.signing_in();
@@ -659,21 +508,6 @@ impl ServerPane {
             return sections;
         }
 
-        // Offline by hand: the library narrows to what can play here and
-        // nothing is asked of the server. It also comes on by itself while
-        // the server is out of reach, which this does not show.
-        let offline = connection.as_ref().is_some_and(|c| c.offline_manual);
-        sections.push(section(
-            Some("Offline"),
-            vec![
-                Toggle::new("work-offline", "Work offline", offline)
-                    .on_change(|on, _, cx| crate::engine::engine(cx).set_offline(*on))
-                    .into_any_element(),
-            ],
-            Some("Shows only what can play on this device, and asks nothing of the server until it is turned off or kōan quits: it is not kept across launches. Pin what you want to keep for it: what was fetched only to play may be gone when you need it.".into()),
-            look,
-        ));
-
         let mut sync_rows = vec![{
             let model = self.ctx.model.clone();
             Toggle::new("auto-sync", "Keep the library in sync", settings.auto_sync)
@@ -712,155 +546,7 @@ impl ServerPane {
             Some("Each sync asks the server only for what changed since the last.".into()),
             look,
         ));
-        sections.push(section(
-            Some("Covers"),
-            vec![{
-                let model = self.ctx.model.clone();
-                Toggle::new(
-                    "preload-covers",
-                    "Fetch every record's cover ahead",
-                    settings.preload_covers,
-                )
-                .on_change(move |on, _, cx| {
-                    let on = *on;
-                    model.update(cx, |m, cx| m.edit(cx, move |s| s.preload_covers = on))
-                })
-                .into_any_element()
-            }],
-            Some("Covers are fetched in the background, after what is on screen, so browsing never waits for one. They are kept with the downloads and count against the same limit. Turning this off removes nothing already fetched.".into()),
-            look,
-        ));
-        sections.push(self.downloads(settings, look, cx));
         sections
-    }
-
-    fn downloads(&self, settings: &Settings, look: &Look, cx: &mut Context<Self>) -> AnyElement {
-        let entity = cx.entity();
-        let keeping = Keeping::of(&settings.cache_limit);
-        let shown = if self.choosing_limit {
-            Keeping::Limited
-        } else {
-            keeping
-        };
-        let stops = cache::ahead_stops(settings.download_ahead);
-        let last = (stops.len() - 1) as f32;
-        let ahead = self
-            .ahead_held
-            .unwrap_or_else(|| stops[cache::ahead_stop(&stops, settings.download_ahead)]);
-        let ahead_index = stops.iter().position(|s| *s == ahead).unwrap_or(0);
-        let stored = self.cache.read(cx).0;
-        let clearing = self.ctx.model.read(cx).conflicts(Uses::DOWNLOADS);
-
-        let workers = {
-            let model = self.ctx.model.clone();
-            Stepper::new(
-                "workers",
-                "Parallel downloads",
-                settings.download_workers as i64,
-                1..=16,
-            )
-            .shown(settings.download_workers.to_string())
-            .on_change(move |n, _, cx| {
-                let n = *n as u32;
-                model.update(cx, |m, cx| m.edit(cx, move |s| s.download_workers = n))
-            })
-        };
-        let ahead_slider = {
-            let (moving, landing) = (entity.clone(), entity.clone());
-            Slider::new("ahead", ahead_index as f32 / last)
-                .named("download ahead")
-                .ends("0", "∞")
-                .step(1.0 / last)
-                .on_change(move |f, _, cx| {
-                    let to = stops[(f.clamp(0.0, 1.0) * last).round() as usize];
-                    moving.update(cx, |pane, cx| {
-                        if pane.ahead_held != Some(to) {
-                            pane.ahead_held = Some(to);
-                            cx.notify();
-                        }
-                    })
-                })
-                .on_commit(move |_, _, cx| {
-                    landing.update(cx, |pane, cx| {
-                        let Some(to) = pane.ahead_held.take() else {
-                            return;
-                        };
-                        pane.ctx
-                            .model
-                            .update(cx, |m, cx| m.edit(cx, move |s| s.download_ahead = Some(to)))
-                    })
-                })
-        };
-        let keeping_picker = Picker::new(
-            "keeping",
-            Keeping::ALL.map(Keeping::label),
-            Keeping::ALL.iter().position(|k| *k == shown),
-        )
-        .named("keep downloads")
-        .on_change({
-            let entity = entity.clone();
-            move |index, window, cx| {
-                let choice = Keeping::ALL[*index];
-                entity.update(cx, |pane, cx| pane.keep(choice, window, cx))
-            }
-        });
-
-        let mut rows = vec![
-            workers.into_any_element(),
-            Row::new(format!("Download ahead: {}", cache::ahead_label(ahead)))
-                .stacked()
-                .control(div().w_full().child(ahead_slider))
-                .into_any_element(),
-            Row::new("Keep downloads")
-                .control(keeping_picker)
-                .into_any_element(),
-        ];
-        if shown == Keeping::Limited {
-            rows.push(
-                Row::new("Limit in GB")
-                    .control(TextField::new(&self.cache_limit).width(FieldWidth::Number))
-                    .into_any_element(),
-            );
-        }
-        rows.push(
-            Row::new("Using")
-                .value(bytes(stored))
-                .control(
-                    Button::new("clear-cache", ButtonKind::Compact)
-                        .label("Clear…")
-                        .disabled(clearing || stored == 0)
-                        .on_click(move |_, window, cx| {
-                            entity.update(cx, |pane, cx| pane.confirm_clear(window, cx))
-                        }),
-                )
-                .into_any_element(),
-        );
-        let note = cache::downloads_note(ahead, keeping);
-        section(
-            Some("Downloads"),
-            rows,
-            (!note.is_empty()).then(|| note.into()),
-            look,
-        )
-    }
-
-    fn confirm_clear(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let stored = self.cache.read(cx).0;
-        let model = self.ctx.model.clone();
-        let sheet = Sheet::new("Clear downloads?")
-            .message(format!(
-                "Deletes the {} of tracks downloaded from the server. They are fetched again when they play.",
-                bytes(stored)
-            ))
-            .action(
-                Action::new("Clear Downloads", move |_, _, cx| {
-                    model.update(cx, |m, cx| m.clear_cache(cx))
-                })
-                .destructive(),
-            );
-        self.ctx
-            .sheets
-            .update(cx, |s, cx| s.show(sheet, window, cx));
     }
 }
 

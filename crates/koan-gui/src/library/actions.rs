@@ -188,28 +188,28 @@ pub fn organise(lib: &Lib, items: &[Playable], window: &mut Window, cx: &mut App
         .detach();
 }
 
-/// Pins the pick's tracks to this device: fetched now, behind what is
-/// playing, and kept until unpinned or removed, which eviction never does.
-/// Tracks already downloaded to play are pinned where they are.
+/// Saves the pick's tracks to this device: fetched now, behind what is
+/// playing, and kept until unsaved or removed, which eviction never does.
+/// Tracks already cached to play are saved where they are.
 pub fn download(lib: &Lib, items: &[Playable], cx: &mut App) {
     let (engine, items) = (lib.engine.clone(), items.to_vec());
     cx.background_spawn(async move {
         let ids = track_ids_of(engine.clone(), items).await;
         if let Err(e) = engine.download_to_cache(ids).await {
-            log::warn!("pin to this device: {e}");
+            log::warn!("save: {e}");
         }
     })
     .detach();
 }
 
-/// Unpins the pick's tracks: their downloads stay, but as anything fetched
-/// to play, for eviction to take; what has not arrived is fetched no more.
-pub fn unpin(lib: &Lib, items: &[Playable], cx: &mut App) {
+/// Unsaves the pick's tracks: their files stay, but cached as anything
+/// played is, for eviction to take; what has not arrived is fetched no more.
+pub fn unsave(lib: &Lib, items: &[Playable], cx: &mut App) {
     let (engine, items) = (lib.engine.clone(), items.to_vec());
     cx.background_spawn(async move {
         let ids = track_ids_of(engine.clone(), items).await;
         if let Err(e) = engine.unpin_downloads(ids).await {
-            log::warn!("unpin: {e}");
+            log::warn!("unsave: {e}");
         }
     })
     .detach();
@@ -243,11 +243,11 @@ pub fn ask_remove_downloads(
     }
     crate::components::sheet::confirm(
         crate::components::sheet::Confirm {
-            title: "remove downloaded files".into(),
+            title: "remove cached files".into(),
             verb: "remove".into(),
             destructive: true,
-            lines: vec![format!("The copies of {title} downloaded to this device are deleted.").into()],
-            note: Some("They stay on the server and download again when played. Local files are not touched.".into()),
+            lines: vec![format!("The copies of {title} cached on this device are deleted, and any of it saved is unsaved.").into()],
+            note: Some("They stay on the server and are cached again when played. Local files are not touched.".into()),
         },
         window,
         cx,
@@ -255,7 +255,7 @@ pub fn ask_remove_downloads(
             let (engine, ids) = (engine.clone(), ids.clone());
             cx.background_spawn(async move {
                 if let Err(e) = engine.clear_downloads(ids).await {
-                    log::warn!("remove downloaded files: {e}");
+                    log::warn!("remove cached files: {e}");
                 }
             })
             .detach();
@@ -488,33 +488,30 @@ pub fn menu_beside(
                 },
             ));
     }
-    // A remote library's files on this device: pinned (fetched now and
-    // kept), unpinned (left for eviction), or let go. Pin only while some of
-    // the pick is not pinned, unpin only while some of it is.
-    let (can_pin, can_unpin) = lib.feed.read(cx).pin_choices(&items);
+    // A remote library's files on this device: saved (fetched now and
+    // kept), unsaved (left for eviction), or their cached files removed.
+    // Save only while some of the pick is not saved, unsave only while some
+    // of it is.
+    let (can_pin, can_unpin) = lib.feed.read(cx).save_choices(&items);
     let (fetch_lib, fetch_items) = (lib.clone(), items.clone());
     let (unpin_lib, unpin_items) = (lib.clone(), items.clone());
     let (drop_lib, drop_items) = (lib.clone(), items.clone());
     if can_pin {
         menu = menu.item(
-            MenuEntry::new(if container {
-                "pin all to device"
-            } else {
-                "pin to device"
-            })
-            .icon(Icon::Downloads)
-            .on_click(move |_, _, cx| download(&fetch_lib, &fetch_items, cx)),
+            MenuEntry::new(if container { "save all" } else { "save" })
+                .icon(Icon::Saved)
+                .on_click(move |_, _, cx| download(&fetch_lib, &fetch_items, cx)),
         );
     }
     if can_unpin {
         menu = menu.item(
-            MenuEntry::new("unpin")
-                .icon(Icon::CloudPinned)
-                .on_click(move |_, _, cx| unpin(&unpin_lib, &unpin_items, cx)),
+            MenuEntry::new("unsave")
+                .icon(Icon::SavedPending)
+                .on_click(move |_, _, cx| unsave(&unpin_lib, &unpin_items, cx)),
         );
     }
     menu = menu.item(
-        MenuEntry::new("remove downloaded files…")
+        MenuEntry::new("remove cached files…")
             .icon(Icon::Clear)
             .on_click(move |_, window, cx| remove_downloads(&drop_lib, &drop_items, window, cx)),
     );

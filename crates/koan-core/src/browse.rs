@@ -20,9 +20,11 @@ pub struct BrowseFilter {
     /// Only what was played in the last `shelves::RECENT_DAYS`: the Recently
     /// Played shelf as a filter.
     pub recent: bool,
-    /// Only what is kept on this device, library files and pinned downloads:
-    /// the Downloaded shelf as a filter.
+    /// Only what is on this device, cached or in the library: the
+    /// Downloaded shelf as a filter, and what offline applies everywhere.
     pub downloaded: bool,
+    /// Only what the person saved, arrived or not: the Saved shelf as a filter.
+    pub saved: bool,
     /// Only albums in a lossless codec. Tracks are narrowed by codec instead.
     pub lossless: bool,
     pub codec: Option<String>,
@@ -40,6 +42,7 @@ impl BrowseFilter {
             self.favourites,
             self.recent,
             self.downloaded,
+            self.saved,
             self.lossless,
             self.codec.is_some(),
             self.genre.is_some(),
@@ -63,8 +66,8 @@ impl BrowseFilter {
             year_from: self.year_from,
             year_to: self.year_to,
             genre: trimmed(self.genre.as_deref()),
-            kept: self.downloaded,
-            on_device: crate::remote::offline::active(),
+            saved: self.saved,
+            on_device: self.downloaded || crate::remote::offline::active(),
             ..Default::default()
         }
     }
@@ -288,8 +291,9 @@ pub fn artists<'a>(
         order: sort.order(),
         played: filter.played(),
         filter: filter.albums(),
-        // As the Downloaded shelf lists them, so its "See all" agrees.
-        all_kept: filter.downloaded,
+        // As the Downloaded and Saved shelves list them, so "See all" agrees;
+        // offline is the downloaded filter applied everywhere.
+        whole: filter.downloaded || filter.saved || crate::remote::offline::active(),
         ..Default::default()
     }
 }
@@ -307,8 +311,8 @@ pub fn tracks(filter: &BrowseFilter, search: Option<&str>, sort: TrackSort) -> T
             genre: trimmed(filter.genre.as_deref()).map(str::to_owned),
             year_start: filter.year_from,
             year_end: filter.year_to,
-            kept: filter.downloaded,
-            on_device: crate::remote::offline::active(),
+            saved: filter.saved,
+            on_device: filter.downloaded || crate::remote::offline::active(),
             ..Default::default()
         },
         order,
@@ -345,6 +349,14 @@ pub fn of_shelf(shelf: Shelf) -> (BrowseFilter, AlbumSort, TrackSort) {
         Shelf::Downloaded => (
             BrowseFilter {
                 downloaded: true,
+                ..Default::default()
+            },
+            AlbumSort::Downloaded,
+            TrackSort::Artist,
+        ),
+        Shelf::Saved => (
+            BrowseFilter {
+                saved: true,
                 ..Default::default()
             },
             AlbumSort::Downloaded,

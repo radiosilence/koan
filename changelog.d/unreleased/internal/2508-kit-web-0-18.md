@@ -1,0 +1,1 @@
+- **koan-kit-web 0.18.0: the disks.** `DISK`, `DISK_SAVED` and `DISK_AWAY` join the icon set and `CLOUD_PINNED` leaves it, generated with the apps' from `apps/ios/Resources/Icons`.

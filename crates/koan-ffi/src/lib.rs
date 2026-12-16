@@ -2696,6 +2696,12 @@ impl KoanEngine {
         self.0.clone().clear_download_cache().await
     }
 
+    /// Delete every download cached to play, keeping what was saved. The
+    /// library rows stay, and they fetch again on demand.
+    pub async fn clear_unsaved_downloads(self: Arc<Self>) -> Result<CacheCleared, KoanError> {
+        self.0.clone().clear_unsaved_downloads().await
+    }
+
     /// Delete the downloaded copies of just these tracks. The library rows
     /// stay, and they fetch again on demand.
     pub async fn clear_downloads(
@@ -3536,6 +3542,7 @@ mod types {
         Recent,
         Search { query: String },
         Downloaded,
+        Saved,
     }
 
     /// The first few of each kind on a shelf, and how many there are in all.
@@ -4118,6 +4125,9 @@ mod types {
         pub year_from: Option<i32>,
         pub year_to: Option<i32>,
         pub genre: Option<String>,
+        /// Only what was saved, arrived or not: the Saved shelf as a filter.
+        #[uniffi(default = false)]
+        pub saved: bool,
     }
 
     /// What the codec and genre filters offer: the codecs records are in, most
@@ -4867,7 +4877,6 @@ mod types {
     #[uniffi::remote(Record)]
     pub struct CacheUsage {
         pub pinned: u64,
-        pub favourites: u64,
         pub fetched: u64,
         pub artwork: u64,
         pub limit: Option<u64>,

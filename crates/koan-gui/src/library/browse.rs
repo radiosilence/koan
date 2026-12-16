@@ -76,6 +76,7 @@ impl Browse {
                 year_from: stored.year_from,
                 year_to: stored.year_to,
                 genre: stored.genre,
+                saved: false,
             },
             search: String::new(),
             album_sort: stored

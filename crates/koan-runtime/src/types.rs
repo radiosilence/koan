@@ -383,6 +383,7 @@ pub enum ShelfKind {
     Recent,
     Search { query: String },
     Downloaded,
+    Saved,
 }
 
 /// The first few of each kind on a shelf, and how many there are in all.
@@ -1402,6 +1403,8 @@ pub struct BrowseFilter {
     pub year_from: Option<i32>,
     pub year_to: Option<i32>,
     pub genre: Option<String>,
+    /// Only what was saved, arrived or not: the Saved shelf as a filter.
+    pub saved: bool,
 }
 
 impl From<BrowseFilter> for koan_core::browse::BrowseFilter {
@@ -1410,6 +1413,7 @@ impl From<BrowseFilter> for koan_core::browse::BrowseFilter {
             favourites: f.favourites,
             recent: f.recent,
             downloaded: f.downloaded,
+            saved: f.saved,
             lossless: f.lossless,
             codec: f.codec,
             genre: f.genre,
@@ -2643,7 +2647,6 @@ pub struct CacheCleared {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CacheUsage {
     pub pinned: u64,
-    pub favourites: u64,
     pub fetched: u64,
     pub artwork: u64,
     /// The limit in bytes, or `None` with none set.

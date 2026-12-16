@@ -419,15 +419,31 @@ pub fn of_queue_row(
     }
 }
 
-/// `mark` for a pinned track: once its file is here and on the server too,
-/// the pinned mark in place of the one for a download fetched to play.
-/// Anything else (arriving, failed, owed) is drawn as it was.
-pub fn pinned(mark: Option<Availability>, pinned: bool) -> Option<Availability> {
+/// `mark` for a saved track: the disks in place of the clouds. A solid disk
+/// once its file is here, an empty one while it is owed (waiting its turn
+/// included: only a transfer running or next draws a ring), a dotted one
+/// while it is owed and the server is out of reach. Arriving, next and failed
+/// are drawn as they were, and a track that is not saved keeps its mark.
+pub fn saved(mark: Option<Availability>, saved: bool) -> Option<Availability> {
+    if !saved {
+        return mark;
+    }
     match mark {
         Some(Availability::Stored {
             on_server: true,
-            on_disk: true,
-        }) if pinned => Some(Availability::Pinned),
+            on_disk,
+        }) => Some(Availability::Saved {
+            on_disk,
+            reachable: true,
+        }),
+        Some(Availability::Queued) => Some(Availability::Saved {
+            on_disk: false,
+            reachable: true,
+        }),
+        Some(Availability::NotHere) => Some(Availability::Saved {
+            on_disk: false,
+            reachable: false,
+        }),
         mark => mark,
     }
 }
@@ -443,7 +459,10 @@ mod tests {
     fn stored_here(mark: Option<Availability>) -> bool {
         matches!(
             mark,
-            Some(Availability::Stored { on_disk: true, .. } | Availability::Pinned)
+            Some(
+                Availability::Stored { on_disk: true, .. }
+                    | Availability::Saved { on_disk: true, .. }
+            )
         )
     }
 
@@ -697,25 +716,52 @@ mod tests {
     }
 
     #[test]
-    fn a_pinned_track_here_reads_as_pinned_and_nothing_else_changes() {
-        let kept = of_track(1, true, true, None, false);
+    fn a_saved_track_draws_a_disk_for_each_state() {
+        let disk = |mark, saved_: bool| match saved(mark, saved_) {
+            Some(Availability::Saved { on_disk, reachable }) => Some((on_disk, reachable)),
+            _ => None,
+        };
+        let here = of_track(1, true, true, None, false);
+        assert_eq!(disk(here.clone(), true), Some((true, true)));
+        assert!(stored_here(saved(here.clone(), true)));
         assert!(matches!(
-            pinned(kept.clone(), true),
-            Some(Availability::Pinned)
-        ));
-        assert!(stored_here(pinned(kept.clone(), true)));
-        assert!(matches!(
-            pinned(kept.clone(), false),
+            saved(here, false),
             Some(Availability::Stored {
                 on_server: true,
                 on_disk: true
             })
         ));
-        // Pinned but not here yet: still the server's mark.
-        let owed = of_track(1, true, false, None, false);
+        // Owed, owed behind others, and owed with the server away.
+        assert_eq!(
+            disk(of_track(1, true, false, None, false), true),
+            Some((false, true))
+        );
+        assert_eq!(
+            disk(
+                of_track(1, true, false, Some(TransferState::Queued), false),
+                true
+            ),
+            Some((false, true))
+        );
+        assert_eq!(
+            disk(of_track(1, true, false, None, true), true),
+            Some((false, false))
+        );
+        // Arriving and failed are drawn as they were.
         assert!(matches!(
-            pinned(owed.clone(), true),
-            Some(Availability::Stored { on_disk: false, .. })
+            saved(
+                of_track(1, true, false, Some(TransferState::Failed), false),
+                true
+            ),
+            Some(Availability::Failed)
+        ));
+        // A library file is no download, saved or not.
+        assert!(matches!(
+            saved(of_track(1, false, true, None, false), true),
+            Some(Availability::Stored {
+                on_server: false,
+                ..
+            })
         ));
     }
 }

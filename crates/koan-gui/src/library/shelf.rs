@@ -55,8 +55,14 @@ fn words(shelf: &ShelfKind) -> Words {
         ShelfKind::Downloaded => Words {
             title: "downloaded",
             icon: Icon::OnDevice,
-            empty: "nothing pinned yet",
-            detail: "Records you pin to this device appear here, with how much of each has arrived. What is downloaded only to play is not listed: it goes when the cache needs the room.",
+            empty: "nothing on this device",
+            detail: "What can play here without the server: your library's files and everything cached, saved or not. What is cached only to play goes when the cache needs the room; save it to keep it.",
+        },
+        ShelfKind::Saved => Words {
+            title: "saved",
+            icon: Icon::Saved,
+            empty: "nothing saved yet",
+            detail: "Save a track, a record or an artist to keep it on this device. It downloads by itself, and stays until you unsave it.",
         },
         ShelfKind::Search { .. } => Words {
             title: "results",
@@ -73,6 +79,7 @@ pub fn shelf_of(page: Page) -> Option<ShelfKind> {
         Page::Favourites => Some(ShelfKind::Favourites),
         Page::RecentlyPlayed => Some(ShelfKind::Recent),
         Page::OnDevice => Some(ShelfKind::Downloaded),
+        Page::Saved => Some(ShelfKind::Saved),
         _ => None,
     }
 }
@@ -370,6 +377,7 @@ impl ShelfPage {
             ShelfKind::Favourites => Shelf::Favourites,
             ShelfKind::Recent => Shelf::Recent,
             ShelfKind::Downloaded => Shelf::Downloaded,
+            ShelfKind::Saved => Shelf::Saved,
             ShelfKind::Search { .. } => Shelf::Search,
         };
         let page = Page::Shelved(shelf, listing);
@@ -563,7 +571,7 @@ impl ShelfPage {
                 selected: self.selection.contains(item),
                 gathered: true,
                 transfer: feed.transfers.get(&track.id).copied(),
-                pinned: feed.is_pinned(track.id),
+                saved: feed.is_saved(track.id),
                 out_of_reach: feed.out_of_reach,
                 drag,
                 note: None,

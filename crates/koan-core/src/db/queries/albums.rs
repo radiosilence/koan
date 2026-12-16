@@ -317,15 +317,11 @@ pub(crate) fn playable_here(alias: &str) -> String {
     format!("COALESCE({alias}.cached_path, {alias}.path) IS NOT NULL")
 }
 
-/// A track kept on this device, over tracks aliased `alias`: a file in the
-/// library, or a download the person pinned: what the Downloaded shelf
-/// lists. A download fetched only to play is left out, a favourite record's
-/// too, though eviction leaves those alone while the favourite stands.
-pub(crate) fn kept_here(alias: &str) -> String {
-    format!(
-        "({alias}.path IS NOT NULL
-          OR ({alias}.cached_path IS NOT NULL AND {alias}.cache_pinned != 0))"
-    )
+/// A track the person saved, over tracks aliased `alias`: asked to be kept
+/// on this device, whether or not its file has arrived. What the Saved shelf
+/// lists. Saving is intent; whether the file is here is `playable_here`.
+pub(crate) fn saved_here(alias: &str) -> String {
+    format!("{alias}.cache_pinned != 0")
 }
 
 /// Narrowing by what the records are, shared by the album and artist listings:
@@ -353,9 +349,8 @@ pub struct AlbumFilter<'a> {
     /// Records with at least one track that can play here: downloaded, or a
     /// file in the library. What offline narrows to.
     pub on_device: bool,
-    /// Records with at least one track kept here (`kept_here`): a file in the
-    /// library or a pinned download. The Downloaded shelf.
-    pub kept: bool,
+    /// Records with at least one saved track (`saved_here`): the Saved shelf.
+    pub saved: bool,
 }
 
 impl AlbumFilter<'_> {
@@ -395,10 +390,10 @@ impl AlbumFilter<'_> {
                 playable_here("d")
             ));
         }
-        if self.kept {
+        if self.saved {
             wheres.push(format!(
                 "EXISTS (SELECT 1 FROM tracks d WHERE d.album_id = al.id AND {})",
-                kept_here("d")
+                saved_here("d")
             ));
         }
         if let Some(genre) = self.genre {
@@ -513,13 +508,8 @@ pub fn list_albums_counted(
 
 fn list_albums_resolved(conn: &Connection, q: &AlbumQuery) -> Result<Vec<AlbumRow>, DbError> {
     let (body, mut params) = album_body(conn, q)?;
-    // Narrowed to what is kept, a record counts what is kept of it (offline
-    // too: what is kept can play); anything else counts what can play.
-    let here = if q.filter.kept {
-        kept_here("d")
-    } else {
-        playable_here("d")
-    };
+    // A record's bar is what of it is on this device, whatever narrows it.
+    let here = playable_here("d");
     let mut sql = format!(
         "SELECT al.id, al.title, al.artist_id, a.name, al.date,
                 al.total_discs, al.total_tracks, al.codec, al.label, al.remote_id,

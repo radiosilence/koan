@@ -24,7 +24,7 @@ use crate::queue::{DraggedRows, QueueDragTracks};
 use crate::theme::{self, Icon, Space, Tone};
 use koan_runtime::TrackSet;
 
-const LIBRARY: [(Route, &str, Icon); 8] = [
+const LIBRARY: [(Route, &str, Icon); 9] = [
     (Route::Albums, "albums", Icon::Album),
     (Route::Artists, "artists", Icon::Artist),
     (Route::Tracks, "tracks", Icon::Track),
@@ -34,6 +34,7 @@ const LIBRARY: [(Route, &str, Icon); 8] = [
         "recently played",
         Icon::RecentlyPlayed,
     ),
+    (Route::Saved, "saved", Icon::Saved),
     (Route::OnDevice, "downloaded", Icon::OnDevice),
     (Route::History, "history", Icon::History),
     (Route::Downloads, "downloads", Icon::Downloads),

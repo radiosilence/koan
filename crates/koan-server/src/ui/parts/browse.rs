@@ -390,15 +390,15 @@ pub(in crate::ui) fn shelf_browser(shelf: Shelf, kind: Kind) -> String {
     let sort = match (shelf, kind) {
         (Shelf::Recent, _) => Sort::Played,
         (Shelf::Search(_), _) => Sort::Best,
-        (Shelf::Favourites | Shelf::Downloaded, Kind::Artists) => Sort::Name,
-        (Shelf::Favourites | Shelf::Downloaded, _) => Sort::Artist,
+        (Shelf::Favourites | Shelf::Downloaded | Shelf::Saved, Kind::Artists) => Sort::Name,
+        (Shelf::Favourites | Shelf::Downloaded | Shelf::Saved, _) => Sort::Artist,
     };
     match shelf {
         Shelf::Favourites => b.fav = true,
         Shelf::Recent => b.recent = true,
         Shelf::Search(q) => b.q = q.into(),
-        // The web UI downloads nothing, so it has no such shelf to link from.
-        Shelf::Downloaded => {}
+        // The web UI downloads nothing, so it has no such shelves to link from.
+        Shelf::Downloaded | Shelf::Saved => {}
     }
     b.sort = Some(sort);
     paths::browser(kind.route(), &b.query())

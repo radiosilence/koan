@@ -11,8 +11,8 @@ use crate::player::state::SharedPlayerState;
 use super::*;
 
 /// Remove downloads until the cache is under the configured limit, a file at
-/// a time, least recently used first. Never a pinned file (one the person
-/// asked for), nor one whose album has a favourite in it, nor a track in
+/// a time, least recently used first. Never a saved file (one the person
+/// asked for), nor a track in
 /// `keep` — the playback window, whose files the player may be reading and
 /// which are what it wants next (`playback_window`). Pins alone over the
 /// limit leave the cache over it: they stay until the person unpins or
@@ -37,13 +37,13 @@ pub fn evict_cache(
         }
     };
     let artwork = crate::remote::covers::bytes(cfg) as i64;
-    // What eviction never takes (pins and favourite records) over the limit
+    // What eviction never takes (saved downloads) over the limit
     // alone: it cannot be met, so the covers stay. Trimming them would free
     // nothing that brings the cache under, and take those records' sleeves,
     // which pages would fetch again only for the next trim to delete. What
     // was fetched to play still goes, as the limit asks.
     let unevictable = queries::cache_split(&db.conn)
-        .map(|s| (s.pinned + s.favourite) as i64)
+        .map(|s| s.pinned as i64)
         .unwrap_or(0);
     let pins_over = limit > 0 && unevictable >= limit;
     let mut covers_freed: i64 = 0;
@@ -137,7 +137,7 @@ impl Freed {
 /// the order the player reaches it — the cache has room for. The playing
 /// track and the next always: the decoder reads ahead into the next for
 /// gapless. After them each track while the cache stays under `limit`,
-/// counting favourites and pinned downloads first, since the queue does not
+/// counting saved downloads first, since the queue does not
 /// displace them. What is already downloaded costs its file, and what is not
 /// its estimated size.
 pub fn playback_window(
@@ -302,6 +302,21 @@ pub fn clear_download_cache(db: &Database, cfg: &Config) -> CacheCleared {
     crate::remote::keep::cleared(&db.conn);
     measure_cache(cfg);
     cleared
+}
+
+/// Delete every download that was cached to play, keeping what was saved:
+/// the files eviction may take anyway, taken now. Kept covers stay.
+pub fn clear_unsaved_downloads(db: &Database) -> CacheCleared {
+    match queries::cached_files(&db.conn) {
+        Ok(files) => {
+            let ids: Vec<i64> = files.iter().map(|f| f.track_id).collect();
+            clear_downloads_for(db, &ids)
+        }
+        Err(e) => {
+            log::warn!("could not read the cached downloads: {e}");
+            CacheCleared::default()
+        }
+    }
 }
 
 /// Delete the downloaded copies of just these tracks.
