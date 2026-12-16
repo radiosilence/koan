@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.79.0
+
+### Added
+
+- **The cache as a bar, and working offline in the kōan app.** Settings → Storage and the Downloads page draw what is on the device against the cache limit: saved music, music cached to play, and kept covers. Settings → Server has **Work offline**, and the banner shown while the server cannot be reached offers it.
+- **The desktop app can follow builds from main.** Settings → General → Updates → "Get builds from main" installs each change once its checks pass, ahead of the releases, as the phone app's TestFlight builds do; turned off, the build stays until a release passes it. kōan → Check for Updates… checks at once and says what it found, and `brew install --cask radiosilence/tap/koan-app@main` installs a build from main that goes on following it. The updater now lives in koan-kit, so other desktop apps on the kit take it whole.
+- **Settings → Storage.** The cache limit, the bar, covers, and removing files moved out of Settings → Server into a pane of their own, which says what each mark means. **Remove cached files** keeps what you saved; **Remove everything** takes saved music too and unsaves it. The pane is hidden on a desktop that plays only from its own folders.
+- **Builds from main are kōan preview.** They carry the name and an icon with the tile's colours swapped, so the Dock, the app switcher and the menu bar tell one apart from a release; it is the same app in the same place, so moving between the channels keeps everything.
+
+### Changed
+
+- **Saved music stays.** Music you **Save** (formerly Download to Cache) downloads by itself and is never evicted, whatever the cache limit; **Unsave** leaves its files to be evicted in turn. Saving a track already cached to play keeps the file it has.
+- **Typing a server address on iOS brings up the URL keyboard.** Settings → Server's URL and a device's address in Settings → Devices ask for the keyboard with `/`, `.` and `:` beside the letters (koan-kit's `FieldState::url`).
+- **Downloaded artists are whole.** The Downloaded shelf lists an artist only when every track on their records is on the device, and every server record's sleeve shows how much of it is on the device, whole records included, wherever it is listed.
+- **Touch moves as iOS moves it.** A page pushed, popped or swiped back lands on the navigation stack's spring from the finger's speed, and a release is read as iOS reads it, from the moves before the finger lifted.
+- **Lists in sheets stretch at their ends.** A sheet, the add to playlist picker and the search box pulled past their first or last row stretch and spring back, where they stopped dead, with whatever stands above the list staying put. On the desktop, the queue and the downloads stretch under a trackpad as the library pages do.
+- **Saving and caching, told apart.** Saving is what you ask for and caching is what happens to play: a track's mark is an empty cloud on the server, a solid cloud cached, a solid disk saved and on the device, an outlined disk saved and still to arrive, and a dashed disk saved while the server cannot be reached. The library has a **Saved** page beside **Downloaded**, which is everything on the device, saved or cached; working offline narrows every page to it, artists included. Favourites no longer keep their downloads: saving does that.
+- **Save and cache on Apple TV and Android.** Both apps say Save, Unsave and Remove Cached Files where they said pin and unpin, draw a disk for a saved track (solid once here, empty while on its way, dotted while the server is out of reach), list a **Saved** page beside **Downloaded**, and draw the cache as saved, cached to play and covers. Settings removes cached files apart from removing everything, which unsaves too; on Android the Downloads settings are now **Storage**.
+
+### Fixed
+
+- **The kōan GUI app opens a window on Linux.** GPUI's Linux platform was built without X11 or Wayland, so the app had no display server to open a window on and no text system to draw words with; koan-kit now builds both.
+- **GNOME's large text is applied once on Linux, whichever display server draws the window.** Whether GNOME's text scaling factor was already in the window's scale was guessed from the environment, which an XWayland session answers wrongly; it is now GPUI's own answer.
+- **Screen readers count items in a list, grid or group of choices correctly.** They announced each one a place too far along, the first of three as the second.
+- **A page header on a narrow window keeps its trailing controls their own size.** A lone button there is no longer stretched across the page and centred.
+- **The library follows the disk.** A download that has gone (iOS empties the cache folder when short of space) no longer shows as on the device: kōan checks at each start and each time the app comes forward, fetches lost saved music again, and fetches a track found missing as it is about to play rather than racing past it. On iPhone and iPad saved music now lives out of the cache folder, where iOS does not take them.
+- **Swiping a queue row away works on iPhone and iPad.** The swipe never started there, since a pan's first step carries no movement on iOS.
+- **Motion and covers hold steady between frames.** Animations no longer step back as the screen speeds up after a quiet spell, most often at a touch on iOS, and a cover fading in no longer risks showing another picture when its image is let go.
+- **A page going back takes its text with it.** On a phone, the text of a page being left stayed where it was, over the page under it, while its covers and icons slid away.
+- **The menus offer only what applies.** The library's and the queue's menus offer **Save** only while something picked is not saved, and **Unsave** only while something is.
+- **No looking up artists that have left.** Removing a record whose album artist differed from its track artists, as a compilation's does, left the album artist in the database with nothing to their name. After signing out, kōan went on "looking up artists" over an empty library. They now go with their last record, and the ones already left behind are cleared away.
+- **Controls at the right of a page answer on iPhone and iPad after it scrolls.** The scrollbar took every touch along the edge, even once it had faded, so the buttons of a setting such as Parallel downloads did nothing. Taps and swipes now go to what is under it, and holding a finger on the scrollbar while it shows scrubs the page. A stepper's value also stands further from its buttons.
+
+### Internal
+
+- **koan-kit: `FieldWidth::Fill`, a text field as wide as its place.** Settings' address, account, token and sign-in code fields take it rather than a wrapper of their own, and other apps built on the kit, dither's among them, get it too.
+- **koan-kit-web 0.14.0.** Adds a button laid over a picture, fields edited in place and a copy field that grows, and draws a transfer whole from readings a page's script sets.
+- **koan-kit-web 0.14.1.** A transfer's meter glides, redrawn every frame rather than four times a second.
+- **GPUI comes from its own repository.** GPUI left Zed's repository, so the app takes it from radiosilence/gpui, a fork of zed-industries/gpui, in place of the fork of Zed. koan-kit gains `rgba`, which converts a window's capture to the channel order image files use.
+- **koan-kit-web 0.15.0.** A transfer's line takes its words from the page, for one in another language than English.
+- **koan-kit-web 0.16.0.** `Transfer` writes sizes in steps of 1000 when told, and its meter never runs backwards between readings.
+- **koan-kit-web: the transfer mover runs in a browser.** `tests/transfer_moves.rs` opens a page holding the kit's clock and transfers in headless Chrome, steps its frames, sets readings through the data attributes and checks what the meter and its line drew, where the tests beside the script only read its text.
+- **koan-kit's updater tells sandboxed apps instead of failing.** A sandboxed Mac app cannot replace itself, so the updater now says a version is out and how to take it; a release's disk image may carry its version in its name (`{version}` in `Updater::dmg`).
+- **koan-kit-web 0.18.0: the disks.** `DISK`, `DISK_SAVED` and `DISK_AWAY` join the icon set and `CLOUD_PINNED` leaves it, generated with the apps' from `apps/ios/Resources/Icons`.
+- **Pull requests run the checks on Linux and build nothing.** A PR is for review and main is where a change is tested, so a PR no longer takes a macOS runner for the Apple and desktop jobs, nor builds the Android app or the image; those run on main, which no longer waits behind PR runs for macOS runners. STANDARD.md now holds the main channel and this split for every radiosilence project.
+- **The standard's PR rule covers every repository and release PRs.** A pull request builds nothing whether or not the repository releases, and a release builds on the push that merges its PR.
+- **koan-kit-web 0.19.0: a site's own grounds.** `Head::grounds` gives the browser's chrome a site's colours, and the checkbox's tick and the select's chevron are drawn from the tokens, so overriding `--bg` and `--muted` reaches every control.
+- **koan-kit-web 0.20.0: a contract for every component.** The storybook of the kōan kit for web moves to kit.koan.rocks and becomes a page for each group of components, stating what each needs on the page, what it asks the server and what to answer, its props and what it panics on. They are read from the kit's source or tested against its markup.
+
 ## 0.78.0
 
 ### Changed
