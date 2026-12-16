@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en-GB">
 <head>
@@ -6,59 +7,259 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<title>kōan web kit</title>
+<title>kōan kit for web</title>
 <link rel="preload" href="geist-mono.woff2?v=4a0c51217eb6bd13" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="out.css">
-<meta name="description" content="Every component of the kōan web kit in every state, with the call that draws it, its markup and its contract.">
+<meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
 <link rel="icon" href="data:,">
 </head>
 <body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.span((n - x) / r * 1000)) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
-<a class="skip" href="#main">skip to the kit</a>
+<a class="skip" href="#main">skip to content</a>
 <header class="topbar">
-  <div class="mark"><a href="./" class="wordmark">kōan web kit</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.20.0">0.20.0</a></div>
+  <div class="mark"><a href="./" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.20.0">0.20.0</a></div>
   
   <a href="https://docs.rs/koan-kit-web">docs.rs</a>
-  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">source</a>
-  <nav class="tabs scrolls" aria-label="pages"><span class="tab current"><a href="./" aria-current="page">overview</a></span><span class="tab"><a href="foundations/">foundations</a></span><span class="tab"><a href="buttons/">buttons</a></span><span class="tab"><a href="fields/">fields</a></span><span class="tab"><a href="forms/">forms</a></span><span class="tab"><a href="status/">status</a></span><span class="tab"><a href="messages/">messages</a></span><span class="tab"><a href="content/">content</a></span><span class="tab"><a href="frame/">frame</a></span><span class="tab"><a href="icons/">icons</a></span></nav>
+  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">github</a>
 
 </header>
-<div class="grid max-w-7xl grid-cols-1 gap-x-12 px-4 pt-8 lg:grid-cols-[13rem_minmax(0,1fr)] lg:pt-12">
-<nav aria-label="On this page" class="text-meta max-lg:mb-8 lg:sticky lg:top-32 lg:max-h-[calc(100dvh-9rem)] lg:self-start lg:overflow-y-auto">
-  <ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-2 p-0 lg:grid">
-    <li><a href="#sample" class="text-muted hover:text-ink hover:no-underline">a page</a></li>
-    <li><a href="#components" class="text-muted hover:text-ink hover:no-underline">components</a></li>
-    <li><a href="#contract" class="text-muted hover:text-ink hover:no-underline">the contract</a></li>
-    <li><a href="#the-shell" class="text-muted hover:text-ink hover:no-underline">the shell</a></li>
-    <li><a href="#types" class="text-muted hover:text-ink hover:no-underline">types</a></li>
-    <li><a href="#common" class="text-muted hover:text-ink hover:no-underline">common props</a></li>
-    <li><a href="#try-it" class="text-muted hover:text-ink hover:no-underline">try it</a></li>
-
-  </ul>
+<div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
+<nav aria-label="Storybook" class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7">
+  <div class="max-lg:hidden">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="./" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">introduction</a>
+        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+          <li><a href="#a-page" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">a page</a></li>
+          <li><a href="#components" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">components</a></li>
+        </ul>
+      </li>
+      <li>
+        <a href="getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
+      </li>
+      <li>
+        <a href="contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
+      </li>
+      <li>
+        <a href="containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
+      </li>
+      <li>
+        <a href="forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
+      </li>
+      <li>
+        <a href="selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
+      </li>
+      <li>
+        <a href="flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div>
+  <div class="lg:hidden"><details class="disclosure text-meta">
+  <summary>all pages</summary>
+  <div><div class="py-4">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="./" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">introduction</a>
+        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+          <li><a href="#a-page" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">a page</a></li>
+          <li><a href="#components" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">components</a></li>
+        </ul>
+      </li>
+      <li>
+        <a href="getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
+      </li>
+      <li>
+        <a href="contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
+      </li>
+      <li>
+        <a href="containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
+      </li>
+      <li>
+        <a href="forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
+      </li>
+      <li>
+        <a href="selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
+      </li>
+      <li>
+        <a href="flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div></div>
+</details></div>
 </nav>
-<main id="main" class="min-w-0 wrap-anywhere">
-<h1 class="mt-0">the kōan web kit</h1>
-<p class="max-w-[72ch]">Askama components wired for Datastar, and the stylesheet that draws them. Each is shown in every state with the call that draws it, the markup it writes and its contract.</p>
-<pre class="code mt-6 max-w-form select-all">cargo add koan-kit-web</pre>
+<main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
+<h1 class="mt-0">the kōan kit for web</h1>
+<p class="max-w-[72ch]">Askama components wired for Datastar, and the stylesheet that draws them. Each is shown in every state with the call that draws it, the markup it writes and its contract: what it needs on the page, what it asks the server, and what to answer.</p>
+<p class="max-w-[72ch]"><a href="getting-started/">Getting started</a> sets an app up with it. <a href="contracts/">Contracts</a> has what holds for every component.</p>
 
-<section id="sample" class="mt-14 mb-20 scroll-mt-32">
+<section id="a-page" class="mt-12 mb-20 scroll-mt-24">
   <div class="isolate border border-rule [&_.topbar]:static"><header class="topbar">
-  <div class="mark"><a href="#sample" class="wordmark">séanced</a><a class="release" href="https://github.com/radiosilence/seanced/releases/tag/v0.25.0" aria-label="séanced 0.25.0">0.25.0</a></div>
+  <div class="mark"><a href="#a-page" class="wordmark">séanced</a><a class="release" href="https://github.com/radiosilence/seanced/releases/tag/v0.25.0" aria-label="séanced 0.25.0">0.25.0</a></div>
   
-  <a href="#sample">sign out</a>
-  <nav class="tabs scrolls" aria-label="Pages"><span class="tab"><a href="#sample">search</a></span><span class="tab current"><a href="#sample" aria-current="page">downloads</a><small>2</small></span><span class="tab"><a href="#sample">library</a></span><span class="tab"><a href="#sample">settings</a></span></nav>
+  <a href="#a-page">sign out</a>
+  <nav class="tabs scrolls" aria-label="Pages"><span class="tab"><a href="#a-page">search</a></span><span class="tab current"><a href="#a-page" aria-current="page">downloads</a><small>2</small></span><span class="tab"><a href="#a-page">library</a></span><span class="tab"><a href="#a-page">settings</a></span></nav>
 
 </header>
 <div class="grid grid-cols-1 gap-4 p-5">
   <span class="combo grows"><input type="search" placeholder="artist album" name="grab" aria-label="album"><button type="button" class="primary">grab</button></span>
   <article class="panel card">
-  <header><strong><a href="#sample">Untrue</a></strong><span class="status ok">downloading</span></header>
+  <header><strong><a href="#a-page">Untrue</a></strong><span class="status ok">downloading</span></header>
   <p class="about">Burial · FLAC 16/44.1 · from burial-fan</p>
   
     <div class="transfer" data-kit-transfer data-bytes="192900000" data-total="248300000" data-rate="0" data-at="0" data-init="window.kitTransfer?.(el)"><progress class="meter" value="192900000" max="248300000" aria-label="Untrue"></progress><p><span data-kit-done>184.0 MB</span><span data-kit-of>of 236.8 MB</span><span data-kit-rate></span><span data-kit-left></span></p></div>
   
 </article>
   <article class="panel card edge-warn">
-  <header><strong><a href="#sample">Held on the Tips of Fingers</a></strong><span class="status warn">needs a look</span></header>
+  <header><strong><a href="#a-page">Held on the Tips of Fingers</a></strong><span class="status warn">needs a look</span></header>
   <p class="about">Polar Bear · 9 tracks · two releases fit</p>
   
     <div class="compact actions">
@@ -71,16 +272,16 @@
 </div></div>
   <details class="disclosure mt-3 text-meta text-muted">
   <summary>the template that drew it</summary>
-  <div><pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap text-ink">{% filter kit::wrap(kit::<span class="text-strong">TopBar</span>::new(<span class="text-brand">&#34;séanced&#34;</span>, <span class="text-brand">&#34;#sample&#34;</span>).release(kit::<span class="text-strong">Release</span>::new(<span class="text-brand">&#34;séanced&#34;</span>, <span class="text-brand">&#34;0.25.0&#34;</span>, <span class="text-brand">&#34;https://github.com/radiosilence/seanced&#34;</span>))) %}
-  {{ kit::<span class="text-strong">Link</span>::new(<span class="text-brand">&#34;sign out&#34;</span>, <span class="text-brand">&#34;#sample&#34;</span>) }}
-  {{ kit::<span class="text-strong">Tabs</span>::new(<span class="text-brand">&#34;Pages&#34;</span>).scrolls().tab(kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;search&#34;</span>, <span class="text-brand">&#34;#sample&#34;</span>)).tab(kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;downloads&#34;</span>, <span class="text-brand">&#34;#sample&#34;</span>).count(2).current(true)).tab(kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;library&#34;</span>, <span class="text-brand">&#34;#sample&#34;</span>)).tab(kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;settings&#34;</span>, <span class="text-brand">&#34;#sample&#34;</span>)) }}
+  <div><pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap text-ink">{% filter kit::wrap(kit::<span class="text-strong">TopBar</span>::new(<span class="text-brand">&#34;séanced&#34;</span>, <span class="text-brand">&#34;#a-page&#34;</span>).release(kit::<span class="text-strong">Release</span>::new(<span class="text-brand">&#34;séanced&#34;</span>, <span class="text-brand">&#34;0.25.0&#34;</span>, <span class="text-brand">&#34;https://github.com/radiosilence/seanced&#34;</span>))) %}
+  {{ kit::<span class="text-strong">Link</span>::new(<span class="text-brand">&#34;sign out&#34;</span>, <span class="text-brand">&#34;#a-page&#34;</span>) }}
+  {{ kit::<span class="text-strong">Tabs</span>::new(<span class="text-brand">&#34;Pages&#34;</span>).scrolls().tab(kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;search&#34;</span>, <span class="text-brand">&#34;#a-page&#34;</span>)).tab(kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;downloads&#34;</span>, <span class="text-brand">&#34;#a-page&#34;</span>).count(2).current(true)).tab(kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;library&#34;</span>, <span class="text-brand">&#34;#a-page&#34;</span>)).tab(kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;settings&#34;</span>, <span class="text-brand">&#34;#a-page&#34;</span>)) }}
 {% endfilter %}
 &#60;div class=<span class="text-brand">&#34;grid grid-cols-1 gap-4 p-5&#34;</span>&#62;
   {{ kit::<span class="text-strong">Combo</span>::new(kit::<span class="text-strong">Input</span>::search(<span class="text-brand">&#34;grab&#34;</span>).placeholder(<span class="text-brand">&#34;artist album&#34;</span>).label(<span class="text-brand">&#34;album&#34;</span>), kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;grab&#34;</span>)).class(<span class="text-brand">&#34;grows&#34;</span>) }}
-  {% filter kit::wrap(kit::<span class="text-strong">Card</span>::new(<span class="text-brand">&#34;Untrue&#34;</span>).href(<span class="text-brand">&#34;#sample&#34;</span>).status(kit::<span class="text-strong">Status</span>::ok(<span class="text-brand">&#34;downloading&#34;</span>)).about(<span class="text-brand">&#34;Burial · FLAC 16/44.1 · from burial-fan&#34;</span>)) %}
+  {% filter kit::wrap(kit::<span class="text-strong">Card</span>::new(<span class="text-brand">&#34;Untrue&#34;</span>).href(<span class="text-brand">&#34;#a-page&#34;</span>).status(kit::<span class="text-strong">Status</span>::ok(<span class="text-brand">&#34;downloading&#34;</span>)).about(<span class="text-brand">&#34;Burial · FLAC 16/44.1 · from burial-fan&#34;</span>)) %}
     {{ kit::<span class="text-strong">Transfer</span>::new(192_900_000_u64, 248_300_000_u64).label(<span class="text-brand">&#34;Untrue&#34;</span>) }}
   {% endfilter %}
-  {% filter kit::wrap(kit::<span class="text-strong">Card</span>::new(<span class="text-brand">&#34;Held on the Tips of Fingers&#34;</span>).href(<span class="text-brand">&#34;#sample&#34;</span>).tone(kit::<span class="text-strong">Tone</span>::<span class="text-strong">Warn</span>).status(kit::<span class="text-strong">Status</span>::warn(<span class="text-brand">&#34;needs a look&#34;</span>)).about(<span class="text-brand">&#34;Polar Bear · 9 tracks · two releases fit&#34;</span>)) %}
+  {% filter kit::wrap(kit::<span class="text-strong">Card</span>::new(<span class="text-brand">&#34;Held on the Tips of Fingers&#34;</span>).href(<span class="text-brand">&#34;#a-page&#34;</span>).tone(kit::<span class="text-strong">Tone</span>::<span class="text-strong">Warn</span>).status(kit::<span class="text-strong">Status</span>::warn(<span class="text-brand">&#34;needs a look&#34;</span>)).about(<span class="text-brand">&#34;Polar Bear · 9 tracks · two releases fit&#34;</span>)) %}
     &#60;div class=<span class="text-brand">&#34;compact actions&#34;</span>&#62;
       {{ kit::<span class="text-strong">Button</span>::quiet(<span class="text-brand">&#34;remove&#34;</span>).bad() }}
       {{ kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;next copy&#34;</span>) }}
@@ -91,405 +292,260 @@
 </details>
 </section>
 
-<section id="components" class="mb-20 scroll-mt-32">
+<section id="components" class="mb-20 scroll-mt-24">
   <h2 class="mt-0 text-title">components</h2>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[7rem_minmax(0,1fr)]">
-    <h3 class="m-0"><a href="buttons/" class="text-ink">buttons</a></h3>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="icons/" class="text-ink">icons</a></h3>
     <dl class="m-0 grid gap-2.5 text-meta">
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="icons/#Icon">Icon</a></dt>
+        <dd class="m-0 text-muted">A glyph drawn at a size.</dd>
+      </div>
+    </dl>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="buttons/" class="text-ink">buttons and links</a></h3>
+    <dl class="m-0 grid gap-2.5 text-meta">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
         <dt><a href="buttons/#Button">Button</a></dt>
         <dd class="m-0 text-muted">A button, or a link drawn as one.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
         <dt><a href="buttons/#Link">Link</a></dt>
         <dd class="m-0 text-muted">A link, drawn as the page draws its links.</dd>
       </div>
     </dl>
   </div>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[7rem_minmax(0,1fr)]">
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
     <h3 class="m-0"><a href="fields/" class="text-ink">fields</a></h3>
     <dl class="m-0 grid gap-2.5 text-meta">
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
         <dt><a href="fields/#Field">Field</a></dt>
         <dd class="m-0 text-muted">A labelled control with a note under it.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
         <dt><a href="fields/#Input">Input</a></dt>
         <dd class="m-0 text-muted">An <code class="text-strong">&#60;input&#62;</code>.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
         <dt><a href="fields/#Select">Select</a></dt>
         <dd class="m-0 text-muted">A <code class="text-strong">&#60;select&#62;</code>.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
         <dt><a href="fields/#Textarea">Textarea</a></dt>
         <dd class="m-0 text-muted">A <code class="text-strong">&#60;textarea&#62;</code>.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="fields/#Combo">Combo</a></dt>
-        <dd class="m-0 text-muted">A control joined to the button it feeds, reading as one.</dd>
-      </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="fields/#RepeatField">RepeatField</a></dt>
-        <dd class="m-0 text-muted">Rows of one input, each sent under the input&#39;s name, which the kit adds, removes and fills from a paste.</dd>
-      </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="fields/#Check">Check</a></dt>
+    </dl>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="choices/" class="text-ink">choices</a></h3>
+    <dl class="m-0 grid gap-2.5 text-meta">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="choices/#Check">Check</a></dt>
         <dd class="m-0 text-muted">A checkbox or radio leading its words, inline.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="fields/#Toggle">Toggle</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="choices/#Toggle">Toggle</a></dt>
         <dd class="m-0 text-muted">A settings row.</dd>
       </div>
     </dl>
   </div>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[7rem_minmax(0,1fr)]">
-    <h3 class="m-0"><a href="forms/" class="text-ink">forms</a></h3>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="joined-fields/" class="text-ink">joined fields</a></h3>
     <dl class="m-0 grid gap-2.5 text-meta">
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="forms/#Form">Form</a></dt>
-        <dd class="m-0 text-muted">A form&#39;s attributes, its fields and its submit.</dd>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="joined-fields/#Combo">Combo</a></dt>
+        <dd class="m-0 text-muted">A control joined to the button it feeds, reading as one.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="forms/#Selection">Selection</a></dt>
-        <dd class="m-0 text-muted">Rows to tick and act on together.</dd>
-      </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="forms/#SelectionCount">SelectionCount</a></dt>
-        <dd class="m-0 text-muted">How many rows of its <a href="forms/#Selection">Selection</a> are ticked, in words.</dd>
-      </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="forms/#SelectionBar">SelectionBar</a></dt>
-        <dd class="m-0 text-muted">The actions on what its <a href="forms/#Selection">Selection</a> has ticked, in a bar stuck to the foot of the window and clear of a phone&#39;s home indicator, shown only while anything is ticked.</dd>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="joined-fields/#RepeatField">RepeatField</a></dt>
+        <dd class="m-0 text-muted">Rows of one input, each sent under the input&#39;s name, which the kit adds, removes and fills from a paste.</dd>
       </div>
     </dl>
   </div>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[7rem_minmax(0,1fr)]">
-    <h3 class="m-0"><a href="status/" class="text-ink">status</a></h3>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="forms/" class="text-ink">forms</a></h3>
     <dl class="m-0 grid gap-2.5 text-meta">
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="forms/#Form">Form</a></dt>
+        <dd class="m-0 text-muted">A form&#39;s attributes, its fields and its submit.</dd>
+      </div>
+    </dl>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="selection/" class="text-ink">selection</a></h3>
+    <dl class="m-0 grid gap-2.5 text-meta">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="selection/#Selection">Selection</a></dt>
+        <dd class="m-0 text-muted">Rows to tick and act on together.</dd>
+      </div>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="selection/#SelectionCount">SelectionCount</a></dt>
+        <dd class="m-0 text-muted">How many rows of its <a href="selection/#Selection">Selection</a> are ticked, in words.</dd>
+      </div>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="selection/#SelectionBar">SelectionBar</a></dt>
+        <dd class="m-0 text-muted">The actions on what its <a href="selection/#Selection">Selection</a> has ticked, in a bar stuck to the foot of the window and clear of a phone&#39;s home indicator, shown only while anything is ticked.</dd>
+      </div>
+    </dl>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="status/" class="text-ink">status and notices</a></h3>
+    <dl class="m-0 grid gap-2.5 text-meta">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
         <dt><a href="status/#Status">Status</a></dt>
         <dd class="m-0 text-muted">A square mark and a word in a tone.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="status/#Meter">Meter</a></dt>
-        <dd class="m-0 text-muted">Progress toward an end, as a hairline.</dd>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="status/#Notice">Notice</a></dt>
+        <dd class="m-0 text-muted">A message about the page, in place.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="status/#Transfer">Transfer</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="status/#Empty">Empty</a></dt>
+        <dd class="m-0 text-muted">Where a list would be, when it has nothing.</dd>
+      </div>
+    </dl>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="progress/" class="text-ink">progress</a></h3>
+    <dl class="m-0 grid gap-2.5 text-meta">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="progress/#Transfer">Transfer</a></dt>
         <dd class="m-0 text-muted">Bytes on their way, drawn as a meter and a line of bytes done, rate and time left that move between readings.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="status/#Spinner">Spinner</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="progress/#Meter">Meter</a></dt>
+        <dd class="m-0 text-muted">Progress toward an end, as a hairline.</dd>
+      </div>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="progress/#Spinner">Spinner</a></dt>
         <dd class="m-0 text-muted">The ensō turning.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="status/#Cover">Cover</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="progress/#Cover">Cover</a></dt>
         <dd class="m-0 text-muted">What it holds, covered while any request of the group <code class="text-strong">key</code> names runs.</dd>
       </div>
     </dl>
   </div>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[7rem_minmax(0,1fr)]">
-    <h3 class="m-0"><a href="messages/" class="text-ink">messages</a></h3>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="flash/" class="text-ink">flash messages</a></h3>
     <dl class="m-0 grid gap-2.5 text-meta">
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="messages/#Notice">Notice</a></dt>
-        <dd class="m-0 text-muted">A message about the page, in place.</dd>
-      </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="messages/#Empty">Empty</a></dt>
-        <dd class="m-0 text-muted">Where a list would be, when it has nothing.</dd>
-      </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="messages/#Flash">Flash</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="flash/#Flash">Flash</a></dt>
         <dd class="m-0 text-muted">The page&#39;s region for messages that float over it, and the messages a handler sends there.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="messages/#Sheet">Sheet</a></dt>
+    </dl>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="dialogs/" class="text-ink">dialogs</a></h3>
+    <dl class="m-0 grid gap-2.5 text-meta">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="dialogs/#Sheet">Sheet</a></dt>
         <dd class="m-0 text-muted">A sheet.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="messages/#Confirm">Confirm</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="dialogs/#Confirm">Confirm</a></dt>
         <dd class="m-0 text-muted">The page&#39;s one sheet for asking before a change.</dd>
       </div>
     </dl>
   </div>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[7rem_minmax(0,1fr)]">
-    <h3 class="m-0"><a href="content/" class="text-ink">content</a></h3>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="cards/" class="text-ink">cards and lists</a></h3>
     <dl class="m-0 grid gap-2.5 text-meta">
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="content/#Card">Card</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="cards/#Card">Card</a></dt>
         <dd class="m-0 text-muted">One thing on a panel of its own.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="content/#Pairs">Pairs</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="cards/#Pairs">Pairs</a></dt>
         <dd class="m-0 text-muted">Labels and their values, the labels muted and aligned.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="content/#List">List</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="cards/#List">List</a></dt>
         <dd class="m-0 text-muted">Values in a bulleted list, each wrapped anywhere.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="content/#Disclosure">Disclosure</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="cards/#Disclosure">Disclosure</a></dt>
         <dd class="m-0 text-muted">A summary that opens onto more.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="content/#CopyField">CopyField</a></dt>
-        <dd class="m-0 text-muted">A value to read or copy, beside the button that copies it.</dd>
-      </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="content/#Time">Time</a></dt>
+    </dl>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="values/" class="text-ink">values</a></h3>
+    <dl class="m-0 grid gap-2.5 text-meta">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="values/#Time">Time</a></dt>
         <dd class="m-0 text-muted">An instant in a <code class="text-strong">&#60;time&#62;</code> element.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="content/#Qr">Qr</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="values/#CopyField">CopyField</a></dt>
+        <dd class="m-0 text-muted">A value to read or copy, beside the button that copies it.</dd>
+      </div>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="values/#Qr">Qr</a></dt>
         <dd class="m-0 text-muted"><code class="text-strong">data</code> as a QR code, for a phone to scan off the screen.</dd>
       </div>
     </dl>
   </div>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[7rem_minmax(0,1fr)]">
-    <h3 class="m-0"><a href="frame/" class="text-ink">frame</a></h3>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="shell/" class="text-ink">shell</a></h3>
     <dl class="m-0 grid gap-2.5 text-meta">
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="frame/#Head">Head</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="shell/#Head">Head</a></dt>
         <dd class="m-0 text-muted">The page&#39;s <code class="text-strong">&#60;head&#62;</code> contents, before the app&#39;s own.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="frame/#TopBar">TopBar</a></dt>
-        <dd class="m-0 text-muted">The bar along the top of an app&#39;s pages.</dd>
-      </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="frame/#Tabs">Tabs</a></dt>
-        <dd class="m-0 text-muted">A row of tabs, named for a screen reader.</dd>
-      </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="frame/#Tab">Tab</a></dt>
-        <dd class="m-0 text-muted">One tab of <a href="frame/#Tabs">Tabs</a>.</dd>
-      </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="frame/#Navigation">Navigation</a></dt>
-        <dd class="m-0 text-muted">A page&#39;s navigation in place, and the one owner of its history.</dd>
-      </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="frame/#Wordmark">Wordmark</a></dt>
-        <dd class="m-0 text-muted">The app&#39;s name as its mark, leading home.</dd>
-      </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="frame/#SkipLink">SkipLink</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="shell/#SkipLink">SkipLink</a></dt>
         <dd class="m-0 text-muted">The link a keyboard reaches first, past the page&#39;s chrome to its content.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="frame/#Footer">Footer</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="shell/#Navigation">Navigation</a></dt>
+        <dd class="m-0 text-muted">A page&#39;s navigation in place, and the one owner of its history.</dd>
+      </div>
+    </dl>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="bar/" class="text-ink">bar and footer</a></h3>
+    <dl class="m-0 grid gap-2.5 text-meta">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="bar/#TopBar">TopBar</a></dt>
+        <dd class="m-0 text-muted">The bar along the top of an app&#39;s pages.</dd>
+      </div>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="bar/#Wordmark">Wordmark</a></dt>
+        <dd class="m-0 text-muted">The app&#39;s name as its mark, leading home.</dd>
+      </div>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="bar/#Footer">Footer</a></dt>
         <dd class="m-0 text-muted">The foot of an app&#39;s pages.</dd>
       </div>
-      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
-        <dt><a href="frame/#Release">Release</a></dt>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="bar/#Release">Release</a></dt>
         <dd class="m-0 text-muted">The link to the release a page was built from, as a footer shows it.</dd>
+      </div>
+    </dl>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="tabs/" class="text-ink">tabs</a></h3>
+    <dl class="m-0 grid gap-2.5 text-meta">
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="tabs/#Tabs">Tabs</a></dt>
+        <dd class="m-0 text-muted">A row of tabs, named for a screen reader.</dd>
+      </div>
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt><a href="tabs/#Tab">Tab</a></dt>
+        <dd class="m-0 text-muted">One tab of <a href="tabs/#Tabs">Tabs</a>.</dd>
       </div>
     </dl>
   </div>
 </section>
 
-<section id="contract" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title">the contract</h2>
-  <p class="max-w-[72ch] text-control">Each component's page states what it needs on the page, what it asks the server and what to answer, what it takes, and what it panics on. The signatures and their words are read from the source, and the tests hold the rest to the markup. These hold for all of them.</p>
-  <dl class="m-0 text-meta">
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
-      <dt class="text-strong">text is escaped</dt>
-      <dd class="m-0">Whatever a prop takes is escaped where it lands. Markup is a type of its own that no string converts into.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
-      <dt class="text-strong">no text reaches script</dt>
-      <dd class="m-0">Every Datastar expression is a constant. A URL or a question travels in a <code class="text-strong">data-*</code> attribute the expression reads.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
-      <dt class="text-strong">busy while it asks</dt>
-      <dd class="m-0">A control that sends a request is busy and disabled for exactly as long as its own request runs. <code class="text-strong">busy_key</code> joins several.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
-      <dt class="text-strong">a change is a POST</dt>
-      <dd class="m-0">It carries Datastar's request header, which <code class="text-strong">require_datastar_on_post</code> checks. A GET changes nothing.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
-      <dt class="text-strong">the same markup</dt>
-      <dd class="m-0">The same props write the same markup, so a stream sends a region again only when it changed. A flash is the exception, since two alike are two messages.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
-      <dt class="text-strong">the kit's classes</dt>
-      <dd class="m-0">A component writes no class the stylesheet has no rule for, and no utility an app's Tailwind would have to find.</dd>
-    </div>
-  </dl>
-</section>
-
-<section id="the-shell" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title">the shell</h2>
-  <p class="max-w-[72ch] text-control">What every page holds once, for the components that rely on it. <a href="frame/#Head">Head</a> shows them all in place.</p>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-4 text-meta md:grid-cols-[9.5rem_minmax(0,1fr)]">
-    <strong class="font-normal">Datastar</strong>
-    <div class="grid gap-2">
-      <pre class="m-0 wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Head</span>::new(css).datastar(<span class="text-brand">&#34;/assets/datastar.js&#34;</span>)</pre>
-      <span><span class="text-muted">without it</span> Nothing is sent and nothing moves. A link, a plain form and a sheet that does not load still work.</span>
-      <span><span class="text-muted">relied on by</span> <a href="buttons/#Button">Button</a>, <a href="buttons/#Link">Link</a>, <a href="fields/#Field">Field</a>, <a href="fields/#Input">Input</a>, <a href="fields/#Select">Select</a>, <a href="fields/#Textarea">Textarea</a>, <a href="fields/#RepeatField">RepeatField</a>, <a href="fields/#Check">Check</a>, <a href="fields/#Toggle">Toggle</a>, <a href="forms/#Form">Form</a>, <a href="forms/#Selection">Selection</a>, <a href="status/#Status">Status</a>, <a href="status/#Transfer">Transfer</a>, <a href="status/#Cover">Cover</a>, <a href="messages/#Flash">Flash</a>, <a href="messages/#Sheet">Sheet</a>, <a href="messages/#Confirm">Confirm</a>, <a href="content/#Disclosure">Disclosure</a>, <a href="content/#CopyField">CopyField</a>, <a href="content/#Time">Time</a>, <a href="frame/#Tab">Tab</a>, <a href="frame/#Navigation">Navigation</a>, <a href="frame/#Wordmark">Wordmark</a></span>
-    </div>
-  </div>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-4 text-meta md:grid-cols-[9.5rem_minmax(0,1fr)]">
-    <strong class="font-normal">server_clock()</strong>
-    <div class="grid gap-2">
-      <pre class="m-0 wrap-anywhere whitespace-pre-wrap">&#60;body{{ kit::server_clock() }}&#62;</pre>
-      <span><span class="text-muted">without it</span> A counter is read against the reader&#39;s own clock, and a transfer stands at its last reading.</span>
-      <span><span class="text-muted">relied on by</span> <a href="status/#Transfer">Transfer</a>, <a href="content/#Time">Time</a></span>
-    </div>
-  </div>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-4 text-meta md:grid-cols-[9.5rem_minmax(0,1fr)]">
-    <strong class="font-normal"><a href="frame/#Navigation">Navigation</a></strong>
-    <div class="grid gap-2">
-      <pre class="m-0 wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Navigation</span>::new()</pre>
-      <span><span class="text-muted">without it</span> The page still loads in place, but the address and Back do not follow it.</span>
-      <span><span class="text-muted">relied on by</span> <a href="buttons/#Button">Button</a>, <a href="buttons/#Link">Link</a>, <a href="frame/#Tab">Tab</a>, <a href="frame/#Wordmark">Wordmark</a></span>
-    </div>
-  </div>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-4 text-meta md:grid-cols-[9.5rem_minmax(0,1fr)]">
-    <strong class="font-normal"><a href="messages/#Confirm">Confirm</a></strong>
-    <div class="grid gap-2">
-      <pre class="m-0 wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Confirm</span>::new(<span class="text-brand">&#34;cancel&#34;</span>)</pre>
-      <span><span class="text-muted">without it</span> A button that asks first has nowhere to ask, so it does nothing.</span>
-      <span><span class="text-muted">relied on by</span> <a href="buttons/#Button">Button</a></span>
-    </div>
-  </div>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-4 text-meta md:grid-cols-[9.5rem_minmax(0,1fr)]">
-    <strong class="font-normal"><a href="messages/#Flash">Flash</a></strong>
-    <div class="grid gap-2">
-      <pre class="m-0 wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Flash</span>::region()</pre>
-      <span><span class="text-muted">without it</span> A handler&#39;s <code class="text-strong">Flash</code> has nowhere to land, and a failed request says nothing.</span>
-    </div>
-  </div>
-</section>
-
-<section id="types" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title">types</h2>
-  <p class="max-w-[72ch] text-control">A contract writes the type a prop takes, and each converts from what a view holds, by value or by reference, so a template never writes <code class="text-strong">*count</code> or <code class="text-strong">&amp;name</code>.</p>
-  <dl class="m-0 text-meta">
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]">
-      <dt class="text-strong">Text</dt>
-      <dd class="m-0">Words, escaped wherever they land: a string of any kind, a number, or an <code class="text-strong">Option</code> of one, where <code class="text-strong">None</code> and empty text are both absent.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]">
-      <dt class="text-strong">Content</dt>
-      <dd class="m-0">Words, escaped, or markup: anything a <code class="text-strong">Text</code> takes, or another component.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]">
-      <dt class="text-strong">Markup</dt>
-      <dd class="m-0">Markup alone: a component, a <code class="text-strong">wrap</code> block&#39;s content or a rendered template. No string converts into it, so a person&#39;s text cannot arrive here.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]">
-      <dt class="text-strong">&#38;&#39;static str</dt>
-      <dd class="m-0">The program&#39;s own words, such as a signal&#39;s name or a Datastar expression. A value known at run time goes in <code class="text-strong">data</code> instead.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]">
-      <dt class="text-strong">Flag</dt>
-      <dd class="m-0">A <code class="text-strong">bool</code>, by value or by reference.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]">
-      <dt class="text-strong">Amount, Bytes</dt>
-      <dd class="m-0">A number of any kind, by value or by reference.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]">
-      <dt class="text-strong">Epoch</dt>
-      <dd class="m-0">An instant, as an <code class="text-strong">i64</code> since the Unix epoch, by value or by reference.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]">
-      <dt class="text-strong">Glyph</dt>
-      <dd class="m-0">One of the icon set: <code class="text-strong">kit::icon::HEART</code>.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]">
-      <dt class="text-strong">Tone</dt>
-      <dd class="m-0"><code class="text-strong">Ok</code>, <code class="text-strong">Warn</code>, <code class="text-strong">Bad</code>, <code class="text-strong">Wait</code> or <code class="text-strong">Neutral</code>.</dd>
-    </div>
-  </dl>
-</section>
-
-<section id="common" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title">common props</h2>
-  <p class="max-w-[72ch] text-control">On every component, and left out of each one's own list.</p>
-  
-<dl class="m-0 text-meta">
-  <div id="common.id" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">id(id: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>The outermost element&#39;s id: what a patch finds the component by, and what a label or a <code class="text-strong">commandfor</code> names.</span>
-    </dd>
-  </div>
-  <div id="common.class" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">class(class: &#38;&#39;static str)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Classes from the app&#39;s own stylesheet for where the component sits: a column span, a width, a margin. They follow the kit&#39;s on its outermost element. The class string sits in the app&#39;s template or code, where its Tailwind finds it and kit-check reads it.</span>
-    </dd>
-  </div>
-  <div id="common.italic" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">italic()</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Its words in italic, set apart from those around them without a louder tone: a tab whose results have gone stale, a title, a word quoted. Everything inside it inherits the slant. Plain words in a template take <code class="text-strong">&#60;i&#62;</code> or <code class="text-strong">&#60;em&#62;</code>, which the stylesheet leaves italic.</span>
-    </dd>
-  </div>
-  <div id="common.data" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">data(key: &#38;&#39;static str, value: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>A <code class="text-strong">data-{key}</code> attribute, its value escaped: something for a Datastar expression to read with <code class="text-strong">el.dataset</code>, or for the page&#39;s own script. A key naming a Datastar attribute is refused, since its value would run as an expression; that goes through <code class="text-strong">datastar</code>.</span>
-      <span class="text-muted"><span class="text-warn">panics</span> When <code class="text-strong">key</code> is not lowercase letters, digits and hyphens, or names a Datastar attribute.</span>
-    </dd>
-  </div>
-  <div id="common.attr" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">attr(name: &#38;&#39;static str, value: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Another attribute, its value escaped: <code class="text-strong">title</code>, <code class="text-strong">lang</code>, <code class="text-strong">aria-*</code>, <code class="text-strong">hidden</code>. An id, a class, a style, a <code class="text-strong">data-*</code> attribute and an <code class="text-strong">on*</code> handler each have their own way in, or none.</span>
-      <span class="text-muted"><span class="text-warn">panics</span> When <code class="text-strong">name</code> is not an attribute name, or is one of those.</span>
-    </dd>
-  </div>
-  <div id="common.datastar" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">datastar(name: &#38;&#39;static str, expression: &#38;&#39;static str)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>A Datastar attribute the kit does not write itself: <code class="text-strong">data-{name}=&#34;{expression}&#34;</code>, such as <code class="text-strong">.datastar(&#34;on-intersect&#34;, &#34;$page++&#34;)</code>. Both are <code class="text-strong">&#38;&#39;static str</code>, so by convention only the program&#39;s own text reaches an expression; a value it needs goes in a <code class="text-strong">data</code> attribute, read with <code class="text-strong">el.dataset</code>.</span>
-      <span class="text-muted"><span class="text-warn">panics</span> When <code class="text-strong">name</code> holds anything an attribute name cannot.</span>
-    </dd>
-  </div>
-  <div id="common.ignore_morph" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">ignore_morph()</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Kept as it is when a patch morphs the region around it: something the page&#39;s own script or the person changed, such as an open disclosure in a streamed list.</span>
-    </dd>
-  </div>
-  <div id="common.patch_replace" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">patch_replace()</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>The component as a patch that replaces its element whole rather than morphing it: for an answer whose target carries <code class="text-strong">data-ignore-morph</code>, or an ancestor does, which a morph would leave alone.</span>
-    </dd>
-  </div>
-  <div id="common.html" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">html()</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>The component&#39;s markup.</span>
-    </dd>
-  </div>
-  <div id="common.patch" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">patch()</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>The component as a Datastar patch, which morphs it into the page by its id.</span>
-    </dd>
-  </div>
-</dl>
-
-</section>
-
-<section id="try-it" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title">try it</h2>
-  <p class="max-w-[72ch] text-control">These pages are static, so a button that asks a server has none to ask. From <code class="text-strong">koan-kit-web/</code> in a checkout of kōan, the same pages run with Datastar and handlers that answer:</p>
-  <pre class="code whitespace-pre-wrap">mise run storybook
-cargo run -p koan-kit-web --example storybook --features storybook -- --serve</pre>
-</section>
-
+<nav aria-label="Next and previous" class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control">
+  <a href="getting-started/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>getting started</a>
+</nav>
+<footer class="footer"><a href="https://koan.rocks/docs/koan-kit/">koan-kit is the same design for GPUI</a></footer>
 </main>
 </div>
-<footer class="footer"><a href="https://koan.rocks/docs/koan-kit/">koan-kit is the same design for GPUI</a></footer>
 <dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
   <header data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">

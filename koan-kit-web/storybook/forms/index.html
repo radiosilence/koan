@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en-GB">
 <head>
@@ -6,38 +7,233 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<title>forms · kōan web kit</title>
+<title>forms · kōan kit for web</title>
 <link rel="preload" href="../geist-mono.woff2?v=4a0c51217eb6bd13" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../out.css">
-<meta name="description" content="Every component of the kōan web kit in every state, with the call that draws it, its markup and its contract.">
+<meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
 <link rel="icon" href="data:,">
 </head>
 <body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.span((n - x) / r * 1000)) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
-<a class="skip" href="#main">skip to the kit</a>
+<a class="skip" href="#main">skip to content</a>
 <header class="topbar">
-  <div class="mark"><a href="../" class="wordmark">kōan web kit</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.20.0">0.20.0</a></div>
+  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.20.0">0.20.0</a></div>
   
   <a href="https://docs.rs/koan-kit-web">docs.rs</a>
-  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">source</a>
-  <nav class="tabs scrolls" aria-label="pages"><span class="tab"><a href="../">overview</a></span><span class="tab"><a href="../foundations/">foundations</a></span><span class="tab"><a href="../buttons/">buttons</a></span><span class="tab"><a href="../fields/">fields</a></span><span class="tab current"><a href="../forms/" aria-current="page">forms</a></span><span class="tab"><a href="../status/">status</a></span><span class="tab"><a href="../messages/">messages</a></span><span class="tab"><a href="../content/">content</a></span><span class="tab"><a href="../frame/">frame</a></span><span class="tab"><a href="../icons/">icons</a></span></nav>
+  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">github</a>
 
 </header>
-<div class="grid max-w-7xl grid-cols-1 gap-x-12 px-4 pt-8 lg:grid-cols-[13rem_minmax(0,1fr)] lg:pt-12">
-<nav aria-label="On this page" class="text-meta max-lg:mb-8 lg:sticky lg:top-32 lg:max-h-[calc(100dvh-9rem)] lg:self-start lg:overflow-y-auto">
-  <ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-2 p-0 lg:grid">
-    <li class="flex items-baseline gap-x-3 lg:justify-between"><a href="#Form" class="text-ink hover:no-underline">Form</a><a href="#Form-contract" aria-label="Form's contract" class="text-fine text-muted hover:text-ink hover:no-underline max-lg:hidden">contract</a></li>
-    <li class="flex items-baseline gap-x-3 lg:justify-between"><a href="#Selection" class="text-ink hover:no-underline">Selection</a><a href="#Selection-contract" aria-label="Selection's contract" class="text-fine text-muted hover:text-ink hover:no-underline max-lg:hidden">contract</a></li>
-    <li class="flex items-baseline gap-x-3 lg:justify-between"><a href="#SelectionCount" class="text-ink hover:no-underline">SelectionCount</a><a href="#SelectionCount-contract" aria-label="SelectionCount's contract" class="text-fine text-muted hover:text-ink hover:no-underline max-lg:hidden">contract</a></li>
-    <li class="flex items-baseline gap-x-3 lg:justify-between"><a href="#SelectionBar" class="text-ink hover:no-underline">SelectionBar</a><a href="#SelectionBar-contract" aria-label="SelectionBar's contract" class="text-fine text-muted hover:text-ink hover:no-underline max-lg:hidden">contract</a></li>
-
-  </ul>
+<div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
+<nav aria-label="Storybook" class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7">
+  <div class="max-lg:hidden">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
+      </li>
+      <li>
+        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
+      </li>
+      <li>
+        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
+      </li>
+      <li>
+        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
+      </li>
+      <li>
+        <a href="../forms/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">forms</a>
+      </li>
+      <li>
+        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
+      </li>
+      <li>
+        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div>
+  <div class="lg:hidden"><details class="disclosure text-meta">
+  <summary>all pages</summary>
+  <div><div class="py-4">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
+      </li>
+      <li>
+        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
+      </li>
+      <li>
+        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
+      </li>
+      <li>
+        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
+      </li>
+      <li>
+        <a href="../forms/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">forms</a>
+      </li>
+      <li>
+        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
+      </li>
+      <li>
+        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div></div>
+</details></div>
 </nav>
-<main id="main" class="min-w-0 wrap-anywhere">
+<main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
 <h1 class="mt-0">forms</h1>
-<p class="mb-12 max-w-[72ch] text-muted">A form keeps its real method and action, so it is a form before any script. Its submit is busy for as long as its request runs. A request here goes nowhere, since this page has no server; <a href="../#try-it">run the storybook</a> to try one.</p>
+<p class="mb-10 max-w-[72ch] text-muted">A form keeps its real method and action, so it is a form before any script. Its submit is busy for as long as its request runs. A request here goes nowhere, since this page has no server; <a href="../getting-started/#run-the-storybook">run the storybook</a> to try one.</p>
 
-<section id="Form" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title normal-case">Form</h2>
+<section id="Form" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Form</h2><a href="#Form-contract" class="text-meta">contract</a></div>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A form&#39;s attributes, its fields and its submit:</p>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">{% let form = kit::<span class="text-strong">Form</span>::post(save).id(row.form_id()) %}
 &#60;form {{ form.attrs() }} class=<span class="text-brand">&#34;grid gap-4&#34;</span>&#62;
@@ -206,13 +402,13 @@
   </figcaption>
 </figure>
 
-  <div id="Form-contract" class="scroll-mt-32 border-t border-rule pt-8">
+  <div id="Form-contract" class="scroll-mt-24 border-t border-rule pt-8">
     <h2 class="m-0">the <span class="normal-case">Form</span> contract</h2>
     
 <div class="panel mt-5">
   <h3>on the page</h3>
   <ul class="m-0 grid list-none gap-1 p-0 text-meta">
-    <li><a href="../#the-shell">Datastar</a>, for <a href="#Form.post" class="text-strong">post</a>, <a href="#Form.get" class="text-strong">get</a> and <a href="#Form.live" class="text-strong">live</a></li>
+    <li><a href="../contracts/#the-shell">Datastar</a>, for <a href="#Form.post" class="text-strong">post</a>, <a href="#Form.get" class="text-strong">get</a> and <a href="#Form.live" class="text-strong">live</a></li>
   </ul>
   <h3>asks the server</h3>
   <dl class="m-0 text-meta">
@@ -241,25 +437,25 @@
 <h3 class="mt-8">made with</h3>
 
 <dl class="m-0 text-meta">
-  <div id="Form.post" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="Form.post" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">post(action: Text)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>Posts its fields to <code class="text-strong">action</code> through Datastar, its submit busy while the request runs.</span>
     </dd>
   </div>
-  <div id="Form.get" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="Form.get" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">get(action: Text)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>Reads <code class="text-strong">action</code> with its fields as the query, through Datastar: a search, a filter.</span>
     </dd>
   </div>
-  <div id="Form.plain" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="Form.plain" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">plain(action: Text)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>Posts to <code class="text-strong">action</code> as a browser does, with no script: sign-in, consent, anything that must work before Datastar loads. Its route sits outside <code class="text-strong">require_datastar_on_post</code> and checks the request&#39;s origin itself.</span>
     </dd>
   </div>
-  <div id="Form.plain_get" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="Form.plain_get" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">plain_get(action: Text)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>Reads <code class="text-strong">action</code> as a browser does, with its fields as the query and no script: a search that is a page of its own.</span>
@@ -270,51 +466,51 @@
 <h3 class="mt-8">props</h3>
 
 <dl class="m-0 text-meta">
-  <div id="Form.busy_key" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="Form.busy_key" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">busy_key(key: Text)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>Joins the busy group <code class="text-strong">key</code> names, as <a href="../buttons/#Button">Button::busy_key</a> does: while any request of the group runs, its submit is disabled. Without one, its busy signal is named by its method, action and id: the fields it sends are not known as its tag is drawn, so forms posting one action row by row, told apart only by a hidden field, need an <code class="text-strong">id</code> each (which <code class="text-strong">field</code> builds on too) or a key each.</span>
     </dd>
   </div>
-  <div id="Form.live" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="Form.live" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">live()</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>Sends itself as the person types, a third of a second after they pause: a search that answers as it goes.</span>
     </dd>
   </div>
-  <div id="Form.id" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="Form.id" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">id(id: Text)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>The form&#39;s id.</span>
     </dd>
   </div>
-  <div id="Form.data" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="Form.data" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">data(key: &#38;&#39;static str, value: Text)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>A <code class="text-strong">data-{key}</code> attribute; see <a href="../buttons/#Button">Button::data</a>.</span>
       <span class="text-muted"><span class="text-warn">panics</span> When <code class="text-strong">key</code> is not lowercase letters, digits and hyphens, or names a Datastar attribute.</span>
     </dd>
   </div>
-  <div id="Form.datastar" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="Form.datastar" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">datastar(name: &#38;&#39;static str, expression: &#38;&#39;static str)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>A Datastar attribute the kit does not write itself; see <a href="../buttons/#Button">Button::datastar</a>.</span>
       <span class="text-muted"><span class="text-warn">panics</span> When <code class="text-strong">name</code> holds anything an attribute name cannot.</span>
     </dd>
   </div>
-  <div id="Form.attrs" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="Form.attrs" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">attrs()</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>The attributes, for the app&#39;s <code class="text-strong">&#60;form&#62;</code> tag: <code class="text-strong">&#60;form {{ form.attrs() }} class=&#34;grid gap-4&#34;&#62;</code>.</span>
     </dd>
   </div>
-  <div id="Form.submit" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="Form.submit" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">submit(button: Button)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span><code class="text-strong">button</code> as the form&#39;s submit, busy while the form&#39;s request runs: <code class="text-strong">form.submit(kit::Button::primary(&#34;save&#34;))</code>.</span>
     </dd>
   </div>
-  <div id="Form.field" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="Form.field" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">field(field: Field)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span><code class="text-strong">field</code>, its ids built on this form&#39;s id when it has one and the field has none of its own.</span>
@@ -327,212 +523,13 @@
 </section>
 
 
-<section id="Selection" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title normal-case">Selection</h2>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Rows to tick and act on together: <code class="text-strong">kit::Selection::new(&#34;albums&#34;, &#34;path&#34;)</code> round a list whose rows each hold a box sent as <code class="text-strong">path</code>.</p>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">It is a form, so an action that sends it (<a href="../buttons/#Button">Button::sends</a>) sends the rows ticked. Its rows are the markup of a <code class="text-strong">{% filter kit::wrap(selection) %}</code> block: the boxes, a <code class="text-strong">select_all</code> box if it has one, and any <a href="../forms/#SelectionCount">SelectionCount</a> and <a href="../forms/#SelectionBar">SelectionBar</a>, which it keeps up to date as boxes change, as rows arrive and as patches morph them. With <code class="text-strong">none</code>, a request sending it with nothing ticked says so rather than sending.</p>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">It counts and acts on its own boxes only. A selection inside another, such as a preview&#39;s own list drawn into a row, is counted by itself; since an HTML parser drops a form inside a form, the inner one is drawn into the outer by a patch, or stands outside it with its boxes naming it through <code class="text-strong">form=</code>.</p>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A row&#39;s box can carry tags, such as <code class="text-strong">kit::Check::new(&#34;path&#34;, title).data(&#34;kit-tags&#34;, &#34;spare&#34;)</code>, or the row round it can, for an action that applies to only some rows: <a href="../forms/#SelectionBar">SelectionBar::action_when</a>.</p>
-  
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><form autocomplete="off" data-kit-selection data-name="path" data-total="240" data-none="Tick an album to re-file." id="story-selection" data-init="(el._kitsel = () =&#62; (e =&#62; (b =&#62; (a =&#62; (t =&#62; (n =&#62; (has =&#62; (el.querySelectorAll(&#39;[data-kit-count], [data-kit-selected], [data-kit-when]&#39;).forEach(c =&#62; c.closest(&#39;[data-kit-selection]&#39;) == el &#38;&#38; (c.dataset.kitWhen ? c.hidden = !(n &#38;&#38; has(c.dataset.kitWhen)) : &#39;one&#39; in c.dataset ? (w =&#62; c.textContent != w &#38;&#38; (c.textContent = w))((n == 1 ? c.dataset.one : c.dataset.many).replace(&#39;{}&#39;, n)) : c.hidden = !n)), b[0]?.setCustomValidity(n || !el.dataset.none ? &#39;&#39; : el.dataset.none)))(g =&#62; (a?.checked ? b : t).some(c =&#62; (c.closest(&#39;[data-kit-tags]&#39;)?.dataset.kitTags || &#39;&#39;).split(&#39; &#39;).includes(g)) || !!a?.checked &#38;&#38; (el.dataset.allTags || &#39;&#39;).split(&#39; &#39;).includes(g)))(a?.checked ? +(el.dataset.total || b.length) : t.length))(b.filter(c =&#62; c.checked)))(e.find(c =&#62; c.name == &#39;all&#39;)))(e.filter(c =&#62; c.name == el.dataset.name)))([...el.elements]), el._kitsoon = () =&#62; el._kitq || (el._kitq = requestAnimationFrame(() =&#62; (el._kitq = 0, el._kitsel()))), new MutationObserver(ms =&#62; ms.some(m =&#62; [...m.addedNodes, ...m.removedNodes].some(x =&#62; x.nodeType == 1 &#38;&#38; (x.matches(&#39;input&#39;) || !!x.querySelector(&#39;input&#39;)))) &#38;&#38; el._kitsoon()).observe(el, {childList: true, subtree: true}), el._kitsel())" data-on:change="(t =&#62; t.form == el &#38;&#38; (t.name == &#39;all&#39; ? [...el.elements].forEach(c =&#62; c.name == el.dataset.name &#38;&#38; (c.checked = t.checked)) : t.name == el.dataset.name &#38;&#38; !t.checked &#38;&#38; [...el.elements].forEach(c =&#62; c.name == &#39;all&#39; &#38;&#38; (c.checked = false)), el._kitsel()))(evt.target)" data-on:datastar-fetch__document="evt.detail.type == &#39;datastar-patch-elements&#39; &#38;&#38; el._kitsoon?.()" data-on:keydown__document="evt.key == &#39;Enter&#39; &#38;&#38; evt.target.form == el &#38;&#38; [&#39;checkbox&#39;, &#39;radio&#39;].includes(evt.target.type) &#38;&#38; evt.preventDefault()">
-  <label class="check"><input type="checkbox" name="all" value="1"> select all 240</label>
-  <ul class="rows tight">
-    
-    <li><label class="check" data-kit-tags=""><input type="checkbox" name="path" value="/music/untrue"> Burial: Untrue</label></li>
-    
-    <li><label class="check" data-kit-tags="spare"><input type="checkbox" name="path" value="/music/love"> Phace: Love Songs</label></li>
-    
-    <li><label class="check" data-kit-tags=""><input type="checkbox" name="path" value="/music/held"> Polar Bear: Held on the Tips of Fingers</label></li>
-    
-  </ul>
-  <div class="selectionbar" hidden data-kit-selected><span data-kit-count data-one="{} album selected" data-many="{} albums selected"></span><button type="submit" form="story-selection" formaction="/stub/slow" data-url="/stub/slow" data-indicator="_busy4ef9f64034e8" data-class:busy="$_busy4ef9f64034e8" data-attr:disabled="$_busy4ef9f64034e8" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id)})">re-file</button><span data-kit-when="spare" hidden><button type="submit" class="bad" form="story-selection" formaction="/stub/slow" data-url="/stub/slow" data-indicator="_busy4ef9f64034e8" data-class:busy="$_busy4ef9f64034e8" data-attr:disabled="$_busy4ef9f64034e8" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id)})">bin spares</button></span></div>
-</form></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% filter kit::wrap(kit::<span class="text-strong">Selection</span>::new(<span class="text-brand">&#34;story-selection&#34;</span>, <span class="text-brand">&#34;path&#34;</span>).total(240).none(<span class="text-brand">&#34;Tick an album to re-file.&#34;</span>)) %}
-  {{ kit::<span class="text-strong">Selection</span>::select_all(<span class="text-brand">&#34;select all 240&#34;</span>) }}
-  &#60;ul class=<span class="text-brand">&#34;rows tight&#34;</span>&#62;
-    {% for (path, title, tags) in albums %}
-    &#60;li&#62;{{ kit::<span class="text-strong">Check</span>::new(<span class="text-brand">&#34;path&#34;</span>, title).value(path).data(<span class="text-brand">&#34;kit-tags&#34;</span>, tags) }}&#60;/li&#62;
-    {% endfor %}
-  &#60;/ul&#62;
-  {{ kit::<span class="text-strong">SelectionBar</span>::new(kit::<span class="text-strong">SelectionCount</span>::new(<span class="text-brand">&#34;{} album selected&#34;</span>, <span class="text-brand">&#34;{} albums selected&#34;</span>)).action(kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;re-file&#34;</span>).post(<span class="text-brand">&#34;/stub/slow&#34;</span>).sends(<span class="text-brand">&#34;story-selection&#34;</span>)).action_when(<span class="text-brand">&#34;spare&#34;</span>, kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;bin spares&#34;</span>).bad().post(<span class="text-brand">&#34;/stub/slow&#34;</span>).sends(<span class="text-brand">&#34;story-selection&#34;</span>)) }}
-{% endfilter %}</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
-  <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form autocomplete=&#34;off&#34; data-kit-selection data-name=&#34;path&#34; data-total=&#34;240&#34; data-none=&#34;Tick an album to re-file.&#34; id=&#34;story-selection&#34; data-init=&#34;(el._kitsel = () =&#38;#62; (e =&#38;#62; (b =&#38;#62; (a =&#38;#62; (t =&#38;#62; (n =&#38;#62; (has =&#38;#62; (el.querySelectorAll(&#38;#39;[data-kit-count], [data-kit-selected], [data-kit-when]&#38;#39;).forEach(c =&#38;#62; c.closest(&#38;#39;[data-kit-selection]&#38;#39;) == el &#38;#38;&#38;#38; (c.dataset.kitWhen ? c.hidden = !(n &#38;#38;&#38;#38; has(c.dataset.kitWhen)) : &#38;#39;one&#38;#39; in c.dataset ? (w =&#38;#62; c.textContent != w &#38;#38;&#38;#38; (c.textContent = w))((n == 1 ? c.dataset.one : c.dataset.many).replace(&#38;#39;{}&#38;#39;, n)) : c.hidden = !n)), b[0]?.setCustomValidity(n || !el.dataset.none ? &#38;#39;&#38;#39; : el.dataset.none)))(g =&#38;#62; (a?.checked ? b : t).some(c =&#38;#62; (c.closest(&#38;#39;[data-kit-tags]&#38;#39;)?.dataset.kitTags || &#38;#39;&#38;#39;).split(&#38;#39; &#38;#39;).includes(g)) || !!a?.checked &#38;#38;&#38;#38; (el.dataset.allTags || &#38;#39;&#38;#39;).split(&#38;#39; &#38;#39;).includes(g)))(a?.checked ? +(el.dataset.total || b.length) : t.length))(b.filter(c =&#38;#62; c.checked)))(e.find(c =&#38;#62; c.name == &#38;#39;all&#38;#39;)))(e.filter(c =&#38;#62; c.name == el.dataset.name)))([...el.elements]), el._kitsoon = () =&#38;#62; el._kitq || (el._kitq = requestAnimationFrame(() =&#38;#62; (el._kitq = 0, el._kitsel()))), new MutationObserver(ms =&#38;#62; ms.some(m =&#38;#62; [...m.addedNodes, ...m.removedNodes].some(x =&#38;#62; x.nodeType == 1 &#38;#38;&#38;#38; (x.matches(&#38;#39;input&#38;#39;) || !!x.querySelector(&#38;#39;input&#38;#39;)))) &#38;#38;&#38;#38; el._kitsoon()).observe(el, {childList: true, subtree: true}), el._kitsel())&#34; data-on:change=&#34;(t =&#38;#62; t.form == el &#38;#38;&#38;#38; (t.name == &#38;#39;all&#38;#39; ? [...el.elements].forEach(c =&#38;#62; c.name == el.dataset.name &#38;#38;&#38;#38; (c.checked = t.checked)) : t.name == el.dataset.name &#38;#38;&#38;#38; !t.checked &#38;#38;&#38;#38; [...el.elements].forEach(c =&#38;#62; c.name == &#38;#39;all&#38;#39; &#38;#38;&#38;#38; (c.checked = false)), el._kitsel()))(evt.target)&#34; data-on:datastar-fetch__document=&#34;evt.detail.type == &#38;#39;datastar-patch-elements&#38;#39; &#38;#38;&#38;#38; el._kitsoon?.()&#34; data-on:keydown__document=&#34;evt.key == &#38;#39;Enter&#38;#39; &#38;#38;&#38;#38; evt.target.form == el &#38;#38;&#38;#38; [&#38;#39;checkbox&#38;#39;, &#38;#39;radio&#38;#39;].includes(evt.target.type) &#38;#38;&#38;#38; evt.preventDefault()&#34;&#62;
-  &#60;label class=&#34;check&#34;&#62;&#60;input type=&#34;checkbox&#34; name=&#34;all&#34; value=&#34;1&#34;&#62; select all 240&#60;/label&#62;
-  &#60;ul class=&#34;rows tight&#34;&#62;
-    
-    &#60;li&#62;&#60;label class=&#34;check&#34; data-kit-tags=&#34;&#34;&#62;&#60;input type=&#34;checkbox&#34; name=&#34;path&#34; value=&#34;/music/untrue&#34;&#62; Burial: Untrue&#60;/label&#62;&#60;/li&#62;
-    
-    &#60;li&#62;&#60;label class=&#34;check&#34; data-kit-tags=&#34;spare&#34;&#62;&#60;input type=&#34;checkbox&#34; name=&#34;path&#34; value=&#34;/music/love&#34;&#62; Phace: Love Songs&#60;/label&#62;&#60;/li&#62;
-    
-    &#60;li&#62;&#60;label class=&#34;check&#34; data-kit-tags=&#34;&#34;&#62;&#60;input type=&#34;checkbox&#34; name=&#34;path&#34; value=&#34;/music/held&#34;&#62; Polar Bear: Held on the Tips of Fingers&#60;/label&#62;&#60;/li&#62;
-    
-  &#60;/ul&#62;
-  &#60;div class=&#34;selectionbar&#34; hidden data-kit-selected&#62;&#60;span data-kit-count data-one=&#34;{} album selected&#34; data-many=&#34;{} albums selected&#34;&#62;&#60;/span&#62;&#60;button type=&#34;submit&#34; form=&#34;story-selection&#34; formaction=&#34;/stub/slow&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busy4ef9f64034e8&#34; data-class:busy=&#34;$_busy4ef9f64034e8&#34; data-attr:disabled=&#34;$_busy4ef9f64034e8&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; @post(el.dataset.url, {contentType: &#39;form&#39;, selector: &#39;#&#39; + CSS.escape(el.form.id)})&#34;&#62;re-file&#60;/button&#62;&#60;span data-kit-when=&#34;spare&#34; hidden&#62;&#60;button type=&#34;submit&#34; class=&#34;bad&#34; form=&#34;story-selection&#34; formaction=&#34;/stub/slow&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busy4ef9f64034e8&#34; data-class:busy=&#34;$_busy4ef9f64034e8&#34; data-attr:disabled=&#34;$_busy4ef9f64034e8&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; @post(el.dataset.url, {contentType: &#39;form&#39;, selector: &#39;#&#39; + CSS.escape(el.form.id)})&#34;&#62;bin spares&#60;/button&#62;&#60;/span&#62;&#60;/div&#62;
-&#60;/form&#62;</pre></div>
-</details>
-  </figcaption>
-</figure>
-
-  
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><form autocomplete="off" data-kit-selection data-name="path" id="story-bare" data-init="(el._kitsel = () =&#62; (e =&#62; (b =&#62; (a =&#62; (t =&#62; (n =&#62; (has =&#62; (el.querySelectorAll(&#39;[data-kit-count], [data-kit-selected], [data-kit-when]&#39;).forEach(c =&#62; c.closest(&#39;[data-kit-selection]&#39;) == el &#38;&#38; (c.dataset.kitWhen ? c.hidden = !(n &#38;&#38; has(c.dataset.kitWhen)) : &#39;one&#39; in c.dataset ? (w =&#62; c.textContent != w &#38;&#38; (c.textContent = w))((n == 1 ? c.dataset.one : c.dataset.many).replace(&#39;{}&#39;, n)) : c.hidden = !n)), b[0]?.setCustomValidity(n || !el.dataset.none ? &#39;&#39; : el.dataset.none)))(g =&#62; (a?.checked ? b : t).some(c =&#62; (c.closest(&#39;[data-kit-tags]&#39;)?.dataset.kitTags || &#39;&#39;).split(&#39; &#39;).includes(g)) || !!a?.checked &#38;&#38; (el.dataset.allTags || &#39;&#39;).split(&#39; &#39;).includes(g)))(a?.checked ? +(el.dataset.total || b.length) : t.length))(b.filter(c =&#62; c.checked)))(e.find(c =&#62; c.name == &#39;all&#39;)))(e.filter(c =&#62; c.name == el.dataset.name)))([...el.elements]), el._kitsoon = () =&#62; el._kitq || (el._kitq = requestAnimationFrame(() =&#62; (el._kitq = 0, el._kitsel()))), new MutationObserver(ms =&#62; ms.some(m =&#62; [...m.addedNodes, ...m.removedNodes].some(x =&#62; x.nodeType == 1 &#38;&#38; (x.matches(&#39;input&#39;) || !!x.querySelector(&#39;input&#39;)))) &#38;&#38; el._kitsoon()).observe(el, {childList: true, subtree: true}), el._kitsel())" data-on:change="(t =&#62; t.form == el &#38;&#38; (t.name == &#39;all&#39; ? [...el.elements].forEach(c =&#62; c.name == el.dataset.name &#38;&#38; (c.checked = t.checked)) : t.name == el.dataset.name &#38;&#38; !t.checked &#38;&#38; [...el.elements].forEach(c =&#62; c.name == &#39;all&#39; &#38;&#38; (c.checked = false)), el._kitsel()))(evt.target)" data-on:datastar-fetch__document="evt.detail.type == &#39;datastar-patch-elements&#39; &#38;&#38; el._kitsoon?.()" data-on:keydown__document="evt.key == &#39;Enter&#39; &#38;&#38; evt.target.form == el &#38;&#38; [&#39;checkbox&#39;, &#39;radio&#39;].includes(evt.target.type) &#38;&#38; evt.preventDefault()"></form></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Selection</span>::new(<span class="text-brand">&#34;story-bare&#34;</span>, <span class="text-brand">&#34;path&#34;</span>)</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
-  <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form autocomplete=&#34;off&#34; data-kit-selection data-name=&#34;path&#34; id=&#34;story-bare&#34; data-init=&#34;(el._kitsel = () =&#38;#62; (e =&#38;#62; (b =&#38;#62; (a =&#38;#62; (t =&#38;#62; (n =&#38;#62; (has =&#38;#62; (el.querySelectorAll(&#38;#39;[data-kit-count], [data-kit-selected], [data-kit-when]&#38;#39;).forEach(c =&#38;#62; c.closest(&#38;#39;[data-kit-selection]&#38;#39;) == el &#38;#38;&#38;#38; (c.dataset.kitWhen ? c.hidden = !(n &#38;#38;&#38;#38; has(c.dataset.kitWhen)) : &#38;#39;one&#38;#39; in c.dataset ? (w =&#38;#62; c.textContent != w &#38;#38;&#38;#38; (c.textContent = w))((n == 1 ? c.dataset.one : c.dataset.many).replace(&#38;#39;{}&#38;#39;, n)) : c.hidden = !n)), b[0]?.setCustomValidity(n || !el.dataset.none ? &#38;#39;&#38;#39; : el.dataset.none)))(g =&#38;#62; (a?.checked ? b : t).some(c =&#38;#62; (c.closest(&#38;#39;[data-kit-tags]&#38;#39;)?.dataset.kitTags || &#38;#39;&#38;#39;).split(&#38;#39; &#38;#39;).includes(g)) || !!a?.checked &#38;#38;&#38;#38; (el.dataset.allTags || &#38;#39;&#38;#39;).split(&#38;#39; &#38;#39;).includes(g)))(a?.checked ? +(el.dataset.total || b.length) : t.length))(b.filter(c =&#38;#62; c.checked)))(e.find(c =&#38;#62; c.name == &#38;#39;all&#38;#39;)))(e.filter(c =&#38;#62; c.name == el.dataset.name)))([...el.elements]), el._kitsoon = () =&#38;#62; el._kitq || (el._kitq = requestAnimationFrame(() =&#38;#62; (el._kitq = 0, el._kitsel()))), new MutationObserver(ms =&#38;#62; ms.some(m =&#38;#62; [...m.addedNodes, ...m.removedNodes].some(x =&#38;#62; x.nodeType == 1 &#38;#38;&#38;#38; (x.matches(&#38;#39;input&#38;#39;) || !!x.querySelector(&#38;#39;input&#38;#39;)))) &#38;#38;&#38;#38; el._kitsoon()).observe(el, {childList: true, subtree: true}), el._kitsel())&#34; data-on:change=&#34;(t =&#38;#62; t.form == el &#38;#38;&#38;#38; (t.name == &#38;#39;all&#38;#39; ? [...el.elements].forEach(c =&#38;#62; c.name == el.dataset.name &#38;#38;&#38;#38; (c.checked = t.checked)) : t.name == el.dataset.name &#38;#38;&#38;#38; !t.checked &#38;#38;&#38;#38; [...el.elements].forEach(c =&#38;#62; c.name == &#38;#39;all&#38;#39; &#38;#38;&#38;#38; (c.checked = false)), el._kitsel()))(evt.target)&#34; data-on:datastar-fetch__document=&#34;evt.detail.type == &#38;#39;datastar-patch-elements&#38;#39; &#38;#38;&#38;#38; el._kitsoon?.()&#34; data-on:keydown__document=&#34;evt.key == &#38;#39;Enter&#38;#39; &#38;#38;&#38;#38; evt.target.form == el &#38;#38;&#38;#38; [&#38;#39;checkbox&#38;#39;, &#38;#39;radio&#38;#39;].includes(evt.target.type) &#38;#38;&#38;#38; evt.preventDefault()&#34;&#62;&#60;/form&#62;</pre></div>
-</details>
-  </figcaption>
-</figure>
-
-  <div id="Selection-contract" class="scroll-mt-32 border-t border-rule pt-8">
-    <h2 class="m-0">the <span class="normal-case">Selection</span> contract</h2>
-    
-<div class="panel mt-5">
-  <h3>on the page</h3>
-  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
-    <li><a href="../#the-shell">Datastar</a></li>
-  </ul>
-  <h3>asks the server</h3>
-  <dl class="m-0 text-meta">
-    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
-      <dt><a href="#Selection.new" class="text-strong">new</a></dt>
-      <dd class="m-0"><span class="block text-fine text-muted">sends</span>What each action in it asks for with <code class="text-strong">sends</code>: the ticked rows&#39; values under the selection&#39;s name, or <code class="text-strong">all=1</code>. With nothing ticked, nothing.</dd>
-      <dd class="m-0"><span class="block text-fine text-muted">answer with</span>The rows that changed. The answer does not need to untick the rest.</dd>
-    </div>
-  </dl>
-  <h3>holds</h3>
-  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
-</div>
-<h3 class="mt-8">made with</h3>
-
-<dl class="m-0 text-meta">
-  <div id="Selection.new" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">new(id: Text, name: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>The form <code class="text-strong">id</code>, whose rows&#39; boxes are sent under <code class="text-strong">name</code>.</span>
-    </dd>
-  </div>
-</dl>
-
-<h3 class="mt-8">props</h3>
-
-<dl class="m-0 text-meta">
-  <div id="Selection.total" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">total(total: Amount)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>How many rows &#34;all&#34; stands for, when more match than are drawn: the count says this many while &#34;all&#34; is ticked, and the form sends <code class="text-strong">all=1</code> for the handler to act on every match.</span>
-    </dd>
-  </div>
-  <div id="Selection.none" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">none(message: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>What a request sending it with nothing ticked says, in place of sending: &#34;Tick an album to apply this to.&#34;</span>
-    </dd>
-  </div>
-  <div id="Selection.all_have" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">all_have(tag: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Some of every match carries <code class="text-strong">tag</code>, including rows not drawn, so an action for it shows while &#34;all&#34; is ticked: the handler knows, the page holds only the rows drawn.</span>
-    </dd>
-  </div>
-</dl>
-
-<h3 class="mt-8">a handler answers with</h3>
-
-<dl class="m-0 text-meta">
-  <div id="Selection.select_all" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">select_all(label: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>The box that ticks every row, saying <code class="text-strong">label</code>: sent as <code class="text-strong">all=1</code>, and unticked when a row is.</span>
-    </dd>
-  </div>
-</dl>
-
-
-  </div>
-</section>
-
-
-<section id="SelectionCount" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title normal-case">SelectionCount</h2>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">How many rows of its <a href="../forms/#Selection">Selection</a> are ticked, in words: <code class="text-strong">kit::SelectionCount::new(&#34;{} album&#34;, &#34;{} albums&#34;)</code>, <code class="text-strong">{}</code> standing for the count. Empty until the selection starts.</p>
-  <div id="SelectionCount-contract" class="scroll-mt-32 border-t border-rule pt-8">
-    <h2 class="m-0">the <span class="normal-case">SelectionCount</span> contract</h2>
-    
-<div class="panel mt-5">
-  <h3>on the page</h3>
-  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
-</div>
-<h3 class="mt-8">made with</h3>
-
-<dl class="m-0 text-meta">
-  <div id="SelectionCount.new" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">new(one: Text, many: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>The words for one row ticked and for any other number, <code class="text-strong">{}</code> standing for the count.</span>
-    </dd>
-  </div>
-</dl>
-
-
-  </div>
-</section>
-
-
-<section id="SelectionBar" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title normal-case">SelectionBar</h2>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The actions on what its <a href="../forms/#Selection">Selection</a> has ticked, in a bar stuck to the foot of the window and clear of a phone&#39;s home indicator, shown only while anything is ticked: <code class="text-strong">kit::SelectionBar::new(count).action(refile)</code>.</p>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The count leads; the actions follow, from <code class="text-strong">action</code> or the markup of a <code class="text-strong">{% filter kit::wrap(bar) %}</code> block. It sits inside the selection, so its actions send the form.</p>
-  <div id="SelectionBar-contract" class="scroll-mt-32 border-t border-rule pt-8">
-    <h2 class="m-0">the <span class="normal-case">SelectionBar</span> contract</h2>
-    
-<div class="panel mt-5">
-  <h3>on the page</h3>
-  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
-  <h3>holds</h3>
-  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
-</div>
-<h3 class="mt-8">made with</h3>
-
-<dl class="m-0 text-meta">
-  <div id="SelectionBar.new" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">new(count: SelectionCount)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>A bar leading with <code class="text-strong">count</code>.</span>
-    </dd>
-  </div>
-</dl>
-
-<h3 class="mt-8">props</h3>
-
-<dl class="m-0 text-meta">
-  <div id="SelectionBar.action" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">action(button: Button)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>An action after those already given.</span>
-    </dd>
-  </div>
-  <div id="SelectionBar.action_when" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">action_when(tag: Text, button: Button)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>An action shown only while a ticked row carries <code class="text-strong">tag</code>, or while &#34;all&#34; is ticked and the selection says <a href="../forms/#Selection">all_have</a> it: &#34;bin spares&#34;, for the copies among the albums ticked.</span>
-    </dd>
-  </div>
-</dl>
-
-
-  </div>
-</section>
-
-
+<nav aria-label="Next and previous" class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control">
+  <a href="../joined-fields/" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>joined fields</a>
+  <a href="../selection/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>selection</a>
+</nav>
+<footer class="footer"><a href="https://koan.rocks/docs/koan-kit/">koan-kit is the same design for GPUI</a></footer>
 </main>
 </div>
-<footer class="footer"><a href="https://koan.rocks/docs/koan-kit/">koan-kit is the same design for GPUI</a></footer>
 <dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
   <header data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">

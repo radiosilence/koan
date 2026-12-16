@@ -71,6 +71,67 @@ pub fn paragraphs(markdown: &str) -> Vec<Prose> {
     paragraphs
 }
 
+/// A template without the comment it opens with.
+pub fn uncommented(template: &str) -> &str {
+    template
+        .split_once("-#}")
+        .map_or(template, |(_, rest)| rest)
+        .trim()
+}
+
+/// A section of a written page: its heading and what is under it.
+pub struct Section {
+    pub heading: String,
+    pub blocks: Vec<Block>,
+}
+
+/// A paragraph, or code set apart.
+pub struct Block {
+    pub prose: Prose,
+    pub code: bool,
+}
+
+/// A written page's sections, each under a `## ` heading. Lines hidden from rustdoc's reader (`# `) are left out of
+/// its Rust, and a block fenced as `shell` is the layout the storybook shows for the shell.
+pub fn sections(markdown: &str, shell: &str) -> Vec<Section> {
+    markdown
+        .split("## ")
+        .skip(1)
+        .map(|section| {
+            let (heading, body) = section.split_once('\n').unwrap_or((section, ""));
+            let mut blocks = Vec::new();
+            for (at, part) in body.split("```").enumerate() {
+                if at % 2 == 1 {
+                    let (language, source) = part.split_once('\n').unwrap_or((part, ""));
+                    let source: Vec<&str> = source
+                        .lines()
+                        .filter(|line| language != "rust" || !line.starts_with("# "))
+                        .collect();
+                    let source = source.join("\n");
+                    blocks.push(Block {
+                        prose: code(if language == "shell" {
+                            shell
+                        } else {
+                            source.trim()
+                        }),
+                        code: true,
+                    });
+                } else {
+                    blocks.extend(
+                        paragraphs(part)
+                            .into_iter()
+                            .map(|prose| Block { prose, code: false }),
+                    );
+                }
+            }
+            Section {
+                heading: heading.trim().to_owned(),
+                blocks,
+            }
+        })
+        .collect()
+}
+
 /// One paragraph's Markdown: code, and links, which rustdoc resolves and this reads the type from.
 pub fn inline(markdown: &str) -> Prose {
     let mut spans = Vec::new();

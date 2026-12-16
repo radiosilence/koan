@@ -13,7 +13,7 @@ every other element is a stroke. Stroke widths in the sources are ignored: the
 width is set at draw time from the size, by `KoanGlyph.strokeWidth`.
 
 The same outlines go to koan-kit-web/src/icon/glyphs.rs as one const per
-glyph, which every web page drawn with the kōan web kit draws (`koan_kit_web::icon`),
+glyph, which every web page drawn with the kōan kit for web draws (`koan_kit_web::icon`),
 with the glyphs only the web draws (koan-kit-web/icons/*.svg) beside them, and to
 crates/koan-kit/src/theme/icons/glyphs.rs, with an `Icon` enum naming every icon
 Support/Icons.swift names and the glyph each one draws, so every client reads

@@ -1,5 +1,5 @@
 /*
- * The kōan web kit: the controls every server-rendered page is drawn with, built from tokens.css. Plain elements come
+ * The kōan kit for web: the controls every server-rendered page is drawn with, built from tokens.css. Plain elements come
  * out in the theme (a `<button>` is the bordered button, an `<input>` the square field), and a handful of classes give
  * the rest: the button weights, a labelled field, a field joined to its button, a panel, a notice, a status, the
  * progress meter and the toast. The koan-kit-web crate writes the markup for each, using these classes and no others.

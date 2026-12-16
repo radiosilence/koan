@@ -1,6 +1,6 @@
 # koan-kit-web
 
-The kōan web kit: the look radiosilence's server-rendered pages are drawn in, as a stylesheet and as askama components wired for Datastar. It is to the web what `koan-kit` is to GPUI: the look and the markup live here, so an app cannot drift from either. The specification, with the reason for each rule, is [docs/design/koan-theme.md](../docs/design/koan-theme.md). Every component in every state is drawn at [kit.koan.rocks](https://kit.koan.rocks), each beside the call that drew it.
+The kōan kit for web: the look radiosilence's server-rendered pages are drawn in, as a stylesheet and as askama components wired for Datastar. It is to the web what `koan-kit` is to GPUI: the look and the markup live here, so an app cannot drift from either. The specification, with the reason for each rule, is [docs/design/koan-theme.md](../docs/design/koan-theme.md). Every component in every state is drawn at [kit.koan.rocks](https://kit.koan.rocks), each beside the call that drew it.
 
 It ships as two packages at one version:
 
@@ -21,7 +21,7 @@ The crate builds on `askama_datastar` and re-exports it, so an app's askama and 
 An app compiles its stylesheet from the kit in the crate's source, so the version in `Cargo.lock` names both the markup and the rules that draw it:
 
 ```just
-# Compile the stylesheet with the kōan web kit from koan-kit-web's source, the version Cargo.lock names, so the markup
+# Compile the stylesheet with the kōan kit for web from koan-kit-web's source, the version Cargo.lock names, so the markup
 # the components write and the rules that draw it come from one release.
 css:
     #!/usr/bin/env bash

@@ -1,0 +1,12 @@
+{#- The containers that stay classes. -#}
+{% extends "storybook/layout.html" %}
+{% import "storybook/macros.html" as draw %}
+{% block main %}
+<h1 class="mt-0">{{ shell.title }}</h1>
+<p class="mb-10 max-w-[72ch] text-muted">{{ shell.intro }}</p>
+<div class="mb-20">
+  {%- for each in containers %}
+  {% call draw::example(each) %}{% endcall %}
+  {%- endfor %}
+</div>
+{% endblock %}

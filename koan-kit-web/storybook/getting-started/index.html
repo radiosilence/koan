@@ -1,0 +1,371 @@
+
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<title>getting started · kōan kit for web</title>
+<link rel="preload" href="../geist-mono.woff2?v=4a0c51217eb6bd13" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../out.css">
+<meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
+<link rel="icon" href="data:,">
+</head>
+<body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.span((n - x) / r * 1000)) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
+<a class="skip" href="#main">skip to content</a>
+<header class="topbar">
+  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.20.0">0.20.0</a></div>
+  
+  <a href="https://docs.rs/koan-kit-web">docs.rs</a>
+  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">github</a>
+
+</header>
+<div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
+<nav aria-label="Storybook" class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7">
+  <div class="max-lg:hidden">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
+      </li>
+      <li>
+        <a href="../getting-started/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">getting started</a>
+        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+          <li><a href="#add-the-crate" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">add the crate</a></li>
+          <li><a href="#compile-the-stylesheet" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">compile the stylesheet</a></li>
+          <li><a href="#write-the-shell" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">write the shell</a></li>
+          <li><a href="#serve-the-assets" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">serve the assets</a></li>
+          <li><a href="#draw-a-component" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">draw a component</a></li>
+          <li><a href="#answer-it" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">answer it</a></li>
+          <li><a href="#run-the-storybook" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">run the storybook</a></li>
+        </ul>
+      </li>
+      <li>
+        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
+      </li>
+      <li>
+        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
+      </li>
+      <li>
+        <a href="../forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
+      </li>
+      <li>
+        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
+      </li>
+      <li>
+        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div>
+  <div class="lg:hidden"><details class="disclosure text-meta">
+  <summary>all pages</summary>
+  <div><div class="py-4">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
+      </li>
+      <li>
+        <a href="../getting-started/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">getting started</a>
+        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+          <li><a href="#add-the-crate" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">add the crate</a></li>
+          <li><a href="#compile-the-stylesheet" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">compile the stylesheet</a></li>
+          <li><a href="#write-the-shell" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">write the shell</a></li>
+          <li><a href="#serve-the-assets" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">serve the assets</a></li>
+          <li><a href="#draw-a-component" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">draw a component</a></li>
+          <li><a href="#answer-it" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">answer it</a></li>
+          <li><a href="#run-the-storybook" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">run the storybook</a></li>
+        </ul>
+      </li>
+      <li>
+        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
+      </li>
+      <li>
+        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
+      </li>
+      <li>
+        <a href="../forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
+      </li>
+      <li>
+        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
+      </li>
+      <li>
+        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div></div>
+</details></div>
+</nav>
+<main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
+<h1 class="mt-0">getting started</h1>
+<p class="mb-12 max-w-[72ch] text-muted">From an empty axum app to a button that asks first and a handler that answers it.</p>
+<section id="add-the-crate" class="mb-14 scroll-mt-24">
+  <h2 class="mt-0 text-title">add the crate</h2>
+  <p class="max-w-[72ch] text-control">It re-exports the <code class="text-strong">askama_datastar</code> it was built with, which carries Datastar itself. Use that one, so the attributes the components write and the script that reads them come from one release.</p>
+  <pre class="code my-5 block text-meta wrap-anywhere whitespace-pre-wrap">cargo add koan-kit-web</pre>
+</section>
+<section id="compile-the-stylesheet" class="mb-14 scroll-mt-24">
+  <h2 class="mt-0 text-title">compile the stylesheet</h2>
+  <p class="max-w-[72ch] text-control">The kit is a Tailwind v4 theme in the crate&#39;s source. Link <code class="text-strong">styles/kit</code> to the crate, so the version in <code class="text-strong">Cargo.lock</code> names both the markup and the rules that draw it, and import it into the app&#39;s own stylesheet. The components use the kit&#39;s classes alone, so Tailwind has only the app&#39;s templates to read.</p>
+  <pre class="code my-5 block text-meta wrap-anywhere whitespace-pre-wrap">ln -sfn <span class="text-brand">&#34;$(dirname &#34;</span>$(cargo metadata --format-version 1 | jq -r &#39;.packages[] | select(.name == <span class="text-brand">&#34;koan-kit-web&#34;</span>).manifest_path&#39;)<span class="text-brand">&#34;)&#34;</span> styles/kit
+tailwindcss --input styles/app.css --output assets/app.css --minify</pre>
+  <pre class="code my-5 block text-meta wrap-anywhere whitespace-pre-wrap">@import <span class="text-brand">&#34;tailwindcss&#34;</span> source(none);
+@source <span class="text-brand">&#34;../templates&#34;</span>;
+@import <span class="text-brand">&#34;./kit/theme.css&#34;</span>;
+
+:root {
+  --brand: #4fd6f0;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --brand: #066f82;
+  }
+}</pre>
+  <p class="max-w-[72ch] text-control">An app sets <code class="text-strong">--brand</code> in both schemes, at 4.5:1 or more on <code class="text-strong">--surface</code>. The colours it can set are on the colour page.</p>
+</section>
+<section id="write-the-shell" class="mb-14 scroll-mt-24">
+  <h2 class="mt-0 text-title">write the shell</h2>
+  <p class="max-w-[72ch] text-control">The layout every page extends holds, once, the pieces the components rely on. The contracts page says what each is for, and what stops working without it.</p>
+  <pre class="code my-5 block text-meta wrap-anywhere whitespace-pre-wrap">&#60;!doctype html&#62;
+&#60;html lang=<span class="text-brand">&#34;en-GB&#34;</span>&#62;
+&#60;head&#62;
+  {{ kit::<span class="text-strong">Head</span>::new(css).title(title).datastar(<span class="text-brand">&#34;/assets/datastar.js&#34;</span>) }}
+&#60;/head&#62;
+&#60;body{{ kit::server_clock() }} data-signals=<span class="text-brand">&#34;{url: &#39;&#39;}&#34;</span>&#62;
+  {{ kit::<span class="text-strong">SkipLink</span>::new(<span class="text-brand">&#34;skip to content&#34;</span>, <span class="text-brand">&#34;main&#34;</span>) }}
+  {{ kit::<span class="text-strong">Navigation</span>::new() }}
+  {% filter kit::wrap(kit::<span class="text-strong">TopBar</span>::new(<span class="text-brand">&#34;dither&#34;</span>, <span class="text-brand">&#34;/&#34;</span>).in_place()) %}…{% endfilter %}
+  &#60;main id=<span class="text-brand">&#34;main&#34;</span> data-kit-in-place&#62;{% block main %}{% endblock %}&#60;/main&#62;
+  {{ kit::<span class="text-strong">Footer</span>::new().body(release) }}
+  {{ kit::<span class="text-strong">Confirm</span>::new(<span class="text-brand">&#34;cancel&#34;</span>) }}
+  {{ kit::<span class="text-strong">Flash</span>::region().failed(<span class="text-brand">&#34;That did not work.&#34;</span>).sign_in(<span class="text-brand">&#34;/login&#34;</span>) }}
+&#60;/body&#62;
+&#60;/html&#62;</pre>
+</section>
+<section id="serve-the-assets" class="mb-14 scroll-mt-24">
+  <h2 class="mt-0 text-title">serve the assets</h2>
+  <p class="max-w-[72ch] text-control">The stylesheet asks for the font beside it.</p>
+  <pre class="code my-5 block text-meta wrap-anywhere whitespace-pre-wrap">use koan_kit_web::{askama_datastar, font};
+
+Router::new()
+    .route(<span class="text-brand">&#34;/assets/app.css&#34;</span>, get(stylesheet))
+    .route(<span class="text-brand">&#34;/assets/geist-mono.woff2&#34;</span>, get(font::serve))
+    .route(<span class="text-brand">&#34;/assets/datastar.js&#34;</span>, get(askama_datastar::script::serve))</pre>
+  <p class="max-w-[72ch] text-control">The content security policy needs <code class="text-strong">script-src &#39;self&#39; &#39;unsafe-eval&#39;</code> for Datastar, and <code class="text-strong">img-src &#39;self&#39; data:</code>.</p>
+</section>
+<section id="draw-a-component" class="mb-14 scroll-mt-24">
+  <h2 class="mt-0 text-title">draw a component</h2>
+  <p class="max-w-[72ch] text-control">A component is a value, built with its props and placed in a template. The module the view&#39;s struct is in has <code class="text-strong">use koan_kit_web as kit;</code>.</p>
+  <pre class="code my-5 block text-meta wrap-anywhere whitespace-pre-wrap">&#60;div id=<span class="text-brand">&#34;account&#34;</span>&#62;
+  {{ kit::<span class="text-strong">Status</span>::ok(<span class="text-brand">&#34;connected&#34;</span>) }}
+  {{ kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;disconnect&#34;</span>).bad().post(<span class="text-brand">&#34;/account/disconnect&#34;</span>).confirm(<span class="text-brand">&#34;disconnect this account?&#34;</span>, <span class="text-brand">&#34;disconnect&#34;</span>) }}
+&#60;/div&#62;</pre>
+  <p class="max-w-[72ch] text-control">Props take what the view holds, by value or by reference, and an <code class="text-strong">Option</code> that is <code class="text-strong">None</code> is left out.</p>
+</section>
+<section id="answer-it" class="mb-14 scroll-mt-24">
+  <h2 class="mt-0 text-title">answer it</h2>
+  <p class="max-w-[72ch] text-control">The button asks first, then sends its <code class="text-strong">POST</code>, busy for as long as that runs. The handler makes the change, closes the question and says so. A component becomes a patch with <code class="text-strong">patch</code>.</p>
+  <pre class="code my-5 block text-meta wrap-anywhere whitespace-pre-wrap">use axum::response::<span class="text-strong">Response</span>;
+use koan_kit_web as kit;
+use koan_kit_web::askama_datastar::events;
+
+async fn disconnect() -&#62; Response {
+    events([
+        kit::<span class="text-strong">Flash</span>::ok(<span class="text-brand">&#34;Disconnected.&#34;</span>).patch().into(),
+        kit::<span class="text-strong">Confirm</span>::close().into(),
+    ])
+}</pre>
+  <p class="max-w-[72ch] text-control">What each component sends, and what to answer, is in its contract.</p>
+</section>
+<section id="run-the-storybook" class="mb-20 scroll-mt-24">
+  <h2 class="mt-0 text-title">run the storybook</h2>
+  <p class="max-w-[72ch] text-control">These pages are static, so a button that asks a server has none to ask. From <code class="text-strong">koan-kit-web/</code> in a checkout of kōan, the same pages run with Datastar and handlers that answer.</p>
+  <pre class="code my-5 block text-meta wrap-anywhere whitespace-pre-wrap">mise run storybook
+cargo run -p koan-kit-web --example storybook --features storybook -- --serve</pre>
+</section>
+
+<nav aria-label="Next and previous" class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control">
+  <a href="../" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>introduction</a>
+  <a href="../contracts/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>contracts</a>
+</nav>
+<footer class="footer"><a href="https://koan.rocks/docs/koan-kit/">koan-kit is the same design for GPUI</a></footer>
+</main>
+</div>
+<dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
+  data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
+  <header data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
+    <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
+  </header>
+  <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>
+  <p id="kit-confirm-detail" hidden data-text="$_kitconfirm.detail" data-attr:hidden="!$_kitconfirm.detail"></p>
+  <section id="kit-confirm-preview" data-attr:aria-busy="$_kitconfirm.ready ? 'false' : 'true'"
+    data-effect="$_kitconfirm.n &amp;&amp; (el._kitpreview?.abort(), el.replaceChildren(), document.getElementById('kit-confirm-error').hidden = true, $_kitconfirm.preview &amp;&amp; @get($_kitconfirm.preview, {requestCancellation: el._kitpreview = new AbortController()}))"></section>
+  <footer class="actions">
+    <button type="button" class="quiet" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
+    <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:fill="$_kitconfirm.bad"
+      data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
+      data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form)}) : @post($_kitconfirm.url)"></button>
+  </footer>
+</dialog>
+<div id="flash-failures" hidden data-failed="That did not work. Try again." data-unreachable="The storybook&#39;s server could not be reached."
+  data-on:datastar-fetch__document="(d => d.type == 'error' &amp;&amp; d.argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (m => m &amp;&amp; !d.el?.dataset?.reopenUrl &amp;&amp; dispatchEvent(new CustomEvent('kit-flash', {detail: {message: m, bad: true}})))(d.type == 'error' ? el.dataset.failed : d.type == 'retries-failed' ? el.dataset.unreachable : ''))(evt.detail)"></div>
+<div id="flash" role="status"
+  data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)"></div>
+<div hidden id="kit-navigation" data-indicator="_kitnavbusy"
+  data-init="el._kitshown = location.pathname + location.search"
+  data-effect="$_kitnavbusy || (el._kitlink?.classList.remove('busy'), $url &amp;&amp; (el._kitshown = $url, $url != location.pathname + location.search &amp;&amp; (history.state?.kit || history.replaceState({kit: 1}, ''), el._kitpopped ? history.replaceState({kit: 1}, '', $url) : history.pushState({kit: 1}, '', $url))), el._kitpopped = 0)"
+  data-on:click__window="(a => a &amp;&amp; document.getElementById('kit-navigation') == el &amp;&amp; !evt.defaultPrevented &amp;&amp; !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button) &amp;&amp; a.origin == location.origin &amp;&amp; !(a.hash &amp;&amp; a.pathname + a.search == location.pathname + location.search) &amp;&amp; (evt.preventDefault(), el._kitlink?.classList.remove('busy'), el._kitlink = a, a.classList.add('busy'), el._kitpopped = 0, @get(a.pathname + a.search)))(evt.target.closest(':is([data-kit-in-place] a[href], a[href][data-in-place]):not([target]):not([download]):not([data-whole])'))"
+  data-on:popstate__window="(at => document.getElementById('kit-navigation') == el &amp;&amp; at != el._kitshown &amp;&amp; (el._kitpopped = 1, @get(at)))(location.pathname + location.search)"></div>
+</body>
+</html>

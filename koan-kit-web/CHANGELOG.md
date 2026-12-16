@@ -8,7 +8,8 @@
 
 ### Changed
 
-- **The storybook states each component's contract,** at [kit.koan.rocks](https://kit.koan.rocks), which replaces ui.koan.rocks: what it needs on the page, the requests it makes and what a handler answers, its constructors and props, and what it panics on. Signatures and their words are read from the source, and tests hold the rest to the markup. It is now a page for each group of components, with one for the tokens and their contrast and one for the icons, and `storybook::page` is `storybook::pages`.
+- **The storybook is a reference,** at [kit.koan.rocks](https://kit.koan.rocks), which replaces ui.koan.rocks: every page down its side in groups, a page for each kind of component with which to use when, and pages for starting an app, the colours, the type and the icons. `storybook::page` is now `storybook::pages`.
+- **Every component states its contract** there: what it needs on the page, the requests it makes and what a handler answers, its constructors and props, and what it panics on. Signatures and their words are read from the source, and tests hold the rest to the markup.
 
 ## 0.19.0
 

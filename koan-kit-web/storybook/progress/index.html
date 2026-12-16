@@ -1,0 +1,720 @@
+
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<title>progress · kōan kit for web</title>
+<link rel="preload" href="../geist-mono.woff2?v=4a0c51217eb6bd13" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../out.css">
+<meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
+<link rel="icon" href="data:,">
+</head>
+<body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.span((n - x) / r * 1000)) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
+<a class="skip" href="#main">skip to content</a>
+<header class="topbar">
+  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.20.0">0.20.0</a></div>
+  
+  <a href="https://docs.rs/koan-kit-web">docs.rs</a>
+  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">github</a>
+
+</header>
+<div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
+<nav aria-label="Storybook" class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7">
+  <div class="max-lg:hidden">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
+      </li>
+      <li>
+        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
+      </li>
+      <li>
+        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
+      </li>
+      <li>
+        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
+      </li>
+      <li>
+        <a href="../forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
+      </li>
+      <li>
+        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="../progress/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">progress</a>
+        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+          <li><a href="#Transfer" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Transfer</a></li>
+          <li><a href="#Meter" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Meter</a></li>
+          <li><a href="#Spinner" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Spinner</a></li>
+          <li><a href="#Cover" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Cover</a></li>
+        </ul>
+      </li>
+      <li>
+        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div>
+  <div class="lg:hidden"><details class="disclosure text-meta">
+  <summary>all pages</summary>
+  <div><div class="py-4">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
+      </li>
+      <li>
+        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
+      </li>
+      <li>
+        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
+      </li>
+      <li>
+        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
+      </li>
+      <li>
+        <a href="../forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
+      </li>
+      <li>
+        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="../progress/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">progress</a>
+        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+          <li><a href="#Transfer" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Transfer</a></li>
+          <li><a href="#Meter" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Meter</a></li>
+          <li><a href="#Spinner" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Spinner</a></li>
+          <li><a href="#Cover" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Cover</a></li>
+        </ul>
+      </li>
+      <li>
+        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div></div>
+</details></div>
+</nav>
+<main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
+<h1 class="mt-0">progress</h1>
+<p class="mb-10 max-w-[72ch] text-muted">How far along something is. Each is named for a screen reader. A request here goes nowhere, since this page has no server; <a href="../getting-started/#run-the-storybook">run the storybook</a> to try one.</p>
+<h3>which to use</h3>
+<dl class="m-0 mb-16 text-meta">
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">Bytes on their way</dt>
+    <dd class="m-0"><a href="../progress/#Transfer">Transfer</a>, which moves between the server&#39;s readings.</dd>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">Any other progress with an end</dt>
+    <dd class="m-0"><a href="../progress/#Meter">Meter</a>.</dd>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">A wait with no known end</dt>
+    <dd class="m-0"><a href="../progress/#Spinner">Spinner</a>.</dd>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">A region being replaced</dt>
+    <dd class="m-0"><a href="../progress/#Cover">Cover</a>, which keeps what is there in view.</dd>
+  </div>
+</dl>
+
+<section id="Transfer" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Transfer</h2><a href="#Transfer-contract" class="text-meta">contract</a></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Bytes on their way, drawn as a meter and a line of bytes done, rate and time left that move between readings: <code class="text-strong">kit::Transfer::new(done, total).rate(bytes_per_second, measured_at)</code>.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="transfer" data-kit-transfer data-bytes="12900000" data-total="48300000" data-rate="1400000" data-at="1795791315000" data-init="window.kitTransfer?.(el)"><progress class="meter" value="12900000" max="48300000" aria-label="download"></progress><p><span data-kit-done>12.3 MB</span><span data-kit-of>of 46.1 MB</span><span data-kit-rate>1.3 MB/s</span><span data-kit-left>25s left</span></p></div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Transfer</span>::new(12_900_000_u64, 48_300_000_u64)
+    .rate(1_400_000_u64, STORY_AT)
+    .label(<span class="text-brand">&#34;download&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;transfer&#34; data-kit-transfer data-bytes=&#34;12900000&#34; data-total=&#34;48300000&#34; data-rate=&#34;1400000&#34; data-at=&#34;1795791315000&#34; data-init=&#34;window.kitTransfer?.(el)&#34;&#62;&#60;progress class=&#34;meter&#34; value=&#34;12900000&#34; max=&#34;48300000&#34; aria-label=&#34;download&#34;&#62;&#60;/progress&#62;&#60;p&#62;&#60;span data-kit-done&#62;12.3 MB&#60;/span&#62;&#60;span data-kit-of&#62;of 46.1 MB&#60;/span&#62;&#60;span data-kit-rate&#62;1.3 MB/s&#60;/span&#62;&#60;span data-kit-left&#62;25s left&#60;/span&#62;&#60;/p&#62;&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="transfer" data-kit-transfer data-bytes="31000000" data-total="48300000" data-rate="0" data-at="0" data-init="window.kitTransfer?.(el)"><progress class="meter warn" value="31000000" max="48300000" aria-label="download"></progress><p><span data-kit-done>29.6 MB</span><span data-kit-of>of 46.1 MB</span><span data-kit-rate></span><span data-kit-left></span></p></div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Transfer</span>::new(31_000_000_u64, 48_300_000_u64)
+    .tone(kit::<span class="text-strong">Tone</span>::<span class="text-strong">Warn</span>)
+    .label(<span class="text-brand">&#34;download&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;transfer&#34; data-kit-transfer data-bytes=&#34;31000000&#34; data-total=&#34;48300000&#34; data-rate=&#34;0&#34; data-at=&#34;0&#34; data-init=&#34;window.kitTransfer?.(el)&#34;&#62;&#60;progress class=&#34;meter warn&#34; value=&#34;31000000&#34; max=&#34;48300000&#34; aria-label=&#34;download&#34;&#62;&#60;/progress&#62;&#60;p&#62;&#60;span data-kit-done&#62;29.6 MB&#60;/span&#62;&#60;span data-kit-of&#62;of 46.1 MB&#60;/span&#62;&#60;span data-kit-rate&#62;&#60;/span&#62;&#60;span data-kit-left&#62;&#60;/span&#62;&#60;/p&#62;&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="transfer" data-kit-transfer data-bytes="2400000" data-total="0" data-rate="310000" data-at="1795791315000" data-init="window.kitTransfer?.(el)"><progress class="meter" aria-label="upload"></progress><p><span data-kit-done></span><span data-kit-of></span><span data-kit-rate>302.7 KB/s</span><span data-kit-left></span></p></div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Transfer</span>::new(2_400_000_u64, 0_u64).rate(310_000_u64, STORY_AT).label(<span class="text-brand">&#34;upload&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;transfer&#34; data-kit-transfer data-bytes=&#34;2400000&#34; data-total=&#34;0&#34; data-rate=&#34;310000&#34; data-at=&#34;1795791315000&#34; data-init=&#34;window.kitTransfer?.(el)&#34;&#62;&#60;progress class=&#34;meter&#34; aria-label=&#34;upload&#34;&#62;&#60;/progress&#62;&#60;p&#62;&#60;span data-kit-done&#62;&#60;/span&#62;&#60;span data-kit-of&#62;&#60;/span&#62;&#60;span data-kit-rate&#62;302.7 KB/s&#60;/span&#62;&#60;span data-kit-left&#62;&#60;/span&#62;&#60;/p&#62;&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="transfer" data-kit-transfer data-bytes="31000000" data-total="48300000" data-rate="2100000" data-at="1795791315000" data-base="1000" data-init="window.kitTransfer?.(el)"><progress class="meter" value="31000000" max="48300000" aria-label="upload"></progress><p><span data-kit-done>31.0 MB</span><span data-kit-of>of 48.3 MB</span><span data-kit-rate>2.1 MB/s</span><span data-kit-left>8s left</span></p></div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Transfer</span>::new(31_000_000_u64, 48_300_000_u64)
+    .rate(2_100_000_u64, STORY_AT)
+    .units(kit::<span class="text-strong">Units</span>::<span class="text-strong">Decimal</span>)
+    .label(<span class="text-brand">&#34;upload&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;transfer&#34; data-kit-transfer data-bytes=&#34;31000000&#34; data-total=&#34;48300000&#34; data-rate=&#34;2100000&#34; data-at=&#34;1795791315000&#34; data-base=&#34;1000&#34; data-init=&#34;window.kitTransfer?.(el)&#34;&#62;&#60;progress class=&#34;meter&#34; value=&#34;31000000&#34; max=&#34;48300000&#34; aria-label=&#34;upload&#34;&#62;&#60;/progress&#62;&#60;p&#62;&#60;span data-kit-done&#62;31.0 MB&#60;/span&#62;&#60;span data-kit-of&#62;of 48.3 MB&#60;/span&#62;&#60;span data-kit-rate&#62;2.1 MB/s&#60;/span&#62;&#60;span data-kit-left&#62;8s left&#60;/span&#62;&#60;/p&#62;&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="transfer" data-kit-transfer data-bytes="0" data-total="0" data-rate="0" data-at="0" id="story-upload" data-init="window.kitTransfer?.(el)"><progress class="meter" aria-label="upload"></progress><p><span data-kit-done></span><span data-kit-of></span><span data-kit-rate></span><span data-kit-left></span></p></div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Transfer</span>::new(0_u64, 0_u64).label(<span class="text-brand">&#34;upload&#34;</span>).id(<span class="text-brand">&#34;story-upload&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;transfer&#34; data-kit-transfer data-bytes=&#34;0&#34; data-total=&#34;0&#34; data-rate=&#34;0&#34; data-at=&#34;0&#34; id=&#34;story-upload&#34; data-init=&#34;window.kitTransfer?.(el)&#34;&#62;&#60;progress class=&#34;meter&#34; aria-label=&#34;upload&#34;&#62;&#60;/progress&#62;&#60;p&#62;&#60;span data-kit-done&#62;&#60;/span&#62;&#60;span data-kit-of&#62;&#60;/span&#62;&#60;span data-kit-rate&#62;&#60;/span&#62;&#60;span data-kit-left&#62;&#60;/span&#62;&#60;/p&#62;&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Transfer-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Transfer</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a></li>
+    <li><a href="../contracts/#the-shell">server_clock()</a>, for <a href="#Transfer.rate" class="text-strong">rate</a></li>
+  </ul>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Transfer.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(bytes: Bytes, total: Bytes)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span><code class="text-strong">bytes</code> of <code class="text-strong">total</code> done, still. A total of nought is one not yet known: the meter waits and nothing is left to count down.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Transfer.rate" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">rate(bytes_per_second: Bytes, measured_at: Epoch)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Moving at <code class="text-strong">bytes_per_second</code>, as measured at <code class="text-strong">measured_at</code> (milliseconds since the Unix epoch). The instant marks the reading as a new one; it must be when the reading was taken, never the render time, or every render would differ. A rate of nought stands still.</span>
+    </dd>
+  </div>
+  <div id="Transfer.every" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">every(interval: Duration)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>How often the server reads it, when not once a second: a transfer moves for two of these past its reading.</span>
+    </dd>
+  </div>
+  <div id="Transfer.tone" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">tone(tone: Option&#60;Tone&#62;)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The meter&#39;s done part in a status&#39;s tone rather than the accent.</span>
+    </dd>
+  </div>
+  <div id="Transfer.label" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">label(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What it carries, for a screen reader: <code class="text-strong">&#34;download&#34;</code>.</span>
+    </dd>
+  </div>
+  <div id="Transfer.words" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">words(of: Text, rate: Text, left: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The line&#39;s words, for a page in another language than English: the total, read on from the bytes done (<code class="text-strong">&#34;of {}&#34;</code>), the rate (<code class="text-strong">&#34;{}/s&#34;</code>) and the time left (<code class="text-strong">&#34;{} left&#34;</code>), <code class="text-strong">{}</code> standing for the figure. The mover writes them too, as it advances the line. The figures stay the kit&#39;s: sizes in its <code class="text-strong">Units</code> and spans in <code class="text-strong">s</code>, <code class="text-strong">m</code> and <code class="text-strong">h</code>.</span>
+    </dd>
+  </div>
+  <div id="Transfer.units" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">units(units: Units)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Its sizes in steps of 1000 rather than 1024, or back: for a page whose other sizes count in 1000s, so the two agree. The mover writes them so too.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Meter" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Meter</h2><a href="#Meter-contract" class="text-meta">contract</a></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Progress toward an end, as a hairline: <code class="text-strong">kit::Meter::new(done, total)</code>.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><progress class="meter" value="40" max="100" aria-label="download"></progress></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Meter</span>::new(40, 100).label(<span class="text-brand">&#34;download&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;progress class=&#34;meter&#34; value=&#34;40&#34; max=&#34;100&#34; aria-label=&#34;download&#34;&#62;&#60;/progress&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><progress class="meter ok" value="80" max="100" aria-label="scan"></progress></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Meter</span>::new(80, 100).tone(kit::<span class="text-strong">Tone</span>::<span class="text-strong">Ok</span>).label(<span class="text-brand">&#34;scan&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;progress class=&#34;meter ok&#34; value=&#34;80&#34; max=&#34;100&#34; aria-label=&#34;scan&#34;&#62;&#60;/progress&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><progress class="meter warn" value="30" max="100" aria-label="disk"></progress></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Meter</span>::new(30, 100).tone(kit::<span class="text-strong">Tone</span>::<span class="text-strong">Warn</span>).label(<span class="text-brand">&#34;disk&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;progress class=&#34;meter warn&#34; value=&#34;30&#34; max=&#34;100&#34; aria-label=&#34;disk&#34;&#62;&#60;/progress&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><progress class="meter bad" value="60" max="100" aria-label="errors"></progress></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Meter</span>::new(60, 100).tone(kit::<span class="text-strong">Tone</span>::<span class="text-strong">Bad</span>).label(<span class="text-brand">&#34;errors&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;progress class=&#34;meter bad&#34; value=&#34;60&#34; max=&#34;100&#34; aria-label=&#34;errors&#34;&#62;&#60;/progress&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><progress class="meter" aria-label="connecting"></progress></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Meter</span>::waiting().label(<span class="text-brand">&#34;connecting&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;progress class=&#34;meter&#34; aria-label=&#34;connecting&#34;&#62;&#60;/progress&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Meter-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Meter</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Meter.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(value: Amount, max: Amount)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span><code class="text-strong">value</code> of <code class="text-strong">max</code> done.</span>
+    </dd>
+  </div>
+  <div id="Meter.waiting" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">waiting()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Under way with nothing yet to count: a short length of the line moves along it, or under reduced motion it is the thicker track alone.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Meter.tone" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">tone(tone: Tone)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The done part in a status&#39;s tone rather than the accent.</span>
+    </dd>
+  </div>
+  <div id="Meter.label" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">label(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What it measures, for a screen reader: <code class="text-strong">&#34;download&#34;</code>.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Spinner" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Spinner</h2><a href="#Spinner-contract" class="text-meta">contract</a></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The ensō turning: <code class="text-strong">kit::Spinner::new().label(&#34;loading the album&#34;)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Its head runs round and its tail follows it off, a turn every 1.6 seconds, in the colour of the text around it; under reduced motion the whole mark stands still. Drawn at the size of the text beside it, <code class="text-strong">large</code> for a wait that fills a region, and <code class="text-strong">over</code> centred over the nearest positioned ancestor, as over a video that is buffering. Without a <code class="text-strong">label</code> it is decoration beside words that already say what is loading; with one it is a status a screen reader announces.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="spinner" aria-hidden="true"></span></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Spinner</span>::new()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;spinner&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="spinner" role="status"><span class="label">loading the album</span></span></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Spinner</span>::new().label(<span class="text-brand">&#34;loading the album&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;spinner&#34; role=&#34;status&#34;&#62;&#60;span class=&#34;label&#34;&#62;loading the album&#60;/span&#62;&#60;/span&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="spinner large" role="status"><span class="label">buffering</span></span></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Spinner</span>::new().large().label(<span class="text-brand">&#34;buffering&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;spinner large&#34; role=&#34;status&#34;&#62;&#60;span class=&#34;label&#34;&#62;buffering&#60;/span&#62;&#60;/span&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Spinner-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Spinner</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Spinner.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>At the size of the text beside it, hidden from screen readers.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Spinner.label" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">label(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What is on its way, announced to a screen reader and not shown: <code class="text-strong">&#34;loading the album&#34;</code>.</span>
+    </dd>
+  </div>
+  <div id="Spinner.large" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">large()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Two lines tall, for a wait that fills a region: a media player, a page loading.</span>
+    </dd>
+  </div>
+  <div id="Spinner.over" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">over()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Centred over the nearest positioned ancestor, taking no room of its own and letting presses through.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Cover" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Cover</h2><a href="#Cover-contract" class="text-meta">contract</a></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">What it holds, covered while any request of the group <code class="text-strong">key</code> names runs: faded, taking no input, and the ensō turning over it. <code class="text-strong">{% filter kit::wrap(kit::Cover::with(&#34;picker&#34;)) %}…{% endfilter %}</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The group is the one controls join with <a href="../buttons/#Button">Button::busy_key</a> and <a href="../buttons/#Link">Link::busy_key</a>: a folder picker whose folders load the next listing covers the listing being left, so it is not read or pressed while it is on its way out. The region is <code class="text-strong">aria-busy</code> meanwhile.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="cover" data-attr:aria-busy="$_busy41230052f3fe ? 'true' : 'false'" data-attr:inert="$_busy41230052f3fe">
+  <ul class="rows">
+    <li><button type="button" class="link" data-url="/stub/place?music" data-indicator="_busye543a3d09be0" data-indicator:_busy41230052f3fe data-class:busy="$_busye543a3d09be0" data-attr:disabled="$_busy41230052f3fe" data-on:click="@get(el.dataset.url, {requestCancellation: 'disabled'})">music</button></li>
+    <li><button type="button" class="link" data-url="/stub/place?podcasts" data-indicator="_busyc0592c03a2f8" data-indicator:_busy41230052f3fe data-class:busy="$_busyc0592c03a2f8" data-attr:disabled="$_busy41230052f3fe" data-on:click="@get(el.dataset.url, {requestCancellation: 'disabled'})">podcasts</button></li>
+  </ul>
+<span class="spinner large over" aria-hidden="true"></span></div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% filter kit::wrap(kit::<span class="text-strong">Cover</span>::with(<span class="text-brand">&#34;story-picker&#34;</span>)) %}
+  &#60;ul class=<span class="text-brand">&#34;rows&#34;</span>&#62;
+    &#60;li&#62;{{ kit::<span class="text-strong">Button</span>::link(<span class="text-brand">&#34;music&#34;</span>).get(<span class="text-brand">&#34;/stub/place?music&#34;</span>).busy_key(<span class="text-brand">&#34;story-picker&#34;</span>) }}&#60;/li&#62;
+    &#60;li&#62;{{ kit::<span class="text-strong">Button</span>::link(<span class="text-brand">&#34;podcasts&#34;</span>).get(<span class="text-brand">&#34;/stub/place?podcasts&#34;</span>).busy_key(<span class="text-brand">&#34;story-picker&#34;</span>) }}&#60;/li&#62;
+  &#60;/ul&#62;
+{% endfilter %}</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;cover&#34; data-attr:aria-busy=&#34;$_busy41230052f3fe ? &#39;true&#39; : &#39;false&#39;&#34; data-attr:inert=&#34;$_busy41230052f3fe&#34;&#62;
+  &#60;ul class=&#34;rows&#34;&#62;
+    &#60;li&#62;&#60;button type=&#34;button&#34; class=&#34;link&#34; data-url=&#34;/stub/place?music&#34; data-indicator=&#34;_busye543a3d09be0&#34; data-indicator:_busy41230052f3fe data-class:busy=&#34;$_busye543a3d09be0&#34; data-attr:disabled=&#34;$_busy41230052f3fe&#34; data-on:click=&#34;@get(el.dataset.url, {requestCancellation: &#39;disabled&#39;})&#34;&#62;music&#60;/button&#62;&#60;/li&#62;
+    &#60;li&#62;&#60;button type=&#34;button&#34; class=&#34;link&#34; data-url=&#34;/stub/place?podcasts&#34; data-indicator=&#34;_busyc0592c03a2f8&#34; data-indicator:_busy41230052f3fe data-class:busy=&#34;$_busyc0592c03a2f8&#34; data-attr:disabled=&#34;$_busy41230052f3fe&#34; data-on:click=&#34;@get(el.dataset.url, {requestCancellation: &#39;disabled&#39;})&#34;&#62;podcasts&#60;/button&#62;&#60;/li&#62;
+  &#60;/ul&#62;
+&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="cover" aria-busy="true" data-attr:aria-busy="true || $_busy41230052f3fe ? 'true' : 'false'" data-attr:inert="true || $_busy41230052f3fe"><span class="status ok">held underneath</span><span class="spinner large over" aria-hidden="true"></span></div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Cover</span>::with(<span class="text-brand">&#34;story-picker&#34;</span>)
+    .content(kit::<span class="text-strong">Status</span>::ok(<span class="text-brand">&#34;held underneath&#34;</span>))
+    .busy(true)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;cover&#34; aria-busy=&#34;true&#34; data-attr:aria-busy=&#34;true || $_busy41230052f3fe ? &#39;true&#39; : &#39;false&#39;&#34; data-attr:inert=&#34;true || $_busy41230052f3fe&#34;&#62;&#60;span class=&#34;status ok&#34;&#62;held underneath&#60;/span&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Cover-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Cover</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a></li>
+  </ul>
+  <h3>holds</h3>
+  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Cover.with" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">with(key: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Covered while the group <code class="text-strong">key</code> names is busy.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Cover.content" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">content(content: Markup)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What it holds, when it is not the markup of a <code class="text-strong">wrap</code> block.</span>
+    </dd>
+  </div>
+  <div id="Cover.busy" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">busy(on: Flag)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Covered from the start, for work the server knows is still under way.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<nav aria-label="Next and previous" class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control">
+  <a href="../status/" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>status and notices</a>
+  <a href="../flash/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>flash messages</a>
+</nav>
+<footer class="footer"><a href="https://koan.rocks/docs/koan-kit/">koan-kit is the same design for GPUI</a></footer>
+</main>
+</div>
+<dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
+  data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
+  <header data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
+    <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
+  </header>
+  <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>
+  <p id="kit-confirm-detail" hidden data-text="$_kitconfirm.detail" data-attr:hidden="!$_kitconfirm.detail"></p>
+  <section id="kit-confirm-preview" data-attr:aria-busy="$_kitconfirm.ready ? 'false' : 'true'"
+    data-effect="$_kitconfirm.n &amp;&amp; (el._kitpreview?.abort(), el.replaceChildren(), document.getElementById('kit-confirm-error').hidden = true, $_kitconfirm.preview &amp;&amp; @get($_kitconfirm.preview, {requestCancellation: el._kitpreview = new AbortController()}))"></section>
+  <footer class="actions">
+    <button type="button" class="quiet" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
+    <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:fill="$_kitconfirm.bad"
+      data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
+      data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form)}) : @post($_kitconfirm.url)"></button>
+  </footer>
+</dialog>
+<div id="flash-failures" hidden data-failed="That did not work. Try again." data-unreachable="The storybook&#39;s server could not be reached."
+  data-on:datastar-fetch__document="(d => d.type == 'error' &amp;&amp; d.argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (m => m &amp;&amp; !d.el?.dataset?.reopenUrl &amp;&amp; dispatchEvent(new CustomEvent('kit-flash', {detail: {message: m, bad: true}})))(d.type == 'error' ? el.dataset.failed : d.type == 'retries-failed' ? el.dataset.unreachable : ''))(evt.detail)"></div>
+<div id="flash" role="status"
+  data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)"></div>
+<div hidden id="kit-navigation" data-indicator="_kitnavbusy"
+  data-init="el._kitshown = location.pathname + location.search"
+  data-effect="$_kitnavbusy || (el._kitlink?.classList.remove('busy'), $url &amp;&amp; (el._kitshown = $url, $url != location.pathname + location.search &amp;&amp; (history.state?.kit || history.replaceState({kit: 1}, ''), el._kitpopped ? history.replaceState({kit: 1}, '', $url) : history.pushState({kit: 1}, '', $url))), el._kitpopped = 0)"
+  data-on:click__window="(a => a &amp;&amp; document.getElementById('kit-navigation') == el &amp;&amp; !evt.defaultPrevented &amp;&amp; !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button) &amp;&amp; a.origin == location.origin &amp;&amp; !(a.hash &amp;&amp; a.pathname + a.search == location.pathname + location.search) &amp;&amp; (evt.preventDefault(), el._kitlink?.classList.remove('busy'), el._kitlink = a, a.classList.add('busy'), el._kitpopped = 0, @get(a.pathname + a.search)))(evt.target.closest(':is([data-kit-in-place] a[href], a[href][data-in-place]):not([target]):not([download]):not([data-whole])'))"
+  data-on:popstate__window="(at => document.getElementById('kit-navigation') == el &amp;&amp; at != el._kitshown &amp;&amp; (el._kitpopped = 1, @get(at)))(location.pathname + location.search)"></div>
+</body>
+</html>

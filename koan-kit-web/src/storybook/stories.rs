@@ -14,16 +14,6 @@ use super::{Entry, STORY_AT, prose};
 use crate as kit;
 use crate::attrs::render;
 
-/// A page of the storybook: related components.
-pub struct Page {
-    /// Its address under the storybook's root, and its tab.
-    pub slug: &'static str,
-    /// What it covers.
-    pub intro: &'static str,
-    /// Its components, in order.
-    pub components: Vec<Component>,
-}
-
 /// A component, or a subject several share, such as controls in a row.
 pub struct Component {
     /// The type's name, or the subject's.
@@ -101,23 +91,15 @@ pub fn containers() -> Vec<Entry> {
     ]
 }
 
-/// The icons at the sizes the set is drawn at, and named.
-pub fn icons() -> Vec<Entry> {
-    vec![
-        entry!(kit::icon::HEART.svg(15)),
-        entry!(kit::icon::HEART_FILLED.svg(24).label("favourite")),
-        entry!(kit::icon::ALBUM.svg(48)),
-    ]
-}
-
-/// Every page of components, in the order of its tabs.
+/// Every component, whichever page it is on.
 ///
 /// # Panics
 ///
 /// Never: its QR code's link is short enough for a code.
 #[must_use]
-pub fn pages() -> Vec<Page> {
-    vec![
+pub fn components() -> Vec<Component> {
+    [
+        icons(),
         buttons(),
         fields(),
         forms(),
@@ -126,573 +108,573 @@ pub fn pages() -> Vec<Page> {
         content(),
         frame(),
     ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
-fn buttons() -> Page {
-    Page {
-        slug: "buttons",
-        intro: "One type draws every action, and one every link. A button's weight is its constructor, its props qualify it, and one prop says what it does.",
-        components: vec![
-            Component {
-                name: "Button",
-                needs: vec![
-                    need(Piece::Datastar, &["post", "get", "in_place"]),
-                    need(Piece::Confirm, &["confirm", "preview"]),
-                    need(Piece::Navigation, &["in_place"]),
-                ],
-                asks: vec![
-                    ask(
-                        "post",
-                        "`POST` to the URL when pressed, with the page's signals as JSON.",
-                        "Whatever changed, as patches, and `kit::Flash::ok(…)` when nothing on the page shows it.",
-                    ),
-                    ask(
-                        "sends",
-                        "The same `POST`, carrying that form's fields in place of the signals.",
-                        "As for `post`.",
-                    ),
-                    ask(
-                        "get",
-                        "`GET` the URL when pressed, with the page's signals in the query.",
-                        "The fragment asked for, as a patch.",
-                    ),
-                    ask(
-                        "confirm",
-                        "Nothing until the person says yes; then the `POST`.",
-                        "`kit::Confirm::close()` once the change is made, `kit::Confirm::error(…)` to say in the sheet why it was not, or `kit::Confirm::go(…)` when the page it was asked on is gone.",
-                    ),
-                    ask(
-                        "preview",
-                        "`GET` the preview's URL as the question opens, then the `POST` on yes.",
-                        "`events(kit::Confirm::preview(plan))` to the first, which enables yes; as for `confirm` to the second.",
-                    ),
-                    ask(
-                        "in_place",
-                        "`GET` the link's address on a plain click. A modified click follows the link.",
-                        PAGE,
-                    ),
-                ],
-                entries: vec![
-                    entry!(kit::Button::primary("connect")),
-                    entry!(kit::Button::bordered("bordered")),
-                    entry!(kit::Button::standard("standard")),
-                    entry!(kit::Button::quiet("quiet")),
-                    entry!(kit::Button::link("link")),
-                    entry!(kit::Button::over("next image").icon_only(kit::icon::CHEVRON_RIGHT)),
-                    entry!(kit::Button::bordered("disconnect").bad()),
-                    entry!(kit::Button::bordered("delete").bad().fill()),
-                    entry!(kit::Button::quiet("remove").bad()),
-                    entry!(kit::Button::bordered("filled").fill()),
-                    entry!(kit::Button::bordered("export").icon(kit::icon::EXPORT)),
-                    entry!(kit::Button::quiet("more").icon_only(kit::icon::MORE)),
-                    entry!(
-                        kit::Button::quiet("play")
-                            .icon_only(kit::icon::PLAY)
-                            .toggles(kit::icon::PAUSE, false)
-                    ),
-                    entry!(
-                        kit::Button::quiet("mute")
-                            .icon_only(kit::icon::VOLUME)
-                            .toggles(kit::icon::MUTED, true)
-                    ),
-                    entry!(kit::Button::bordered("re-tag").compact()),
-                    entry!(kit::Button::primary("apply").compact()),
-                    entry!(
-                        kit::Button::quiet("pin")
-                            .icon_only(kit::icon::PIN)
-                            .compact()
-                    ),
-                    entry!(kit::Button::primary("connecting").busy(true)),
-                    entry!(kit::Button::bordered("disabled").disabled(true)),
-                    entry!(kit::Button::primary("sign in").href("#Button")),
-                    entry!(
-                        kit::Button::link("load in place")
-                            .href("/stub/place?button")
-                            .in_place()
-                    ),
-                    entry!(kit::Button::primary("rescan").post("/stub/slow")),
-                    entry!(
-                        kit::Button::bordered("retry")
-                            .post("/stub/slow")
-                            .busy_key("card-1")
-                    ),
-                    entry!(
-                        kit::Button::bordered("next copy")
-                            .post("/stub/slow?next")
-                            .busy_key("card-1")
-                    ),
-                    entry!(
-                        kit::Button::bordered("remove album")
-                            .bad()
-                            .post("/stub/slow")
-                            .confirm(
-                                "remove Held on the Tips of Fingers from the library?",
-                                "remove"
-                            )
-                    ),
-                    entry!(
-                        kit::Button::quiet("close unpinned")
-                            .post("/stub/slow")
-                            .confirm("close every unpinned search?", "close them")
-                            .detail("Pinned searches stay open; the rest lose their results.")
-                            .yes_bad()
-                    ),
-                    entry!(
-                        kit::Button::primary("rename files")
-                            .post("/stub/slow")
-                            .preview("/stub/preview", "rename three files?", "rename")
-                    ),
-                ],
-            },
-            Component {
-                name: "Link",
-                needs: vec![
-                    need(Piece::Datastar, &["in_place"]),
-                    need(Piece::Navigation, &["in_place"]),
-                ],
-                asks: vec![ask(
+fn icons() -> Vec<Component> {
+    vec![Component {
+        name: "Icon",
+        needs: vec![],
+        asks: vec![],
+        entries: vec![
+            entry!(kit::icon::HEART.svg(15)),
+            entry!(kit::icon::HEART_FILLED.svg(24).label("favourite")),
+            entry!(kit::icon::ALBUM.svg(48)),
+        ],
+    }]
+}
+
+fn buttons() -> Vec<Component> {
+    vec![
+        Component {
+            name: "Button",
+            needs: vec![
+                need(Piece::Datastar, &["post", "get", "in_place"]),
+                need(Piece::Confirm, &["confirm", "preview"]),
+                need(Piece::Navigation, &["in_place"]),
+            ],
+            asks: vec![
+                ask(
+                    "post",
+                    "`POST` to the URL when pressed, with the page's signals as JSON.",
+                    "Whatever changed, as patches, and `kit::Flash::ok(…)` when nothing on the page shows it.",
+                ),
+                ask(
+                    "sends",
+                    "The same `POST`, carrying that form's fields in place of the signals.",
+                    "As for `post`.",
+                ),
+                ask(
+                    "get",
+                    "`GET` the URL when pressed, with the page's signals in the query.",
+                    "The fragment asked for, as a patch.",
+                ),
+                ask(
+                    "confirm",
+                    "Nothing until the person says yes; then the `POST`.",
+                    "`kit::Confirm::close()` once the change is made, `kit::Confirm::error(…)` to say in the sheet why it was not, or `kit::Confirm::go(…)` when the page it was asked on is gone.",
+                ),
+                ask(
+                    "preview",
+                    "`GET` the preview's URL as the question opens, then the `POST` on yes.",
+                    "`events(kit::Confirm::preview(plan))` to the first, which enables yes; as for `confirm` to the second.",
+                ),
+                ask(
                     "in_place",
-                    "`GET` its address on a plain click. A modified click follows the link.",
+                    "`GET` the link's address on a plain click. A modified click follows the link.",
                     PAGE,
-                )],
-                entries: vec![
-                    entry!(kit::Link::new("accounts", "#Link")),
-                    entry!(
-                        kit::Link::new("load in place", "/stub/place")
-                            .in_place()
-                            .busy_key("story-place")
-                    ),
-                    story!(CardLink, "story/card.html"),
-                ],
-            },
-        ],
-    }
-}
-
-fn fields() -> Page {
-    Page {
-        slug: "fields",
-        intro: "A field is a label, a control and a note that describes it. The controls stand alone too, in a row or a toolbar, named by a label of their own.",
-        components: vec![
-            Component {
-                name: "Field",
-                needs: vec![need(Piece::Datastar, &["loads", "submits", "bind"])],
-                asks: vec![
-                    ask(
-                        "loads",
-                        "`GET` the URL as the page starts, standing as a skeleton until then.",
-                        ITSELF,
-                    ),
-                    ask(
-                        "submits",
-                        "Its form, submitted as its value changes.",
-                        "As for the form.",
-                    ),
-                ],
-                entries: vec![
-                    entry!(
-                        kit::Field::password("token", "api token")
-                            .placeholder("paste the token")
-                            .hint("Stored sealed; the gateway never shows it again.")
-                    ),
-                    entry!(
-                        kit::Field::url("server", "server url")
-                            .value("htp://example")
-                            .error("Not a URL: it must start with https://.")
-                    ),
-                    entry!(
-                        kit::Field::textarea("notes", "notes")
-                            .value("Text a person wrote keeps its Case.")
-                            .warning("Saved on this device only.")
-                    ),
-                    entry!(
-                        kit::Field::select(
-                            "region",
-                            "region",
-                            [("eu-west", "eu-west"), ("us-east", "us-east")]
-                        )
-                        .value("us-east")
-                    ),
-                    entry!(
-                        kit::Field::number("slots", "upload slots")
-                            .value("4")
-                            .min(0)
-                            .max(20)
-                            .short()
-                    ),
-                    entry!(
-                        kit::Field::number("slots", "upload slots")
-                            .value("4")
-                            .compact()
-                    ),
-                    entry!(
-                        kit::Field::text("a-genre", "genre")
-                            .placeholder("leave as is")
-                            .clearable("clear-genre", "clear")
-                    ),
-                    entry!(
-                        kit::Field::select(
-                            "show",
-                            "which albums",
-                            [("", "every album"), ("dups", "held more than once")]
-                        )
-                        .submits()
-                    ),
-                    entry!(
-                        kit::Field::select("model", "model", ["…"])
-                            .loads("/stub/model")
-                            .id("story-model")
-                    ),
-                    story!(Group, "story/group.html"),
-                ],
-            },
-            Component {
-                name: "Input",
-                needs: vec![need(Piece::Datastar, &["bind", "submits"])],
-                asks: vec![],
-                entries: vec![
-                    entry!(
-                        kit::Input::text("split")
-                            .placeholder("split on")
-                            .label("separator")
-                    ),
-                    entry!(
-                        kit::Input::text("split")
-                            .placeholder("split on")
-                            .label("separator")
-                            .compact()
-                    ),
-                    entry!(
-                        kit::Input::text("title")
-                            .value("Holiday, 2024")
-                            .placeholder("untitled")
-                            .label("title")
-                            .heading()
-                    ),
-                    entry!(
-                        kit::Input::text("room")
-                            .label("room")
-                            .placeholder("bound to $room")
-                            .bind("room")
-                    ),
-                ],
-            },
-            Component {
-                name: "Select",
-                needs: vec![need(Piece::Datastar, &["bind", "submits"])],
-                asks: vec![],
-                entries: vec![
-                    entry!(
-                        kit::Select::new("sort")
-                            .options(["newest", "oldest"])
-                            .selected("oldest")
-                            .label("sort")
-                    ),
-                    entry!(
-                        kit::Select::new("sort")
-                            .options(["newest", "oldest"])
-                            .label("sort")
-                            .compact()
-                            .submits()
-                    ),
-                ],
-            },
-            Component {
-                name: "Textarea",
-                needs: vec![need(Piece::Datastar, &["bind", "submits"])],
-                asks: vec![],
-                entries: vec![
-                    entry!(
-                        kit::Textarea::new("notes")
-                            .rows(3)
-                            .placeholder("notes")
-                            .label("notes")
-                            .bind("notes")
-                    ),
-                    entry!(
-                        kit::Textarea::new("caption")
-                            .placeholder("Add a caption")
-                            .label("caption")
-                            .inline()
-                    ),
-                ],
-            },
-            Component {
-                name: "Combo",
-                needs: vec![],
-                asks: vec![],
-                entries: vec![
-                    entry!(kit::Combo::new(
-                        kit::Input::search("query")
-                            .value("Artist Album")
-                            .label("search"),
-                        kit::Button::primary("grab")
-                    )),
-                    entry!(
-                        kit::Combo::new(
-                            kit::Input::search("q")
-                                .placeholder("filter")
-                                .label("filter"),
-                            kit::Button::bordered("go")
-                        )
+                ),
+            ],
+            entries: vec![
+                entry!(kit::Button::primary("connect")),
+                entry!(kit::Button::bordered("bordered")),
+                entry!(kit::Button::standard("standard")),
+                entry!(kit::Button::quiet("quiet")),
+                entry!(kit::Button::link("link")),
+                entry!(kit::Button::over("next image").icon_only(kit::icon::CHEVRON_RIGHT)),
+                entry!(kit::Button::bordered("disconnect").bad()),
+                entry!(kit::Button::bordered("delete").bad().fill()),
+                entry!(kit::Button::quiet("remove").bad()),
+                entry!(kit::Button::bordered("filled").fill()),
+                entry!(kit::Button::bordered("export").icon(kit::icon::EXPORT)),
+                entry!(kit::Button::quiet("more").icon_only(kit::icon::MORE)),
+                entry!(
+                    kit::Button::quiet("play")
+                        .icon_only(kit::icon::PLAY)
+                        .toggles(kit::icon::PAUSE, false)
+                ),
+                entry!(
+                    kit::Button::quiet("mute")
+                        .icon_only(kit::icon::VOLUME)
+                        .toggles(kit::icon::MUTED, true)
+                ),
+                entry!(kit::Button::bordered("re-tag").compact()),
+                entry!(kit::Button::primary("apply").compact()),
+                entry!(
+                    kit::Button::quiet("pin")
+                        .icon_only(kit::icon::PIN)
                         .compact()
-                    ),
-                ],
-            },
-            Component {
-                name: "RepeatField",
-                needs: vec![need(Piece::Datastar, &[])],
-                asks: vec![],
-                entries: vec![entry!(
-                    kit::RepeatField::new(
-                        "magnet links",
-                        kit::Input::url("magnet").placeholder("paste a magnet link"),
-                        "add another",
-                        "remove this link"
+                ),
+                entry!(kit::Button::primary("connecting").busy(true)),
+                entry!(kit::Button::bordered("disabled").disabled(true)),
+                entry!(kit::Button::primary("sign in").href("#Button")),
+                entry!(
+                    kit::Button::link("load in place")
+                        .href("/stub/place?button")
+                        .in_place()
+                ),
+                entry!(kit::Button::primary("rescan").post("/stub/slow")),
+                entry!(
+                    kit::Button::bordered("retry")
+                        .post("/stub/slow")
+                        .busy_key("card-1")
+                ),
+                entry!(
+                    kit::Button::bordered("next copy")
+                        .post("/stub/slow?next")
+                        .busy_key("card-1")
+                ),
+                entry!(
+                    kit::Button::bordered("remove album")
+                        .bad()
+                        .post("/stub/slow")
+                        .confirm(
+                            "remove Held on the Tips of Fingers from the library?",
+                            "remove"
+                        )
+                ),
+                entry!(
+                    kit::Button::quiet("close unpinned")
+                        .post("/stub/slow")
+                        .confirm("close every unpinned search?", "close them")
+                        .detail("Pinned searches stay open; the rest lose their results.")
+                        .yes_bad()
+                ),
+                entry!(
+                    kit::Button::primary("rename files")
+                        .post("/stub/slow")
+                        .preview("/stub/preview", "rename three files?", "rename")
+                ),
+            ],
+        },
+        Component {
+            name: "Link",
+            needs: vec![
+                need(Piece::Datastar, &["in_place"]),
+                need(Piece::Navigation, &["in_place"]),
+            ],
+            asks: vec![ask(
+                "in_place",
+                "`GET` its address on a plain click. A modified click follows the link.",
+                PAGE,
+            )],
+            entries: vec![
+                entry!(kit::Link::new("accounts", "#Link")),
+                entry!(
+                    kit::Link::new("load in place", "/stub/place")
+                        .in_place()
+                        .busy_key("story-place")
+                ),
+                story!(CardLink, "story/card.html"),
+            ],
+        },
+    ]
+}
+
+fn fields() -> Vec<Component> {
+    vec![
+        Component {
+            name: "Field",
+            needs: vec![need(
+                Piece::Datastar,
+                &["loads", "submits", "bind", "clearable"],
+            )],
+            asks: vec![
+                ask(
+                    "loads",
+                    "`GET` the URL as the page starts, standing as a skeleton until then.",
+                    ITSELF,
+                ),
+                ask(
+                    "submits",
+                    "Its form, submitted as its value changes.",
+                    "As for the form.",
+                ),
+            ],
+            entries: vec![
+                entry!(
+                    kit::Field::password("token", "api token")
+                        .placeholder("paste the token")
+                        .hint("Stored sealed; the gateway never shows it again.")
+                ),
+                entry!(
+                    kit::Field::url("server", "server url")
+                        .value("htp://example")
+                        .error("Not a URL: it must start with https://.")
+                ),
+                entry!(
+                    kit::Field::textarea("notes", "notes")
+                        .value("Text a person wrote keeps its Case.")
+                        .warning("Saved on this device only.")
+                ),
+                entry!(
+                    kit::Field::select(
+                        "region",
+                        "region",
+                        [("eu-west", "eu-west"), ("us-east", "us-east")]
                     )
-                    .values(["magnet:?xt=urn:btih:1", "magnet:?xt=urn:btih:2"])
-                    .paste("paste from the clipboard")
-                    .split_words()
-                    .hint("Paste several at once and each takes a row.")
-                )],
-            },
-            Component {
-                name: "Check",
-                needs: vec![need(Piece::Datastar, &["bind"])],
-                asks: vec![],
-                entries: vec![
-                    entry!(kit::Check::new("lossless", "lossless only").checked(true)),
-                    entry!(kit::Check::radio("quality", "lossless", "lossless").checked(true)),
-                    entry!(kit::Check::radio("quality", "any", "any")),
-                    entry!(
-                        kit::Check::new("path", "select Untrue")
-                            .bare()
-                            .value("/music/untrue")
-                    ),
-                    entry!(
-                        kit::Check::radio("to", "", "a new album")
-                            .picture_icon(kit::icon::PLUS)
-                            .checked(true)
-                    ),
-                    entry!(
-                        kit::Check::radio("to", "a1", "Holiday, 2024")
-                            .picture("")
-                            .detail("12 images · 48 MB")
-                    ),
-                    entry!(kit::Check::new("spares", "spares too").bind("spares")),
-                ],
-            },
-            Component {
-                name: "Toggle",
-                needs: vec![need(Piece::Datastar, &["bind"])],
-                asks: vec![],
-                entries: vec![
-                    entry!(kit::Toggle::new("notify", "notify when done").checked(true)),
-                    entry!(kit::Toggle::new("lossy", "include lossy copies").bind("lossy")),
-                ],
-            },
-            Component {
-                name: "controls in a row",
-                needs: vec![],
-                asks: vec![],
-                entries: vec![story!(Heights, "story/heights.html")],
-            },
-        ],
-    }
+                    .value("us-east")
+                ),
+                entry!(
+                    kit::Field::number("slots", "upload slots")
+                        .value("4")
+                        .min(0)
+                        .max(20)
+                        .short()
+                ),
+                entry!(
+                    kit::Field::number("slots", "upload slots")
+                        .value("4")
+                        .compact()
+                ),
+                entry!(
+                    kit::Field::text("a-genre", "genre")
+                        .placeholder("leave as is")
+                        .clearable("clear-genre", "clear")
+                ),
+                entry!(
+                    kit::Field::select(
+                        "show",
+                        "which albums",
+                        [("", "every album"), ("dups", "held more than once")]
+                    )
+                    .submits()
+                ),
+                entry!(
+                    kit::Field::select("model", "model", ["…"])
+                        .loads("/stub/model")
+                        .id("story-model")
+                ),
+                story!(Group, "story/group.html"),
+            ],
+        },
+        Component {
+            name: "Input",
+            needs: vec![need(Piece::Datastar, &["bind", "submits"])],
+            asks: vec![],
+            entries: vec![
+                entry!(
+                    kit::Input::text("split")
+                        .placeholder("split on")
+                        .label("separator")
+                ),
+                entry!(
+                    kit::Input::text("split")
+                        .placeholder("split on")
+                        .label("separator")
+                        .compact()
+                ),
+                entry!(
+                    kit::Input::text("title")
+                        .value("Holiday, 2024")
+                        .placeholder("untitled")
+                        .label("title")
+                        .heading()
+                ),
+                entry!(
+                    kit::Input::text("room")
+                        .label("room")
+                        .placeholder("bound to $room")
+                        .bind("room")
+                ),
+            ],
+        },
+        Component {
+            name: "Select",
+            needs: vec![need(Piece::Datastar, &["bind", "submits"])],
+            asks: vec![],
+            entries: vec![
+                entry!(
+                    kit::Select::new("sort")
+                        .options(["newest", "oldest"])
+                        .selected("oldest")
+                        .label("sort")
+                ),
+                entry!(
+                    kit::Select::new("sort")
+                        .options(["newest", "oldest"])
+                        .label("sort")
+                        .compact()
+                        .submits()
+                ),
+            ],
+        },
+        Component {
+            name: "Textarea",
+            needs: vec![need(Piece::Datastar, &["bind", "submits"])],
+            asks: vec![],
+            entries: vec![
+                entry!(
+                    kit::Textarea::new("notes")
+                        .rows(3)
+                        .placeholder("notes")
+                        .label("notes")
+                        .bind("notes")
+                ),
+                entry!(
+                    kit::Textarea::new("caption")
+                        .placeholder("Add a caption")
+                        .label("caption")
+                        .inline()
+                ),
+            ],
+        },
+        Component {
+            name: "Combo",
+            needs: vec![],
+            asks: vec![],
+            entries: vec![
+                entry!(kit::Combo::new(
+                    kit::Input::search("query")
+                        .value("Artist Album")
+                        .label("search"),
+                    kit::Button::primary("grab")
+                )),
+                entry!(
+                    kit::Combo::new(
+                        kit::Input::search("q")
+                            .placeholder("filter")
+                            .label("filter"),
+                        kit::Button::bordered("go")
+                    )
+                    .compact()
+                ),
+            ],
+        },
+        Component {
+            name: "RepeatField",
+            needs: vec![need(Piece::Datastar, &[])],
+            asks: vec![],
+            entries: vec![entry!(
+                kit::RepeatField::new(
+                    "magnet links",
+                    kit::Input::url("magnet").placeholder("paste a magnet link"),
+                    "add another",
+                    "remove this link"
+                )
+                .values(["magnet:?xt=urn:btih:1", "magnet:?xt=urn:btih:2"])
+                .paste("paste from the clipboard")
+                .split_words()
+                .hint("Paste several at once and each takes a row.")
+            )],
+        },
+        Component {
+            name: "Check",
+            needs: vec![need(Piece::Datastar, &["bind"])],
+            asks: vec![],
+            entries: vec![
+                entry!(kit::Check::new("lossless", "lossless only").checked(true)),
+                entry!(kit::Check::radio("quality", "lossless", "lossless").checked(true)),
+                entry!(kit::Check::radio("quality", "any", "any")),
+                entry!(
+                    kit::Check::new("path", "select Untrue")
+                        .bare()
+                        .value("/music/untrue")
+                ),
+                entry!(
+                    kit::Check::radio("to", "", "a new album")
+                        .picture_icon(kit::icon::PLUS)
+                        .checked(true)
+                ),
+                entry!(
+                    kit::Check::radio("to", "a1", "Holiday, 2024")
+                        .picture("")
+                        .detail("12 images · 48 MB")
+                ),
+                entry!(kit::Check::new("spares", "spares too").bind("spares")),
+            ],
+        },
+        Component {
+            name: "Toggle",
+            needs: vec![need(Piece::Datastar, &["bind"])],
+            asks: vec![],
+            entries: vec![
+                entry!(kit::Toggle::new("notify", "notify when done").checked(true)),
+                entry!(kit::Toggle::new("lossy", "include lossy copies").bind("lossy")),
+            ],
+        },
+        Component {
+            name: "controls in a row",
+            needs: vec![],
+            asks: vec![],
+            entries: vec![story!(Heights, "story/heights.html")],
+        },
+    ]
 }
 
-fn forms() -> Page {
-    Page {
-        slug: "forms",
-        intro: "A form keeps its real method and action, so it is a form before any script. Its submit is busy for as long as its request runs.",
-        components: vec![
-            Component {
-                name: "Form",
-                needs: vec![need(Piece::Datastar, &["post", "get", "live"])],
-                asks: vec![
-                    ask(
-                        "post",
-                        "`POST` to the action with its fields, once the browser finds them valid.",
-                        "The form again with each `kit::Field::error(…)` when refused; when taken, what changed and `kit::Flash::ok(…)`.",
-                    ),
-                    ask(
-                        "get",
-                        "`GET` the action with its fields as the query.",
-                        "The results' region, as a patch.",
-                    ),
-                    ask(
-                        "live",
-                        "The same request a third of a second after the person stops typing, each one cancelling the last.",
-                        "As for `get`.",
-                    ),
-                    ask(
-                        "plain",
-                        "A `POST` the browser makes, with no script and no Datastar header. The route checks the request's origin itself.",
-                        "A page, or a redirect to one.",
-                    ),
-                ],
-                entries: vec![
-                    story!(FormStory, "story/form.html"),
-                    story!(Search, "story/search.html"),
-                    story!(Actions, "story/actions.html"),
-                    story!(AskingForm, "story/asking_form.html"),
-                    story!(
-                        Repeated,
-                        "story/repeated.html",
-                        credentials: Vec<(&'static str, &'static str)> = vec![
-                            ("story-cred-github", "/stub/slow?github"),
-                            ("story-cred-slack", "/stub/slow?slack"),
-                        ]
-                    ),
-                ],
-            },
-            Component {
-                name: "Selection",
-                needs: vec![need(Piece::Datastar, &[])],
-                asks: vec![ask(
-                    "new",
-                    "What each action in it asks for with `sends`: the ticked rows' values under the selection's name, or `all=1`. With nothing ticked, nothing.",
-                    "The rows that changed. The answer does not need to untick the rest.",
-                )],
-                entries: vec![
-                    story!(
-                        SelectionStory,
-                        "story/selection.html",
-                        albums: Vec<(&'static str, &'static str, &'static str)> = vec![
-                            ("/music/untrue", "Burial: Untrue", ""),
-                            ("/music/love", "Phace: Love Songs", "spare"),
-                            ("/music/held", "Polar Bear: Held on the Tips of Fingers", ""),
-                        ]
-                    ),
-                    entry!(kit::Selection::new("story-bare", "path")),
-                ],
-            },
-            Component {
-                name: "SelectionCount",
-                needs: vec![],
-                asks: vec![],
-                entries: vec![],
-            },
-            Component {
-                name: "SelectionBar",
-                needs: vec![],
-                asks: vec![],
-                entries: vec![],
-            },
-        ],
-    }
+fn forms() -> Vec<Component> {
+    vec![
+        Component {
+            name: "Form",
+            needs: vec![need(Piece::Datastar, &["post", "get", "live"])],
+            asks: vec![
+                ask(
+                    "post",
+                    "`POST` to the action with its fields, once the browser finds them valid.",
+                    "The form again with each `kit::Field::error(…)` when refused; when taken, what changed and `kit::Flash::ok(…)`.",
+                ),
+                ask(
+                    "get",
+                    "`GET` the action with its fields as the query.",
+                    "The results' region, as a patch.",
+                ),
+                ask(
+                    "live",
+                    "The same request a third of a second after the person stops typing, each one cancelling the last.",
+                    "As for `get`.",
+                ),
+                ask(
+                    "plain",
+                    "A `POST` the browser makes, with no script and no Datastar header. The route checks the request's origin itself.",
+                    "A page, or a redirect to one.",
+                ),
+            ],
+            entries: vec![
+                story!(FormStory, "story/form.html"),
+                story!(Search, "story/search.html"),
+                story!(Actions, "story/actions.html"),
+                story!(AskingForm, "story/asking_form.html"),
+                story!(
+                    Repeated,
+                    "story/repeated.html",
+                    credentials: Vec<(&'static str, &'static str)> = vec![
+                        ("story-cred-github", "/stub/slow?github"),
+                        ("story-cred-slack", "/stub/slow?slack"),
+                    ]
+                ),
+            ],
+        },
+        Component {
+            name: "Selection",
+            needs: vec![need(Piece::Datastar, &[])],
+            asks: vec![ask(
+                "new",
+                "What each action in it asks for with `sends`: the ticked rows' values under the selection's name, or `all=1`. With nothing ticked, nothing.",
+                "The rows that changed. The answer does not need to untick the rest.",
+            )],
+            entries: vec![
+                story!(
+                    SelectionStory,
+                    "story/selection.html",
+                    albums: Vec<(&'static str, &'static str, &'static str)> = vec![
+                        ("/music/untrue", "Burial: Untrue", ""),
+                        ("/music/love", "Phace: Love Songs", "spare"),
+                        ("/music/held", "Polar Bear: Held on the Tips of Fingers", ""),
+                    ]
+                ),
+                entry!(kit::Selection::new("story-bare", "path")),
+            ],
+        },
+        Component {
+            name: "SelectionCount",
+            needs: vec![need(Piece::Datastar, &[])],
+            asks: vec![],
+            entries: vec![],
+        },
+        Component {
+            name: "SelectionBar",
+            needs: vec![need(Piece::Datastar, &[])],
+            asks: vec![],
+            entries: vec![],
+        },
+    ]
 }
 
-fn status() -> Page {
-    Page {
-        slug: "status",
-        intro: "How something stands, and how far along it is. The word always says what the colour does, and a meter is named for a screen reader.",
-        components: vec![
-            Component {
-                name: "Status",
-                needs: vec![need(Piece::Datastar, &["loads", "busy_with"])],
-                asks: vec![ask("loads", "`GET` the URL as the page starts.", ITSELF)],
-                entries: vec![
-                    entry!(kit::Status::ok("connected")),
-                    entry!(kit::Status::warn("not configured")),
-                    entry!(kit::Status::bad("rejected")),
-                    entry!(kit::Status::wait("queued")),
-                    entry!(kit::Status::neutral("configured")),
-                    entry!(kit::Status::wait("checking").busy(true)),
-                    entry!(kit::Status::wait("last checked an hour ago").italic()),
-                    entry!(kit::Status::wait("busy with its card").busy_with("card-1")),
-                    entry!(
-                        kit::Status::wait("checking")
-                            .loads("/stub/status")
-                            .id("story-status")
-                    ),
-                ],
-            },
-            Component {
-                name: "Meter",
-                needs: vec![],
-                asks: vec![],
-                entries: vec![
-                    entry!(kit::Meter::new(40, 100).label("download")),
-                    entry!(kit::Meter::new(80, 100).tone(kit::Tone::Ok).label("scan")),
-                    entry!(kit::Meter::new(30, 100).tone(kit::Tone::Warn).label("disk")),
-                    entry!(
-                        kit::Meter::new(60, 100)
-                            .tone(kit::Tone::Bad)
-                            .label("errors")
-                    ),
-                    entry!(kit::Meter::waiting().label("connecting")),
-                ],
-            },
-            Component {
-                name: "Transfer",
-                needs: vec![
-                    need(Piece::Datastar, &[]),
-                    need(Piece::ServerClock, &["rate"]),
-                ],
-                asks: vec![],
-                entries: vec![
-                    entry!(
-                        kit::Transfer::new(12_900_000_u64, 48_300_000_u64)
-                            .rate(1_400_000_u64, STORY_AT)
-                            .label("download")
-                    ),
-                    entry!(
-                        kit::Transfer::new(31_000_000_u64, 48_300_000_u64)
-                            .tone(kit::Tone::Warn)
-                            .label("download")
-                    ),
-                    entry!(
-                        kit::Transfer::new(2_400_000_u64, 0_u64)
-                            .rate(310_000_u64, STORY_AT)
-                            .label("upload")
-                    ),
-                    entry!(
-                        kit::Transfer::new(31_000_000_u64, 48_300_000_u64)
-                            .rate(2_100_000_u64, STORY_AT)
-                            .units(kit::Units::Decimal)
-                            .label("upload")
-                    ),
-                    // Drawn with nothing done, for the page's script to feed by setting its data attributes.
-                    entry!(
-                        kit::Transfer::new(0_u64, 0_u64)
-                            .label("upload")
-                            .id("story-upload")
-                    ),
-                ],
-            },
-            Component {
-                name: "Spinner",
-                needs: vec![],
-                asks: vec![],
-                entries: vec![
-                    entry!(kit::Spinner::new()),
-                    entry!(kit::Spinner::new().label("loading the album")),
-                    entry!(kit::Spinner::new().large().label("buffering")),
-                ],
-            },
-            Component {
-                name: "Cover",
-                needs: vec![need(Piece::Datastar, &[])],
-                asks: vec![],
-                entries: vec![
-                    story!(CoverStory, "story/cover.html"),
-                    entry!(
-                        kit::Cover::with("story-picker")
-                            .content(kit::Status::ok("held underneath"))
-                            .busy(true)
-                    ),
-                ],
-            },
-        ],
-    }
+fn status() -> Vec<Component> {
+    vec![
+        Component {
+            name: "Status",
+            needs: vec![need(Piece::Datastar, &["loads", "busy_with"])],
+            asks: vec![ask("loads", "`GET` the URL as the page starts.", ITSELF)],
+            entries: vec![
+                entry!(kit::Status::ok("connected")),
+                entry!(kit::Status::warn("not configured")),
+                entry!(kit::Status::bad("rejected")),
+                entry!(kit::Status::wait("queued")),
+                entry!(kit::Status::neutral("configured")),
+                entry!(kit::Status::wait("checking").busy(true)),
+                entry!(kit::Status::wait("last checked an hour ago").italic()),
+                entry!(kit::Status::wait("busy with its card").busy_with("card-1")),
+                entry!(
+                    kit::Status::wait("checking")
+                        .loads("/stub/status")
+                        .id("story-status")
+                ),
+            ],
+        },
+        Component {
+            name: "Meter",
+            needs: vec![],
+            asks: vec![],
+            entries: vec![
+                entry!(kit::Meter::new(40, 100).label("download")),
+                entry!(kit::Meter::new(80, 100).tone(kit::Tone::Ok).label("scan")),
+                entry!(kit::Meter::new(30, 100).tone(kit::Tone::Warn).label("disk")),
+                entry!(
+                    kit::Meter::new(60, 100)
+                        .tone(kit::Tone::Bad)
+                        .label("errors")
+                ),
+                entry!(kit::Meter::waiting().label("connecting")),
+            ],
+        },
+        Component {
+            name: "Transfer",
+            needs: vec![
+                need(Piece::Datastar, &[]),
+                need(Piece::ServerClock, &["rate"]),
+            ],
+            asks: vec![],
+            entries: vec![
+                entry!(
+                    kit::Transfer::new(12_900_000_u64, 48_300_000_u64)
+                        .rate(1_400_000_u64, STORY_AT)
+                        .label("download")
+                ),
+                entry!(
+                    kit::Transfer::new(31_000_000_u64, 48_300_000_u64)
+                        .tone(kit::Tone::Warn)
+                        .label("download")
+                ),
+                entry!(
+                    kit::Transfer::new(2_400_000_u64, 0_u64)
+                        .rate(310_000_u64, STORY_AT)
+                        .label("upload")
+                ),
+                entry!(
+                    kit::Transfer::new(31_000_000_u64, 48_300_000_u64)
+                        .rate(2_100_000_u64, STORY_AT)
+                        .units(kit::Units::Decimal)
+                        .label("upload")
+                ),
+                // Drawn with nothing done, for the page's script to feed by setting its data attributes.
+                entry!(
+                    kit::Transfer::new(0_u64, 0_u64)
+                        .label("upload")
+                        .id("story-upload")
+                ),
+            ],
+        },
+        Component {
+            name: "Spinner",
+            needs: vec![],
+            asks: vec![],
+            entries: vec![
+                entry!(kit::Spinner::new()),
+                entry!(kit::Spinner::new().label("loading the album")),
+                entry!(kit::Spinner::new().large().label("buffering")),
+            ],
+        },
+        Component {
+            name: "Cover",
+            needs: vec![need(Piece::Datastar, &[])],
+            asks: vec![],
+            entries: vec![
+                story!(CoverStory, "story/cover.html"),
+                entry!(
+                    kit::Cover::with("story-picker")
+                        .content(kit::Status::ok("held underneath"))
+                        .busy(true)
+                ),
+            ],
+        },
+    ]
 }
 
-fn messages() -> Page {
-    Page {
-        slug: "messages",
-        intro: "What the page says in place, what floats over it, and the dialogs that ask.",
-        components: vec![
+fn messages() -> Vec<Component> {
+    vec![
             Component {
                 name: "Notice",
                 needs: vec![],
@@ -739,7 +721,7 @@ fn messages() -> Page {
             },
             Component {
                 name: "Sheet",
-                needs: vec![need(Piece::Datastar, &["loads"])],
+                needs: vec![need(Piece::Datastar, &[])],
                 asks: vec![
                     ask(
                         "loads",
@@ -777,15 +759,11 @@ fn messages() -> Page {
                         .confirm("ban this user?", "ban")),
                 ],
             },
-        ],
-    }
+    ]
 }
 
-fn content() -> Page {
-    Page {
-        slug: "content",
-        intro: "What a page shows: things on panels, labels and values, times in the reader's zone, and values to copy or scan.",
-        components: vec![
+fn content() -> Vec<Component> {
+    vec![
             Component {
                 name: "Card",
                 needs: vec![],
@@ -873,155 +851,148 @@ fn content() -> Page {
                 asks: vec![],
                 entries: vec![entry!(kit::Qr::new("https://koan.rocks/join/x1").expect("fits").label("invite link"))],
             },
-        ],
-    }
+    ]
 }
 
-fn frame() -> Page {
-    Page {
-        slug: "frame",
-        intro: "The page around the content: its head, the bar over it, the ways between its pages and the foot beneath.",
-        components: vec![
-            Component {
-                name: "Head",
-                needs: vec![],
-                asks: vec![],
-                entries: vec![placed(
-                    include_str!("../../templates/story/shell.html").trim_end(),
-                )],
-            },
-            Component {
-                name: "TopBar",
-                needs: vec![],
-                asks: vec![],
-                entries: vec![story!(Frame, "story/topbar.html")],
-            },
-            Component {
-                name: "Tabs",
-                needs: vec![],
-                asks: vec![],
-                entries: vec![entry!(
-                    kit::Tabs::new("pages")
-                        .scrolls()
-                        .tab(
-                            kit::Tab::new("search", "/stub/place?search")
-                                .current(true)
-                                .in_place()
-                        )
-                        .tabs(
-                            [
-                                "downloads",
-                                "uploads",
-                                "library",
-                                "triage",
-                                "rooms",
-                                "messages",
-                                "users",
-                                "bans",
-                                "settings",
-                                "log"
-                            ]
-                            .map(|page| kit::Tab::new(
-                                page,
-                                "/stub/place"
-                            )
-                            .in_place())
-                        )
-                )],
-            },
-            Component {
-                name: "Tab",
-                needs: vec![
-                    need(Piece::Datastar, &["in_place"]),
-                    need(Piece::Navigation, &["in_place"]),
-                ],
-                asks: vec![ask(
-                    "in_place",
-                    "`GET` its address on a plain click, as a `Link` does.",
-                    PAGE,
-                )],
-                entries: vec![
-                    entry!(
-                        kit::Tab::new("Burial", "/stub/place?burial")
+fn frame() -> Vec<Component> {
+    vec![
+        Component {
+            name: "Head",
+            needs: vec![],
+            asks: vec![],
+            entries: vec![placed(
+                include_str!("../../templates/story/shell.html").trim_end(),
+            )],
+        },
+        Component {
+            name: "TopBar",
+            needs: vec![
+                need(Piece::Datastar, &["in_place"]),
+                need(Piece::Navigation, &["in_place"]),
+            ],
+            asks: vec![],
+            entries: vec![
+                entry!(kit::TopBar::new("dither", "#TopBar").in_place()),
+                story!(Frame, "story/topbar.html"),
+            ],
+        },
+        Component {
+            name: "Tabs",
+            needs: vec![],
+            asks: vec![],
+            entries: vec![entry!(
+                kit::Tabs::new("pages")
+                    .scrolls()
+                    .tab(
+                        kit::Tab::new("search", "/stub/place?search")
                             .current(true)
                             .in_place()
-                    ),
-                    entry!(
-                        kit::Tab::new("Phace", "/stub/place?phace")
-                            .count(12)
-                            .action(
-                                kit::Button::quiet("close")
-                                    .icon_only(kit::icon::CLOSE)
-                                    .compact()
-                                    .post("/stub/slow")
-                            )
-                    ),
-                    entry!(kit::Tab::new("Moodymann", "/stub/place?moodymann").busy(true)),
-                    entry!(
-                        kit::Tab::new("Basic Channel", "/stub/place?basic").tone(kit::Tone::Bad)
-                    ),
-                    entry!(
-                        kit::Tab::new("Shackleton", "/stub/place?shackleton")
-                            .count(31)
-                            .italic()
-                    ),
-                ],
-            },
-            Component {
-                name: "Navigation",
-                needs: vec![need(Piece::Datastar, &[])],
-                asks: vec![ask(
-                    "new",
-                    "`GET` the address of any link pressed inside an element marked `data-kit-in-place`, and of the entry Back or Forward lands on.",
-                    PAGE,
-                )],
-                entries: vec![
-                    placed("// once, in the shell\nkit::Navigation::new()"),
-                    story!(InPlace, "story/in_place.html"),
-                ],
-            },
-            Component {
-                name: "Wordmark",
-                needs: vec![
-                    need(Piece::Datastar, &["in_place"]),
-                    need(Piece::Navigation, &["in_place"]),
-                ],
-                asks: vec![],
-                entries: vec![
-                    entry!(
-                        kit::Wordmark::new("dither", "#Wordmark").home_label("dither: your albums")
-                    ),
-                    entry!(kit::Wordmark::new("séanced", "/stub/place?home").in_place()),
-                ],
-            },
-            Component {
-                name: "SkipLink",
-                needs: vec![],
-                asks: vec![],
-                entries: vec![placed(
-                    "// the first thing in the <body>, seen once Tab reaches it\nkit::SkipLink::new(\"skip to content\", \"main\")",
-                )],
-            },
-            Component {
-                name: "Footer",
-                needs: vec![],
-                asks: vec![],
-                entries: vec![entry!(kit::Footer::new().body(kit::Release::new(
-                    "dither",
-                    "0.18.6",
-                    "https://github.com/radiosilence/dither"
-                )))],
-            },
-            Component {
-                name: "Release",
-                needs: vec![],
-                asks: vec![],
-                entries: vec![entry!(kit::Release::new(
-                    "séanced",
-                    "0.25.0",
-                    "https://github.com/radiosilence/seanced"
-                ))],
-            },
-        ],
-    }
+                    )
+                    .tabs(
+                        [
+                            "downloads",
+                            "uploads",
+                            "library",
+                            "triage",
+                            "rooms",
+                            "messages",
+                            "users",
+                            "bans",
+                            "settings",
+                            "log"
+                        ]
+                        .map(|page| kit::Tab::new(page, "/stub/place").in_place())
+                    )
+            )],
+        },
+        Component {
+            name: "Tab",
+            needs: vec![
+                need(Piece::Datastar, &["in_place"]),
+                need(Piece::Navigation, &["in_place"]),
+            ],
+            asks: vec![ask(
+                "in_place",
+                "`GET` its address on a plain click, as a `Link` does.",
+                PAGE,
+            )],
+            entries: vec![
+                entry!(
+                    kit::Tab::new("Burial", "/stub/place?burial")
+                        .current(true)
+                        .in_place()
+                ),
+                entry!(
+                    kit::Tab::new("Phace", "/stub/place?phace")
+                        .count(12)
+                        .action(
+                            kit::Button::quiet("close")
+                                .icon_only(kit::icon::CLOSE)
+                                .compact()
+                                .post("/stub/slow")
+                        )
+                ),
+                entry!(kit::Tab::new("Moodymann", "/stub/place?moodymann").busy(true)),
+                entry!(kit::Tab::new("Basic Channel", "/stub/place?basic").tone(kit::Tone::Bad)),
+                entry!(
+                    kit::Tab::new("Shackleton", "/stub/place?shackleton")
+                        .count(31)
+                        .italic()
+                ),
+            ],
+        },
+        Component {
+            name: "Navigation",
+            needs: vec![need(Piece::Datastar, &[])],
+            asks: vec![ask(
+                "new",
+                "`GET` the address of any link pressed inside an element marked `data-kit-in-place`, and of the entry Back or Forward lands on.",
+                PAGE,
+            )],
+            entries: vec![
+                placed("// once, in the shell\nkit::Navigation::new()"),
+                story!(InPlace, "story/in_place.html"),
+            ],
+        },
+        Component {
+            name: "Wordmark",
+            needs: vec![
+                need(Piece::Datastar, &["in_place"]),
+                need(Piece::Navigation, &["in_place"]),
+            ],
+            asks: vec![],
+            entries: vec![
+                entry!(kit::Wordmark::new("dither", "#Wordmark").home_label("dither: your albums")),
+                entry!(kit::Wordmark::new("séanced", "/stub/place?home").in_place()),
+            ],
+        },
+        Component {
+            name: "SkipLink",
+            needs: vec![],
+            asks: vec![],
+            entries: vec![placed(
+                "// the first thing in the <body>, seen once Tab reaches it\nkit::SkipLink::new(\"skip to content\", \"main\")",
+            )],
+        },
+        Component {
+            name: "Footer",
+            needs: vec![],
+            asks: vec![],
+            entries: vec![entry!(kit::Footer::new().body(kit::Release::new(
+                "dither",
+                "0.18.6",
+                "https://github.com/radiosilence/dither"
+            )))],
+        },
+        Component {
+            name: "Release",
+            needs: vec![],
+            asks: vec![],
+            entries: vec![entry!(kit::Release::new(
+                "séanced",
+                "0.25.0",
+                "https://github.com/radiosilence/seanced"
+            ))],
+        },
+    ]
 }

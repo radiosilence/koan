@@ -1,4 +1,4 @@
-//! The kōan web kit as askama components, wired for Datastar.
+//! The kōan kit for web as askama components, wired for Datastar.
 //!
 //! The kit's stylesheet (`theme.css`, which this crate carries) draws plain elements in the kōan look and gives a
 //! handful of classes for the rest. This crate writes the markup around those classes once, so every app draws a
@@ -59,6 +59,11 @@
 //! `mise run web:css` finds the crate's source with `cargo metadata` and imports `theme.css` from there, so the version in
 //! `Cargo.lock` names both the markup and the rules that draw it. The components use the kit's classes alone, never a
 //! utility an app's Tailwind would have to find, and a test fails on a class the kit has no rule for.
+
+/// The storybook's first page of instructions, whose Rust compiles here.
+#[cfg(doctest)]
+#[doc = include_str!("storybook/getting-started.md")]
+struct GettingStarted;
 
 mod action;
 mod arg;

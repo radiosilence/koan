@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en-GB">
 <head>
@@ -6,244 +7,231 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<title>foundations · kōan web kit</title>
+<title>containers · kōan kit for web</title>
 <link rel="preload" href="../geist-mono.woff2?v=4a0c51217eb6bd13" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../out.css">
-<meta name="description" content="Every component of the kōan web kit in every state, with the call that draws it, its markup and its contract.">
+<meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
 <link rel="icon" href="data:,">
 </head>
 <body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.span((n - x) / r * 1000)) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
-<a class="skip" href="#main">skip to the kit</a>
+<a class="skip" href="#main">skip to content</a>
 <header class="topbar">
-  <div class="mark"><a href="../" class="wordmark">kōan web kit</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.20.0">0.20.0</a></div>
+  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.20.0">0.20.0</a></div>
   
   <a href="https://docs.rs/koan-kit-web">docs.rs</a>
-  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">source</a>
-  <nav class="tabs scrolls" aria-label="pages"><span class="tab"><a href="../">overview</a></span><span class="tab current"><a href="../foundations/" aria-current="page">foundations</a></span><span class="tab"><a href="../buttons/">buttons</a></span><span class="tab"><a href="../fields/">fields</a></span><span class="tab"><a href="../forms/">forms</a></span><span class="tab"><a href="../status/">status</a></span><span class="tab"><a href="../messages/">messages</a></span><span class="tab"><a href="../content/">content</a></span><span class="tab"><a href="../frame/">frame</a></span><span class="tab"><a href="../icons/">icons</a></span></nav>
+  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">github</a>
 
 </header>
-<div class="grid max-w-7xl grid-cols-1 gap-x-12 px-4 pt-8 lg:grid-cols-[13rem_minmax(0,1fr)] lg:pt-12">
-<nav aria-label="On this page" class="text-meta max-lg:mb-8 lg:sticky lg:top-32 lg:max-h-[calc(100dvh-9rem)] lg:self-start lg:overflow-y-auto">
-  <ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-2 p-0 lg:grid">
-    <li><a href="#colour" class="text-muted hover:text-ink hover:no-underline">colour</a></li>
-    <li><a href="#type" class="text-muted hover:text-ink hover:no-underline">type</a></li>
-    <li><a href="#size" class="text-muted hover:text-ink hover:no-underline">size</a></li>
-    <li><a href="#containers" class="text-muted hover:text-ink hover:no-underline">containers</a></li>
-
-  </ul>
+<div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
+<nav aria-label="Storybook" class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7">
+  <div class="max-lg:hidden">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
+      </li>
+      <li>
+        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
+      </li>
+      <li>
+        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
+      </li>
+      <li>
+        <a href="../containers/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
+      </li>
+      <li>
+        <a href="../forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
+      </li>
+      <li>
+        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
+      </li>
+      <li>
+        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div>
+  <div class="lg:hidden"><details class="disclosure text-meta">
+  <summary>all pages</summary>
+  <div><div class="py-4">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
+      </li>
+      <li>
+        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
+      </li>
+      <li>
+        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
+      </li>
+      <li>
+        <a href="../containers/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
+      </li>
+      <li>
+        <a href="../forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
+      </li>
+      <li>
+        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
+      </li>
+      <li>
+        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div></div>
+</details></div>
 </nav>
-<main id="main" class="min-w-0 wrap-anywhere">
-<h1 class="mt-0">foundations</h1>
-<p class="mb-12 max-w-[72ch] text-muted">Tailwind's own palette, radii, shadows and type sizes are removed, so these are the only words a template has. Corners are square, and a region is told apart by its ground or a hairline.</p>
-
-<section id="colour" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title">colour</h2>
-  <p class="max-w-[72ch] text-control">Each is a custom property, and a Tailwind colour of the same name: <code class="text-strong">text-muted</code>, <code class="text-strong">bg-surface</code>, <code class="text-strong">border-rule</code>. An app sets <code class="text-strong">--brand</code> in both schemes. The figure is the contrast of text in that colour on the page's ground or a panel's, whichever is less.</p>
-  <ul class="m-0 list-none p-0 text-meta">
-    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
-      <code class="text-strong max-md:col-span-2">bg</code>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#1e1e1e"/></svg>
-        <span class="grid"><code class="select-all">#1e1e1e</code><span class="text-fine text-muted">dark</span></span>
-      </span>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#ffffff"/></svg>
-        <span class="grid"><code class="select-all">#ffffff</code><span class="text-fine text-muted">light</span></span>
-      </span>
-      <span class="text-muted max-md:col-span-2">The page&#39;s ground.</span>
-    </li>
-    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
-      <code class="text-strong max-md:col-span-2">surface</code>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#2a2a2a"/></svg>
-        <span class="grid"><code class="select-all">#2a2a2a</code><span class="text-fine text-muted">dark</span></span>
-      </span>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#f2f2f2"/></svg>
-        <span class="grid"><code class="select-all">#f2f2f2</code><span class="text-fine text-muted">light</span></span>
-      </span>
-      <span class="text-muted max-md:col-span-2">A panel, a code value, a picture&#39;s empty square.</span>
-    </li>
-    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
-      <code class="text-strong max-md:col-span-2">rule</code>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#383838"/></svg>
-        <span class="grid"><code class="select-all">#383838</code><span class="text-fine text-muted">dark</span></span>
-      </span>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#e0e0e0"/></svg>
-        <span class="grid"><code class="select-all">#e0e0e0</code><span class="text-fine text-muted">light</span></span>
-      </span>
-      <span class="text-muted max-md:col-span-2">Hairlines between regions.</span>
-    </li>
-    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
-      <code class="text-strong max-md:col-span-2">hover</code>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#4d4d4d"/></svg>
-        <span class="grid"><code class="select-all">#4d4d4d</code><span class="text-fine text-muted">dark</span></span>
-      </span>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#c4c4c4"/></svg>
-        <span class="grid"><code class="select-all">#c4c4c4</code><span class="text-fine text-muted">light</span></span>
-      </span>
-      <span class="text-muted max-md:col-span-2">Under the pointer, at a part of its strength.</span>
-    </li>
-    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
-      <code class="text-strong max-md:col-span-2">ink</code>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#cccccc"/></svg>
-        <span class="grid"><code class="select-all">#cccccc</code><span class="text-fine text-muted">dark · 8.9:1</span></span>
-      </span>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#333333"/></svg>
-        <span class="grid"><code class="select-all">#333333</code><span class="text-fine text-muted">light · 11.2:1</span></span>
-      </span>
-      <span class="text-muted max-md:col-span-2">Text.</span>
-    </li>
-    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
-      <code class="text-strong max-md:col-span-2">strong</code>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#ffffff"/></svg>
-        <span class="grid"><code class="select-all">#ffffff</code><span class="text-fine text-muted">dark · 14.3:1</span></span>
-      </span>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#111111"/></svg>
-        <span class="grid"><code class="select-all">#111111</code><span class="text-fine text-muted">light · 16.8:1</span></span>
-      </span>
-      <span class="text-muted max-md:col-span-2">Headings, and the value a reader must not miss.</span>
-    </li>
-    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
-      <code class="text-strong max-md:col-span-2">muted</code>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#919191"/></svg>
-        <span class="grid"><code class="select-all">#919191</code><span class="text-fine text-muted">dark · 4.5:1</span></span>
-      </span>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#666666"/></svg>
-        <span class="grid"><code class="select-all">#666666</code><span class="text-fine text-muted">light · 5.1:1</span></span>
-      </span>
-      <span class="text-muted max-md:col-span-2">Secondary text, and a control&#39;s outline.</span>
-    </li>
-    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
-      <code class="text-strong max-md:col-span-2">brand</code>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#7dd3a7"/></svg>
-        <span class="grid"><code class="select-all">#7dd3a7</code><span class="text-fine text-muted">dark · 8.0:1</span></span>
-      </span>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#1f7a50"/></svg>
-        <span class="grid"><code class="select-all">#1f7a50</code><span class="text-fine text-muted">light · 4.7:1</span></span>
-      </span>
-      <span class="text-muted max-md:col-span-2">The app&#39;s accent: links, the primary button, focus. Each app sets its own.</span>
-    </li>
-    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
-      <code class="text-strong max-md:col-span-2">ok</code>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#7dd3a7"/></svg>
-        <span class="grid"><code class="select-all">#7dd3a7</code><span class="text-fine text-muted">dark · 8.0:1</span></span>
-      </span>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#1f7a50"/></svg>
-        <span class="grid"><code class="select-all">#1f7a50</code><span class="text-fine text-muted">light · 4.7:1</span></span>
-      </span>
-      <span class="text-muted max-md:col-span-2">A status that is fine, the same in every app.</span>
-    </li>
-    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
-      <code class="text-strong max-md:col-span-2">warn</code>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#e6b450"/></svg>
-        <span class="grid"><code class="select-all">#e6b450</code><span class="text-fine text-muted">dark · 7.5:1</span></span>
-      </span>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#8a6100"/></svg>
-        <span class="grid"><code class="select-all">#8a6100</code><span class="text-fine text-muted">light · 4.9:1</span></span>
-      </span>
-      <span class="text-muted max-md:col-span-2">Needs attention but works.</span>
-    </li>
-    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
-      <code class="text-strong max-md:col-span-2">bad</code>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#ef6b73"/></svg>
-        <span class="grid"><code class="select-all">#ef6b73</code><span class="text-fine text-muted">dark · 4.7:1</span></span>
-      </span>
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="#c43f3f"/></svg>
-        <span class="grid"><code class="select-all">#c43f3f</code><span class="text-fine text-muted">light · 4.5:1</span></span>
-      </span>
-      <span class="text-muted max-md:col-span-2">Failed, refused, or destructive.</span>
-    </li>
-  </ul>
-</section>
-
-<section id="type" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title">type</h2>
-  <p class="max-w-[72ch] text-control">Geist Mono throughout. Size and weight carry the hierarchy. The app's own words are lowercase, and what comes from a person keeps its case.</p>
-  <ul class="m-0 list-none p-0">
-    <li class="grid grid-cols-1 items-baseline gap-x-8 gap-y-1 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <span class="text-display font-extralight text-strong">display</span>
-      <span class="grid gap-1 text-meta"><span>A page&#39;s heading.</span><code class="text-fine text-muted">34px · text-display font-extralight text-strong</code></span>
-    </li>
-    <li class="grid grid-cols-1 items-baseline gap-x-8 gap-y-1 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <span class="text-title font-light text-strong">title</span>
-      <span class="grid gap-1 text-meta"><span>A page&#39;s heading on a phone.</span><code class="text-fine text-muted">26px · text-title font-light text-strong</code></span>
-    </li>
-    <li class="grid grid-cols-1 items-baseline gap-x-8 gap-y-1 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <span class="text-title-sm font-light text-strong">title-sm</span>
-      <span class="grid gap-1 text-meta"><span>A section&#39;s heading, and the wordmark.</span><code class="text-fine text-muted">22px · text-title-sm font-light text-strong</code></span>
-    </li>
-    <li class="grid grid-cols-1 items-baseline gap-x-8 gap-y-1 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <span class="text-input">input</span>
-      <span class="grid gap-1 text-meta"><span>What is typed. iOS zooms into anything smaller.</span><code class="text-fine text-muted">16px · text-input</code></span>
-    </li>
-    <li class="grid grid-cols-1 items-baseline gap-x-8 gap-y-1 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <span class="text-body">body</span>
-      <span class="grid gap-1 text-meta"><span>The text of a page.</span><code class="text-fine text-muted">15px · text-body</code></span>
-    </li>
-    <li class="grid grid-cols-1 items-baseline gap-x-8 gap-y-1 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <span class="text-control">control</span>
-      <span class="grid gap-1 text-meta"><span>A field&#39;s label, a notice, a tab.</span><code class="text-fine text-muted">14px · text-control</code></span>
-    </li>
-    <li class="grid grid-cols-1 items-baseline gap-x-8 gap-y-1 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <span class="text-meta text-muted">meta</span>
-      <span class="grid gap-1 text-meta"><span>Secondary text, counts, a button&#39;s label.</span><code class="text-fine text-muted">13px · text-meta text-muted</code></span>
-    </li>
-    <li class="grid grid-cols-1 items-baseline gap-x-8 gap-y-1 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <span class="text-fine text-muted">fine</span>
-      <span class="grid gap-1 text-meta"><span>Hints and fine print.</span><code class="text-fine text-muted">12px · text-fine text-muted</code></span>
-    </li>
-  </ul>
-</section>
-
-<section id="size" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title">size</h2>
-  <p class="max-w-[72ch] text-control">Two heights, so any row of controls lines up. Everything else is Tailwind's spacing scale.</p>
-  <ul class="m-0 list-none p-0 text-meta">
-    <li class="grid grid-cols-[minmax(0,1fr)_4rem] gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[16rem_4rem_minmax(0,1fr)]">
-      <code class="text-strong">--control-height</code>
-      <span class="text-right tabular-nums">40px</span>
-      <span class="text-muted max-md:col-span-2">A field, a select and every weight of button but the link.</span>
-    </li>
-    <li class="grid grid-cols-[minmax(0,1fr)_4rem] gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[16rem_4rem_minmax(0,1fr)]">
-      <code class="text-strong">--control-height-compact</code>
-      <span class="text-right tabular-nums">28px</span>
-      <span class="text-muted max-md:col-span-2">The same at the compact size, for a row or a toolbar.</span>
-    </li>
-    <li class="grid grid-cols-[minmax(0,1fr)_4rem] gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[16rem_4rem_minmax(0,1fr)]">
-      <code class="text-strong">--container-form</code>
-      <span class="text-right tabular-nums">520px</span>
-      <span class="text-muted max-md:col-span-2">A form&#39;s width: max-w-form.</span>
-    </li>
-    <li class="grid grid-cols-[minmax(0,1fr)_4rem] gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[16rem_4rem_minmax(0,1fr)]">
-      <code class="text-strong">--container-panel</code>
-      <span class="text-right tabular-nums">560px</span>
-      <span class="text-muted max-md:col-span-2">A sheet&#39;s width away from a phone: max-w-panel.</span>
-    </li>
-  </ul>
-</section>
-
-<section id="containers" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title">containers</h2>
-  <p class="max-w-[72ch] text-control">A container whose markup is one element and a class stays a class: a component would only rename it.</p>
+<main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
+<h1 class="mt-0">containers</h1>
+<p class="mb-10 max-w-[72ch] text-muted">A container whose markup is one element and a class stays a class, since a component would only rename it. Corners are square, and a region is told apart by its ground or a hairline.</p>
+<div class="mb-20">
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><section class="panel">
@@ -451,11 +439,15 @@
   </figcaption>
 </figure>
 
-</section>
+</div>
 
+<nav aria-label="Next and previous" class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control">
+  <a href="../buttons/" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>buttons and links</a>
+  <a href="../fields/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>fields</a>
+</nav>
+<footer class="footer"><a href="https://koan.rocks/docs/koan-kit/">koan-kit is the same design for GPUI</a></footer>
 </main>
 </div>
-<footer class="footer"><a href="https://koan.rocks/docs/koan-kit/">koan-kit is the same design for GPUI</a></footer>
 <dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
   <header data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">

@@ -10,6 +10,7 @@
 //! The pages are static there, with no Datastar, since a static site ships none (§8). `--serve` runs them with Datastar
 //! and stub handlers, so a busy button, a question, a preview and a live search can be tried.
 
+mod arrangement;
 mod contract;
 mod prose;
 mod stories;
@@ -22,6 +23,7 @@ use askama_datastar::Html;
 
 use crate as kit;
 use crate::attrs::render;
+use arrangement::{Arranged, PAGES};
 use contract::{Api, Method, Piece};
 use prose::{Is, Prose};
 
@@ -178,7 +180,7 @@ impl Shown {
     ) -> Self {
         Self {
             name: component.name,
-            anchor: component.name.replace(' ', "-"),
+            anchor: anchor(component.name),
             contract: apis.get(component.name).map(|api| Contract {
                 about: api.doc.iter().map(|doc| places.words(doc)).collect(),
                 reliances: component
@@ -212,10 +214,30 @@ impl Shown {
     }
 }
 
-/// What every page of the storybook has: its head, the bar with its tabs, and the pieces the shell holds once.
+/// A group of pages in the navigation.
+struct NavGroup {
+    name: &'static str,
+    pages: Vec<NavPage>,
+}
+
+/// A page in the navigation.
+struct NavPage {
+    title: &'static str,
+    href: String,
+    /// What is on it, as a label and an anchor, when it is the page shown.
+    sections: Option<Vec<(String, String)>>,
+}
+
+/// What every page of the storybook has: its head, the bar, the navigation, and the pieces the shell holds once.
 struct Shell {
     head: Html,
     bar: Html,
+    nav: Vec<NavGroup>,
+    title: &'static str,
+    intro: Html,
+    before: Option<(&'static str, String)>,
+    after: Option<(&'static str, String)>,
+    root: &'static str,
     footer: Html,
     confirm: Html,
     flash: Html,
@@ -227,12 +249,30 @@ struct Shell {
 /// Where the kit's source is.
 const SOURCE: &str = "https://github.com/radiosilence/koan/tree/main/koan-kit-web";
 
+/// What the kit is called.
+const NAME: &str = "kōan kit for web";
+
+fn anchor(name: &str) -> String {
+    name.replace(' ', "-")
+}
+
+/// A page's address from one at `root`.
+fn address(root: &str, slug: &str) -> String {
+    match (root, slug) {
+        ("", "") => "./".to_owned(),
+        (_, "") => root.to_owned(),
+        _ => format!("{root}{slug}/"),
+    }
+}
+
 impl Shell {
-    fn new(slug: &str, root: &'static str, live: bool) -> Self {
-        let title = if slug.is_empty() {
-            "kōan web kit".to_owned()
+    /// The shell of `page`, which holds `sections`.
+    fn new(page: &Arranged, sections: &[&str], places: &Places, live: bool) -> Self {
+        let root = places.root;
+        let title = if page.slug.is_empty() {
+            NAME.to_owned()
         } else {
-            format!("{slug} · kōan web kit")
+            format!("{} · {NAME}", page.title)
         };
         let css = format!("{root}out.css");
         let head = kit::Head::new(&css).title(title);
@@ -241,27 +281,49 @@ impl Shell {
         } else {
             head
         };
-        let home = if root.is_empty() { "./" } else { root };
-        let tabs = slugs().into_iter().map(|each| {
-            let href = if each.is_empty() {
-                home.to_owned()
-            } else {
-                format!("{root}{each}/")
-            };
-            let label = if each.is_empty() { "overview" } else { each };
-            kit::Tab::new(label, href).current(each == slug)
-        });
-        let bar = kit::TopBar::new("kōan web kit", home).release(
-            kit::Release::new("koan-kit-web", env!("CARGO_PKG_VERSION"), SOURCE)
-                .notes("https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md"),
-        );
+        let mut nav: Vec<NavGroup> = Vec::new();
+        for each in PAGES {
+            if nav.last().is_none_or(|group| group.name != each.group) {
+                nav.push(NavGroup {
+                    name: each.group,
+                    pages: Vec::new(),
+                });
+            }
+            if let Some(group) = nav.last_mut() {
+                group.pages.push(NavPage {
+                    title: each.title,
+                    href: address(root, each.slug),
+                    sections: (each.slug == page.slug).then(|| {
+                        sections
+                            .iter()
+                            .map(|name| ((*name).to_owned(), anchor(name)))
+                            .collect()
+                    }),
+                });
+            }
+        }
+        let at = PAGES.iter().position(|each| each.slug == page.slug);
+        let beside = |at: Option<usize>| {
+            at.and_then(|at| PAGES.get(at))
+                .map(|each| (each.title, address(root, each.slug)))
+        };
+        let home = address(root, "");
         Self {
             head: head.html(),
             bar: render(&Bar {
-                top: bar,
-                tabs: kit::Tabs::new("pages").scrolls().tabs(tabs),
+                top: kit::TopBar::new(NAME, &home).release(
+                    kit::Release::new("koan-kit-web", env!("CARGO_PKG_VERSION"), SOURCE).notes(
+                        "https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md",
+                    ),
+                ),
                 source: SOURCE,
             }),
+            nav,
+            title: page.title,
+            intro: places.words(&prose::inline(page.intro)),
+            before: beside(at.and_then(|at| at.checked_sub(1))),
+            after: beside(at.map(|at| at + 1)),
+            root,
             footer: kit::Footer::new()
                 .body(kit::Link::new(
                     "koan-kit is the same design for GPUI",
@@ -285,7 +347,6 @@ impl Shell {
 #[template(path = "storybook/bar.html")]
 struct Bar<'a> {
     top: kit::TopBar<'a>,
-    tabs: kit::Tabs<'a>,
     source: &'static str,
 }
 
@@ -300,28 +361,55 @@ struct Held {
 
 /// A page's components, for the index.
 struct Listed {
-    slug: &'static str,
+    title: &'static str,
+    href: String,
     components: Vec<(&'static str, Option<String>, Html)>,
 }
 
 #[derive(Template)]
-#[template(path = "storybook/overview.html")]
-struct Overview {
+#[template(path = "storybook/introduction.html")]
+struct Introduction {
     shell: Shell,
     sample: Example,
     listed: Vec<Listed>,
+}
+
+#[derive(Template)]
+#[template(path = "storybook/getting_started.html")]
+struct GettingStarted {
+    shell: Shell,
+    /// Each section's heading, its anchor, and its blocks, each with whether it is code.
+    sections: Vec<(String, String, Vec<(Html, bool)>)>,
+}
+
+#[derive(Template)]
+#[template(path = "storybook/contracts.html")]
+struct Contracts {
+    shell: Shell,
     held: Vec<Held>,
     types: Vec<(&'static str, Html)>,
     common: Vec<Line>,
 }
 
 #[derive(Template)]
-#[template(path = "storybook/foundations.html")]
-struct Foundations {
+#[template(path = "storybook/colour.html")]
+struct Colours {
     shell: Shell,
     colours: Vec<tokens::Colour>,
+}
+
+#[derive(Template)]
+#[template(path = "storybook/type.html")]
+struct Type {
+    shell: Shell,
     roles: Vec<tokens::Role>,
     measures: Vec<tokens::Measure>,
+}
+
+#[derive(Template)]
+#[template(path = "storybook/containers.html")]
+struct Containers {
+    shell: Shell,
     containers: Vec<Example>,
 }
 
@@ -329,8 +417,10 @@ struct Foundations {
 #[template(path = "storybook/components.html")]
 struct Components {
     shell: Shell,
-    slug: &'static str,
-    intro: &'static str,
+    /// Which to use when.
+    choices: Vec<(Html, Html)>,
+    /// Every icon with its constant's name, on the icons' page.
+    glyphs: Vec<(Html, String)>,
     shown: Vec<Shown>,
 }
 
@@ -342,15 +432,6 @@ impl Components {
             .flat_map(|shown| &shown.examples)
             .any(|example| example.asks)
     }
-}
-
-#[derive(Template)]
-#[template(path = "storybook/icons.html")]
-struct Icons {
-    shell: Shell,
-    icon: Shown,
-    /// Each glyph drawn, with its constant's name.
-    glyphs: Vec<(Html, String)>,
 }
 
 /// The types a prop takes, as a contract writes them.
@@ -384,16 +465,11 @@ const TYPES: &[(&str, &str)] = &[
     ("Tone", "`Ok`, `Warn`, `Bad`, `Wait` or `Neutral`."),
 ];
 
-/// The pages' slugs in the order of their tabs, the overview's empty.
-fn slugs() -> Vec<&'static str> {
-    let mut slugs = vec!["", "foundations"];
-    slugs.extend(stories::pages().iter().map(|page| page.slug));
-    slugs.push("icons");
-    slugs
-}
+/// How to start with the kit, whose Rust the doctests compile.
+const GETTING_STARTED: &str = include_str!("getting-started.md");
 
-/// Every page of the storybook by its slug, the overview's empty: static, for kit.koan.rocks, or `live` with Datastar
-/// from `/datastar.js` for `--serve`.
+/// Every page of the storybook by its slug, the introduction's empty: static, for kit.koan.rocks, or `live` with
+/// Datastar from `/datastar.js` for `--serve`.
 ///
 /// # Panics
 ///
@@ -401,126 +477,170 @@ fn slugs() -> Vec<&'static str> {
 #[must_use]
 pub fn pages(live: bool) -> Vec<(&'static str, Html)> {
     crate::action::repeat_serials();
-    let pages = stories::pages();
+    let components = stories::components();
     let apis = contract::read();
-    let mut slugs: BTreeMap<&'static str, &'static str> = pages
-        .iter()
-        .flat_map(|page| {
-            page.components
-                .iter()
-                .filter(|component| apis.contains_key(component.name))
-                .map(|component| (component.name, page.slug))
-        })
-        .collect();
-    slugs.insert("Icon", "icons");
-    let top = Places { root: "", slugs };
-    let mut written = vec![("", render(&overview(&pages, &apis, &top, live)))];
-    let places = Places { root: "../", ..top };
-    written.push((
-        "foundations",
-        render(&Foundations {
-            shell: Shell::new("foundations", places.root, live),
-            colours: tokens::colours(),
-            roles: tokens::roles(),
-            measures: tokens::measures(),
-            containers: stories::containers()
-                .iter()
-                .map(|entry| places.example(entry, live, "containers"))
-                .collect(),
-        }),
-    ));
-    for page in &pages {
-        let shown = page
-            .components
+    let mut places = Places {
+        root: "",
+        slugs: PAGES
             .iter()
-            .map(|component| Shown::new(component, &apis, &places, live))
-            .collect();
-        written.push((
-            page.slug,
-            render(&Components {
-                shell: Shell::new(page.slug, places.root, live),
-                slug: page.slug,
-                intro: page.intro,
-                shown,
-            }),
-        ));
-    }
-    let icon = stories::Component {
-        name: "Icon",
-        needs: vec![],
-        asks: vec![],
-        entries: stories::icons(),
+            .flat_map(|page| {
+                page.components
+                    .iter()
+                    .filter(|name| apis.contains_key(**name))
+                    .map(|name| (*name, page.slug))
+            })
+            .collect(),
     };
-    written.push((
-        "icons",
-        render(&Icons {
-            shell: Shell::new("icons", places.root, live),
-            icon: Shown::new(&icon, &apis, &places, live),
-            glyphs: kit::icon::ALL
-                .iter()
-                .map(|glyph| {
-                    (
-                        glyph.svg(24).html(),
-                        glyph.name.to_uppercase().replace('-', "_"),
-                    )
-                })
-                .collect(),
-        }),
-    ));
-    written
+    PAGES
+        .iter()
+        .map(|page| {
+            places.root = if page.slug.is_empty() { "" } else { "../" };
+            (page.slug, written(page, &components, &apis, &places, live))
+        })
+        .collect()
 }
 
-fn overview(
-    pages: &[stories::Page],
+/// One page.
+fn written(
+    page: &Arranged,
+    components: &[stories::Component],
     apis: &BTreeMap<String, Api>,
     places: &Places,
     live: bool,
-) -> Overview {
-    let relied_on = |piece: Piece| {
-        pages
-            .iter()
-            .flat_map(|page| &page.components)
-            .filter(|component| component.needs.iter().any(|need| need.piece == piece))
-            .map(|component| (component.name, places.href(component.name)))
-            .collect()
-    };
-    Overview {
-        shell: Shell::new("", places.root, live),
-        sample: places.example(&stories::sample(), live, "sample"),
-        listed: pages
-            .iter()
-            .map(|page| Listed {
-                slug: page.slug,
-                components: page
-                    .components
+) -> Html {
+    let shell = |sections: &[&str]| Shell::new(page, sections, places, live);
+    match page.slug {
+        "" => render(&Introduction {
+            shell: shell(&["a page", "components"]),
+            sample: places.example(&stories::sample(), live, "a-page"),
+            listed: listed(apis, places),
+        }),
+        "getting-started" => {
+            let layout = prose::uncommented(include_str!("../../templates/story/shell.html"));
+            let sections = prose::sections(GETTING_STARTED, layout);
+            let mut headings: Vec<&str> = sections
+                .iter()
+                .map(|section| section.heading.as_str())
+                .collect();
+            headings.push("run the storybook");
+            render(&GettingStarted {
+                shell: shell(&headings),
+                sections: sections
                     .iter()
-                    .filter_map(|component| {
-                        let lead = apis.get(component.name)?.doc.first()?;
-                        Some((
-                            component.name,
-                            places.href(component.name),
-                            places.words(&prose::first_sentence(lead)),
-                        ))
+                    .map(|section| {
+                        (
+                            section.heading.clone(),
+                            anchor(&section.heading),
+                            section
+                                .blocks
+                                .iter()
+                                .map(|block| (places.words(&block.prose), block.code))
+                                .collect(),
+                        )
                     })
                     .collect(),
             })
-            .collect(),
-        held: Piece::ALL
-            .into_iter()
-            .map(|piece| Held {
-                name: piece.name(),
-                href: places.href(piece.name()),
-                code: places.words(&prose::code(piece.placed())),
-                without: places.words(&prose::inline(piece.without())),
-                relied_on: relied_on(piece),
-            })
-            .collect(),
-        types: TYPES
-            .iter()
-            .map(|&(name, said)| (name, places.words(&prose::inline(said))))
-            .collect(),
-        common: places.methods("common", &apis[contract::COMMON].props),
+        }
+        "contracts" => render(&Contracts {
+            shell: shell(&["every component", "the shell", "types", "common props"]),
+            held: held(components, places),
+            types: TYPES
+                .iter()
+                .map(|&(name, said)| (name, places.words(&prose::inline(said))))
+                .collect(),
+            common: places.methods("common", &apis[contract::COMMON].props),
+        }),
+        "colour" => render(&Colours {
+            shell: shell(&[]),
+            colours: tokens::colours(),
+        }),
+        "type" => render(&Type {
+            shell: shell(&["type", "size"]),
+            roles: tokens::roles(),
+            measures: tokens::measures(),
+        }),
+        "containers" => render(&Containers {
+            shell: shell(&[]),
+            containers: stories::containers()
+                .iter()
+                .map(|entry| places.example(entry, live, "main"))
+                .collect(),
+        }),
+        slug => render(&Components {
+            shell: shell(page.components),
+            choices: page
+                .choices
+                .iter()
+                .map(|(need, answer)| {
+                    (
+                        places.words(&prose::inline(need)),
+                        places.words(&prose::inline(answer)),
+                    )
+                })
+                .collect(),
+            glyphs: if slug == "icons" { glyphs() } else { vec![] },
+            shown: page
+                .components
+                .iter()
+                .filter_map(|name| components.iter().find(|component| component.name == *name))
+                .map(|component| Shown::new(component, apis, places, live))
+                .collect(),
+        }),
     }
+}
+
+fn glyphs() -> Vec<(Html, String)> {
+    kit::icon::ALL
+        .iter()
+        .map(|glyph| {
+            (
+                glyph.svg(24).html(),
+                glyph.name.to_uppercase().replace('-', "_"),
+            )
+        })
+        .collect()
+}
+
+/// Every page that shows components, with the first sentence about each.
+fn listed(apis: &BTreeMap<String, Api>, places: &Places) -> Vec<Listed> {
+    PAGES
+        .iter()
+        .filter(|page| !page.components.is_empty())
+        .map(|page| Listed {
+            title: page.title,
+            href: address(places.root, page.slug),
+            components: page
+                .components
+                .iter()
+                .filter_map(|name| {
+                    let lead = apis.get(*name)?.doc.first()?;
+                    Some((
+                        *name,
+                        places.href(name),
+                        places.words(&prose::first_sentence(lead)),
+                    ))
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// The pieces of the shell, each with the components that rely on it.
+fn held(components: &[stories::Component], places: &Places) -> Vec<Held> {
+    Piece::ALL
+        .into_iter()
+        .map(|piece| Held {
+            name: piece.name(),
+            href: places.href(piece.name()),
+            code: places.words(&prose::code(piece.placed())),
+            without: places.words(&prose::inline(piece.without())),
+            relied_on: components
+                .iter()
+                .filter(|component| component.needs.iter().any(|need| need.piece == piece))
+                .map(|component| (component.name, places.href(component.name)))
+                .collect(),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -573,13 +693,6 @@ mod tests {
         classes
     }
 
-    fn components() -> Vec<stories::Component> {
-        stories::pages()
-            .into_iter()
-            .flat_map(|page| page.components)
-            .collect()
-    }
-
     #[test]
     fn every_class_a_component_writes_has_a_rule_in_the_kit() {
         let kit = kit_classes();
@@ -593,7 +706,7 @@ mod tests {
             "h-9",
             "w-64",
         ];
-        let entries = components()
+        let entries = stories::components()
             .into_iter()
             .flat_map(|component| component.entries)
             .chain(stories::containers())
@@ -610,8 +723,21 @@ mod tests {
     }
 
     #[test]
+    fn every_component_is_on_one_page() {
+        let mut placed: Vec<_> = PAGES.iter().flat_map(|page| page.components).collect();
+        placed.sort_unstable();
+        let components = stories::components();
+        let mut written: Vec<_> = components.iter().map(|component| &component.name).collect();
+        written.sort_unstable();
+        assert_eq!(placed, written);
+    }
+
+    #[test]
     fn every_component_is_shown() {
-        let shown: BTreeSet<_> = components().iter().map(|c| c.name.to_owned()).collect();
+        let shown: BTreeSet<_> = stories::components()
+            .iter()
+            .map(|c| c.name.to_owned())
+            .collect();
         for (name, api) in contract::read() {
             // A component is a public type with a constructor. An import map is a value `Head` takes, and the rest are
             // the arguments of one.
@@ -625,7 +751,7 @@ mod tests {
     #[test]
     fn a_contract_names_only_what_the_component_has() {
         let apis = contract::read();
-        for component in components() {
+        for component in stories::components() {
             let named = component
                 .needs
                 .iter()
@@ -654,42 +780,65 @@ mod tests {
         }
     }
 
-    /// What a component's markup relies on is what its contract says, over the examples that draw it and nothing else.
+    /// What a component's markup relies on is what its contract says, and only under the props it names, over the
+    /// examples that draw it and nothing else.
     #[test]
-    fn a_contract_names_every_piece_of_the_shell_its_component_relies_on() {
-        for component in components() {
+    fn a_contract_names_what_its_component_relies_on_and_which_props_do() {
+        // Shown only where they work, once in the shell or within a selection, or made by something else, as an icon
+        // is by its glyph.
+        let only_in_place = [
+            "controls in a row",
+            "Confirm",
+            "Flash",
+            "Head",
+            "Icon",
+            "Navigation",
+            "Selection",
+            "SelectionBar",
+            "SelectionCount",
+        ];
+        let mut wrong = Vec::new();
+        for component in stories::components() {
+            let name = component.name;
             let own: Vec<_> = component
                 .entries
                 .iter()
                 .filter(|entry| {
-                    entry
-                        .code
-                        .starts_with(&format!("kit::{}::", component.name))
+                    entry.code.starts_with(&format!("kit::{name}::"))
                         && !entry.html.is_empty()
                         && constructors(&entry.code) == 1
                 })
                 .collect();
-            if own.is_empty() {
-                continue;
-            }
-            let relied_on: BTreeSet<_> = Piece::ALL
-                .into_iter()
-                .filter(|piece| {
-                    own.iter().any(|entry| {
-                        piece
-                            .marks()
-                            .iter()
-                            .any(|mark| entry.html.as_str().contains(mark))
-                    })
-                })
-                .collect();
-            let stated: BTreeSet<_> = component.needs.iter().map(|need| need.piece).collect();
-            assert_eq!(
-                relied_on, stated,
-                "{}: what its markup relies on, and what its contract states",
-                component.name
+            assert!(
+                !own.is_empty() || only_in_place.contains(&name),
+                "{name} has no example of its own to check its contract against"
             );
+            for entry in own {
+                for piece in Piece::ALL {
+                    let relies = piece
+                        .marks()
+                        .iter()
+                        .any(|mark| entry.html.as_str().contains(mark));
+                    let code: String = entry.code.split_whitespace().collect();
+                    let states = component.needs.iter().any(|need| {
+                        need.piece == piece
+                            && (need.by.is_empty()
+                                || need.by.iter().any(|prop| {
+                                    code.contains(&format!(".{prop}("))
+                                        || code.contains(&format!("::{prop}("))
+                                }))
+                    });
+                    if relies != states {
+                        wrong.push(format!("{name}, {}: {}", piece.name(), entry.code));
+                    }
+                }
+            }
         }
+        assert!(
+            wrong.is_empty(),
+            "the markup and the contract disagree on what is relied on:\n{}",
+            wrong.join("\n")
+        );
     }
 
     /// How many components a call builds: `kit::Button::primary(…)`, and not `kit::icon::PIN` or `kit::Tone::Bad`.

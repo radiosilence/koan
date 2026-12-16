@@ -1,6 +1,6 @@
 name: koan-kit-web
 
-# The kōan web kit: the `koan-kit-web` crate (its components, carrying the stylesheet) and the `@radiosilence/koan-kit-web`
+# The kōan kit for web: the `koan-kit-web` crate (its components, carrying the stylesheet) and the `@radiosilence/koan-kit-web`
 # npm package (the stylesheet alone), at one version. Its stylesheet is checked here when `koan-kit-web/` changes; the
 # crate is a workspace member, built, linted and tested by `ci-cd.yml`. A push to main that changes the version publishes
 # both, the crate to crates.io and the package to GitHub Packages. It is released on its own rather than with koan. Its

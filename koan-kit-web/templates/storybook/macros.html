@@ -20,7 +20,7 @@
 {% macro methods(lines) %}
 <dl class="m-0 text-meta">
   {%- for line in lines.iter() %}
-  <div id="{{ line.id }}" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div id="{{ line.id }}" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">{{ line.term }}</dt>
     <dd class="m-0 grid gap-2 text-ink">
       {%- for said in line.said.iter() %}
@@ -44,7 +44,7 @@
   {%- else %}
   <ul class="m-0 grid list-none gap-1 p-0 text-meta">
     {%- for need in of.reliances.iter() %}
-    <li><a href="../#the-shell">{{ need.name }}</a>{% if !need.by.is_empty() %}, for {% for by in need.by.iter() %}{% if !loop.first %}{% if loop.last %} and {% else %}, {% endif %}{% endif %}<a href="#{{ name }}.{{ by }}" class="text-strong">{{ by }}</a>{% endfor %}{% endif %}</li>
+    <li><a href="../contracts/#the-shell">{{ need.name }}</a>{% if !need.by.is_empty() %}, for {% for by in need.by.iter() %}{% if !loop.first %}{% if loop.last %} and {% else %}, {% endif %}{% endif %}<a href="#{{ name }}.{{ by }}" class="text-strong">{{ by }}</a>{% endfor %}{% endif %}</li>
     {%- endfor %}
   </ul>
   {%- endif %}
@@ -81,8 +81,8 @@
 
 {#- A component: what it is, each state, its contract. -#}
 {% macro component(each) %}
-<section id="{{ each.anchor }}" class="mb-20 scroll-mt-32">
-  <h2 class="mt-0 text-title {% if each.contract.is_some() %}normal-case{% endif %}">{{ each.name }}</h2>
+<section id="{{ each.anchor }}" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title {% if each.contract.is_some() %}normal-case{% endif %}">{{ each.name }}</h2>{% if each.contract.is_some() %}<a href="#{{ each.anchor }}-contract" class="text-meta">contract</a>{% endif %}</div>
   {%- if let Some(contract) = each.contract %}
   {%- for about in contract.about.iter() %}
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">{{ about }}</p>
@@ -92,7 +92,7 @@
   {% call example(shown) %}{% endcall %}
   {%- endfor %}
   {%- if let Some(of) = each.contract %}
-  <div id="{{ each.anchor }}-contract" class="scroll-mt-32 border-t border-rule pt-8">
+  <div id="{{ each.anchor }}-contract" class="scroll-mt-24 border-t border-rule pt-8">
     <h2 class="m-0">the {% if each.contract.is_some() %}<span class="normal-case">{{ each.name }}</span> {% endif %}contract</h2>
     {% call contract(each.name, of) %}{% endcall %}
   </div>

@@ -66,14 +66,14 @@ impl Piece {
     pub fn without(self) -> &'static str {
         match self {
             Self::Datastar => {
-                "Nothing is sent and nothing moves. A link, a plain form and a sheet that does not load still work."
+                "Nothing is sent and nothing moves. A link, a plain form and a sheet that does not load still work, though the sheet no longer rises above an on-screen keyboard."
             }
             Self::Confirm => "A button that asks first has nowhere to ask, so it does nothing.",
             Self::ServerClock => {
                 "A counter is read against the reader's own clock, and a transfer stands at its last reading."
             }
             Self::Navigation => {
-                "The page still loads in place, but the address and Back do not follow it."
+                "An `in_place` link still loads its page and puts it in the address bar, but Back reloads the page whole. Links in a region marked `data-kit-in-place` load whole, as any link does."
             }
             Self::Flash => {
                 "A handler's `Flash` has nowhere to land, and a failed request says nothing."
