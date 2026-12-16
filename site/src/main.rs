@@ -10,7 +10,7 @@ mod kit;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use anyhow::{Context as _, bail};
+use anyhow::bail;
 use askama::Template;
 use axum::Router;
 use axum::response::Html;

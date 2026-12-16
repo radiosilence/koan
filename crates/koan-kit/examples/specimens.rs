@@ -77,22 +77,30 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// The shot to the edge of what it drew, the margin kept on each side.
+/// The shot cut to what it drew, the margin kept on each side.
 fn trimmed(shot: &RgbaImage, name: &str) -> Result<RgbaImage, String> {
     let ground = shot.get_pixel(0, 0);
+    let (mut left, mut top) = shot.dimensions();
     let (mut right, mut bottom) = (0, 0);
     for (x, y, pixel) in shot.enumerate_pixels() {
         if pixel != ground {
-            right = right.max(x);
-            bottom = bottom.max(y);
+            left = left.min(x);
+            top = top.min(y);
+            right = right.max(x + 1);
+            bottom = bottom.max(y + 1);
         }
     }
     if right == 0 {
         return Err(format!("{name} drew nothing"));
     }
     let margin = MARGIN as u32 * 2;
-    let width = (right + 1 + margin).min(shot.width());
-    let height = (bottom + 1 + margin).min(shot.height());
     // Whole points, so the page shows it at half its pixels exactly.
-    Ok(imageops::crop_imm(shot, 0, 0, width & !1, height & !1).to_image())
+    let (left, top) = (
+        left.saturating_sub(margin) & !1,
+        top.saturating_sub(margin) & !1,
+    );
+    let width = (right + margin).min(shot.width()) - left;
+    let height = (bottom + margin).min(shot.height()) - top;
+    let (width, height) = (width.next_multiple_of(2), height.next_multiple_of(2));
+    Ok(imageops::crop_imm(shot, left, top, width, height).to_image())
 }

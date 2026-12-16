@@ -650,3 +650,34 @@ fn page() -> Vec<Specimen> {
         }),
     ]
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_pictures_are_of_these_specimens() {
+        let index: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../site/kit/specimens.json")).unwrap();
+        // Where the compiler breaks the lines is its own affair.
+        let plain = |code: &str| code.split_whitespace().collect::<String>();
+        let drawn: Vec<_> = index
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|each| {
+                (
+                    each["of"].as_str().unwrap(),
+                    plain(each["code"].as_str().unwrap()),
+                )
+            })
+            .collect();
+        let specimens = super::all();
+        let written: Vec<_> = specimens
+            .iter()
+            .map(|each| (each.of, plain(each.code)))
+            .collect();
+        assert!(
+            drawn == written,
+            "a specimen changed: run `mise run kit:specimens` on a Mac"
+        );
+    }
+}

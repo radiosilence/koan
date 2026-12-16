@@ -1,0 +1,1 @@
+- **kit.koan.rocks documents koan-kit too.** The first page leads to the kōan kit for web and to koan-kit, the GPUI kit, whose components are shown by kind with a picture in each appearance, the Rust that draws it and its constructors and props, read from the source.

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.21.0
+
+### Added
+
+- **`storybook::Book`, what the storybook's pages are drawn from:** pages in groups, components with their examples, and the source their contracts are read from. koan-kit's storybook is drawn from one too, so the two kits' references read alike. It is behind the `storybook` feature, and no app needs it.
+
+### Changed
+
+- **This storybook is at [kit.koan.rocks/web/](https://kit.koan.rocks/web/),** beside koan-kit's at `/gpui/`, and the first page leads to both. A component with a counterpart in the other kit links to it.
+
 ## 0.20.1
 
 ### Fixed

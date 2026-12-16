@@ -25,4 +25,4 @@ sheet::confirm(
 
 `sheet::present` puts a view over the window and `sheet::close` takes it away. The view draws itself with `sheet::panel`, `head`, `body` and `foot`. Focus stays inside while it is open and goes back to where it was after.
 
-Any of these needs a host in the window: its root draws `sheet::overlay(window, cx)` last, over the page. A [`SecondaryWindow`] draws it already.
+All of these need a host in the window: its root draws what `sheet::overlay(window, cx)` returns last, over the page.
