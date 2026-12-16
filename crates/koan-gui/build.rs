@@ -1,7 +1,9 @@
 //! The build the About panel names: the commit the binary was built from,
 //! or `KOAN_BUILD` where a release sets one; and its version, the crate's,
 //! or `KOAN_VERSION` where CD builds from main (`0.78.1-main.412`), which
-//! the updater orders between the releases.
+//! the updater orders between the releases. A build from main is named
+//! kōan preview, so it is told apart from a release wherever the system
+//! shows the app's name.
 
 use std::process::Command;
 
@@ -13,6 +15,12 @@ fn main() {
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").expect("cargo sets it"));
     println!("cargo:rustc-env=KOAN_VERSION={version}");
+    let name = if version.contains("-main.") {
+        "kōan preview"
+    } else {
+        "kōan"
+    };
+    println!("cargo:rustc-env=KOAN_NAME={name}");
     // A commit or a checkout moves the worktree's HEAD log.
     if let Some(dir) = git(&["rev-parse", "--absolute-git-dir"]) {
         println!("cargo:rerun-if-changed={dir}/HEAD");

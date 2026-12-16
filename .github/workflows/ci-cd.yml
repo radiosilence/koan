@@ -1400,7 +1400,7 @@ jobs:
             sha256 :no_check
 
             url "https://github.com/radiosilence/koan/releases/download/main-build/Koan.dmg"
-            name "koan"
+            name "kōan preview"
             desc "Bit-perfect music player, built from main"
             homepage "https://github.com/radiosilence/koan"
 

@@ -1,0 +1,1 @@
+- **Builds from main are kōan preview.** They carry the name and an icon with the tile's colours swapped, so the Dock, the app switcher and the menu bar tell one apart from a release; it is the same app in the same place, so moving between the channels keeps everything.

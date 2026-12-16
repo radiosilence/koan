@@ -38,7 +38,7 @@ pub fn show(message: String, mut opened: UnboundedReceiver<Opened>, cx: &mut App
         }
     })
     .detach();
-    let options = SecondaryWindow::new("kōan", crate::app::APP_ID)
+    let options = SecondaryWindow::new(super::about::NAME, crate::app::APP_ID)
         .size(480.0, 300.0)
         .options(cx);
     let message = message.into();

@@ -85,13 +85,13 @@ pub fn menus() -> Vec<MenuDef> {
     use actions::*;
     vec![
         MenuDef {
-            name: "kōan",
+            name: super::about::NAME,
             items: vec![
-                plain::<About>("About kōan"),
+                plain::<About>(concat!("About ", env!("KOAN_NAME"))),
                 plain::<koan_kit::update::CheckForUpdates>("Check for Updates…"),
                 Item::Separator,
                 item::<Settings>(),
-                plain::<SetUp>("Set Up kōan…"),
+                plain::<SetUp>(concat!("Set Up ", env!("KOAN_NAME"), "…")),
                 Item::Separator,
                 Item::Services,
                 Item::Separator,
@@ -320,7 +320,14 @@ mod tests {
         assert_eq!(
             kept,
             [
-                "kōan", "File", "Edit", "View", "Playback", "Queue", "Library", "Help"
+                crate::platform::about::NAME,
+                "File",
+                "Edit",
+                "View",
+                "Playback",
+                "Queue",
+                "Library",
+                "Help"
             ]
         );
         let app: Vec<&str> = menus[0]
@@ -335,11 +342,11 @@ mod tests {
         assert_eq!(
             app,
             [
-                "About kōan",
+                concat!("About ", env!("KOAN_NAME")),
                 "Check for Updates…",
                 "Settings…",
-                "Set Up kōan…",
-                "Quit kōan"
+                concat!("Set Up ", env!("KOAN_NAME"), "…"),
+                concat!("Quit ", env!("KOAN_NAME")),
             ]
         );
     }

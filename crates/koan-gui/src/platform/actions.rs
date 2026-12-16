@@ -164,7 +164,7 @@ pub struct Shortcut {
 }
 
 macro_rules! shortcut {
-    ($title:literal, [$($key:literal),+], $group:ident, $action:path) => {
+    ($title:expr, [$($key:literal),+], $group:ident, $action:path) => {
         Shortcut {
             title: $title,
             keys: &[$($key),+],
@@ -232,7 +232,12 @@ pub const APPLICATION: &[Shortcut] = &[
     shortcut!("Hide kōan", ["cmd-h"], Library, Hide),
     shortcut!("Hide Others", ["cmd-alt-h"], Library, HideOthers),
     shortcut!("Minimize", ["cmd-m"], Library, Minimize),
-    shortcut!("Quit kōan", ["secondary-q"], Library, Quit),
+    shortcut!(
+        concat!("Quit ", env!("KOAN_NAME")),
+        ["secondary-q"],
+        Library,
+        Quit
+    ),
 ];
 
 /// Single keys, following the terminal UI where the two apps do the same
