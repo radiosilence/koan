@@ -58,3 +58,14 @@ debug = "line-tables-only"
 opt-level = 3
 debug-assertions = false
 overflow-checks = false
+
+# CI's macOS GUI job: `gui-dev` with the dependencies' debug assertions on,
+# since GPUI keeps the debug selectors koan-kit's tests find parts by only
+# under them. Its examples are what the GUI smoke job runs.
+[profile.gui-test]
+inherits = "gui-dev"
+
+[profile.gui-test.package."*"]
+opt-level = 3
+debug-assertions = true
+overflow-checks = false
