@@ -43,11 +43,15 @@ pub enum Shelf<'a> {
     /// `q` as typed, that kind's closest fuzzy matches, so a typo still finds
     /// what was meant.
     Search(&'a str),
-    /// What is kept on this device: pinned downloads and library files, not
-    /// what was fetched only to play, which eviction may take at any time.
-    /// Records count with any track kept, fully kept first, and each carries
-    /// how much of it is.
+    /// What is on this device: cached downloads, saved or not, and library
+    /// files; what offline narrows everything to. Records count with any
+    /// track here, fully here first, and each carries how much of it is; an
+    /// artist counts only when all of them is here.
     Downloaded,
+    /// What the person saved, arrived or not: the intent, where Downloaded
+    /// is the state. Records with any saved track, the most of them here
+    /// first; an artist only when every track of theirs is saved.
+    Saved,
 }
 
 impl<'a> Shelf<'a> {
@@ -72,7 +76,15 @@ impl<'a> Shelf<'a> {
             },
             Shelf::Downloaded => AlbumQuery {
                 filter: AlbumFilter {
-                    kept: true,
+                    on_device: true,
+                    ..Default::default()
+                },
+                order: AlbumOrder::Downloaded,
+                ..Default::default()
+            },
+            Shelf::Saved => AlbumQuery {
+                filter: AlbumFilter {
+                    saved: true,
                     ..Default::default()
                 },
                 order: AlbumOrder::Downloaded,
@@ -101,10 +113,19 @@ impl<'a> Shelf<'a> {
             },
             Shelf::Downloaded => ArtistQuery {
                 filter: AlbumFilter {
-                    kept: true,
+                    on_device: true,
                     ..Default::default()
                 },
-                all_kept: true,
+                whole: true,
+                order: ArtistOrder::Name,
+                ..Default::default()
+            },
+            Shelf::Saved => ArtistQuery {
+                filter: AlbumFilter {
+                    saved: true,
+                    ..Default::default()
+                },
+                whole: true,
                 order: ArtistOrder::Name,
                 ..Default::default()
             },
@@ -141,7 +162,15 @@ impl<'a> Shelf<'a> {
             },
             Shelf::Downloaded => Tracks {
                 filter: TrackFilter {
-                    kept: true,
+                    on_device: true,
+                    ..Default::default()
+                },
+                order: TrackOrder::ArtistAlbumDiscTrack,
+                descending: false,
+            },
+            Shelf::Saved => Tracks {
+                filter: TrackFilter {
+                    saved: true,
                     ..Default::default()
                 },
                 order: TrackOrder::ArtistAlbumDiscTrack,
@@ -451,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    fn downloaded_is_what_is_kept_here_fully_there_first() {
+    fn downloaded_is_what_is_here_and_saved_what_was_asked_for() {
         let db = db();
         library(&db);
         db.conn
@@ -460,35 +489,49 @@ mod tests {
         db.conn
             .execute("UPDATE albums SET remote_id = 'r' || id", [])
             .unwrap();
+        // Saved and here, cached to play only, and saved but not arrived.
         db.conn
             .execute(
                 "UPDATE tracks SET cached_path = '/cache/' || title, cache_pinned = 1
-                  WHERE title IN ('Moss One', 'Tide One', 'Tide Two')",
+                  WHERE title IN ('Moss One', 'Tide One')",
                 [],
             )
             .unwrap();
-        // Fetched only to play: here for now, but not kept, so not on the
-        // shelf.
         db.conn
             .execute(
-                "UPDATE tracks SET cached_path = '/cache/' || title
-                  WHERE title = 'Moss Two'",
+                "UPDATE tracks SET cached_path = '/cache/' || title WHERE title = 'Moss Two'",
                 [],
             )
             .unwrap();
-        let s = summary(&db.conn, Shelf::Downloaded, queries::LOCAL_USER, NOW, false).unwrap();
-        let albums: Vec<_> = s
-            .albums
-            .preview
-            .iter()
-            .map(|a| (a.title.as_str(), a.on_device.map(|d| (d.have, d.total))))
-            .collect();
-        assert_eq!(albums, [("Tide", Some((2, 2))), ("Moss", Some((1, 2)))]);
-        let artists: Vec<_> = s.artists.preview.iter().map(|a| a.name.as_str()).collect();
-        // Ayla is half kept (Moss Two was only fetched to play), so only
-        // Bryn, all of whose records are kept, is a downloaded artist.
-        assert_eq!(artists, ["Bryn"]);
-        assert_eq!(s.tracks.total, 3);
+        db.conn
+            .execute(
+                "UPDATE tracks SET cache_pinned = 1 WHERE title = 'Tide Two'",
+                [],
+            )
+            .unwrap();
+        let shelf = |shelf| {
+            let s = summary(&db.conn, shelf, queries::LOCAL_USER, NOW, false).unwrap();
+            let albums: Vec<_> = s
+                .albums
+                .preview
+                .iter()
+                .map(|a| (a.title.clone(), a.on_device.map(|d| (d.have, d.total))))
+                .collect();
+            let artists: Vec<_> = s.artists.preview.iter().map(|a| a.name.clone()).collect();
+            (albums, artists, s.tracks.total)
+        };
+        let moss = ("Moss".to_owned(), Some((2, 2)));
+        let tide = ("Tide".to_owned(), Some((1, 2)));
+        // What is here, saved or not; Ayla's Moss is all here, Bryn's Tide half.
+        assert_eq!(
+            shelf(Shelf::Downloaded),
+            (vec![moss.clone(), tide.clone()], vec!["Ayla".to_owned()], 3)
+        );
+        // What was asked for, its bar still what is here; Bryn saved whole.
+        assert_eq!(
+            shelf(Shelf::Saved),
+            (vec![moss, tide], vec!["Bryn".to_owned()], 3)
+        );
     }
 
     #[test]

@@ -15,6 +15,7 @@ pub mod people;
 pub(crate) mod playback;
 pub mod server;
 pub(crate) mod share;
+mod storage;
 
 use crate::theme::Icon;
 use koan_kit::app::*;
@@ -26,6 +27,7 @@ pub enum Tab {
     General,
     Library,
     Server,
+    Storage,
     Account,
     People,
     Playback,
@@ -41,6 +43,7 @@ impl Tab {
             Tab::General => "General",
             Tab::Library => "Library",
             Tab::Server => "Server",
+            Tab::Storage => "Storage",
             Tab::Account => "Account",
             Tab::People => "People",
             Tab::Playback => "Playback",
@@ -56,6 +59,7 @@ impl Tab {
             Tab::General => Icon::Settings,
             Tab::Library => Icon::Library,
             Tab::Server => Icon::Server,
+            Tab::Storage => Icon::Saved,
             Tab::Account => Icon::Account,
             Tab::People => Icon::People,
             Tab::Playback => Icon::Speaker,
@@ -82,6 +86,9 @@ impl Pane {
             Tab::General => cx.new(|cx| general::GeneralPane::new(ctx, cx)).into(),
             Tab::Library => cx.new(|cx| library::LibraryPane::new(ctx, cx)).into(),
             Tab::Server => cx.new(|cx| server::ServerPane::new(ctx, window, cx)).into(),
+            Tab::Storage => cx
+                .new(|cx| storage::StoragePane::new(ctx, window, cx))
+                .into(),
             Tab::Account => cx
                 .new(|cx| account::AccountPane::new(ctx, window, cx))
                 .into(),

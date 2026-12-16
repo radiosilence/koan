@@ -115,6 +115,7 @@ impl LibraryStage {
                 | Page::Favourites
                 | Page::RecentlyPlayed
                 | Page::OnDevice
+                | Page::Saved
                 | Page::Search
                 | Page::History
                 | Page::Playlist(_)

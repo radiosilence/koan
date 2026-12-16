@@ -153,6 +153,10 @@ final class LibraryModel {
             filter.downloaded = true
             albumSort = .downloaded
             trackSort = .artist
+        case .saved:
+            filter.saved = true
+            albumSort = .downloaded
+            trackSort = .artist
         }
         browseFilter = filter
         // Already there, the navigator does not move, so nothing prepares the

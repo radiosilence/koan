@@ -3,7 +3,7 @@
 
 use koan_core::config::{DOWNLOAD_AHEAD_ALL, DOWNLOAD_AHEAD_DEFAULT};
 
-/// How much of what is downloaded to play the cache keeps.
+/// How much of what is cached to play the cache keeps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Keeping {
     Limited,
@@ -106,7 +106,7 @@ pub fn ahead_label(n: u32) -> String {
     }
 }
 
-/// The note under the downloads section.
+/// The note under the caching section.
 pub fn downloads_note(ahead: u32, keeping: Keeping) -> String {
     let mut lines = Vec::new();
     if ahead == 0 {
@@ -115,8 +115,8 @@ pub fn downloads_note(ahead: u32, keeping: Keeping) -> String {
         );
     }
     match keeping {
-        Keeping::Off => lines.push("Tracks are deleted once played. What you pin and favourite records stay."),
-        Keeping::Limited => lines.push("Past the limit, the tracks played longest ago are deleted first. What you pin and favourite records stay."),
+        Keeping::Off => lines.push("Tracks cached to play are deleted once played. What you saved stays."),
+        Keeping::Limited => lines.push("Past the limit, the tracks played longest ago are deleted first. What you saved stays."),
         Keeping::Unlimited => {}
     }
     lines.join(" ")

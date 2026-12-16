@@ -987,7 +987,18 @@ impl StoryContent {
                     .child(AvailabilityMark::new(Some(Availability::Queued)))
                     .child(AvailabilityMark::new(Some(Availability::Failed)))
                     .child(AvailabilityMark::new(Some(Availability::NotHere)))
-                    .child(AvailabilityMark::new(Some(Availability::Pinned)))
+                    .child(AvailabilityMark::new(Some(Availability::Saved {
+                        on_disk: true,
+                        reachable: true,
+                    })))
+                    .child(AvailabilityMark::new(Some(Availability::Saved {
+                        on_disk: false,
+                        reachable: true,
+                    })))
+                    .child(AvailabilityMark::new(Some(Availability::Saved {
+                        on_disk: false,
+                        reachable: false,
+                    })))
                     .child(AvailabilityMark::new(Some(Availability::Stored {
                         on_server: true,
                         on_disk: true,
@@ -1077,8 +1088,8 @@ impl StoryContent {
                     .child(
                         UsageBar::new("usage")
                             .capacity(Some(10.0))
-                            .kind(4.2, "pinned 4.2 GB", Tone::Accent)
-                            .faint_kind(2.1, "fetched to play 2.1 GB", Tone::Muted)
+                            .kind(4.2, "saved 4.2 GB", Tone::Accent)
+                            .faint_kind(2.1, "cached to play 2.1 GB", Tone::Muted)
                             .kind(0.3, "covers 300 MB", Tone::Muted),
                     )
                     .into_any_element(),
@@ -1087,7 +1098,7 @@ impl StoryContent {
                     .child(
                         UsageBar::new("usage-over")
                             .capacity(Some(4.0))
-                            .kind(5.0, "pinned 5 GB, over the 4 GB limit", Tone::Bad),
+                            .kind(5.0, "saved 5 GB, over the 4 GB limit", Tone::Bad),
                     )
                     .into_any_element(),
                 SectionHeader::new("Rings").into_any_element(),

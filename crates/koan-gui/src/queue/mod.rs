@@ -914,7 +914,7 @@ impl QueueView {
                     .0
                     .target
                     .is_none();
-                pinned = here && feed.is_pinned(track);
+                pinned = here && feed.is_saved(track);
                 out_of_reach = feed.out_of_reach && here;
             }
             // Without the library's feed (an offscreen render), the row's own
@@ -922,7 +922,7 @@ impl QueueView {
             if self.lib.is_none() && status == EntryStatus::Downloading {
                 transfer = Some(koan_runtime::TransferState::Running);
             }
-            availability = crate::transfers::pinned(
+            availability = crate::transfers::saved(
                 crate::transfers::of_queue_row(
                     status,
                     track,
@@ -1428,36 +1428,36 @@ fn row_menu(menu: Menu, view: &Entity<QueueView>, cx: &mut Context<Menu>) -> Men
     // One track says which of the two applies; a record or a pick is
     // usually part of the way there, and both do.
     let on_disk = one.as_ref().map(|item| item.on_disk);
-    // Pin only while some of the rows are not pinned, unpin only while some
+    // Save only while some of the rows are not saved, unsave only while some
     // are; without the library's feed, both.
     let (can_pin, can_unpin) = lib.as_ref().map_or((true, true), |lib| {
         let feed = lib.feed.read(cx);
         tracks.iter().fold((false, false), |(p, u), &t| {
-            let on = feed.is_pinned(t);
+            let on = feed.is_saved(t);
             (p || !on, u || on)
         })
     });
-    // Pinning applies on disk or not: a track downloaded to play is pinned
-    // where it is.
+    // Saving applies cached or not: a track cached to play is saved where it
+    // is.
     if can_pin {
         let tracks = tracks.clone();
         menu = menu.item(
-            MenuEntry::new("pin to device")
-                .icon(Icon::Downloads)
+            MenuEntry::new("save")
+                .icon(Icon::Saved)
                 .on_click(move |_, _, cx| {
                     let tracks = tracks.clone();
-                    command(cx, "pin to device", move |e| e.download_to_cache(tracks))
+                    command(cx, "save", move |e| e.download_to_cache(tracks))
                 }),
         );
     }
-    // Unpinning applies on disk or not too: a pin not yet arrived is fetched
-    // no more.
+    // Unsaving applies cached or not too: a saved track not yet arrived is
+    // fetched no more.
     if can_unpin {
         let tracks = tracks.clone();
-        menu = menu.item(MenuEntry::new("unpin").icon(Icon::CloudPinned).on_click(
+        menu = menu.item(MenuEntry::new("unsave").icon(Icon::SavedPending).on_click(
             move |_, _, cx| {
                 let tracks = tracks.clone();
-                command(cx, "unpin", move |e| e.unpin_downloads(tracks))
+                command(cx, "unsave", move |e| e.unpin_downloads(tracks))
             },
         ));
     }
@@ -1465,9 +1465,9 @@ fn row_menu(menu: Menu, view: &Entity<QueueView>, cx: &mut Context<Menu>) -> Men
         let tracks = tracks.clone();
         menu = menu.item(
             MenuEntry::new(if on_disk.is_some() {
-                "remove downloaded file…"
+                "remove cached file…"
             } else {
-                "remove downloaded files…"
+                "remove cached files…"
             })
             .icon(Icon::Clear)
             .on_click(move |_, window, cx| {

@@ -1,0 +1,1 @@
+- **Settings → Storage.** The cache limit, the bar, covers, and removing files moved out of Settings → Server into a pane of their own, which says what each mark means. **Remove cached files** keeps what you saved; **Remove everything** takes saved music too and unsaves it. The pane is hidden on a desktop that plays only from its own folders.

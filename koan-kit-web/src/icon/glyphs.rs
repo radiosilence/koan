@@ -140,12 +140,6 @@ pub const CLOUD_OFF: Glyph = Glyph {
     strokes: "M6.5 18C4.291 18 2.5 16.209 2.5 14C2.5 11.791 4.291 10 6.5 10C7.181 7.937 9.013 6.468 11.175 6.252C13.337 6.036 15.424 7.113 16.5 9C18.985 8.862 21.112 10.765 21.25 13.25C21.388 15.735 19.485 17.862 17 18ZM4 4L20 20",
     fills: "",
 };
-/// `cloud-pinned`.
-pub const CLOUD_PINNED: Glyph = Glyph {
-    name: "cloud-pinned",
-    strokes: "M5.95 18.45C3.52 18.45 1.55 16.48 1.55 14.05C1.55 11.62 3.52 9.65 5.95 9.65C6.7 7.381 8.715 5.765 11.093 5.527C13.471 5.29 15.766 6.474 16.95 8.55C19.684 8.398 22.023 10.491 22.175 13.225C22.327 15.959 20.234 18.298 17.5 18.45Z",
-    fills: "M8.7 16.4C7.375 16.4 6.3 15.325 6.3 14C6.3 12.675 7.375 11.6 8.7 11.6C9.109 10.362 10.208 9.481 11.505 9.351C12.802 9.222 14.054 9.868 14.7 11C16.191 10.917 17.467 12.059 17.55 13.55C17.633 15.041 16.491 16.317 15 16.4Z",
-};
 /// `copy`.
 pub const COPY: Glyph = Glyph {
     name: "copy",
@@ -169,6 +163,24 @@ pub const DICE: Glyph = Glyph {
     name: "dice",
     strokes: "M4 4L20 4L20 20L4 20ZM8.25 8.5L8.75 8.5M11.75 12L12.25 12M15.25 15.5L15.75 15.5",
     fills: "",
+};
+/// `disk`.
+pub const DISK: Glyph = Glyph {
+    name: "disk",
+    strokes: "M3.5 3.5L16.5 3.5L20.5 7.5L20.5 20.5L3.5 20.5ZM8 3.5L8 8.5L15 8.5L15 3.5M12.5 5.5L12.5 6.5M6.5 20.5L6.5 13L17.5 13L17.5 20.5",
+    fills: "",
+};
+/// `disk-away`.
+pub const DISK_AWAY: Glyph = Glyph {
+    name: "disk-away",
+    strokes: "M3.5 3.5L4.25 3.5M7.15 3.5L7.9 3.5M10.8 3.5L11.55 3.5M14.45 3.5L15.2 3.5M17.63 4.63L18.16 5.16M20.21 7.21L20.5 7.5L20.5 7.84M20.5 10.74L20.5 11.49M20.5 14.39L20.5 15.14M20.5 18.04L20.5 18.79M19.31 20.5L18.56 20.5M15.66 20.5L14.91 20.5M12.01 20.5L11.26 20.5M8.36 20.5L7.61 20.5M4.71 20.5L3.96 20.5M3.5 18.06L3.5 17.31M3.5 14.41L3.5 13.66M3.5 10.76L3.5 10.01M3.5 7.11L3.5 6.36M8 3.5L8 8.5L15 8.5L15 3.5M12.5 5.5L12.5 6.5",
+    fills: "",
+};
+/// `disk-saved`.
+pub const DISK_SAVED: Glyph = Glyph {
+    name: "disk-saved",
+    strokes: "M8 3.5L8 8.5L15 8.5L15 3.5M12.5 5.5L12.5 6.5M6.5 20.5L6.5 13L17.5 13L17.5 20.5",
+    fills: "M3.5 3.5L16.5 3.5L20.5 7.5L20.5 20.5L3.5 20.5Z",
 };
 /// `display`.
 pub const DISPLAY: Glyph = Glyph {
@@ -688,11 +700,13 @@ pub const ALL: &[Glyph] = &[
     CLOUD_ERROR,
     CLOUD_KEPT,
     CLOUD_OFF,
-    CLOUD_PINNED,
     COPY,
     CUT,
     DEVICES,
     DICE,
+    DISK,
+    DISK_AWAY,
+    DISK_SAVED,
     DISPLAY,
     DOWNLOAD,
     DRIVE,

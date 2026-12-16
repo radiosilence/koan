@@ -24,6 +24,8 @@ pub enum Route {
     RecentlyPlayed,
     /// What can play on this device: the downloaded shelf.
     OnDevice,
+    /// What the person saved to this device, arrived or not: the saved shelf.
+    Saved,
     History,
     Downloads,
     Playlist(i64),
@@ -50,6 +52,7 @@ pub enum Shelf {
     Favourites,
     Recent,
     Downloaded,
+    Saved,
     /// The sidebar's search, for its query as it stands.
     Search,
 }
@@ -82,6 +85,7 @@ impl Route {
                 | Route::Favourites
                 | Route::RecentlyPlayed
                 | Route::OnDevice
+                | Route::Saved
                 | Route::Shelved(..)
                 | Route::Library
         )
@@ -96,7 +100,7 @@ impl Route {
     }
 
     /// A route by name, for tools that open the app somewhere: `albums`,
-    /// `favourites`, `recent`, `downloaded`, `album:<id>`, `artist:<id>`,
+    /// `favourites`, `recent`, `downloaded`, `saved`, `album:<id>`, `artist:<id>`,
     /// `playlist:<id>`.
     pub fn named(name: &str) -> Option<Route> {
         let id = |s: &str| s.parse::<i64>().ok();
@@ -112,6 +116,7 @@ impl Route {
                 "favourites" => Some(Route::Favourites),
                 "recent" => Some(Route::RecentlyPlayed),
                 "downloaded" => Some(Route::OnDevice),
+                "saved" => Some(Route::Saved),
                 _ => None,
             },
         }

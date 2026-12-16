@@ -14,6 +14,7 @@ pub fn filter(shelf: Shelf) -> BrowseFilter {
         Shelf::Favourites => filter.favourites = true,
         Shelf::Recent => filter.recent = true,
         Shelf::Downloaded => filter.downloaded = true,
+        Shelf::Saved => filter.saved = true,
         Shelf::Search => {}
     }
     filter
@@ -23,14 +24,14 @@ pub fn album_sort(shelf: Shelf) -> AlbumSort {
     match shelf {
         Shelf::Favourites => AlbumSort::Artist,
         Shelf::Recent => AlbumSort::LastPlayed,
-        Shelf::Downloaded => AlbumSort::Downloaded,
+        Shelf::Downloaded | Shelf::Saved => AlbumSort::Downloaded,
         Shelf::Search => AlbumSort::BestMatch,
     }
 }
 
 pub fn track_sort(shelf: Shelf) -> TrackBrowseSort {
     match shelf {
-        Shelf::Favourites | Shelf::Downloaded => TrackBrowseSort::Artist,
+        Shelf::Favourites | Shelf::Downloaded | Shelf::Saved => TrackBrowseSort::Artist,
         Shelf::Recent => TrackBrowseSort::LastPlayed,
         Shelf::Search => TrackBrowseSort::BestMatch,
     }
@@ -60,6 +61,9 @@ pub fn title(shelf: Shelf, listing: Listing) -> &'static str {
         (Shelf::Downloaded, Listing::Albums) => "downloaded albums",
         (Shelf::Downloaded, Listing::Artists) => "downloaded artists",
         (Shelf::Downloaded, Listing::Tracks) => "downloaded tracks",
+        (Shelf::Saved, Listing::Albums) => "saved albums",
+        (Shelf::Saved, Listing::Artists) => "saved artists",
+        (Shelf::Saved, Listing::Tracks) => "saved tracks",
         (Shelf::Search, Listing::Albums) => "albums found",
         (Shelf::Search, Listing::Artists) => "artists found",
         (Shelf::Search, Listing::Tracks) => "tracks found",
@@ -77,10 +81,8 @@ pub fn empty(
     match scope {
         Some(Shelf::Favourites) => ("nothing favourited", "a heart on anything puts it here."),
         Some(Shelf::Recent) => ("nothing played lately", "what you play shows here."),
-        Some(Shelf::Downloaded) => (
-            "nothing downloaded",
-            "music kept on this device shows here.",
-        ),
+        Some(Shelf::Downloaded) => ("nothing downloaded", "music on this device shows here."),
+        Some(Shelf::Saved) => ("nothing saved", "save music to keep it on this device."),
         Some(Shelf::Search) => ("nothing found", "try other words."),
         None if narrowed => ("nothing matches", "try a different filter."),
         None => (

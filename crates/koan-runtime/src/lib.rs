@@ -5458,7 +5458,6 @@ impl KoanEngine {
             let split = queries::cache_split(&db.conn).map_err(db_err)?;
             Ok(CacheUsage {
                 pinned: split.pinned,
-                favourites: split.favourite,
                 fetched: split.other,
                 artwork: koan_core::remote::covers::bytes(&cfg),
                 limit: cfg.cache_limit_bytes(),
@@ -5530,6 +5529,22 @@ impl KoanEngine {
             let db = self.db()?;
             let cfg = Config::cached();
             let cleared = koan_core::helpers::clear_download_cache(&db, &cfg);
+            koan_core::helpers::requeue_cleared_downloads(&self.state);
+            self.bump_library();
+            Ok(CacheCleared {
+                files: cleared.files,
+                bytes: cleared.bytes,
+            })
+        })
+        .await
+    }
+
+    /// Delete every download cached to play, keeping what was saved. The
+    /// library rows stay, and they fetch again on demand.
+    pub async fn clear_unsaved_downloads(self: Arc<Self>) -> Result<CacheCleared, KoanError> {
+        offload::offload(move || {
+            let db = self.db()?;
+            let cleared = koan_core::helpers::clear_unsaved_downloads(&db);
             koan_core::helpers::requeue_cleared_downloads(&self.state);
             self.bump_library();
             Ok(CacheCleared {
@@ -8853,6 +8868,7 @@ async fn shelf_summary_of(
             ShelfKind::Recent => Shelf::Recent,
             ShelfKind::Search { query } => Shelf::Search(query),
             ShelfKind::Downloaded => Shelf::Downloaded,
+            ShelfKind::Saved => Shelf::Saved,
         }
     }
     let (user, now, here) = (queries::LOCAL_USER, shelves::now(), offline());

@@ -818,9 +818,27 @@ impl SettingsModel {
         );
     }
 
+    /// Deletes what was cached to play and keeps what was saved.
+    pub fn clear_unsaved(&mut self, cx: &mut Context<Self>) {
+        self.run(
+            "Removing cached files",
+            Uses::DOWNLOADS,
+            cx,
+            |engine| engine.clear_unsaved_downloads(),
+            |model, result, cx| match result {
+                Ok(c) => model.done(
+                    format!("Freed {} across {} files", bytes(c.bytes), count(c.files)),
+                    cx,
+                ),
+                Err(e) => model.report(describe(&e), cx),
+            },
+        );
+    }
+
+    /// Deletes every download, saved ones too, and unsaves them.
     pub fn clear_cache(&mut self, cx: &mut Context<Self>) {
         self.run(
-            "Clearing downloads",
+            "Removing all downloads",
             Uses::DOWNLOADS,
             cx,
             |engine| engine.clear_download_cache(),

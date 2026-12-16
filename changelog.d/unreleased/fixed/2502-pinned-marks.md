@@ -1,1 +1,1 @@
-- **Pins show, and the menus offer only what applies.** A pinned track on the device shows a filled cloud inside an outline, apart from a download fetched to play, and the library's and the queue's menus offer **Pin to Device** only while something picked is not pinned and **Unpin** only while something is.
+- **The menus offer only what applies.** The library's and the queue's menus offer **Save** only while something picked is not saved, and **Unsave** only while something is.

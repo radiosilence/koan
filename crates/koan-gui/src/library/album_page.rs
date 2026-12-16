@@ -311,7 +311,7 @@ impl AlbumPage {
             selected,
             gathered: false,
             transfer: feed.transfers.get(&id).copied(),
-            pinned: feed.is_pinned(id),
+            saved: feed.is_saved(id),
             out_of_reach: feed.out_of_reach,
             drag,
             kind,

@@ -19,7 +19,7 @@ The TUI follows the shape of the Mac and mobile apps: pages you move between, a 
 | `9` | Settings | The settings that otherwise mean editing `config.toml` |
 | `0` | Search | Artists, albums and tracks that match what you type |
 
-The **Tracks** page lists every track in the library and **Downloaded** what is kept on this device, pinned downloads and library files; both are reached from the sidebar and from a shelf's headings. The wheel and the scrollbars (which can be dragged) scroll every page.
+The **Tracks** page lists every track in the library and **Downloaded** what is on this device, cached downloads and library files; both are reached from the sidebar and from a shelf's headings. The wheel and the scrollbars (which can be dragged) scroll every page.
 
 Opening an album or an artist, from a tile, a link or the keys below, goes to its page. Both sit under Albums and Artists in the sidebar and in history.
 

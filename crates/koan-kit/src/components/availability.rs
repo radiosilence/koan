@@ -35,10 +35,14 @@ pub enum Availability {
         on_server: bool,
         on_disk: bool,
     },
-    /// On the server and downloaded, and pinned: kept for good, where
-    /// `Stored` with both is a download fetched to play that eviction may
-    /// take.
-    Pinned,
+    /// Saved: the person asked to keep it on this device, which eviction
+    /// never takes, where `Stored` is a download cached to play that it may.
+    /// A solid disk once the file is here, an empty one while it is owed,
+    /// and a dotted one while it is owed and the server cannot be reached.
+    Saved {
+        on_disk: bool,
+        reachable: bool,
+    },
 }
 
 impl Availability {
@@ -50,7 +54,11 @@ impl Availability {
             Availability::Failed => Some("couldn't be fetched"),
             Availability::NotHere => Some("not on this device"),
             Availability::Transferring(_) => Some("downloading"),
-            Availability::Pinned => Some("on your server, pinned to this device"),
+            Availability::Saved { on_disk: true, .. } => Some("saved, on this device"),
+            Availability::Saved {
+                reachable: true, ..
+            } => Some("saved, not downloaded yet"),
+            Availability::Saved { .. } => Some("saved, waiting for the server"),
             Availability::Stored { on_server, on_disk } => match (on_server, on_disk) {
                 (true, true) => Some("on your server, downloaded"),
                 (true, false) => Some("on your server, downloads on play"),
@@ -135,7 +143,10 @@ impl RenderOnce for AvailabilityMark {
         // stays still.
         let stage = match self.state {
             Some(Availability::Transferring(_)) => 1,
-            Some(Availability::Stored { on_disk: true, .. } | Availability::Pinned) => 2,
+            Some(
+                Availability::Stored { on_disk: true, .. }
+                | Availability::Saved { on_disk: true, .. },
+            ) => 2,
             _ => 0,
         };
         let answer = self.id.as_ref().and_then(|id| {
@@ -163,7 +174,11 @@ impl RenderOnce for AvailabilityMark {
                     .glide(&glide)
                     .into_any_element()
             }
-            Availability::Pinned => mark(Icon::CloudPinned, "pinned", ink),
+            Availability::Saved { on_disk: true, .. } => mark(Icon::Saved, "saved", ink),
+            Availability::Saved {
+                reachable: true, ..
+            } => mark(Icon::SavedPending, "saving", muted),
+            Availability::Saved { .. } => mark(Icon::SavedAway, "away", quiet),
             Availability::Stored { on_server, on_disk } => match (on_server, on_disk) {
                 (true, true) => mark(Icon::CloudKept, "kept", ink),
                 (true, false) => mark(Icon::Cloud, "server", quiet),

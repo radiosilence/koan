@@ -523,6 +523,17 @@ impl SettingsWindow {
         } else {
             vec![Tab::General, Tab::Library, Tab::Server]
         };
+        // What is kept of a server's library: nothing to keep on a desktop
+        // with no server set up, playing its own folders.
+        let server = self
+            .ctx
+            .model
+            .read(cx)
+            .settings()
+            .is_some_and(|s| !s.remote_url.is_empty());
+        if crate::mobile::handheld() || server {
+            tabs.push(Tab::Storage);
+        }
         if signed
             && (offers(connection, panes::people::EXTENSION)
                 || offers(connection, panes::account::PASSWORDS)

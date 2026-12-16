@@ -469,8 +469,8 @@ pub struct TrackFilter {
     pub played: Option<super::history::PlayedSince>,
     /// Only tracks that can play here: downloaded, or a file in the library.
     pub on_device: bool,
-    /// Only tracks kept here: a file in the library, or a pinned download.
-    pub kept: bool,
+    /// Only saved tracks (`albums::saved_here`), arrived or not.
+    pub saved: bool,
 }
 
 /// Fetch a page of tracks matching `filter`.
@@ -693,8 +693,8 @@ fn track_body(
     if filter.on_device {
         clauses.push(super::albums::playable_here("t"));
     }
-    if filter.kept {
-        clauses.push(super::albums::kept_here("t"));
+    if filter.saved {
+        clauses.push(super::albums::saved_here("t"));
     }
 
     if let Some(album_id) = filter.album_id {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.18.0
+
+### Added
+
+- **`DISK`, `DISK_SAVED` and `DISK_AWAY`, music saved to a device:** a floppy disk, outlined while a saved file is still to arrive, filled once it is there, and drawn in dashes while the server it comes from cannot be reached. The filled disk's shutter and label are cut out of it, so it reads at any size.
+
+### Removed
+
+- **`CLOUD_PINNED`:** its outline sat outside the filled cloud, so it drew as a plain filled cloud. `DISK_SAVED` takes its place.
+
 ## 0.17.0
 
 ### Added
