@@ -246,7 +246,10 @@ impl RenderOnce for TextArea {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = Look::of(window, cx);
         let id = gpui::ElementId::from(("koan-area", self.state.entity_id().as_u64()));
+        // The width of what holds it: in a row, beside a label, it would
+        // otherwise shrink to the text it holds.
         div()
+            .w_full()
             .p(look.space(Space::S))
             .bg(look.palette.surface.hsla())
             .child(

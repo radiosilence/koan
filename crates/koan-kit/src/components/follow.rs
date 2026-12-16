@@ -31,6 +31,7 @@ use gpui::prelude::*;
 use gpui::*;
 
 use super::layer::{AnimatedLayer, LAYER, standing};
+use super::physics::{Spring, rubber_band as rubber, rubber_band_travel as unrubber};
 use super::{Animated, AnimatedQuad, Ease, SHADED, ShaderProgram};
 use crate::theme::{KoanTheme, Motion};
 
@@ -213,12 +214,16 @@ impl Carry {
 }
 
 /// How fast a finger moves along one axis, from the steps it reports: what
-/// its release carries into the motion it starts. Smoothed over the last few
-/// steps; a finger that stood still before lifting threw nothing.
+/// its release carries into the motion it starts. Read as iOS reads a
+/// release, from the last four places the finger was: the older moves count
+/// most, since a finger slows as it lifts and the platform throws at the
+/// speed it had before that. A finger that stood still before lifting threw
+/// nothing.
 #[derive(Clone, Copy)]
 pub struct Speed {
-    last: std::time::Instant,
-    per_second: f32,
+    /// When and where the finger was, oldest first; `len` of them hold.
+    samples: [(std::time::Instant, f32); 4],
+    len: usize,
 }
 
 impl Default for Speed {
@@ -229,7 +234,11 @@ impl Default for Speed {
 
 impl Speed {
     /// How long a finger may stand still before lifting and still throw.
-    const STILL: Duration = Duration::from_millis(80);
+    const STILL: Duration = Duration::from_millis(40);
+
+    /// What each move between neighbouring samples counts for, oldest
+    /// first (Flutter's fit of iOS's scroll view).
+    const WEIGHTS: [f32; 3] = [0.6, 0.35, 0.05];
 
     /// The least speed, in points a second, at which a release is a flick:
     /// a swipe let go this fast does what it was going to, however short.
@@ -237,43 +246,66 @@ impl Speed {
 
     /// A finger landing: no speed yet.
     pub fn new() -> Self {
+        let now = std::time::Instant::now();
         Self {
-            last: std::time::Instant::now(),
-            per_second: 0.0,
+            samples: [(now, 0.0); 4],
+            len: 1,
         }
     }
 
     /// A step of `delta` (points, or any unit the speed is read in) now.
     /// A step that moves nothing, as a lift usually is, changes nothing.
     pub fn step(&mut self, delta: f32) {
-        let now = std::time::Instant::now();
-        let dt = now.duration_since(self.last).as_secs_f32();
-        if delta == 0.0 || dt < 0.001 {
+        self.step_at(delta, std::time::Instant::now());
+    }
+
+    fn step_at(&mut self, delta: f32, now: std::time::Instant) {
+        if delta == 0.0 {
             return;
         }
-        let speed = delta / dt;
-        // A step long after the last starts afresh.
-        self.per_second = if dt > Self::STILL.as_secs_f32() {
-            speed
+        let (last, at) = self.samples[self.len - 1];
+        // Steps delivered together are one place.
+        if now.saturating_duration_since(last) < Duration::from_millis(1) {
+            self.samples[self.len - 1].1 = at + delta;
+            return;
+        }
+        if self.len == self.samples.len() {
+            self.samples.rotate_left(1);
         } else {
-            0.6 * speed + 0.4 * self.per_second
-        };
-        self.last = now;
+            self.len += 1;
+        }
+        self.samples[self.len - 1] = (now, at + delta);
     }
 
     /// The speed, in its unit a second; none once the finger has stood
     /// still for a moment.
     pub fn get(&self) -> f32 {
-        if self.last.elapsed() > Self::STILL {
-            0.0
-        } else {
-            self.per_second
+        self.get_at(std::time::Instant::now())
+    }
+
+    fn get_at(&self, now: std::time::Instant) -> f32 {
+        let samples = &self.samples[..self.len];
+        let (newest, _) = samples[samples.len() - 1];
+        if samples.len() < 2 || now.saturating_duration_since(newest) > Self::STILL {
+            return 0.0;
         }
+        // The weights of the newest moves, renormalised while there are
+        // fewer than three, so that a short flick is not read as slow.
+        let pairs = samples.windows(2);
+        let weights = &Self::WEIGHTS[Self::WEIGHTS.len() - pairs.len()..];
+        let total: f32 = weights.iter().sum();
+        pairs
+            .zip(weights)
+            .map(|(pair, weight)| {
+                let ((t0, x0), (t1, x1)) = (pair[0], pair[1]);
+                let dt = t1.duration_since(t0).as_secs_f32();
+                weight * (x1 - x0) / dt
+            })
+            .sum::<f32>()
+            / total
     }
 }
 
-/// How much of the finger's travel past a list's end shows, UIKit's constant.
-const RUBBER: f32 = 0.55;
 /// A bounce off a list's end: how hard it is drawn back, critically damped.
 const BOUNCE_STIFFNESS: f32 = 140.0;
 /// A pan let go past a list's end: firmer than a bounce, it has less to do.
@@ -281,18 +313,6 @@ const RETURN_STIFFNESS: f32 = 190.0;
 
 fn damped(stiffness: f32) -> f32 {
     2.0 * stiffness.sqrt()
-}
-
-/// How far a page shows pulled for a finger `raw` past its end, in a
-/// viewport `dimension` tall: it gives less the further it goes.
-fn rubber(raw: f32, dimension: f32) -> f32 {
-    raw.signum() * (1.0 - 1.0 / (raw.abs() * RUBBER / dimension + 1.0)) * dimension
-}
-
-/// The finger travel that shows a page pulled `shown`: `rubber` undone.
-fn unrubber(shown: f32, dimension: f32) -> f32 {
-    let shown = shown.abs().min(dimension * 0.99) * shown.signum();
-    shown.signum() * dimension * (1.0 / (1.0 - shown.abs() / dimension) - 1.0) / RUBBER
 }
 
 /// How far a page shows pulled from its top, in points, before letting go
@@ -1101,36 +1121,35 @@ impl Push {
         self.0.hold(0, progress);
     }
 
-    /// The progress easing from where it stands to `to`; how long that
-    /// takes.
+    /// The progress carried from where it stands to `to` from rest; how long
+    /// that takes.
     pub fn settle(&self, to: f32, cx: &App) -> Duration {
-        self.settle_over(to, settle_length(cx))
+        self.release(to, 0.0, cx)
     }
 
     /// The progress carried from where it stands to `to` by a release moving
-    /// at `velocity` (progress a second), over a page `width` points wide:
-    /// started at the finger's speed and landing at rest. How long it takes.
-    pub fn release(&self, to: f32, velocity: f32, width: Pixels, cx: &App) -> Duration {
-        if !moves(cx) {
-            self.0.hold(0, to);
-            return Duration::ZERO;
-        }
-        let width = f32::from(width).max(1.0);
-        let from = self.at();
-        let far = (to - from).abs() * width;
-        if far < 0.5 {
-            self.0.hold(0, to);
-            return Duration::ZERO;
-        }
-        let toward = velocity * (to - from).signum() * width;
-        let (length, ease) = Carry::Lands.curve(far, toward);
-        self.0.to(0, to, length, ease);
-        length
+    /// at `velocity` (progress a second), on the navigation stack's spring
+    /// (`Spring::PUSH`): it starts at the finger's speed and slows into
+    /// place in about half a second, never passing it. How long it takes;
+    /// nothing under Reduce Motion, which puts it at `to` at once.
+    pub fn release(&self, to: f32, velocity: f32, cx: &App) -> Duration {
+        self.carry(to, velocity, moves(cx))
     }
 
-    fn settle_over(&self, to: f32, length: Duration) -> Duration {
-        self.0.to(0, to, length, Ease::QuickOut);
-        length
+    fn carry(&self, to: f32, velocity: f32, moves: bool) -> Duration {
+        let from = self.at();
+        if !moves || ((to - from).abs() < 1e-3 && velocity.abs() < 1e-2) {
+            self.0.hold(0, to);
+            return Duration::ZERO;
+        }
+        let spring = Spring::PUSH;
+        // Faster than the spring's own pace toward its end, a critically
+        // damped spring would pass it: the page would go past its place and
+        // show the stage beside it. UIKit clamps a push the same way.
+        let most = spring.stiffness.sqrt() * (to - from).abs();
+        let velocity = velocity.clamp(-most, most);
+        self.0
+            .throw(0, to, velocity, spring.stiffness, spring.damping)
     }
 
     /// A page coming in from the trailing edge over the one left; how long
@@ -1138,12 +1157,6 @@ impl Push {
     pub fn enter(&self, cx: &App) -> Duration {
         self.0.hold(0, 1.0);
         self.settle(0.0, cx)
-    }
-
-    #[cfg(test)]
-    fn enter_over(&self, length: Duration) -> Duration {
-        self.0.hold(0, 1.0);
-        self.settle_over(0.0, length)
     }
 
     /// Where the progress stands now.
@@ -1180,7 +1193,7 @@ mod tests {
 
     use gpui::{ScrollDelta, ScrollEvent, ScrollSource};
 
-    use super::{Animated, Duration, Elastic, HELD, Motion, PULL, Push, Refresh, rubber, unrubber};
+    use super::{Animated, Duration, Elastic, HELD, PULL, Push, Refresh, rubber};
 
     /// A release's curve starts at the finger's speed: its first slope over
     /// its average pace, which is `far` over its length.
@@ -1213,12 +1226,39 @@ mod tests {
 
     #[test]
     fn a_finger_stood_still_throws_nothing() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
         let mut speed = super::Speed::new();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        speed.step(20.0);
-        assert!(speed.get() > 0.0);
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        assert_eq!(speed.get(), 0.0);
+        speed.samples[0].0 = start;
+        speed.step_at(20.0, at(5));
+        assert!(speed.get_at(at(5)) > 0.0);
+        assert_eq!(speed.get_at(at(50)), 0.0);
+    }
+
+    #[test]
+    fn a_release_is_read_from_the_moves_before_the_lift() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut speed = super::Speed::new();
+        speed.samples[0].0 = start;
+        // A steady 1000 points a second, 8 ms a step.
+        for i in 1..=6 {
+            speed.step_at(8.0, at(8 * i));
+        }
+        assert!((speed.get_at(at(48)) - 1000.0).abs() < 1.0);
+        // Slowing as it lifts barely counts: the platform throws at the
+        // speed it had.
+        speed.step_at(1.0, at(56));
+        let read = speed.get_at(at(56));
+        assert!(read > 600.0, "{read}");
+        // Steps delivered together are one place, not an infinite speed.
+        speed.step_at(4.0, at(56));
+        assert!(speed.get_at(at(56)).is_finite());
+        // One step alone is read whole.
+        let mut short = super::Speed::new();
+        short.samples[0].0 = start;
+        short.step_at(10.0, at(10));
+        assert!((short.get_at(at(10)) - 1000.0).abs() < 1.0);
     }
     use crate::components::Scrollbar;
 
@@ -1565,32 +1605,13 @@ mod tests {
     }
 
     #[test]
-    fn the_band_gives_less_the_further_it_is_pulled() {
-        let (first, second) = (
-            rubber(100.0, 800.0),
-            rubber(200.0, 800.0) - rubber(100.0, 800.0),
-        );
-        assert!(second < first, "{first} then {second}");
-        assert!(rubber(1e6, 800.0) < 800.0);
-        assert_eq!(rubber(-100.0, 800.0), -first);
-    }
-
-    #[test]
-    fn a_pull_read_back_is_the_finger_travel_that_made_it() {
-        for raw in [1.0, 40.0, 400.0, -120.0] {
-            assert!(
-                (unrubber(rubber(raw, 800.0), 800.0) - raw).abs() < 1e-2,
-                "{raw}"
-            );
-        }
-    }
-
-    #[test]
     fn a_push_follows_then_settles_where_it_was_sent() {
         let push = Push::new();
         push.follow(0.4);
         assert!((push.at() - 0.4).abs() < 1e-4);
-        let length = push.settle_over(1.0, Motion::SETTLE);
+        let length = push.carry(1.0, 0.0, true);
+        // The navigation stack's half a second.
+        assert!((0.45..0.55).contains(&length.as_secs_f32()), "{length:?}");
         // Settling starts from where the finger left it.
         assert!(push.at() < 0.6, "{}", push.at());
         let landed = Animated::now() + length + Duration::from_millis(1);
@@ -1600,7 +1621,8 @@ mod tests {
     #[test]
     fn a_pushed_page_enters_from_the_trailing_edge() {
         let push = Push::new();
-        let length = push.enter_over(Motion::SETTLE);
+        push.0.hold(0, 1.0);
+        let length = push.carry(0.0, 0.0, true);
         assert!(push.at() > 0.9, "{}", push.at());
         let landed = Animated::now() + length + Duration::from_millis(1);
         assert!(push.0.at(0, landed).abs() < 1e-4);
@@ -1610,7 +1632,19 @@ mod tests {
     fn a_release_under_reduce_motion_lands_at_once() {
         let push = Push::new();
         push.follow(0.7);
-        push.settle_over(1.0, Duration::ZERO);
+        assert_eq!(push.carry(1.0, 3.0, false), Duration::ZERO);
         assert!((push.at() - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_hard_flick_never_carries_a_page_past_its_place() {
+        let push = Push::new();
+        push.follow(0.2);
+        let length = push.carry(0.0, -50.0, true);
+        let start = Animated::now();
+        for i in 0..=100 {
+            let t = start + length.mul_f32(i as f32 / 100.0);
+            assert!(push.0.at(0, t) >= -1e-3, "{}", push.0.at(0, t));
+        }
     }
 }
