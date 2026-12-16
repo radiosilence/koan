@@ -269,6 +269,15 @@ impl Speed {
             self.samples[self.len - 1].1 = at + delta;
             return;
         }
+        // A step long after the last starts afresh: the finger stood still
+        // in between, and a move across the pause would read a flick after
+        // it as slow. The step is taken as a frame's move.
+        if now.saturating_duration_since(last) > Self::STILL {
+            self.samples[0] = (now - Duration::from_millis(8), at);
+            self.samples[1] = (now, at + delta);
+            self.len = 2;
+            return;
+        }
         if self.len == self.samples.len() {
             self.samples.rotate_left(1);
         } else {
@@ -1254,6 +1263,15 @@ mod tests {
         // Steps delivered together are one place, not an infinite speed.
         speed.step_at(4.0, at(56));
         assert!(speed.get_at(at(56)).is_finite());
+        // A flick after the finger stood still is read at its own speed.
+        let mut held = super::Speed::new();
+        held.samples[0].0 = start;
+        held.step_at(2.0, at(8));
+        for i in 0..3 {
+            held.step_at(12.0, at(108 + 8 * i));
+        }
+        let flick = held.get_at(at(124));
+        assert!(flick > 1200.0, "{flick}");
         // One step alone is read whole.
         let mut short = super::Speed::new();
         short.samples[0].0 = start;
