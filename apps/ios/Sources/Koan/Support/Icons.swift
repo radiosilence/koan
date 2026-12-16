@@ -116,6 +116,7 @@ enum Icon {
     static let info = "info.circle"
     static let cloud = "cloud"
     static let cloudKept = "cloud.fill"
+    static let cloudPinned = "checkmark.icloud.fill"
     static let cloudMissing = "icloud.slash"
     static let cloudProblem = "exclamationmark.icloud"
     static let wifi = "wifi"

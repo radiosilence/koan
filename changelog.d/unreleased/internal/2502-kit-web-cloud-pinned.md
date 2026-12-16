@@ -1,0 +1,1 @@
+- **koan-kit-web 0.17.0: `CLOUD_PINNED`.** The pinned download's glyph joins the icon set beside `CLOUD_KEPT`, generated with the apps' from `apps/ios/Resources/Icons`.

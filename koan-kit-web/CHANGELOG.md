@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+
+### Added
+
+- **`CLOUD_PINNED`, a download kept for good:** the filled cloud inside an outline, beside `CLOUD_KEPT`, for a file the person pinned rather than one fetched to play.
+
 ## 0.16.0
 
 ### Added

@@ -91,6 +91,7 @@ impl Gesture {
             | Icon::DownloadNotice
             | Icon::OnDevice
             | Icon::CloudKept
+            | Icon::CloudPinned
             | Icon::Save
             | Icon::Organize
             | Icon::Paste => Drop,

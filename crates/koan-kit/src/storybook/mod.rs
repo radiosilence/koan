@@ -987,6 +987,7 @@ impl StoryContent {
                     .child(AvailabilityMark::new(Some(Availability::Queued)))
                     .child(AvailabilityMark::new(Some(Availability::Failed)))
                     .child(AvailabilityMark::new(Some(Availability::NotHere)))
+                    .child(AvailabilityMark::new(Some(Availability::Pinned)))
                     .child(AvailabilityMark::new(Some(Availability::Stored {
                         on_server: true,
                         on_disk: true,

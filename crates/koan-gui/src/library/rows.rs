@@ -97,6 +97,8 @@ pub struct RowState {
     pub transfer: Option<TransferState>,
     /// Nothing can be fetched now: see `transfers::of_track`.
     pub out_of_reach: bool,
+    /// Pinned to this device: its mark says so once its file is here.
+    pub pinned: bool,
     /// What dragging the row carries, and what its menu acts on: the list's
     /// selection when the row is in it, built once for the selection.
     pub drag: PlayableDrag,
@@ -320,12 +322,15 @@ pub fn track_row<V: TrackList>(
         })
         .figure(
             14.0,
-            AvailabilityMark::new(crate::transfers::of_track(
-                track.id,
-                track.on_server,
-                track.on_disk,
-                state.transfer,
-                state.out_of_reach,
+            AvailabilityMark::new(crate::transfers::pinned(
+                crate::transfers::of_track(
+                    track.id,
+                    track.on_server,
+                    track.on_disk,
+                    state.transfer,
+                    state.out_of_reach,
+                ),
+                state.pinned,
             ))
             .id(("row-availability", key))
             .picked(state.selected),

@@ -419,6 +419,19 @@ pub fn of_queue_row(
     }
 }
 
+/// `mark` for a pinned track: once its file is here and on the server too,
+/// the pinned mark in place of the one for a download fetched to play.
+/// Anything else (arriving, failed, owed) is drawn as it was.
+pub fn pinned(mark: Option<Availability>, pinned: bool) -> Option<Availability> {
+    match mark {
+        Some(Availability::Stored {
+            on_server: true,
+            on_disk: true,
+        }) if pinned => Some(Availability::Pinned),
+        mark => mark,
+    }
+}
+
 fn stored(on_server: bool, on_disk: bool) -> Option<Availability> {
     (on_server || on_disk).then_some(Availability::Stored { on_server, on_disk })
 }
@@ -428,7 +441,10 @@ mod tests {
     use super::*;
 
     fn stored_here(mark: Option<Availability>) -> bool {
-        matches!(mark, Some(Availability::Stored { on_disk: true, .. }))
+        matches!(
+            mark,
+            Some(Availability::Stored { on_disk: true, .. } | Availability::Pinned)
+        )
     }
 
     /// A record's bar is what is here plus each running track's share, a
@@ -678,5 +694,28 @@ mod tests {
             last = reached;
         }
         assert_eq!(report(total, cx), None, "all here: no reach");
+    }
+
+    #[test]
+    fn a_pinned_track_here_reads_as_pinned_and_nothing_else_changes() {
+        let kept = of_track(1, true, true, None, false);
+        assert!(matches!(
+            pinned(kept.clone(), true),
+            Some(Availability::Pinned)
+        ));
+        assert!(stored_here(pinned(kept.clone(), true)));
+        assert!(matches!(
+            pinned(kept.clone(), false),
+            Some(Availability::Stored {
+                on_server: true,
+                on_disk: true
+            })
+        ));
+        // Pinned but not here yet: still the server's mark.
+        let owed = of_track(1, true, false, None, false);
+        assert!(matches!(
+            pinned(owed.clone(), true),
+            Some(Availability::Stored { on_disk: false, .. })
+        ));
     }
 }

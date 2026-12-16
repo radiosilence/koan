@@ -997,6 +997,75 @@ pub fn unpin(conn: &Connection, track_ids: &[i64]) -> Result<(), DbError> {
     Ok(())
 }
 
+/// What is pinned, for the apps' marks and menus: each pinned track, and
+/// for every record and artist with one pinned, how many of its tracks are
+/// pinned against how many can be (on a server, with no library file). A
+/// record or artist with nothing pinned is absent, so the read is the size of
+/// the pins rather than of the library. An artist's tracks are those
+/// `tracks_for_artist` resolves: their own, credited, and on their records.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PinMarks {
+    pub tracks: HashSet<i64>,
+    /// Record id → (pinned, pinnable).
+    pub albums: HashMap<i64, (u32, u32)>,
+    /// Artist id → (pinned, pinnable).
+    pub artists: HashMap<i64, (u32, u32)>,
+}
+
+pub fn pin_marks(conn: &Connection) -> Result<PinMarks, DbError> {
+    let pinnable = "t.remote_id IS NOT NULL AND t.path IS NULL";
+    let tracks: HashSet<i64> = conn
+        .prepare_cached("SELECT id FROM tracks WHERE cache_pinned != 0")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    if tracks.is_empty() {
+        return Ok(PinMarks::default());
+    }
+    let albums = conn
+        .prepare_cached(&format!(
+            "SELECT t.album_id, SUM(t.cache_pinned != 0 AND {pinnable}), SUM({pinnable})
+               FROM tracks t
+              WHERE t.album_id IN (SELECT album_id FROM tracks WHERE cache_pinned != 0)
+              GROUP BY t.album_id"
+        ))?
+        .query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
+        .collect::<rusqlite::Result<_>>()?;
+    // The artists with a pin first, from the pins alone, then every track
+    // of only those: neither side reads the whole library.
+    let artists = conn
+        .prepare_cached(&format!(
+            "WITH pa AS (
+                 SELECT artist_id FROM tracks WHERE cache_pinned != 0
+                 UNION SELECT c.artist_id FROM track_credits c
+                         JOIN tracks p ON p.id = c.track_id WHERE p.cache_pinned != 0
+                 UNION SELECT l.artist_id FROM album_artist_links l
+                         JOIN tracks p ON p.album_id = l.album_id WHERE p.cache_pinned != 0),
+              -- As `tracks_for_artist`, which pin and unpin act on: an
+              -- artist's records when they have any, else the tracks
+              -- they are credited on.
+              recorded AS (SELECT DISTINCT artist_id FROM album_artist_links
+                            WHERE artist_id IN pa),
+              k AS (
+                 SELECT t2.id AS track_id, l.artist_id FROM album_artist_links l
+                   JOIN tracks t2 ON t2.album_id = l.album_id
+                  WHERE l.artist_id IN recorded
+                 UNION SELECT id, artist_id FROM tracks
+                        WHERE artist_id IN pa AND artist_id NOT IN recorded
+                 UNION SELECT track_id, artist_id FROM track_credits
+                        WHERE artist_id IN pa AND artist_id NOT IN recorded)
+             SELECT k.artist_id, SUM(t.cache_pinned != 0 AND {pinnable}), SUM({pinnable})
+               FROM k JOIN tracks t ON t.id = k.track_id
+              GROUP BY k.artist_id"
+        ))?
+        .query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(PinMarks {
+        tracks,
+        albums,
+        artists,
+    })
+}
+
 /// Tracks the person asked for whose files have not arrived: pinned, with
 /// a copy on the server and none recorded here. In library order, so an
 /// album arrives in its running order.
@@ -3853,6 +3922,52 @@ mod tests {
         unpin(&db.conn, &[ids[0]]).unwrap();
         crate::helpers::evict_cache(&db, &cfg, &Default::default(), false);
         assert!(still_cached(&db, &ids).is_empty());
+    }
+
+    #[test]
+    fn pin_marks_count_each_record_and_artist_with_a_pin() {
+        let db = test_db();
+        let mut ids = Vec::new();
+        for (title, album) in [("a1", "Half"), ("a2", "Half"), ("b1", "None")] {
+            let mut meta = sample_meta(title, "Artist", album);
+            meta.path = None;
+            meta.remote_id = Some(format!("r-{title}"));
+            ids.push(upsert_track(&db.conn, &meta).unwrap());
+        }
+        assert_eq!(pin_marks(&db.conn).unwrap(), PinMarks::default());
+        want_kept(&db.conn, &[ids[0]]).unwrap();
+        let marks = pin_marks(&db.conn).unwrap();
+        assert_eq!(marks.tracks, HashSet::from([ids[0]]));
+        let album: i64 = db
+            .conn
+            .query_row("SELECT album_id FROM tracks WHERE id = ?1", [ids[0]], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(
+            marks.albums,
+            HashMap::from([(album, (1, 2))]),
+            "the other record has no pin"
+        );
+        assert_eq!(
+            marks.artists.values().copied().collect::<Vec<_>>(),
+            vec![(1, 3)],
+            "the artist's three tracks, one pinned"
+        );
+        // The artist's counts cover what pinning the artist acts on.
+        let (&artist, _) = marks.artists.iter().next().unwrap();
+        assert_eq!(tracks_for_artist(&db.conn, artist).unwrap().len(), 3);
+
+        // A pinned track that gains a library file is no longer pinnable,
+        // so it stops counting as pinned: the record still has one to pin.
+        db.conn
+            .execute(
+                "UPDATE tracks SET path = '/music/a1.flac' WHERE id = ?1",
+                [ids[0]],
+            )
+            .unwrap();
+        let marks = pin_marks(&db.conn).unwrap();
+        assert_eq!(marks.albums, HashMap::from([(album, (0, 1))]));
     }
 
     #[test]

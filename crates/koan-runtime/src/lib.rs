@@ -2533,6 +2533,17 @@ impl KoanEngine {
             .await
     }
 
+    /// What is pinned to this device, for marks and menus: each pinned track
+    /// and the pinned share of every record and artist with a pin. Read
+    /// again when the library moves, which every pin and unpin does.
+    pub async fn pin_marks(self: Arc<Self>) -> Result<queries::PinMarks, KoanError> {
+        offload::offload(move || {
+            let db = self.db()?;
+            queries::pin_marks(&db.conn).map_err(db_err)
+        })
+        .await
+    }
+
     /// Every favourited track id, for the UI to read row state from one place
     /// rather than from a copy baked into each row when it was fetched.
     pub async fn favourite_track_ids(self: Arc<Self>) -> Result<Vec<i64>, KoanError> {

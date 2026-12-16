@@ -96,6 +96,7 @@ pub enum Icon {
     Info,
     Cloud,
     CloudKept,
+    CloudPinned,
     CloudMissing,
     CloudProblem,
     Wifi,
@@ -216,6 +217,7 @@ impl Icon {
         Icon::Info,
         Icon::Cloud,
         Icon::CloudKept,
+        Icon::CloudPinned,
         Icon::CloudMissing,
         Icon::CloudProblem,
         Icon::Wifi,
@@ -337,6 +339,7 @@ impl Icon {
             Icon::Info => "info",
             Icon::Cloud => "cloud",
             Icon::CloudKept => "cloudKept",
+            Icon::CloudPinned => "cloudPinned",
             Icon::CloudMissing => "cloudMissing",
             Icon::CloudProblem => "cloudProblem",
             Icon::Wifi => "wifi",
@@ -459,6 +462,7 @@ impl Icon {
             Icon::Info => &INFO,
             Icon::Cloud => &CLOUD,
             Icon::CloudKept => &CLOUD_KEPT,
+            Icon::CloudPinned => &CLOUD_PINNED,
             Icon::CloudMissing => &CLOUD_OFF,
             Icon::CloudProblem => &CLOUD_ERROR,
             Icon::Wifi => &WIFI,
@@ -598,6 +602,11 @@ const CLOUD_OFF: Glyph = Glyph {
     name: "cloud-off",
     strokes: "M6.5 18C4.291 18 2.5 16.209 2.5 14C2.5 11.791 4.291 10 6.5 10C7.181 7.937 9.013 6.468 11.175 6.252C13.337 6.036 15.424 7.113 16.5 9C18.985 8.862 21.112 10.765 21.25 13.25C21.388 15.735 19.485 17.862 17 18ZM4 4L20 20",
     fills: "",
+};
+const CLOUD_PINNED: Glyph = Glyph {
+    name: "cloud-pinned",
+    strokes: "M5.95 18.45C3.52 18.45 1.55 16.48 1.55 14.05C1.55 11.62 3.52 9.65 5.95 9.65C6.7 7.381 8.715 5.765 11.093 5.527C13.471 5.29 15.766 6.474 16.95 8.55C19.684 8.398 22.023 10.491 22.175 13.225C22.327 15.959 20.234 18.298 17.5 18.45Z",
+    fills: "M8.7 16.4C7.375 16.4 6.3 15.325 6.3 14C6.3 12.675 7.375 11.6 8.7 11.6C9.109 10.362 10.208 9.481 11.505 9.351C12.802 9.222 14.054 9.868 14.7 11C16.191 10.917 17.467 12.059 17.55 13.55C17.633 15.041 16.491 16.317 15 16.4Z",
 };
 const CLOUD: Glyph = Glyph {
     name: "cloud",
