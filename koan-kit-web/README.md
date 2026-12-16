@@ -1,6 +1,6 @@
 # koan-kit-web
 
-The kōan web kit: the look radiosilence's server-rendered pages are drawn in, as a stylesheet and as askama components wired for Datastar. It is to the web what `koan-kit` is to GPUI: the look and the markup live here, so an app cannot drift from either. The specification, with the reason for each rule, is [docs/design/koan-theme.md](../docs/design/koan-theme.md). Every component in every state is drawn at [ui.koan.rocks](https://ui.koan.rocks), each beside the call that drew it.
+The kōan web kit: the look radiosilence's server-rendered pages are drawn in, as a stylesheet and as askama components wired for Datastar. It is to the web what `koan-kit` is to GPUI: the look and the markup live here, so an app cannot drift from either. The specification, with the reason for each rule, is [docs/design/koan-theme.md](../docs/design/koan-theme.md). Every component in every state is drawn at [kit.koan.rocks](https://kit.koan.rocks), each beside the call that drew it.
 
 It ships as two packages at one version:
 
@@ -181,15 +181,17 @@ Reports classes outside the look in templates and in code that writes markup: ro
 
 ## The storybook
 
-`storybook/index.html` is generated from the components, so ui.koan.rocks shows the markup apps receive:
+The pages under `storybook/` are generated from the components, so [kit.koan.rocks](https://kit.koan.rocks) shows the markup apps receive. Each component has every state, the call that draws it, its markup and its contract: the pieces of the shell it relies on, the requests it makes and what a handler answers, its constructors and props, and what it panics on.
 
 ```sh
-cargo run -p koan-kit-web --example storybook --features storybook              # writes storybook/index.html
+cargo run -p koan-kit-web --example storybook --features storybook              # writes storybook/
 mise run storybook                                                              # compiles its stylesheet
 cargo run -p koan-kit-web --example storybook --features storybook -- --serve   # serves it live, with Datastar
 ```
 
-The written page is static, since a static site ships no Datastar; served, the same page talks to stub handlers, so a busy button, a question, a preview and a live search can be tried. A test fails when the written page is stale, and another renders every component and fails on a class `kit.css` has no rule for.
+Constructors, props and panics are read from the source and its doc comments, so a doc comment is the reference: write it for someone who has only the page. What a component relies on and asks for is stated in `src/storybook/stories.rs`, and the tests fail when its markup relies on something else, when it names a prop that does not exist, or when a component has no example.
+
+The written pages are static, since a static site ships no Datastar; served, the same pages talk to stub handlers, so a busy button, a question, a preview and a live search can be tried. A test fails when a written page is stale, and another renders every component and fails on a class `kit.css` has no rule for.
 
 ## Adding to the kit
 

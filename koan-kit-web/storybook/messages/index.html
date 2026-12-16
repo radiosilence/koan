@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<title>messages · kōan web kit</title>
+<link rel="preload" href="../geist-mono.woff2?v=4a0c51217eb6bd13" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../out.css">
+<meta name="description" content="Every component of the kōan web kit in every state, with the call that draws it, its markup and its contract.">
+<link rel="icon" href="data:,">
+</head>
+<body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.span((n - x) / r * 1000)) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
+<a class="skip" href="#main">skip to the kit</a>
+<header class="topbar">
+  <div class="mark"><a href="../" class="wordmark">kōan web kit</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.20.0">0.20.0</a></div>
+  
+  <a href="https://docs.rs/koan-kit-web">docs.rs</a>
+  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">source</a>
+  <nav class="tabs scrolls" aria-label="pages"><span class="tab"><a href="../">overview</a></span><span class="tab"><a href="../foundations/">foundations</a></span><span class="tab"><a href="../buttons/">buttons</a></span><span class="tab"><a href="../fields/">fields</a></span><span class="tab"><a href="../forms/">forms</a></span><span class="tab"><a href="../status/">status</a></span><span class="tab current"><a href="../messages/" aria-current="page">messages</a></span><span class="tab"><a href="../content/">content</a></span><span class="tab"><a href="../frame/">frame</a></span><span class="tab"><a href="../icons/">icons</a></span></nav>
+
+</header>
+<div class="grid max-w-7xl grid-cols-1 gap-x-12 px-4 pt-8 lg:grid-cols-[13rem_minmax(0,1fr)] lg:pt-12">
+<nav aria-label="On this page" class="text-meta max-lg:mb-8 lg:sticky lg:top-32 lg:max-h-[calc(100dvh-9rem)] lg:self-start lg:overflow-y-auto">
+  <ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-2 p-0 lg:grid">
+    <li class="flex items-baseline gap-x-3 lg:justify-between"><a href="#Notice" class="text-ink hover:no-underline">Notice</a><a href="#Notice-contract" aria-label="Notice's contract" class="text-fine text-muted hover:text-ink hover:no-underline max-lg:hidden">contract</a></li>
+    <li class="flex items-baseline gap-x-3 lg:justify-between"><a href="#Empty" class="text-ink hover:no-underline">Empty</a><a href="#Empty-contract" aria-label="Empty's contract" class="text-fine text-muted hover:text-ink hover:no-underline max-lg:hidden">contract</a></li>
+    <li class="flex items-baseline gap-x-3 lg:justify-between"><a href="#Flash" class="text-ink hover:no-underline">Flash</a><a href="#Flash-contract" aria-label="Flash's contract" class="text-fine text-muted hover:text-ink hover:no-underline max-lg:hidden">contract</a></li>
+    <li class="flex items-baseline gap-x-3 lg:justify-between"><a href="#Sheet" class="text-ink hover:no-underline">Sheet</a><a href="#Sheet-contract" aria-label="Sheet's contract" class="text-fine text-muted hover:text-ink hover:no-underline max-lg:hidden">contract</a></li>
+    <li class="flex items-baseline gap-x-3 lg:justify-between"><a href="#Confirm" class="text-ink hover:no-underline">Confirm</a><a href="#Confirm-contract" aria-label="Confirm's contract" class="text-fine text-muted hover:text-ink hover:no-underline max-lg:hidden">contract</a></li>
+
+  </ul>
+</nav>
+<main id="main" class="min-w-0 wrap-anywhere">
+<h1 class="mt-0">messages</h1>
+<p class="mb-12 max-w-[72ch] text-muted">What the page says in place, what floats over it, and the dialogs that ask. A request here goes nowhere, since this page has no server; <a href="../#try-it">run the storybook</a> to try one.</p>
+
+<section id="Notice" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title normal-case">Notice</h2>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A message about the page, in place: a result, or with a tone a warning or an error. <code class="text-strong">kit::Notice::bad(error)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">An error is an alert, read out as it appears; the rest are statuses, read out when they change. Its words are <code class="text-strong">Content</code>, or the markup of a <code class="text-strong">{% filter kit::wrap(notice) %}</code> block, and an <code class="text-strong">action</code> follows them on the same line.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="notice" role="status">Saved. The next sign-in uses it.</div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Notice</span>::new(<span class="text-brand">&#34;Saved. The next sign-in uses it.&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;notice&#34; role=&#34;status&#34;&#62;Saved. The next sign-in uses it.&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="notice warn" role="status">The token expires in two days.</div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Notice</span>::warn(<span class="text-brand">&#34;The token expires in two days.&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;notice warn&#34; role=&#34;status&#34;&#62;The token expires in two days.&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="notice bad" role="alert">The server refused the token: 401. <button type="button" data-url="/stub/slow" data-indicator="_busyfc1e434ea2e6" data-class:busy="$_busyfc1e434ea2e6" data-attr:disabled="$_busyfc1e434ea2e6" data-on:click="@post(el.dataset.url)">retry</button></div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Notice</span>::bad(<span class="text-brand">&#34;The server refused the token: 401.&#34;</span>)
+    .action(kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;retry&#34;</span>).post(<span class="text-brand">&#34;/stub/slow&#34;</span>))</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;notice bad&#34; role=&#34;alert&#34;&#62;The server refused the token: 401. &#60;button type=&#34;button&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busyfc1e434ea2e6&#34; data-class:busy=&#34;$_busyfc1e434ea2e6&#34; data-attr:disabled=&#34;$_busyfc1e434ea2e6&#34; data-on:click=&#34;@post(el.dataset.url)&#34;&#62;retry&#60;/button&#62;&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="notice warn" role="status"><svg class="icon" width="15.6" height="15.6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.72" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M12 3.5L21 19.5L3 19.5ZM12 9L12 14M11.75 16.75L12.25 16.75"/></svg>Unreachable since 14:02.</div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Notice</span>::warn(<span class="text-brand">&#34;Unreachable since 14:02.&#34;</span>).icon(kit::icon::<span class="text-strong">WARNING</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;notice warn&#34; role=&#34;status&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;15.6&#34; height=&#34;15.6&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.72&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M12 3.5L21 19.5L3 19.5ZM12 9L12 14M11.75 16.75L12.25 16.75&#34;/&#62;&#60;/svg&#62;Unreachable since 14:02.&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Notice-contract" class="scroll-mt-32 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Notice</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
+  <h3>holds</h3>
+  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Notice.new" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(content: Content)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A result, in the accent.</span>
+    </dd>
+  </div>
+  <div id="Notice.warn" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">warn(content: Content)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A warning.</span>
+    </dd>
+  </div>
+  <div id="Notice.bad" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">bad(content: Content)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>An error: an alert, read out as it appears.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Notice.tone" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">tone(tone: Tone)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The tone, for a notice whose tone the view decides. <code class="text-strong">Ok</code> and <code class="text-strong">Wait</code> draw as a plain result.</span>
+    </dd>
+  </div>
+  <div id="Notice.icon" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">icon(glyph: Glyph)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A glyph before the words.</span>
+    </dd>
+  </div>
+  <div id="Notice.action" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">action(button: Button)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>An action after the words: retry, undo, sign in.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Empty" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title normal-case">Empty</h2>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Where a list would be, when it has nothing: <code class="text-strong">kit::Empty::new(&#34;nothing downloading&#34;)</code>.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="empty">
+  <svg class="icon" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.22" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M12 4L12 15M7.5 10.5L12 15L16.5 10.5M5 19.5L19 19.5"/></svg>
+  <strong>nothing downloading</strong>
+  <p>Albums you grab appear here.</p>
+</div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Empty</span>::new(<span class="text-brand">&#34;nothing downloading&#34;</span>)
+    .detail(<span class="text-brand">&#34;Albums you grab appear here.&#34;</span>)
+    .icon(kit::icon::<span class="text-strong">DOWNLOAD</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;empty&#34;&#62;
+  &#60;svg class=&#34;icon&#34; width=&#34;34&#34; height=&#34;34&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.22&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M12 4L12 15M7.5 10.5L12 15L16.5 10.5M5 19.5L19 19.5&#34;/&#62;&#60;/svg&#62;
+  &#60;strong&#62;nothing downloading&#60;/strong&#62;
+  &#60;p&#62;Albums you grab appear here.&#60;/p&#62;
+&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="empty compact">
+  <strong>no rooms joined</strong>
+</div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Empty</span>::new(<span class="text-brand">&#34;no rooms joined&#34;</span>).compact()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;empty compact&#34;&#62;
+  &#60;strong&#62;no rooms joined&#60;/strong&#62;
+&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Empty-contract" class="scroll-mt-32 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Empty</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
+  <h3>holds</h3>
+  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Empty.new" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(title: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Nothing here, said as <code class="text-strong">title</code>.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Empty.detail" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">detail(detail: Content)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Why, or what would fill it.</span>
+    </dd>
+  </div>
+  <div id="Empty.icon" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">icon(glyph: Glyph)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A glyph above the title.</span>
+    </dd>
+  </div>
+  <div id="Empty.compact" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">compact()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Small, for a list in a sidebar or a panel rather than a page.</span>
+    </dd>
+  </div>
+  <div id="Empty.action" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">action(button: Button)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The action that would fill it.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Flash" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title normal-case">Flash</h2>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The page&#39;s region for messages that float over it, and the messages a handler sends there.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Place <code class="text-strong">kit::Flash::region()</code> once in the page&#39;s shell; a handler answers <code class="text-strong">kit::Flash::ok(&#34;Saved.&#34;).patch()</code>, which shows over the page wherever the tap was and fades by itself, or <code class="text-strong">kit::Flash::bad(error).patch()</code>, which stays until it is dismissed or replaced. The region is a live region, so each is read out as it arrives.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The page&#39;s own script raises one by dispatching <a href="../messages/#Flash">Flash::EVENT</a> on <code class="text-strong">window</code>, its detail the same props:</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">dispatchEvent(new CustomEvent(<span class="text-brand">&#34;kit-flash&#34;</span>, {detail: {message: <span class="text-brand">&#34;Moved 3 images.&#34;</span>, href: <span class="text-brand">&#34;/albums/2&#34;</span>, link: <span class="text-brand">&#34;open it&#34;</span>}}))</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink"><code class="text-strong">message</code> is the words, <code class="text-strong">bad</code> an error, <code class="text-strong">href</code> and <code class="text-strong">link</code> a link after the words, and <code class="text-strong">stays</code> an ok flash that waits to be dismissed. The words are set as text, never as markup.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Datastar drops the body of an answer that is not a success and retries a lost connection quietly, so a request that failed would say nothing. The region says it: <code class="text-strong">failed</code> for an answer that is an error, <code class="text-strong">unreachable</code> once the retries are spent, and <code class="text-strong">sign_in</code> for a 401, which goes to the sign-in page rather than saying anything. These listen from a hidden element placed beside the region, which no flash replaces, so they are given to the region in the shell alone.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap"><span class="text-muted italic">// once, in the shell</span>
+kit::<span class="text-strong">Flash</span>::region().failed(<span class="text-brand">&#34;That did not work.&#34;</span>).unreachable(<span class="text-brand">&#34;No connection.&#34;</span>).sign_in(<span class="text-brand">&#34;/login&#34;</span>)</pre>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap"><span class="text-muted italic">// from any handler</span>
+events([kit::<span class="text-strong">Flash</span>::ok(<span class="text-brand">&#34;Moved 3 images.&#34;</span>).link(<span class="text-brand">&#34;/a/x1&#34;</span>, <span class="text-brand">&#34;open that album&#34;</span>).patch().into()])</pre>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" data-url="/stub/flash" data-indicator="_busy1426f53fa3f7" data-class:busy="$_busy1426f53fa3f7" data-attr:disabled="$_busy1426f53fa3f7" data-on:click="@get(el.dataset.url)">say saved</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;say saved&#34;</span>).get(<span class="text-brand">&#34;/stub/flash&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; data-url=&#34;/stub/flash&#34; data-indicator=&#34;_busy1426f53fa3f7&#34; data-class:busy=&#34;$_busy1426f53fa3f7&#34; data-attr:disabled=&#34;$_busy1426f53fa3f7&#34; data-on:click=&#34;@get(el.dataset.url)&#34;&#62;say saved&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" data-url="/stub/failed" data-indicator="_busy13515e7b50da" data-class:busy="$_busy13515e7b50da" data-attr:disabled="$_busy13515e7b50da" data-on:click="@get(el.dataset.url)">say it failed</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;say it failed&#34;</span>).get(<span class="text-brand">&#34;/stub/failed&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; data-url=&#34;/stub/failed&#34; data-indicator=&#34;_busy13515e7b50da&#34; data-class:busy=&#34;$_busy13515e7b50da&#34; data-attr:disabled=&#34;$_busy13515e7b50da&#34; data-on:click=&#34;@get(el.dataset.url)&#34;&#62;say it failed&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" data-url="/stub/moved" data-indicator="_busye938008c5726" data-class:busy="$_busye938008c5726" data-attr:disabled="$_busye938008c5726" data-on:click="@get(el.dataset.url)">move with a link</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;move with a link&#34;</span>).get(<span class="text-brand">&#34;/stub/moved&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; data-url=&#34;/stub/moved&#34; data-indicator=&#34;_busye938008c5726&#34; data-class:busy=&#34;$_busye938008c5726&#34; data-attr:disabled=&#34;$_busye938008c5726&#34; data-on:click=&#34;@get(el.dataset.url)&#34;&#62;move with a link&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" data-url="/stub/error" data-indicator="_busycc7a3f51c6d7" data-class:busy="$_busycc7a3f51c6d7" data-attr:disabled="$_busycc7a3f51c6d7" data-on:click="@get(el.dataset.url)">fail on the server</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;fail on the server&#34;</span>).get(<span class="text-brand">&#34;/stub/error&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; data-url=&#34;/stub/error&#34; data-indicator=&#34;_busycc7a3f51c6d7&#34; data-class:busy=&#34;$_busycc7a3f51c6d7&#34; data-attr:disabled=&#34;$_busycc7a3f51c6d7&#34; data-on:click=&#34;@get(el.dataset.url)&#34;&#62;fail on the server&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" data-on:click="dispatchEvent(new CustomEvent(&#39;kit-flash&#39;, {detail: {message: &#39;Raised by the page.&#39;, stays: true}}))">raise from script</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;raise from script&#34;</span>)
+    .datastar(
+        <span class="text-brand">&#34;on:click&#34;</span>,
+        <span class="text-brand">&#34;dispatchEvent(new CustomEvent(&#39;kit-flash&#39;, {detail: {message: &#39;Raised by the page.&#39;, stays: true}}))&#34;</span>,
+    )</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; data-on:click=&#34;dispatchEvent(new CustomEvent(&#38;#39;kit-flash&#38;#39;, {detail: {message: &#38;#39;Raised by the page.&#38;#39;, stays: true}}))&#34;&#62;raise from script&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Flash-contract" class="scroll-mt-32 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Flash</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../#the-shell">Datastar</a></li>
+  </ul>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Flash.region" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">region()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The empty region, for the page&#39;s shell.</span>
+    </dd>
+  </div>
+  <div id="Flash.ok" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">ok(message: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A confirmation: seen, then gone by itself.</span>
+    </dd>
+  </div>
+  <div id="Flash.bad" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">bad(message: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>An error, which stays until it is dismissed or replaced.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Flash.stays" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">stays()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Stays until it is dismissed or replaced, as an error does: a confirmation the reader may still be reading when a brief one would have gone.</span>
+    </dd>
+  </div>
+  <div id="Flash.link" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">link(href: Text, label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A link after the words, to <code class="text-strong">href</code>, saying <code class="text-strong">label</code>: &#34;open that album&#34;. A flash with a link stays, since it would otherwise fade from under the pointer.</span>
+    </dd>
+  </div>
+  <div id="Flash.failed" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">failed(message: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>For the region: says <code class="text-strong">message</code> as an error over the page whenever a request the person started, an action or a navigation in place, is answered with an error (a status of 400 or more), whose body Datastar drops: &#34;That did not work. Try again.&#34; A stream opened by <code class="text-strong">askama_datastar::reopen_on</code> says nothing, since it reopens by itself.&#34;</span>
+    </dd>
+  </div>
+  <div id="Flash.unreachable" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">unreachable(message: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>For the region: says <code class="text-strong">message</code> as an error over the page once Datastar has given up retrying a request the person started that it could not send: &#34;The server could not be reached.&#34; A stream says nothing.&#34;</span>
+    </dd>
+  </div>
+  <div id="Flash.sign_in" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">sign_in(path: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>For the region: a request answered 401, a session that has ended, goes to <code class="text-strong">path</code>, the sign-in page, rather than saying it failed.</span>
+      <span class="text-muted"><span class="text-warn">panics</span> When <code class="text-strong">path</code> is not a path on this origin: it must start with <code class="text-strong">/</code>, not with <code class="text-strong">//</code> or <code class="text-strong">/\\</code>, and hold no whitespace or control character.</span>
+    </dd>
+  </div>
+  <div id="Flash.dismiss" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">dismiss(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A button dismissing it, saying <code class="text-strong">label</code>. Without one a lasting flash is dismissed by pressing it.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Sheet" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title normal-case">Sheet</h2>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A sheet: <code class="text-strong">kit::Sheet::new(&#34;add&#34;, &#34;add a download&#34;)</code>, opened by <code class="text-strong">kit::Button::primary(&#34;add&#34;).opens(&#34;add&#34;)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Its body is <code class="text-strong">body</code>, or the markup of a <code class="text-strong">{% filter kit::wrap(sheet) %}</code> block, or what it <code class="text-strong">loads</code> as it opens; its <code class="text-strong">actions</code> sit along its foot. On a phone it rises above the on-screen keyboard with no script of the app&#39;s.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="primary" commandfor="story-sheet" command="show-modal">add a server</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;add a server&#34;</span>).opens(<span class="text-brand">&#34;story-sheet&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;primary&#34; commandfor=&#34;story-sheet&#34; command=&#34;show-modal&#34;&#62;add a server&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="sheet" closedby="any" aria-labelledby="story-sheet-title" id="story-sheet" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)">
+  <header>
+    <h2 id="story-sheet-title">add a server</h2>
+    <button type="button" class="quiet" commandfor="story-sheet" command="close">close</button>
+  </header>
+  <section>A dialog that rises from the bottom on a phone and is a centred panel elsewhere.</section>
+  <footer class="actions">
+    <button type="button" class="quiet" commandfor="story-sheet" command="close">cancel</button>
+    <button type="button" class="primary" commandfor="story-sheet" command="close">add</button>
+  </footer>
+</dialog></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Sheet</span>::new(<span class="text-brand">&#34;story-sheet&#34;</span>, <span class="text-brand">&#34;add a server&#34;</span>)
+    .close(<span class="text-brand">&#34;close&#34;</span>)
+    .body(
+        <span class="text-brand">&#34;A dialog that rises from the bottom on a phone and is a centred panel elsewhere.&#34;</span>,
+    )
+    .action(kit::<span class="text-strong">Button</span>::quiet(<span class="text-brand">&#34;cancel&#34;</span>).closes(<span class="text-brand">&#34;story-sheet&#34;</span>))
+    .action(kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;add&#34;</span>).closes(<span class="text-brand">&#34;story-sheet&#34;</span>))</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;sheet&#34; closedby=&#34;any&#34; aria-labelledby=&#34;story-sheet-title&#34; id=&#34;story-sheet&#34; data-init=&#34;(r =&#38;#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#38;#62; (n =&#38;#62; n != r._kitinset &#38;#38;&#38;#38; (r._kitinset = n, r.style.setProperty(&#38;#39;--keyboard-inset&#38;#39;, n + &#38;#39;px&#38;#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#38;#39;resize&#38;#39;, r._kitkeyboard), visualViewport.addEventListener(&#38;#39;scroll&#38;#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;#38;&#38;#38; document.documentElement)&#34;&#62;
+  &#60;header&#62;
+    &#60;h2 id=&#34;story-sheet-title&#34;&#62;add a server&#60;/h2&#62;
+    &#60;button type=&#34;button&#34; class=&#34;quiet&#34; commandfor=&#34;story-sheet&#34; command=&#34;close&#34;&#62;close&#60;/button&#62;
+  &#60;/header&#62;
+  &#60;section&#62;A dialog that rises from the bottom on a phone and is a centred panel elsewhere.&#60;/section&#62;
+  &#60;footer class=&#34;actions&#34;&#62;
+    &#60;button type=&#34;button&#34; class=&#34;quiet&#34; commandfor=&#34;story-sheet&#34; command=&#34;close&#34;&#62;cancel&#60;/button&#62;
+    &#60;button type=&#34;button&#34; class=&#34;primary&#34; commandfor=&#34;story-sheet&#34; command=&#34;close&#34;&#62;add&#60;/button&#62;
+  &#60;/footer&#62;
+&#60;/dialog&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" commandfor="story-loads" command="show-modal">move to…</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;move to…&#34;</span>).opens(<span class="text-brand">&#34;story-loads&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; commandfor=&#34;story-loads&#34; command=&#34;show-modal&#34;&#62;move to…&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="sheet" closedby="any" aria-labelledby="story-loads-title" id="story-loads" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)" data-url="/stub/sheet" data-on:command="evt.command == 'show-modal' &amp;&amp; (s => (s.replaceChildren(), s.ariaBusy = 'true', @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(':scope > section'))" data-on:datastar-fetch="evt.detail.el === el &amp;&amp; ['error', 'retries-failed'].includes(evt.detail.type) &amp;&amp; el.close()">
+  <header>
+    <h2 id="story-loads-title">move to</h2>
+    <button type="button" class="quiet" commandfor="story-loads" command="close">close</button>
+  </header>
+  <section></section>
+</dialog></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Sheet</span>::new(<span class="text-brand">&#34;story-loads&#34;</span>, <span class="text-brand">&#34;move to&#34;</span>).loads(<span class="text-brand">&#34;/stub/sheet&#34;</span>).close(<span class="text-brand">&#34;close&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;sheet&#34; closedby=&#34;any&#34; aria-labelledby=&#34;story-loads-title&#34; id=&#34;story-loads&#34; data-init=&#34;(r =&#38;#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#38;#62; (n =&#38;#62; n != r._kitinset &#38;#38;&#38;#38; (r._kitinset = n, r.style.setProperty(&#38;#39;--keyboard-inset&#38;#39;, n + &#38;#39;px&#38;#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#38;#39;resize&#38;#39;, r._kitkeyboard), visualViewport.addEventListener(&#38;#39;scroll&#38;#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;#38;&#38;#38; document.documentElement)&#34; data-url=&#34;/stub/sheet&#34; data-on:command=&#34;evt.command == &#39;show-modal&#39; &#38;amp;&#38;amp; (s =&#62; (s.replaceChildren(), s.ariaBusy = &#39;true&#39;, @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(&#39;:scope &#62; section&#39;))&#34; data-on:datastar-fetch=&#34;evt.detail.el === el &#38;amp;&#38;amp; [&#39;error&#39;, &#39;retries-failed&#39;].includes(evt.detail.type) &#38;amp;&#38;amp; el.close()&#34;&#62;
+  &#60;header&#62;
+    &#60;h2 id=&#34;story-loads-title&#34;&#62;move to&#60;/h2&#62;
+    &#60;button type=&#34;button&#34; class=&#34;quiet&#34; commandfor=&#34;story-loads&#34; command=&#34;close&#34;&#62;close&#60;/button&#62;
+  &#60;/header&#62;
+  &#60;section&#62;&#60;/section&#62;
+&#60;/dialog&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" commandfor="story-wrapped" command="show-modal">open a wrapped sheet</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;open a wrapped sheet&#34;</span>).opens(<span class="text-brand">&#34;story-wrapped&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; commandfor=&#34;story-wrapped&#34; command=&#34;show-modal&#34;&#62;open a wrapped sheet&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="sheet" closedby="any" aria-labelledby="story-wrapped-title" id="story-wrapped" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)">
+  <header>
+    <h2 id="story-wrapped-title">rename</h2>
+    <button type="button" class="quiet" commandfor="story-wrapped" command="close">close</button>
+  </header>
+  <section>
+  <p>The sheet holds whatever the block renders.</p>
+</section>
+</dialog></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% filter kit::wrap(kit::<span class="text-strong">Sheet</span>::new(<span class="text-brand">&#34;story-wrapped&#34;</span>, <span class="text-brand">&#34;rename&#34;</span>).close(<span class="text-brand">&#34;close&#34;</span>)) %}
+  &#60;p&#62;The sheet holds whatever the block renders.&#60;/p&#62;
+{% endfilter %}</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;sheet&#34; closedby=&#34;any&#34; aria-labelledby=&#34;story-wrapped-title&#34; id=&#34;story-wrapped&#34; data-init=&#34;(r =&#38;#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#38;#62; (n =&#38;#62; n != r._kitinset &#38;#38;&#38;#38; (r._kitinset = n, r.style.setProperty(&#38;#39;--keyboard-inset&#38;#39;, n + &#38;#39;px&#38;#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#38;#39;resize&#38;#39;, r._kitkeyboard), visualViewport.addEventListener(&#38;#39;scroll&#38;#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;#38;&#38;#38; document.documentElement)&#34;&#62;
+  &#60;header&#62;
+    &#60;h2 id=&#34;story-wrapped-title&#34;&#62;rename&#60;/h2&#62;
+    &#60;button type=&#34;button&#34; class=&#34;quiet&#34; commandfor=&#34;story-wrapped&#34; command=&#34;close&#34;&#62;close&#60;/button&#62;
+  &#60;/header&#62;
+  &#60;section&#62;
+  &#60;p&#62;The sheet holds whatever the block renders.&#60;/p&#62;
+&#60;/section&#62;
+&#60;/dialog&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Sheet-contract" class="scroll-mt-32 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Sheet</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../#the-shell">Datastar</a>, for <a href="#Sheet.loads" class="text-strong">loads</a></li>
+  </ul>
+  <h3>asks the server</h3>
+  <dl class="m-0 text-meta">
+    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <dt><a href="#Sheet.loads" class="text-strong">loads</a></dt>
+      <dd class="m-0"><span class="block text-fine text-muted">sends</span><code class="text-strong">GET</code> the URL each time a button opens it.</dd>
+      <dd class="m-0"><span class="block text-fine text-muted">answer with</span><code class="text-strong">kit::Sheet::fill(id, body)</code>. An error answer closes the sheet and leaves the failure to the flash region.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <dt><a href="#Sheet.action" class="text-strong">action</a></dt>
+      <dd class="m-0"><span class="block text-fine text-muted">sends</span>What the button in its foot asks.</dd>
+      <dd class="m-0"><span class="block text-fine text-muted">answer with</span><code class="text-strong">kit::Sheet::dismiss(id)</code> once the work is done, beside what changed.</dd>
+    </div>
+  </dl>
+  <h3>holds</h3>
+  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Sheet.new" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(id: Text, title: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A sheet with the id its opening button names, headed <code class="text-strong">title</code>.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Sheet.loads" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">loads(url: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Reads its body from <code class="text-strong">url</code> each time a button&#39;s <a href="../buttons/#Button">opens</a> opens it, for a body that depends on the server, such as a list of albums to move images into: it empties, shows the ensō, and fetches. The handler answers with <a href="../messages/#Sheet">Sheet::fill</a>; an action that is done with it answers with <a href="../messages/#Sheet">Sheet::dismiss</a>. The page&#39;s own script may change the address, <code class="text-strong">data-url</code> on the sheet, before it opens.</span>
+      <span>Its <code class="text-strong">actions</code> are hidden until the body arrives, so neither a press nor Tab and Return can act on a body not yet there. If the read is answered with an error, or cannot be sent twice in a row, the sheet closes, and a <a href="../messages/#Flash">Flash::region</a> told <a href="../messages/#Flash">failed</a> or <a href="../messages/#Flash">unreachable</a> says so.</span>
+    </dd>
+  </div>
+  <div id="Sheet.close" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">close(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A close button in its header, saying <code class="text-strong">label</code>. Without one it closes from its actions, a press outside it, or Escape.</span>
+    </dd>
+  </div>
+  <div id="Sheet.body" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">body(body: Content)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What it holds: words, or markup the handler rendered.</span>
+    </dd>
+  </div>
+  <div id="Sheet.action" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">action(button: Button)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>An action along its foot, after any already given: <code class="text-strong">kit::Button::quiet(&#34;cancel&#34;).closes(&#34;add&#34;)</code>.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">a handler answers with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Sheet.fill" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">fill(id: &#38;str, body: Content)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A loading handler&#39;s answer: <code class="text-strong">body</code> in the sheet <code class="text-strong">id</code>, in place of the ensō. Words are escaped.</span>
+    </dd>
+  </div>
+  <div id="Sheet.dismiss" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">dismiss(id: &#38;str)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>An action handler&#39;s answer once the sheet <code class="text-strong">id</code> has done its work: it closes, its body emptied, so it reads its body again when next opened.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Confirm" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title normal-case">Confirm</h2>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The page&#39;s one sheet for asking before a change: place <code class="text-strong">kit::Confirm::new(&#34;cancel&#34;)</code> once, in the page&#39;s shell, and every <a href="../buttons/#Button">Button::confirm</a> and <a href="../buttons/#Button">Button::preview</a> on it asks here.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Opening it empties whatever it last held and disables its yes until this button&#39;s question is in place: at once for a question, and for a preview once <a href="../messages/#Confirm">Confirm::preview</a> has answered for this opening, since every opening, a question&#39;s too, aborts the last one&#39;s preview request. Its yes is busy while the request runs, and the sheet stays open until the action&#39;s handler closes it with <a href="../messages/#Confirm">Confirm::close</a>, so a failure is seen where it happened.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap"><span class="text-muted italic">// once, in the shell</span>
+kit::<span class="text-strong">Confirm</span>::new(<span class="text-brand">&#34;cancel&#34;</span>)</pre>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="bad" data-url="/stub/slow" data-ask="ban this user?" data-yes="ban" commandfor="kit-confirm" command="show-modal" data-on:click="$_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || '', $_kitconfirm.detail = el.dataset.detail || '', $_kitconfirm.form = el.getAttribute('form') || '', $_kitconfirm.bad = el.classList.contains('bad') || 'yesBad' in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById('kit-confirm')._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++">ban</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;ban&#34;</span>)
+    .bad()
+    .post(<span class="text-brand">&#34;/stub/slow&#34;</span>)
+    .confirm(<span class="text-brand">&#34;ban this user?&#34;</span>, <span class="text-brand">&#34;ban&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;bad&#34; data-url=&#34;/stub/slow&#34; data-ask=&#34;ban this user?&#34; data-yes=&#34;ban&#34; commandfor=&#34;kit-confirm&#34; command=&#34;show-modal&#34; data-on:click=&#34;$_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || &#39;&#39;, $_kitconfirm.detail = el.dataset.detail || &#39;&#39;, $_kitconfirm.form = el.getAttribute(&#39;form&#39;) || &#39;&#39;, $_kitconfirm.bad = el.classList.contains(&#39;bad&#39;) || &#39;yesBad&#39; in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById(&#39;kit-confirm&#39;)._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++&#34;&#62;ban&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Confirm-contract" class="scroll-mt-32 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Confirm</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../#the-shell">Datastar</a></li>
+  </ul>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Confirm.new" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(cancel: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The sheet, whose cancel says <code class="text-strong">cancel</code>.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">a handler answers with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Confirm.preview" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">preview(content: Markup)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A preview handler&#39;s answer: <code class="text-strong">content</code> in the sheet, and its yes enabled. <code class="text-strong">events(kit::Confirm::preview(plan))</code>.</span>
+    </dd>
+  </div>
+  <div id="Confirm.error" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">error(message: Content)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A handler&#39;s answer when the change, or its preview, failed: <code class="text-strong">message</code> inside the sheet, which stays open, since a flash would sit under the dimmed page. Words are escaped; markup a template rendered, such as a reason with a link, is kept. The next opening clears it.</span>
+    </dd>
+  </div>
+  <div id="Confirm.close" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">close()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>An action handler&#39;s last word once its change is made: the sheet closes, and the button that asked hears <code class="text-strong">CONFIRMED</code>, so the page&#39;s own script can follow the change. Without it the sheet stays open, so a handler that fails says so in place.</span>
+    </dd>
+  </div>
+  <div id="Confirm.go" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">go(href: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>An action handler&#39;s last word when the page it was asked on is gone, such as the album just deleted: the browser goes to <code class="text-strong">href</code>, a path on this site. No <code class="text-strong">close</code> is needed, since the page goes with the sheet. Any handler can answer with it.</span>
+      <span>It is <code class="text-strong">askama_datastar::go</code>, which the kit defers to.</span>
+      <span class="text-muted"><span class="text-warn">panics</span> When <code class="text-strong">href</code> is not a path on this origin: it must start with <code class="text-strong">/</code>, and not with <code class="text-strong">//</code> or <code class="text-strong">/\\</code>, which a browser reads as another host, and hold no whitespace or control character, which a browser strips before reading it, so <code class="text-strong">/\t/host</code> would be <code class="text-strong">//host</code>.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+</main>
+</div>
+<footer class="footer"><a href="https://koan.rocks/docs/guide/koan-kit/">koan-kit is the same design for GPUI</a></footer>
+<dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
+  data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
+  <header data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
+    <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
+  </header>
+  <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>
+  <p id="kit-confirm-detail" hidden data-text="$_kitconfirm.detail" data-attr:hidden="!$_kitconfirm.detail"></p>
+  <section id="kit-confirm-preview" data-attr:aria-busy="$_kitconfirm.ready ? 'false' : 'true'"
+    data-effect="$_kitconfirm.n &amp;&amp; (el._kitpreview?.abort(), el.replaceChildren(), document.getElementById('kit-confirm-error').hidden = true, $_kitconfirm.preview &amp;&amp; @get($_kitconfirm.preview, {requestCancellation: el._kitpreview = new AbortController()}))"></section>
+  <footer class="actions">
+    <button type="button" class="quiet" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
+    <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:fill="$_kitconfirm.bad"
+      data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
+      data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form)}) : @post($_kitconfirm.url)"></button>
+  </footer>
+</dialog>
+<div id="flash-failures" hidden data-failed="That did not work. Try again." data-unreachable="The storybook&#39;s server could not be reached."
+  data-on:datastar-fetch__document="(d => d.type == 'error' &amp;&amp; d.argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (m => m &amp;&amp; !d.el?.dataset?.reopenUrl &amp;&amp; dispatchEvent(new CustomEvent('kit-flash', {detail: {message: m, bad: true}})))(d.type == 'error' ? el.dataset.failed : d.type == 'retries-failed' ? el.dataset.unreachable : ''))(evt.detail)"></div>
+<div id="flash" role="status"
+  data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)"></div>
+<div hidden id="kit-navigation" data-indicator="_kitnavbusy"
+  data-init="el._kitshown = location.pathname + location.search"
+  data-effect="$_kitnavbusy || (el._kitlink?.classList.remove('busy'), $url &amp;&amp; (el._kitshown = $url, $url != location.pathname + location.search &amp;&amp; (history.state?.kit || history.replaceState({kit: 1}, ''), el._kitpopped ? history.replaceState({kit: 1}, '', $url) : history.pushState({kit: 1}, '', $url))), el._kitpopped = 0)"
+  data-on:click__window="(a => a &amp;&amp; document.getElementById('kit-navigation') == el &amp;&amp; !evt.defaultPrevented &amp;&amp; !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button) &amp;&amp; a.origin == location.origin &amp;&amp; !(a.hash &amp;&amp; a.pathname + a.search == location.pathname + location.search) &amp;&amp; (evt.preventDefault(), el._kitlink?.classList.remove('busy'), el._kitlink = a, a.classList.add('busy'), el._kitpopped = 0, @get(a.pathname + a.search)))(evt.target.closest(':is([data-kit-in-place] a[href], a[href][data-in-place]):not([target]):not([download]):not([data-whole])'))"
+  data-on:popstate__window="(at => document.getElementById('kit-navigation') == el &amp;&amp; at != el._kitshown &amp;&amp; (el._kitpopped = 1, @get(at)))(location.pathname + location.search)"></div>
+</body>
+</html>

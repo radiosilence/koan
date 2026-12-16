@@ -2,11 +2,11 @@
 name = "koan-kit-web"
 # The kit's own version, shared with package.json and released on its own rather than with koan: a push to main that
 # changes it publishes both (.github/workflows/koan-kit-web.yml). A test fails when the two disagree.
-version = "0.18.0"
+version = "0.20.0"
 edition = "2024"
 license = "MIT AND OFL-1.1"
 repository = "https://github.com/radiosilence/koan"
-homepage = "https://ui.koan.rocks"
+homepage = "https://kit.koan.rocks"
 documentation = "https://docs.rs/koan-kit-web"
 readme = "README.md"
 description = "The kōan web kit as askama components wired for Datastar: buttons, fields, sheets, notices and the rest, drawn with the kit's own stylesheet, which the crate carries"
@@ -30,8 +30,9 @@ include = [
 
 [features]
 # Every component in every state, as the storybook draws it. The example and the crate's own tests use it; an app
-# has no need of it.
-storybook = []
+# has no need of it. The contracts it shows are read from the crate's own source with syn, and its examples laid out with
+# prettyplease.
+storybook = ["dep:prettyplease", "dep:syn"]
 
 [dependencies]
 askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
@@ -46,9 +47,13 @@ qrcode = { version = "0.15.0", default-features = false }
 base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
 sha2 = { version = "0.11.1", default-features = false }
+prettyplease = { version = "0.3", optional = true }
+syn = { version = "3", default-features = false, features = ["full", "parsing", "printing"], optional = true }
 
 [dev-dependencies]
 axum = "0.8.9"
+prettyplease = "0.3"
+syn = { version = "3", default-features = false, features = ["full", "parsing", "printing"] }
 tokio = { version = "1.54.1", features = ["fs", "macros", "net", "rt-multi-thread", "time"] }
 
 [[example]]

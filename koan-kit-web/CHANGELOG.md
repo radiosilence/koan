@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.20.0
+
+### Added
+
+- **`Release::notes`, for something released without a tag of its own:** the version under the wordmark leads to the address given, such as a changelog, where it otherwise names a tagged release.
+
+### Changed
+
+- **The storybook states each component's contract,** at [kit.koan.rocks](https://kit.koan.rocks), which replaces ui.koan.rocks: what it needs on the page, the requests it makes and what a handler answers, its constructors and props, and what it panics on. Signatures and their words are read from the source, and tests hold the rest to the markup. It is now a page for each group of components, with one for the tokens and their contrast and one for the icons, and `storybook::page` is `storybook::pages`.
+
 ## 0.18.0
 
 ### Added

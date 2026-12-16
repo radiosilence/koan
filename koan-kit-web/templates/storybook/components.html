@@ -1,0 +1,15 @@
+{#- A page of related components. -#}
+{% extends "storybook/layout.html" %}
+{% import "storybook/macros.html" as draw %}
+{% block contents %}
+    {%- for each in shown %}
+    <li class="flex items-baseline gap-x-3 lg:justify-between"><a href="#{{ each.anchor }}" class="text-ink hover:no-underline">{{ each.name }}</a>{% if each.contract.is_some() %}<a href="#{{ each.anchor }}-contract" aria-label="{{ each.name }}'s contract" class="text-fine text-muted hover:text-ink hover:no-underline max-lg:hidden">contract</a>{% endif %}</li>
+    {%- endfor %}
+{% endblock %}
+{% block main %}
+<h1 class="mt-0">{{ slug }}</h1>
+<p class="mb-12 max-w-[72ch] text-muted">{{ intro }}{% if !shell.live && self.asks() %} A request here goes nowhere, since this page has no server; <a href="../#try-it">run the storybook</a> to try one.{% endif %}</p>
+{%- for each in shown %}
+{% call draw::component(each) %}{% endcall %}
+{%- endfor %}
+{% endblock %}

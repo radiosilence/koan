@@ -6,7 +6,7 @@
 mod docs;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{Context as _, bail};
 use askama::Template;
@@ -88,7 +88,7 @@ fn pages(repo: &Path, assets: &Assets) -> anyhow::Result<BTreeMap<String, String
     pages.insert("/privacy/".to_owned(), Privacy { assets }.render()?);
     pages.insert("/join/".to_owned(), Join { assets }.render()?);
     pages.insert("/pair/".to_owned(), Pair { assets }.render()?);
-    pages.insert("/ui/".to_owned(), storybook(repo, assets)?);
+    pages.extend(storybook(repo, assets)?);
 
     let (sections, rendered) = docs::render(repo, assets)?;
     let index = docs::Doc {
@@ -117,19 +117,35 @@ fn pages(repo: &Path, assets: &Assets) -> anyhow::Result<BTreeMap<String, String
 }
 
 /// The web kit's storybook as the kit generates it, with its stylesheet and
-/// font at their published names. They are published under `ui/` and linked
-/// relatively, so the page works at koan.rocks/ui/ and at ui.koan.rocks,
-/// which serves this directory as its root.
-fn storybook(repo: &Path, assets: &Assets) -> anyhow::Result<String> {
-    let source: PathBuf = repo.join("koan-kit-web/storybook/index.html");
-    let html = std::fs::read_to_string(&source)
-        .with_context(|| format!("reading {}", source.display()))?;
-    let relative = |name: &str| {
-        let href = assets.href(&format!("ui/{name}"));
-        href.trim_start_matches("/ui/").to_owned()
+/// font at their published names. It is published under `ui/` and links its
+/// pages and assets relatively, so it works at koan.rocks/ui/ and at
+/// kit.koan.rocks, which serves this directory as its root.
+fn storybook(repo: &Path, assets: &Assets) -> anyhow::Result<Vec<(String, String)>> {
+    let dir = repo.join("koan-kit-web/storybook");
+    let page = |file: &Path, path: &str, root: &str| -> anyhow::Result<(String, String)> {
+        let mut html =
+            std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
+        for name in ["out.css", "geist-mono.woff2"] {
+            let published = assets.href(&format!("ui/{name}"));
+            let published = published.trim_start_matches("/ui/");
+            html = replace_href(
+                &html,
+                &format!("{root}{name}"),
+                &format!("{root}{published}"),
+            )?;
+        }
+        Ok((path.to_owned(), html))
     };
-    let html = replace_href(&html, "out.css", &relative("out.css"))?;
-    replace_href(&html, "geist-mono.woff2", &relative("geist-mono.woff2"))
+    let mut pages = vec![page(&dir.join("index.html"), "/ui/", "")?];
+    for entry in std::fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
+        let entry = entry?;
+        let file = entry.path().join("index.html");
+        if file.is_file() {
+            let path = format!("/ui/{}/", entry.file_name().display());
+            pages.push(page(&file, &path, "../")?);
+        }
+    }
+    Ok(pages)
 }
 
 /// Replaces the one `href` that starts with `name`, query and all.

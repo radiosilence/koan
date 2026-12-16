@@ -175,6 +175,8 @@ pub struct Release<'a> {
     app: Text<'a>,
     version: Text<'a>,
     repository: Text<'a>,
+    /// Where its notes are, when they are not a tagged release's.
+    notes: Text<'a>,
     /// Under the wordmark, which already names the app.
     bare: bool,
     attrs: Attrs<'a>,
@@ -192,12 +194,23 @@ impl<'a> Release<'a> {
             app: app.into(),
             version: version.into(),
             repository: repository.into(),
+            notes: Text::default(),
             bare: false,
             attrs: Attrs::default(),
         }
     }
 
+    /// Leads to `href` instead: the changelog of something released without a tag of its own, such as a package in a
+    /// repository whose tags are another's.
+    pub fn notes(mut self, href: impl Into<Text<'a>>) -> Self {
+        self.notes = href.into();
+        self
+    }
+
     fn href(&self) -> String {
+        if let Some(notes) = self.notes.present() {
+            return notes.to_owned();
+        }
         format!(
             "{}/releases/tag/v{}",
             self.repository.as_str().trim_end_matches('/'),
@@ -481,5 +494,12 @@ mod tests {
             "{link}"
         );
         assert!(link.contains(">slsk 0.25.0<"), "{link}");
+        let untagged = Release::new("kit", "1.0.0", "https://x/koan")
+            .notes("https://x/koan/kit/CHANGELOG.md")
+            .to_string();
+        assert!(
+            untagged.contains("href=\"https://x/koan/kit/CHANGELOG.md\""),
+            "{untagged}"
+        );
     }
 }

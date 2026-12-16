@@ -1,0 +1,67 @@
+{#- What the components are built from: the tokens as tokens.css states them, and the containers that stay classes. -#}
+{% extends "storybook/layout.html" %}
+{% import "storybook/macros.html" as draw %}
+{% block contents %}
+    <li><a href="#colour" class="text-muted hover:text-ink hover:no-underline">colour</a></li>
+    <li><a href="#type" class="text-muted hover:text-ink hover:no-underline">type</a></li>
+    <li><a href="#size" class="text-muted hover:text-ink hover:no-underline">size</a></li>
+    <li><a href="#containers" class="text-muted hover:text-ink hover:no-underline">containers</a></li>
+{% endblock %}
+{% block main %}
+<h1 class="mt-0">foundations</h1>
+<p class="mb-12 max-w-[72ch] text-muted">Tailwind's own palette, radii, shadows and type sizes are removed, so these are the only words a template has. Corners are square, and a region is told apart by its ground or a hairline.</p>
+
+<section id="colour" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title">colour</h2>
+  <p class="max-w-[72ch] text-control">Each is a custom property, and a Tailwind colour of the same name: <code class="text-strong">text-muted</code>, <code class="text-strong">bg-surface</code>, <code class="text-strong">border-rule</code>. An app sets <code class="text-strong">--brand</code> in both schemes. The figure is the contrast of text in that colour on the page's ground or a panel's, whichever is less.</p>
+  <ul class="m-0 list-none p-0 text-meta">
+    {%- for colour in colours %}
+    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
+      <code class="text-strong max-md:col-span-2">{{ colour.name }}</code>
+      {%- for value in colour.values %}
+      <span class="flex items-center gap-3">
+        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="{{ value.hex }}"/></svg>
+        <span class="grid"><code class="select-all">{{ value.hex }}</code><span class="text-fine text-muted">{% if loop.first %}dark{% else %}light{% endif %}{% if let Some(least) = value.least() %} · {{ least }}{% endif %}</span></span>
+      </span>
+      {%- endfor %}
+      <span class="text-muted max-md:col-span-2">{{ colour.purpose }}</span>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+
+<section id="type" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title">type</h2>
+  <p class="max-w-[72ch] text-control">Geist Mono throughout. Size and weight carry the hierarchy. The app's own words are lowercase, and what comes from a person keeps its case.</p>
+  <ul class="m-0 list-none p-0">
+    {%- for role in roles %}
+    <li class="grid grid-cols-1 items-baseline gap-x-8 gap-y-1 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <span class="{{ role.classes }}">{{ role.name }}</span>
+      <span class="grid gap-1 text-meta"><span>{{ role.purpose }}</span><code class="text-fine text-muted">{{ role.size }} · {{ role.classes }}</code></span>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+
+<section id="size" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title">size</h2>
+  <p class="max-w-[72ch] text-control">Two heights, so any row of controls lines up. Everything else is Tailwind's spacing scale.</p>
+  <ul class="m-0 list-none p-0 text-meta">
+    {%- for measure in measures %}
+    <li class="grid grid-cols-[minmax(0,1fr)_4rem] gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[16rem_4rem_minmax(0,1fr)]">
+      <code class="text-strong">{{ measure.name }}</code>
+      <span class="text-right tabular-nums">{{ measure.value }}</span>
+      <span class="text-muted max-md:col-span-2">{{ measure.purpose }}</span>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+
+<section id="containers" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title">containers</h2>
+  <p class="max-w-[72ch] text-control">A container whose markup is one element and a class stays a class: a component would only rename it.</p>
+  {%- for each in containers %}
+  {% call draw::example(each) %}{% endcall %}
+  {%- endfor %}
+</section>
+{% endblock %}

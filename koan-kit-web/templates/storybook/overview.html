@@ -1,0 +1,113 @@
+{#- What the kit is, what it holds, and the contract every component keeps. -#}
+{% extends "storybook/layout.html" %}
+{% import "storybook/macros.html" as draw %}
+{% block contents %}
+    <li><a href="#sample" class="text-muted hover:text-ink hover:no-underline">a page</a></li>
+    <li><a href="#components" class="text-muted hover:text-ink hover:no-underline">components</a></li>
+    <li><a href="#contract" class="text-muted hover:text-ink hover:no-underline">the contract</a></li>
+    <li><a href="#the-shell" class="text-muted hover:text-ink hover:no-underline">the shell</a></li>
+    <li><a href="#types" class="text-muted hover:text-ink hover:no-underline">types</a></li>
+    <li><a href="#common" class="text-muted hover:text-ink hover:no-underline">common props</a></li>
+    <li><a href="#try-it" class="text-muted hover:text-ink hover:no-underline">try it</a></li>
+{% endblock %}
+{% block main %}
+<h1 class="mt-0">the kōan web kit</h1>
+<p class="max-w-[72ch]">Askama components wired for Datastar, and the stylesheet that draws them. Each is shown in every state with the call that draws it, the markup it writes and its contract.</p>
+<pre class="code mt-6 max-w-form select-all">cargo add koan-kit-web</pre>
+
+<section id="sample" class="mt-14 mb-20 scroll-mt-32">
+  <div class="isolate border border-rule [&_.topbar]:static">{{ sample.html }}</div>
+  {% filter kit::wrap(kit::Disclosure::new("the template that drew it").class("mt-3 text-meta text-muted")) %}<pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap text-ink">{{ sample.code }}</pre>{% endfilter %}
+</section>
+
+<section id="components" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title">components</h2>
+  {%- for page in listed %}
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[7rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="{{ page.slug }}/" class="text-ink">{{ page.slug }}</a></h3>
+    <dl class="m-0 grid gap-2.5 text-meta">
+      {%- for (name, href, about) in page.components %}
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
+        <dt>{% if let Some(href) = href %}<a href="{{ href }}">{{ name }}</a>{% else %}{{ name }}{% endif %}</dt>
+        <dd class="m-0 text-muted">{{ about }}</dd>
+      </div>
+      {%- endfor %}
+    </dl>
+  </div>
+  {%- endfor %}
+</section>
+
+<section id="contract" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title">the contract</h2>
+  <p class="max-w-[72ch] text-control">Each component's page states what it needs on the page, what it asks the server and what to answer, what it takes, and what it panics on. The signatures and their words are read from the source, and the tests hold the rest to the markup. These hold for all of them.</p>
+  <dl class="m-0 text-meta">
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt class="text-strong">text is escaped</dt>
+      <dd class="m-0">Whatever a prop takes is escaped where it lands. Markup is a type of its own that no string converts into.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt class="text-strong">no text reaches script</dt>
+      <dd class="m-0">Every Datastar expression is a constant. A URL or a question travels in a <code class="text-strong">data-*</code> attribute the expression reads.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt class="text-strong">busy while it asks</dt>
+      <dd class="m-0">A control that sends a request is busy and disabled for exactly as long as its own request runs. <code class="text-strong">busy_key</code> joins several.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt class="text-strong">a change is a POST</dt>
+      <dd class="m-0">It carries Datastar's request header, which <code class="text-strong">require_datastar_on_post</code> checks. A GET changes nothing.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt class="text-strong">the same markup</dt>
+      <dd class="m-0">The same props write the same markup, so a stream sends a region again only when it changed. A flash is the exception, since two alike are two messages.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt class="text-strong">the kit's classes</dt>
+      <dd class="m-0">A component writes no class the stylesheet has no rule for, and no utility an app's Tailwind would have to find.</dd>
+    </div>
+  </dl>
+</section>
+
+<section id="the-shell" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title">the shell</h2>
+  <p class="max-w-[72ch] text-control">What every page holds once, for the components that rely on it. <a href="frame/#Head">Head</a> shows them all in place.</p>
+  {%- for piece in held %}
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-4 text-meta md:grid-cols-[9.5rem_minmax(0,1fr)]">
+    <strong class="font-normal">{% if let Some(href) = piece.href %}<a href="{{ href }}">{{ piece.name }}</a>{% else %}{{ piece.name }}{% endif %}</strong>
+    <div class="grid gap-2">
+      <pre class="m-0 wrap-anywhere whitespace-pre-wrap">{{ piece.code }}</pre>
+      <span><span class="text-muted">without it</span> {{ piece.without }}</span>
+      {%- if !piece.relied_on.is_empty() %}
+      <span><span class="text-muted">relied on by</span> {% for (name, href) in piece.relied_on %}{% if !loop.first %}, {% endif %}{% if let Some(href) = href %}<a href="{{ href }}">{{ name }}</a>{% else %}{{ name }}{% endif %}{% endfor %}</span>
+      {%- endif %}
+    </div>
+  </div>
+  {%- endfor %}
+</section>
+
+<section id="types" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title">types</h2>
+  <p class="max-w-[72ch] text-control">A contract writes the type a prop takes, and each converts from what a view holds, by value or by reference, so a template never writes <code class="text-strong">*count</code> or <code class="text-strong">&amp;name</code>.</p>
+  <dl class="m-0 text-meta">
+    {%- for (name, said) in types %}
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]">
+      <dt class="text-strong">{{ name }}</dt>
+      <dd class="m-0">{{ said }}</dd>
+    </div>
+    {%- endfor %}
+  </dl>
+</section>
+
+<section id="common" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title">common props</h2>
+  <p class="max-w-[72ch] text-control">On every component, and left out of each one's own list.</p>
+  {% call draw::methods(common) %}{% endcall %}
+</section>
+
+<section id="try-it" class="mb-20 scroll-mt-32">
+  <h2 class="mt-0 text-title">try it</h2>
+  <p class="max-w-[72ch] text-control">These pages are static, so a button that asks a server has none to ask. From <code class="text-strong">koan-kit-web/</code> in a checkout of kōan, the same pages run with Datastar and handlers that answer:</p>
+  <pre class="code whitespace-pre-wrap">mise run storybook
+cargo run -p koan-kit-web --example storybook --features storybook -- --serve</pre>
+</section>
+{% endblock %}

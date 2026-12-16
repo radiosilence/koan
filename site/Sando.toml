@@ -33,7 +33,7 @@ build = "tailwindcss --input styles/style.css --output {assets}/style.css --mini
 watch = "tailwindcss --input styles/style.css --output {assets}/style.css --watch"
 on = ["styles/**"]
 
-# The web kit's storybook at ui.koan.rocks, from koan-kit-web/ as it is in this commit. Under ui/ so that its
+# The web kit's storybook at kit.koan.rocks, from koan-kit-web/ as it is in this commit. Under ui/ so that its
 # relative links resolve both there and at koan.rocks/ui/.
 [[steps]]
 name = "storybook"
@@ -46,5 +46,5 @@ watch = [
     "../docs",
     "../CHANGELOG.md",
     "../changelog.d",
-    "../koan-kit-web/storybook/index.html",
+    "../koan-kit-web/storybook",
 ]
