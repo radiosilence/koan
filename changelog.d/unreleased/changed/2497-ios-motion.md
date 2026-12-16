@@ -1,0 +1,1 @@
+- **Touch moves as iOS moves it.** A page pushed, popped or swiped back lands on the navigation stack's spring from the finger's speed, and a release is read as iOS reads it, from the moves before the finger lifted.

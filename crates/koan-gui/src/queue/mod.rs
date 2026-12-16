@@ -129,6 +129,10 @@ impl Render for DragPreview {
 pub struct QueueView {
     /// A finger swiping a row away: the row and how far it has gone.
     swipe: Option<(usize, Pixels)>,
+    /// A pan begun on this row that has not moved yet: on iOS a pan's first
+    /// step carries no movement (the platform resamples it to the frames),
+    /// so whether it swipes the row is decided by the first step that moves.
+    swipe_pending: Option<usize>,
     /// A swipe let go short of removing its row, easing back: the row, and
     /// the timer that lets its layer go once it is in place.
     unswipe: Option<(usize, Task<()>)>,
@@ -317,6 +321,7 @@ impl QueueView {
             drop_at: None,
             menu_row: None,
             swipe: None,
+            swipe_pending: None,
             unswipe: None,
             swiped: crate::components::Follow::new(),
             swipe_speed: crate::components::Speed::new(),
@@ -588,6 +593,16 @@ impl QueueView {
 
     /// The queue items a row action applies to: the selection when the row
     /// is in it, the row alone otherwise.
+    /// A finger begins swiping `row`, `dx` across already.
+    fn arm_swipe(&mut self, row: usize, dx: Pixels, window: &Window) {
+        self.unswipe = None;
+        self.gone = None;
+        self.swipe_speed = crate::components::Speed::new();
+        let dx = dx.min(Pixels::ZERO);
+        self.swiped.follow(Point::new(dx, Pixels::ZERO), window);
+        self.swipe = Some((row, dx));
+    }
+
     fn acting_on(&self, row: usize, cx: &App) -> Vec<String> {
         if self.is_selected(row, cx) {
             self.selected_ids(cx)
@@ -1180,18 +1195,30 @@ impl QueueView {
                 let delta = event.delta.pixel_delta(Pixels::from(16.));
                 match event.touch_phase {
                     koan_kit::app::platform::TouchPhase::Started => {
+                        this.swipe_pending = None;
                         // A pan along the list is the list's to scroll.
-                        if delta.x == Pixels::ZERO || delta.y != Pixels::ZERO {
+                        if delta.y != Pixels::ZERO {
                             return;
                         }
-                        this.unswipe = None;
-                        this.gone = None;
-                        this.swipe_speed = crate::components::Speed::new();
-                        let dx = delta.x.min(Pixels::ZERO);
-                        this.swiped.follow(Point::new(dx, Pixels::ZERO), window);
-                        this.swipe = Some((row, dx));
+                        // Not moved yet: the first step that moves decides.
+                        if delta.x == Pixels::ZERO {
+                            this.swipe_pending = Some(row);
+                            return;
+                        }
+                        this.arm_swipe(row, delta.x, window);
                     }
                     koan_kit::app::platform::TouchPhase::Moved => {
+                        if this.swipe.is_none() && this.swipe_pending == Some(row) {
+                            if delta.x == Pixels::ZERO && delta.y == Pixels::ZERO {
+                                return;
+                            }
+                            this.swipe_pending = None;
+                            if delta.y != Pixels::ZERO {
+                                return;
+                            }
+                            // Armed at the start, so this step moves it.
+                            this.arm_swipe(row, Pixels::ZERO, window);
+                        }
                         let Some((at, dx)) = this.swipe.filter(|(at, _)| *at == row) else {
                             return;
                         };
@@ -1211,6 +1238,9 @@ impl QueueView {
                         return;
                     }
                     _ => {
+                        if this.swipe_pending == Some(row) {
+                            this.swipe_pending = None;
+                        }
                         let Some((_, dx)) = this.swipe.take().filter(|(at, _)| *at == row) else {
                             return;
                         };

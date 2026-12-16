@@ -3511,8 +3511,11 @@ Implements `Default`.
 #### `Speed`
 
 *struct* · How fast a finger moves along one axis, from the steps it reports: what
-its release carries into the motion it starts. Smoothed over the last few
-steps; a finger that stood still before lifting threw nothing.
+its release carries into the motion it starts. Read as iOS reads a
+release, from the last four places the finger was: the older moves count
+most, since a finger slows as it lifts and the platform throws at the
+speed it had before that. A finger that stood still before lifting threw
+nothing.
 
 ```rust
 #[derive(Clone, Copy)]
@@ -3874,14 +3877,16 @@ pub struct Push(_);
 
 - `pub fn settle(&self, to: f32, cx: &App) -> Duration`
 
-  The progress easing from where it stands to `to`; how long that
-  takes.
+  The progress carried from where it stands to `to` from rest; how long
+  that takes.
 
-- `pub fn release(&self, to: f32, velocity: f32, width: Pixels, cx: &App) -> Duration`
+- `pub fn release(&self, to: f32, velocity: f32, cx: &App) -> Duration`
 
   The progress carried from where it stands to `to` by a release moving
-  at `velocity` (progress a second), over a page `width` points wide:
-  started at the finger's speed and landing at rest. How long it takes.
+  at `velocity` (progress a second), on the navigation stack's spring
+  (`Spring::PUSH`): it starts at the finger's speed and slows into
+  place in about half a second, never passing it. How long it takes;
+  nothing under Reduce Motion, which puts it at `to` at once.
 
 - `pub fn enter(&self, cx: &App) -> Duration`
 
@@ -8168,6 +8173,122 @@ pub struct SplitView { /* private fields */ }
 
 Implements `RenderOnce`.
 
+### components::stack
+
+A navigation stack's motion: a page pushed coming in from the trailing
+edge over the one it left, and going back by the bar's button or by the
+swipe from the leading edge, the page following the finger and the page
+under showing a third of its way behind and dimmed, as UIKit's
+navigation does. The stack knows nothing of what its pages are: its owner
+keeps the history and draws the pages, and implements `Stacked` for the
+two moments the stack hands back, the step back once the page in front
+has gone and a push come to rest.
+
+```ignore
+impl Stacked for Shell {
+    fn page_stack(&mut self) -> &mut PageStack { &mut self.stack }
+    fn can_go_back(&self, _: &App) -> bool { self.history.len() > 1 }
+    fn went_back(&mut self, cx: &mut Context<Self>) { self.history.pop(); cx.notify(); }
+}
+
+// Forward: navigate, then let the new page come in.
+self.history.push(page);
+PageStack::enter(self, cx);
+
+// Drawing: the page in front, and the one under while the push moves.
+let under = self.stack.shows_under().then(|| self.draw(previous));
+div()
+    .on_back_gesture(cx.listener(|this, event, window, cx| {
+        PageStack::gesture(this, event, window, cx)
+    }))
+    .child(self.stack.draw(front, under, &look))
+```
+
+#### `Stacked`
+
+*trait* · What a stack's owner answers: where its history stands, and what to do
+when the stack's motion comes to rest.
+
+```rust
+pub trait Stacked: Sized + 'static {
+    /// The stack its pages move by.
+    fn page_stack(&mut self) -> &mut PageStack;
+    /// Whether there is a page under the one in front to go back to.
+    fn can_go_back(&self, cx: &App) -> bool;
+    /// The step back in the owner's history, once the page in front has
+    /// gone (or at once, where nothing moves).
+    fn went_back(&mut self, cx: &mut Context<Self>);
+    /// A page pushed has come to rest over the one it left, which can be let
+    /// go of.
+    fn arrived(&mut self, _cx: &mut Context<Self>);
+}
+```
+
+#### `PageStack`
+
+*struct* · A navigation stack's motion: the push's progress (0 the page in front in
+place, 1 gone off the trailing edge), whether the page under is drawn,
+and the settle under way.
+
+```rust
+#[derive(Default)]
+pub struct PageStack { /* private fields */ }
+```
+
+- `pub fn new() -> Self`
+
+  A stack at rest, the page in front in place.
+
+- `pub fn shows_under(&self) -> bool`
+
+  Whether the page under the one in front is to be drawn: while a
+  finger or a settle moves the page in front.
+
+- `pub fn settling(&self) -> bool`
+
+  Whether a push, a back or a swipe let go is still moving.
+
+- `pub fn swiping(&self) -> bool`
+
+  Whether a finger has the page in front.
+
+- `pub fn enter<T: Stacked>(this: &mut T, cx: &mut Context<T>)`
+
+  A page just pushed comes in from the trailing edge over the one it
+  left. Call it once the owner's history has moved forward. Nothing
+  moves under Reduce Motion, or while the stack is already moving.
+
+- `pub fn back<T: Stacked>(this: &mut T, cx: &mut Context<T>) -> bool`
+
+  Back, as the bar's button asks: the page in front slides away and
+  the owner steps back as it goes. Where nothing moves the owner steps
+  back at once. Whether there was anywhere to go.
+
+- `pub fn finish<T: Stacked>(this: &mut T, cx: &mut Context<T>)`
+
+  The motion under way lands now: a back steps back at once, a push
+  comes to rest. For a move that cannot wait, such as another tab
+  chosen while a back slides, which the timer would otherwise land in
+  whichever tab shows by then.
+
+- `pub fn gesture<T: Stacked>(this: &mut T, event: &BackGestureEvent, _window: &mut Window, cx: &mut Context<T>)`
+
+  The swipe back from the leading edge: the page in front follows the
+  finger one to one, and once the platform says the swipe went far
+  enough (half the width, or a flick) it carries on away at the
+  finger's speed and the owner steps back; otherwise it springs back.
+  Hand it every `BackGestureEvent` the stage hears.
+
+- `pub fn draw(&self, front: impl IntoElement, under: Option<AnyElement>, look: &Look) -> impl IntoElement`
+
+  The stage: `front` alone at rest, and while the push moves, `under`
+  beneath it, a third of its way behind and dimmed, the page in front
+  edged by a hairline. Both are layers the GPU moves by the push's
+  progress, so no frame is drawn while the finger moves. The pages
+  stand over the window's ground: the page going sits over the
+  uncovered strip alone, so the two never overlap and neither needs a
+  ground of its own.
+
 ### components::status
 
 The foot of a navigation list: what the app is connected to, as a line
@@ -9973,6 +10094,149 @@ them; a trap with no stop of its own keeps the focus itself.
 
 ```rust
 pub fn step(forward: bool, window: &mut Window, cx: &mut App)
+```
+
+## `koan_kit::components::physics`
+
+How things move under a finger and after it lets go, as iOS moves them:
+the numbers every gesture in the kit is built on, so that a scroll, a
+swipe back, a sheet pulled down and a row swiped feel like one platform
+in every app.
+
+- `Decay`: momentum after a fling, the velocity multiplied by a rate once
+  a millisecond (`UIScrollView.DecelerationRate`), and where it would come
+  to rest (`project`), which is what a release decides by.
+- `Spring`: a spring of unit mass named by its response and bounce, as
+  SwiftUI names one, and the presets the system uses.
+- `rubber_band`: how far content shows pulled past an end.
+- `commits`: whether a release goes on or comes back, from where it was
+  let go and where its momentum would carry it.
+- `snap`: the resting place nearest to where a fling would end.
+
+The derivations, the measurements and their sources are in
+`docs/design/motion.md`. Positions are in points (or any unit the caller
+keeps to) and velocities in those units a second.
+
+#### `Decay`
+
+*struct* · Momentum after a release: the velocity is multiplied by `rate` once a
+millisecond, so it decays exponentially and the motion has a closed form.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Decay { /* private fields */ }
+```
+
+- `pub fn new(rate: f32) -> Self`
+
+  A decay at `rate` a millisecond, between 0 and 1.
+
+- `pub fn velocity_at(self, velocity: f32, t: Duration) -> f32`
+
+  The velocity `t` after a release at `velocity`.
+
+- `pub fn offset_at(self, velocity: f32, t: Duration) -> f32`
+
+  How far it has travelled `t` after a release at `velocity`.
+
+- `pub fn project(self, velocity: f32) -> f32`
+
+  How far a release at `velocity` travels before it rests: what a
+  release is judged by (UIKit's `project`, exact rather than Apple's
+  slide's approximation, so the motion lands where it was judged to).
+
+- `pub fn duration(self, velocity: f32) -> Duration`
+
+  How long a release at `velocity` takes to come within `REST` of where
+  it rests: three to four seconds for a typical fling, the long tail
+  iOS has.
+
+#### `Spring`
+
+*struct* · A damped spring of unit mass, as `Animated::throw` and the kit's
+releases run one.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spring {
+    /// The stiffness, per second squared.
+    pub stiffness: f32,
+    /// The damping, per second.
+    pub damping: f32,
+}
+```
+
+- `pub const fn critical(response: f32) -> Spring`
+
+  A critically damped spring of `response` seconds, the period it
+  would have undamped: the quickest that never overshoots.
+
+- `pub fn new(response: f32, bounce: f32) -> Spring`
+
+  The spring SwiftUI makes of a perceptual duration (`response`, in
+  seconds) and a `bounce`: 0 is critically damped, 0.3 bounces visibly,
+  below 0 is slower to arrive without overshooting.
+
+- `pub fn ratio(self) -> f32`
+
+  Its damping ratio: 1 is critical, below bounces.
+
+- `pub fn displacement(self, from: f32, velocity: f32, t: f32) -> f32`
+
+  Where it stands `t` after setting off `from` its end with `velocity`
+  (both relative to the end), closed form, so any frame rate draws the
+  same curve.
+
+#### `rubber_band`
+
+*function* · How far content shows pulled for a finger `past` its end, in a view
+`dimension` long along the pull: it follows at first and gives less the
+further it goes, never reaching the whole dimension.
+
+```rust
+pub fn rubber_band(past: f32, dimension: f32) -> f32
+```
+
+#### `rubber_band_travel`
+
+*function* · The finger travel that shows content pulled `shown`: `rubber_band`
+undone.
+
+```rust
+pub fn rubber_band_travel(shown: f32, dimension: f32) -> f32
+```
+
+#### `commits`
+
+*function* · Whether a release `at` a progress from 0 to 1, moving at `velocity`
+progress a second, goes on to 1 rather than back to 0: where its
+momentum would carry it is past half way, and it was not flung back. A
+swipe back, a sheet pulled down, a drawer: one screen a second is enough
+to go however little it travelled.
+
+```rust
+pub fn commits(at: f32, velocity: f32) -> bool
+```
+
+#### `snap`
+
+*function* · The resting place in `stops` nearest to where a release at `from`
+moving at `velocity` would come to rest under `decay`; `from` itself
+when there are none.
+
+```rust
+pub fn snap(from: f32, velocity: f32, decay: Decay, stops: &[f32]) -> f32
+```
+
+#### `page`
+
+*function* · The page a pager lands on, released `at` a position counted in pages
+moving at `velocity` pages a second, having started on `began`: a flick
+moves one page its way, a slow drag the nearest page, and never more
+than one from where it began.
+
+```rust
+pub fn page(at: f32, velocity: f32, began: i64, pages: i64) -> i64
 ```
 
 ## `koan_kit::components::sheet`

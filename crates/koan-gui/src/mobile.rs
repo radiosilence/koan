@@ -15,7 +15,7 @@ mod tablet;
 
 use crate::components::sheet::{self as ask, Layer};
 use crate::components::{
-    Clear, NavRow, ScrollArea, TabStrip, Toolbar, ToolbarButton, ToolbarTitle,
+    Clear, NavRow, PageStack, ScrollArea, Stacked, TabStrip, Toolbar, ToolbarButton, ToolbarTitle,
 };
 use crate::library::{self, stage::LibraryStage};
 use crate::navigator::{Navigator, Route};
@@ -146,19 +146,9 @@ pub struct TouchShell {
     output_wait: Entity<crate::output_wait::OutputWaitBanner>,
     /// The page in front over the page under it, moved on the GPU: by a
     /// swipe from the edge, a page pushed, or back by the bar's button.
-    push: crate::components::Push,
+    stack: PageStack,
     /// The page in front's ends: pans past them pull it, flings bounce off.
     elastic: crate::components::Elastic,
-    /// The page under is drawn, while a swipe or a settle moves the push.
-    pushing: bool,
-    /// A finger is on the swipe from the edge.
-    swiping: bool,
-    /// How fast the back swipe moves, in progress a second.
-    push_speed: crate::components::Speed,
-    /// A push let go, easing the rest of the way: lands when it fires.
-    settle: Option<Task<()>>,
-    /// The settle under way ends in a back.
-    backing: bool,
     /// Now Playing going back down: lets it go once it is down.
     closing: Option<Task<()>>,
     /// Now Playing closing was swiped away, carried off by its own pull
@@ -339,13 +329,8 @@ impl TouchShell {
             travel: Default::default(),
             activity_leaving: None,
             info: None,
-            push: crate::components::Push::new(),
+            stack: PageStack::new(),
             elastic: crate::components::Elastic::new(),
-            pushing: false,
-            swiping: false,
-            push_speed: crate::components::Speed::new(),
-            settle: None,
-            backing: false,
             closing: None,
             flung: false,
             seen: None,
@@ -546,12 +531,9 @@ impl TouchShell {
             && was.0 == now.0
             && was.1 != now.1
             && nav.behind() == Some(was.1)
-            && !self.pushing
-            && crate::components::Push::moves(cx)
+            && !self.stack.shows_under()
         {
-            self.pushing = true;
-            let length = self.push.enter(cx);
-            self.land(length, false, cx);
+            PageStack::enter(self, cx);
         }
         if self.seen != Some(now) {
             let page = self.travel.get(&now).copied().unwrap_or_default();
@@ -566,28 +548,6 @@ impl TouchShell {
                 .retain(|(_, route), _| !route.names_row() || nav.holds(*route));
         }
         self.seen = Some(now);
-    }
-
-    /// The push lands `after` from now: back once it has gone, or the page
-    /// under let go once the page in front is back in place. The one frame
-    /// drawn is the layout changing.
-    fn land(&mut self, after: std::time::Duration, back: bool, cx: &mut Context<Self>) {
-        self.backing = back;
-        self.settle = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(after).await;
-            this.update(cx, |this, cx| {
-                this.settle = None;
-                this.pushing = false;
-                this.backing = false;
-                if back {
-                    this.back(cx);
-                } else if let Some(library) = &this.library {
-                    library.update(cx, |library, _| library.drop_under());
-                }
-                cx.notify();
-            })
-            .ok();
-        }));
     }
 
     /// The page under a swipe back: the library's made ahead and kept to be
@@ -621,15 +581,7 @@ impl TouchShell {
     /// Back by the bar's button: the page slides away as a swipe back's
     /// release does, and the move happens as it lands.
     fn animate_back(&mut self, cx: &mut Context<Self>) {
-        if self.nav.read(cx).at_root() || self.settle.is_some() {
-            return;
-        }
-        self.swiping = false;
-        self.pushing = true;
-        self.push.follow(0.0);
-        let length = self.push.settle(1.0, cx);
-        self.land(length, true, cx);
-        cx.notify();
+        PageStack::back(self, cx);
     }
 
     /// The tab showing, chosen again from a page within it: the page slides
@@ -637,7 +589,7 @@ impl TouchShell {
     /// mid-slide or without motion the tab's own rule applies.
     fn pop_to_root(&mut self, cx: &mut Context<Self>) -> bool {
         if self.nav.read(cx).at_root()
-            || self.settle.is_some()
+            || self.stack.settling()
             || !crate::components::Push::moves(cx)
         {
             return false;
@@ -1114,12 +1066,7 @@ impl TouchShell {
                         // A back still sliding lands first, in the tab it
                         // was made in: the timer would step back in
                         // whichever tab shows by then.
-                        if this.settle.take().is_some() {
-                            this.pushing = false;
-                            if std::mem::take(&mut this.backing) {
-                                this.back(cx);
-                            }
-                        }
+                        PageStack::finish(this, cx);
                         let again = ix == this.nav.read(cx).tab();
                         if again && this.pop_to_root(cx) {
                             return;
@@ -1135,6 +1082,28 @@ impl TouchShell {
                 )
             },
         )
+    }
+}
+
+impl Stacked for TouchShell {
+    fn page_stack(&mut self) -> &mut PageStack {
+        &mut self.stack
+    }
+
+    fn can_go_back(&self, cx: &App) -> bool {
+        !self.nav.read(cx).at_root()
+    }
+
+    fn went_back(&mut self, cx: &mut Context<Self>) {
+        self.back(cx);
+    }
+
+    /// The page pushed is in place: the library's page under it, made ahead
+    /// for a swipe back, is let go.
+    fn arrived(&mut self, cx: &mut Context<Self>) {
+        if let Some(library) = &self.library {
+            library.update(cx, |library, _| library.drop_under());
+        }
     }
 }
 
@@ -1196,13 +1165,13 @@ impl Render for TouchShell {
         let behind = {
             let nav = self.nav.read(cx);
             nav.behind()
-                .filter(|_| self.pushing)
+                .filter(|_| self.stack.shows_under())
                 .map(|behind| (behind, nav.history_ix() == 1))
         };
         let under = behind.map(|(behind, behind_root)| {
             let bar = self.bar(behind, behind_root, false, window, cx);
             let page = self.under(behind, window, cx);
-            under_bar(bar, page, None, false, insets.top)
+            under_bar(bar, page, None, false, insets.top).into_any_element()
         });
         let stage = {
             let pull = crate::library::activity::pull_to_sync(
@@ -1236,39 +1205,8 @@ impl Render for TouchShell {
             .role(a11y::Role::Main)
             .relative()
             .size_full()
-            .map(|d| match under {
-                None => d.child(stage),
-                // The pages are drawn over the window's wash, which
-                // stays put: the page going sits over the uncovered
-                // strip alone, a third of its way behind and dimmed
-                // as UIKit's navigation does, so the two never
-                // overlap and neither needs a ground of its own.
-                // Both are layers the GPU moves by the push's
-                // progress.
-                Some(under) => d
-                    .child(self.push.under(
-                        div().absolute().inset_0().child(under),
-                        p.look.veil(0.25),
-                        !p.look.opaque,
-                    ))
-                    .child(
-                        self.push.front(
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .child(stage)
-                                // Over the page, taking no room: the page
-                                // stands where it will land.
-                                .child(
-                                    crate::components::Divider::vertical()
-                                        .absolute()
-                                        .left_0()
-                                        .top_0()
-                                        .bottom_0(),
-                                ),
-                        ),
-                    ),
-            })
+            // The pages are drawn over the window's wash, which stays put.
+            .child(self.stack.draw(stage, under, &p.look))
             // What the library is busy with, floating over the foot of
             // every page while anything runs, as the iOS app has it:
             // the sidebar foot that holds it on the desktop is gone.
@@ -1330,43 +1268,7 @@ impl Render for TouchShell {
                 if this.now_playing.is_some() {
                     return;
                 }
-                // The finger writes the push's progress and nothing is
-                // drawn; only the page under coming and going is laid out.
-                match event.phase {
-                    BackGesturePhase::Started | BackGesturePhase::Progressed => {
-                        if this.nav.read(cx).at_root() {
-                            return;
-                        }
-                        this.settle = None;
-                        if this.swiping {
-                            this.push_speed.step(event.progress - this.push.at());
-                        } else {
-                            this.push_speed = crate::components::Speed::new();
-                        }
-                        this.push.follow(event.progress);
-                        if !this.swiping || !this.pushing {
-                            this.swiping = true;
-                            this.pushing = true;
-                            cx.notify();
-                        }
-                    }
-                    BackGesturePhase::Committed | BackGesturePhase::Cancelled => {
-                        if !this.swiping {
-                            return;
-                        }
-                        this.swiping = false;
-                        let back = matches!(event.phase, BackGesturePhase::Committed);
-                        // On from the finger's speed, whichever way it goes.
-                        this.push_speed.step(event.progress - this.push.at());
-                        let length = this.push.release(
-                            if back { 1.0 } else { 0.0 },
-                            this.push_speed.get(),
-                            window.viewport_size().width,
-                            cx,
-                        );
-                        this.land(length, back, cx);
-                    }
-                }
+                PageStack::gesture(this, event, window, cx);
             }))
             .relative()
             .size_full()
