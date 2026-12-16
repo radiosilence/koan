@@ -112,6 +112,9 @@ jobs:
       # A version on crates.io cannot be taken back, so the crate's own tests pass first: ci-cd.yml runs them too, but
       # this job does not wait for it.
       - name: Test the crate
+        # The transfer tests run the mover in the runner image's Chrome; named, so they cannot skip.
+        env:
+          CHROME_BIN: google-chrome
         run: cargo test -p koan-kit-web --all-features --locked
       - id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
