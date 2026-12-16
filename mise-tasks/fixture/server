@@ -10,9 +10,10 @@
 # the server's address.
 # `fixture:server-stop` ends it.
 set -euo pipefail
-# KOAN_GUI_BIN, when set, holds a koan already built (see gui:smoke).
-if [ -n "${KOAN_GUI_BIN:-}" ]; then
-    koan=$KOAN_GUI_BIN/koan
+# KOAN_SERVER_BIN, when set, is a koan already built, run as it is
+# (gui:smoke-settings passes CI's).
+if [ -n "${KOAN_SERVER_BIN:-}" ]; then
+    koan=$KOAN_SERVER_BIN
 else
     cargo build -q -p koan-cli
     koan=${CARGO_TARGET_DIR:-target}/debug/koan

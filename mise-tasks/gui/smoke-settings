@@ -14,7 +14,7 @@ example() {
     else cargo run --release -p koan-gui --features runtime-shaders --example "$1" -- "${@:2}"; fi
 }
 rm -rf "${usage_out}" && mkdir -p "${usage_out}/config"
-url=$(mise run fixture:server "" "${usage_out}")
+url=$(KOAN_SERVER_BIN=${KOAN_GUI_BIN:+$KOAN_GUI_BIN/koan} mise run fixture:server "" "${usage_out}")
 trap "mise run fixture:server-stop '${usage_out}'" EXIT
 # Built before the port is chosen: chosen first, the build's minutes left
 # it free for anything to take. Chosen below both systems' ephemeral

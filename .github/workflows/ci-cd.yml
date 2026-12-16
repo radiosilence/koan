@@ -543,7 +543,9 @@ jobs:
     runs-on: xcode-27
     needs: changes
     if: needs.changes.outputs.gui_mac == 'true'
-    timeout-minutes: 60
+    timeout-minutes: 90
+    outputs:
+      smoke_bin: ${{ steps.upload.outcome }}
     concurrency:
       group: gui-mac-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
@@ -563,26 +565,31 @@ jobs:
       - run: cargo clippy -p koan-gui -p koan-kit --all-targets -- -D warnings
       # The frame-time measurement, built only with this feature.
       - run: cargo clippy -p koan-gui -p koan-kit --all-targets --features profiler -- -D warnings
-      # In the profile `gui:run` uses (the app at -O1, its dependencies at
-      # -O3), so the examples it builds are quick enough for the smoke job
-      # below to run them as they are, rather than build the app again.
+      # In the `gui-dev` profile (the app at -O1 with debug assertions, its
+      # dependencies at -O3) and with the shaders compiled ahead, as a
+      # release has them: the examples it builds are quick enough for the
+      # smoke job below to run as they are, rather than build the app again.
+      # koan-cli is in the same invocation, so its dependencies resolve and
+      # compile once with the app's. The same build, its binaries gathered
+      # as below and named by KOAN_GUI_BIN, reproduces a smoke run locally.
       - if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
-        run: cargo test --profile gui-dev -p koan-gui -p koan-kit --all-targets
+        run: cargo test --profile gui-dev -p koan-gui -p koan-kit -p koan-cli --all-targets
       - id: smoke-bin
         if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
         run: |
-          cargo build --profile gui-dev -p koan-cli
           mkdir -p "$RUNNER_TEMP/gui-bin"
           for b in smoke settings_smoke present gen_library; do
             cp "target/gui-dev/examples/$b" "$RUNNER_TEMP/gui-bin/"
           done
           cp target/gui-dev/koan "$RUNNER_TEMP/gui-bin/"
-      - if: ${{ !cancelled() && steps.smoke-bin.outcome == 'success' }}
+      - id: upload
+        if: ${{ !cancelled() && steps.smoke-bin.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gui-smoke-bin
           path: ${{ runner.temp }}/gui-bin
-          retention-days: 1
+          # Long enough to re-run the smoke job alone after a weekend.
+          retention-days: 5
 
   # Reported but not part of `checks`: a slow or stuck run never holds up a
   # merge or a release.
@@ -595,7 +602,9 @@ jobs:
     name: GUI smoke (macOS)
     runs-on: xcode-27
     needs: [changes, gui-mac]
-    if: ${{ !cancelled() && needs.changes.outputs.gui_mac == 'true' && needs.gui-mac.result != 'skipped' }}
+    # Only once the binaries are uploaded: a GUI job that failed to build
+    # reports that itself, and this would fail again only for want of them.
+    if: ${{ !cancelled() && needs.gui-mac.outputs.smoke_bin == 'success' }}
     timeout-minutes: 60
     concurrency:
       group: gui-smoke-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
