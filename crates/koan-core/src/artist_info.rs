@@ -28,7 +28,7 @@ use thiserror::Error;
 
 use crate::db::connection::DbError;
 use crate::db::pool::Pool;
-use crate::db::queries::prune_stranded_artists;
+use crate::db::queries::{library_written, prune_stranded_artists};
 use crate::remote::client::{SubsonicClient, SubsonicError};
 use crate::remote::musicbrainz::{self, MusicBrainzError};
 use crate::remote::wikimedia::{self, WikimediaError};
@@ -555,7 +555,12 @@ fn walk(pool: &Pool) -> Ended {
         Ok(db) => {
             match prune_stranded_artists(&db.conn) {
                 Ok(0) => {}
-                Ok(gone) => log::info!("{gone} artists with nothing in the library dropped"),
+                Ok(gone) => {
+                    log::info!("{gone} artists with nothing in the library dropped");
+                    // The library's counts include them.
+                    library_written();
+                    crate::signal::engine_changed().bump();
+                }
                 Err(e) => log::warn!("dropping artists with nothing in the library: {e}"),
             }
             match due(&db.conn, crate::clock::unix_secs(), skip_remote) {
