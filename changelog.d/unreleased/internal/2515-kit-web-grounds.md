@@ -1,0 +1,1 @@
+- **koan-kit-web 0.19.0: a site's own grounds.** `Head::grounds` gives the browser's chrome a site's colours, and the checkbox's tick and the select's chevron are drawn from the tokens, so overriding `--bg` and `--muted` reaches every control.

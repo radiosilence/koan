@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.19.0
+
+### Added
+
+- **`Head::grounds`, the browser's chrome in a site's own ground:** a site that overrides `--bg` gives its two values, so the chrome around the page matches it. It was always kōan's.
+
+### Changed
+
+- **Every control is drawn from the colour tokens.** The checkbox's tick and the select's chevron were images with kōan's colours written into them, so a site overriding `--bg` or `--muted` kept them. They now follow both tokens, and `--tick` and `--chevron` are gone. Under a forced palette (Windows' contrast themes) a select takes its native arrow and the tick the palette's text colour.
+
 ## 0.18.0
 
 ### Added
