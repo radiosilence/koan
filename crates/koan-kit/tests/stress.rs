@@ -69,6 +69,14 @@ fn free_slots() -> usize {
     held.len()
 }
 
+/// As many slots are free as the `before` a test began with, or more: the
+/// test before it lets its app go, and the accent's slots with it, only after
+/// its hold on `CLOCK`.
+fn assert_given_back(before: usize, what: &str) {
+    let free = free_slots();
+    assert!(free >= before, "{what}: {free} free of {before}");
+}
+
 fn finite(c: Rgba) -> bool {
     [c.r, c.g, c.b, c.a]
         .iter()
@@ -122,7 +130,7 @@ fn the_slot_table_survives_many_threads_and_frees_what_they_drop() {
     for thread in threads {
         thread.join().expect("no thread panics");
     }
-    assert_eq!(free_slots(), free, "every dropped slot is free again");
+    assert_given_back(free, "every dropped slot is free again");
 }
 
 #[test]
@@ -407,9 +415,7 @@ fn a_hover_storm_gives_back_every_colour_slot(cx: &mut TestAppContext) {
     cx.executor()
         .advance_clock(Motion::LEAVE + Duration::from_millis(50));
     cx.run_until_parked();
-    // The test before this one lets its app go, and the accent's slots with
-    // it, after its hold on `CLOCK`: more may be free than were at the start.
-    assert!(free_slots() >= free, "a slot outlived its fade");
+    assert_given_back(free, "a slot outlived its fade");
 }
 
 struct Painted;
