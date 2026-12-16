@@ -453,7 +453,10 @@ type Handler = Rc<dyn Fn(&ChartDrag, &mut Window, &mut App)>;
 /// measurement to press on.
 pub type PointPlaces = Rc<RefCell<Vec<(u64, Point<Pixels>)>>>;
 
-/// The chart. See the module's description.
+/// A chart: series, rules and points over a plot between two axes. It is
+/// given what to draw each time its page renders and moves from what it drew
+/// before, the axes easing to a new range and each series by its
+/// `DataMotion`. Points can be dragged within ranges of their own.
 #[derive(IntoElement)]
 pub struct Chart {
     id: ElementId,

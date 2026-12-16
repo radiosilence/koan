@@ -26,8 +26,7 @@ use askama_datastar::Html;
 
 use crate as kit;
 use crate::attrs::render;
-use arrangement::PAGES;
-pub use arrangement::{Arranged, COUNTERPARTS};
+pub use arrangement::{Arranged, COUNTERPARTS, PAGES};
 use contract::{Api, Ask, Method, Need, Piece};
 use prose::{Is, Prose};
 

@@ -9,10 +9,18 @@ use anyhow::{Context as _, bail};
 use askama::Template;
 use koan_kit_web as kit;
 use koan_kit_web::askama_datastar::Html;
-use koan_kit_web::storybook::{Book, COUNTERPARTS, Component, Entry, Source, anchor};
+use koan_kit_web::storybook::{
+    Arranged, Book, COUNTERPARTS, Component, Entry, PAGES, Source, anchor,
+};
 use sando::Assets;
 
 use crate::gpui::{MOVING, UNDRAWN};
+
+/// A picture's own margin hangs outside the column, so what it shows lines up with the text.
+const HUNG: &str = "-m-1 block h-auto max-w-[calc(100%+0.5rem)]";
+
+/// A picture inside a frame.
+const FRAMED: &str = "block h-auto max-w-full p-6";
 
 /// Where the pictures are, within the published assets.
 const PICTURES: &str = "ui/gpui";
@@ -31,6 +39,26 @@ struct Kit {
     about: &'static str,
     drawn: Html,
     code: &'static str,
+    arranged: Vec<Arranged>,
+}
+
+impl Kit {
+    /// Its pages by group, each with its address from the kit's first.
+    fn pages(&self) -> Vec<(&str, Vec<(&str, String)>)> {
+        let mut groups: Vec<(&str, Vec<(&str, String)>)> = Vec::new();
+        for page in &self.arranged {
+            let href = if page.slug.is_empty() {
+                String::new()
+            } else {
+                format!("{}/", page.slug)
+            };
+            match groups.last_mut() {
+                Some((group, pages)) if *group == page.group => pages.push((page.title, href)),
+                _ => groups.push((page.group, vec![(page.title, href)])),
+            }
+        }
+        groups
+    }
 }
 
 #[derive(Template)]
@@ -49,6 +77,7 @@ struct Picture<'a> {
     light: String,
     width: u32,
     height: u32,
+    class: &'static str,
 }
 
 /// A specimen in the index `mise run kit:specimens` writes.
@@ -67,7 +96,7 @@ pub fn pages(repo: &Path, assets: &Assets) -> anyhow::Result<Vec<(String, String
             .iter()
             .find(|specimen| specimen.of == of)
             .with_context(|| format!("no specimen of {of}"))?;
-        picture(repo, assets, specimen, root)
+        picture(repo, assets, specimen, root, HUNG)
     };
     let index = Index {
         head: kit::Head::new("out.css").title("kōan kit").html(),
@@ -78,6 +107,7 @@ pub fn pages(repo: &Path, assets: &Assets) -> anyhow::Result<Vec<(String, String
                 about: "Askama components wired for Datastar, with the stylesheet that draws them, for pages a Rust server renders.",
                 drawn: Html::render(&Web)?,
                 code: "{{ kit::Button::primary(\"save\").post(\"/settings\") }}",
+                arranged: PAGES.to_vec(),
             },
             Kit {
                 name: "for GPUI",
@@ -85,6 +115,7 @@ pub fn pages(repo: &Path, assets: &Assets) -> anyhow::Result<Vec<(String, String
                 about: "A theme and components for native apps on macOS, Linux and iOS, drawn on the GPU.",
                 drawn: picture("Stack", "")?,
                 code: "Button::new(\"save\", ButtonKind::Prominent).label(\"Save\")",
+                arranged: crate::gpui::pages(""),
             },
         ],
     };
@@ -177,7 +208,13 @@ fn specimens(repo: &Path) -> anyhow::Result<Vec<Specimen>> {
 }
 
 /// The picture of a specimen for a page whose way back to the site's first is `up`, at half its pixels.
-fn picture(repo: &Path, assets: &Assets, specimen: &Specimen, up: &str) -> anyhow::Result<Html> {
+fn picture(
+    repo: &Path,
+    assets: &Assets,
+    specimen: &Specimen,
+    up: &str,
+    class: &'static str,
+) -> anyhow::Result<Html> {
     let file = |scheme: &str| format!("{PICTURES}/{}-{scheme}.webp", specimen.image);
     let light = repo.join("site/public").join(file("light"));
     let size = imagesize::size(&light).with_context(|| format!("reading {}", light.display()))?;
@@ -191,6 +228,7 @@ fn picture(repo: &Path, assets: &Assets, specimen: &Specimen, up: &str) -> anyho
         light: href("light"),
         width: u32::try_from(size.width / 2)?,
         height: u32::try_from(size.height / 2)?,
+        class,
     })?)
 }
 
@@ -224,7 +262,7 @@ fn gpui(repo: &Path, assets: &Assets, specimens: &[Specimen]) -> anyhow::Result<
                     .join(format!("{}-light.webp", specimen.image));
                 // Beside its code where it fits there, or over it.
                 let wide = imagesize::size(&file)?.width > 720;
-                let picture = picture(repo, assets, specimen, "../../")?;
+                let picture = picture(repo, assets, specimen, "../../", HUNG)?;
                 Ok(Entry::picture(&specimen.code, picture, wide))
             })
             .collect()
@@ -280,7 +318,11 @@ fn gpui(repo: &Path, assets: &Assets, specimens: &[Specimen]) -> anyhow::Result<
         links: vec![("web", "https://kit.koan.rocks/web/"), ("github", SOURCE)],
         description: "The kōan kit for GPUI: every component with the Rust that draws it, its constructors and its props.",
         about: Html::render(&About)?,
-        sample: Entry::picture(&sample.code, picture(repo, assets, sample, "../")?, true),
+        sample: Entry::picture(
+            &sample.code,
+            picture(repo, assets, sample, "../", FRAMED)?,
+            true,
+        ),
         pages,
         components,
         counterparts,

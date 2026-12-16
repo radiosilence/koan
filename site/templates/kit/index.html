@@ -16,10 +16,17 @@
   {%- for each in kits %}
   <section class="grid content-start gap-5 border-t border-rule pt-6">
     <h2 class="m-0 text-title"><a href="{{ each.href }}" class="text-strong">{{ each.name }}</a></h2>
-    <p class="m-0 max-w-[56ch] text-muted">{{ each.about }}</p>
-    <div class="grid gap-5 py-3">{{ each.drawn }}</div>
+    <p class="m-0 max-w-[56ch] text-muted lg:min-h-[3lh]">{{ each.about }}</p>
+    <div class="flex h-20 items-center">{{ each.drawn }}</div>
     <pre class="code m-0 block text-fine wrap-anywhere whitespace-pre-wrap">{{ each.code }}</pre>
-    <p class="m-0 flex flex-wrap gap-x-6 gap-y-2"><a href="{{ each.href }}">components</a><a href="{{ each.href }}getting-started/">getting started</a></p>
+    <dl class="m-0 mt-3 text-meta">
+      {%- for (group, pages) in each.pages() %}
+      <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 sm:grid-cols-[6rem_minmax(0,1fr)]">
+        <dt class="text-muted">{{ group }}</dt>
+        <dd class="m-0 flex flex-wrap gap-x-5 gap-y-1">{% for (title, href) in pages %}<a href="{{ each.href }}{{ href }}">{{ title }}</a>{% endfor %}</dd>
+      </div>
+      {%- endfor %}
+    </dl>
   </section>
   {%- endfor %}
 </div>
