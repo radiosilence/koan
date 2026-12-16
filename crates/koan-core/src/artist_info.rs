@@ -28,6 +28,7 @@ use thiserror::Error;
 
 use crate::db::connection::DbError;
 use crate::db::pool::Pool;
+use crate::db::queries::prune_stranded_artists;
 use crate::remote::client::{SubsonicClient, SubsonicError};
 use crate::remote::musicbrainz::{self, MusicBrainzError};
 use crate::remote::wikimedia::{self, WikimediaError};
@@ -551,13 +552,20 @@ fn walk(pool: &Pool) -> Ended {
             })
     };
     let due = match pool.get() {
-        Ok(db) => match due(&db.conn, crate::clock::unix_secs(), skip_remote) {
-            Ok(due) => due,
-            Err(e) => {
-                log::warn!("artist info: {e}");
-                return Ended::Failed;
+        Ok(db) => {
+            match prune_stranded_artists(&db.conn) {
+                Ok(0) => {}
+                Ok(gone) => log::info!("{gone} artists with nothing in the library dropped"),
+                Err(e) => log::warn!("dropping artists with nothing in the library: {e}"),
             }
-        },
+            match due(&db.conn, crate::clock::unix_secs(), skip_remote) {
+                Ok(due) => due,
+                Err(e) => {
+                    log::warn!("artist info: {e}");
+                    return Ended::Failed;
+                }
+            }
+        }
         Err(e) => {
             log::warn!("artist info: {e}");
             return Ended::Failed;
@@ -579,6 +587,12 @@ fn walk(pool: &Pool) -> Ended {
         if !may_walk() {
             ended = Ended::NotNow;
             break;
+        }
+        // Gone since the walk began, as a whole library is at a sign-out.
+        match in_library(pool, artist_id) {
+            Ok(false) => continue,
+            Ok(true) => {}
+            Err(e) => log::warn!("artist info for {artist_id}: {e}"),
         }
         match look_up_ahead(pool, artist_id) {
             Ok(()) => failures = 0,
@@ -608,6 +622,14 @@ fn walk(pool: &Pool) -> Ended {
     }
     set_progress(None);
     ended
+}
+
+fn in_library(pool: &Pool, artist_id: i64) -> Result<bool, ArtistInfoError> {
+    Ok(pool.get()?.conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM artists WHERE id = ?1)",
+        params![artist_id],
+        |row| row.get(0),
+    )?)
 }
 
 /// One artist, as the walk looks them up: by id alone, the photograph kept,
