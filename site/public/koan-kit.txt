@@ -193,6 +193,8 @@ The same components run on iOS. `Look::touch` says a finger is the pointer, and 
 
 ## The storybook
 
+[kit.koan.rocks/gpui/](https://kit.koan.rocks/gpui/) shows the components by kind, each with the code that draws it and its props, and which to use when.
+
 `cargo run -p koan-kit` opens the storybook: every component and container on a page of its own, in each of its states, with switches for the appearance, the accent, the text size, Reduce Motion, touch and "show icons". `cargo run -p koan-kit --example storybook -- DIR` draws each page offscreen, dark and light side by side, into PNGs; the pictures on this page come from it.
 
 ## The reference
