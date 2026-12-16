@@ -169,8 +169,9 @@ fn stage_bundle(
     }
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let dmg = dir.join(app.dmg);
-    let asset = release.asset(app.dmg).map_err(|e| e.to_string())?;
+    let name = app.dmg.replace("{version}", &release.version);
+    let dmg = dir.join(&name);
+    let asset = release.asset(&name).map_err(|e| e.to_string())?;
     release::fetch(&super::agent(app), asset, &dmg, progress).map_err(|e| e.to_string())?;
     run(
         "hdiutil",
@@ -312,6 +313,20 @@ pub(super) fn detect(updater: &Updater) -> Install {
     let Some(app) = std::env::current_exe().ok().and_then(|e| bundle_of(&e)) else {
         return Install::Source;
     };
+    // A sandboxed app may neither write over its bundle nor run the tools
+    // that check and swap one, so it is only told: the sandbox names its
+    // container in the environment of every process it holds.
+    if std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some() {
+        return Install::Told(match updater.casks.first() {
+            Some(cask) => format!(
+                "{name} runs sandboxed, so it cannot replace itself: {} updates it, or the release's disk image.",
+                cask.upgrade
+            ),
+            None => format!(
+                "{name} runs sandboxed, so it cannot replace itself: the release's disk image updates it."
+            ),
+        });
+    }
     let Some((id, team)) = signature(&app) else {
         return Install::Source;
     };
