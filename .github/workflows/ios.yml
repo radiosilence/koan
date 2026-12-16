@@ -161,7 +161,8 @@ jobs:
     needs: [signable, testflight]
     if: ${{ !cancelled() && needs.signable.outputs.ready == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Processing and then the public group's wait, each up to 45 minutes.
+    timeout-minutes: 100
     continue-on-error: true
     strategy:
       fail-fast: false

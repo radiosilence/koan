@@ -88,8 +88,10 @@ def main():
     if public:
         group = call("GET", f"/v1/betaGroups?filter[app]={app['id']}&filter[name]={PUBLIC_GROUP}")["data"][0]
         # A build that has just turned VALID can still be unknown to the
-        # group's relationship for a minute or so, which answers 404.
-        for attempt in range(10):
+        # group's relationship, which answers 404. Usually for a minute or so,
+        # but v0.79.0's iOS build took more than five, so wait as long as for
+        # processing.
+        for attempt in range(PATIENCE // 30):
             try:
                 call(
                     "POST",
@@ -98,7 +100,7 @@ def main():
                 )
                 break
             except SystemExit as e:
-                if ": 404" not in str(e) or attempt == 9:
+                if ": 404" not in str(e) or attempt == PATIENCE // 30 - 1:
                     raise
                 print(f"build {build_number} not yet addable to {PUBLIC_GROUP}, waiting")
                 time.sleep(30)

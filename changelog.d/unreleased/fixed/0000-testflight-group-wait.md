@@ -1,0 +1,1 @@
+- **A release waits longer for its iOS build to join the public TestFlight group.** App Store Connect can refuse to add a build to a group for several minutes after it has finished processing; v0.79.0's iOS build took more than the five minutes the release allowed, so it was never offered on the public link until added by hand. The release now waits up to 45 minutes.
