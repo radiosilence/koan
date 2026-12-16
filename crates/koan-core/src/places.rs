@@ -171,6 +171,61 @@ pub fn drop_old_lock(name: &str) {
     }
 }
 
+/// Make `dir` and keep it, and everything in it, out of the device's backup.
+///
+/// For pinned downloads on iOS, which live where the system does not clear
+/// them and would otherwise count lossless files against the person's iCloud
+/// storage. The mark is on the directory, so a file moved in later is covered
+/// too; set again at every launch, since a restore from backup does not
+/// carry it. Elsewhere it only makes the directory.
+pub fn keep_out_of_backup(dir: &Path) {
+    match std::fs::create_dir_all(dir) {
+        Err(e) => log::warn!("could not make {}: {e}", dir.display()),
+        #[cfg(target_os = "ios")]
+        Ok(()) => exclude_from_backup(dir),
+        #[cfg(not(target_os = "ios"))]
+        Ok(()) => {}
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn exclude_from_backup(dir: &Path) {
+    use core_foundation::base::TCFType;
+    use core_foundation::boolean::CFBoolean;
+    use core_foundation::url::CFURL;
+    use core_foundation_sys::string::CFStringRef;
+    use core_foundation_sys::url::CFURLSetResourcePropertyForKey;
+
+    // The bindings declare the key only behind a feature for old macOS.
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        static kCFURLIsExcludedFromBackupKey: CFStringRef;
+    }
+
+    let Some(url) = CFURL::from_path(dir, true) else {
+        log::warn!(
+            "could not keep {} out of the backup: no URL for it",
+            dir.display()
+        );
+        return;
+    };
+    let excluded = CFBoolean::true_value();
+    // SAFETY: the URL and the boolean are live Core Foundation objects held
+    // across the call, the key is the framework's own constant, and no error
+    // out-parameter is asked for.
+    let set = unsafe {
+        CFURLSetResourcePropertyForKey(
+            url.as_concrete_TypeRef(),
+            kCFURLIsExcludedFromBackupKey,
+            excluded.as_CFTypeRef(),
+            std::ptr::null_mut(),
+        )
+    };
+    if set == 0 {
+        log::warn!("could not keep {} out of the backup", dir.display());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

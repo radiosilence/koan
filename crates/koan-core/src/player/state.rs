@@ -2166,6 +2166,67 @@ impl SharedPlayerState {
             })
     }
 
+    /// The playback source for an item, as `item_playback_source`, with a
+    /// download it names looked for first. One that is not there (the
+    /// library believed in a file the system has since cleared) puts the item
+    /// back to `Pending`, to be fetched like any track not here, and has the
+    /// library forget the lost file, so no list goes on drawing it as kept.
+    /// An item with no library row behind it has nowhere to be fetched from,
+    /// so its source is given as it is and fails to open honestly. Looked at
+    /// with no lock held.
+    pub fn item_source_on_disk(&self, id: QueueItemId) -> Option<PlaybackSource> {
+        let source = self.item_playback_source(id)?;
+        let PlaybackSource::Ready(path) = &source else {
+            return Some(source);
+        };
+        if path.is_file() {
+            return Some(source);
+        }
+        // A library file gone from its folder is not fetched again: only a
+        // download, which the server still has.
+        let downloaded = crate::config::Config::cached()
+            .download_dirs()
+            .iter()
+            .any(|dir| path.starts_with(dir));
+        if !downloaded {
+            return Some(source);
+        }
+        let path = path.clone();
+        let reset = self.reset_items_where(|p| *p == path);
+        if reset.is_empty() {
+            return Some(source);
+        }
+        log::warn!(
+            "queue item {id:?}'s file {} is gone; fetching it again",
+            path.display()
+        );
+        let tracks: Vec<i64> = reset.iter().map(|(track, _)| *track).collect();
+        crate::remote::keep::lost(&tracks);
+        None
+    }
+
+    /// Downloads moved (`helpers::place_downloads`): items that held a
+    /// file's old path hold its new one.
+    pub fn move_item_paths(&self, moved: &[crate::helpers::MovedDownload]) {
+        if moved.is_empty() {
+            return;
+        }
+        let to: HashMap<&std::path::Path, &PathBuf> =
+            moved.iter().map(|m| (m.from.as_path(), &m.to)).collect();
+        let mut pl = self.playlist.write();
+        let mut changed = false;
+        for item in pl.items.iter_mut() {
+            if let Some(new) = to.get(item.path.as_path()) {
+                item.path = (*new).clone();
+                changed = true;
+            }
+        }
+        drop(pl);
+        if changed {
+            self.bump_version();
+        }
+    }
+
     /// Put back to `Pending` every queue item whose file has gone, and say
     /// which they were so they can be fetched again.
     ///

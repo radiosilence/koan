@@ -683,6 +683,15 @@ static LIMIT_CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 /// The cache limit, how far ahead to fetch, or what eviction may take (an
 /// unpin) was changed: work the window out again and evict down to the
 /// limit now, rather than at the next download.
+/// Downloads moved between the cache and the pinned directory
+/// (`helpers::place_downloads`): queue entries holding the old paths take
+/// the new ones, so none reads as gone and is fetched again.
+pub fn files_moved(moved: &[crate::helpers::MovedDownload]) {
+    if let Some(inner) = RUNNING.lock().upgrade() {
+        inner.state.move_item_paths(moved);
+    }
+}
+
 pub fn cache_limit_changed() {
     LIMIT_CHANGES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     crate::signal::engine_changed().bump();

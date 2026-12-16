@@ -1191,7 +1191,7 @@ impl Player {
         self.forget_waiting();
         self.shared_state.set_cursor(Some(id));
 
-        match self.shared_state.item_playback_source(id) {
+        match self.shared_state.item_source_on_disk(id) {
             Some(PlaybackSource::Ready(path)) => {
                 if let Err(e) = self.start_playback(id, &path, 0, Run::Playing) {
                     self.start_failed("play", &e);
@@ -1225,7 +1225,7 @@ impl Player {
     fn cue(&mut self, id: QueueItemId, position_ms: u64, start: Run) {
         self.forget_waiting();
         self.shared_state.set_cursor(Some(id));
-        let Some(PlaybackSource::Ready(path)) = self.shared_state.item_playback_source(id) else {
+        let Some(PlaybackSource::Ready(path)) = self.shared_state.item_source_on_disk(id) else {
             if position_ms == 0 && start == Run::Playing {
                 self.play(id);
                 return;
@@ -1318,7 +1318,7 @@ impl Player {
                 self.stop_playback_and_clear_state();
                 return Ok(());
             };
-            match self.shared_state.item_playback_source(next) {
+            match self.shared_state.item_source_on_disk(next) {
                 Some(PlaybackSource::Ready(path)) => {
                     skipped = next;
                     result = self.try_open_session(next, Source::File(path), None, 0, start);
@@ -2007,7 +2007,7 @@ impl Player {
             return;
         }
 
-        match self.shared_state.item_playback_source(id) {
+        match self.shared_state.item_source_on_disk(id) {
             // The download landed while probing: play it as an ordinary file.
             Some(PlaybackSource::Ready(path)) => {
                 if let Err(e) = self.start_playback(id, &path, 0, waiting.start) {
@@ -2128,7 +2128,7 @@ impl Player {
             duration_ms: info.duration_ms,
         };
 
-        match self.shared_state.item_playback_source(info.id) {
+        match self.shared_state.item_source_on_disk(info.id) {
             // A renderer takes whole files only: wait for this one to land,
             // keeping its place and whether it was playing.
             Some(PlaybackSource::Streaming { .. }) if self.renderer.is_some() => {
@@ -2516,7 +2516,7 @@ impl Player {
             return;
         }
 
-        match self.shared_state.item_playback_source(id) {
+        match self.shared_state.item_source_on_disk(id) {
             Some(PlaybackSource::Streaming {
                 path,
                 bytes_written,
