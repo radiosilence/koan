@@ -25,4 +25,14 @@ sheet::confirm(
 
 `sheet::present` puts a view over the window and `sheet::close` takes it away. The view draws itself with `sheet::panel`, `head`, `body` and `foot`. Focus stays inside while it is open and goes back to where it was after.
 
-All of these need a host in the window: its root draws what `sheet::overlay(window, cx)` returns last, over the page.
+## what the window draws
+
+The window's root draws both hosts after the page, the questions last. `sheet::presented` returns the app's own sheet, and `sheet::overlay` the questions. A sheet opened in a window that does not draw its host takes the keyboard and is never seen.
+
+```rust
+div()
+    .size_full()
+    .child(page)
+    .children(sheet::presented(window, cx))
+    .children(sheet::overlay(window, cx))
+```
