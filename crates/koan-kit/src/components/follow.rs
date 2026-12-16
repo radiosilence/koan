@@ -977,11 +977,23 @@ impl<S: super::ScrollSource> Element for GivingList<S> {
                 ScrollSource::Touch => true,
                 ScrollSource::Pointer => event.delta.precise(),
             };
-            if !gives || !hitbox.should_handle_scroll(window) {
+            if !gives {
+                return;
+            }
+            // A gesture begun here is followed to its end wherever the list
+            // has gone since: a scroll is hit-tested where the finger landed,
+            // and a list that moved or shrank from under there would never
+            // hear the lift. Only as it is captured, so that what stands
+            // there now keeps the steps the list has no use for.
+            let held = elastic.state.borrow().finger && event.touch_phase != TouchPhase::Started;
+            if !hitbox.should_handle_scroll(window) {
+                if held && phase == DispatchPhase::Capture {
+                    elastic.heard(event, phase, dimension, view, window, cx);
+                }
                 return;
             }
             let max = source.max_offset();
-            if max <= px(0.5) && !elastic.state.borrow().layered {
+            if max <= px(0.5) && !held && !elastic.state.borrow().layered {
                 return;
             }
             elastic.heard(event, phase, dimension, view, window, cx);
@@ -1588,6 +1600,7 @@ mod tests {
     /// than `PANEL`.
     struct Sheet {
         tall: f32,
+        head: f32,
     }
 
     const HEAD: f32 = 60.0;
@@ -1602,7 +1615,7 @@ mod tests {
                 .flex()
                 .flex_col()
                 .debug_selector(|| "panel".into())
-                .child(div().flex_none().h(px(HEAD)))
+                .child(div().flex_none().h(px(self.head)))
                 .child(
                     crate::components::sheet::body("body", &look)
                         .p(px(0.))
@@ -1619,14 +1632,14 @@ mod tests {
         }
     }
 
-    fn sheet(tall: f32, cx: &mut TestAppContext) -> &mut VisualTestContext {
+    fn sheet(tall: f32, cx: &mut TestAppContext) -> (Entity<Sheet>, &mut VisualTestContext) {
         cx.update(|cx| {
             crate::theme::init(cx);
             crate::theme::KoanTheme::set_touch(true, cx);
         });
-        let (_, cx) = cx.add_window_view(move |_, _| Sheet { tall });
+        let (sheet, cx) = cx.add_window_view(move |_, _| Sheet { tall, head: HEAD });
         cx.run_until_parked();
-        cx
+        (sheet, cx)
     }
 
     /// The layer groups in the frame drawn last: one while a list gives.
@@ -1637,7 +1650,7 @@ mod tests {
 
     #[gpui::test]
     fn a_sheets_body_gives_within_its_place(cx: &mut TestAppContext) {
-        let cx = sheet(3000., cx);
+        let (_, cx) = sheet(3000., cx);
         let body = cx.debug_bounds("body").unwrap();
         assert_eq!(body.size.height, px(PANEL - HEAD));
         assert_eq!(groups(cx), 0);
@@ -1655,8 +1668,28 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_body_moved_from_under_the_finger_still_springs_back(cx: &mut TestAppContext) {
+        let (sheet, cx) = sheet(3000., cx);
+        let at = Instant::now();
+        touch(TouchPhase::Started, 100., at, cx);
+        let at = drag(100., 200., 8, at, cx);
+        assert_eq!(groups(cx), 1);
+        // The head grows past where the finger landed.
+        sheet.update(cx, |sheet, cx| {
+            sheet.head = 200.;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let at = drag(200., 260., 4, at, cx);
+        touch(TouchPhase::Ended, 260., at + FRAME, cx);
+        frames_until_still(cx);
+        cx.executor().advance_clock(Duration::from_secs(2));
+        assert_eq!(groups(cx), 0);
+    }
+
+    #[gpui::test]
     fn a_sheets_body_with_room_scrolls(cx: &mut TestAppContext) {
-        let cx = sheet(3000., cx);
+        let (_, cx) = sheet(3000., cx);
         let top = cx.debug_bounds("rows").unwrap().top();
         let at = Instant::now();
         touch(TouchPhase::Started, 350., at, cx);
@@ -1667,7 +1700,7 @@ mod tests {
 
     #[gpui::test]
     fn a_body_that_fits_neither_gives_nor_grows(cx: &mut TestAppContext) {
-        let cx = sheet(100., cx);
+        let (_, cx) = sheet(100., cx);
         assert_eq!(
             cx.debug_bounds("panel").unwrap().size.height,
             px(HEAD + 100.)
