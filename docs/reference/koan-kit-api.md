@@ -12026,7 +12026,8 @@ pub struct Updater {
     pub version: &'static str,
     /// The commit it was built from.
     pub build: &'static str,
-    /// The Mac app's disk image among a release's files: `Koan.dmg`.
+    /// The Mac app's disk image among a release's files: `Koan.dmg`, or
+    /// with `{version}` for a name that carries it (`sbr-{version}.dmg`).
     pub dmg: &'static str,
     /// The AppImage's name before its architecture: `koan-gui` for
     /// `koan-gui-x86_64.AppImage`.

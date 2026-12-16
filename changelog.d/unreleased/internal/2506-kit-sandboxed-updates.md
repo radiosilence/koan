@@ -1,0 +1,1 @@
+- **koan-kit's updater tells sandboxed apps instead of failing.** A sandboxed Mac app cannot replace itself, so the updater now says a version is out and how to take it; a release's disk image may carry its version in its name (`{version}` in `Updater::dmg`).
