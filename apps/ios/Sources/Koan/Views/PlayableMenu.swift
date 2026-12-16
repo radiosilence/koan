@@ -182,10 +182,9 @@ struct PlayableMenu: View {
     @ViewBuilder
     private var cacheActions: some View {
         let choices = library.saveChoices(playable)
-        let single: Bool = if case .track = playable { true } else { false }
         if choices.save {
             Button { act { library.save(trackIds: $0) } } label: {
-                Label(single ? "Save" : "Save All", koan: Icon.saved)
+                Label(isTrack ? "Save" : "Save All", koan: Icon.saved)
             }
         }
         if choices.unsave {
@@ -207,6 +206,11 @@ struct PlayableMenu: View {
     }
 
     private var isFavourite: Bool { library.isFavourite(playable) }
+
+    private var isTrack: Bool {
+        if case .track = playable { return true }
+        return false
+    }
 
     /// An album or an artist is favourited as itself, not as its tracks.
     /// Subsonic stars all three, and starring an album's tracks one by one
