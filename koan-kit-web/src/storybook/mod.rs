@@ -374,12 +374,19 @@ struct Introduction {
     listed: Vec<Listed>,
 }
 
+/// A section of the getting-started page.
+struct Instructions {
+    heading: String,
+    anchor: String,
+    /// Each with whether it is code.
+    blocks: Vec<(Html, bool)>,
+}
+
 #[derive(Template)]
 #[template(path = "storybook/getting_started.html")]
 struct GettingStarted {
     shell: Shell,
-    /// Each section's heading, its anchor, and its blocks, each with whether it is code.
-    sections: Vec<(String, String, Vec<(Html, bool)>)>,
+    sections: Vec<Instructions>,
 }
 
 #[derive(Template)]
@@ -527,16 +534,14 @@ fn written(
                 shell: shell(&headings),
                 sections: sections
                     .iter()
-                    .map(|section| {
-                        (
-                            section.heading.clone(),
-                            anchor(&section.heading),
-                            section
-                                .blocks
-                                .iter()
-                                .map(|block| (places.words(&block.prose), block.code))
-                                .collect(),
-                        )
+                    .map(|section| Instructions {
+                        heading: section.heading.clone(),
+                        anchor: anchor(&section.heading),
+                        blocks: section
+                            .blocks
+                            .iter()
+                            .map(|block| (places.words(&block.prose), block.code))
+                            .collect(),
                     })
                     .collect(),
             })
@@ -780,48 +785,32 @@ mod tests {
         }
     }
 
-    /// What a component's markup relies on is what its contract says, and only under the props it names, over the
-    /// examples that draw it and nothing else.
+    /// What an example's markup relies on is what the contracts of the components it builds say, and only under the
+    /// props they name.
     #[test]
     fn a_contract_names_what_its_component_relies_on_and_which_props_do() {
-        // Shown only where they work, once in the shell or within a selection; made of other components, which have
-        // contracts of their own; or made by something else, as an icon is by its glyph.
-        let unchecked = [
-            "Combo",
-            "controls in a row",
-            "Confirm",
-            "Flash",
-            "Head",
-            "Icon",
-            "Navigation",
-            "Selection",
-            "SelectionBar",
-            "SelectionCount",
-        ];
-        let mut alone = BTreeSet::new();
+        let components = stories::components();
+        let mut checked = BTreeSet::new();
         let mut wrong = Vec::new();
-        for component in stories::components() {
-            let name = component.name;
-            let own: Vec<_> = component
-                .entries
-                .iter()
-                .filter(|entry| {
-                    entry.code.starts_with(&format!("kit::{name}::"))
-                        && !entry.html.is_empty()
-                        && constructors(&entry.code) == 1
-                })
-                .collect();
-            if own.is_empty() {
-                alone.insert(name);
+        for entry in components.iter().flat_map(|component| &component.entries) {
+            if entry.html.is_empty() {
+                continue;
             }
-            for entry in own {
-                for piece in Piece::ALL {
-                    let relies = piece
-                        .marks()
-                        .iter()
-                        .any(|mark| entry.html.as_str().contains(mark));
-                    let code: String = entry.code.split_whitespace().collect();
-                    let states = component.needs.iter().any(|need| {
+            let code: String = entry.code.split_whitespace().collect();
+            let built: Vec<_> = components
+                .iter()
+                .filter(|component| code.contains(&format!("kit::{}::", component.name)))
+                .collect();
+            checked.extend(built.iter().map(|component| component.name));
+            for piece in Piece::ALL {
+                let relies = piece
+                    .marks()
+                    .iter()
+                    .any(|mark| entry.html.as_str().contains(mark));
+                let states = built
+                    .iter()
+                    .flat_map(|component| &component.needs)
+                    .any(|need| {
                         need.piece == piece
                             && (need.by.is_empty()
                                 || need.by.iter().any(|prop| {
@@ -829,38 +818,23 @@ mod tests {
                                         || code.contains(&format!("::{prop}("))
                                 }))
                     });
-                    if relies != states {
-                        wrong.push(format!("{name}, {}: {}", piece.name(), entry.code));
-                    }
+                if relies != states {
+                    wrong.push(format!("{}: {}", piece.name(), entry.code));
                 }
             }
         }
-        assert_eq!(
-            alone,
-            BTreeSet::from(unchecked),
-            "the components with no example of their own to check a contract against"
-        );
         assert!(
             wrong.is_empty(),
-            "the markup and the contract disagree on what is relied on:\n{}",
+            "the markup and the contracts disagree on what is relied on:\n{}",
             wrong.join("\n")
         );
-    }
-
-    /// How many components a call builds: `kit::Button::primary(…)`, and not `kit::icon::PIN` or `kit::Tone::Bad`.
-    fn constructors(code: &str) -> usize {
-        code.split("kit::")
-            .skip(1)
-            .filter(|path| {
-                let path: String = path
-                    .chars()
-                    .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == ':')
-                    .collect();
-                path.split("::")
-                    .nth(1)
-                    .is_some_and(|method| method.starts_with(|c: char| c.is_ascii_lowercase()))
-            })
-            .count()
+        // The shell's own pieces are drawn once, by the storybook's shell, and an icon is made by its glyph.
+        let unchecked: Vec<_> = components
+            .iter()
+            .map(|component| component.name)
+            .filter(|name| !checked.contains(name))
+            .collect();
+        assert_eq!(unchecked, ["Icon"]);
     }
 
     #[test]

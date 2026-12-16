@@ -3,10 +3,10 @@
 {% block main %}
 <h1 class="mt-0">{{ shell.title }}</h1>
 <p class="mb-12 max-w-[72ch] text-muted">{{ shell.intro }}</p>
-{%- for (heading, id, blocks) in sections %}
-<section id="{{ id }}" class="mb-14 scroll-mt-24">
-  <h2 class="mt-0 text-title">{{ heading }}</h2>
-  {%- for (block, is_code) in blocks %}
+{%- for section in sections %}
+<section id="{{ section.anchor }}" class="mb-14 scroll-mt-24">
+  <h2 class="mt-0 text-title">{{ section.heading }}</h2>
+  {%- for (block, is_code) in section.blocks %}
   {%- if *is_code %}
   <pre class="code my-5 block text-meta wrap-anywhere whitespace-pre-wrap">{{ block }}</pre>
   {%- else %}
