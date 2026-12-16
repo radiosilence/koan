@@ -54,6 +54,7 @@ private fun LibraryPage() {
         item { KoanNavRow("Favourites", KoanIcons.favourite, false, { nav.push(ShelfRoute(Shelf.Favourites)) }) }
         item { KoanNavRow("Playlists", KoanIcons.playlist, false, { nav.push(PlaylistsRoute()) }) }
         item { KoanNavRow("Recently Played", KoanIcons.recentlyPlayed, false, { nav.push(ShelfRoute(Shelf.Recent)) }) }
+        item { KoanNavRow("Saved", KoanIcons.saved, false, { nav.push(ShelfRoute(Shelf.Saved)) }) }
         item { KoanNavRow("Downloaded", KoanIcons.onDevice, false, { nav.push(ShelfRoute(Shelf.Downloaded)) }) }
         item { KoanNavRow("History", KoanIcons.history, false, { nav.push(HistoryRoute()) }) }
         item { KoanNavRow("Downloads", KoanIcons.downloads, false, { nav.push(DownloadsRoute()) }) }

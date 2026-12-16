@@ -100,43 +100,43 @@ private fun DownloadsPage() {
 
     if (clearing) {
         ConfirmDialog(
-            "Remove All Downloads?",
-            "Every file fetched from your server is deleted from this device. The tracks stay in the library and download again when played.",
+            "Remove Cached Files?",
+            "Every file cached to play is deleted from this device. What you saved stays. The tracks stay in the library and download again when played.",
             "Remove",
             onDismiss = { clearing = false },
-        ) { app.mirror.launch { clearDownloadCache() } }
+        ) { app.mirror.launch { clearUnsavedDownloads() } }
     }
 }
 
-/** How much the downloads take up, against the limit when one is set, and the way to what they are. */
+/** What the cache holds, by kind and against the limit, and the ways to what is saved and what is here. */
 @Composable
 private fun CacheUsage(onRemoveAll: () -> Unit) {
-    val app = koanApp()
-    val context = LocalContext.current
     val nav = LocalNavigator.current
-    val used by app.mirror.cacheBytes.collectAsStateWithLifecycle()
-    // Read again as the cache moves; a limit changed in Settings shows on the next visit.
-    val limit by produceState<Long?>(null, used) {
-        // A limit of nothing is no cache, not a cache over its limit.
-        value = attempt { app.mirror.engine().cacheLimitBytes()?.toLong() }.getOrNull()?.takeIf { it > 0 }
-    }
-    val size = { bytes: Long -> Formatter.formatShortFileSize(context, bytes) }
+    val usage = cacheUsage()
 
     Column(
         Modifier.padding(horizontal = LocalKoanTokens.current.gutter, vertical = KoanSpace.s),
         verticalArrangement = Arrangement.spacedBy(KoanSpace.s),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            KoanText(
-                limit?.let { "${size(used)} of ${size(it)}" } ?: "${size(used)} on this device",
-                Modifier.weight(1f),
-            )
-            KoanButton("Remove All", onRemoveAll, kind = KoanButtonKind.Compact, enabled = used > 0, destructive = true)
-        }
-        limit?.takeIf { it > 0 }?.let { KoanBar(used.toFloat() / it) }
+        usage?.let { UsageBar(it) }
+        KoanButton(
+            "Remove Cached Files",
+            onRemoveAll,
+            kind = KoanButtonKind.Compact,
+            enabled = (usage?.fetched ?: 0uL) > 0uL,
+            destructive = true,
+        )
     }
     CollectionRow(
-        "Downloaded Records",
+        "Saved",
+        "What you keep on this device",
+        appText = true,
+        onClick = { nav.push(ShelfRoute(Shelf.Saved)) },
+        leading = { KoanIcon(KoanIcons.saved, null) },
+        trailing = { KoanIcon(KoanIcons.disclosure, null, color = KoanTheme.color(KoanTone.Muted)) },
+    )
+    CollectionRow(
+        "Downloaded",
         "What plays here without your server",
         appText = true,
         onClick = { nav.push(ShelfRoute(Shelf.Downloaded)) },
@@ -207,7 +207,10 @@ private fun TransferRow(transfer: Transfer, modifier: Modifier) {
                 KoanMenuItem("Show in Library", KoanIcons.album) { menu = false; nav.push(AlbumRoute(albumId, transfer.trackId)) }
             }
             if (transfer.state == TransferState.DONE) {
-                DownloadMenuItems(onDisk = true, dismiss = { menu = false }) { listOf(transfer.trackId) }
+                // Read here, in the menu, so a save elsewhere recomposes no closed rows.
+                val marks by saved().marks.collectAsStateWithLifecycle()
+                val choices = SaveChoices.of(listOf(transfer.trackId), marks.tracks)
+                DownloadMenuItems(onDisk = true, choices = choices, dismiss = { menu = false }) { listOf(transfer.trackId) }
             }
         }
     }

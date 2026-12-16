@@ -39,6 +39,8 @@ import cc.blit.koan.ui.StaleNotice
 
 import cc.blit.koan.ffi.TrackSet
 import cc.blit.koan.ui.downloads.DownloadMenuItems
+import cc.blit.koan.ui.downloads.SaveChoices
+import cc.blit.koan.ui.downloads.saved
 import cc.blit.koan.ui.koanApp
 import cc.blit.koan.ui.library.AlbumRoute
 import cc.blit.koan.ui.library.PageBar
@@ -131,7 +133,9 @@ fun PlaylistPage(playlistId: Long) {
                         if (playlist?.fromFile == false) KoanMenuItem("Rename…") { menu = false; renaming = true }
                         if (entries.isNotEmpty()) {
                             KoanMenuItem("Add to Playlist…", KoanIcons.playlist) { menu = false; adding = entries.map { it.track.id } }
-                            DownloadMenuItems(onDisk = null, dismiss = { menu = false }, trackIds = allTrackIds)
+                            val marks by saved().marks.collectAsStateWithLifecycle()
+                            val choices = SaveChoices.of(entries.map { it.track.id }, marks.tracks)
+                            DownloadMenuItems(onDisk = null, choices = choices, dismiss = { menu = false }, trackIds = allTrackIds)
                         }
                         KoanMenuItem("Delete Playlist", KoanIcons.clear, destructive = true) { menu = false; deleting = true }
                     }
@@ -425,7 +429,8 @@ private fun EntryRow(
                 menu = false
                 store.toggleTrack(track.id)
             }
-            DownloadMenuItems(onDisk = track.onDisk, dismiss = { menu = false }) { listOf(track.id) }
+            val marks by saved().marks.collectAsStateWithLifecycle()
+            DownloadMenuItems(onDisk = track.onDisk, choices = SaveChoices.of(listOf(track.id), marks.tracks), dismiss = { menu = false }) { listOf(track.id) }
             track.albumId?.let { albumId ->
                 KoanMenuItem("Go to Album", KoanIcons.album) { menu = false; nav.push(AlbumRoute(albumId, track.id)) }
             }

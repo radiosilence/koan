@@ -9,6 +9,10 @@ import SwiftUI
 /// beside it — the eye already goes to this column to ask "have I got this?",
 /// and a transfer is the same question mid-answer.
 ///
+/// A saved track draws a disk in the cloud's place: solid once it is here,
+/// empty while it is on its way, dotted while it is owed and the server is out
+/// of reach. Saving is the person's intent; the fill is whether the file came.
+///
 /// A local file is not a cloud at all and keeps its own mark. A row that is
 /// both — local files that also exist on the server — reads as downloaded,
 /// which is what it is.
@@ -18,6 +22,8 @@ import SwiftUI
 struct SourceBadges: View {
     let onServer: Bool
     let onDisk: Bool
+    /// The library track, when the row has one: what says whether it is saved.
+    var trackId: Int64?
     /// The track whose transfer this row is waiting on, when it is waiting on
     /// one.
     ///
@@ -27,16 +33,32 @@ struct SourceBadges: View {
     var transferring: Int64?
 
     @Environment(TransferMeter.self) private var meter
+    @Environment(LibraryModel.self) private var library
+    @Environment(EngineMirror.self) private var mirror
 
     var body: some View {
         Group {
             if let transferring {
                 TransferRing(transfer: transferring, meter: meter)
+            } else if onServer, let trackId, library.isSaved(track: trackId) {
+                if onDisk {
+                    KoanIcon(Icon.saved)
+                        .foregroundStyle(KoanTheme.style(.ink, system: .primary))
+                        .help("Saved to this device")
+                } else if mirror.connection?.outOfReach == true {
+                    KoanIcon(Icon.savedAway)
+                        .foregroundStyle(KoanTheme.style(.muted, system: .tertiary))
+                        .help("Saved, waiting for the server")
+                } else {
+                    KoanIcon(Icon.savedPending)
+                        .foregroundStyle(KoanTheme.style(.muted, system: .secondary))
+                        .help("Saved, on its way")
+                }
             } else if onServer {
                 // Visible enough to be read at a glance down a list.
                 KoanIcon(onDisk ? Icon.cloudKept : Icon.cloud)
                     .foregroundStyle(onDisk ? KoanTheme.style(.muted, system: .secondary) : KoanTheme.style(.muted, system: .tertiary))
-                    .help(onDisk ? "On your server, downloaded" : "On your server, downloads on play")
+                    .help(onDisk ? "Cached to play" : "On your server, downloads on play")
             } else if onDisk {
                 KoanIcon(Icon.onDevice)
                     .foregroundStyle(KoanTheme.style(.muted, system: .secondary))
@@ -128,6 +150,7 @@ extension SourceBadges {
         self.init(
             onServer: track.onServer,
             onDisk: track.onDisk,
+            trackId: track.id,
             transferring: SourceBadges.transfer(of: queued)
         )
     }

@@ -181,6 +181,7 @@ struct QueueRow: View {
             SourceBadges(
                 onServer: item.onServer,
                 onDisk: item.onDisk,
+                trackId: item.trackId,
                 transferring: item.transferring
             )
 

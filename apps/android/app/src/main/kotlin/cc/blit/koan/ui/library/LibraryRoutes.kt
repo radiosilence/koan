@@ -25,6 +25,8 @@ sealed interface Shelf {
 
     @Serializable data object Downloaded : Shelf
 
+    @Serializable data object Saved : Shelf
+
     @Serializable data class Search(val query: String) : Shelf
 
     val kind: ShelfKind
@@ -32,6 +34,7 @@ sealed interface Shelf {
             Favourites -> ShelfKind.Favourites
             Recent -> ShelfKind.Recent
             Downloaded -> ShelfKind.Downloaded
+            Saved -> ShelfKind.Saved
             is Search -> ShelfKind.Search(query)
         }
 
@@ -40,6 +43,7 @@ sealed interface Shelf {
             Favourites -> "Favourites"
             Recent -> "Recently Played"
             Downloaded -> "Downloaded"
+            Saved -> "Saved"
             is Search -> query
         }
 }

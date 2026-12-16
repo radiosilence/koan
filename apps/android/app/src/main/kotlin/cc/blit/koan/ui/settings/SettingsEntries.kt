@@ -44,7 +44,8 @@ enum class Pane(val title: String) {
     People("People"),
     Playback("Playback"),
     Eq("EQ"),
-    Downloads("Downloads"),
+    // Named Downloads where it is stored, so a page kept from before the rename still opens.
+    Downloads("Storage"),
     Devices("Devices"),
     Integrations("Integrations"),
     Appearance("Appearance"),
@@ -58,7 +59,7 @@ private val Pane.icon
         Pane.People -> KoanIcons.people
         Pane.Playback -> KoanIcons.speaker
         Pane.Eq -> KoanIcons.tuning
-        Pane.Downloads -> KoanIcons.downloads
+        Pane.Downloads -> KoanIcons.saved
         Pane.Devices -> KoanIcons.devices
         Pane.Integrations -> KoanIcons.extensions
         Pane.Appearance -> KoanIcons.appearance

@@ -170,36 +170,38 @@ struct PlayableMenu: View {
         }
     }
 
-    /// Fetching and throwing away, offered according to what is here.
+    /// Saving, unsaving and throwing cached copies away, offered according
+    /// to what is saved and what is here.
     ///
-    /// A single track knows whether its bytes are on the machine, so it is
-    /// offered one verb rather than two with one of them inert. A record or an
-    /// artist is usually part of the way there, and all apply: pinning keeps
-    /// what is already down and fetches the rest, unpinning leaves the files
-    /// to eviction, and removing skips what is not down.
+    /// Save is offered while some of it is not saved, Unsave while some is:
+    /// saving keeps what is already down and fetches the rest, and unsaving
+    /// leaves the files to eviction. A single track knows whether its bytes
+    /// are on the machine, so removing is offered only then; a record or an
+    /// artist is usually part of the way there, and removing skips what is not
+    /// down.
     @ViewBuilder
     private var cacheActions: some View {
+        let choices = library.saveChoices(playable)
+        let single: Bool = if case .track = playable { true } else { false }
+        if choices.save {
+            Button { act { library.save(trackIds: $0) } } label: {
+                Label(single ? "Save" : "Save All", koan: Icon.saved)
+            }
+        }
+        if choices.unsave {
+            Button { act { library.unsave(trackIds: $0) } } label: {
+                Label("Unsave", koan: Icon.savedPending)
+            }
+        }
         if case .track(let track) = playable {
-            Button { act { library.downloadToCache(trackIds: $0) } } label: {
-                Label("Pin to Device", koan: Icon.downloads)
-            }
-            Button { act { library.unpin(trackIds: $0) } } label: {
-                Label("Unpin", koan: Icon.downloads)
-            }
             if track.onDisk {
                 Button { act { library.clearDownloads(trackIds: $0) } } label: {
-                    Label("Remove Downloaded File", koan: Icon.clear)
+                    Label("Remove Cached File", koan: Icon.clear)
                 }
             }
         } else {
-            Button { act { library.downloadToCache(trackIds: $0) } } label: {
-                Label("Pin All to Device", koan: Icon.downloads)
-            }
-            Button { act { library.unpin(trackIds: $0) } } label: {
-                Label("Unpin", koan: Icon.downloads)
-            }
             Button { act { library.clearDownloads(trackIds: $0) } } label: {
-                Label("Remove Downloaded Files", koan: Icon.clear)
+                Label("Remove Cached Files", koan: Icon.clear)
             }
         }
     }
@@ -260,16 +262,21 @@ struct QueueActions: View {
             Label("Add to Queue", koan: Icon.queue)
         }
         Divider()
-        // A selection is usually mixed, so all apply: pinning keeps what is
-        // already down and fetches the rest, and removing skips what is not.
-        Button { library.downloadToCache(trackIds: trackIds) } label: {
-            Label("Pin to Device", koan: Icon.downloads)
+        // A selection is usually mixed: saving keeps what is already down and
+        // fetches the rest, and removing skips what is not.
+        let choices = library.saveChoices(trackIds: trackIds)
+        if choices.save {
+            Button { library.save(trackIds: trackIds) } label: {
+                Label("Save All", koan: Icon.saved)
+            }
         }
-        Button { library.unpin(trackIds: trackIds) } label: {
-            Label("Unpin", koan: Icon.downloads)
+        if choices.unsave {
+            Button { library.unsave(trackIds: trackIds) } label: {
+                Label("Unsave", koan: Icon.savedPending)
+            }
         }
         Button { library.clearDownloads(trackIds: trackIds) } label: {
-            Label("Remove Downloaded Files", koan: Icon.clear)
+            Label("Remove Cached Files", koan: Icon.clear)
         }
     }
 }

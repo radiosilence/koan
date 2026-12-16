@@ -2641,9 +2641,9 @@ pub struct CacheCleared {
 }
 
 /// What the download cache holds, by kind, against its limit: the cache bar.
-/// Pinned downloads are the person's and are never evicted, nor are
-/// favourite records' downloads; fetched ones were downloaded to play and go
-/// when the cache is over its limit, after kept covers.
+/// Saved downloads (`pinned`) are the person's and are never evicted; fetched
+/// ones were cached to play and go when the cache is over its limit, after
+/// kept covers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CacheUsage {
     pub pinned: u64,
@@ -2651,6 +2651,46 @@ pub struct CacheUsage {
     pub artwork: u64,
     /// The limit in bytes, or `None` with none set.
     pub limit: Option<u64>,
+}
+
+/// What is saved to this device, for the marks and menus of the apps that
+/// cannot read the database: each saved track, and the saved share of every
+/// record and artist with something saved. Read again when the library moves,
+/// which every save and unsave does.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SavedMarks {
+    pub tracks: Vec<i64>,
+    pub albums: Vec<SavedShare>,
+    pub artists: Vec<SavedShare>,
+}
+
+/// How much of a record or an artist is saved: `saved` of the `of` tracks
+/// that can be saved (the server's, with no file in the library).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SavedShare {
+    pub id: i64,
+    pub saved: u32,
+    pub of: u32,
+}
+
+impl From<queries::PinMarks> for SavedMarks {
+    fn from(marks: queries::PinMarks) -> Self {
+        let shares = |map: std::collections::HashMap<i64, (u32, u32)>| {
+            let mut v: Vec<SavedShare> = map
+                .into_iter()
+                .map(|(id, (saved, of))| SavedShare { id, saved, of })
+                .collect();
+            v.sort_by_key(|s| s.id);
+            v
+        };
+        let mut tracks: Vec<i64> = marks.tracks.into_iter().collect();
+        tracks.sort_unstable();
+        Self {
+            tracks,
+            albums: shares(marks.albums),
+            artists: shares(marks.artists),
+        }
+    }
 }
 
 /// The spectrum reduced to three numbers, for indicators that move with the
