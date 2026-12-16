@@ -10740,6 +10740,28 @@ pub fn scroll_body(
 ) -> super::ScrollArea
 ```
 
+## `koan_kit::format`
+
+Figures as people read them: sizes and the time a transfer has left.
+
+#### `bytes`
+
+*function* · A size in bytes, in the largest unit that keeps it above one, as
+Foundation's file-size style writes it (decimal units).
+
+```rust
+pub fn bytes(n: u64) -> String
+```
+
+#### `eta`
+
+*function* · How long `left` bytes take at `rate` a second, said roughly: "40 s",
+"12 min", "1 h 20 min". `None` while nothing is arriving.
+
+```rust
+pub fn eta(left: u64, rate: u64) -> Option<String>
+```
+
 ## `koan_kit::menu_bar`
 
 The menu bar every Mac app has, and the keys that go with it: the app
@@ -10775,6 +10797,11 @@ pub struct MenuBar { /* private fields */ }
 - `pub fn settings(self) -> Self`
 
   Adds Settings… with ⌘, to the app menu; the app answers `Settings`.
+
+- `pub fn updates(self) -> Self`
+
+  Adds Check for Updates… after About, answered by the kit's updater
+  (`update::init`).
 
 - `pub fn own_about(self) -> Self`
 
@@ -12130,3 +12157,314 @@ pub struct Wash { /* private fields */ }
   luminance limit.
 
 Implements `Default`, `Render`.
+
+## `koan_kit::update`
+
+Keeping a desktop app up to date from its GitHub releases, for any app
+built on the kit: it names itself and its files (`Updater`), keeps the
+person's two choices where it keeps its settings (`Prefs`), and draws the
+kit's `section` wherever its settings are shown.
+
+Two channels: the numbered releases, and main, a rolling prerelease of
+each change to main once its checks pass, which follows the releases too
+(`release::newer_than`). Main is the app's beta: those on it run every
+change, so a numbered release is a build that has already been in use.
+
+What an update can do depends on how this copy was installed. The DMG's
+app on macOS and the AppImage on Linux replace themselves: the release's
+file is fetched and checked against the digest GitHub published, and on
+macOS the app inside it against the Developer ID this one is signed with.
+The AppImage is renamed into place at once, since a running AppImage
+keeps its own mounted image; the Mac's bundle is swapped by a script that
+waits for this process to exit. A Homebrew cask's copy is the DMG's app
+and replaces itself as it does; the cask declares `auto_updates`, so
+`brew upgrade` leaves it alone. A `.deb` belongs to its package manager,
+an app bundle the app cannot write to belongs to an administrator, and a
+Mac app run from the disk image or from where it was downloaded is asked
+to be moved to Applications first: those are only told a version is out.
+A build from source never checks.
+
+### update::install
+
+How this copy of the app was installed, and putting a fetched release in
+its place.
+
+#### `Install`
+
+*enum* · How this copy can be updated.
+
+```rust
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Install {
+    /// Not worked out yet.
+    Unknown,
+    /// Run from source, or signed by no one: no checks.
+    Source,
+    /// The app bundle at this path, with this signing identifier and team,
+    /// which the app can write over.
+    Bundle { app: PathBuf, id: String, team: String },
+    /// The AppImage at this path.
+    AppImage(PathBuf),
+    /// Kept by something else, which installs the new version: the reason.
+    Told(String),
+}
+```
+
+#### `Updater`
+
+*struct* · Who the app is, and the files its releases carry.
+
+```rust
+pub struct Updater {
+    /// The app's name as people read it: "kōan".
+    pub name: &'static str,
+    /// The GitHub repository releasing it: `owner/name`.
+    pub repo: &'static str,
+    /// This build's version, a prerelease for a build from main.
+    pub version: &'static str,
+    /// The commit it was built from.
+    pub build: &'static str,
+    /// The Mac app's disk image among a release's files: `Koan.dmg`.
+    pub dmg: &'static str,
+    /// The AppImage's name before its architecture: `koan-gui` for
+    /// `koan-gui-x86_64.AppImage`.
+    pub appimage: &'static str,
+    /// The Homebrew cask that installs the Mac app, if there is one.
+    pub cask: Option<Cask>,
+    /// Where a download is staged: the app's cache directory.
+    pub cache: PathBuf,
+    /// Where the version last run is kept: the app's state directory.
+    pub state: PathBuf,
+    /// The window questions are asked in, if one is open.
+    pub window: fn(&App) -> Option<AnyWindowHandle>,
+    /// A line the app shows in passing, for when no window is open.
+    pub notice: fn(String, &mut App),
+}
+```
+
+#### `Cask`
+
+*struct*
+
+```rust
+pub struct Cask {
+    /// Its token in the Caskroom: `koan-app`.
+    pub token: &'static str,
+    /// The command that upgrades it: `brew upgrade --cask radiosilence/tap/koan-app`.
+    pub upgrade: &'static str,
+}
+```
+
+#### `Channel`
+
+*enum* · The releases an install follows.
+
+```rust
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Channel {
+    Stable,
+    Main,
+}
+```
+
+#### `Prefs`
+
+*struct* · The person's choices, kept by the app with its other settings.
+
+```rust
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Prefs {
+    /// Fetch each new version and install it when the app quits.
+    pub auto: bool,
+    pub channel: Channel,
+}
+```
+
+#### `State`
+
+*enum*
+
+```rust
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum State {
+    Idle,
+    Checking,
+    Current,
+    Fetching(String),
+    /// The version installed or staged, and what is left to do: on macOS,
+    /// quitting.
+    Ready(String),
+    /// A newer version this install cannot take itself, and its page.
+    Available { version: String, page: String },
+    Failed(String),
+}
+```
+
+#### `Fetch`
+
+*struct* · The release's file as it arrives, while it does.
+
+```rust
+#[derive(Default)]
+pub struct Fetch(pub Option<Fetched>);
+```
+
+#### `Fetched`
+
+*struct*
+
+```rust
+pub struct Fetched {
+    pub written: u64,
+    /// The whole, where the server said it.
+    pub total: Option<u64>,
+    /// Bytes a second, smoothed over the reports.
+    pub rate: u64,
+    /* private fields */
+}
+```
+
+- `pub fn bar(&self) -> &Glide`
+
+  The bar's glide, filling between reports on the GPU.
+
+#### `Updates`
+
+*struct*
+
+```rust
+pub struct Updates {
+    pub install: Install,
+    pub state: State,
+    /// What `State::Fetching` has fetched so far.
+    pub fetch: Entity<Fetch>,
+    /* private fields */
+}
+```
+
+Implements `Global`.
+
+#### `init`
+
+*function* · Works out how this copy was installed, then checks at launch and daily
+while updating automatically. Nothing is checked until the app gives the
+person's choices to `follow`.
+
+```rust
+pub fn init(app: Updater, cx: &mut App)
+```
+
+#### `follow`
+
+*function* · The person's choices as the app keeps them now, whoever changed them.
+Turned on, a check now. Turned off, or moved to another channel, a fetch
+running is dropped and a version waiting for quit is not installed: on
+the other channel, a check follows.
+
+```rust
+pub fn follow(prefs: Prefs, cx: &mut App)
+```
+
+#### `prefs`
+
+*function* · The person's choices as last followed.
+
+```rust
+pub fn prefs(cx: &App) -> Prefs
+```
+
+#### `install_kind`
+
+*function*
+
+```rust
+pub fn install_kind(cx: &App) -> Install
+```
+
+#### `fetch`
+
+*function* · The download's progress, for a view to observe: `None` without the
+updater (an offscreen render).
+
+```rust
+pub fn fetch(cx: &App) -> Option<Entity<Fetch>>
+```
+
+#### `state`
+
+*function*
+
+```rust
+pub fn state(cx: &App) -> State
+```
+
+#### `check`
+
+*function* · Asks GitHub for a newer release, and fetches it where this install takes
+it itself. Nothing while a check runs or an update waits.
+
+```rust
+pub fn check(cx: &mut App)
+```
+
+#### `restart`
+
+*function*
+
+```rust
+pub fn restart(cx: &mut App)
+```
+
+### update::release
+
+An app's releases on GitHub: the newest on the channel followed, whether
+it is newer than this build, and fetching one of its files with its
+digest checked.
+
+#### `Release`
+
+*struct* · A published release.
+
+```rust
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    /// `0.71.0`, without the tag's `v`.
+    pub version: String,
+    /// The release's page, for installs that cannot update themselves.
+    pub page: String,
+    pub assets: Vec<Asset>,
+}
+```
+
+- `pub fn asset(&self, name: &str) -> Result<&Asset, UpdateError>`
+
+#### `is_newer`
+
+*function* · Whether `candidate` is a later version than `current`, by semver's
+precedence: `0.78.0 < 0.78.1-main.411 < 0.78.1-main.412 < 0.78.1`. A
+version that does not parse is never newer.
+
+```rust
+pub fn is_newer(candidate: &str, current: &str) -> bool
+```
+
+### update::section
+
+The updates section an app's settings show: updating automatically, the
+channel, this build, what the updater is doing and the one button that
+follows it. The app keeps the choices; the section hands each change to
+the app's callbacks, which store it and give it back through `follow`.
+The view drawing it observes `fetch` so the download's progress redraws.
+
+#### `section`
+
+*function* · The section, or nothing for a build from source, which never updates.
+
+```rust
+pub fn section(
+    on_auto: impl Fn(bool, &mut App) + 'static,
+    on_channel: impl Fn(Channel, &mut App) + 'static,
+    look: &Look,
+    cx: &App,
+) -> Option<AnyElement>
+```

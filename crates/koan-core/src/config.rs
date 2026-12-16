@@ -53,12 +53,29 @@ pub struct Config {
 pub struct UpdatesConfig {
     /// Fetch each new release and install it when kōan next quits.
     pub auto: bool,
+    /// Which releases to follow.
+    pub channel: UpdateChannel,
 }
 
 impl Default for UpdatesConfig {
     fn default() -> Self {
-        Self { auto: true }
+        Self {
+            auto: true,
+            channel: UpdateChannel::Stable,
+        }
     }
+}
+
+/// The releases an install follows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    /// The numbered releases.
+    #[default]
+    Stable,
+    /// A build of each change to main once its checks pass, and the
+    /// releases as they come.
+    Main,
 }
 
 /// How the apps are drawn: Settings → Appearance.
@@ -1608,6 +1625,7 @@ pub fn layer_of(path: &str) -> Layer {
         | "devices.keep_running"
         // How this machine's copy of the app is kept up to date.
         | "updates.auto"
+        | "updates.channel"
         // Whether this machine serves its library, and where.
         | "share.enabled"
         | "share.port"

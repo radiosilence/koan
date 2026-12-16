@@ -88,6 +88,7 @@ pub fn menus() -> Vec<MenuDef> {
             name: "kōan",
             items: vec![
                 plain::<About>("About kōan"),
+                plain::<koan_kit::update::CheckForUpdates>("Check for Updates…"),
                 Item::Separator,
                 item::<Settings>(),
                 plain::<SetUp>("Set Up kōan…"),
@@ -333,7 +334,13 @@ mod tests {
             .collect();
         assert_eq!(
             app,
-            ["About kōan", "Settings…", "Set Up kōan…", "Quit kōan"]
+            [
+                "About kōan",
+                "Check for Updates…",
+                "Settings…",
+                "Set Up kōan…",
+                "Quit kōan"
+            ]
         );
     }
 }

@@ -1,0 +1,171 @@
+//! The updates section an app's settings show: updating automatically, the
+//! channel, this build, what the updater is doing and the one button that
+//! follows it. The app keeps the choices; the section hands each change to
+//! the app's callbacks, which store it and give it back through `follow`.
+//! The view drawing it observes `fetch` so the download's progress redraws.
+
+use crate::app::*;
+use crate::components::{
+    Button, ButtonKind, FormSection, ProgressRow, Spinner, Stack, Toggle, form_buttons, form_note,
+    form_text,
+};
+use crate::format::{bytes, eta};
+use crate::theme::{Icon, Look, Space, Tone, TypeRole};
+
+use super::{Channel, Install, Prefs, State, Updates};
+
+/// The section, or nothing for a build from source, which never updates.
+pub fn section(
+    on_auto: impl Fn(bool, &mut App) + 'static,
+    on_channel: impl Fn(Channel, &mut App) + 'static,
+    look: &Look,
+    cx: &App,
+) -> Option<AnyElement> {
+    let updates = cx.try_global::<Updates>()?;
+    let name = updates.app.name;
+    let told = match &updates.install {
+        Install::Unknown | Install::Source => return None,
+        Install::Told(why) => Some(why.clone()),
+        Install::Bundle { .. } | Install::AppImage(_) => None,
+    };
+    let Prefs { auto, channel } = updates.prefs;
+    let state = updates.state.clone();
+    let label = if told.is_some() {
+        "Check for new versions"
+    } else {
+        "Update automatically"
+    };
+    let toggle = Toggle::new("updates-auto", label, auto)
+        .on_change(move |on, _, cx| on_auto(*on, cx))
+        .into_any_element();
+    let main = Toggle::new(
+        "updates-main",
+        "Get builds from main",
+        channel == Channel::Main,
+    )
+    .on_change(move |on, _, cx| on_channel(if *on { Channel::Main } else { Channel::Stable }, cx))
+    .into_any_element();
+    let busy = matches!(state, State::Checking | State::Fetching(_));
+    let status = match &state {
+        State::Idle => None,
+        State::Checking => Some(("Checking…".to_owned(), Tone::Muted)),
+        State::Current => Some(("This is the latest version".to_owned(), Tone::Muted)),
+        // Drawn as the download's progress below.
+        State::Fetching(_) => None,
+        State::Ready(v) => Some((
+            format!("{name} {v} is downloaded, and installed when {name} quits"),
+            Tone::Ink,
+        )),
+        State::Available { version, .. } => Some((format!("{name} {version} is out"), Tone::Ink)),
+        State::Failed(e) => Some((e.clone(), Tone::Bad)),
+    };
+    // One button, following the state: look, take what was found, or read
+    // about what this install cannot take itself.
+    let button = match &state {
+        State::Ready(_) => Button::new("updates-restart", ButtonKind::Prominent)
+            .label("Update now")
+            .on_click(|_, _, cx| super::restart(cx)),
+        State::Available { page, .. } => {
+            let page = page.clone();
+            Button::new("updates-page", ButtonKind::Bordered)
+                .label("Release notes")
+                .on_click(move |_, _, cx| cx.open_url(&page))
+        }
+        _ => Button::new("updates-check", ButtonKind::Bordered)
+            .label("Check now")
+            .disabled(busy)
+            .on_click(|_, _, cx| super::check(cx)),
+    };
+    let mut rows = vec![
+        toggle,
+        main,
+        form_text(
+            format!("{name} {} ({})", updates.app.version, updates.app.build),
+            TypeRole::Body,
+            Tone::Ink,
+            look,
+        )
+        .into_any_element(),
+    ];
+    if let State::Fetching(version) = &state {
+        rows.push(fetching(name, version, cx));
+    }
+    if let Some((status, tone)) = status {
+        let line = form_text(status, TypeRole::Fine, tone, look);
+        rows.push(if busy {
+            Stack::row()
+                .space(Space::S)
+                .items_center()
+                .child(Spinner::new(look.font_size(TypeRole::Fine)).glow())
+                .child(line)
+                .into_any_element()
+        } else {
+            line.into_any_element()
+        });
+    }
+    if channel == Channel::Main {
+        rows.push(form_note(
+            format!(
+                "Builds from main may change {name}'s data in ways a release cannot read yet. Turned off, this build stays until a release passes it."
+            ),
+            Icon::Warning,
+            Tone::Muted,
+            look,
+        ));
+    }
+    rows.push(form_buttons(vec![button.into_any_element()], look));
+    let footer = told.unwrap_or_else(|| match channel {
+        Channel::Stable => {
+            format!("New versions are downloaded from GitHub, checked, and installed when {name} quits.")
+        }
+        Channel::Main => format!(
+            "Each change to {name} arrives once its checks pass, ahead of the next release: downloaded from GitHub, checked, and installed when {name} quits."
+        ),
+    });
+    Some(
+        FormSection::titled("Updates")
+            .rows(rows)
+            .footer(footer)
+            .into_any_element(),
+    )
+}
+
+/// The release's file arriving: how much of how much, its rate and the time
+/// left, over a bar that fills between reports on the GPU. Once it has all
+/// arrived, it is checked.
+fn fetching(name: &str, version: &str, cx: &App) -> AnyElement {
+    let title = format!("Downloading {name} {version}");
+    let fetch = super::fetch(cx);
+    let Some(f) = fetch.as_ref().and_then(|fetch| fetch.read(cx).0.as_ref()) else {
+        return ProgressRow::new("updates-fetch", title)
+            .flush(true)
+            .into_any_element();
+    };
+    let counts = match f.total {
+        Some(total) => format!("{} of {}", bytes(f.written), bytes(total)),
+        None => bytes(f.written),
+    };
+    let detail = match f.total {
+        Some(total) if f.written >= total => "Checking the download…".to_owned(),
+        _ if f.written == 0 => "Starting…".to_owned(),
+        _ if f.rate == 0 => "Stalled".to_owned(),
+        total => {
+            let left = total
+                .and_then(|total| eta(total.saturating_sub(f.written), f.rate))
+                .map(|eta| format!(" · {eta} left"))
+                .unwrap_or_default();
+            format!("{}/s{left}", bytes(f.rate))
+        }
+    };
+    let row = ProgressRow::new("updates-fetch", title)
+        .flush(true)
+        .counts(counts)
+        .detail(detail);
+    match f.total {
+        Some(total) => row
+            .fraction(Some((f.written as f32 / total as f32).min(1.0)))
+            .glide(f.bar()),
+        None => row,
+    }
+    .into_any_element()
+}

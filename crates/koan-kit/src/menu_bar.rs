@@ -48,6 +48,7 @@ actions!(
 pub struct MenuBar {
     name: SharedString,
     settings: bool,
+    updates: bool,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     standard_about: bool,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -61,6 +62,7 @@ impl MenuBar {
         MenuBar {
             name: name.into(),
             settings: false,
+            updates: false,
             standard_about: true,
             version: None,
             menus: Vec::new(),
@@ -70,6 +72,13 @@ impl MenuBar {
     /// Adds Settings… with ⌘, to the app menu; the app answers `Settings`.
     pub fn settings(mut self) -> Self {
         self.settings = true;
+        self
+    }
+
+    /// Adds Check for Updates… after About, answered by the kit's updater
+    /// (`update::init`).
+    pub fn updates(mut self) -> Self {
+        self.updates = true;
         self
     }
 
@@ -104,6 +113,12 @@ impl MenuBar {
 
         let name = self.name;
         let mut app = vec![MenuItem::action(format!("About {name}"), About)];
+        if self.updates {
+            app.push(MenuItem::action(
+                "Check for Updates…",
+                crate::update::CheckForUpdates,
+            ));
+        }
         if self.settings {
             app.extend([
                 MenuItem::separator(),

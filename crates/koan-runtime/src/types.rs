@@ -2598,6 +2598,8 @@ pub struct Settings {
     pub devices_keep_running: bool,
     /// The desktop app fetches each new release and installs it on quit.
     pub updates_auto: bool,
+    /// The desktop app follows builds from main as well as the releases.
+    pub updates_main: bool,
 
     /// This device serves its library whenever the app is open.
     pub share_enabled: bool,

@@ -1,7 +1,6 @@
-//! Newer releases of kōan: which one GitHub calls latest, whether it is newer
-//! than this build, and fetching one of its files with its digest checked.
-//! Installing what was fetched is the app's, since it depends on how the app
-//! was installed.
+//! An app's releases on GitHub: the newest on the channel followed, whether
+//! it is newer than this build, and fetching one of its files with its
+//! digest checked.
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -9,8 +8,11 @@ use std::path::Path;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-const LATEST: &str = "https://api.github.com/repos/radiosilence/koan/releases/latest";
-const USER_AGENT: &str = concat!("koan/", env!("CARGO_PKG_VERSION"));
+use super::Channel;
+
+/// The rolling prerelease of builds from main, its tag moved and its files
+/// replaced by each one. Its title is the build's version.
+pub const MAIN_TAG: &str = "main-build";
 
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {
@@ -45,8 +47,10 @@ pub struct Asset {
 }
 
 #[derive(Deserialize)]
-struct Latest {
+struct Published {
     tag_name: String,
+    #[serde(default)]
+    name: Option<String>,
     html_url: String,
     assets: Vec<Asset>,
 }
@@ -60,24 +64,58 @@ impl Release {
     }
 }
 
-/// The latest release, when it is newer than `current`.
-pub fn newer_than(current: &str) -> Result<Option<Release>, UpdateError> {
-    let latest: Latest = client()?
-        .get(LATEST)
+/// The newest release of `repo` (`owner/name`) on `channel`, when it is
+/// newer than `current`. Main follows the stable releases too, so a release
+/// made since the last build from main is taken, and leaving main installs
+/// nothing older: the build stays until a stable release passes it.
+pub fn newer_than(
+    repo: &str,
+    agent: &str,
+    current: &str,
+    channel: Channel,
+) -> Result<Option<Release>, UpdateError> {
+    let api = format!("https://api.github.com/repos/{repo}/releases");
+    let stable = published(&format!("{api}/latest"), agent)?;
+    let main = match channel {
+        Channel::Stable => None,
+        Channel::Main => published(&format!("{api}/tags/{MAIN_TAG}"), agent)?,
+    };
+    let newest = stable
+        .into_iter()
+        .chain(main)
+        .fold(None, |best: Option<Release>, r| match best {
+            Some(b) if !is_newer(&r.version, &b.version) => Some(b),
+            _ => Some(r),
+        });
+    Ok(newest.filter(|r| is_newer(&r.version, current)))
+}
+
+/// The release at `url`, or nothing where there is none.
+fn published(url: &str, agent: &str) -> Result<Option<Release>, UpdateError> {
+    let response = client(agent)?
+        .get(url)
         .header("Accept", "application/vnd.github+json")
-        .send()?
-        .error_for_status()?
-        .json()?;
-    let version = latest.tag_name.trim_start_matches('v').to_owned();
-    Ok(is_newer(&version, current).then_some(Release {
+        .send()?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    let release: Published = response.error_for_status()?.json()?;
+    // A stable release is named by its tag; the rolling one, by its title.
+    let version = if release.tag_name.starts_with('v') {
+        release.tag_name.trim_start_matches('v').to_owned()
+    } else {
+        release.name.unwrap_or_default()
+    };
+    Ok(Some(Release {
         version,
-        page: latest.html_url,
-        assets: latest.assets,
+        page: release.html_url,
+        assets: release.assets,
     }))
 }
 
-/// Whether `candidate` is a later version than `current`. A version that
-/// does not parse is never newer.
+/// Whether `candidate` is a later version than `current`, by semver's
+/// precedence: `0.78.0 < 0.78.1-main.411 < 0.78.1-main.412 < 0.78.1`. A
+/// version that does not parse is never newer.
 pub fn is_newer(candidate: &str, current: &str) -> bool {
     match (parse(candidate), parse(current)) {
         (Some(c), Some(now)) => c > now,
@@ -85,11 +123,44 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
     }
 }
 
-fn parse(version: &str) -> Option<(u64, u64, u64)> {
-    let core = version.split(['-', '+']).next()?;
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Version {
+    core: (u64, u64, u64),
+    /// A release sorts after any prerelease of it.
+    release: bool,
+    pre: Vec<Ident>,
+}
+
+/// A prerelease identifier: numbers sort before words, and by value.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Ident {
+    Number(u64),
+    Word(String),
+}
+
+fn parse(version: &str) -> Option<Version> {
+    let version = version.split('+').next()?;
+    let (core, pre) = match version.split_once('-') {
+        Some((core, pre)) => (core, Some(pre)),
+        None => (version, None),
+    };
     let mut parts = core.split('.').map(|p| p.parse().ok());
-    let v = (parts.next()??, parts.next()??, parts.next()??);
-    parts.next().is_none().then_some(v)
+    let core = (parts.next()??, parts.next()??, parts.next()??);
+    if parts.next().is_some() {
+        return None;
+    }
+    let release = pre.is_none();
+    let pre = pre
+        .map(|pre| {
+            pre.split('.')
+                .map(|id| {
+                    id.parse()
+                        .map_or_else(|_| Ident::Word(id.to_owned()), Ident::Number)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(Version { core, release, pre })
 }
 
 /// Downloads `asset` to `dest`, through `dest` with `.part` appended, and
@@ -97,6 +168,7 @@ fn parse(version: &str) -> Option<(u64, u64, u64)> {
 /// published. An asset published without one is refused. `progress` hears
 /// the bytes written after each read, and the whole where the server says.
 pub fn fetch(
+    agent: &str,
     asset: &Asset,
     dest: &Path,
     progress: impl FnMut(u64, Option<u64>),
@@ -111,7 +183,7 @@ pub fn fetch(
         dest.extension()
             .map_or("part".into(), |e| format!("{}.part", e.to_string_lossy())),
     );
-    let written = download(&asset.url, &part, progress).and_then(|got| {
+    let written = download(agent, &asset.url, &part, progress).and_then(|got| {
         if got != expected {
             return Err(UpdateError::Digest);
         }
@@ -126,11 +198,12 @@ pub fn fetch(
 /// Streams `url` into `to`, telling `progress` the bytes written and the
 /// whole where the server says it, and returns its SHA-256 in hex.
 fn download(
+    agent: &str,
     url: &str,
     to: &Path,
     mut progress: impl FnMut(u64, Option<u64>),
 ) -> Result<String, UpdateError> {
-    let mut response = client()?.get(url).send()?.error_for_status()?;
+    let mut response = client(agent)?.get(url).send()?.error_for_status()?;
     let total = response.content_length().filter(|&n| n > 0);
     let mut written = 0;
     progress(written, total);
@@ -155,9 +228,9 @@ fn download(
         .collect())
 }
 
-fn client() -> Result<reqwest::blocking::Client, reqwest::Error> {
+fn client(agent: &str) -> Result<reqwest::blocking::Client, reqwest::Error> {
     reqwest::blocking::Client::builder()
-        .user_agent(USER_AGENT)
+        .user_agent(agent)
         // A release's files run to a hundred megabytes; the timeout is for a
         // stalled connection, not a slow one.
         .connect_timeout(std::time::Duration::from_secs(15))
@@ -179,5 +252,17 @@ mod tests {
         assert!(!is_newer("nonsense", "0.70.3"));
         assert!(!is_newer("0.71", "0.70.3"));
         assert!(is_newer("0.71.0", "0.70.3-dev"));
+    }
+
+    #[test]
+    fn orders_builds_from_main_between_releases() {
+        assert!(is_newer("0.78.1-main.411", "0.78.0"));
+        assert!(is_newer("0.78.1-main.412", "0.78.1-main.411"));
+        assert!(is_newer("0.78.1-main.1000", "0.78.1-main.999"));
+        assert!(is_newer("0.78.1", "0.78.1-main.412"));
+        assert!(is_newer("0.79.0-main.5", "0.78.1-main.412"));
+        assert!(!is_newer("0.78.1-main.411", "0.78.1-main.411"));
+        assert!(!is_newer("0.78.1-main.411", "0.78.1"));
+        assert!(!is_newer("0.78.0", "0.78.1-main.411"));
     }
 }
