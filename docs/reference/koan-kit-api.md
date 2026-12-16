@@ -12028,8 +12028,9 @@ pub struct Updater {
     /// The AppImage's name before its architecture: `koan-gui` for
     /// `koan-gui-x86_64.AppImage`.
     pub appimage: &'static str,
-    /// The Homebrew cask that installs the Mac app, if there is one.
-    pub cask: Option<Cask>,
+    /// The Homebrew casks that install the Mac app: each release's, and
+    /// main's.
+    pub casks: &'static [Cask],
     /// Where a download is staged: the app's cache directory.
     pub cache: PathBuf,
     /// Where the version last run is kept: the app's state directory.
@@ -12075,9 +12076,16 @@ pub enum Channel {
 pub struct Prefs {
     /// Fetch each new version and install it when the app quits.
     pub auto: bool,
-    pub channel: Channel,
+    /// The channel chosen, or `None` for the one this build came from: a
+    /// build from main, installed from its cask or its page, follows main
+    /// until the person says otherwise.
+    pub channel: Option<Channel>,
 }
 ```
+
+- `pub fn channel_for(&self, version: &str) -> Channel`
+
+  The channel followed by a build of `version`.
 
 #### `State`
 
@@ -12251,8 +12259,10 @@ pub fn is_newer(candidate: &str, current: &str) -> bool
 
 The updates section an app's settings show: updating automatically, the
 channel, this build, what the updater is doing and the one button that
-follows it. The app keeps the choices; the section hands each change to
-the app's callbacks, which store it and give it back through `follow`.
+follows it. The app keeps the choices and passes them as its settings
+show them, edits not yet written included, so a toggle moves when it is
+clicked; each change goes to the app's callbacks, which store it and give
+it back through `follow`.
 The view drawing it observes `fetch` so the download's progress redraws.
 
 #### `section`
@@ -12261,6 +12271,7 @@ The view drawing it observes `fetch` so the download's progress redraws.
 
 ```rust
 pub fn section(
+    prefs: Prefs,
     on_auto: impl Fn(bool, &mut App) + 'static,
     on_channel: impl Fn(Channel, &mut App) + 'static,
     look: &Look,

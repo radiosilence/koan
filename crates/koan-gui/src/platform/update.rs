@@ -20,10 +20,17 @@ pub fn init(engine: &Arc<KoanEngine>, cx: &mut App) {
             build: BUILD,
             dmg: "Koan.dmg",
             appimage: "koan-gui",
-            cask: Some(Cask {
-                token: "koan-app",
-                upgrade: "brew upgrade --cask radiosilence/tap/koan-app",
-            }),
+            casks: &[
+                Cask {
+                    token: "koan-app",
+                    upgrade: "brew upgrade --cask radiosilence/tap/koan-app",
+                },
+                // `version :latest`, which only --greedy upgrades.
+                Cask {
+                    token: "koan-app@main",
+                    upgrade: "brew upgrade --cask --greedy radiosilence/tap/koan-app@main",
+                },
+            ],
             cache: koan_core::places::cache(),
             state: koan_core::places::state(),
             window: crate::app::main_window,
@@ -45,13 +52,13 @@ pub fn follow(settings: &Settings, cx: &mut App) {
     update::follow(prefs(settings), cx);
 }
 
-fn prefs(settings: &Settings) -> Prefs {
+pub fn prefs(settings: &Settings) -> Prefs {
     Prefs {
         auto: settings.updates_auto,
-        channel: if settings.updates_main {
-            Channel::Main
-        } else {
-            Channel::Stable
-        },
+        channel: settings.updates_main.map(
+            |main| {
+                if main { Channel::Main } else { Channel::Stable }
+            },
+        ),
     }
 }

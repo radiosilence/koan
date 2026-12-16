@@ -8,6 +8,11 @@
 # dpkg-shlibdeps. Both need at least the glibc of the machine that built them.
 set -euo pipefail
 version=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)
+# A build from main (KOAN_VERSION=0.78.1-main.412), as Debian orders it:
+# `~` sorts before the release it leads to.
+if [ -n "${KOAN_VERSION:-}" ]; then
+    version="${KOAN_VERSION%%-*}~${KOAN_VERSION#*-}"
+fi
 arch=$(uname -m)
 out=target/gui
 root="$out/root"

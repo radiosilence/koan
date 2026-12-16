@@ -53,25 +53,25 @@ pub struct Config {
 pub struct UpdatesConfig {
     /// Fetch each new release and install it when kōan next quits.
     pub auto: bool,
-    /// Which releases to follow.
-    pub channel: UpdateChannel,
+    /// Which releases to follow; unset, the channel this build came from,
+    /// so a build from main installed from its cask follows main.
+    pub channel: Option<UpdateChannel>,
 }
 
 impl Default for UpdatesConfig {
     fn default() -> Self {
         Self {
             auto: true,
-            channel: UpdateChannel::Stable,
+            channel: None,
         }
     }
 }
 
 /// The releases an install follows.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UpdateChannel {
     /// The numbered releases.
-    #[default]
     Stable,
     /// A build of each change to main once its checks pass, and the
     /// releases as they come.

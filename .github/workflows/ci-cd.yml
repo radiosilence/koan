@@ -1312,10 +1312,12 @@ jobs:
   # Published only once the checks pass and the DMG is notarised, since the
   # app installs it by itself. Runs one at a time and only forward, by the
   # run number in the version, so an older run finishing late never replaces
-  # a newer build. The files go up first and the title last: an updater
-  # reading between them sees the older version's title, which is never
-  # newer than what it runs. The Linux AppImages are best effort, as in a
-  # release.
+  # a newer build. The files go up first and the title last, so an updater
+  # reading between them may take the new files under the older title: it
+  # installs the newer build, and names it rightly once that runs. The Linux
+  # AppImages are best effort, as in a release; one not built this time is
+  # taken off rather than left under the new title, where an updater would
+  # take the older file for the newer build again at every check.
   main-prerelease:
     name: Publish the build from main
     runs-on: ubuntu-latest
@@ -1374,6 +1376,13 @@ jobs:
               --target "$GITHUB_SHA" --title "$VERSION" --notes "$notes"
           else
             gh release upload main-build "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            built=$(for f in "${files[@]}"; do basename "$f"; done)
+            gh release view main-build --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
+              while read -r asset; do
+                if [[ "$asset" == *.AppImage ]] && ! grep -qxF "$asset" <<<"$built"; then
+                  gh release delete-asset main-build "$asset" --repo "$GITHUB_REPOSITORY" --yes
+                fi
+              done
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/main-build" -f sha="$GITHUB_SHA" -F force=true >/dev/null
             gh release edit main-build --repo "$GITHUB_REPOSITORY" --prerelease --title "$VERSION" --notes "$notes"
           fi
@@ -1819,6 +1828,7 @@ jobs:
             # The app replaces itself with each release, so \`brew upgrade\`
             # leaves it alone unless asked with --greedy.
             auto_updates true
+            conflicts_with cask: "koan-app@main"
             depends_on macos: :tahoe
 
             app "kōan.app"

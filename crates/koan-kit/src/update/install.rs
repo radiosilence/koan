@@ -35,6 +35,14 @@ pub enum Install {
 /// process to exit: a bundle is not replaced under a running app, and a
 /// second copy started while this one runs would only hand it its files.
 pub(super) fn apply_on_quit(cx: &mut App) {
+    #[cfg(unix)]
+    swap_on_quit(cx);
+    #[cfg(not(unix))]
+    let _ = cx;
+}
+
+#[cfg(unix)]
+fn swap_on_quit(cx: &mut App) {
     let Some(updates) = cx.try_global::<Updates>() else {
         return;
     };
@@ -118,12 +126,18 @@ pub(super) fn stage(
                 .map_err(|e| e.to_string())?;
             let new = path.with_extension("AppImage.new");
             release::fetch(&super::agent(app), asset, &new, progress).map_err(|e| e.to_string())?;
-            use std::os::unix::fs::PermissionsExt as _;
             if !wanted.load(Ordering::Relaxed) {
                 let _ = std::fs::remove_file(&new);
                 return Ok(None);
             }
-            std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))
+            #[cfg(unix)]
+            let executable = {
+                use std::os::unix::fs::PermissionsExt as _;
+                std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))
+            };
+            #[cfg(not(unix))]
+            let executable = Ok(());
+            executable
                 .and_then(|()| std::fs::rename(&new, path))
                 .map_err(|e| {
                     let _ = std::fs::remove_file(&new);
@@ -317,16 +331,18 @@ pub(super) fn detect(updater: &Updater) -> Install {
         }
         // The cask's copy, in a /Applications this user cannot write to. The
         // cask declares `auto_updates`, so a plain `brew upgrade` skips it.
-        if let Some(cask) = &updater.cask {
-            let installed = ["/opt/homebrew", "/usr/local"]
+        let cask = updater.casks.iter().find(|cask| {
+            ["/opt/homebrew", "/usr/local"]
                 .iter()
-                .any(|prefix| Path::new(prefix).join("Caskroom").join(cask.token).exists());
-            if installed && app.starts_with("/Applications") {
-                return Install::Told(format!(
-                    "{name} cannot write to Applications, so it cannot replace itself: {} updates it.",
-                    cask.upgrade
-                ));
-            }
+                .any(|prefix| Path::new(prefix).join("Caskroom").join(cask.token).exists())
+        });
+        if let Some(cask) = cask
+            && app.starts_with("/Applications")
+        {
+            return Install::Told(format!(
+                "{name} cannot write to Applications, so it cannot replace itself: {} updates it.",
+                cask.upgrade
+            ));
         }
         return Install::Told(format!(
             "{name} cannot write to the folder it is in, so it cannot replace itself."
@@ -335,7 +351,13 @@ pub(super) fn detect(updater: &Updater) -> Install {
     Install::Bundle { app, id, team }
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Elsewhere (Windows, so far) nothing replaces itself yet.
+#[cfg(not(unix))]
+pub(super) fn detect(_: &Updater) -> Install {
+    Install::Source
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(super) fn detect(updater: &Updater) -> Install {
     let name = updater.name;
     // An AppImage's runtime sets both for everything started under it, so a

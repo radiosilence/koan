@@ -936,7 +936,7 @@ mod tests {
             devices_nearby_control: "full".into(),
             devices_keep_running: false,
             updates_auto: true,
-            updates_main: false,
+            updates_main: None,
             share_enabled: false,
             share_port: port,
             share_invite_to: koan_runtime::InviteTo::Network,

@@ -30,7 +30,7 @@ impl Render for GeneralPane {
         };
         let model = self.ctx.model.clone();
         let mut sections = vec![background(&settings, &model, &look, cx)];
-        sections.extend(updates(&model, &look, cx));
+        sections.extend(updates(&settings, &model, &look, cx));
         page("general", &look, sections)
     }
 }
@@ -100,6 +100,7 @@ fn background(
 /// Keeping this copy of kōan up to date: koan-kit's section, its choices
 /// written to `config.toml` and followed once they are in the file.
 fn updates(
+    settings: &koan_runtime::Settings,
     model: &Entity<crate::settings::model::SettingsModel>,
     look: &Look,
     cx: &App,
@@ -108,6 +109,7 @@ fn updates(
     let auto = model.clone();
     let main = model.clone();
     koan_kit::update::section(
+        crate::platform::update::prefs(settings),
         move |on, cx| {
             auto.update(cx, |m, cx| {
                 m.edit(cx, move |s| s.updates_auto = on);
@@ -116,7 +118,7 @@ fn updates(
         },
         move |channel, cx| {
             main.update(cx, |m, cx| {
-                m.edit(cx, move |s| s.updates_main = channel == Channel::Main);
+                m.edit(cx, move |s| s.updates_main = Some(channel == Channel::Main));
                 m.when_written(cx, |m, cx| follow_written(m, cx));
             })
         },

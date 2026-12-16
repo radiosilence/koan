@@ -582,11 +582,12 @@ release at launch and once a day after.
 # config.local.toml -- how this machine's copy was installed decides what an update can do
 [updates]
 auto = true                         # fetch each new release and install it when kōan quits
-channel = "stable"                  # or "main": each change to main once its checks pass
+channel = "main"                    # or "stable"; unset, the channel this build came from
 ```
 
 `channel = "main"` follows a build of each change to main as well as the
-releases: it is kōan's beta, the desktop's counterpart to the internal
+releases (a build from main, installed from its cask, follows it until
+`channel` says otherwise): it is kōan's beta, the desktop's counterpart to the internal
 TestFlight builds. A build from main may change the database in ways a
 release cannot read yet, so going back to `"stable"` installs nothing older:
 the build stays until a release passes it.

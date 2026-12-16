@@ -1,7 +1,9 @@
 //! The updates section an app's settings show: updating automatically, the
 //! channel, this build, what the updater is doing and the one button that
-//! follows it. The app keeps the choices; the section hands each change to
-//! the app's callbacks, which store it and give it back through `follow`.
+//! follows it. The app keeps the choices and passes them as its settings
+//! show them, edits not yet written included, so a toggle moves when it is
+//! clicked; each change goes to the app's callbacks, which store it and give
+//! it back through `follow`.
 //! The view drawing it observes `fetch` so the download's progress redraws.
 
 use crate::app::*;
@@ -16,6 +18,7 @@ use super::{Channel, Install, Prefs, State, Updates};
 
 /// The section, or nothing for a build from source, which never updates.
 pub fn section(
+    prefs: Prefs,
     on_auto: impl Fn(bool, &mut App) + 'static,
     on_channel: impl Fn(Channel, &mut App) + 'static,
     look: &Look,
@@ -28,7 +31,8 @@ pub fn section(
         Install::Told(why) => Some(why.clone()),
         Install::Bundle { .. } | Install::AppImage(_) => None,
     };
-    let Prefs { auto, channel } = updates.prefs;
+    let auto = prefs.auto;
+    let channel = prefs.channel_for(updates.app.version);
     let state = updates.state.clone();
     let label = if told.is_some() {
         "Check for new versions"
@@ -76,9 +80,13 @@ pub fn section(
             .disabled(busy)
             .on_click(|_, _, cx| super::check(cx)),
     };
-    let mut rows = vec![
-        toggle,
-        main,
+    let mut rows = vec![toggle];
+    // An install that cannot replace itself takes no build from main: a
+    // .deb has none, and the rest must be moved or upgraded first.
+    if told.is_none() {
+        rows.push(main);
+    }
+    rows.push(
         form_text(
             format!("{name} {} ({})", updates.app.version, updates.app.build),
             TypeRole::Body,
@@ -86,7 +94,7 @@ pub fn section(
             look,
         )
         .into_any_element(),
-    ];
+    );
     if let State::Fetching(version) = &state {
         rows.push(fetching(name, version, cx));
     }
@@ -103,7 +111,7 @@ pub fn section(
             line.into_any_element()
         });
     }
-    if channel == Channel::Main {
+    if channel == Channel::Main && told.is_none() {
         rows.push(form_note(
             format!(
                 "Builds from main may change {name}'s data in ways a release cannot read yet. Turned off, this build stays until a release passes it."

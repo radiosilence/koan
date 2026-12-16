@@ -68,7 +68,7 @@ fun settings(signedIn: Boolean = true, url: String = "https://music.example.com"
     devicesNearbyControl = "full",
     devicesKeepRunning = false,
     updatesAuto = true,
-    updatesMain = false,
+    updatesMain = null,
     shareEnabled = false,
     sharePort = 4000u,
     shareInviteTo = InviteTo.TAILNET,

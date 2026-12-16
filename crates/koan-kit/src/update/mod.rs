@@ -64,8 +64,9 @@ pub struct Updater {
     /// The AppImage's name before its architecture: `koan-gui` for
     /// `koan-gui-x86_64.AppImage`.
     pub appimage: &'static str,
-    /// The Homebrew cask that installs the Mac app, if there is one.
-    pub cask: Option<Cask>,
+    /// The Homebrew casks that install the Mac app: each release's, and
+    /// main's.
+    pub casks: &'static [Cask],
     /// Where a download is staged: the app's cache directory.
     pub cache: PathBuf,
     /// Where the version last run is kept: the app's state directory.
@@ -96,10 +97,26 @@ pub enum Channel {
 pub struct Prefs {
     /// Fetch each new version and install it when the app quits.
     pub auto: bool,
-    pub channel: Channel,
+    /// The channel chosen, or `None` for the one this build came from: a
+    /// build from main, installed from its cask or its page, follows main
+    /// until the person says otherwise.
+    pub channel: Option<Channel>,
 }
 
-/// How often a running kōan looks again, after the check at launch.
+impl Prefs {
+    /// The channel followed by a build of `version`.
+    pub fn channel_for(&self, version: &str) -> Channel {
+        self.channel.unwrap_or_else(|| {
+            if version.contains("-main.") {
+                Channel::Main
+            } else {
+                Channel::Stable
+            }
+        })
+    }
+}
+
+/// How often a running app looks again, after the check at launch.
 const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often it asks whether `EVERY` has passed: by the wall clock, which
 /// moves while the computer sleeps, as a timer's monotonic clock does not.
@@ -173,15 +190,18 @@ pub struct Updates {
     pub state: State,
     /// What `State::Fetching` has fetched so far.
     pub fetch: Entity<Fetch>,
-    /// The app bundle fetched and checked, swapped in when kōan quits.
+    /// The app bundle fetched and checked, swapped in when the app quits.
     staged: Option<PathBuf>,
-    /// Open kōan again once the update is in.
+    /// Open the app again once the update is in.
     relaunch: bool,
     prefs: Prefs,
     /// When GitHub was last asked.
     last: Option<SystemTime>,
     /// The version last announced to an install that cannot take it.
     told: Option<String>,
+    /// The menu's Check for Updates… asked: the outcome is said, whatever
+    /// it is.
+    tell: bool,
     /// Cleared to drop the fetch running: what it fetched is not installed.
     wanted: Option<Arc<AtomicBool>>,
     check: Option<Task<()>>,
@@ -196,7 +216,7 @@ impl Global for Updates {}
 pub fn init(app: Updater, cx: &mut App) {
     let fetch = cx.new(|_| Fetch::default());
     let app = Arc::new(app);
-    cx.on_action(|_: &CheckForUpdates, cx| check(cx));
+    cx.on_action(|_: &CheckForUpdates, cx| asked(cx));
     cx.set_global(Updates {
         app: app.clone(),
         install: Install::Unknown,
@@ -207,6 +227,7 @@ pub fn init(app: Updater, cx: &mut App) {
         prefs: Prefs::default(),
         last: None,
         told: None,
+        tell: false,
         wanted: None,
         check: None,
         _schedule: None,
@@ -261,7 +282,13 @@ pub fn follow(prefs: Prefs, cx: &mut App) {
     if was == prefs {
         return;
     }
-    let moved = was.channel != prefs.channel;
+    let version = updates.app.version;
+    let moved = was.channel_for(version) != prefs.channel_for(version);
+    // An AppImage taken is already in place, whatever is chosen now: only
+    // the restart into it is left.
+    let installed =
+        matches!(updates.install, Install::AppImage(_)) && matches!(updates.state, State::Ready(_));
+    let moved = moved && !installed;
     if (was.auto && !prefs.auto) || moved {
         if let Some(wanted) = updates.wanted.take() {
             wanted.store(false, Ordering::Relaxed);
@@ -308,7 +335,7 @@ pub fn check(cx: &mut App) {
     };
     let install = updates.install.clone();
     let app = updates.app.clone();
-    let channel = updates.prefs.channel;
+    let channel = updates.prefs.channel_for(app.version);
     if matches!(install, Install::Unknown | Install::Source)
         || matches!(
             updates.state,
@@ -330,27 +357,44 @@ pub fn check(cx: &mut App) {
         else {
             return;
         };
-        if found.is_ok() {
-            // A failed check is tried again at the next tick, not tomorrow.
-            cx.update(|cx| cx.global_mut::<Updates>().last = Some(SystemTime::now()));
-        }
+        // A check or a fetch that failed is tried again at the next tick,
+        // not tomorrow: a fetch can fail only because CD was replacing the
+        // rolling release's files as it read them.
         let release = match found {
             Ok(Some(release)) => release,
             Ok(None) => {
-                cx.update(|cx| set_state(State::Current, cx));
+                cx.update(|cx| {
+                    checked(cx);
+                    set_state(State::Current, cx);
+                    if take_tell(cx) {
+                        let app = cx.global::<Updates>().app.clone();
+                        (app.notice)(
+                            format!("{} {} is the latest version", app.name, app.version),
+                            cx,
+                        );
+                    }
+                });
                 return;
             }
             Err(e) => {
                 log::warn!("updates: checking: {e}");
-                cx.update(|cx| set_state(State::Failed(e.to_string()), cx));
+                cx.update(|cx| {
+                    set_state(State::Failed(e.to_string()), cx);
+                    if take_tell(cx) {
+                        let notice = cx.global::<Updates>().app.notice;
+                        notice(format!("Could not check for updates: {e}"), cx);
+                    }
+                });
                 return;
             }
         };
         let version = release.version.clone();
         if let Install::Told(_) = install {
             cx.update(|cx| {
+                checked(cx);
+                let tell = take_tell(cx);
                 let told = &mut cx.global_mut::<Updates>().told;
-                let new = told.as_ref() != Some(&version);
+                let new = tell || told.as_ref() != Some(&version);
                 if new {
                     *told = Some(version.clone());
                 }
@@ -367,7 +411,13 @@ pub fn check(cx: &mut App) {
             });
             return;
         }
-        cx.update(|cx| set_state(State::Fetching(version.clone()), cx));
+        cx.update(|cx| {
+            set_state(State::Fetching(version.clone()), cx);
+            if take_tell(cx) {
+                let app = cx.global::<Updates>().app.clone();
+                (app.notice)(format!("Downloading {} {version}", app.name), cx);
+            }
+        });
         let (tx, mut rx) = futures::channel::mpsc::unbounded();
         let reports = cx.spawn(async move |cx| {
             while let Some((written, total, at)) = rx.next().await {
@@ -414,6 +464,7 @@ pub fn check(cx: &mut App) {
         cx.update(|cx| match staged {
             Ok(staged) => {
                 log::info!("updates: {version} is ready");
+                checked(cx);
                 cx.global_mut::<Updates>().staged = staged;
                 set_state(State::Ready(version.clone()), cx);
                 offer_restart(&version, cx);
@@ -427,9 +478,47 @@ pub fn check(cx: &mut App) {
     cx.global_mut::<Updates>().check = Some(task);
 }
 
-/// Quits, and opens the new version once it is in.
+/// The menu's Check for Updates…: a check whose outcome is said, or what is
+/// already under way.
+fn asked(cx: &mut App) {
+    let Some(updates) = cx.try_global::<Updates>() else {
+        return;
+    };
+    let app = updates.app.clone();
+    let name = app.name;
+    match (&updates.install, &updates.state) {
+        (Install::Unknown, _) => {
+            (app.notice)("Still working out how this copy was installed".into(), cx)
+        }
+        (Install::Source, _) => {
+            (app.notice)(format!("This copy of {name} does not update itself"), cx)
+        }
+        (_, State::Ready(version)) => {
+            let version = version.clone();
+            offer_restart(&version, cx);
+        }
+        (_, State::Checking) => (app.notice)("Already checking for updates".into(), cx),
+        (_, State::Fetching(version)) => (app.notice)(format!("Downloading {name} {version}"), cx),
+        _ => {
+            cx.global_mut::<Updates>().tell = true;
+            check(cx);
+        }
+    }
+}
+
+/// Whether the menu asked for the check now ending, cleared.
+fn take_tell(cx: &mut App) -> bool {
+    std::mem::take(&mut cx.global_mut::<Updates>().tell)
+}
+
+/// A check that reached an answer: the next is due a day from now.
+fn checked(cx: &mut App) {
+    cx.global_mut::<Updates>().last = Some(SystemTime::now());
+}
+
 /// A version fetched and waiting: asked once, in the main window, whether to
-/// restart into it now. Declined, it is installed whenever kōan next quits.
+/// restart into it now. Declined, it is installed whenever the app next
+/// quits.
 fn offer_restart(version: &str, cx: &mut App) {
     let app = cx.global::<Updates>().app.clone();
     let name = app.name;
@@ -475,7 +564,7 @@ fn offer_page(version: &str, why: &str, page: String, cx: &mut App) {
     .ok();
 }
 
-/// Says so once when this launch runs a newer kōan than the last did,
+/// Says so once when this launch runs a newer version than the last did,
 /// however it was installed, and remembers this version for the next.
 fn announce_updated(cx: &mut App) {
     let app = cx.global::<Updates>().app.clone();
