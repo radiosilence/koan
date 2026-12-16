@@ -4,7 +4,9 @@
 //! while the content scrolls or the pointer is over its edge, and after a
 //! rest fades out quickly (`Motion::LEAVE`), on the GPU: a shader quad whose
 //! opacity is a track, so the fade draws no frame. Drag the thumb to scroll,
-//! or press the edge to bring the thumb there.
+//! or press the edge to bring the thumb there. Under touch the bar takes
+//! neither taps nor swipes, which are the content's: a finger held on the
+//! showing thumb takes it, as on iOS.
 //!
 //! A screen reader scrolls the content itself, which GPUI reports as a
 //! scroll area; the bar is how the content's place is drawn, and is left
@@ -17,8 +19,8 @@ use std::time::Duration;
 use gpui::*;
 
 use super::{Animated, Ease, Repeat, SHADED, ShaderProgram};
-use crate::theme::Look;
 use crate::theme::tokens::Motion;
+use crate::theme::{HIT, Look};
 
 /// What a scrollbar reads and moves: a scrolling div's `ScrollHandle`, a
 /// `uniform_list`'s handle or a `list`'s state. Offsets are GPUI's, zero at
@@ -105,9 +107,6 @@ const WIDE: Pixels = px(5.0);
 const INSET: Pixels = px(3.0);
 /// The edge that answers the pointer: the wide thumb and its insets.
 const EDGE: Pixels = px(11.0);
-/// The edge a finger takes the thumb by while it shows, as iOS lets a
-/// scroll indicator be held to scrub a long list.
-const FINGER_EDGE: Pixels = px(44.0);
 const MIN_LENGTH: Pixels = px(32.0);
 /// How long the bar stays after the content stops or the pointer leaves.
 const LINGER: Duration = Duration::from_millis(800);
@@ -242,7 +241,6 @@ impl<S: ScrollSource> Element for Scrollbar<S> {
             (bar.clone(), bar)
         });
         let touch = Look::of(window, cx).touch;
-        let edge = if touch { FINGER_EDGE } else { EDGE };
         let below = if self.under_bar {
             super::bar_inset(window, cx)
         } else {
@@ -254,7 +252,7 @@ impl<S: ScrollSource> Element for Scrollbar<S> {
             px(0.0)
         };
         let track = Bounds::from_corners(
-            point(bounds.right() - edge, bounds.top() + below + INSET),
+            point(bounds.right() - EDGE, bounds.top() + below + INSET),
             point(bounds.right(), bounds.bottom() - above - INSET),
         );
         let max = self.source.max_offset();
@@ -305,16 +303,22 @@ impl<S: ScrollSource> Element for Scrollbar<S> {
             point(bounds.right() - INSET - width, top),
             size(width, length),
         );
-        // Under touch the edge is held only while the thumb shows, so taps
-        // on the rows beside it reach them at rest.
-        let takes = !touch || {
-            let b = bar.borrow();
-            b.shown || b.grab.is_some()
+        // A finger's reach around the thumb leaves what is beneath it
+        // hovered; a pointer's edge takes the pointer, but leaves the wheel
+        // and the trackpad to the content behind.
+        let (reach, behavior) = if touch {
+            let middle = thumb.center().y;
+            let half = length.max(HIT) / 2.0;
+            let reach = Bounds::from_corners(
+                point(bounds.right() - HIT, middle - half),
+                point(bounds.right(), middle + half),
+            );
+            (reach, HitboxBehavior::Normal)
+        } else {
+            (track, HitboxBehavior::BlockMouseExceptScroll)
         };
         Prepaint {
-            // The content behind still takes the wheel and the trackpad.
-            hitbox: takes
-                .then(|| window.insert_hitbox(track, HitboxBehavior::BlockMouseExceptScroll)),
+            hitbox: Some(window.insert_hitbox(reach, behavior)),
             thumb: Some(thumb),
             track,
             bar,
@@ -360,7 +364,6 @@ impl<S: ScrollSource> Element for Scrollbar<S> {
                 look.palette.muted.hsla().opacity(0.6)
             }
         };
-        window.set_cursor_style(CursorStyle::Arrow, &hitbox);
         if SHADED {
             let fade = bar.borrow().fade.clone();
             fade.set_color(4, colour);
@@ -369,6 +372,12 @@ impl<S: ScrollSource> Element for Scrollbar<S> {
         } else if bar.borrow().shown {
             window.paint_quad(fill(thumb, colour));
         }
+
+        if look.touch {
+            hold_to_scrub(&bar, &self.source, hitbox, thumb, track, view, window);
+            return;
+        }
+        window.set_cursor_style(CursorStyle::Arrow, &hitbox);
 
         // The pointer over the edge shows it; leaving lets it rest.
         let over = bar.clone();
@@ -389,22 +398,6 @@ impl<S: ScrollSource> Element for Scrollbar<S> {
             }
             cx.notify(view);
         });
-
-        // A finger on the showing thumb's edge drags it rather than
-        // scrolling the list, arriving as the pointer's press below.
-        if look.touch {
-            let held = hitbox.clone();
-            window.on_mouse_event(move |event: &TouchDragEvent, phase, window, _| {
-                if phase == DispatchPhase::Bubble
-                    && event.phase == TouchPhase::Started
-                    && !window.default_prevented()
-                    && held.is_hovered(window)
-                {
-                    window.prevent_default();
-                    window.carry_touch_drag_as_pointer();
-                }
-            });
-        }
 
         // A press on the thumb takes it where it was pressed; on the edge
         // beside it, brings the thumb's middle there and takes it.
@@ -455,6 +448,63 @@ impl<S: ScrollSource> Element for Scrollbar<S> {
             }
         });
     }
+}
+
+/// A finger held on the showing thumb takes it and scrubs until it lifts.
+fn hold_to_scrub<S: ScrollSource>(
+    bar: &Rc<RefCell<Bar>>,
+    source: &S,
+    reach: Hitbox,
+    thumb: Bounds<Pixels>,
+    track: Bounds<Pixels>,
+    view: EntityId,
+    window: &mut Window,
+) {
+    // A touch landing on the thumb keeps it showing for long enough to be
+    // held, and claims nothing. Whether it shows is read as the touch lands:
+    // the fade draws no frame to say it has gone.
+    let (landed, over) = (bar.clone(), reach.clone());
+    window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+        if phase == DispatchPhase::Capture
+            && event.phase == TouchPhase::Started
+            && landed.borrow().shown
+            && over.is_hovered(window)
+        {
+            landed.borrow_mut().show();
+            Bar::rest(&landed, view, cx);
+        }
+    });
+    let (held, source) = (bar.clone(), source.clone());
+    window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
+        match (phase, event.phase) {
+            (DispatchPhase::Bubble, TouchPhase::Started) => {
+                if !held.borrow().shown || window.default_prevented() || !reach.is_hovered(window) {
+                    return;
+                }
+                window.prevent_default();
+                cx.stop_propagation();
+                cx.perform_haptic(HapticFeedback::Medium);
+                let mut bar = held.borrow_mut();
+                bar.grab = Some(event.start_position.y - thumb.top());
+                bar.show();
+                source.start_drag();
+                cx.notify(view);
+            }
+            // On the way down, so that a draggable row beneath does not lift.
+            (DispatchPhase::Capture, TouchPhase::Moved) => {
+                let Some(grab) = held.borrow().grab else {
+                    return;
+                };
+                cx.stop_propagation();
+                scroll_to(&source, event.position.y - grab, track, thumb.size.height);
+                cx.notify(view);
+            }
+            (DispatchPhase::Capture, TouchPhase::Ended | TouchPhase::Cancelled) => {
+                release(&held, &source, view, cx);
+            }
+            _ => {}
+        }
+    });
 }
 
 /// Lets go of the thumb, if held.
@@ -699,5 +749,75 @@ mod tests {
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
         cx.run_until_parked();
         assert_eq!(page.read_with(cx, |p, _| p.pressed.get()), 1);
+    }
+
+    fn touch_page(cx: &mut TestAppContext) -> (Entity<Page>, &mut VisualTestContext) {
+        let (page, cx) = page(50, cx);
+        cx.update(|_, cx| crate::theme::KoanTheme::set_touch(true, cx));
+        cx.run_until_parked();
+        (page, cx)
+    }
+
+    fn touch(phase: TouchPhase, position: Point<Pixels>, cx: &mut VisualTestContext) {
+        cx.simulate_event(TouchEvent {
+            id: TouchId(1),
+            position,
+            phase,
+            ..Default::default()
+        });
+        cx.run_until_parked();
+    }
+
+    /// A finger's tap on the showing thumb, and where it was once it has
+    /// faded, is the content's, and does not scroll.
+    #[gpui::test]
+    fn a_tap_over_the_thumb_reaches_the_content(cx: &mut TestAppContext) {
+        let (page, cx) = touch_page(cx);
+        scroll(&page, cx);
+        let bounds = cx.debug_bounds("page").expect("drawn");
+        let at = point(bounds.right() - px(20.0), bounds.top() + px(25.0));
+        let before = offset(&page, cx);
+        for taps in 1..=2 {
+            touch(TouchPhase::Started, at, cx);
+            touch(TouchPhase::Ended, at, cx);
+            assert_eq!(page.read_with(cx, |p, _| p.pressed.get()), taps);
+            assert_eq!(offset(&page, cx), before);
+            cx.executor().advance_clock(LINGER * 2);
+            cx.run_until_parked();
+        }
+    }
+
+    /// A finger held on the showing thumb takes it where it is and scrubs;
+    /// one held where the thumb has faded takes nothing.
+    #[gpui::test]
+    fn a_finger_held_on_the_thumb_scrubs(cx: &mut TestAppContext) {
+        let (page, cx) = touch_page(cx);
+        scroll(&page, cx);
+        let bounds = cx.debug_bounds("page").expect("drawn");
+        let at = point(bounds.right() - px(20.0), bounds.top() + px(25.0));
+        let before = offset(&page, cx);
+        let max = page.read_with(cx, |p, _| p.scroll.max_offset().y);
+        // Late in the linger: the touch keeps it for the hold.
+        cx.executor()
+            .advance_clock(LINGER - Duration::from_millis(100));
+        touch(TouchPhase::Started, at, cx);
+        cx.executor().advance_clock(Duration::from_millis(600));
+        cx.run_until_parked();
+        assert_eq!(offset(&page, cx), before, "taken where it is");
+        let foot = point(at.x, bounds.bottom() + px(40.0));
+        touch(TouchPhase::Moved, foot, cx);
+        assert_eq!(offset(&page, cx), max, "dragged to the end");
+        touch(TouchPhase::Ended, foot, cx);
+        assert_eq!(page.read_with(cx, |p, _| p.pressed.get()), 0);
+
+        cx.executor().advance_clock(LINGER * 2);
+        cx.run_until_parked();
+        let at = point(at.x, bounds.bottom() - px(20.0));
+        touch(TouchPhase::Started, at, cx);
+        cx.executor().advance_clock(Duration::from_millis(600));
+        cx.run_until_parked();
+        touch(TouchPhase::Moved, point(at.x, bounds.top()), cx);
+        assert_eq!(offset(&page, cx), max, "faded, it takes nothing");
+        touch(TouchPhase::Ended, at, cx);
     }
 }

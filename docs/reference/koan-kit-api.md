@@ -7455,7 +7455,9 @@ pointer or held, taking no width from what scrolls. It shows at once
 while the content scrolls or the pointer is over its edge, and after a
 rest fades out quickly (`Motion::LEAVE`), on the GPU: a shader quad whose
 opacity is a track, so the fade draws no frame. Drag the thumb to scroll,
-or press the edge to bring the thumb there.
+or press the edge to bring the thumb there. Under touch the bar takes
+neither taps nor swipes, which are the content's: a finger held on the
+showing thumb takes it, as on iOS.
 
 A screen reader scrolls the content itself, which GPUI reports as a
 scroll area; the bar is how the content's place is drawn, and is left
