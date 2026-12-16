@@ -438,6 +438,83 @@ mod rebuild_tests {
         );
     }
 
+    fn artists(db: &Database) -> Vec<String> {
+        db.conn
+            .prepare("SELECT name FROM artists ORDER BY name")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    /// A server's track on `album`, filed under `album_artist`.
+    fn served(title: &str, artist: &str, album_artist: &str, album: &str) -> queries::TrackMeta {
+        queries::TrackMeta {
+            album_artist: Some(album_artist.into()),
+            path: None,
+            source: "remote".into(),
+            remote_id: Some(format!("song-{title}")),
+            album_remote_id: Some(format!("album-{album}")),
+            ..sample_meta(title, artist, album)
+        }
+    }
+
+    #[test]
+    fn signing_out_leaves_no_artist_behind() {
+        let db = test_db();
+        for meta in [
+            served("One", "Guest", "Compiler", "Mixed"),
+            served("Two", "Another", "Compiler", "Mixed"),
+            served("Three", "Solo", "Solo", "Alone"),
+        ] {
+            queries::upsert_track(&db.conn, &meta).unwrap();
+        }
+        assert_eq!(artists(&db), ["Another", "Compiler", "Guest", "Solo"]);
+
+        forget_remote(&db).unwrap();
+        assert_eq!(artists(&db), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_album_found_by_the_servers_id_makes_no_artist_for_the_name_it_is_not_under() {
+        let db = test_db();
+        queries::upsert_track(&db.conn, &served("One", "Guest", "A & B", "Joint")).unwrap();
+        queries::upsert_track(&db.conn, &served("Two", "Guest", "A, B", "Joint")).unwrap();
+        assert_eq!(artists(&db), ["A & B", "Guest"]);
+    }
+
+    #[test]
+    fn folding_an_album_into_another_drops_the_artist_it_was_under() {
+        let db = test_db();
+        for meta in [
+            served("One", "Guest", "A & B", "Joint"),
+            served("Two", "Guest", "A, B", "Split"),
+        ] {
+            queries::upsert_track(&db.conn, &meta).unwrap();
+        }
+        let album = |title: &str| -> i64 {
+            db.conn
+                .query_row("SELECT id FROM albums WHERE title = ?1", [title], |r| {
+                    r.get(0)
+                })
+                .unwrap()
+        };
+        queries::merge_albums(&db.conn, album("Joint"), album("Split")).unwrap();
+        assert_eq!(artists(&db), ["A & B", "Guest"]);
+    }
+
+    #[test]
+    fn artists_an_earlier_build_stranded_are_dropped_and_no_others() {
+        let db = test_db();
+        queries::upsert_track(&db.conn, &served("One", "Guest", "Compiler", "Mixed")).unwrap();
+        queries::get_or_create_artist(&db.conn, "Ghost", None).unwrap();
+
+        assert_eq!(queries::prune_stranded_artists(&db.conn).unwrap(), 1);
+        assert_eq!(artists(&db), ["Compiler", "Guest"]);
+        assert_eq!(queries::prune_stranded_artists(&db.conn).unwrap(), 0);
+    }
+
     #[test]
     fn a_queue_finds_its_tracks_again_by_uid_after_a_forget_and_a_sync() {
         let db = test_db();

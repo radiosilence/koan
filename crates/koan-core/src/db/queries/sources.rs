@@ -583,12 +583,6 @@ fn derive(conn: &Connection, track: i64) -> Result<Option<String>, DbError> {
     let pick_num = |f: fn(&TrackMeta) -> Option<i32>| f(primary).or_else(|| fallback.and_then(f));
 
     let album_artist = album_artist_of(primary);
-    let album_artist_id = get_or_create_artist(conn, album_artist, None)?;
-    let artist_id = if primary.artist == album_artist {
-        album_artist_id
-    } else {
-        get_or_create_artist(conn, &primary.artist, None)?
-    };
     // An album is dated by its first release where a source says when that
     // was, so a reissue sits where the record does in a discography.
     let date = pick(|m| m.original_date.clone()).or_else(|| pick(|m| m.date.clone()));
@@ -618,21 +612,31 @@ fn derive(conn: &Connection, track: i64) -> Result<Option<String>, DbError> {
             .and_then(|(album, artist): (i64, Option<i64>)| Some((album, artist?))),
         _ => None,
     };
-    let (album_id, album_artist_id) = match by_server_id {
+    // An album found by the server's id keeps the artist it is filed under, so
+    // the one named here is not looked up: making a row for them would leave
+    // an artist with nothing in the library.
+    let (album_id, album_artist_id, artist_id) = match by_server_id {
         // Found by the server's id rather than by name, so the date is not
         // merged as `get_or_create_album` merges it: a date the server's
         // listing gives after the album was made lands here.
-        Some(found) => {
+        Some((album_id, album_artist_id)) => {
             if let Some(date) = &date {
                 conn.prepare_cached(
                     "UPDATE albums SET date = ?1 WHERE id = ?2 AND date IS NOT ?1",
                 )?
-                .execute(params![date, found.0])?;
+                .execute(params![date, album_id])?;
             }
-            found
+            let artist_id = get_or_create_artist(conn, &primary.artist, None)?;
+            (album_id, album_artist_id, artist_id)
         }
-        None => (
-            get_or_create_album(
+        None => {
+            let album_artist_id = get_or_create_artist(conn, album_artist, None)?;
+            let artist_id = if primary.artist == album_artist {
+                album_artist_id
+            } else {
+                get_or_create_artist(conn, &primary.artist, None)?
+            };
+            let album_id = get_or_create_album(
                 conn,
                 &primary.album,
                 album_artist_id,
@@ -643,9 +647,9 @@ fn derive(conn: &Connection, track: i64) -> Result<Option<String>, DbError> {
                 label.as_deref(),
                 pick(|m| m.album_mbid.clone()).as_deref(),
                 added_at,
-            )?,
-            album_artist_id,
-        ),
+            )?;
+            (album_id, album_artist_id, artist_id)
+        }
     };
 
     let genre = pick(|m| m.genre.clone());

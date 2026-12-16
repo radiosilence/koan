@@ -254,21 +254,56 @@ pub(crate) fn merge_spelling_twins(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Whether the artist `a` has nothing in the library: no track, no album and no
+/// credit on either.
+const STRANDED: &str = "NOT EXISTS (SELECT 1 FROM tracks WHERE artist_id = a.id)
+    AND NOT EXISTS (SELECT 1 FROM albums WHERE artist_id = a.id)
+    AND NOT EXISTS (SELECT 1 FROM track_credits WHERE artist_id = a.id)
+    AND NOT EXISTS (SELECT 1 FROM album_credits WHERE artist_id = a.id)";
+
+/// Drop every artist with nothing in the library, which earlier builds left
+/// behind when an album went. Takes the write lock only when there are some.
+/// Returns how many there were.
+pub fn prune_stranded_artists(conn: &Connection) -> rusqlite::Result<usize> {
+    let stranded: Vec<i64> = conn
+        .prepare(&format!("SELECT a.id FROM artists a WHERE {STRANDED}"))?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    if stranded.is_empty() {
+        return Ok(0);
+    }
+    // Each is checked again under the lock: a scan may have filed something
+    // under them since.
+    super::atomically(conn, || {
+        for &artist in &stranded {
+            prune_if_empty(conn, None, Some(artist))?;
+        }
+        Ok(stranded.len())
+    })
+}
+
 /// Drop an album or artist the last track just left. Correcting a tag moves a row
 /// to a different album, and the one it came from is usually a misreading nobody
-/// wants left in the browser looking like a record with nothing on it.
+/// wants left in the browser looking like a record with nothing on it. An album
+/// that goes takes the artist it was filed under, where nothing else is theirs:
+/// a compilation's, or a guest's record, whose tracks name someone else.
 pub(crate) fn prune_if_empty(
     conn: &Connection,
     album_id: Option<i64>,
     artist_id: Option<i64>,
 ) -> rusqlite::Result<()> {
+    let mut filed_under = None;
     if let Some(album_id) = album_id {
-        let emptied = conn.execute(
-            "DELETE FROM albums WHERE id = ?1
-               AND NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = ?1)",
-            params![album_id],
-        )?;
-        if emptied > 0 {
+        let emptied: Option<Option<i64>> = conn
+            .prepare_cached(
+                "DELETE FROM albums WHERE id = ?1
+                   AND NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = ?1)
+                 RETURNING artist_id",
+            )?
+            .query_row(params![album_id], |r| r.get(0))
+            .optional()?;
+        if let Some(artist) = emptied {
+            filed_under = artist.filter(|a| Some(*a) != artist_id);
             conn.execute(
                 "DELETE FROM album_credits WHERE album_id = ?1",
                 params![album_id],
@@ -284,12 +319,9 @@ pub(crate) fn prune_if_empty(
         }
     }
 
-    if let Some(artist_id) = artist_id {
+    for artist_id in artist_id.into_iter().chain(filed_under) {
         let stranded: bool = conn.query_row(
-            "SELECT NOT EXISTS (SELECT 1 FROM tracks WHERE artist_id = ?1)
-                AND NOT EXISTS (SELECT 1 FROM albums WHERE artist_id = ?1)
-                AND NOT EXISTS (SELECT 1 FROM track_credits WHERE artist_id = ?1)
-                AND NOT EXISTS (SELECT 1 FROM album_credits WHERE artist_id = ?1)",
+            &format!("SELECT EXISTS (SELECT 1 FROM artists a WHERE a.id = ?1 AND {STRANDED})"),
             params![artist_id],
             |row| row.get(0),
         )?;

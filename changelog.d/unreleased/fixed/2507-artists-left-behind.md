@@ -1,0 +1,1 @@
+- **No looking up artists that have left.** Removing a record whose album artist differed from its track artists, as a compilation's does, left the album artist in the database with nothing to their name. After signing out, kōan went on "looking up artists" over an empty library. They now go with their last record, and the ones already left behind are cleared away.

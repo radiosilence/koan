@@ -177,6 +177,9 @@ pub(crate) fn merge_albums(conn: &Connection, keep: i64, gone: i64) -> rusqlite:
             .prepare_cached("SELECT artist_id FROM album_credits WHERE album_id = ?1")?
             .query_map(params![gone], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
+        let filed_under: Option<i64> = conn
+            .prepare_cached("SELECT artist_id FROM albums WHERE id = ?1")?
+            .query_row(params![gone], |r| r.get(0))?;
         // By hand rather than by cascade: upgrades merge albums with foreign
         // keys off.
         for sql in [
@@ -190,7 +193,7 @@ pub(crate) fn merge_albums(conn: &Connection, keep: i64, gone: i64) -> rusqlite:
         // The tracks it gave up count towards the album they joined.
         super::sources::recount_album_credits(conn, keep)?;
         super::sources::derive_album_from_sources(conn, keep)?;
-        for artist in credited {
+        for artist in credited.into_iter().chain(filed_under) {
             super::tracks::prune_if_empty(conn, None, Some(artist))?;
         }
         if let Some(uid) = &server_uid {
