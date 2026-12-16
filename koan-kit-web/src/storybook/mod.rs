@@ -830,13 +830,25 @@ mod tests {
             "the markup and the contracts disagree on what is relied on:\n{}",
             wrong.join("\n")
         );
-        // The shell's own pieces are drawn once, by the storybook's shell, and an icon is made by its glyph.
-        let unchecked: Vec<_> = components
+        // The shell's own pieces are drawn once, by the storybook's shell; an icon is made by its
+        // glyph, and controls in a row are not a component.
+        let unchecked: BTreeSet<_> = components
             .iter()
             .map(|component| component.name)
             .filter(|name| !checked.contains(name))
             .collect();
-        assert_eq!(unchecked, ["Icon"]);
+        assert_eq!(
+            unchecked,
+            BTreeSet::from([
+                "Confirm",
+                "Flash",
+                "Head",
+                "Icon",
+                "Navigation",
+                "SkipLink",
+                "controls in a row",
+            ])
+        );
     }
 
     #[test]
