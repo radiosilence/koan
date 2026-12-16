@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1
+
+### Fixed
+
+- **The getting-started page protects the routes it adds:** its handler's route goes under `require_datastar_on_post`, without which a form on another site could send the change with a signed-in person's cookies. An app set up from the page as 0.20.0 had it should add the layer.
+
 ## 0.20.0
 
 ### Added
