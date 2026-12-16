@@ -3,7 +3,7 @@
 #
 # Compile the web UI and share page stylesheets. The output is committed, since
 # the server embeds it; CI fails a build where it is stale. They import the
-# kōan web kit from koan-kit-web/ in the tree, the same kit koan-server renders
+# kōan kit for web from koan-kit-web/ in the tree, the same kit koan-server renders
 # components from. kit-check then fails on markup outside the kit, the kit's
 # own templates included: classes that compile to nothing, such as rounded
 # corners or Tailwind's type sizes, and inline styles.

@@ -2,7 +2,7 @@
  * The share page's stylesheet, compiled by Tailwind into assets/share.css (`mise run web:css`). The compiled file is committed:
  * the crate embeds it, and building koan must not need the Tailwind CLI.
  *
- * The page is drawn with the kōan web kit (koan-kit-web/, from the tree) and carries the rest as utilities in its template,
+ * The page is drawn with the kōan kit for web (koan-kit-web/, from the tree) and carries the rest as utilities in its template,
  * including the playing row's, which share.js marks.
  */
 @import "tailwindcss" source(none);

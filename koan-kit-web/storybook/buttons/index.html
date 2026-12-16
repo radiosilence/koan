@@ -1,0 +1,1004 @@
+
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<title>buttons and links · kōan kit for web</title>
+<link rel="preload" href="../geist-mono.woff2?v=4a0c51217eb6bd13" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../out.css">
+<meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
+<link rel="icon" href="data:,">
+</head>
+<body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.span((n - x) / r * 1000)) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
+<a class="skip" href="#main">skip to content</a>
+<header class="topbar">
+  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.20.0">0.20.0</a></div>
+  
+  <a href="https://docs.rs/koan-kit-web">docs.rs</a>
+  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">github</a>
+
+</header>
+<div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
+<nav aria-label="Storybook" class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7">
+  <div class="max-lg:hidden">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
+      </li>
+      <li>
+        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
+      </li>
+      <li>
+        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="../buttons/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">buttons and links</a>
+        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+          <li><a href="#Button" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Button</a></li>
+          <li><a href="#Link" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Link</a></li>
+        </ul>
+      </li>
+      <li>
+        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
+      </li>
+      <li>
+        <a href="../forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
+      </li>
+      <li>
+        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
+      </li>
+      <li>
+        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div>
+  <div class="lg:hidden"><details class="disclosure text-meta">
+  <summary>all pages</summary>
+  <div><div class="py-4">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
+      </li>
+      <li>
+        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
+      </li>
+      <li>
+        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="../buttons/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">buttons and links</a>
+        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+          <li><a href="#Button" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Button</a></li>
+          <li><a href="#Link" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Link</a></li>
+        </ul>
+      </li>
+      <li>
+        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
+      </li>
+      <li>
+        <a href="../forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
+      </li>
+      <li>
+        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
+      </li>
+      <li>
+        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div></div>
+</details></div>
+</nav>
+<main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
+<h1 class="mt-0">buttons and links</h1>
+<p class="mb-10 max-w-[72ch] text-muted">One type draws every action, and one every link. A button&#39;s weight is its constructor, its props qualify it, and one prop says what it does. A request here goes nowhere, since this page has no server; <a href="../getting-started/#run-the-storybook">run the storybook</a> to try one.</p>
+<h3>which to use</h3>
+<dl class="m-0 mb-16 text-meta">
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">The one thing the page is for</dt>
+    <dd class="m-0"><code class="text-strong">primary</code>. One on a page, a card or a form.</dd>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">Any other action, or one repeated down a list</dt>
+    <dd class="m-0"><code class="text-strong">bordered</code>.</dd>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">An action in a toolbar</dt>
+    <dd class="m-0"><code class="text-strong">standard</code>, or <code class="text-strong">quiet</code> where it should recede.</dd>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">Something that cannot be undone</dt>
+    <dd class="m-0">Any weight with <code class="text-strong">bad</code>, and <code class="text-strong">confirm</code> or <code class="text-strong">preview</code> to ask first.</dd>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">Going to another page</dt>
+    <dd class="m-0"><a href="../buttons/#Link">Link</a>, or a button with <code class="text-strong">href</code> where it is the page&#39;s main way on.</dd>
+  </div>
+</dl>
+
+<section id="Button" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Button</h2><a href="#Button-contract" class="text-meta">contract</a></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A button, or a link drawn as one: <code class="text-strong">kit::Button::primary(&#34;connect&#34;).post(url)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Its weight is its constructor; <code class="text-strong">bad</code>, <code class="text-strong">fill</code> and an <code class="text-strong">icon</code> qualify it, and one action says what it does: <code class="text-strong">post</code>, <code class="text-strong">get</code>, <code class="text-strong">href</code>, <code class="text-strong">opens</code>, <code class="text-strong">closes</code> or <code class="text-strong">submit</code>. A request can ask first, with <code class="text-strong">confirm</code> or <code class="text-strong">preview</code>.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="primary">connect</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;connect&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;primary&#34;&#62;connect&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button">bordered</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;bordered&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34;&#62;bordered&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="standard">standard</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::standard(<span class="text-brand">&#34;standard&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;standard&#34;&#62;standard&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="quiet">quiet</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::quiet(<span class="text-brand">&#34;quiet&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;quiet&#34;&#62;quiet&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="link">link</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::link(<span class="text-brand">&#34;link&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;link&#34;&#62;link&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="over icon-button" aria-label="next image"><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.40" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9 4.5L16.5 12L9 19.5"/></svg></button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::over(<span class="text-brand">&#34;next image&#34;</span>).icon_only(kit::icon::<span class="text-strong">CHEVRON_RIGHT</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;over icon-button&#34; aria-label=&#34;next image&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;24&#34; height=&#34;24&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.40&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M9 4.5L16.5 12L9 19.5&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="bad">disconnect</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;disconnect&#34;</span>).bad()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;bad&#34;&#62;disconnect&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="bad fill">delete</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;delete&#34;</span>).bad().fill()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;bad fill&#34;&#62;delete&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="quiet bad">remove</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::quiet(<span class="text-brand">&#34;remove&#34;</span>).bad()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;quiet bad&#34;&#62;remove&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="fill">filled</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;filled&#34;</span>).fill()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;fill&#34;&#62;filled&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button"><svg class="icon" width="15.6" height="15.6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.72" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 13L4 20L20 20L20 13M12 15.5L12 3.5M8 7.5L12 3.5L16 7.5"/></svg>export</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;export&#34;</span>).icon(kit::icon::<span class="text-strong">EXPORT</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;15.6&#34; height=&#34;15.6&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.72&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M4 13L4 20L20 20L20 13M12 15.5L12 3.5M8 7.5L12 3.5L16 7.5&#34;/&#62;&#60;/svg&#62;export&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="icon-button" aria-label="more"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.60" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M5.25 12L5.75 12M11.75 12L12.25 12M18.25 12L18.75 12"/></svg></button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::quiet(<span class="text-brand">&#34;more&#34;</span>).icon_only(kit::icon::<span class="text-strong">MORE</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;icon-button&#34; aria-label=&#34;more&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;18&#34; height=&#34;18&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.60&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M5.25 12L5.75 12M11.75 12L12.25 12M18.25 12L18.75 12&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="icon-button" aria-label="play" aria-pressed="false"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.60" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M7 5L19 12L7 19Z"/></svg><svg class="icon pressed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.60" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M8.5 5L8.5 19M15.5 5L15.5 19"/></svg></button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::quiet(<span class="text-brand">&#34;play&#34;</span>)
+    .icon_only(kit::icon::<span class="text-strong">PLAY</span>)
+    .toggles(kit::icon::<span class="text-strong">PAUSE</span>, false)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;icon-button&#34; aria-label=&#34;play&#34; aria-pressed=&#34;false&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;18&#34; height=&#34;18&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.60&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M7 5L19 12L7 19Z&#34;/&#62;&#60;/svg&#62;&#60;svg class=&#34;icon pressed&#34; width=&#34;18&#34; height=&#34;18&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.60&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M8.5 5L8.5 19M15.5 5L15.5 19&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="icon-button" aria-label="mute" aria-pressed="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.60" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M3.5 9L7 9L12 4.5L12 19.5L7 15L3.5 15ZM13.89 8.11C14.922 9.142 15.502 10.541 15.502 12C15.502 13.459 14.922 14.858 13.89 15.89M16.36 5.64C19.869 9.154 19.869 14.846 16.36 18.36"/></svg><svg class="icon pressed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.60" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M3.5 9L7 9L12 4.5L12 19.5L7 15L3.5 15ZM15 9.5L20 14.5M20 9.5L15 14.5"/></svg></button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::quiet(<span class="text-brand">&#34;mute&#34;</span>)
+    .icon_only(kit::icon::<span class="text-strong">VOLUME</span>)
+    .toggles(kit::icon::<span class="text-strong">MUTED</span>, true)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;icon-button&#34; aria-label=&#34;mute&#34; aria-pressed=&#34;true&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;18&#34; height=&#34;18&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.60&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M3.5 9L7 9L12 4.5L12 19.5L7 15L3.5 15ZM13.89 8.11C14.922 9.142 15.502 10.541 15.502 12C15.502 13.459 14.922 14.858 13.89 15.89M16.36 5.64C19.869 9.154 19.869 14.846 16.36 18.36&#34;/&#62;&#60;/svg&#62;&#60;svg class=&#34;icon pressed&#34; width=&#34;18&#34; height=&#34;18&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.60&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M3.5 9L7 9L12 4.5L12 19.5L7 15L3.5 15ZM15 9.5L20 14.5M20 9.5L15 14.5&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="compact">re-tag</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;re-tag&#34;</span>).compact()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;compact&#34;&#62;re-tag&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="primary compact">apply</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;apply&#34;</span>).compact()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;primary compact&#34;&#62;apply&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="icon-button compact" aria-label="pin"><svg class="icon" width="15.6" height="15.6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.72" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M8 3.5L16 3.5M9.5 3.5L9.5 9L6.5 13.5L17.5 13.5L14.5 9L14.5 3.5M12 13.5L12 20.5"/></svg></button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::quiet(<span class="text-brand">&#34;pin&#34;</span>).icon_only(kit::icon::<span class="text-strong">PIN</span>).compact()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;icon-button compact&#34; aria-label=&#34;pin&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;15.6&#34; height=&#34;15.6&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.72&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M8 3.5L16 3.5M9.5 3.5L9.5 9L6.5 13.5L17.5 13.5L14.5 9L14.5 3.5M12 13.5L12 20.5&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="primary busy">connecting</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;connecting&#34;</span>).busy(true)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;primary busy&#34;&#62;connecting&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" disabled>disabled</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;disabled&#34;</span>).disabled(true)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; disabled&#62;disabled&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><a class="button primary" href="#Button">sign in</a></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;sign in&#34;</span>).href(<span class="text-brand">&#34;#Button&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;a class=&#34;button primary&#34; href=&#34;#Button&#34;&#62;sign in&#60;/a&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><a class="button link" href="#Button" data-indicator="_busy0a79501f814d" data-in-place data-class:busy="$_busy0a79501f814d" data-on:click="document.getElementById('kit-navigation') || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busy0a79501f814d || (@get(el.getAttribute('href')), history.state?.kit || history.replaceState({kit: 1}, ''), history.pushState({kit: 1}, '', el.href), window._kithistory ??= (addEventListener('popstate', e => e.state?.kit &amp;&amp; !document.getElementById('kit-navigation') &amp;&amp; location.reload()), 1)))">load in place</a></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::link(<span class="text-brand">&#34;load in place&#34;</span>).href(<span class="text-brand">&#34;/stub/place?button&#34;</span>).in_place()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;a class=&#34;button link&#34; href=&#34;/stub/place?button&#34; data-indicator=&#34;_busy0a79501f814d&#34; data-in-place data-class:busy=&#34;$_busy0a79501f814d&#34; data-on:click=&#34;document.getElementById(&#39;kit-navigation&#39;) || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busy0a79501f814d || (@get(el.getAttribute(&#39;href&#39;)), history.state?.kit || history.replaceState({kit: 1}, &#39;&#39;), history.pushState({kit: 1}, &#39;&#39;, el.href), window._kithistory ??= (addEventListener(&#39;popstate&#39;, e =&#62; e.state?.kit &#38;amp;&#38;amp; !document.getElementById(&#39;kit-navigation&#39;) &#38;amp;&#38;amp; location.reload()), 1)))&#34;&#62;load in place&#60;/a&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="primary" data-url="/stub/slow" data-indicator="_busyfc1e434ea2e6" data-class:busy="$_busyfc1e434ea2e6" data-attr:disabled="$_busyfc1e434ea2e6" data-on:click="@post(el.dataset.url)">rescan</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;rescan&#34;</span>).post(<span class="text-brand">&#34;/stub/slow&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;primary&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busyfc1e434ea2e6&#34; data-class:busy=&#34;$_busyfc1e434ea2e6&#34; data-attr:disabled=&#34;$_busyfc1e434ea2e6&#34; data-on:click=&#34;@post(el.dataset.url)&#34;&#62;rescan&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" data-url="/stub/slow" data-indicator="_busyc39ddf476a3e" data-indicator:_busyfb539b5f8e0c data-class:busy="$_busyc39ddf476a3e" data-attr:disabled="$_busyfb539b5f8e0c" data-on:click="@post(el.dataset.url, {requestCancellation: 'disabled'})">retry</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;retry&#34;</span>).post(<span class="text-brand">&#34;/stub/slow&#34;</span>).busy_key(<span class="text-brand">&#34;card-1&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busyc39ddf476a3e&#34; data-indicator:_busyfb539b5f8e0c data-class:busy=&#34;$_busyc39ddf476a3e&#34; data-attr:disabled=&#34;$_busyfb539b5f8e0c&#34; data-on:click=&#34;@post(el.dataset.url, {requestCancellation: &#39;disabled&#39;})&#34;&#62;retry&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" data-url="/stub/slow?next" data-indicator="_busyb4dd3c109e4a" data-indicator:_busyfb539b5f8e0c data-class:busy="$_busyb4dd3c109e4a" data-attr:disabled="$_busyfb539b5f8e0c" data-on:click="@post(el.dataset.url, {requestCancellation: 'disabled'})">next copy</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;next copy&#34;</span>).post(<span class="text-brand">&#34;/stub/slow?next&#34;</span>).busy_key(<span class="text-brand">&#34;card-1&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; data-url=&#34;/stub/slow?next&#34; data-indicator=&#34;_busyb4dd3c109e4a&#34; data-indicator:_busyfb539b5f8e0c data-class:busy=&#34;$_busyb4dd3c109e4a&#34; data-attr:disabled=&#34;$_busyfb539b5f8e0c&#34; data-on:click=&#34;@post(el.dataset.url, {requestCancellation: &#39;disabled&#39;})&#34;&#62;next copy&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="bad" data-url="/stub/slow" data-ask="remove Held on the Tips of Fingers from the library?" data-yes="remove" commandfor="kit-confirm" command="show-modal" data-on:click="$_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || '', $_kitconfirm.detail = el.dataset.detail || '', $_kitconfirm.form = el.getAttribute('form') || '', $_kitconfirm.bad = el.classList.contains('bad') || 'yesBad' in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById('kit-confirm')._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++">remove album</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;remove album&#34;</span>)
+    .bad()
+    .post(<span class="text-brand">&#34;/stub/slow&#34;</span>)
+    .confirm(<span class="text-brand">&#34;remove Held on the Tips of Fingers from the library?&#34;</span>, <span class="text-brand">&#34;remove&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;bad&#34; data-url=&#34;/stub/slow&#34; data-ask=&#34;remove Held on the Tips of Fingers from the library?&#34; data-yes=&#34;remove&#34; commandfor=&#34;kit-confirm&#34; command=&#34;show-modal&#34; data-on:click=&#34;$_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || &#39;&#39;, $_kitconfirm.detail = el.dataset.detail || &#39;&#39;, $_kitconfirm.form = el.getAttribute(&#39;form&#39;) || &#39;&#39;, $_kitconfirm.bad = el.classList.contains(&#39;bad&#39;) || &#39;yesBad&#39; in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById(&#39;kit-confirm&#39;)._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++&#34;&#62;remove album&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="quiet" data-url="/stub/slow" data-ask="close every unpinned search?" data-yes="close them" data-detail="Pinned searches stay open; the rest lose their results." data-yes-bad commandfor="kit-confirm" command="show-modal" data-on:click="$_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || '', $_kitconfirm.detail = el.dataset.detail || '', $_kitconfirm.form = el.getAttribute('form') || '', $_kitconfirm.bad = el.classList.contains('bad') || 'yesBad' in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById('kit-confirm')._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++">close unpinned</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::quiet(<span class="text-brand">&#34;close unpinned&#34;</span>)
+    .post(<span class="text-brand">&#34;/stub/slow&#34;</span>)
+    .confirm(<span class="text-brand">&#34;close every unpinned search?&#34;</span>, <span class="text-brand">&#34;close them&#34;</span>)
+    .detail(<span class="text-brand">&#34;Pinned searches stay open; the rest lose their results.&#34;</span>)
+    .yes_bad()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;quiet&#34; data-url=&#34;/stub/slow&#34; data-ask=&#34;close every unpinned search?&#34; data-yes=&#34;close them&#34; data-detail=&#34;Pinned searches stay open; the rest lose their results.&#34; data-yes-bad commandfor=&#34;kit-confirm&#34; command=&#34;show-modal&#34; data-on:click=&#34;$_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || &#39;&#39;, $_kitconfirm.detail = el.dataset.detail || &#39;&#39;, $_kitconfirm.form = el.getAttribute(&#39;form&#39;) || &#39;&#39;, $_kitconfirm.bad = el.classList.contains(&#39;bad&#39;) || &#39;yesBad&#39; in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById(&#39;kit-confirm&#39;)._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++&#34;&#62;close unpinned&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="primary" data-url="/stub/slow" data-ask="rename three files?" data-yes="rename" data-preview="/stub/preview" commandfor="kit-confirm" command="show-modal" data-on:click="$_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || '', $_kitconfirm.detail = el.dataset.detail || '', $_kitconfirm.form = el.getAttribute('form') || '', $_kitconfirm.bad = el.classList.contains('bad') || 'yesBad' in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById('kit-confirm')._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++">rename files</button></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;rename files&#34;</span>)
+    .post(<span class="text-brand">&#34;/stub/slow&#34;</span>)
+    .preview(<span class="text-brand">&#34;/stub/preview&#34;</span>, <span class="text-brand">&#34;rename three files?&#34;</span>, <span class="text-brand">&#34;rename&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; class=&#34;primary&#34; data-url=&#34;/stub/slow&#34; data-ask=&#34;rename three files?&#34; data-yes=&#34;rename&#34; data-preview=&#34;/stub/preview&#34; commandfor=&#34;kit-confirm&#34; command=&#34;show-modal&#34; data-on:click=&#34;$_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || &#39;&#39;, $_kitconfirm.detail = el.dataset.detail || &#39;&#39;, $_kitconfirm.form = el.getAttribute(&#39;form&#39;) || &#39;&#39;, $_kitconfirm.bad = el.classList.contains(&#39;bad&#39;) || &#39;yesBad&#39; in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById(&#39;kit-confirm&#39;)._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++&#34;&#62;rename files&#60;/button&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Button-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Button</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a>, for <a href="#Button.post" class="text-strong">post</a>, <a href="#Button.get" class="text-strong">get</a> and <a href="#Button.in_place" class="text-strong">in_place</a></li>
+    <li><a href="../contracts/#the-shell">Confirm</a>, for <a href="#Button.confirm" class="text-strong">confirm</a> and <a href="#Button.preview" class="text-strong">preview</a></li>
+    <li><a href="../contracts/#the-shell">Navigation</a>, for <a href="#Button.in_place" class="text-strong">in_place</a></li>
+  </ul>
+  <h3>asks the server</h3>
+  <dl class="m-0 text-meta">
+    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <dt><a href="#Button.post" class="text-strong">post</a></dt>
+      <dd class="m-0"><span class="block text-fine text-muted">sends</span><code class="text-strong">POST</code> to the URL when pressed, with the page&#39;s signals as JSON.</dd>
+      <dd class="m-0"><span class="block text-fine text-muted">answer with</span>Whatever changed, as patches, and <code class="text-strong">kit::Flash::ok(…)</code> when nothing on the page shows it.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <dt><a href="#Button.sends" class="text-strong">sends</a></dt>
+      <dd class="m-0"><span class="block text-fine text-muted">sends</span>The same <code class="text-strong">POST</code>, carrying that form&#39;s fields in place of the signals.</dd>
+      <dd class="m-0"><span class="block text-fine text-muted">answer with</span>As for <code class="text-strong">post</code>.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <dt><a href="#Button.get" class="text-strong">get</a></dt>
+      <dd class="m-0"><span class="block text-fine text-muted">sends</span><code class="text-strong">GET</code> the URL when pressed, with the page&#39;s signals in the query.</dd>
+      <dd class="m-0"><span class="block text-fine text-muted">answer with</span>The fragment asked for, as a patch.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <dt><a href="#Button.confirm" class="text-strong">confirm</a></dt>
+      <dd class="m-0"><span class="block text-fine text-muted">sends</span>Nothing until the person says yes; then the <code class="text-strong">POST</code>.</dd>
+      <dd class="m-0"><span class="block text-fine text-muted">answer with</span><code class="text-strong">kit::Confirm::close()</code> once the change is made, <code class="text-strong">kit::Confirm::error(…)</code> to say in the sheet why it was not, or <code class="text-strong">kit::Confirm::go(…)</code> when the page it was asked on is gone.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <dt><a href="#Button.preview" class="text-strong">preview</a></dt>
+      <dd class="m-0"><span class="block text-fine text-muted">sends</span><code class="text-strong">GET</code> the preview&#39;s URL as the question opens, then the <code class="text-strong">POST</code> on yes.</dd>
+      <dd class="m-0"><span class="block text-fine text-muted">answer with</span><code class="text-strong">events(kit::Confirm::preview(plan))</code> to the first, which enables yes; as for <code class="text-strong">confirm</code> to the second.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <dt><a href="#Button.in_place" class="text-strong">in_place</a></dt>
+      <dd class="m-0"><span class="block text-fine text-muted">sends</span><code class="text-strong">GET</code> the link&#39;s address on a plain click. A modified click follows the link.</dd>
+      <dd class="m-0"><span class="block text-fine text-muted">answer with</span>The regions that changed, and the signal <code class="text-strong">url</code> set to the address drawn, which Navigation puts in the address bar.</dd>
+    </div>
+  </dl>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Button.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(weight: Weight, label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A button of <code class="text-strong">weight</code> saying <code class="text-strong">label</code>.</span>
+    </dd>
+  </div>
+  <div id="Button.primary" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">primary(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The one main action of a page, a card or a form, filled with the accent.</span>
+    </dd>
+  </div>
+  <div id="Button.bordered" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">bordered(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Outlined: the default weight, and every action repeated down a long list.</span>
+    </dd>
+  </div>
+  <div id="Button.standard" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">standard(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The label alone, a step up from the text around it.</span>
+    </dd>
+  </div>
+  <div id="Button.quiet" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">quiet(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A bar&#39;s text button, muted until hovered.</span>
+    </dd>
+  </div>
+  <div id="Button.link" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">link(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Underlined, for an action inline with text.</span>
+    </dd>
+  </div>
+  <div id="Button.over" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">over(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Laid over a picture or a video, on a veil of the ground: <code class="text-strong">kit::Button::over(&#34;next&#34;).icon_only(icon::CHEVRON_RIGHT)</code>.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Button.weight" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">weight(weight: Weight)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Another weight, for a button whose weight the view decides.</span>
+    </dd>
+  </div>
+  <div id="Button.bad" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">bad()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Destructive: drawn in the error tone, on any weight.</span>
+    </dd>
+  </div>
+  <div id="Button.fill" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">fill()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Filled with its tone rather than outlined: a quiet fill on the default weight, the error colour on a <code class="text-strong">bad</code> one.</span>
+    </dd>
+  </div>
+  <div id="Button.icon" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">icon(glyph: Glyph)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A glyph before the label, at the label&#39;s size.</span>
+    </dd>
+  </div>
+  <div id="Button.icon_only" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">icon_only(glyph: Glyph)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The glyph alone, on a 40-pixel target, with the label as its accessible name.</span>
+    </dd>
+  </div>
+  <div id="Button.disabled" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">disabled(on: Flag)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Unavailable, and drawn so.</span>
+    </dd>
+  </div>
+  <div id="Button.busy" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">busy(on: Flag)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Drawn as running, with the spinner after its label, for a request the server knows is still going. A request the button sends shows this by itself while it runs.</span>
+    </dd>
+  </div>
+  <div id="Button.autofocus" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">autofocus()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Focused when its page or dialog opens: the safe choice in a question, such as cancel.</span>
+    </dd>
+  </div>
+  <div id="Button.named" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">named(name: &#38;&#39;static str, value: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The <code class="text-strong">name</code> and <code class="text-strong">value</code> it submits with its form, so one form can tell its buttons apart: a consent page&#39;s allow and deny.</span>
+    </dd>
+  </div>
+  <div id="Button.post" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">post(url: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Posts to <code class="text-strong">url</code> when pressed, busy while its request runs. The URL travels in <code class="text-strong">data-url</code> and the expression that sends it is the kit&#39;s own, so nothing in the URL reaches script. The route sits behind <code class="text-strong">require_datastar_on_post</code>.</span>
+    </dd>
+  </div>
+  <div id="Button.get" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">get(url: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Reads <code class="text-strong">url</code> when pressed, busy while its request runs: for a fragment the page shows on demand. A change is a <code class="text-strong">post</code>.</span>
+      <span class="text-muted"><span class="text-warn">panics</span> When a question was given: a question guards a change, and a GET changes nothing.</span>
+    </dd>
+  </div>
+  <div id="Button.confirm" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">confirm(question: Text, yes: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Asks <code class="text-strong">question</code> before it posts, in the page&#39;s <a href="../dialogs/#Confirm">Confirm</a>, whose yes says <code class="text-strong">yes</code>. The answer is the button&#39;s own request: its URL, and its tone, so a <code class="text-strong">bad</code> button&#39;s yes is destructive too. A page holding one places <code class="text-strong">kit::Confirm</code> once.</span>
+    </dd>
+  </div>
+  <div id="Button.detail" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">detail(detail: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A line under the question in the page&#39;s <a href="../dialogs/#Confirm">Confirm</a>: what the change does, in more words.</span>
+    </dd>
+  </div>
+  <div id="Button.yes_bad" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">yes_bad()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The question&#39;s yes is destructive, though this button is not: a quiet &#34;close unpinned&#34; whose yes still reads as the loss it is.</span>
+    </dd>
+  </div>
+  <div id="Button.busy_key" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">busy_key(key: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Joins the group <code class="text-strong">key</code> names: while any of its controls&#39; requests runs, every one of them is disabled, and the one pressed alone shows the spinner, as a card&#39;s actions do. A link in the group ignores a press while one runs. A key per row keeps rows posting one URL apart.</span>
+    </dd>
+  </div>
+  <div id="Button.sends" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">sends(form: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Sends the fields of the form whose id is <code class="text-strong">form</code> with its request, as that form&#39;s submit: a form with several actions gives each its own button, <code class="text-strong">kit::Button::bordered(&#34;enrich&#34;).post(enrich).sends(&#34;library&#34;)</code>, each posting to its own URL and busy by itself. The button is a submit of that form, inside it or not, so Enter in a field presses the form&#39;s first one, and the form&#39;s <code class="text-strong">required</code> and other constraints are checked before anything goes. With <code class="text-strong">confirm</code> the question is asked once the form is valid, and its yes sends the fields.</span>
+    </dd>
+  </div>
+  <div id="Button.in_place" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">in_place()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>For a link: a plain click reads the page in place with <code class="text-strong">@get</code>, its handler patching what changes, while a modified click, a middle click or a page without script follows the real <code class="text-strong">href</code>. Busy while it loads, and a second press meanwhile does nothing. The address becomes the <code class="text-strong">href</code> in a history entry of its own, and Back to an entry made this way reloads it, so a reload, Back and a copied address all name the page shown.</span>
+    </dd>
+  </div>
+  <div id="Button.compact" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">compact()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The size of a compact field, so it lines up beside one in a row or a toolbar: <code class="text-strong">meta</code> type and tight padding. A <code class="text-strong">compact</code> class on any container does the same for every control inside it.</span>
+    </dd>
+  </div>
+  <div id="Button.toggles" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">toggles(glyph: Glyph, pressed: Flag)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Shows <code class="text-strong">glyph</code> in place of its own while pressed, and says whether it is pressed to a screen reader: play and pause, mute. The page&#39;s script or a Datastar binding sets <code class="text-strong">aria-pressed</code> as the state changes; this sets it as the page opens.</span>
+    </dd>
+  </div>
+  <div id="Button.preview" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">preview(preview: Text, question: Text, yes: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Shows the server&#39;s preview of what the post will change before it goes: the page&#39;s <a href="../dialogs/#Confirm">Confirm</a> opens asking <code class="text-strong">question</code>, reads <code class="text-strong">preview</code> into itself, and enables <code class="text-strong">yes</code> only once this button&#39;s preview has arrived. The preview&#39;s handler answers with <a href="../dialogs/#Confirm">Confirm::preview</a>.</span>
+    </dd>
+  </div>
+  <div id="Button.href" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">href(href: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Goes to <code class="text-strong">href</code>: drawn as a link, so it works before any script and a modified click opens a tab.</span>
+      <span class="text-muted"><span class="text-warn">panics</span> When a question was given: a link goes before anything could ask it.</span>
+    </dd>
+  </div>
+  <div id="Button.opens" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">opens(id: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Opens the dialog <code class="text-strong">id</code> as a modal (a <a href="../dialogs/#Sheet">Sheet</a>), through <code class="text-strong">commandfor</code>, with no script.</span>
+      <span class="text-muted"><span class="text-warn">panics</span> When a question was given, which only a post can ask.</span>
+    </dd>
+  </div>
+  <div id="Button.closes" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">closes(id: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Closes the dialog <code class="text-strong">id</code>, through <code class="text-strong">commandfor</code>, with no script: a sheet&#39;s cancel.</span>
+      <span class="text-muted"><span class="text-warn">panics</span> When a question was given, which only a post can ask.</span>
+    </dd>
+  </div>
+  <div id="Button.submit" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">submit()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Submits its form. <a href="../forms/#Form">Form::submit</a> gives one that is busy while the form&#39;s request runs.</span>
+      <span class="text-muted"><span class="text-warn">panics</span> When a question was given: a submit would go without asking it. A form that asks first gives its button the form&#39;s action and id, <code class="text-strong">.post(action).sends(id).confirm(question, yes)</code>, which keeps Enter and <code class="text-strong">required</code>.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Link" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Link</h2><a href="#Link-contract" class="text-meta">contract</a></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A link, drawn as the page draws its links: <code class="text-strong">kit::Link::new(&#34;Untrue&#34;, url).in_place()</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A link drawn as a button is a <a href="../buttons/#Button">Button</a> with <a href="../buttons/#Button">href</a>, which loads in place the same way.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><a href="#Link">accounts</a></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Link</span>::new(<span class="text-brand">&#34;accounts&#34;</span>, <span class="text-brand">&#34;#Link&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;a href=&#34;#Link&#34;&#62;accounts&#60;/a&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><a href="#Link" data-indicator="_busy4192d2309b7f" data-indicator:_busyc0ae98eb474f data-in-place data-class:busy="$_busy4192d2309b7f" data-on:click="document.getElementById('kit-navigation') || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busyc0ae98eb474f || (@get(el.getAttribute('href'), {requestCancellation: 'disabled'}), history.state?.kit || history.replaceState({kit: 1}, ''), history.pushState({kit: 1}, '', el.href), window._kithistory ??= (addEventListener('popstate', e => e.state?.kit &amp;&amp; !document.getElementById('kit-navigation') &amp;&amp; location.reload()), 1)))">load in place</a></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Link</span>::new(<span class="text-brand">&#34;load in place&#34;</span>, <span class="text-brand">&#34;/stub/place&#34;</span>).in_place().busy_key(<span class="text-brand">&#34;story-place&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;a href=&#34;/stub/place&#34; data-indicator=&#34;_busy4192d2309b7f&#34; data-indicator:_busyc0ae98eb474f data-in-place data-class:busy=&#34;$_busy4192d2309b7f&#34; data-on:click=&#34;document.getElementById(&#39;kit-navigation&#39;) || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busyc0ae98eb474f || (@get(el.getAttribute(&#39;href&#39;), {requestCancellation: &#39;disabled&#39;}), history.state?.kit || history.replaceState({kit: 1}, &#39;&#39;), history.pushState({kit: 1}, &#39;&#39;, el.href), window._kithistory ??= (addEventListener(&#39;popstate&#39;, e =&#62; e.state?.kit &#38;amp;&#38;amp; !document.getElementById(&#39;kit-navigation&#39;) &#38;amp;&#38;amp; location.reload()), 1)))&#34;&#62;load in place&#60;/a&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><a href="#Link" class="card" data-indicator="_busye9b3fb4f832e" data-in-place data-class:busy="$_busye9b3fb4f832e" data-on:click="document.getElementById('kit-navigation') || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busye9b3fb4f832e || (@get(el.getAttribute('href')), history.state?.kit || history.replaceState({kit: 1}, ''), history.pushState({kit: 1}, '', el.href), window._kithistory ??= (addEventListener('popstate', e => e.state?.kit &amp;&amp; !document.getElementById('kit-navigation') &amp;&amp; location.reload()), 1)))">
+  <strong>Untrue</strong>
+  <small>Burial · 13 tracks</small>
+</a></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% filter kit::wrap(kit::<span class="text-strong">Link</span>::to(<span class="text-brand">&#34;/stub/place?untrue&#34;</span>).in_place()) %}
+  &#60;strong&#62;Untrue&#60;/strong&#62;
+  &#60;small&#62;Burial · 13 tracks&#60;/small&#62;
+{% endfilter %}</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;a href=&#34;/stub/place?untrue&#34; class=&#34;card&#34; data-indicator=&#34;_busye9b3fb4f832e&#34; data-in-place data-class:busy=&#34;$_busye9b3fb4f832e&#34; data-on:click=&#34;document.getElementById(&#39;kit-navigation&#39;) || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busye9b3fb4f832e || (@get(el.getAttribute(&#39;href&#39;)), history.state?.kit || history.replaceState({kit: 1}, &#39;&#39;), history.pushState({kit: 1}, &#39;&#39;, el.href), window._kithistory ??= (addEventListener(&#39;popstate&#39;, e =&#62; e.state?.kit &#38;amp;&#38;amp; !document.getElementById(&#39;kit-navigation&#39;) &#38;amp;&#38;amp; location.reload()), 1)))&#34;&#62;
+  &#60;strong&#62;Untrue&#60;/strong&#62;
+  &#60;small&#62;Burial · 13 tracks&#60;/small&#62;
+&#60;/a&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Link-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Link</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a>, for <a href="#Link.in_place" class="text-strong">in_place</a></li>
+    <li><a href="../contracts/#the-shell">Navigation</a>, for <a href="#Link.in_place" class="text-strong">in_place</a></li>
+  </ul>
+  <h3>asks the server</h3>
+  <dl class="m-0 text-meta">
+    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <dt><a href="#Link.in_place" class="text-strong">in_place</a></dt>
+      <dd class="m-0"><span class="block text-fine text-muted">sends</span><code class="text-strong">GET</code> its address on a plain click. A modified click follows the link.</dd>
+      <dd class="m-0"><span class="block text-fine text-muted">answer with</span>The regions that changed, and the signal <code class="text-strong">url</code> set to the address drawn, which Navigation puts in the address bar.</dd>
+    </div>
+  </dl>
+  <h3>holds</h3>
+  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Link.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(label: Text, href: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A link to <code class="text-strong">href</code>, saying <code class="text-strong">label</code>.</span>
+    </dd>
+  </div>
+  <div id="Link.to" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">to(href: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A link to <code class="text-strong">href</code> holding a block, such as a cover over a title and a count: a card. Its content is the markup of a <code class="text-strong">{% filter kit::wrap(kit::Link::to(url).in_place()) %}</code> block, and it draws in the text&#39;s colour with no underline. On a page with a <a href="../shell/#Navigation">Navigation</a>, a plain <code class="text-strong">&#60;a&#62;</code> inside its scope loads in place without <code class="text-strong">in_place</code>, which suits a grid of thousands.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Link.in_place" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">in_place()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A plain click reads the page in place with <code class="text-strong">@get</code>, its handler patching what changes, while a modified click, a middle click or a page without script follows the real <code class="text-strong">href</code>. The spinner follows it while it loads, and a second press meanwhile does nothing: crumbs, a tree to browse, a list of conversations. The address becomes the <code class="text-strong">href</code> in a history entry of its own, and Back to an entry made this way reloads it, so a reload, Back and a copied address all name the page shown.</span>
+    </dd>
+  </div>
+  <div id="Link.busy_key" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">busy_key(key: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Joins the group <code class="text-strong">key</code> names, as <a href="../buttons/#Button">Button::busy_key</a>: while any of its requests runs, a press on any link of the group does nothing, so a row of crumbs loads one page at a time.</span>
+    </dd>
+  </div>
+  <div id="Link.current" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">current(on: Flag)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The page being shown, marked <code class="text-strong">aria-current=&#34;page&#34;</code>: the tab or crumb the reader is on.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<nav aria-label="Next and previous" class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control">
+  <a href="../icons/" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>icons</a>
+  <a href="../containers/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>containers</a>
+</nav>
+<footer class="footer"><a href="https://koan.rocks/docs/koan-kit/">koan-kit is the same design for GPUI</a></footer>
+</main>
+</div>
+<dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
+  data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
+  <header data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
+    <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
+  </header>
+  <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>
+  <p id="kit-confirm-detail" hidden data-text="$_kitconfirm.detail" data-attr:hidden="!$_kitconfirm.detail"></p>
+  <section id="kit-confirm-preview" data-attr:aria-busy="$_kitconfirm.ready ? 'false' : 'true'"
+    data-effect="$_kitconfirm.n &amp;&amp; (el._kitpreview?.abort(), el.replaceChildren(), document.getElementById('kit-confirm-error').hidden = true, $_kitconfirm.preview &amp;&amp; @get($_kitconfirm.preview, {requestCancellation: el._kitpreview = new AbortController()}))"></section>
+  <footer class="actions">
+    <button type="button" class="quiet" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
+    <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:fill="$_kitconfirm.bad"
+      data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
+      data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form)}) : @post($_kitconfirm.url)"></button>
+  </footer>
+</dialog>
+<div id="flash-failures" hidden data-failed="That did not work. Try again." data-unreachable="The storybook&#39;s server could not be reached."
+  data-on:datastar-fetch__document="(d => d.type == 'error' &amp;&amp; d.argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (m => m &amp;&amp; !d.el?.dataset?.reopenUrl &amp;&amp; dispatchEvent(new CustomEvent('kit-flash', {detail: {message: m, bad: true}})))(d.type == 'error' ? el.dataset.failed : d.type == 'retries-failed' ? el.dataset.unreachable : ''))(evt.detail)"></div>
+<div id="flash" role="status"
+  data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)"></div>
+<div hidden id="kit-navigation" data-indicator="_kitnavbusy"
+  data-init="el._kitshown = location.pathname + location.search"
+  data-effect="$_kitnavbusy || (el._kitlink?.classList.remove('busy'), $url &amp;&amp; (el._kitshown = $url, $url != location.pathname + location.search &amp;&amp; (history.state?.kit || history.replaceState({kit: 1}, ''), el._kitpopped ? history.replaceState({kit: 1}, '', $url) : history.pushState({kit: 1}, '', $url))), el._kitpopped = 0)"
+  data-on:click__window="(a => a &amp;&amp; document.getElementById('kit-navigation') == el &amp;&amp; !evt.defaultPrevented &amp;&amp; !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button) &amp;&amp; a.origin == location.origin &amp;&amp; !(a.hash &amp;&amp; a.pathname + a.search == location.pathname + location.search) &amp;&amp; (evt.preventDefault(), el._kitlink?.classList.remove('busy'), el._kitlink = a, a.classList.add('busy'), el._kitpopped = 0, @get(a.pathname + a.search)))(evt.target.closest(':is([data-kit-in-place] a[href], a[href][data-in-place]):not([target]):not([download]):not([data-whole])'))"
+  data-on:popstate__window="(at => document.getElementById('kit-navigation') == el &amp;&amp; at != el._kitshown &amp;&amp; (el._kitpopped = 1, @get(at)))(location.pathname + location.search)"></div>
+</body>
+</html>

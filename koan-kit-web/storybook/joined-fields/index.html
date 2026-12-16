@@ -1,0 +1,447 @@
+
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<title>joined fields · kōan kit for web</title>
+<link rel="preload" href="../geist-mono.woff2?v=4a0c51217eb6bd13" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../out.css">
+<meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
+<link rel="icon" href="data:,">
+</head>
+<body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.span((n - x) / r * 1000)) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
+<a class="skip" href="#main">skip to content</a>
+<header class="topbar">
+  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.20.0">0.20.0</a></div>
+  
+  <a href="https://docs.rs/koan-kit-web">docs.rs</a>
+  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">github</a>
+
+</header>
+<div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
+<nav aria-label="Storybook" class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7">
+  <div class="max-lg:hidden">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
+      </li>
+      <li>
+        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
+      </li>
+      <li>
+        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
+      </li>
+      <li>
+        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="../joined-fields/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">joined fields</a>
+        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+          <li><a href="#Combo" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Combo</a></li>
+          <li><a href="#RepeatField" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">RepeatField</a></li>
+        </ul>
+      </li>
+      <li>
+        <a href="../forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
+      </li>
+      <li>
+        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
+      </li>
+      <li>
+        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div>
+  <div class="lg:hidden"><details class="disclosure text-meta">
+  <summary>all pages</summary>
+  <div><div class="py-4">
+<div class="grid gap-6">
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">start</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
+      </li>
+      <li>
+        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
+      </li>
+      <li>
+        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
+      </li>
+      <li>
+        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
+      </li>
+      <li>
+        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
+      </li>
+      <li>
+        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
+      </li>
+      <li>
+        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
+      </li>
+      <li>
+        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
+      </li>
+      <li>
+        <a href="../joined-fields/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">joined fields</a>
+        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+          <li><a href="#Combo" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Combo</a></li>
+          <li><a href="#RepeatField" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">RepeatField</a></li>
+        </ul>
+      </li>
+      <li>
+        <a href="../forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
+      </li>
+      <li>
+        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
+      </li>
+      <li>
+        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
+      </li>
+      <li>
+        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
+      </li>
+      <li>
+        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">content</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
+      </li>
+      <li>
+        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
+      </li>
+    </ul>
+  </div>
+  <div>
+    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+    <ul class="m-0 grid list-none p-0 text-meta">
+      <li>
+        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
+      </li>
+      <li>
+        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
+      </li>
+      <li>
+        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
+      </li>
+    </ul>
+  </div>
+</div>
+</div></div>
+</details></div>
+</nav>
+<main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
+<h1 class="mt-0">joined fields</h1>
+<p class="mb-10 max-w-[72ch] text-muted">Controls that work as one: a box with its button, and a list that grows as it is filled.</p>
+
+<section id="Combo" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Combo</h2><a href="#Combo-contract" class="text-meta">contract</a></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A control joined to the button it feeds, reading as one: <code class="text-strong">kit::Combo::new(kit::Input::search(&#34;q&#34;).label(&#34;search&#34;), kit::Button::primary(&#34;grab&#34;))</code>. <code class="text-strong">compact</code> draws both at the compact size.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="combo"><input type="search" value="Artist Album" name="query" aria-label="search"><button type="button" class="primary">grab</button></span></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Combo</span>::new(
+    kit::<span class="text-strong">Input</span>::search(<span class="text-brand">&#34;query&#34;</span>).value(<span class="text-brand">&#34;Artist Album&#34;</span>).label(<span class="text-brand">&#34;search&#34;</span>),
+    kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;grab&#34;</span>),
+)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;combo&#34;&#62;&#60;input type=&#34;search&#34; value=&#34;Artist Album&#34; name=&#34;query&#34; aria-label=&#34;search&#34;&#62;&#60;button type=&#34;button&#34; class=&#34;primary&#34;&#62;grab&#60;/button&#62;&#60;/span&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="combo compact"><input type="search" placeholder="filter" name="q" aria-label="filter"><button type="button">go</button></span></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Combo</span>::new(
+        kit::<span class="text-strong">Input</span>::search(<span class="text-brand">&#34;q&#34;</span>).placeholder(<span class="text-brand">&#34;filter&#34;</span>).label(<span class="text-brand">&#34;filter&#34;</span>),
+        kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;go&#34;</span>),
+    )
+    .compact()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;combo compact&#34;&#62;&#60;input type=&#34;search&#34; placeholder=&#34;filter&#34; name=&#34;q&#34; aria-label=&#34;filter&#34;&#62;&#60;button type=&#34;button&#34;&#62;go&#60;/button&#62;&#60;/span&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Combo-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Combo</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Combo.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(control: Control, button: Button)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span><code class="text-strong">control</code> and <code class="text-strong">button</code>, sharing a border. Name the control with its own <code class="text-strong">label</code>, since no field names it.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Combo.compact" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">compact()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The control and the button at the compact size, level with a compact field or button beside them.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="RepeatField" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">RepeatField</h2><a href="#RepeatField-contract" class="text-meta">contract</a></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Rows of one input, each sent under the input&#39;s name, which the kit adds, removes and fills from a paste: <code class="text-strong">kit::RepeatField::new(&#34;magnet links&#34;, kit::Input::url(&#34;magnet&#34;), &#34;add another&#34;, &#34;remove&#34;)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Each row is the input given, holding one of the <code class="text-strong">values</code> or empty, named by the label for a screen reader, with a button to remove it while there are others. The add button puts an empty row after the last and focuses it. A paste into a row holding several values (one per line, or per word with <code class="text-strong">split_words</code>) fills that row and as many after it as it takes, rather than running them together in one field; with <code class="text-strong">paste</code> each row has a button that reads the clipboard into it, which on iOS puts Safari&#39;s Paste bubble against the field it fills. Give the input no id, since every row repeats it.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="field repeat" role="group" aria-labelledby="magnet-label" aria-describedby="magnet-note"
+  data-split="words"
+  data-init="el._kitrow = r => (n => (n.querySelector('input').value = '', r.after(n), n))(r.cloneNode(true)), el._kitsplit = t => t.split(el.dataset.split == 'words' ? /\s+/ : /\r?\n/).map(v => v.trim()).filter(Boolean), el._kitfill = (r, v) => v.slice(1).reduce((p, x) => (p = el._kitrow(p), p.querySelector('input').value = x, p), (r.querySelector('input').value = v[0] ?? '', r))"
+  data-on:click="(b => b &amp;&amp; (r => b.dataset.repeat == 'remove' ? r.remove() : b.dataset.repeat == 'paste' ? navigator.clipboard?.readText().then(t => el._kitfill(r, (v => v.length ? v : [t.trim()])(el._kitsplit(t))), () => 0) : el._kitrow(el.querySelector(':scope > div').lastElementChild).querySelector('input').focus())(b.closest('[data-repeat-row]')))(evt.target.closest('[data-repeat]'))"
+  data-on:paste="(r => r &amp;&amp; (v => v.length > 1 &amp;&amp; (evt.preventDefault(), el._kitfill(r, v)))(el._kitsplit(evt.clipboardData?.getData('text') ?? '')))(evt.target.closest('[data-repeat-row]'))">
+  <span id="magnet-label">magnet links</span>
+  <div>
+    <div class="controls" data-repeat-row><input type="url" value="magnet:?xt=urn:btih:1" placeholder="paste a magnet link" name="magnet" aria-label="magnet links"><button type="button" class="icon-button" aria-label="paste from the clipboard" data-repeat="paste"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.60" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M8.5 5L4.5 5L4.5 21L19.5 21L19.5 5L15.5 5M8.5 3L15.5 3L15.5 7L8.5 7Z"/></svg></button><button type="button" class="icon-button" aria-label="remove this link" data-repeat="remove"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.60" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>
+    <div class="controls" data-repeat-row><input type="url" value="magnet:?xt=urn:btih:2" placeholder="paste a magnet link" name="magnet" aria-label="magnet links"><button type="button" class="icon-button" aria-label="paste from the clipboard" data-repeat="paste"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.60" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M8.5 5L4.5 5L4.5 21L19.5 21L19.5 5L15.5 5M8.5 3L15.5 3L15.5 7L8.5 7Z"/></svg></button><button type="button" class="icon-button" aria-label="remove this link" data-repeat="remove"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.60" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>
+  </div>
+  <button type="button" class="quiet" data-repeat="add"><svg class="icon" width="15.6" height="15.6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.72" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M12 4.5L12 19.5M4.5 12L19.5 12"/></svg>add another</button>
+  <small id="magnet-note">Paste several at once and each takes a row.</small>
+</div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">RepeatField</span>::new(
+        <span class="text-brand">&#34;magnet links&#34;</span>,
+        kit::<span class="text-strong">Input</span>::url(<span class="text-brand">&#34;magnet&#34;</span>).placeholder(<span class="text-brand">&#34;paste a magnet link&#34;</span>),
+        <span class="text-brand">&#34;add another&#34;</span>,
+        <span class="text-brand">&#34;remove this link&#34;</span>,
+    )
+    .values([<span class="text-brand">&#34;magnet:?xt=urn:btih:1&#34;</span>, <span class="text-brand">&#34;magnet:?xt=urn:btih:2&#34;</span>])
+    .paste(<span class="text-brand">&#34;paste from the clipboard&#34;</span>)
+    .split_words()
+    .hint(<span class="text-brand">&#34;Paste several at once and each takes a row.&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;field repeat&#34; role=&#34;group&#34; aria-labelledby=&#34;magnet-label&#34; aria-describedby=&#34;magnet-note&#34;
+  data-split=&#34;words&#34;
+  data-init=&#34;el._kitrow = r =&#62; (n =&#62; (n.querySelector(&#39;input&#39;).value = &#39;&#39;, r.after(n), n))(r.cloneNode(true)), el._kitsplit = t =&#62; t.split(el.dataset.split == &#39;words&#39; ? /\s+/ : /\r?\n/).map(v =&#62; v.trim()).filter(Boolean), el._kitfill = (r, v) =&#62; v.slice(1).reduce((p, x) =&#62; (p = el._kitrow(p), p.querySelector(&#39;input&#39;).value = x, p), (r.querySelector(&#39;input&#39;).value = v[0] ?? &#39;&#39;, r))&#34;
+  data-on:click=&#34;(b =&#62; b &#38;amp;&#38;amp; (r =&#62; b.dataset.repeat == &#39;remove&#39; ? r.remove() : b.dataset.repeat == &#39;paste&#39; ? navigator.clipboard?.readText().then(t =&#62; el._kitfill(r, (v =&#62; v.length ? v : [t.trim()])(el._kitsplit(t))), () =&#62; 0) : el._kitrow(el.querySelector(&#39;:scope &#62; div&#39;).lastElementChild).querySelector(&#39;input&#39;).focus())(b.closest(&#39;[data-repeat-row]&#39;)))(evt.target.closest(&#39;[data-repeat]&#39;))&#34;
+  data-on:paste=&#34;(r =&#62; r &#38;amp;&#38;amp; (v =&#62; v.length &#62; 1 &#38;amp;&#38;amp; (evt.preventDefault(), el._kitfill(r, v)))(el._kitsplit(evt.clipboardData?.getData(&#39;text&#39;) ?? &#39;&#39;)))(evt.target.closest(&#39;[data-repeat-row]&#39;))&#34;&#62;
+  &#60;span id=&#34;magnet-label&#34;&#62;magnet links&#60;/span&#62;
+  &#60;div&#62;
+    &#60;div class=&#34;controls&#34; data-repeat-row&#62;&#60;input type=&#34;url&#34; value=&#34;magnet:?xt=urn:btih:1&#34; placeholder=&#34;paste a magnet link&#34; name=&#34;magnet&#34; aria-label=&#34;magnet links&#34;&#62;&#60;button type=&#34;button&#34; class=&#34;icon-button&#34; aria-label=&#34;paste from the clipboard&#34; data-repeat=&#34;paste&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;18&#34; height=&#34;18&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.60&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M8.5 5L4.5 5L4.5 21L19.5 21L19.5 5L15.5 5M8.5 3L15.5 3L15.5 7L8.5 7Z&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;&#60;button type=&#34;button&#34; class=&#34;icon-button&#34; aria-label=&#34;remove this link&#34; data-repeat=&#34;remove&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;18&#34; height=&#34;18&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.60&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M6 6L18 18M18 6L6 18&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;&#60;/div&#62;
+    &#60;div class=&#34;controls&#34; data-repeat-row&#62;&#60;input type=&#34;url&#34; value=&#34;magnet:?xt=urn:btih:2&#34; placeholder=&#34;paste a magnet link&#34; name=&#34;magnet&#34; aria-label=&#34;magnet links&#34;&#62;&#60;button type=&#34;button&#34; class=&#34;icon-button&#34; aria-label=&#34;paste from the clipboard&#34; data-repeat=&#34;paste&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;18&#34; height=&#34;18&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.60&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M8.5 5L4.5 5L4.5 21L19.5 21L19.5 5L15.5 5M8.5 3L15.5 3L15.5 7L8.5 7Z&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;&#60;button type=&#34;button&#34; class=&#34;icon-button&#34; aria-label=&#34;remove this link&#34; data-repeat=&#34;remove&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;18&#34; height=&#34;18&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.60&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M6 6L18 18M18 6L6 18&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;&#60;/div&#62;
+  &#60;/div&#62;
+  &#60;button type=&#34;button&#34; class=&#34;quiet&#34; data-repeat=&#34;add&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;15.6&#34; height=&#34;15.6&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.72&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M12 4.5L12 19.5M4.5 12L19.5 12&#34;/&#62;&#60;/svg&#62;add another&#60;/button&#62;
+  &#60;small id=&#34;magnet-note&#34;&#62;Paste several at once and each takes a row.&#60;/small&#62;
+&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="RepeatField-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">RepeatField</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a></li>
+  </ul>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="RepeatField.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(label: Text, input: Input, add: Text, remove: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Rows of <code class="text-strong">input</code>, labelled <code class="text-strong">label</code>, with an add button saying <code class="text-strong">add</code> and remove buttons named <code class="text-strong">remove</code>.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="RepeatField.values" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">values(values: iterator of Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A row for each of <code class="text-strong">values</code>, as the page opens: what was sent and refused. With none, one empty row.</span>
+    </dd>
+  </div>
+  <div id="RepeatField.paste" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">paste(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A button on each row, named <code class="text-strong">label</code>, that puts the clipboard into it.</span>
+    </dd>
+  </div>
+  <div id="RepeatField.split_words" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">split_words()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A paste splits on any space rather than on line breaks, for values that hold none, such as links.</span>
+    </dd>
+  </div>
+  <div id="RepeatField.hint" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">hint(hint: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A note under the rows, which describes them.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<nav aria-label="Next and previous" class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control">
+  <a href="../choices/" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>choices</a>
+  <a href="../forms/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>forms</a>
+</nav>
+<footer class="footer"><a href="https://koan.rocks/docs/koan-kit/">koan-kit is the same design for GPUI</a></footer>
+</main>
+</div>
+<dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
+  data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
+  <header data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
+    <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
+  </header>
+  <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>
+  <p id="kit-confirm-detail" hidden data-text="$_kitconfirm.detail" data-attr:hidden="!$_kitconfirm.detail"></p>
+  <section id="kit-confirm-preview" data-attr:aria-busy="$_kitconfirm.ready ? 'false' : 'true'"
+    data-effect="$_kitconfirm.n &amp;&amp; (el._kitpreview?.abort(), el.replaceChildren(), document.getElementById('kit-confirm-error').hidden = true, $_kitconfirm.preview &amp;&amp; @get($_kitconfirm.preview, {requestCancellation: el._kitpreview = new AbortController()}))"></section>
+  <footer class="actions">
+    <button type="button" class="quiet" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
+    <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:fill="$_kitconfirm.bad"
+      data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
+      data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form)}) : @post($_kitconfirm.url)"></button>
+  </footer>
+</dialog>
+<div id="flash-failures" hidden data-failed="That did not work. Try again." data-unreachable="The storybook&#39;s server could not be reached."
+  data-on:datastar-fetch__document="(d => d.type == 'error' &amp;&amp; d.argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (m => m &amp;&amp; !d.el?.dataset?.reopenUrl &amp;&amp; dispatchEvent(new CustomEvent('kit-flash', {detail: {message: m, bad: true}})))(d.type == 'error' ? el.dataset.failed : d.type == 'retries-failed' ? el.dataset.unreachable : ''))(evt.detail)"></div>
+<div id="flash" role="status"
+  data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)"></div>
+<div hidden id="kit-navigation" data-indicator="_kitnavbusy"
+  data-init="el._kitshown = location.pathname + location.search"
+  data-effect="$_kitnavbusy || (el._kitlink?.classList.remove('busy'), $url &amp;&amp; (el._kitshown = $url, $url != location.pathname + location.search &amp;&amp; (history.state?.kit || history.replaceState({kit: 1}, ''), el._kitpopped ? history.replaceState({kit: 1}, '', $url) : history.pushState({kit: 1}, '', $url))), el._kitpopped = 0)"
+  data-on:click__window="(a => a &amp;&amp; document.getElementById('kit-navigation') == el &amp;&amp; !evt.defaultPrevented &amp;&amp; !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button) &amp;&amp; a.origin == location.origin &amp;&amp; !(a.hash &amp;&amp; a.pathname + a.search == location.pathname + location.search) &amp;&amp; (evt.preventDefault(), el._kitlink?.classList.remove('busy'), el._kitlink = a, a.classList.add('busy'), el._kitpopped = 0, @get(a.pathname + a.search)))(evt.target.closest(':is([data-kit-in-place] a[href], a[href][data-in-place]):not([target]):not([download]):not([data-whole])'))"
+  data-on:popstate__window="(at => document.getElementById('kit-navigation') == el &amp;&amp; at != el._kitshown &amp;&amp; (el._kitpopped = 1, @get(at)))(location.pathname + location.search)"></div>
+</body>
+</html>

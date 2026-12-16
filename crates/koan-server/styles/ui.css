@@ -2,7 +2,7 @@
  * The web UI's stylesheet, compiled by Tailwind into assets/ui.css (`mise run web:css`). The compiled file is committed:
  * the crate embeds it, and building koan must not need the Tailwind CLI.
  *
- * The pages are drawn with the kōan web kit (koan-kit-web/, imported from the tree, so the web UI is always drawn with the
+ * The pages are drawn with the kōan kit for web (koan-kit-web/, imported from the tree, so the web UI is always drawn with the
  * kit at the same commit as the components koan-server renders): its element defaults and classes, and utilities in the
  * askama templates (`templates/`) for layout. What is here is particular to koan: rules for classes ui.js toggles (`playing`,
  * `missing`) and the few layouts several pages share (`tiles`, `hero`).

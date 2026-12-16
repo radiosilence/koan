@@ -1,0 +1,1 @@
+- **koan-kit-web 0.20.0: a contract for every component.** The storybook of the kōan kit for web moves to kit.koan.rocks and becomes a page for each group of components, stating what each needs on the page, what it asks the server and what to answer, its props and what it panics on. They are read from the kit's source or tested against its markup.

@@ -1,14 +1,15 @@
-//! The storybook: every component in every state, each beside the call that drew it.
+//! The storybook: every component in every state, each with the call that drew it, its markup and its contract.
 //!
 //! ```sh
-//! cargo run -p koan-kit-web --example storybook --features storybook              # writes storybook/index.html
+//! cargo run -p koan-kit-web --example storybook --features storybook              # writes storybook/
 //! cargo run -p koan-kit-web --example storybook --features storybook -- --serve   # serves it live on :4580
 //! ```
 //!
-//! The written page is what ui.koan.rocks serves: static, with no Datastar. Served, the same page loads Datastar and
-//! talks to the stub handlers here, which wait a moment so a busy button, a question, a preview and a live search can
+//! The written pages are what kit.koan.rocks serves: static, with no Datastar. Served, the same pages load Datastar and
+//! talk to the stub handlers here, which wait a moment so a busy button, a question, a preview and a live search can
 //! be watched. Serving reads the compiled stylesheet, `storybook/out.css`, which `mise run storybook` makes.
 
+use std::path::Path;
 use std::time::Duration;
 
 use askama::Template;
@@ -29,19 +30,30 @@ const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/storybook");
 async fn main() -> std::io::Result<()> {
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() != Some("--serve") {
-        let path = format!("{DIR}/index.html");
-        std::fs::write(&path, kit::storybook::page(false).as_str())?;
-        println!("wrote {path}");
+        for (slug, html) in kit::storybook::pages(false) {
+            let dir = Path::new(DIR).join(slug);
+            std::fs::create_dir_all(&dir)?;
+            std::fs::write(dir.join("index.html"), html.as_str())?;
+        }
+        println!("wrote {DIR}");
         return Ok(());
     }
     let port: u16 = args
         .next()
         .and_then(|port| port.parse().ok())
         .unwrap_or(4580);
-    let app = Router::new()
+    let mut app = Router::new()
         .route("/stub/slow", post(slow))
-        .layer(middleware::from_fn(require_datastar_on_post))
-        .route("/", get(page))
+        .layer(middleware::from_fn(require_datastar_on_post));
+    for (slug, html) in kit::storybook::pages(true) {
+        let path = if slug.is_empty() {
+            "/".to_owned()
+        } else {
+            format!("/{slug}/")
+        };
+        app = app.route(&path, get(move || async move { html }));
+    }
+    let app = app
         .route("/out.css", get(stylesheet))
         .route("/geist-mono.woff2", get(kit::font::serve))
         .route("/datastar.js", get(script::serve))
@@ -59,10 +71,6 @@ async fn main() -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     println!("the storybook, live, on http://127.0.0.1:{port}");
     axum::serve(listener, app).await
-}
-
-async fn page() -> Html {
-    kit::storybook::page(true)
 }
 
 async fn stylesheet() -> Response {
@@ -87,7 +95,7 @@ async fn flash() -> Response {
 
 async fn moved() -> Response {
     events([kit::Flash::ok("Moved 3 images.")
-        .link("#content", "open that album")
+        .link("#Flash", "open that album")
         .patch()
         .into()])
 }

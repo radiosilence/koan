@@ -1,0 +1,101 @@
+{#- What several of the storybook's pages draw. -#}
+
+{#- An example: what it draws, then the code that drew it and the markup an app receives. Beside each other where the
+    example is small, one over the other where it wants the width. The bar of an example does not stick. -#}
+{% macro example(each) %}
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4{% if !each.wide %} md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]{% endif %}">
+  {%- if !each.html.is_empty() %}
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4">{{ each.html }}</div>
+  {%- endif %}
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{{ each.code }}</pre>
+    {%- if !each.markup.is_empty() %}
+    {% filter kit::wrap(kit::Disclosure::new("markup").class("mt-2 text-fine text-muted")) %}<pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">{{ each.markup }}</pre>{% endfilter %}
+    {%- endif %}
+  </figcaption>
+</figure>
+{% endmacro %}
+
+{#- Methods, each by its signature: what it does, and what it refuses. -#}
+{% macro methods(lines) %}
+<dl class="m-0 text-meta">
+  {%- for line in lines.iter() %}
+  <div id="{{ line.id }}" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">{{ line.term }}</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      {%- for said in line.said.iter() %}
+      <span>{{ said }}</span>
+      {%- endfor %}
+      {%- for refused in line.refuses.iter() %}
+      <span class="text-muted"><span class="text-warn">panics</span> {{ refused }}</span>
+      {%- endfor %}
+    </dd>
+  </div>
+  {%- endfor %}
+</dl>
+{% endmacro %}
+
+{#- A component's contract: what it needs and asks first, since no signature says it, then what its signatures do. -#}
+{% macro contract(name, of) %}
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  {%- if of.reliances.is_empty() %}
+  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
+  {%- else %}
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    {%- for need in of.reliances.iter() %}
+    <li><a href="../contracts/#the-shell">{{ need.name }}</a>{% if !need.by.is_empty() %}, for {% for by in need.by.iter() %}{% if !loop.first %}{% if loop.last %} and {% else %}, {% endif %}{% endif %}<a href="#{{ name }}.{{ by }}" class="text-strong">{{ by }}</a>{% endfor %}{% endif %}</li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  {%- if !of.requests.is_empty() %}
+  <h3>asks the server</h3>
+  <dl class="m-0 text-meta">
+    {%- for request in of.requests.iter() %}
+    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <dt><a href="#{{ name }}.{{ request.by }}" class="text-strong">{{ request.by }}</a></dt>
+      <dd class="m-0"><span class="block text-fine text-muted">sends</span>{{ request.sends }}</dd>
+      <dd class="m-0"><span class="block text-fine text-muted">answer with</span>{{ request.answer }}</dd>
+    </div>
+    {%- endfor %}
+  </dl>
+  {%- endif %}
+  {%- if of.wraps %}
+  <h3>holds</h3>
+  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{{ "{% filter kit::wrap(…) %}…{% endfilter %}" }}</code></p>
+  {%- endif %}
+</div>
+{%- if !of.makes.is_empty() %}
+<h3 class="mt-8">made with</h3>
+{% call methods(of.makes) %}{% endcall %}
+{%- endif %}
+{%- if !of.props.is_empty() %}
+<h3 class="mt-8">props</h3>
+{% call methods(of.props) %}{% endcall %}
+{%- endif %}
+{%- if !of.answers.is_empty() %}
+<h3 class="mt-8">a handler answers with</h3>
+{% call methods(of.answers) %}{% endcall %}
+{%- endif %}
+{% endmacro %}
+
+{#- A component: what it is, each state, its contract. -#}
+{% macro component(each) %}
+<section id="{{ each.anchor }}" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title {% if each.contract.is_some() %}normal-case{% endif %}">{{ each.name }}</h2>{% if each.contract.is_some() %}<a href="#{{ each.anchor }}-contract" class="text-meta">contract</a>{% endif %}</div>
+  {%- if let Some(contract) = each.contract %}
+  {%- for about in contract.about.iter() %}
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">{{ about }}</p>
+  {%- endfor %}
+  {%- endif %}
+  {%- for shown in each.examples.iter() %}
+  {% call example(shown) %}{% endcall %}
+  {%- endfor %}
+  {%- if let Some(of) = each.contract %}
+  <div id="{{ each.anchor }}-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the {% if each.contract.is_some() %}<span class="normal-case">{{ each.name }}</span> {% endif %}contract</h2>
+    {% call contract(each.name, of) %}{% endcall %}
+  </div>
+  {%- endif %}
+</section>
+{% endmacro %}
