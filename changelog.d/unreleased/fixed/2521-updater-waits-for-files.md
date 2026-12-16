@@ -1,0 +1,1 @@
+- **The desktop app waits for a release's own download.** A release is published before its notarised Mac app and its AppImages are attached; the updater now treats a release without the file it would install as not out yet, and asks again at the next check rather than reporting an error.

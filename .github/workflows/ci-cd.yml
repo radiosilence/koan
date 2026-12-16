@@ -235,8 +235,7 @@ jobs:
             # bindings build there alone. Main checks it for any Rust, as it
             # does the Apple apps.
             gui_mac=false
-            if [ "$release" = true ] \
-              || touches '^crates/(koan-gui|koan-kit|koan-runtime)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain|^mise-tasks/(gui|fixture)/'"$github"; then
+            if touches '^crates/(koan-gui|koan-kit|koan-runtime)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain|^mise-tasks/(gui|fixture)/'"$github"; then
               gui_mac=true
             fi
             if [ "$EVENT" != "pull_request" ] && [ "$rust" = true ]; then
@@ -1467,9 +1466,10 @@ jobs:
     name: Publish to crates.io
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Once the release's builds have passed: a version on crates.io cannot be
-    # taken back, so it goes out only once the rest of the release can follow
-    # it. Publishing is skipped when the version is already out (below), so a
+    # Once the Linux builds have passed. Not after the macOS ones: the crates
+    # build from source wherever they are installed, so a Mac build that
+    # fails or waits for a runner leaves nothing on crates.io broken, and a
+    # release does not wait for macOS runners. Publishing is skipped when the version is already out (below), so a
     # re-run after a later failure passes straight through.
     needs: [check-version, linux-build]
     if: ${{ !cancelled() && needs.check-version.outputs.should_release == 'true' && needs.linux-build.result == 'success' }}
@@ -1632,7 +1632,7 @@ jobs:
             brew install --cask radiosilence/tap/koan-app # the desktop app
             ```
 
-            macOS: `Koan.dmg` below is the desktop app, now kōan on the Mac; the SwiftUI Mac app is no longer released. It uses the old app's configuration, device id and saved queue, so quit the old kōan app and replace it rather than running both.
+            macOS: `Koan.dmg` below is the desktop app, now kōan on the Mac; the SwiftUI Mac app is no longer released. It uses the old app's configuration, device id and saved queue, so quit the old kōan app and replace it rather than running both. It is attached once Apple has notarised it, which can be an hour or so after the release appears.
 
             Linux: the `.deb` and AppImage below. Android: install `koan-android-arm64.apk` below.
 
