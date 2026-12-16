@@ -133,6 +133,20 @@
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.5l2.5 2.5L11 4.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='square'/%3E%3C/svg%3E") center / 100% no-repeat;
   }
 
+  /* A forced palette drops gradients and repaints grounds, which would leave a select with no chevron and a ticked box
+   * empty: the select takes its native arrow there, and the tick the palette's text colour. */
+  @media (forced-colors: active) {
+    select {
+      appearance: auto;
+      background: none;
+    }
+
+    input[type="checkbox"]:checked::before,
+    input[type="radio"]:checked::before {
+      background: CanvasText;
+    }
+  }
+
   /* The slider: a hairline track, the part done thicker in the accent, and a square thumb shown only while it is in
    * use. WebKit has no part for the done share, so there it is drawn from `--fill` (a percentage), which the page's
    * script sets from the value on load and on input; Firefox draws it itself. */

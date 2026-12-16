@@ -8,7 +8,7 @@
 
 ### Changed
 
-- **Every control is drawn from the colour tokens.** The checkbox's tick and the select's chevron were images with kōan's colours written into them, so a site overriding `--bg` or `--muted` kept them. They now follow both tokens, and `--tick` and `--chevron` are gone.
+- **Every control is drawn from the colour tokens.** The checkbox's tick and the select's chevron were images with kōan's colours written into them, so a site overriding `--bg` or `--muted` kept them. They now follow both tokens, and `--tick` and `--chevron` are gone. Under a forced palette (Windows' contrast themes) a select takes its native arrow and the tick the palette's text colour.
 
 ## 0.18.0
 

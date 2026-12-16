@@ -1148,6 +1148,15 @@
     background-color: var(--bg);
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.5l2.5 2.5L11 4.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='square'/%3E%3C/svg%3E") center / 100% no-repeat;
   }
+  @media (forced-colors: active) {
+    select {
+      appearance: auto;
+      background: none;
+    }
+    input[type="checkbox"]:checked::before, input[type="radio"]:checked::before {
+      background: CanvasText;
+    }
+  }
   input[type="range"] {
     height: calc(var(--spacing) * 11);
     cursor: pointer;
