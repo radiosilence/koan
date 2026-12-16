@@ -1,0 +1,1 @@
+- **Swiping a queue row away works on iPhone and iPad.** The swipe never started there, since a pan's first step carries no movement on iOS.
