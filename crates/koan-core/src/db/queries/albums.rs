@@ -297,10 +297,10 @@ pub struct OnDevice {
     pub total: u32,
 }
 
-/// What a listing narrowed to the device selects after the album columns, and
-/// what `AlbumOrder::Downloaded` sorts by. Correlated rather than joined, so
-/// only the records that pass the narrowing are counted.
-/// How much of each record is here: `have` counts its tracks that `here`
+/// What every listing selects after the album columns, and what
+/// `AlbumOrder::Downloaded` sorts by. Correlated rather than joined, so only
+/// the records that pass the narrowing are counted, each through
+/// `idx_tracks_album`. How much of each record is here: `have` counts its tracks that `here`
 /// (over tracks aliased `d`) holds for.
 fn on_device_columns(here: &str) -> String {
     format!(
@@ -513,7 +513,6 @@ pub fn list_albums_counted(
 
 fn list_albums_resolved(conn: &Connection, q: &AlbumQuery) -> Result<Vec<AlbumRow>, DbError> {
     let (body, mut params) = album_body(conn, q)?;
-    let counted = q.filter.on_device || q.filter.kept || q.order == AlbumOrder::Downloaded;
     // Narrowed to what is kept, a record counts what is kept of it (offline
     // too: what is kept can play); anything else counts what can play.
     let here = if q.filter.kept {
@@ -526,11 +525,7 @@ fn list_albums_resolved(conn: &Connection, q: &AlbumQuery) -> Result<Vec<AlbumRo
                 al.total_discs, al.total_tracks, al.codec, al.label, al.remote_id,
                 al.added_at, al.release_types{}
          {body} ORDER BY ",
-        if counted {
-            on_device_columns(&here)
-        } else {
-            String::new()
-        }
+        on_device_columns(&here)
     );
     let order = match q.order {
         AlbumOrder::LastPlayed if q.played.is_none() => AlbumOrder::RecentlyAdded,
@@ -578,7 +573,10 @@ fn list_albums_resolved(conn: &Connection, q: &AlbumQuery) -> Result<Vec<AlbumRo
     let rows = stmt
         .query_map(rusqlite::params_from_iter(params.iter()), |row| {
             let mut album = album_row(row)?;
-            if counted {
+            // A record on a server says how much of it is here wherever it is
+            // listed, so its tile can show one track or the whole of it; one
+            // only in the library is all here by definition.
+            if album.remote_id.is_some() {
                 album.on_device = Some(OnDevice {
                     have: row.get(12)?,
                     total: row.get(13)?,
@@ -1169,6 +1167,9 @@ mod tests {
         // Remote tracks, as a phone has them, two records' worth downloaded.
         db.conn
             .execute("UPDATE tracks SET path = NULL", [])
+            .unwrap();
+        db.conn
+            .execute("UPDATE albums SET remote_id = 'r' || id", [])
             .unwrap();
         db.conn
             .execute(

@@ -112,6 +112,10 @@ pub struct ArtistQuery<'a> {
     /// Albums that count; an artist with none left is not listed, and the
     /// counts are of what is left.
     pub filter: super::albums::AlbumFilter<'a>,
+    /// Only artists every track of whose records is kept here
+    /// (`albums::kept_here`): the Downloaded shelf, where an artist half here
+    /// opens onto records that are not.
+    pub all_kept: bool,
     pub order: ArtistOrder,
     /// `order` read backwards, from its last row to its first.
     pub descending: bool,
@@ -335,6 +339,19 @@ fn artist_body(
         wheres.push("a.name LIKE ? COLLATE NOCASE ESCAPE '\\'".into());
     }
     q.filter.push(&mut wheres, &mut params);
+    if q.all_kept {
+        wheres.push(format!(
+            "NOT EXISTS (SELECT 1 FROM album_artist_links k
+                          JOIN tracks d ON d.album_id = k.album_id
+                         WHERE k.artist_id = a.id{} AND NOT {})",
+            if listed.is_empty() {
+                ""
+            } else {
+                " AND k.listed"
+            },
+            super::albums::kept_here("d")
+        ));
+    }
     if !wheres.is_empty() {
         sql.push_str(" WHERE ");
         sql.push_str(&wheres.join(" AND "));

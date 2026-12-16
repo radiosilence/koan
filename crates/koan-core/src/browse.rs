@@ -288,6 +288,8 @@ pub fn artists<'a>(
         order: sort.order(),
         played: filter.played(),
         filter: filter.albums(),
+        // As the Downloaded shelf lists them, so its "See all" agrees.
+        all_kept: filter.downloaded,
         ..Default::default()
     }
 }

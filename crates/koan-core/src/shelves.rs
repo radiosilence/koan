@@ -104,6 +104,7 @@ impl<'a> Shelf<'a> {
                     kept: true,
                     ..Default::default()
                 },
+                all_kept: true,
                 order: ArtistOrder::Name,
                 ..Default::default()
             },
@@ -457,6 +458,9 @@ mod tests {
             .execute("UPDATE tracks SET path = NULL", [])
             .unwrap();
         db.conn
+            .execute("UPDATE albums SET remote_id = 'r' || id", [])
+            .unwrap();
+        db.conn
             .execute(
                 "UPDATE tracks SET cached_path = '/cache/' || title, cache_pinned = 1
                   WHERE title IN ('Moss One', 'Tide One', 'Tide Two')",
@@ -481,7 +485,9 @@ mod tests {
             .collect();
         assert_eq!(albums, [("Tide", Some((2, 2))), ("Moss", Some((1, 2)))]);
         let artists: Vec<_> = s.artists.preview.iter().map(|a| a.name.as_str()).collect();
-        assert_eq!(artists, ["Ayla", "Bryn"]);
+        // Ayla is half kept (Moss Two was only fetched to play), so only
+        // Bryn, all of whose records are kept, is a downloaded artist.
+        assert_eq!(artists, ["Bryn"]);
         assert_eq!(s.tracks.total, 3);
     }
 

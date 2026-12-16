@@ -185,8 +185,9 @@ pub struct AlbumRow {
     /// Its MusicBrainz types, folded and `;`-separated
     /// (`helpers::release_types`).
     pub release_types: Option<String>,
-    /// How much of it can play here, when the listing was narrowed to this
-    /// device or ordered by it.
+    /// How much of it is here: what is kept, in a listing narrowed to what
+    /// is kept, otherwise what can play. Set for every record on a server;
+    /// one only in the library is all here.
     pub on_device: Option<OnDevice>,
 }
 
