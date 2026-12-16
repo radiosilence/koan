@@ -15,6 +15,7 @@ import cc.blit.koan.engine.EngineMirror
 import cc.blit.koan.ffi.Track
 import cc.blit.koan.ffi.Transfer
 import cc.blit.koan.ffi.TransferState
+import cc.blit.koan.ui.downloads.saved
 import cc.blit.koan.ui.koanApp
 import cc.blit.koan.ui.theme.KoanIcon
 import cc.blit.koan.ui.theme.KoanIcons
@@ -34,11 +35,20 @@ enum class Availability {
     /** A file of the library's own, not on the server. */
     Local,
 
-    /** On the server, and downloaded here. */
+    /** On the server, and cached here to play: the cache may evict it. */
     Kept,
 
     /** On the server only: it downloads when it plays. */
     ServerOnly,
+
+    /** Saved to this device, and here: never evicted until unsaved. */
+    Saved,
+
+    /** Saved, and waiting to arrive. */
+    SavedPending,
+
+    /** Saved, not here, and the server out of reach. */
+    SavedAway,
 
     /** Waiting its turn to download. */
     Queued,
@@ -57,18 +67,49 @@ enum class Availability {
  * What a track row shows: the download store's word on a transfer while
  * there is one, otherwise the library row's. The library row learns a
  * download finished only when the library is read again, so a settled
- * transfer says kept in the meantime.
+ * transfer says kept in the meantime. A saved track draws a disk where an
+ * unsaved one draws a cloud: solid once here, empty while owed, dotted while
+ * owed and the server is out of reach.
  */
-fun availability(onServer: Boolean, onDisk: Boolean, transfer: TransferState?) = when (transfer) {
-    TransferState.QUEUED -> Availability.Queued
-    TransferState.RUNNING -> Availability.Downloading
-    TransferState.FAILED -> Availability.Failed
-    TransferState.DONE -> if (onServer) Availability.Kept else Availability.Local
-    null -> when {
-        onServer && onDisk -> Availability.Kept
-        onServer -> Availability.ServerOnly
-        onDisk -> Availability.Local
-        else -> Availability.None
+fun availability(
+    onServer: Boolean,
+    onDisk: Boolean,
+    transfer: TransferState?,
+    saved: Boolean = false,
+    outOfReach: Boolean = false,
+): Availability {
+    fun here() = if (saved) Availability.Saved else Availability.Kept
+    fun owed() = when {
+        !saved -> Availability.ServerOnly
+        outOfReach -> Availability.SavedAway
+        else -> Availability.SavedPending
+    }
+    return when (transfer) {
+        TransferState.RUNNING -> Availability.Downloading
+        TransferState.DONE -> if (onServer) here() else Availability.Local
+        TransferState.QUEUED -> if (saved) owed() else Availability.Queued
+        TransferState.FAILED -> Availability.Failed
+        null -> when {
+            onServer && onDisk -> here()
+            onServer -> owed()
+            onDisk -> Availability.Local
+            else -> Availability.None
+        }
+    }
+}
+
+/** The marks of the saved and cached states, shared by the library's rows and the queue's. */
+@Composable
+fun SavedMark(availability: Availability, size: androidx.compose.ui.unit.TextUnit = 12.sp) {
+    val muted = KoanTheme.color(KoanTone.Muted)
+    when (availability) {
+        Availability.Saved -> KoanIcon(KoanIcons.saved, "Saved to this device", size = size, color = KoanTheme.color(KoanTone.Ink))
+        Availability.SavedPending -> KoanIcon(KoanIcons.savedPending, "Saved, on its way", size = size, color = muted)
+        Availability.SavedAway -> KoanIcon(KoanIcons.savedAway, "Saved, waiting for the server", size = size, color = KoanTheme.color(KoanTone.Rule))
+        Availability.Kept -> KoanIcon(KoanIcons.cloudKept, "Cached to play", size = size, color = muted)
+        Availability.ServerOnly -> KoanIcon(KoanIcons.cloud, "On your server, downloads on play", size = size, color = muted)
+        Availability.Local -> KoanIcon(KoanIcons.onDevice, "Local file", size = size, color = muted)
+        else -> Unit
     }
 }
 
@@ -86,8 +127,9 @@ private object TransfersByTrack {
 
 /**
  * Where a track's bytes are, in one fixed slot: a cloud for the server, filled
- * once it is here; a ring filling as it arrives; a warning when it could not
- * be fetched; the device mark for a local file.
+ * once it is cached here; a disk for a saved track, filled once it is here;
+ * a ring filling as it arrives; a warning when it could not be fetched; the
+ * device mark for a local file.
  *
  * Each row follows its own track's transfer, so a transfer changing state
  * recomposes its row and no other, and only a running transfer reads the byte
@@ -100,17 +142,20 @@ fun TrackAvailability(track: Track, modifier: Modifier = Modifier) {
     val transfer by remember(track.id, transfers) {
         transfers.map { it[track.id] }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(null)
-    val muted = KoanTheme.color(KoanTone.Muted)
+    val marks = saved().marks
+    val isSaved by remember(track.id, marks) {
+        marks.map { track.id in it.tracks }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(false)
+    val outOfReach by remember(mirror) {
+        mirror.connection.map { it?.outOfReach == true }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(false)
     Box(modifier.size(18.dp), contentAlignment = Alignment.Center) {
-        when (availability(track.onServer, track.onDisk, transfer?.state)) {
+        when (val mark = availability(track.onServer, track.onDisk, transfer?.state, isSaved, outOfReach)) {
             Availability.Downloading -> DownloadRing(track.id, mirror)
             Availability.Queued -> KoanIcon(KoanIcons.downloads, "Queued for download", size = 12.sp, color = KoanTheme.color(KoanTone.Accent))
             Availability.Failed ->
                 KoanIcon(KoanIcons.warningFilled, transfer?.failureReason ?: "Couldn't be fetched", size = 12.sp, color = KoanTheme.color(KoanTone.Bad))
-            Availability.Kept -> KoanIcon(KoanIcons.cloudKept, "On your server, downloaded", size = 12.sp, color = muted)
-            Availability.ServerOnly -> KoanIcon(KoanIcons.cloud, "On your server, downloads on play", size = 12.sp, color = muted)
-            Availability.Local -> KoanIcon(KoanIcons.onDevice, "Local file", size = 12.sp, color = muted)
-            Availability.None -> Unit
+            else -> SavedMark(mark)
         }
     }
 }

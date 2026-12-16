@@ -38,6 +38,11 @@ import cc.blit.koan.ui.theme.KoanSpace
 import cc.blit.koan.ui.theme.KoanText
 import cc.blit.koan.ui.theme.KoanTone
 import cc.blit.koan.ui.theme.KoanType
+import androidx.compose.foundation.layout.padding
+import cc.blit.koan.ui.downloads.UsageBar
+import cc.blit.koan.ui.downloads.cacheUsage
+import cc.blit.koan.ui.theme.KoanIcon
+import cc.blit.koan.ui.theme.KoanTheme
 import java.util.Locale
 
 /** The server signed in to, syncing it, signing out, and what it offers. */
@@ -85,7 +90,7 @@ fun ServerPane(model: SettingsModel) {
         }
 
         // Offline is from a server, so it lives with the server.
-        item { SwitchRow("Offline mode", connection?.offlineManual == true, onChange = model::setOffline) }
+        item { SwitchRow("Work offline", connection?.offlineManual == true, onChange = model::setOffline) }
         footer(
             "Shows only what is on this phone. It turns on by itself when your server cannot be reached, and off " +
                 "again when it can.",
@@ -198,6 +203,8 @@ fun DownloadsPane(model: SettingsModel) {
     var choosingLimit by rememberSaveable { mutableStateOf(false) }
     // A change to the cache that deletes files, waiting to be confirmed.
     var pendingLimit by rememberSaveable { mutableStateOf<String?>(null) }
+    var removing by rememberSaveable { mutableStateOf<Removing?>(null) }
+    val usage = cacheUsage()
     val s = state.settings ?: return SettingsPage(Pane.Downloads.title, state) {}
     // Read as the core reads it: none set is no limit, a limit of nothing no cache.
     val limitBytes = s.cacheLimit.takeIf { it.isNotBlank() }?.let { sizeInBytes(it) }
@@ -239,13 +246,17 @@ fun DownloadsPane(model: SettingsModel) {
         "Nothing plays gaplessly, and each track waits for its download before it starts."
             .takeIf { s.downloadAhead == 0u },
         when (saved) {
-            Keeping.Off -> "Tracks are deleted once played. Downloads you ask for and favourite records stay."
-            Keeping.Limited -> "Past the limit, the tracks played longest ago are deleted first. Favourite records stay."
+            Keeping.Off -> "Tracks are deleted once played. What you saved stays."
+            Keeping.Limited -> "Past the limit, the tracks played longest ago are deleted first. What you saved stays."
             Keeping.Unlimited -> null
         },
     ).joinToString(" ")
 
     SettingsPage(Pane.Downloads.title, state) {
+        usage?.let { u ->
+            header("On this device")
+            item { UsageBar(u, inset.padding(vertical = KoanSpace.s)) }
+        }
         header("Downloads")
         item {
             KoanFormRow("Parallel", inset) {
@@ -328,27 +339,71 @@ fun DownloadsPane(model: SettingsModel) {
                 }
             }
         }
+        if (note.isNotEmpty()) footer(note)
+
+        header("Remove")
         item {
-            ValueRow("Using", Formatter.formatShortFileSize(context, cacheBytes)) {
+            ValueRow("Cached files", Formatter.formatShortFileSize(context, (usage?.fetched ?: 0uL).toLong())) {
                 KoanButton(
-                    "Clear",
-                    { model.clearCache(context) },
+                    "Remove",
+                    { removing = Removing.Cached },
                     kind = KoanButtonKind.Bordered,
-                    enabled = SettingsModel.DOWNLOADS !in state.running,
+                    enabled = SettingsModel.DOWNLOADS !in state.running && (usage?.fetched ?: 0uL) > 0uL,
                     destructive = true,
                 )
             }
         }
-        if (note.isNotEmpty()) footer(note)
+        item {
+            ValueRow("Everything", Formatter.formatShortFileSize(context, cacheBytes)) {
+                KoanButton(
+                    "Remove",
+                    { removing = Removing.Everything },
+                    kind = KoanButtonKind.Bordered,
+                    enabled = SettingsModel.DOWNLOADS !in state.running && cacheBytes > 0,
+                    destructive = true,
+                )
+            }
+        }
+        footer("Cached files are what played and was kept to play again; what you saved stays. Everything removes saved files too, and unsaves them.")
+
+        header("What the marks mean")
+        MarkKey.forEach { (icon, words) ->
+            item {
+                Row(
+                    inset.padding(vertical = KoanSpace.xs),
+                    horizontalArrangement = Arrangement.spacedBy(KoanSpace.m),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    KoanIcon(icon, null, color = KoanTheme.color(KoanTone.Muted))
+                    KoanText(words)
+                }
+            }
+        }
+    }
+
+    removing?.let { what ->
+        ConfirmDialog(
+            if (what == Removing.Cached) "Remove cached files?" else "Remove everything?",
+            if (what == Removing.Cached) {
+                "Every file cached to play is deleted from this device. What you saved stays."
+            } else {
+                "Every downloaded file is deleted from this device, and what you saved is unsaved. The tracks stay in the library and download again when played."
+            },
+            "Remove",
+            onDismiss = { removing = null },
+        ) {
+            removing = null
+            if (what == Removing.Cached) model.clearUnsaved(context) else model.clearCache(context)
+        }
     }
 
     pendingLimit?.let { limit ->
         ConfirmDialog(
             if (limit == "0") "Keep only what plays next?" else "Lower the limit to $limit?",
             if (limit == "0") {
-                "Tracks fetched to play that are not in the queue ahead are deleted now. Downloads you asked for and favourite records stay."
+                "Tracks cached to play that are not in the queue ahead are deleted now. What you saved stays."
             } else {
-                "Downloads over the limit are deleted now, the tracks played longest ago first. Favourite records stay."
+                "Cached files over the limit are deleted now, the tracks played longest ago first. What you saved stays."
             },
             "Delete downloads",
             onDismiss = { pendingLimit = null },
@@ -358,6 +413,19 @@ fun DownloadsPane(model: SettingsModel) {
 
 /** How much of what is downloaded to play the cache keeps. */
 private enum class Keeping { Limited, Unlimited, Off }
+
+/** Which of the two removals is waiting to be confirmed. */
+private enum class Removing { Cached, Everything }
+
+/** Each mark a track row can show, and what it says. */
+private val MarkKey = listOf(
+    KoanIcons.cloud to "On your server: it downloads when it plays.",
+    KoanIcons.cloudKept to "Cached to play: it goes when the cache needs the room.",
+    KoanIcons.savedPending to "Saved: on its way to this device.",
+    KoanIcons.saved to "Saved, and here: it stays until you unsave it.",
+    KoanIcons.savedAway to "Saved, not here yet, and the server out of reach.",
+    KoanIcons.onDevice to "A file of your own on this device.",
+)
 
 private const val GIB = 1024.0 * 1024 * 1024
 

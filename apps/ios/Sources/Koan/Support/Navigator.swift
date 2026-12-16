@@ -29,6 +29,7 @@ final class Navigator {
         case favourites
         case recentlyPlayed
         case onDevice
+        case saved
         case playHistory
         case downloads
         /// One playlist. A sidebar row like any other — which is what makes
@@ -56,7 +57,7 @@ final class Navigator {
             // Short, and ordered by what is happening rather than by name.
             case .downloads: nil
             // A shelf: the first few of each kind, not a list to narrow.
-            case .onDevice: nil
+            case .onDevice, .saved: nil
             // A playlist is a sequence someone chose, and narrowing it hides
             // part of that sequence rather than telling you anything.
             case .queue, .searchResults, .playlist: nil

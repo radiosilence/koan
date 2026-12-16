@@ -100,6 +100,9 @@ object KoanIcons {
     val info = R.drawable.koan_info
     val cloud = R.drawable.koan_cloud
     val cloudKept = R.drawable.koan_cloud_kept
+    val saved = R.drawable.koan_disk_saved
+    val savedPending = R.drawable.koan_disk
+    val savedAway = R.drawable.koan_disk_away
     val cloudMissing = R.drawable.koan_cloud_off
     val cloudProblem = R.drawable.koan_cloud_error
     val wifi = R.drawable.koan_wifi
@@ -156,6 +159,9 @@ object KoanIcons {
         "cut" to R.drawable.koan_cut,
         "devices" to R.drawable.koan_devices,
         "dice" to R.drawable.koan_dice,
+        "disk-away" to R.drawable.koan_disk_away,
+        "disk-saved" to R.drawable.koan_disk_saved,
+        "disk" to R.drawable.koan_disk,
         "display" to R.drawable.koan_display,
         "download" to R.drawable.koan_download,
         "drive" to R.drawable.koan_drive,

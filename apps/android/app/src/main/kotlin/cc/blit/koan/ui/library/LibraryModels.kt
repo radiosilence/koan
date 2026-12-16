@@ -39,6 +39,7 @@ val NoFilter = BrowseFilter(
     favourites = false,
     recent = false,
     downloaded = false,
+    saved = false,
     lossless = false,
     codec = null,
     yearFrom = null,
@@ -48,7 +49,7 @@ val NoFilter = BrowseFilter(
 
 /** How many filters are on, the year range counting as one. */
 val BrowseFilter.activeCount
-    get() = listOf(favourites, recent, downloaded, lossless, codec != null, genre != null, yearFrom != null || yearTo != null)
+    get() = listOf(favourites, recent, downloaded, saved, lossless, codec != null, genre != null, yearFrom != null || yearTo != null)
         .count { it }
 
 /**
@@ -90,7 +91,7 @@ val AlbumSort.label
 fun BrowseQuery<AlbumSort>.offered() =
     (if (search.isNotBlank()) listOf(AlbumSort.BEST_MATCH) else emptyList()) +
         (if (filter.recent) listOf(AlbumSort.LAST_PLAYED) else emptyList()) +
-        (if (filter.downloaded) listOf(AlbumSort.DOWNLOADED) else emptyList()) +
+        (if (filter.downloaded || filter.saved) listOf(AlbumSort.DOWNLOADED) else emptyList()) +
         listOf(AlbumSort.RECENTLY_ADDED, AlbumSort.TITLE, AlbumSort.ARTIST, AlbumSort.YEAR, AlbumSort.YEAR_ASC, AlbumSort.RANDOM)
 
 val TrackBrowseSort.label
@@ -115,6 +116,7 @@ fun Shelf?.albumQuery(stored: AlbumSort) = when (this) {
     Shelf.Favourites -> BrowseQuery(AlbumSort.ARTIST, NoFilter.copy(favourites = true))
     Shelf.Recent -> BrowseQuery(AlbumSort.LAST_PLAYED, NoFilter.copy(recent = true))
     Shelf.Downloaded -> BrowseQuery(AlbumSort.DOWNLOADED, NoFilter.copy(downloaded = true))
+    Shelf.Saved -> BrowseQuery(AlbumSort.DOWNLOADED, NoFilter.copy(saved = true))
     is Shelf.Search -> BrowseQuery(AlbumSort.BEST_MATCH, NoFilter, query)
 }
 
@@ -122,6 +124,7 @@ fun Shelf.trackQuery() = when (this) {
     Shelf.Favourites -> BrowseQuery(TrackBrowseSort.ARTIST, NoFilter.copy(favourites = true))
     Shelf.Recent -> BrowseQuery(TrackBrowseSort.LAST_PLAYED, NoFilter.copy(recent = true))
     Shelf.Downloaded -> BrowseQuery(TrackBrowseSort.ARTIST, NoFilter.copy(downloaded = true))
+    Shelf.Saved -> BrowseQuery(TrackBrowseSort.ARTIST, NoFilter.copy(saved = true))
     is Shelf.Search -> BrowseQuery(TrackBrowseSort.BEST_MATCH, NoFilter, query)
 }
 

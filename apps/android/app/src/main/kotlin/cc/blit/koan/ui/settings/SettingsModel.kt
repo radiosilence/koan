@@ -117,8 +117,15 @@ class SettingsModel(
         }
     }
 
+    /** Delete every download, saved or not: what was saved is unsaved with it. */
     fun clearCache(context: android.content.Context) = run(holds = DOWNLOADS) {
-        val c = activity.run("Clearing downloads") { clearDownloadCache() }
+        val c = activity.run("Removing all downloads") { clearDownloadCache() }
+        "Freed ${Formatter.formatShortFileSize(context, c.bytes.toLong())} across ${c.files} files"
+    }
+
+    /** Delete what was cached to play, keeping what was saved. */
+    fun clearUnsaved(context: android.content.Context) = run(holds = DOWNLOADS) {
+        val c = activity.run("Removing cached files") { clearUnsavedDownloads() }
         "Freed ${Formatter.formatShortFileSize(context, c.bytes.toLong())} across ${c.files} files"
     }
 

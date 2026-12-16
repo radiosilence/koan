@@ -2544,6 +2544,12 @@ impl KoanEngine {
         .await
     }
 
+    /// What is saved to this device, as the native apps take it: `pin_marks`
+    /// in records the bindings can carry.
+    pub async fn saved_marks(self: Arc<Self>) -> Result<SavedMarks, KoanError> {
+        self.pin_marks().await.map(SavedMarks::from)
+    }
+
     /// Every favourited track id, for the UI to read row state from one place
     /// rather than from a copy baked into each row when it was fetched.
     pub async fn favourite_track_ids(self: Arc<Self>) -> Result<Vec<i64>, KoanError> {

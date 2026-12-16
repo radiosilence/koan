@@ -27,6 +27,7 @@ struct LibraryTab: View {
             row("Favourites", Icon.favourite, .page(.section(.favourites)))
             row("Playlists", Icon.playlist, .playlists)
             row("Recently Played", Icon.recentlyPlayed, .page(.section(.recentlyPlayed)))
+            row("Saved", Icon.saved, .page(.section(.saved)))
             row("Downloaded", Icon.onDevice, .page(.section(.onDevice)))
             row("History", Icon.history, .page(.section(.playHistory)))
             row("Downloads", Icon.downloads, .page(.section(.downloads)))

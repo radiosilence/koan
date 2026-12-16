@@ -39,12 +39,12 @@ use koan_runtime::{
     OutputInfo, OutputWait, OutputsInfo, OwedDownloads, PairingCode, PairingInfo, PairingLink,
     Placement, PlanOutcome, PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport,
     QrCode, QueueItem, QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo,
-    RendererOutput, RepeatMode, RunRole, ScanSummary, ScrobblingConnection, SearchKind,
-    ServerAccount, ServerExtension, ServerQueue, ServerStanding, Settings, Share, ShareStatus,
-    Sharing, ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice, Stats,
-    StreamFormat, SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf, TopShelfRecord,
-    Track, TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource, Transfer,
-    TransferFigure, TransferState, TxtEntry, VizLevels,
+    RendererOutput, RepeatMode, RunRole, SavedMarks, SavedShare, ScanSummary, ScrobblingConnection,
+    SearchKind, ServerAccount, ServerExtension, ServerQueue, ServerStanding, Settings, Share,
+    ShareStatus, Sharing, ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice,
+    Stats, StreamFormat, SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf,
+    TopShelfRecord, Track, TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource,
+    Transfer, TransferFigure, TransferState, TxtEntry, VizLevels,
 };
 
 uniffi::setup_scaffolding!();
@@ -1222,6 +1222,13 @@ impl KoanEngine {
         artist_id: i64,
     ) -> Result<bool, KoanError> {
         self.0.clone().toggle_favourite_artist(artist_id).await
+    }
+
+    /// What is saved to this device: each saved track, and how much of each
+    /// record and artist is saved, for the marks and the Save and Unsave
+    /// items. Read again when the library moves.
+    pub async fn saved_marks(self: Arc<Self>) -> Result<SavedMarks, KoanError> {
+        self.0.clone().saved_marks().await
     }
 
     /// Every favourited track id, for the UI to read row state from one place
@@ -2990,12 +2997,12 @@ mod serve {
         OutputWait, OutputsInfo, PairingCode, PairingInfo, PairingLink, Placement, PlanOutcome,
         PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport, QrCode, QueueItem,
         QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo, RendererOutput,
-        RepeatMode, RunRole, ScanSummary, ScrobblingConnection, SearchKind, ServerAccount,
-        ServerExtension, ServerQueue, ServerStanding, Settings, Share, ShareStatus, Sharing,
-        ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice, Stats, StreamFormat,
-        SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf, TopShelfRecord, Track,
-        TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource, Transfer,
-        TransferFigure, TransferState, TxtEntry, VizLevels,
+        RepeatMode, RunRole, SavedMarks, SavedShare, ScanSummary, ScrobblingConnection, SearchKind,
+        ServerAccount, ServerExtension, ServerQueue, ServerStanding, Settings, Share, ShareStatus,
+        Sharing, ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice, Stats,
+        StreamFormat, SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf,
+        TopShelfRecord, Track, TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource,
+        Transfer, TransferFigure, TransferState, TxtEntry, VizLevels,
     };
 
     /// Where the library is being served, while it is.
@@ -3158,12 +3165,12 @@ mod state {
         OutputWait, OutputsInfo, PairingCode, PairingInfo, PairingLink, Placement, PlanOutcome,
         PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport, QrCode, QueueItem,
         QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo, RendererOutput,
-        RepeatMode, RunRole, ScanSummary, ScrobblingConnection, SearchKind, ServerAccount,
-        ServerExtension, ServerQueue, ServerStanding, Settings, Share, ShareStatus, Sharing,
-        ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice, Stats, StreamFormat,
-        SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf, TopShelfRecord, Track,
-        TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource, Transfer,
-        TransferFigure, TransferState, TxtEntry, VizLevels,
+        RepeatMode, RunRole, SavedMarks, SavedShare, ScanSummary, ScrobblingConnection, SearchKind,
+        ServerAccount, ServerExtension, ServerQueue, ServerStanding, Settings, Share, ShareStatus,
+        Sharing, ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice, Stats,
+        StreamFormat, SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf,
+        TopShelfRecord, Track, TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource,
+        Transfer, TransferFigure, TransferState, TxtEntry, VizLevels,
     };
 
     /// One slice of engine state, whole.
@@ -3332,12 +3339,13 @@ mod types {
         OutputWait, OutputsInfo, OwedDownloads, PairingCode, PairingInfo, PairingLink, Placement,
         PlanOutcome, PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport, QrCode,
         QueueItem, QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo,
-        RendererOutput, RepeatMode, RunRole, ScanSummary, ScrobblingConnection, SearchKind,
-        ServerAccount, ServerExtension, ServerQueue, ServerStanding, Settings, Share, ShareStatus,
-        Sharing, ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice, Stats,
-        StreamFormat, SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf,
-        TopShelfRecord, Track, TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource,
-        Transfer, TransferFigure, TransferState, TxtEntry, VizLevels, WaitingDownload,
+        RendererOutput, RepeatMode, RunRole, SavedMarks, SavedShare, ScanSummary,
+        ScrobblingConnection, SearchKind, ServerAccount, ServerExtension, ServerQueue,
+        ServerStanding, Settings, Share, ShareStatus, Sharing, ShelfKind, ShelfSummary, SleepState,
+        SleepTimer, SquigHit, StateSlice, Stats, StreamFormat, SyncPhase, SyncProgress,
+        SyncSummary, TailscaleStatus, TopShelf, TopShelfRecord, Track, TrackBrowseSort,
+        TrackDetails, TrackListing, TrackSet, TrackSource, Transfer, TransferFigure, TransferState,
+        TxtEntry, VizLevels, WaitingDownload,
     };
 
     #[uniffi::remote(Enum)]
@@ -4871,6 +4879,22 @@ mod types {
     pub struct CacheCleared {
         pub files: u64,
         pub bytes: u64,
+    }
+
+    /// What is saved to this device, for marks and menus.
+    #[uniffi::remote(Record)]
+    pub struct SavedMarks {
+        pub tracks: Vec<i64>,
+        pub albums: Vec<SavedShare>,
+        pub artists: Vec<SavedShare>,
+    }
+
+    /// How much of a record or an artist is saved: `saved` of `of`.
+    #[uniffi::remote(Record)]
+    pub struct SavedShare {
+        pub id: i64,
+        pub saved: u32,
+        pub of: u32,
     }
 
     /// What the download cache holds, by kind, against its limit.

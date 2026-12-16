@@ -79,6 +79,7 @@ private val Shelf.icon
         Shelf.Favourites -> KoanIcons.favourite
         Shelf.Recent -> KoanIcons.recentlyPlayed
         Shelf.Downloaded -> KoanIcons.onDevice
+        Shelf.Saved -> KoanIcons.saved
         is Shelf.Search -> KoanIcons.search
     }
 
@@ -86,7 +87,10 @@ private val Shelf.empty
     get() = when (this) {
         Shelf.Favourites -> "No favourites yet" to "Tap the heart on a track, record or artist to keep it here."
         Shelf.Recent -> "Nothing played lately" to "What you play shows up here."
-        Shelf.Downloaded -> "Nothing downloaded" to "Download a record from its menu to play it without a connection."
+        Shelf.Downloaded -> "Nothing on this device" to
+            "What can play here without the server: everything cached, saved or not. What is cached only to play goes when the cache needs the room; save it to keep it."
+        Shelf.Saved -> "Nothing saved yet" to
+            "Save a track, a record or an artist to keep it on this device. It downloads by itself, and stays until you unsave it."
         is Shelf.Search -> "Nothing matches" to null
     }
 

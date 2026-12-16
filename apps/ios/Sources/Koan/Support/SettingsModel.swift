@@ -284,11 +284,27 @@ final class SettingsModel {
         }
     }
 
+    /// What the cache holds, by kind, against its limit; nil when it cannot
+    /// be read.
+    func cacheUsage() async -> CacheUsage? {
+        try? await engine.cacheUsage()
+    }
+
+    /// Remove every download, saved or not: what was saved is unsaved with it.
     func clearCache() {
+        clear("Removing all downloads") { try await $0.clearDownloadCache() }
+    }
+
+    /// Remove what was cached to play, keeping what was saved.
+    func clearUnsaved() {
+        clear("Removing cached files") { try await $0.clearUnsavedDownloads() }
+    }
+
+    private func clear(_ what: String, _ call: @escaping @Sendable (KoanEngine) async throws -> CacheCleared) {
         let engine = self.engine
         Task {
-            let result = await activity.run("Clearing downloads", uses: [.downloads]) {
-                try await engine.clearDownloadCache()
+            let result = await activity.run(what, uses: [.downloads]) {
+                try await call(engine)
             }
             switch result {
             case .success(let c):

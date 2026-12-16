@@ -303,6 +303,13 @@ private struct RemoteSettings: View {
     @State private var choosingLimit = false
     /// A change to the cache that deletes files, waiting to be confirmed.
     @State private var pendingLimit: String?
+    /// Which of the two removals is waiting to be confirmed.
+    @State private var removing: Removal?
+    /// What the cache holds, by kind: read again whenever its size moves.
+    @State private var usage: CacheUsage?
+
+    private enum Removal { case cached, everything }
+    private struct UsageKey: Equatable { let bytes: UInt64; let library: UInt64 }
 
     init(model: SettingsModel) {
         _model = Bindable(model)
@@ -338,8 +345,34 @@ private struct RemoteSettings: View {
             Button("Cancel", role: .cancel) { pendingLimit = nil }
         } message: {
             Text(pendingLimit == "0"
-                ? "Tracks fetched to play that are not in the queue ahead are deleted now. Downloads you asked for and favourite records stay."
-                : "Downloads over the limit are deleted now, the tracks played longest ago first. Favourite records stay.")
+                ? "Tracks cached to play that are not in the queue ahead are deleted now. What you saved stays."
+                : "Cached files over the limit are deleted now, the tracks played longest ago first. What you saved stays.")
+        }
+        // Presenting the removal it was opened for, so the button removes
+        // what the dialog said whatever the binding has been reset to.
+        .confirmationDialog(
+            removing == .everything ? "Remove everything?" : "Remove cached files?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            titleVisibility: .visible,
+            presenting: removing
+        ) { what in
+            Button("Remove", role: .destructive) {
+                switch what {
+                case .cached: model.clearUnsaved()
+                case .everything: model.clearCache()
+                }
+                removing = nil
+            }
+            Button("Cancel", role: .cancel) { removing = nil }
+        } message: { what in
+            Text(what == .cached
+                ? "Every file cached to play is deleted from this device. What you saved stays."
+                : "Every downloaded file is deleted from this device, and what you saved is unsaved. The tracks stay in the library and download again when played.")
+        }
+        // Saving and unsaving move files without changing the cache's size,
+        // and the library moves with them.
+        .task(id: UsageKey(bytes: mirror.cacheBytes, library: mirror.libraryVersion)) {
+            usage = await model.cacheUsage()
         }
         .confirmationDialog(
             "Sign out of \(model.settings.remoteUrl)?",
@@ -523,13 +556,25 @@ private struct RemoteSettings: View {
                         .koanField(cacheLimit ?? limitGB, prompt: "50")
                     }
                 }
-                LabeledContent("Using") {
+                if let usage {
+                    UsageBar(usage: usage)
+                }
+                LabeledContent("Cached files") {
+                    HStack(spacing: KoanTheme.Space.l) {
+                        Text(Format.bytes(Int64(usage?.fetched ?? 0)))
+                            .monospacedDigit()
+                        Button("Remove") { removing = .cached }
+                            .koanButton(.compact, system: .bordered)
+                            .disabled(activity.conflicts(with: [.downloads]) || (usage?.fetched ?? 0) == 0)
+                    }
+                }
+                LabeledContent("Everything") {
                     HStack(spacing: KoanTheme.Space.l) {
                         Text(Format.bytes(Int64(mirror.cacheBytes)))
                             .monospacedDigit()
-                        Button("Clear") { model.clearCache() }
+                        Button("Remove") { removing = .everything }
                             .koanButton(.compact, system: .bordered)
-                            .disabled(activity.conflicts(with: [.downloads]))
+                            .disabled(activity.conflicts(with: [.downloads]) || mirror.cacheBytes == 0)
                     }
                 }
             } header: {
@@ -602,8 +647,8 @@ private struct RemoteSettings: View {
             lines.append("Nothing plays gaplessly, and each track waits for its download before it starts.")
         }
         switch keeping {
-        case .off: lines.append("Tracks are deleted once played. Downloads you ask for and favourite records stay.")
-        case .limited: lines.append("Past the limit, the tracks played longest ago are deleted first. Favourite records stay.")
+        case .off: lines.append("Tracks are deleted once played. What you saved stays.")
+        case .limited: lines.append("Past the limit, the tracks played longest ago are deleted first. What you saved stays.")
         case .unlimited: break
         }
         return lines.joined(separator: " ")

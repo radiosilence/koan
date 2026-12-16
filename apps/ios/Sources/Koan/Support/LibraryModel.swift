@@ -305,6 +305,55 @@ final class LibraryModel {
     private var readingFavourites = false
     private var favouritesStale = false
 
+    /// What is saved to this device: each saved track, and how much of each
+    /// record and artist is. Read again when the library moves, which every
+    /// save and unsave does; republished only when it changed.
+    private(set) var savedTrackIds: Set<Int64> = []
+    private(set) var savedAlbums: [Int64: SavedShare] = [:]
+    private(set) var savedArtists: [Int64: SavedShare] = [:]
+
+    func isSaved(track id: Int64) -> Bool { savedTrackIds.contains(id) }
+
+    /// Which of Save and Unsave a menu over these offers: Save while any of
+    /// it is not saved, Unsave while any is. A record or an artist with
+    /// nothing saved is offered Save alone; a playlist, whose tracks are not
+    /// known until it is picked, both.
+    func saveChoices(_ playable: Playable) -> (save: Bool, unsave: Bool) {
+        func share(_ s: SavedShare?) -> (Bool, Bool) {
+            guard let s else { return (true, false) }
+            return (s.saved < s.of, s.saved > 0)
+        }
+        switch playable {
+        case .track(let t): return saveChoices(trackIds: [t.id])
+        case .album(let a): return share(savedAlbums[a.id])
+        case .artist(let id, _): return share(savedArtists[id])
+        case .playlist: return (true, true)
+        }
+    }
+
+    func saveChoices(trackIds: [Int64]) -> (save: Bool, unsave: Bool) {
+        (trackIds.contains { !savedTrackIds.contains($0) }, trackIds.contains { savedTrackIds.contains($0) })
+    }
+
+    /// Moves with every read asked for: a read overtaken by a newer one is
+    /// not applied, since reads can finish out of order.
+    private var savedReads = 0
+
+    func refreshSaved() {
+        savedReads += 1
+        let asked = savedReads
+        let engine = self.engine
+        Task {
+            guard let marks = try? await engine.savedMarks(), asked == savedReads else { return }
+            let tracks = Set(marks.tracks)
+            let albums = Dictionary(marks.albums.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let artists = Dictionary(marks.artists.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            if tracks != savedTrackIds { savedTrackIds = tracks }
+            if albums != savedAlbums { savedAlbums = albums }
+            if artists != savedArtists { savedArtists = artists }
+        }
+    }
+
     func isFavourite(track id: Int64) -> Bool { favouriteTrackIds.contains(id) }
     func isFavourite(album id: Int64) -> Bool { favouriteAlbumIds.contains(id) }
     func isFavourite(artist id: Int64) -> Bool { favouriteArtistIds.contains(id) }
@@ -336,6 +385,7 @@ final class LibraryModel {
     init(engine: KoanEngine) {
         self.engine = engine
         refreshFavourites()
+        refreshSaved()
         if let stored = UserDefaults.standard.string(forKey: "albumSort"),
            let sort = AlbumSort(storageKey: stored) {
             albumSort = sort
@@ -763,7 +813,8 @@ final class LibraryModel {
         }
     }
 
-    /// Throw away every file cached from the server.
+    /// Throw away every file downloaded from the server, saved or not: what
+    /// was saved is unsaved with it.
     ///
     /// The library rows stay — they are what the server said exists — so the
     /// tracks remain playable and simply download again on demand. It holds the
@@ -772,9 +823,21 @@ final class LibraryModel {
     func clearDownloads() {
         guard activity?.conflicts(with: [.downloads]) != true else { return }
         let engine = self.engine
-        let job = activity?.begin("Clearing downloaded files", uses: [.downloads])
+        let job = activity?.begin("Removing all downloads", uses: [.downloads])
         Task {
             _ = try? await engine.clearDownloadCache()
+            if let job { activity?.end(job) }
+            loadStats()
+        }
+    }
+
+    /// Throw away what was cached to play, keeping what was saved.
+    func clearUnsavedDownloads() {
+        guard activity?.conflicts(with: [.downloads]) != true else { return }
+        let engine = self.engine
+        let job = activity?.begin("Removing cached files", uses: [.downloads])
+        Task {
+            _ = try? await engine.clearUnsavedDownloads()
             if let job { activity?.end(job) }
             loadStats()
         }
@@ -795,19 +858,19 @@ final class LibraryModel {
         }
     }
 
-    /// Pin these tracks to this device: fetched now, without queueing them,
-    /// and never evicted until unpinned. Tracks already downloaded are pinned
-    /// where they are, so asking for a record you have most of costs only the
-    /// rest of it.
-    func downloadToCache(trackIds: [Int64]) {
+    /// Save these tracks to this device: fetched now, without queueing them,
+    /// and never evicted until unsaved. Tracks already cached are saved where
+    /// they are, so asking for a record you have most of costs only the rest
+    /// of it.
+    func save(trackIds: [Int64]) {
         guard !trackIds.isEmpty else { return }
         let engine = self.engine
         Task { try? await engine.downloadToCache(trackIds: trackIds) }
     }
 
-    /// Unpin these tracks: their files stay, for eviction to take in turn,
-    /// and what has not arrived is fetched no more.
-    func unpin(trackIds: [Int64]) {
+    /// Unsave these tracks: their files stay, cached, for eviction to take
+    /// in turn, and what has not arrived is fetched no more.
+    func unsave(trackIds: [Int64]) {
         guard !trackIds.isEmpty else { return }
         let engine = self.engine
         Task { try? await engine.unpinDownloads(trackIds: trackIds) }
@@ -847,6 +910,7 @@ final class LibraryModel {
     func libraryChanged() {
         loadStats()
         refreshFavourites()
+        refreshSaved()
         reload()
     }
 
@@ -938,6 +1002,8 @@ private struct Request: Sendable {
             return (try? await engine.shelfSummary(shelf: .recent)).map { .shelf($0) } ?? .none
         case .onDevice:
             return (try? await engine.shelfSummary(shelf: .downloaded)).map { .shelf($0) } ?? .none
+        case .saved:
+            return (try? await engine.shelfSummary(shelf: .saved)).map { .shelf($0) } ?? .none
         }
     }
 }

@@ -389,15 +389,18 @@ struct QueueView: View {
                 Label("Go to Album", koan: Icon.album)
             }
             TrackInfoButton(trackId: trackId)
-            Button { library.downloadToCache(trackIds: [trackId]) } label: {
-                Label("Pin to Device", koan: Icon.downloads)
-            }
-            Button { library.unpin(trackIds: [trackId]) } label: {
-                Label("Unpin", koan: Icon.downloads)
+            if library.isSaved(track: trackId) {
+                Button { library.unsave(trackIds: [trackId]) } label: {
+                    Label("Unsave", koan: Icon.savedPending)
+                }
+            } else {
+                Button { library.save(trackIds: [trackId]) } label: {
+                    Label("Save", koan: Icon.saved)
+                }
             }
             if item.onDisk {
                 Button { library.clearDownloads(trackIds: [trackId]) } label: {
-                    Label("Remove Downloaded File", koan: Icon.clear)
+                    Label("Remove Cached File", koan: Icon.clear)
                 }
             }
             Button {
@@ -480,14 +483,20 @@ struct QueueView: View {
             Divider()
             AddToPlaylistMenu { [.tracks(ids: trackIds(in: ids))] }
             Divider()
-            Button { library.downloadToCache(trackIds: trackIds(in: ids)) } label: {
-                Label("Pin to Device", koan: Icon.downloads)
+            let picked = trackIds(in: ids)
+            let choices = library.saveChoices(trackIds: picked)
+            if choices.save {
+                Button { library.save(trackIds: picked) } label: {
+                    Label("Save All", koan: Icon.saved)
+                }
             }
-            Button { library.unpin(trackIds: trackIds(in: ids)) } label: {
-                Label("Unpin", koan: Icon.downloads)
+            if choices.unsave {
+                Button { library.unsave(trackIds: picked) } label: {
+                    Label("Unsave", koan: Icon.savedPending)
+                }
             }
-            Button { library.clearDownloads(trackIds: trackIds(in: ids)) } label: {
-                Label("Remove Downloaded Files", koan: Icon.clear)
+            Button { library.clearDownloads(trackIds: picked) } label: {
+                Label("Remove Cached Files", koan: Icon.clear)
             }
         }
     }

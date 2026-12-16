@@ -382,6 +382,7 @@ struct TabShell: View {
         (.artists, "Artists", Icon.artist),
         (.favourites, "Favourites", Icon.favourite),
         (.recentlyPlayed, "Recently Played", Icon.recentlyPlayed),
+        (.saved, "Saved", Icon.saved),
         (.onDevice, "Downloaded", Icon.onDevice),
         (.playHistory, "History", Icon.history),
         (.downloads, "Downloads", Icon.downloads),

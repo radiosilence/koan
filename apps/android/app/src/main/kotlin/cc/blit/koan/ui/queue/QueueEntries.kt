@@ -1,5 +1,12 @@
 package cc.blit.koan.ui.queue
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import cc.blit.koan.ui.library.availability
+import cc.blit.koan.ui.library.SavedMark
+import cc.blit.koan.ui.downloads.Saved
+import cc.blit.koan.ui.downloads.SaveChoices
+import cc.blit.koan.ui.downloads.saved
 import android.content.Context
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -499,8 +506,8 @@ private fun StatusMark(item: QueueItem, playing: Boolean) {
 }
 
 /**
- * Where the track's bytes are: arriving, with how far along, or only on the
- * server. Its own slot, since a track can be playing and still arriving.
+ * Where the track's bytes are: arriving, with how far along; saved, as a
+ * disk filled once here; or, unsaved, only on the server. Its own slot, since a track can be playing and still arriving.
  * Only a downloading row reads the transfer figures, which move many times a
  * second.
  */
@@ -520,7 +527,17 @@ private fun Availability(item: QueueItem) {
                 }
             }
         }
-        item.onServer && !item.onDisk -> KoanIcon(KoanIcons.cloud, "On the server", size = 12.sp, color = KoanTheme.color(KoanTone.Muted))
+        item.onServer && trackId != null -> {
+            // A saved track's disk; an unsaved one's cloud while it is only on the server.
+            val app = koanApp()
+            val isSaved by remember(trackId) {
+                Saved.of(app).marks.map { trackId in it.tracks }.distinctUntilChanged()
+            }.collectAsStateWithLifecycle(false)
+            val outOfReach by remember {
+                app.mirror.connection.map { it?.outOfReach == true }.distinctUntilChanged()
+            }.collectAsStateWithLifecycle(false)
+            if (isSaved || !item.onDisk) SavedMark(availability(item.onServer, item.onDisk, null, isSaved, outOfReach))
+        }
     }
 }
 
@@ -682,18 +699,22 @@ private fun TrackItems(row: QueueRow, trackIds: List<Long>, act: (() -> Unit) ->
         val (title, name) = if (heading) "Share Album" to (row as QueueRow.Album).group.album else "Share" to first.title
         KoanMenuItem(title, KoanIcons.share) { act { app.share(name) { trackIds } } }
     }
-    // Pinning applies on disk or not. A track knows whether its file is here, so
+    // Saving applies on disk or not: Save while some of it is not saved,
+    // Unsave while some is. A track knows whether its file is here, so
     // removing is offered only then; a run is usually part of the way there.
-    if (trackId != null) {
-        KoanMenuItem("Pin to Device", KoanIcons.downloads) { act { app.mirror.launch { downloadToCache(listOf(trackId)) } } }
-        KoanMenuItem("Unpin", KoanIcons.downloads) { act { app.mirror.launch { unpinDownloads(listOf(trackId)) } } }
-        if (first.onDisk) {
-            KoanMenuItem("Remove Download", KoanIcons.clear) { act { app.mirror.launch { clearDownloads(listOf(trackId)) } } }
+    val marks by saved().marks.collectAsStateWithLifecycle()
+    val ids = trackId?.let { listOf(it) } ?: trackIds
+    val choices = SaveChoices.of(ids, marks.tracks)
+    if (choices.save) {
+        KoanMenuItem(if (trackId != null) "Save" else "Save All", KoanIcons.saved) { act { app.mirror.launch { downloadToCache(ids) } } }
+    }
+    if (choices.unsave) {
+        KoanMenuItem("Unsave", KoanIcons.savedPending) { act { app.mirror.launch { unpinDownloads(ids) } } }
+    }
+    if (trackId == null || first.onDisk) {
+        KoanMenuItem(if (trackId != null) "Remove Cached File" else "Remove Cached Files", KoanIcons.clear) {
+            act { app.mirror.launch { clearDownloads(ids) } }
         }
-    } else {
-        KoanMenuItem("Pin All to Device", KoanIcons.downloads) { act { app.mirror.launch { downloadToCache(trackIds) } } }
-        KoanMenuItem("Unpin", KoanIcons.downloads) { act { app.mirror.launch { unpinDownloads(trackIds) } } }
-        KoanMenuItem("Remove Downloads", KoanIcons.clear) { act { app.mirror.launch { clearDownloads(trackIds) } } }
     }
 }
 

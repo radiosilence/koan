@@ -54,8 +54,17 @@ struct DownloadMenu: View {
             Label("Show in Library", koan: Icon.album)
         }
         if transfer.state == .done {
+            if library.isSaved(track: transfer.trackId) {
+                Button { library.unsave(trackIds: [transfer.trackId]) } label: {
+                    Label("Unsave", koan: Icon.savedPending)
+                }
+            } else {
+                Button { library.save(trackIds: [transfer.trackId]) } label: {
+                    Label("Save", koan: Icon.saved)
+                }
+            }
             Button { library.clearDownloads(trackIds: [transfer.trackId]) } label: {
-                Label("Remove Downloaded File", koan: Icon.clear)
+                Label("Remove Cached File", koan: Icon.clear)
             }
         }
     }

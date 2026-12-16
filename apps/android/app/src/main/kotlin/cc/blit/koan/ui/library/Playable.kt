@@ -1,5 +1,7 @@
 package cc.blit.koan.ui.library
 
+import cc.blit.koan.ui.downloads.SaveChoices
+import cc.blit.koan.ui.downloads.saved
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
@@ -64,8 +66,8 @@ fun KoanApp.play(playable: Playable, shuffled: Boolean = false) =
 
 /**
  * The long-press menu for a playable thing, anchored where it is placed.
- * Play, Play Next, Add to Queue and Shuffle; the heart; fetching or removing
- * downloads; the record and artist it belongs to; then whatever the page
+ * Play, Play Next, Add to Queue and Shuffle; the heart; saving, unsaving
+ * and removing cached files; the record and artist it belongs to; then whatever the page
  * adds for it in `more`.
  */
 @Composable
@@ -77,6 +79,7 @@ fun PlayableMenu(playable: Playable, expanded: Boolean, more: @Composable Column
     val favouriteTracks by store.tracks.collectAsStateWithLifecycle()
     val favouriteAlbums by store.albums.collectAsStateWithLifecycle()
     val favouriteArtists by store.artists.collectAsStateWithLifecycle()
+    val marks by saved().marks.collectAsStateWithLifecycle()
     fun act(block: suspend KoanEngine.(List<Long>) -> Unit) {
         onDismiss()
         app.mirror.launch {
@@ -109,20 +112,21 @@ fun PlayableMenu(playable: Playable, expanded: Boolean, more: @Composable Column
                 }
             }
             if (signedIn) KoanMenuItem("Share", KoanIcons.share) { onDismiss(); app.share(playable) }
-            // Pinning applies whether the file is here or not: one downloaded
-            // to play is pinned where it is, and never evicted until unpinned.
+            // Saving applies whether the file is here or not: one cached to
+            // play is saved where it is, and never evicted until unsaved. Save
+            // is offered while some of it is not saved, Unsave while some is.
             // A track knows whether its file is here, so removing is offered
             // only then; a record or an artist is usually part of the way.
-            if (playable is Playable.OfTrack) {
-                KoanMenuItem("Pin to Device", KoanIcons.downloads) { act { ids -> downloadToCache(ids) } }
-                KoanMenuItem("Unpin", KoanIcons.downloads) { act { ids -> unpinDownloads(ids) } }
-                if (playable.track.onDisk) {
-                    KoanMenuItem("Remove Download", KoanIcons.clear) { act { ids -> clearDownloads(ids) } }
-                }
-            } else {
-                KoanMenuItem("Pin All to Device", KoanIcons.downloads) { act { ids -> downloadToCache(ids) } }
-                KoanMenuItem("Unpin", KoanIcons.downloads) { act { ids -> unpinDownloads(ids) } }
-                KoanMenuItem("Remove Downloads", KoanIcons.clear) { act { ids -> clearDownloads(ids) } }
+            val choices = when (playable) {
+                is Playable.OfTrack -> SaveChoices.of(listOf(playable.track.id), marks.tracks)
+                is Playable.OfAlbum -> SaveChoices.of(marks.albums[playable.album.id])
+                is Playable.OfArtist -> SaveChoices.of(marks.artists[playable.id])
+            }
+            val single = playable is Playable.OfTrack
+            if (choices.save) KoanMenuItem(if (single) "Save" else "Save All", KoanIcons.saved) { act { ids -> downloadToCache(ids) } }
+            if (choices.unsave) KoanMenuItem("Unsave", KoanIcons.savedPending) { act { ids -> unpinDownloads(ids) } }
+            if (!single || (playable as Playable.OfTrack).track.onDisk) {
+                KoanMenuItem(if (single) "Remove Cached File" else "Remove Cached Files", KoanIcons.clear) { act { ids -> clearDownloads(ids) } }
             }
             val albumId = when (playable) {
                 is Playable.OfTrack -> playable.track.albumId
