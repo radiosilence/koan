@@ -21,7 +21,7 @@ use crate::slot::Wrap;
 /// The page's `<head>` contents, before the app's own: `<head>{{ head }}</head>`.
 ///
 /// It writes the charset first, within the bytes a browser sniffs; the viewport, reaching under a phone's notch and
-/// home indicator; both colour schemes, with the browser's chrome in the kit's ground for each; the font's preload,
+/// home indicator; both colour schemes, with the browser's chrome in the page's ground for each; the font's preload,
 /// at the URL the stylesheet asks for it by; the stylesheet; the import map; and Datastar.
 #[must_use = "a head draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
@@ -32,6 +32,8 @@ pub struct Head<'a> {
     datastar: Option<String>,
     import_map: Option<ImportMap>,
     noindex: bool,
+    /// The page's ground in the dark scheme, then in the light.
+    grounds: (Text<'a>, Text<'a>),
 }
 
 impl<'a> Head<'a> {
@@ -44,6 +46,7 @@ impl<'a> Head<'a> {
             datastar: None,
             import_map: None,
             noindex: false,
+            grounds: ("#1e1e1e".into(), "#ffffff".into()),
         }
     }
 
@@ -69,6 +72,13 @@ impl<'a> Head<'a> {
     /// Kept out of search engines: a signed-in page, a sign-in page, a share link.
     pub fn noindex(mut self) -> Self {
         self.noindex = true;
+        self
+    }
+
+    /// The colours the browser draws its chrome in, for a site that overrides `--bg`: its values in the dark scheme and in
+    /// the light. A browser reads them from the markup, so they are given here as well as in the stylesheet.
+    pub fn grounds(mut self, dark: impl Into<Text<'a>>, light: impl Into<Text<'a>>) -> Self {
+        self.grounds = (dark.into(), light.into());
         self
     }
 
@@ -426,6 +436,21 @@ mod tests {
                 tokens.contains(&format!("--bg: {ground};")),
                 "tokens.css's {scheme} ground is no longer {ground}"
             );
+            assert!(
+                head.contains(&format!(
+                    "content=\"{ground}\" media=\"(prefers-color-scheme: {scheme})\""
+                )),
+                "{head}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_site_with_its_own_grounds_gives_them_to_the_browser_chrome() {
+        let head = Head::new("app.css")
+            .grounds("#333333", "#fafafa")
+            .to_string();
+        for (scheme, ground) in [("dark", "#333333"), ("light", "#fafafa")] {
             assert!(
                 head.contains(&format!(
                     "content=\"{ground}\" media=\"(prefers-color-scheme: {scheme})\""

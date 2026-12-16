@@ -44,7 +44,7 @@
 <section id="Head" class="mb-20 scroll-mt-32">
   <h2 class="mt-0 text-title normal-case">Head</h2>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The page&#39;s <code class="text-strong">&#60;head&#62;</code> contents, before the app&#39;s own: <code class="text-strong">&#60;head&#62;{{ head }}&#60;/head&#62;</code>.</p>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">It writes the charset first, within the bytes a browser sniffs; the viewport, reaching under a phone&#39;s notch and home indicator; both colour schemes, with the browser&#39;s chrome in the kit&#39;s ground for each; the font&#39;s preload, at the URL the stylesheet asks for it by; the stylesheet; the import map; and Datastar.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">It writes the charset first, within the bytes a browser sniffs; the viewport, reaching under a phone&#39;s notch and home indicator; both colour schemes, with the browser&#39;s chrome in the page&#39;s ground for each; the font&#39;s preload, at the URL the stylesheet asks for it by; the stylesheet; the import map; and Datastar.</p>
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
   <figcaption class="min-w-0">
@@ -110,6 +110,12 @@
     <dt class="wrap-anywhere text-strong">noindex()</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>Kept out of search engines: a signed-in page, a sign-in page, a share link.</span>
+    </dd>
+  </div>
+  <div id="Head.grounds" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">grounds(dark: Text, light: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The colours the browser draws its chrome in, for a site that overrides <code class="text-strong">--bg</code>: its values in the dark scheme and in the light. A browser reads them from the markup, so they are given here as well as in the stylesheet.</span>
     </dd>
   </div>
   <div id="Head.html" class="grid scroll-mt-32 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
