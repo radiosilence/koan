@@ -1,0 +1,29 @@
+{#- kit.koan.rocks: the two kits, and the way into each. The page's layout is utilities; everything else is the web kit. -#}
+<!doctype html>
+<html lang="en-GB">
+<head>
+{{ head }}
+<meta name="description" content="The kōan kit: one design system as components for web pages and for GPUI apps.">
+<link rel="icon" href="data:,">
+</head>
+<body>
+{{ kit::SkipLink::new("skip to content", "main") }}
+{% filter kit::wrap(kit::TopBar::new("kōan kit", "./")) %}{{ kit::Link::new("kōan", "https://koan.rocks") }}{{ kit::Link::new("github", "https://github.com/radiosilence/koan") }}{% endfilter %}
+<main id="main" class="mx-auto w-full max-w-7xl px-4 pt-12 sm:px-8 lg:pt-16">
+<h1 class="mt-0">the kōan kit</h1>
+<p class="mb-14 max-w-[64ch]">One design, as components for web pages and for GPUI apps. The colours, the type, the icons and the names are the same in both.</p>
+<div class="mb-20 grid grid-cols-1 gap-x-12 gap-y-16 lg:grid-cols-2">
+  {%- for each in kits %}
+  <section class="grid content-start gap-5 border-t border-rule pt-6">
+    <h2 class="m-0 text-title"><a href="{{ each.href }}" class="text-strong">{{ each.name }}</a></h2>
+    <p class="m-0 max-w-[56ch] text-muted">{{ each.about }}</p>
+    <div class="grid gap-5 py-3">{{ each.drawn }}</div>
+    <pre class="code m-0 block text-fine wrap-anywhere whitespace-pre-wrap">{{ each.code }}</pre>
+    <p class="m-0 flex flex-wrap gap-x-6 gap-y-2"><a href="{{ each.href }}">components</a><a href="{{ each.href }}getting-started/">getting started</a></p>
+  </section>
+  {%- endfor %}
+</div>
+</main>
+{{ kit::Footer::new() }}
+</body>
+</html>

@@ -92,7 +92,7 @@
 {#- A component: what it is, each state, its contract. -#}
 {% macro component(each) %}
 <section id="{{ each.anchor }}" class="mb-20 scroll-mt-24">
-  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title {% if each.contract.is_some() %}normal-case{% endif %}">{{ each.name }}</h2>{% if each.contract.is_some() %}<a href="#{{ each.anchor }}-contract" class="text-meta">contract</a>{% endif %}</div>
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title {% if each.contract.is_some() %}normal-case{% endif %}">{{ each.name }}</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta">{% if let Some((label, href)) = each.counterpart %}<a href="{{ href }}">{{ label }}</a>{% endif %}{% if each.contract.is_some() %}<a href="#{{ each.anchor }}-contract">contract</a>{% endif %}</div></div>
   {%- if let Some(contract) = each.contract %}
   {%- for about in contract.about.iter() %}
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">{{ about }}</p>

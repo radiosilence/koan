@@ -4,6 +4,8 @@
 //! restarts it, so there is nothing to re-read while running.
 
 mod docs;
+mod gpui;
+mod kit;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -88,7 +90,7 @@ fn pages(repo: &Path, assets: &Assets) -> anyhow::Result<BTreeMap<String, String
     pages.insert("/privacy/".to_owned(), Privacy { assets }.render()?);
     pages.insert("/join/".to_owned(), Join { assets }.render()?);
     pages.insert("/pair/".to_owned(), Pair { assets }.render()?);
-    pages.extend(storybook(repo, assets)?);
+    pages.extend(kit::pages(repo, assets)?);
 
     let (sections, rendered) = docs::render(repo, assets)?;
     let index = docs::Doc {
@@ -114,52 +116,6 @@ fn pages(repo: &Path, assets: &Assets) -> anyhow::Result<BTreeMap<String, String
         pages.insert(path, page.render()?);
     }
     Ok(pages)
-}
-
-/// The web kit's storybook as the kit generates it, with its stylesheet and
-/// font at their published names. It is published under `ui/` and links its
-/// pages and assets relatively, so it works at koan.rocks/ui/ and at
-/// kit.koan.rocks, which serves this directory as its root.
-fn storybook(repo: &Path, assets: &Assets) -> anyhow::Result<Vec<(String, String)>> {
-    let dir = repo.join("koan-kit-web/storybook");
-    let page = |file: &Path, path: &str, root: &str| -> anyhow::Result<(String, String)> {
-        let mut html =
-            std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
-        for name in ["out.css", "geist-mono.woff2"] {
-            let published = assets.href(&format!("ui/{name}"));
-            let published = published.trim_start_matches("/ui/");
-            html = replace_href(
-                &html,
-                &format!("{root}{name}"),
-                &format!("{root}{published}"),
-            )?;
-        }
-        Ok((path.to_owned(), html))
-    };
-    let mut pages = vec![page(&dir.join("index.html"), "/ui/", "")?];
-    for entry in std::fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
-        let entry = entry?;
-        let file = entry.path().join("index.html");
-        if file.is_file() {
-            let path = format!("/ui/{}/", entry.file_name().display());
-            pages.push(page(&file, &path, "../")?);
-        }
-    }
-    Ok(pages)
-}
-
-/// Replaces the one `href` that starts with `name`, query and all.
-fn replace_href(html: &str, name: &str, with: &str) -> anyhow::Result<String> {
-    let needle = format!("href=\"{name}");
-    let Some(start) = html.find(&needle) else {
-        bail!("the storybook no longer links {name}");
-    };
-    let value = start + "href=\"".len();
-    let end = value
-        + html[value..]
-            .find('"')
-            .context("an unterminated href in the storybook")?;
-    Ok(format!("{}{with}{}", &html[..value], &html[end..]))
 }
 
 /// A link to a heading that a page does not have is a typo, or a heading

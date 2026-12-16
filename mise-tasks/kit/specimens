@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Draw koan-kit's components for kit.koan.rocks (macOS)"
+#
+# Each specimen in crates/koan-kit/src/storybook/specimens.rs, dark and light,
+# and the code that drew it: site/public/ui/gpui/ and site/kit/specimens.json.
+# Run it after changing a specimen or how a component looks.
+set -euo pipefail
+cargo run -q -p koan-kit --example specimens -- "${MISE_PROJECT_ROOT}/site"

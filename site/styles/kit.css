@@ -1,0 +1,6 @@
+/* kit.koan.rocks: the kit, and the utilities its storybooks and the page before them use. */
+@import "tailwindcss" source(none);
+@source "../templates/kit";
+@source "../../koan-kit-web/templates";
+@source "../../koan-kit-web/storybook/**/*.html";
+@import "../../koan-kit-web/theme.css";

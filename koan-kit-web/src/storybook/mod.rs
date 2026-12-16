@@ -26,8 +26,8 @@ use askama_datastar::Html;
 
 use crate as kit;
 use crate::attrs::render;
-pub use arrangement::Arranged;
 use arrangement::PAGES;
+pub use arrangement::{Arranged, COUNTERPARTS};
 use contract::{Api, Ask, Method, Need, Piece};
 use prose::{Is, Prose};
 
@@ -49,9 +49,11 @@ pub struct Book {
     /// Something composed from the components, for the introduction.
     pub sample: Entry,
     /// Every page, in the order of the navigation. The first is the introduction.
-    pub pages: &'static [Arranged],
+    pub pages: Vec<Arranged>,
     /// Every component the pages name, with its examples.
     pub components: Vec<Component>,
+    /// Where a component's counterpart in the other kit is: its name, what the link says, and the address.
+    pub counterparts: BTreeMap<&'static str, (String, String)>,
     /// The icons with their names, shown on the page called `icons`.
     pub glyphs: Vec<(Html, String)>,
     /// What the source says of each type.
@@ -273,11 +275,15 @@ struct Shown {
     anchor: String,
     contract: Option<Contract>,
     examples: Vec<Example>,
+    /// Its counterpart in the other kit, and where that is.
+    counterpart: Option<(String, String)>,
 }
 
 impl Shown {
-    fn new(component: &Component, source: &Source, places: &Places, live: bool) -> Self {
+    fn new(component: &Component, book: &Book, places: &Places, live: bool) -> Self {
+        let source = &book.source;
         Self {
+            counterpart: book.counterparts.get(component.name).cloned(),
             name: component.name,
             anchor: anchor(component.name),
             contract: source.apis.get(component.name).map(|api| Contract {
@@ -380,7 +386,9 @@ struct Shell {
 /// Where the kit's source is.
 const SOURCE: &str = "https://github.com/radiosilence/koan/tree/main/koan-kit-web";
 
-fn anchor(name: &str) -> String {
+/// The id a heading or a component has on its page.
+#[must_use]
+pub fn anchor(name: &str) -> String {
     name.replace(' ', "-")
 }
 
@@ -410,7 +418,7 @@ impl Shell {
             head
         };
         let mut nav: Vec<NavGroup> = Vec::new();
-        for each in book.pages {
+        for each in &book.pages {
             if nav.last().is_none_or(|group| group.name != each.group) {
                 nav.push(NavGroup {
                     name: each.group,
@@ -608,8 +616,15 @@ fn web() -> Book {
         description: "The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.",
         about: render(&About),
         sample: stories::sample(),
-        pages: PAGES,
+        pages: PAGES.to_vec(),
         components: stories::components(),
+        counterparts: COUNTERPARTS
+            .iter()
+            .map(|(name, page, theirs)| {
+                let at = format!("https://kit.koan.rocks/gpui/{page}/#{}", anchor(theirs));
+                (*name, (format!("{theirs} for GPUI"), at))
+            })
+            .collect(),
         glyphs: kit::icon::ALL
             .iter()
             .map(|glyph| {
@@ -703,7 +718,7 @@ impl Book {
             }),
             slug => {
                 let layout = prose::uncommented(include_str!("../../templates/story/shell.html"));
-                let sections = prose::sections(page.guide, layout);
+                let sections = prose::sections(&page.guide, layout);
                 let names: Vec<&str> = sections
                     .iter()
                     .map(|section| section.heading.as_str())
@@ -746,7 +761,7 @@ impl Book {
                                 .iter()
                                 .find(|component| component.name == *name)
                         })
-                        .map(|component| Shown::new(component, &self.source, places, live))
+                        .map(|component| Shown::new(component, self, places, live))
                         .collect(),
                 })
             }

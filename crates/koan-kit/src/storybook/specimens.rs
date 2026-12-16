@@ -11,6 +11,8 @@ use gpui::*;
 use crate::components::chart::{Axis, Chart, Legend, Series, Swatch};
 use crate::components::field::FieldState;
 use crate::components::*;
+// Named, since GPUI has types of these names too.
+use crate::components::{Inspector, Menu, Text};
 use crate::theme::{Icon, KoanIcon, KoanStyled, Look, Space, Tone, TypeRole};
 
 /// What draws a specimen.
@@ -381,6 +383,26 @@ fn feedback() -> Vec<Specimen> {
                     .note("ReplayGain does not apply there.")
             })
         }),
+        specimen!("a sheet", 480.0, |look, _, _| {
+            sheet::panel("rename", look)
+                .child(sheet::head("rename the playlist", vec![], look))
+                .child(sheet::band(
+                    Text::new(TypeRole::Body).child("Sunday morning becomes Sunday."),
+                    look,
+                ))
+                .child(sheet::foot(
+                    vec![],
+                    vec![
+                        Button::new("cancel", ButtonKind::Standard)
+                            .label("cancel")
+                            .into_any_element(),
+                        Button::new("rename", ButtonKind::Prominent)
+                            .label("rename")
+                            .into_any_element(),
+                    ],
+                    look,
+                ))
+        }),
         specimen!("Tooltip", _, |_, _, cx| cx
             .new(|_| Tooltip::new("add to queue"))),
         specimen!("CommandBar", 600.0, |look, window, cx| {
@@ -492,10 +514,10 @@ fn content() -> Vec<Specimen> {
             .heart(true, false, true)
         }),
         specimen!("Heart", _, |_, _, _| Heart::new("heart", true)),
-        specimen!("PlayingBars", _, |_, _, _| {
+        specimen!("PlayingBars", _, |look, _, _| {
             let levels = BarLevels::new();
             levels.hold([0.7, 0.45, 0.25]);
-            PlayingBars::new(&levels)
+            PlayingBars::new(look.accent.hsla(), move |_, _, _| Some(levels.clone()))
         }),
         specimen!("DetailGroup", 480.0, |_, _, _| {
             DetailGroup::new("File")
@@ -536,6 +558,21 @@ fn content() -> Vec<Specimen> {
 
 fn page() -> Vec<Specimen> {
     vec![
+        specimen!("Page", 640.0, |look, _, _| {
+            let form = Form::new("playback").section(
+                FormSection::titled("playback")
+                    .row(Toggle::new("shuffle", "shuffle", true))
+                    .row(FormRow::new("quality").control(Segmented::new(
+                        "quality",
+                        ["original", "high", "low"],
+                        0,
+                    )))
+                    .footer("Low quality is used only on a metered connection."),
+            );
+            div().h(look.spaced(300.0)).child(
+                Page::new(PageHeader::new("playback").detail("this device")).body(form.build(look)),
+            )
+        }),
         specimen!("PageHeader", 600.0, |_, _, _| {
             PageHeader::new("albums")
                 .detail(
