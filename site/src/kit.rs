@@ -243,11 +243,16 @@ fn gpui(repo: &Path, assets: &Assets, specimens: &[Specimen]) -> anyhow::Result<
         "theme",
         "theme/icons",
     ] {
-        for entry in std::fs::read_dir(source.join(dir))? {
-            let file = entry?.path();
-            // The icons' names, which the page of icons shows as they are drawn.
+        let mut files = std::fs::read_dir(source.join(dir))?
+            .map(|entry| Ok(entry?.path()))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        // In one order on every machine.
+        files.sort();
+        for file in files {
+            // Not the icons' names, which the page of icons shows as they are drawn.
             if file.extension().is_some_and(|kind| kind == "rs") && !file.ends_with("glyphs.rs") {
-                modules.push((file.display().to_string(), std::fs::read_to_string(&file)?));
+                let source = std::fs::read_to_string(&file)?;
+                modules.push((file.display().to_string(), source));
             }
         }
     }

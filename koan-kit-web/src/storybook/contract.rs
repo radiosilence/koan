@@ -5,7 +5,7 @@
 //! `stories.rs` as [`Need`]s and [`Ask`]s, and the tests hold it to the markup the component writes and to the methods
 //! it has, so neither half can drift from the code.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use syn::{
     Attribute, Expr, Fields, FnArg, GenericArgument, ImplItem, ImplItemFn, Item, Lit, Meta, Pat,
@@ -201,14 +201,39 @@ pub fn read() -> BTreeMap<String, Api> {
     apis
 }
 
-/// Every public type in `sources`, each a module's name and its Rust, and what its source says of it.
+/// The type an item declares.
+fn declares(item: &Item) -> Option<String> {
+    match item {
+        Item::Struct(item) => Some(item.ident.to_string()),
+        Item::Enum(item) => Some(item.ident.to_string()),
+        _ => None,
+    }
+}
+
+/// The type an `impl` block is for.
+fn implements(item: &Item) -> Option<String> {
+    let Item::Impl(item) = item else { return None };
+    let Type::Path(this) = &*item.self_ty else {
+        return None;
+    };
+    Some(this.path.segments.last()?.ident.to_string())
+}
+
+/// Every public type in `sources`, each a module's name and its Rust, and what its source says of it. Where two modules
+/// each have a type of one name, it is the first's.
 pub fn read_sources<'a>(
     sources: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> BTreeMap<String, Api> {
     let mut apis = BTreeMap::new();
+    let mut declared = BTreeSet::new();
     for (module, source) in sources {
-        let file =
+        let mut file =
             syn::parse_file(source).unwrap_or_else(|error| panic!("{module} parses: {error}"));
+        let here: BTreeSet<String> = file.items.iter().filter_map(declares).collect();
+        file.items.retain(|item| {
+            let of = declares(item).or_else(|| implements(item));
+            !of.is_some_and(|name| here.contains(&name) && declared.contains(&name))
+        });
         add(&file.items, &mut apis);
         // Props written once for several components by a macro of the module's own: read as if written for each.
         for item in &file.items {
@@ -220,6 +245,7 @@ pub fn read_sources<'a>(
                 add(&body, &mut apis);
             }
         }
+        declared.extend(here);
     }
     apis
 }
@@ -467,4 +493,26 @@ fn doc(attrs: &[Attribute]) -> (Vec<Prose>, Vec<Prose>) {
     let text = lines.join("\n");
     let (said, panics) = text.split_once("# Panics").unwrap_or((&text, ""));
     (prose::paragraphs(said), prose::paragraphs(panics))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn two_types_of_one_name_are_not_mixed() {
+        let read = super::read_sources([
+            (
+                "shown",
+                "/// Shown.\npub struct Veil; impl Veil { pub fn new() -> Self { Self } }",
+            ),
+            (
+                "other",
+                "/// Other.\npub struct Veil; impl Veil { pub fn other(self) -> Self { self } }",
+            ),
+            ("more", "impl Veil { pub fn more(self) -> Self { self } }"),
+        ]);
+        let veil = &read["Veil"];
+        let props: Vec<_> = veil.props.iter().map(|prop| prop.name.as_str()).collect();
+        assert_eq!(veil.makes.len(), 1);
+        assert_eq!(props, ["more"]);
+    }
 }
