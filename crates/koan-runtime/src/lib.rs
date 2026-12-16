@@ -6935,29 +6935,50 @@ impl KoanEngine {
         // sees files left by a previous run.
         let cfg = Config::cached();
         koan_core::helpers::sweep_partial_downloads(&cfg);
-        // Before the session is restored, so the queue finds its downloads.
-        if let Err(e) = koan_core::helpers::relocate_cached_paths(&db, &cfg.cache_dir()) {
-            log::warn!("could not re-root cached paths: {e}");
+        // Before the session is restored, so the queue finds its downloads:
+        // in the cache and among the pins, wherever each is kept.
+        let download_dirs = cfg.download_dirs();
+        for dir in &download_dirs {
+            if let Err(e) = koan_core::helpers::relocate_cached_paths(&db, dir) {
+                log::warn!(
+                    "could not re-root cached paths under {}: {e}",
+                    dir.display()
+                );
+            }
         }
-        // Once, off the launch path; the count is kept from here on. Files
-        // the cache holds unrecorded are matched to their tracks after the
-        // re-rooting, which they would otherwise be mistaken for.
+        if download_dirs.len() > 1 {
+            koan_core::places::keep_out_of_backup(&cfg.pinned_dir());
+        }
+        // Once, off the launch path; the count is kept from here on. The
+        // library is first brought in line with the disk: downloads it
+        // records that are gone are forgotten, pins kept by the cache are
+        // moved where the system leaves them, and files held unrecorded are
+        // matched to their tracks, after the re-rooting, which they would
+        // otherwise be mistaken for.
         {
             let cfg = cfg.clone();
             std::thread::Builder::new()
                 .name("koan-cache-measure".into())
                 .spawn(move || {
-                    koan_core::helpers::measure_cache(&cfg);
-                    let adopted = koan_core::db::pool::shared()
+                    let checked = koan_core::db::pool::shared()
                         .get()
                         .map_err(|e| e.to_string())
                         .and_then(|db| {
+                            koan_core::helpers::forget_missing_downloads(&db, None)
+                                .map_err(|e| e.to_string())?;
+                            koan_core::helpers::place_downloads(&db, &cfg, None);
                             koan_core::helpers::adopt_cached_files(&db, &cfg.cache_dir())
-                                .map_err(|e| e.to_string())
+                                .map_err(|e| e.to_string())?;
+                            if cfg.download_dirs().len() > 1 {
+                                koan_core::helpers::adopt_pinned_files(&db, &cfg.pinned_dir())
+                                    .map_err(|e| e.to_string())?;
+                            }
+                            Ok(())
                         });
-                    if let Err(e) = adopted {
-                        log::warn!("could not record unrecorded downloads: {e}");
+                    if let Err(e) = checked {
+                        log::warn!("could not check the downloads against the disk: {e}");
                     }
+                    koan_core::helpers::measure_cache(&cfg);
                 })
                 .ok();
         }

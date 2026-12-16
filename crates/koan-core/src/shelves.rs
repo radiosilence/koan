@@ -104,6 +104,7 @@ impl<'a> Shelf<'a> {
                     kept: true,
                     ..Default::default()
                 },
+                all_kept: true,
                 order: ArtistOrder::Name,
                 ..Default::default()
             },
@@ -457,6 +458,9 @@ mod tests {
             .execute("UPDATE tracks SET path = NULL", [])
             .unwrap();
         db.conn
+            .execute("UPDATE albums SET remote_id = 'r' || id", [])
+            .unwrap();
+        db.conn
             .execute(
                 "UPDATE tracks SET cached_path = '/cache/' || title, cache_pinned = 1
                   WHERE title IN ('Moss One', 'Tide One', 'Tide Two')",
@@ -481,8 +485,55 @@ mod tests {
             .collect();
         assert_eq!(albums, [("Tide", Some((2, 2))), ("Moss", Some((1, 2)))]);
         let artists: Vec<_> = s.artists.preview.iter().map(|a| a.name.as_str()).collect();
-        assert_eq!(artists, ["Ayla", "Bryn"]);
+        // Ayla is half kept (Moss Two was only fetched to play), so only
+        // Bryn, all of whose records are kept, is a downloaded artist.
+        assert_eq!(artists, ["Bryn"]);
         assert_eq!(s.tracks.total, 3);
+    }
+
+    #[test]
+    fn a_whole_artist_is_judged_over_the_records_the_filter_lets_through() {
+        let db = db();
+        library(&db);
+        upsert_track(&db.conn, &sample_meta("Reef One", "Bryn", "Reef")).unwrap();
+        db.conn
+            .execute("UPDATE tracks SET path = NULL", [])
+            .unwrap();
+        db.conn
+            .execute(
+                "UPDATE albums SET remote_id = 'r' || id,
+                        codec = CASE title WHEN 'Reef' THEN 'MP3' ELSE 'FLAC' END",
+                [],
+            )
+            .unwrap();
+        db.conn
+            .execute(
+                "UPDATE tracks SET cached_path = '/cache/' || title, cache_pinned = 1
+                  WHERE title LIKE 'Tide %'",
+                [],
+            )
+            .unwrap();
+        let names = |q: &ArtistQuery| -> Vec<String> {
+            queries::list_artists(&db.conn, q)
+                .unwrap()
+                .into_iter()
+                .map(|a| a.name)
+                .collect()
+        };
+        let downloaded = Shelf::Downloaded.artists(queries::LOCAL_USER, NOW);
+        assert!(names(&downloaded).is_empty(), "Reef is not here");
+        let lossless = ArtistQuery {
+            filter: AlbumFilter {
+                lossless: true,
+                ..downloaded.filter
+            },
+            ..downloaded
+        };
+        assert_eq!(
+            names(&lossless),
+            ["Bryn"],
+            "every lossless record of Bryn's is"
+        );
     }
 
     #[test]

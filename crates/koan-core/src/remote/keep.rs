@@ -22,6 +22,13 @@ enum Change {
     /// Downloads were cleared: what is still owed goes to the queue, in
     /// order behind every ask made before the clear.
     Cleared(std::collections::HashSet<i64>),
+    /// The player found these tracks' files gone: the library forgets them.
+    Lost(Vec<i64>),
+    /// Downloads arrived and the queue has been told where: put the pinned
+    /// ones where the system leaves them alone. Sent after `Arrived`, once
+    /// the transfer is settled, so the queue's items hold the path the move
+    /// repoints.
+    Place(Vec<i64>),
 }
 
 fn lane() -> Option<&'static crossbeam_channel::Sender<Change>> {
@@ -56,9 +63,18 @@ fn write(change: &Change) {
                 Change::Unwant(ids) => queries::unwant(&db.conn, ids),
                 Change::Unpin(ids) => queries::unpin(&db.conn, ids),
                 Change::Arrived(ids) => queries::pin_cached(&db.conn, ids),
-                Change::Cleared(_) => Ok(()),
+                Change::Lost(ids) => {
+                    crate::helpers::forget_missing_downloads(&db, Some(ids)).map(|_| ())
+                }
+                Change::Cleared(_) | Change::Place(_) => Ok(()),
             }
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+            // A pin goes where the system leaves it alone; an unpin back to
+            // the cache, where eviction may take it.
+            if let Change::Want(ids) | Change::Unpin(ids) | Change::Place(ids) = change {
+                crate::helpers::place_downloads(&db, &crate::config::Config::cached(), Some(ids));
+            }
+            Ok(())
         });
     match result {
         // A pin or an unpin moves what the Downloaded shelf holds.
@@ -117,6 +133,30 @@ pub fn pin_arrived(track_ids: &[i64]) {
     }
     if let Some(lane) = lane() {
         lane.send(Change::Arrived(track_ids.to_vec())).ok();
+    }
+}
+
+/// Downloads arrived and were settled: move the pinned ones out of the
+/// cache (`Change::Place`). Only enqueues, as `pin_arrived` does.
+pub fn place(track_ids: &[i64]) {
+    if track_ids.is_empty() {
+        return;
+    }
+    if let Some(lane) = lane() {
+        lane.send(Change::Place(track_ids.to_vec())).ok();
+    }
+}
+
+/// The player found these tracks' downloads gone from disk: the library
+/// forgets them, keeping their pins (`helpers::forget_missing_downloads`).
+/// Only enqueues, as `pin_arrived` does, since its caller may hold the
+/// player's state.
+pub fn lost(track_ids: &[i64]) {
+    if track_ids.is_empty() {
+        return;
+    }
+    if let Some(lane) = lane() {
+        lane.send(Change::Lost(track_ids.to_vec())).ok();
     }
 }
 

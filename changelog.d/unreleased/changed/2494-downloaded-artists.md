@@ -1,0 +1,1 @@
+- **Downloaded artists are whole.** The Downloaded shelf lists an artist only when every track on their records is kept, and every server record's sleeve shows how much of it is on the device, whole records included, wherever it is listed.

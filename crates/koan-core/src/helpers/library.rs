@@ -552,6 +552,115 @@ mod rebuild_tests {
     }
 
     #[test]
+    fn downloads_gone_from_disk_are_forgotten_and_their_pins_owed_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = test_db();
+        let kept = remote_track(&db, "Starbase One", "Volume 01");
+        let gone = remote_track(&db, "Amental", "Volume 01");
+        let gone_pinned = remote_track(&db, "Fast & Bulbous", "Volume 01");
+        for id in [kept, gone, gone_pinned] {
+            let file = cache_file(&db, dir.path(), id, 4096);
+            queries::set_cached_path(&db.conn, id, &file.to_string_lossy()).unwrap();
+        }
+        queries::pin_cached(&db.conn, &[gone_pinned]).unwrap();
+        for id in [gone, gone_pinned] {
+            for path in queries::cached_paths_for(&db.conn, &[id]).unwrap() {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        assert_eq!(forget_missing_downloads(&db, None).unwrap(), 2);
+        assert_eq!(
+            queries::cached_paths_for(&db.conn, &[kept]).unwrap().len(),
+            1
+        );
+        assert!(
+            queries::cached_paths_for(&db.conn, &[gone, gone_pinned])
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            queries::owed_downloads(&db.conn).unwrap(),
+            vec![gone_pinned],
+            "the pin stays, so its file is fetched again"
+        );
+        assert_eq!(
+            forget_missing_downloads(&db, None).unwrap(),
+            0,
+            "idempotent"
+        );
+    }
+
+    #[test]
+    fn pins_move_out_of_the_cache_and_back_when_unpinned() {
+        let cache = tempfile::tempdir().unwrap();
+        let pins = tempfile::tempdir().unwrap();
+        let db = test_db();
+        let pinned = remote_track(&db, "Automatic Truth", "News of the World EP");
+        let fetched = remote_track(&db, "Amen HQ", "News of the World EP");
+        for id in [pinned, fetched] {
+            let file = cache_file(&db, cache.path(), id, 4096);
+            queries::set_cached_path(&db.conn, id, &file.to_string_lossy()).unwrap();
+        }
+        queries::pin_cached(&db.conn, &[pinned]).unwrap();
+        let was = PathBuf::from(&queries::cached_paths_for(&db.conn, &[pinned]).unwrap()[0]);
+
+        let moved = place_downloads_between(&db, cache.path(), pins.path(), None);
+        assert_eq!(moved.len(), 1, "only the pin moves");
+        let now = PathBuf::from(&queries::cached_paths_for(&db.conn, &[pinned]).unwrap()[0]);
+        assert!(now.starts_with(pins.path()) && now.is_file());
+        assert_eq!(
+            now.strip_prefix(pins.path()),
+            was.strip_prefix(cache.path())
+        );
+        assert!(!was.exists(), "the old place is emptied");
+        assert!(
+            PathBuf::from(&queries::cached_paths_for(&db.conn, &[fetched]).unwrap()[0])
+                .starts_with(cache.path()),
+            "a download fetched to play stays in the cache"
+        );
+        assert!(place_downloads_between(&db, cache.path(), pins.path(), None).is_empty());
+
+        queries::unpin(&db.conn, &[pinned]).unwrap();
+        let back = place_downloads_between(&db, cache.path(), pins.path(), Some(&[pinned]));
+        assert_eq!(back.len(), 1);
+        assert_eq!(
+            PathBuf::from(&queries::cached_paths_for(&db.conn, &[pinned]).unwrap()[0]),
+            was,
+            "unpinned, it goes back to the cache, where eviction may take it"
+        );
+        assert!(was.is_file());
+    }
+
+    #[test]
+    fn a_queue_item_whose_file_went_is_fetched_again() {
+        // Under the cache: only a download is fetched again.
+        let cache = Config::cached().cache_dir();
+        std::fs::create_dir_all(&cache).unwrap();
+        let dir = tempfile::tempdir_in(&cache).unwrap();
+        let db = test_db();
+        let id = remote_track(&db, "Starbase One", "Volume 01");
+        let file = cache_file(&db, dir.path(), id, 4096);
+        queries::set_cached_path(&db.conn, id, &file.to_string_lossy()).unwrap();
+        let rows = queries::tracks_by_ids(&db.conn, &[id]).unwrap();
+        let state = crate::player::state::SharedPlayerState::new();
+        state.add_items(playlist_items_for_tracks(&db, &rows));
+        let item = state.queue_uids()[0].0;
+        assert!(
+            state.item_source_on_disk(item).is_some(),
+            "ready from its download"
+        );
+
+        std::fs::remove_file(&file).unwrap();
+        assert!(state.item_source_on_disk(item).is_none());
+        assert_eq!(
+            state.item_state(item),
+            Some(ItemState::Pending),
+            "to be fetched again"
+        );
+    }
+
+    #[test]
     fn a_download_filed_under_the_track_artist_is_still_adopted() {
         let dir = tempfile::tempdir().unwrap();
         let db = test_db();

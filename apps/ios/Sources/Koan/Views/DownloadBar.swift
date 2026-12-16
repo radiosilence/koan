@@ -35,7 +35,9 @@ final class DownloadBarLayer: CALayer {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         self.onDevice = onDevice
-        isHidden = onDevice.map { $0.have >= $0.total && !downloading } ?? true
+        // Every server record carries a count: show any of it here, the
+        // whole record included, and nothing for one with none here.
+        isHidden = onDevice.map { $0.total == 0 || ($0.have == 0 && !downloading) } ?? true
         backgroundColor = CGColor(gray: 0, alpha: 0.35)
         fill.backgroundColor = downloading ? tint : muted
         if !downloading { arriving = 0 }

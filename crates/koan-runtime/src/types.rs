@@ -178,8 +178,8 @@ pub struct Album {
     /// When it entered the library. Sortable text — the server's ISO `created`
     /// for remote albums, SQLite's `datetime('now')` for locally scanned ones.
     pub added_at: Option<String>,
-    /// How much of it can play here: set where a listing is narrowed to this
-    /// device, the Downloaded shelf and offline.
+    /// How much of it is here (`AlbumRow::on_device`): set for every record
+    /// on a server; one only in the library is all here.
     pub on_device: Option<AlbumOnDevice>,
     /// What kind of release it is, as its tile shows it (`EP`, `Live`).
     /// Absent for an album, and where nobody tagged the type.

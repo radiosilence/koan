@@ -1943,6 +1943,31 @@ impl Config {
             .unwrap_or_else(default_cache_dir)
     }
 
+    /// Where pinned downloads are kept: somewhere the system does not clear,
+    /// since a pin is the person's word that a track stays.
+    ///
+    /// On iOS that is apart from the cache (`default_pinned_dir`); wherever
+    /// the config names a cache, and on every other platform, whose cache
+    /// nothing else clears, it is the cache itself.
+    pub fn pinned_dir(&self) -> PathBuf {
+        match (&self.remote.cache_dir, default_pinned_dir()) {
+            (None, Some(dir)) => dir,
+            _ => self.cache_dir(),
+        }
+    }
+
+    /// Every directory downloads are kept in: the cache, and the pinned
+    /// directory where it is a place of its own.
+    pub fn download_dirs(&self) -> Vec<PathBuf> {
+        let cache = self.cache_dir();
+        let pinned = self.pinned_dir();
+        if pinned == cache {
+            vec![cache]
+        } else {
+            vec![cache, pinned]
+        }
+    }
+
     /// Parsed cache limit in bytes, or None if unlimited.
     pub fn cache_limit_bytes(&self) -> Option<u64> {
         self.remote
@@ -2408,6 +2433,27 @@ fn default_cache_dir() -> PathBuf {
         return ios_library().join("Caches").join("koan");
     }
     config_dir().join("cache")
+}
+
+/// Where pinned downloads are kept when the config names no cache, if not
+/// in the cache.
+///
+/// iOS clears `Library/Caches` whenever the device is short of space, pins
+/// and all, while the library goes on saying the files are here. Pins go to
+/// `Library/Application Support`, which it leaves alone, kept out of the
+/// iCloud backup (`places::keep_out_of_backup`) as the cache is. tvOS keeps
+/// nothing outside its cache, so it has no such place.
+fn default_pinned_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "ios")]
+    if CONFIG_DIR.read().is_none() && std::env::var_os("KOAN_CONFIG_DIR").is_none() {
+        return Some(
+            ios_library()
+                .join("Application Support")
+                .join("koan")
+                .join("pinned"),
+        );
+    }
+    None
 }
 
 /// Point koan's configuration at `dir` for the life of the process.

@@ -140,6 +140,8 @@ fn update(f: impl FnOnce(&mut State)) {
         if now.awake {
             log::info!("quiet: awake");
             crate::remote::offline::woke();
+            // The system may have cleared the cache while the app slept.
+            crate::helpers::check_downloads_on_disk();
             // Suspension cut every transfer short: what failed for it, and
             // what was asked for and never arrived, is fetched now.
             crate::remote::queue::reconnected();

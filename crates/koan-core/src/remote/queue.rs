@@ -599,6 +599,7 @@ fn run_download(inner: &Arc<Inner>, db_id: i64) {
         // Through the keep lane, as an unpin is, so the two land in order.
         store.pin_if_kept(db_id, || crate::remote::keep::pin_arrived(&[db_id]));
     }
+    let arrived = matches!(&result, Some(Ok(_)));
     let mut q = inner.queue.lock();
     let settled = match result {
         Some(result) => Some(downloads::settle(&inner.state, db_id, &result)),
@@ -612,6 +613,12 @@ fn run_download(inner: &Arc<Inner>, db_id: i64) {
         }
     };
     drop(q);
+    // Only now that the queue's items hold where the file landed: a pin's
+    // move out of the cache repoints them, and one made before they were
+    // told would leave them at a path it had emptied.
+    if arrived {
+        crate::remote::keep::place(&[db_id]);
+    }
     if let Some(settled) = settled {
         settled.announce(&inner.cmd_tx);
     }
@@ -683,6 +690,15 @@ static LIMIT_CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 /// The cache limit, how far ahead to fetch, or what eviction may take (an
 /// unpin) was changed: work the window out again and evict down to the
 /// limit now, rather than at the next download.
+/// Downloads moved between the cache and the pinned directory
+/// (`helpers::place_downloads`): queue entries holding the old paths take
+/// the new ones, so none reads as gone and is fetched again.
+pub fn files_moved(moved: &[crate::helpers::MovedDownload]) {
+    if let Some(inner) = RUNNING.lock().upgrade() {
+        inner.state.move_item_paths(moved);
+    }
+}
+
 pub fn cache_limit_changed() {
     LIMIT_CHANGES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     crate::signal::engine_changed().bump();

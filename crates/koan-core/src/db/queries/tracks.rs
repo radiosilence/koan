@@ -874,6 +874,56 @@ pub fn clear_cached_paths_for(conn: &Connection, track_ids: &[i64]) -> Result<()
     Ok(())
 }
 
+/// Every recorded download, with its path and whether it is pinned: of
+/// `track_ids` when given, with every other track naming one of their files,
+/// else all of them.
+pub fn recorded_downloads(
+    conn: &Connection,
+    track_ids: Option<&[i64]>,
+) -> Result<Vec<(i64, String, bool)>, DbError> {
+    let row = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0));
+    let rows = match track_ids {
+        Some(ids) => conn
+            .prepare_cached(
+                "SELECT id, cached_path, cache_pinned FROM tracks
+                 WHERE cached_path IN (SELECT cached_path FROM tracks
+                                       WHERE id IN (SELECT value FROM json_each(?1)))",
+            )?
+            .query_map([super::json_list(ids)], row)?
+            .collect::<rusqlite::Result<_>>()?,
+        None => conn
+            .prepare_cached(
+                "SELECT id, cached_path, cache_pinned FROM tracks WHERE cached_path IS NOT NULL",
+            )?
+            .query_map([], row)?
+            .collect::<rusqlite::Result<_>>()?,
+    };
+    Ok(rows)
+}
+
+/// Forget the downloads at `paths`, whose files are gone, leaving each
+/// track's pin: a pinned track whose file went is owed again
+/// (`owed_downloads`), where `clear_cached_paths_for` would let it go.
+pub fn forget_lost_downloads(conn: &Connection, paths: &[String]) -> Result<usize, DbError> {
+    if paths.is_empty() {
+        return Ok(0);
+    }
+    Ok(conn.execute(
+        "UPDATE tracks SET cached_path = NULL, cache_size_bytes = NULL, cache_download_date = NULL
+         WHERE cached_path IN (SELECT value FROM json_each(?1))",
+        [super::json_list(paths)],
+    )?)
+}
+
+/// A download's file moved from `from` to `to`: every track naming it names
+/// the new place, its size and date left as they were.
+pub fn move_cached_path(conn: &Connection, from: &str, to: &str) -> Result<usize, DbError> {
+    Ok(conn.execute(
+        "UPDATE tracks SET cached_path = ?2 WHERE cached_path = ?1",
+        params![from, to],
+    )?)
+}
+
 /// Update the cached_path for a track after downloading, recording size and timestamp.
 pub fn set_cached_path(conn: &Connection, track_id: i64, path: &str) -> Result<(), DbError> {
     let size_bytes: Option<i64> = std::fs::metadata(path).ok().map(|m| m.len() as i64);

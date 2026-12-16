@@ -543,12 +543,14 @@ impl<V: TileHost> Tiles<V> {
     }
 }
 
-/// How much of the record is on this device, where the listing says, while
-/// it is worth showing: part of it, or more arriving.
+/// How much of the record is on this device, where the listing says: any of
+/// it, so one track here and the whole record read apart at a glance, or
+/// none while some arrives. A record only in the library has no count, and a
+/// server's record with nothing here shows nothing.
 fn on_device(on_device: Option<AlbumOnDevice>, arriving: bool) -> Option<f32> {
     match on_device {
-        Some(d) if d.total > 0 && (d.have < d.total || arriving) => {
-            Some(d.have as f32 / d.total as f32)
+        Some(d) if d.total > 0 && (d.have > 0 || arriving) => {
+            Some(d.have.min(d.total) as f32 / d.total as f32)
         }
         None if arriving => Some(0.0),
         _ => None,
