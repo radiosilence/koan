@@ -77,11 +77,12 @@ fn write(change: &Change) {
             Ok(())
         });
     match result {
-        // A pin or an unpin moves what the Downloaded shelf holds.
+        // A pin or an unpin moves what the Downloaded shelf holds, and a
+        // cancelled pin what the menus offer.
         Ok(())
             if matches!(
                 change,
-                Change::Want(_) | Change::Unpin(_) | Change::Arrived(_)
+                Change::Want(_) | Change::Unwant(_) | Change::Unpin(_) | Change::Arrived(_)
             ) =>
         {
             queries::library_written();

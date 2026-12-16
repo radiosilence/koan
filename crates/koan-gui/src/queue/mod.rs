@@ -904,18 +904,18 @@ impl QueueView {
             if let (Some(track), Some(feed)) = (track, self.feed()) {
                 let feed = feed.read(cx);
                 favourite = Some(feed.is_favourite(Playable::Track(track)));
-                pinned = feed.is_pinned(track);
                 transfer = feed.transfers.get(&track).copied();
-                // This device's reach: another device's queue, shown while
-                // it is controlled, is fetched by that device.
-                out_of_reach = feed.out_of_reach
-                    && cx
-                        .global::<crate::mirror::Mirror>()
-                        .devices
-                        .read(cx)
-                        .0
-                        .target
-                        .is_none();
+                // This device's reach and pins: another device's queue, shown
+                // while it is controlled, is fetched and kept by that device.
+                let here = cx
+                    .global::<crate::mirror::Mirror>()
+                    .devices
+                    .read(cx)
+                    .0
+                    .target
+                    .is_none();
+                pinned = here && feed.is_pinned(track);
+                out_of_reach = feed.out_of_reach && here;
             }
             // Without the library's feed (an offscreen render), the row's own
             // status is all there is to go on.

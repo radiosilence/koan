@@ -1023,7 +1023,7 @@ pub fn pin_marks(conn: &Connection) -> Result<PinMarks, DbError> {
     }
     let albums = conn
         .prepare_cached(&format!(
-            "SELECT t.album_id, SUM(t.cache_pinned != 0), SUM({pinnable})
+            "SELECT t.album_id, SUM(t.cache_pinned != 0 AND {pinnable}), SUM({pinnable})
                FROM tracks t
               WHERE t.album_id IN (SELECT album_id FROM tracks WHERE cache_pinned != 0)
               GROUP BY t.album_id"
@@ -1040,13 +1040,20 @@ pub fn pin_marks(conn: &Connection) -> Result<PinMarks, DbError> {
                          JOIN tracks p ON p.id = c.track_id WHERE p.cache_pinned != 0
                  UNION SELECT l.artist_id FROM album_artist_links l
                          JOIN tracks p ON p.album_id = l.album_id WHERE p.cache_pinned != 0),
+              -- As `tracks_for_artist`, which pin and unpin act on: an
+              -- artist's records when they have any, else the tracks
+              -- they are credited on.
+              recorded AS (SELECT DISTINCT artist_id FROM album_artist_links
+                            WHERE artist_id IN pa),
               k AS (
-                 SELECT id AS track_id, artist_id FROM tracks WHERE artist_id IN pa
-                 UNION SELECT track_id, artist_id FROM track_credits WHERE artist_id IN pa
-                 UNION SELECT t2.id, l.artist_id FROM album_artist_links l
-                         JOIN tracks t2 ON t2.album_id = l.album_id
-                        WHERE l.artist_id IN pa)
-             SELECT k.artist_id, SUM(t.cache_pinned != 0), SUM({pinnable})
+                 SELECT t2.id AS track_id, l.artist_id FROM album_artist_links l
+                   JOIN tracks t2 ON t2.album_id = l.album_id
+                  WHERE l.artist_id IN recorded
+                 UNION SELECT id, artist_id FROM tracks
+                        WHERE artist_id IN pa AND artist_id NOT IN recorded
+                 UNION SELECT track_id, artist_id FROM track_credits
+                        WHERE artist_id IN pa AND artist_id NOT IN recorded)
+             SELECT k.artist_id, SUM(t.cache_pinned != 0 AND {pinnable}), SUM({pinnable})
                FROM k JOIN tracks t ON t.id = k.track_id
               GROUP BY k.artist_id"
         ))?
@@ -3947,6 +3954,20 @@ mod tests {
             vec![(1, 3)],
             "the artist's three tracks, one pinned"
         );
+        // The artist's counts cover what pinning the artist acts on.
+        let (&artist, _) = marks.artists.iter().next().unwrap();
+        assert_eq!(tracks_for_artist(&db.conn, artist).unwrap().len(), 3);
+
+        // A pinned track that gains a library file is no longer pinnable,
+        // so it stops counting as pinned: the record still has one to pin.
+        db.conn
+            .execute(
+                "UPDATE tracks SET path = '/music/a1.flac' WHERE id = ?1",
+                [ids[0]],
+            )
+            .unwrap();
+        let marks = pin_marks(&db.conn).unwrap();
+        assert_eq!(marks.albums, HashMap::from([(album, (0, 1))]));
     }
 
     #[test]
