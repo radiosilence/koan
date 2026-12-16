@@ -563,8 +563,26 @@ jobs:
       - run: cargo clippy -p koan-gui -p koan-kit --all-targets -- -D warnings
       # The frame-time measurement, built only with this feature.
       - run: cargo clippy -p koan-gui -p koan-kit --all-targets --features profiler -- -D warnings
+      # In the profile `gui:run` uses (the app at -O1, its dependencies at
+      # -O3), so the examples it builds are quick enough for the smoke job
+      # below to run them as they are, rather than build the app again.
       - if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
-        run: cargo test -p koan-gui -p koan-kit --all-targets
+        run: cargo test --profile gui-dev -p koan-gui -p koan-kit --all-targets
+      - id: smoke-bin
+        if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
+        run: |
+          cargo build --profile gui-dev -p koan-cli
+          mkdir -p "$RUNNER_TEMP/gui-bin"
+          for b in smoke settings_smoke present gen_library; do
+            cp "target/gui-dev/examples/$b" "$RUNNER_TEMP/gui-bin/"
+          done
+          cp target/gui-dev/koan "$RUNNER_TEMP/gui-bin/"
+      - if: ${{ !cancelled() && steps.smoke-bin.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gui-smoke-bin
+          path: ${{ runner.temp }}/gui-bin
+          retention-days: 1
 
   # Reported but not part of `checks`: a slow or stuck run never holds up a
   # merge or a release.
@@ -572,11 +590,12 @@ jobs:
   # headless against a muted generated library (`mise run gui:smoke`), Settings'
   # flows (`mise run gui:smoke-settings`) and real windows presenting
   # (`mise run gui:present`). Catches the crashes no compile or unit test reaches.
+  # It runs the binaries the GUI job built, so it compiles nothing.
   gui-smoke:
     name: GUI smoke (macOS)
     runs-on: xcode-27
-    needs: changes
-    if: needs.changes.outputs.gui_mac == 'true'
+    needs: [changes, gui-mac]
+    if: ${{ !cancelled() && needs.changes.outputs.gui_mac == 'true' && needs.gui-mac.result != 'skipped' }}
     timeout-minutes: 60
     concurrency:
       group: gui-smoke-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -585,14 +604,11 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "26.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          shared-key: gui-smoke
-          cache-on-failure: true
+          name: gui-smoke-bin
+          path: ${{ runner.temp }}/gui-bin
+      - run: chmod +x "$RUNNER_TEMP"/gui-bin/* && echo "KOAN_GUI_BIN=$RUNNER_TEMP/gui-bin" >> "$GITHUB_ENV"
       # mise runs the tasks; ffmpeg makes the generated library's silent seed.
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
