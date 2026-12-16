@@ -98,7 +98,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     cx.run_until_parked();
     cx.update_window(window, |_, window, _| window.refresh())?;
     cx.run_until_parked();
-    let shot = cx.capture_screenshot(window)?;
+    let shot = koan_kit::rgba(cx.capture_screenshot(window)?);
     shot.save(&out)?;
     println!("{out}");
     for icon in ROWS {

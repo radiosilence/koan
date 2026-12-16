@@ -66,7 +66,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         cx.new(|_| Shot { ring, reach })
     })?;
     cx.run_until_parked();
-    let shot = cx.capture_screenshot(window.into())?;
+    let shot = koan_kit::rgba(cx.capture_screenshot(window.into())?);
     shot.save(&out)?;
 
     // The ring's box starts at the padding; at half way its right half is

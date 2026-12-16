@@ -63,7 +63,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     })?;
     cx.run_until_parked();
-    let shot = cx.capture_screenshot(window.into())?;
+    let shot = koan_kit::rgba(cx.capture_screenshot(window.into())?);
     shot.save(&out)?;
 
     // Each bar's column, how far down from the quad's top its first lit pixel

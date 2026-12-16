@@ -1,0 +1,1 @@
+- **Screen readers count items in a list, grid or group of choices correctly.** They announced each one a place too far along, the first of three as the second.

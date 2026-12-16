@@ -26,7 +26,7 @@ koan-kit is not yet published to crates.io. Depend on it from the kōan reposito
 ```toml
 [dependencies]
 koan-kit = { git = "https://github.com/radiosilence/koan" }
-gpui = { package = "gpui-koan", git = "https://github.com/radiosilence/zed", rev = "<the rev in kōan's Cargo.toml>" }
+gpui = { package = "gpui-koan", git = "https://github.com/radiosilence/gpui", rev = "<the rev in kōan's Cargo.toml>" }
 ```
 
 A kit change is tested against kōan's own pages and its storybook before it lands, and the reference is regenerated with it, so the reference at a commit describes the kit at that commit.

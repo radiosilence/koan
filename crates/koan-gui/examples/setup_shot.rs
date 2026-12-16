@@ -81,7 +81,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let step = cx.update(|cx| view.read(cx).step());
                 let name = step.to_lowercase().replace(' ', "-");
                 let file = out.join(format!("setup-{path}-{index}-{name}-{appearance}.png"));
-                cx.capture_screenshot(window.into())?.save(&file)?;
+                koan_kit::rgba(cx.capture_screenshot(window.into())?).save(&file)?;
                 println!("{}", file.display());
                 if step == "Finding your way" {
                     break;
@@ -96,7 +96,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     cx.update_window(window.into(), |_, window, _| window.refresh())?;
                     cx.run_until_parked();
                     let file = out.join(format!("setup-{path}-0-chosen-{appearance}.png"));
-                    cx.capture_screenshot(window.into())?.save(&file)?;
+                    koan_kit::rgba(cx.capture_screenshot(window.into())?).save(&file)?;
                     println!("{}", file.display());
                 }
                 cx.update_window(window.into(), |_, window, cx| {

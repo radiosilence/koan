@@ -131,7 +131,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             for frame in 0..FRAMES / ROUNDS {
                 // A beat now and then, as music would bring.
                 prism.hear([0.9, 0.6, 0.5], Duration::from_millis(33));
-                let shot = cx.capture_screenshot(*window)?;
+                let shot = koan_kit::rgba(cx.capture_screenshot(*window)?);
                 // What the layers drew, once: pixels off the window's ground.
                 if round == ROUNDS - 1 && frame == 0 {
                     lit[k] = shot

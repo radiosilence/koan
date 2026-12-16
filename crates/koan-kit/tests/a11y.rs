@@ -300,7 +300,8 @@ fn rows_lists_and_announcements(cx: &mut TestAppContext) {
     node(&tree, "queue", "List");
     node(&tree, "Hounds of Love, Kate Bush, 1985", "Heading");
     let (row, track) = node(&tree, "track 2, 4:01", "ListItem");
-    assert_eq!(track["position_in_set"], 3);
+    // AccessKit counts positions from zero.
+    assert_eq!(track["position_in_set"], 2);
     assert_eq!(track["size_of_set"], 3);
     assert!(
         nodes(&tree)
