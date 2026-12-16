@@ -784,9 +784,10 @@ mod tests {
     /// examples that draw it and nothing else.
     #[test]
     fn a_contract_names_what_its_component_relies_on_and_which_props_do() {
-        // Shown only where they work, once in the shell or within a selection, or made by something else, as an icon
-        // is by its glyph.
-        let only_in_place = [
+        // Shown only where they work, once in the shell or within a selection; made of other components, which have
+        // contracts of their own; or made by something else, as an icon is by its glyph.
+        let unchecked = [
+            "Combo",
             "controls in a row",
             "Confirm",
             "Flash",
@@ -797,6 +798,7 @@ mod tests {
             "SelectionBar",
             "SelectionCount",
         ];
+        let mut alone = BTreeSet::new();
         let mut wrong = Vec::new();
         for component in stories::components() {
             let name = component.name;
@@ -809,10 +811,9 @@ mod tests {
                         && constructors(&entry.code) == 1
                 })
                 .collect();
-            assert!(
-                !own.is_empty() || only_in_place.contains(&name),
-                "{name} has no example of its own to check its contract against"
-            );
+            if own.is_empty() {
+                alone.insert(name);
+            }
             for entry in own {
                 for piece in Piece::ALL {
                     let relies = piece
@@ -834,6 +835,11 @@ mod tests {
                 }
             }
         }
+        assert_eq!(
+            alone,
+            BTreeSet::from(unchecked),
+            "the components with no example of their own to check a contract against"
+        );
         assert!(
             wrong.is_empty(),
             "the markup and the contract disagree on what is relied on:\n{}",
