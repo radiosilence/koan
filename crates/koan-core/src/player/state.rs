@@ -1899,7 +1899,7 @@ impl SharedPlayerState {
         let (next, wrapped) = pl.follows(Some(after_id), ahead, repeat, here.as_ref())?;
         let pass = pl.pass + u64::from(ahead || wrapped);
         let next = next.and_then(|id| pl.find(id));
-        Some(Lookahead {
+        let mut step = Lookahead {
             after: after_id,
             next: next.map(|item| item.id),
             chosen: next
@@ -1909,7 +1909,19 @@ impl SharedPlayerState {
             boundary: 0,
             after_pass,
             pass,
-        })
+        };
+        drop(pl);
+        // A download gone from disk is not decoded (it would fail and be
+        // skipped) but fetched again: the decoder stops at it, as at any
+        // track not here yet, and the advance plays it once it lands.
+        if step
+            .chosen
+            .as_ref()
+            .is_some_and(|(_, path)| self.refetch_if_lost(path))
+        {
+            step.chosen = None;
+        }
+        Some(step)
     }
 
     /// Whether the decoder would still take `step`: under the play mode now,
@@ -2179,30 +2191,41 @@ impl SharedPlayerState {
         let PlaybackSource::Ready(path) = &source else {
             return Some(source);
         };
-        if path.is_file() {
-            return Some(source);
+        if self.refetch_if_lost(path) {
+            log::warn!(
+                "queue item {id:?}'s file {} is gone; fetching it again",
+                path.display()
+            );
+            return None;
         }
-        // A library file gone from its folder is not fetched again: only a
-        // download, which the server still has.
+        Some(source)
+    }
+
+    /// Whether `path`, a queue item's, names a download that is no longer on
+    /// disk; if so every item holding it goes back to `Pending` and the
+    /// library forgets the file. A library file gone from its folder is not
+    /// fetched again, only a download, which the server still has, and only
+    /// for items with a library row to fetch it by. Takes the playlist's lock,
+    /// so is called with none held.
+    fn refetch_if_lost(&self, path: &std::path::Path) -> bool {
+        if path.is_file() {
+            return false;
+        }
         let downloaded = crate::config::Config::cached()
             .download_dirs()
             .iter()
             .any(|dir| path.starts_with(dir));
         if !downloaded {
-            return Some(source);
+            return false;
         }
-        let path = path.clone();
+        let path = path.to_path_buf();
         let reset = self.reset_items_where(|p| *p == path);
         if reset.is_empty() {
-            return Some(source);
+            return false;
         }
-        log::warn!(
-            "queue item {id:?}'s file {} is gone; fetching it again",
-            path.display()
-        );
         let tracks: Vec<i64> = reset.iter().map(|(track, _)| *track).collect();
         crate::remote::keep::lost(&tracks);
-        None
+        true
     }
 
     /// Downloads moved (`helpers::place_downloads`): items that held a

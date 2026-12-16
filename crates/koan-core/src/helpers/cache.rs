@@ -99,11 +99,13 @@ pub fn evict_cache(
             }
         }
         log::info!("evicted: {} ({} bytes)", file.path, file.size);
-        gone.push(file.track_id);
+        gone.push(file.path.clone());
         current -= file.size;
         freed += file.size;
     }
-    if let Err(e) = queries::clear_cached_paths_for(&db.conn, &gone) {
+    // By path rather than by track: a pin or an unpin moving a file while
+    // this ran has already pointed its rows at the new one, which stays.
+    if let Err(e) = queries::forget_lost_downloads(&db.conn, &gone) {
         log::warn!("cache eviction: failed to clear DB: {e}");
     }
     remove_empty_dirs(&cfg.cache_dir());
@@ -291,6 +293,11 @@ pub fn clear_download_cache(db: &Database, cfg: &Config) -> CacheCleared {
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::create_dir_all(&dir);
     }
+    // The pins' folder made again is a new folder, without the mark that
+    // keeps it out of the device's backup.
+    if cfg.download_dirs().len() > 1 {
+        crate::places::keep_out_of_backup(&cfg.pinned_dir());
+    }
     let _ = queries::clear_cached_paths(&db.conn);
     crate::remote::keep::cleared(&db.conn);
     measure_cache(cfg);
@@ -441,6 +448,17 @@ pub fn relocate_cached_paths(db: &Database, cache_dir: &Path) -> rusqlite::Resul
 ///
 /// Returns the number of tracks recorded.
 pub fn adopt_cached_files(db: &Database, cache_dir: &Path) -> Result<usize, DbError> {
+    adopt_files(db, cache_dir, false)
+}
+
+/// `adopt_cached_files` over the pins' folder (`Config::pinned_dir`): what
+/// is found there was pinned, so it is recorded pinned, rather than as a
+/// download the next placement would move back into the cache.
+pub fn adopt_pinned_files(db: &Database, pinned_dir: &Path) -> Result<usize, DbError> {
+    adopt_files(db, pinned_dir, true)
+}
+
+fn adopt_files(db: &Database, cache_dir: &Path, pinned: bool) -> Result<usize, DbError> {
     let recorded: std::collections::HashSet<String> = db
         .conn
         .prepare("SELECT DISTINCT cached_path FROM tracks WHERE cached_path IS NOT NULL")?
@@ -473,6 +491,12 @@ pub fn adopt_cached_files(db: &Database, cache_dir: &Path) -> Result<usize, DbEr
             .find(|dest| orphans.contains(dest) && is_cached_audio(dest));
         if let Some(dest) = found {
             queries::set_cached_path(&tx, track.id, &dest.to_string_lossy())?;
+            if pinned {
+                tx.execute(
+                    "UPDATE tracks SET cache_pinned = 1 WHERE id = ?1",
+                    [track.id],
+                )?;
+            }
             adopted += 1;
         }
     }

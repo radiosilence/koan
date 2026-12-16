@@ -599,6 +599,7 @@ fn run_download(inner: &Arc<Inner>, db_id: i64) {
         // Through the keep lane, as an unpin is, so the two land in order.
         store.pin_if_kept(db_id, || crate::remote::keep::pin_arrived(&[db_id]));
     }
+    let arrived = matches!(&result, Some(Ok(_)));
     let mut q = inner.queue.lock();
     let settled = match result {
         Some(result) => Some(downloads::settle(&inner.state, db_id, &result)),
@@ -612,6 +613,12 @@ fn run_download(inner: &Arc<Inner>, db_id: i64) {
         }
     };
     drop(q);
+    // Only now that the queue's items hold where the file landed: a pin's
+    // move out of the cache repoints them, and one made before they were
+    // told would leave them at a path it had emptied.
+    if arrived {
+        crate::remote::keep::place(&[db_id]);
+    }
     if let Some(settled) = settled {
         settled.announce(&inner.cmd_tx);
     }

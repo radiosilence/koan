@@ -196,7 +196,8 @@ fun AlbumTile(
                 album.releaseBadge?.let { KoanBadge(it, Modifier.align(Alignment.TopStart).padding(KoanSpace.s)) }
             }
             album.onDevice?.let { on ->
-                if (on.total > 0u) DownloadedBar(on.have.toFloat() / on.total.toFloat(), Modifier.align(Alignment.BottomStart))
+                // Every server record carries a count: none here, no bar.
+                if (on.total > 0u && on.have > 0u) DownloadedBar(on.have.toFloat() / on.total.toFloat(), Modifier.align(Alignment.BottomStart))
             }
             if (selection?.active == true) {
                 if (picked) Box(Modifier.matchParentSize().border(3.dp, KoanTheme.color(KoanTone.Accent)))

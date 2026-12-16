@@ -6967,8 +6967,10 @@ impl KoanEngine {
                             koan_core::helpers::forget_missing_downloads(&db, None)
                                 .map_err(|e| e.to_string())?;
                             koan_core::helpers::place_downloads(&db, &cfg, None);
-                            for dir in cfg.download_dirs() {
-                                koan_core::helpers::adopt_cached_files(&db, &dir)
+                            koan_core::helpers::adopt_cached_files(&db, &cfg.cache_dir())
+                                .map_err(|e| e.to_string())?;
+                            if cfg.download_dirs().len() > 1 {
+                                koan_core::helpers::adopt_pinned_files(&db, &cfg.pinned_dir())
                                     .map_err(|e| e.to_string())?;
                             }
                             Ok(())

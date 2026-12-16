@@ -340,17 +340,33 @@ fn artist_body(
     }
     q.filter.push(&mut wheres, &mut params);
     if q.all_kept {
+        // Over the records the other narrowing lets through, so a lossless
+        // artist whose MP3s are not here still counts as whole. Not over
+        // `kept` itself, which would let a record with nothing here through.
+        let mut narrowed = Vec::new();
+        let mut narrowed_params = Vec::new();
+        super::albums::AlbumFilter {
+            kept: false,
+            ..q.filter
+        }
+        .push(&mut narrowed, &mut narrowed_params);
         wheres.push(format!(
             "NOT EXISTS (SELECT 1 FROM album_artist_links k
-                          JOIN tracks d ON d.album_id = k.album_id
-                         WHERE k.artist_id = a.id{} AND NOT {})",
+                          JOIN albums al ON al.id = k.album_id
+                          JOIN tracks d ON d.album_id = al.id
+                         WHERE k.artist_id = a.id{}{} AND NOT {})",
             if listed.is_empty() {
                 ""
             } else {
                 " AND k.listed"
             },
+            narrowed
+                .iter()
+                .map(|w| format!(" AND {w}"))
+                .collect::<String>(),
             super::albums::kept_here("d")
         ));
+        params.extend(narrowed_params);
     }
     if !wheres.is_empty() {
         sql.push_str(" WHERE ");
