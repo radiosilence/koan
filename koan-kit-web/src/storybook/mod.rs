@@ -9,6 +9,9 @@
 //!
 //! The pages are static there, with no Datastar, since a static site ships none (§8). `--serve` runs them with Datastar
 //! and stub handlers, so a busy button, a question, a preview and a live search can be tried.
+//!
+//! A [`Book`] is what the pages are drawn from, and this kit's is one of two: koan.rocks fills another with koan-kit,
+//! the same design for GPUI, so both read alike.
 
 mod arrangement;
 mod contract;
@@ -23,21 +26,113 @@ use askama_datastar::Html;
 
 use crate as kit;
 use crate::attrs::render;
-use arrangement::{Arranged, PAGES};
-use contract::{Api, Method, Piece};
+pub use arrangement::Arranged;
+use arrangement::PAGES;
+use contract::{Api, Ask, Method, Need, Piece};
 use prose::{Is, Prose};
 
 /// When the storybook's transfers were measured: a fixed instant, so the generated pages are the same every time.
 const STORY_AT: i64 = 1_795_791_315_000;
 
+/// What a storybook's pages are drawn from.
+pub struct Book {
+    /// What the kit is called: `kōan kit for web`.
+    pub name: &'static str,
+    /// The kit's version, with where its source and its notes are.
+    pub release: kit::Release<'static>,
+    /// The links in the bar.
+    pub links: Vec<(&'static str, &'static str)>,
+    /// The page's description, for a search engine.
+    pub description: &'static str,
+    /// What the introduction opens with.
+    pub about: Html,
+    /// Something composed from the components, for the introduction.
+    pub sample: Entry,
+    /// Every page, in the order of the navigation. The first is the introduction.
+    pub pages: &'static [Arranged],
+    /// Every component the pages name, with its examples.
+    pub components: Vec<Component>,
+    /// The icons with their names, shown on the page called `icons`.
+    pub glyphs: Vec<(Html, String)>,
+    /// What the source says of each type.
+    pub source: Source,
+}
+
+/// Every public type in a kit's source, with its doc comments and signatures.
+pub struct Source {
+    apis: BTreeMap<String, Api>,
+    /// Whether its components rely on pieces of a page's shell and ask a server, as this kit's do.
+    web: bool,
+}
+
+impl Source {
+    /// What `modules`, each a name and its Rust, say of their types.
+    ///
+    /// # Panics
+    ///
+    /// When one does not parse.
+    #[must_use]
+    pub fn read<'a>(modules: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        Self {
+            apis: contract::read_sources(modules),
+            web: false,
+        }
+    }
+}
+
+/// A component, or a subject several share, such as controls in a row.
+pub struct Component {
+    /// The type's name, or the subject's.
+    name: &'static str,
+    /// What it relies on in the page's shell.
+    needs: Vec<Need>,
+    /// What it asks the server.
+    asks: Vec<Ask>,
+    /// It in each state.
+    entries: Vec<Entry>,
+}
+
+impl Component {
+    /// The component called `name`, in each state.
+    #[must_use]
+    pub fn new(name: &'static str, entries: Vec<Entry>) -> Self {
+        Self {
+            name,
+            needs: vec![],
+            asks: vec![],
+            entries,
+        }
+    }
+}
+
 /// One thing drawn, and the code that drew it.
-struct Entry {
+pub struct Entry {
     /// The call, or the template.
-    pub code: String,
+    code: String,
     /// What it drew: nothing for a component that is only placed.
-    pub html: Html,
+    html: Html,
     /// Drawn over its code rather than beside it.
-    pub wide: bool,
+    wide: bool,
+    /// Whether the markup is part of what an app gets, and so is shown.
+    markup: bool,
+}
+
+impl Entry {
+    /// A picture of what `code`, a Rust expression, drew.
+    #[must_use]
+    pub fn picture(code: &str, picture: Html, wide: bool) -> Self {
+        let code = code.trim();
+        let code = code
+            .strip_prefix('{')
+            .and_then(|code| code.strip_suffix('}'))
+            .unwrap_or(code);
+        Self {
+            code: prose::layout(code),
+            html: picture,
+            wide,
+            markup: false,
+        }
+    }
 }
 
 /// The template of some [`Prose`], its components linked to where the storybook shows them.
@@ -86,7 +181,11 @@ impl Places {
     fn example(&self, entry: &Entry, live: bool, at: &str) -> Example {
         Example {
             code: self.words(&prose::code(&entry.code)),
-            markup: entry.html.as_str().trim().to_owned(),
+            markup: if entry.markup {
+                entry.html.as_str().trim().to_owned()
+            } else {
+                String::new()
+            },
             html: if live {
                 entry.html.clone()
             } else {
@@ -150,7 +249,12 @@ struct Contract {
     answers: Vec<Line>,
     makes: Vec<Line>,
     props: Vec<Line>,
+    variants: Vec<Line>,
+    /// The enums its methods take, each with its variants.
+    takes: Vec<(String, Vec<Line>)>,
     wraps: bool,
+    /// Whether it says what the component needs on the page and asks the server.
+    web: bool,
 }
 
 /// An example as the page draws it.
@@ -172,16 +276,11 @@ struct Shown {
 }
 
 impl Shown {
-    fn new(
-        component: &stories::Component,
-        apis: &BTreeMap<String, Api>,
-        places: &Places,
-        live: bool,
-    ) -> Self {
+    fn new(component: &Component, source: &Source, places: &Places, live: bool) -> Self {
         Self {
             name: component.name,
             anchor: anchor(component.name),
-            contract: apis.get(component.name).map(|api| Contract {
+            contract: source.apis.get(component.name).map(|api| Contract {
                 about: api.doc.iter().map(|doc| places.words(doc)).collect(),
                 reliances: component
                     .needs
@@ -203,7 +302,10 @@ impl Shown {
                 answers: places.methods(component.name, &api.answers),
                 makes: places.methods(component.name, &api.makes),
                 props: places.methods(component.name, &api.props),
+                variants: places.methods(component.name, &api.variants),
+                takes: source.taken(api, places),
                 wraps: api.wraps,
+                web: source.web,
             }),
             examples: component
                 .entries
@@ -211,6 +313,34 @@ impl Shown {
                 .map(|entry| places.example(entry, live, component.name))
                 .collect(),
         }
+    }
+}
+
+impl Source {
+    /// The enums `api`'s methods take, where no page of their own shows them.
+    fn taken(&self, api: &Api, places: &Places) -> Vec<(String, Vec<Line>)> {
+        if self.web {
+            return vec![];
+        }
+        let signatures: Vec<&str> = api
+            .makes
+            .iter()
+            .chain(&api.props)
+            .map(|method| method.signature.as_str())
+            .collect();
+        self.apis
+            .iter()
+            .filter(|(name, api)| {
+                !api.variants.is_empty()
+                    && !places.slugs.contains_key(name.as_str())
+                    && signatures.iter().any(|signature| {
+                        signature
+                            .split(|c: char| !c.is_alphanumeric() && c != '_')
+                            .any(|word| word == name.as_str())
+                    })
+            })
+            .map(|(name, api)| (name.clone(), places.methods(name, &api.variants)))
+            .collect()
     }
 }
 
@@ -243,14 +373,12 @@ struct Shell {
     flash: Html,
     navigation: Html,
     clock: kit::ServerClock,
+    description: &'static str,
     live: bool,
 }
 
 /// Where the kit's source is.
 const SOURCE: &str = "https://github.com/radiosilence/koan/tree/main/koan-kit-web";
-
-/// What the kit is called.
-const NAME: &str = "kōan kit for web";
 
 fn anchor(name: &str) -> String {
     name.replace(' ', "-")
@@ -267,12 +395,12 @@ fn address(root: &str, slug: &str) -> String {
 
 impl Shell {
     /// The shell of `page`, which holds `sections`.
-    fn new(page: &Arranged, sections: &[&str], places: &Places, live: bool) -> Self {
+    fn new(book: &Book, page: &Arranged, sections: &[&str], places: &Places, live: bool) -> Self {
         let root = places.root;
         let title = if page.slug.is_empty() {
-            NAME.to_owned()
+            book.name.to_owned()
         } else {
-            format!("{} · {NAME}", page.title)
+            format!("{} · {}", page.title, book.name)
         };
         let css = format!("{root}out.css");
         let head = kit::Head::new(&css).title(title);
@@ -282,7 +410,7 @@ impl Shell {
             head
         };
         let mut nav: Vec<NavGroup> = Vec::new();
-        for each in PAGES {
+        for each in book.pages {
             if nav.last().is_none_or(|group| group.name != each.group) {
                 nav.push(NavGroup {
                     name: each.group,
@@ -302,21 +430,17 @@ impl Shell {
                 });
             }
         }
-        let at = PAGES.iter().position(|each| each.slug == page.slug);
+        let at = book.pages.iter().position(|each| each.slug == page.slug);
         let beside = |at: Option<usize>| {
-            at.and_then(|at| PAGES.get(at))
+            at.and_then(|at| book.pages.get(at))
                 .map(|each| (each.title, address(root, each.slug)))
         };
         let home = address(root, "");
         Self {
             head: head.html(),
             bar: render(&Bar {
-                top: kit::TopBar::new(NAME, &home).release(
-                    kit::Release::new("koan-kit-web", env!("CARGO_PKG_VERSION"), SOURCE).notes(
-                        "https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md",
-                    ),
-                ),
-                source: SOURCE,
+                top: kit::TopBar::new(book.name, &home).release(book.release.clone()),
+                links: &book.links,
             }),
             nav,
             title: page.title,
@@ -325,10 +449,7 @@ impl Shell {
             after: beside(at.map(|at| at + 1)),
             root,
             footer: kit::Footer::new()
-                .body(kit::Link::new(
-                    "koan-kit is the same design for GPUI",
-                    "https://koan.rocks/docs/koan-kit/",
-                ))
+                .body(kit::Link::new("kōan kit", "https://kit.koan.rocks"))
                 .html(),
             confirm: kit::Confirm::new("cancel").html(),
             flash: kit::Flash::region()
@@ -337,6 +458,7 @@ impl Shell {
                 .html(),
             navigation: kit::Navigation::new().html(),
             clock: kit::ServerClock(STORY_AT),
+            description: book.description,
             live,
         }
     }
@@ -347,7 +469,7 @@ impl Shell {
 #[template(path = "storybook/bar.html")]
 struct Bar<'a> {
     top: kit::TopBar<'a>,
-    source: &'static str,
+    links: &'a [(&'static str, &'static str)],
 }
 
 /// A piece of the shell, and the components that rely on it.
@@ -370,11 +492,13 @@ struct Listed {
 #[template(path = "storybook/introduction.html")]
 struct Introduction {
     shell: Shell,
+    name: &'static str,
+    about: Html,
     sample: Example,
     listed: Vec<Listed>,
 }
 
-/// A section of the getting-started page.
+/// A section of written instructions.
 struct Instructions {
     heading: String,
     anchor: String,
@@ -383,11 +507,8 @@ struct Instructions {
 }
 
 #[derive(Template)]
-#[template(path = "storybook/getting_started.html")]
-struct GettingStarted {
-    shell: Shell,
-    sections: Vec<Instructions>,
-}
+#[template(path = "storybook/about.html")]
+struct About;
 
 #[derive(Template)]
 #[template(path = "storybook/contracts.html")]
@@ -424,6 +545,7 @@ struct Containers {
 #[template(path = "storybook/components.html")]
 struct Components {
     shell: Shell,
+    instructions: Vec<Instructions>,
     /// Which to use when.
     choices: Vec<(Html, Html)>,
     /// Every icon with its constant's name, on the icons' page.
@@ -472,10 +594,39 @@ const TYPES: &[(&str, &str)] = &[
     ("Tone", "`Ok`, `Warn`, `Bad`, `Wait` or `Neutral`."),
 ];
 
-/// How to start with the kit, whose Rust the doctests compile.
-const GETTING_STARTED: &str = include_str!("getting-started.md");
+/// This kit's storybook, as a book.
+fn web() -> Book {
+    Book {
+        name: "kōan kit for web",
+        release: kit::Release::new("koan-kit-web", env!("CARGO_PKG_VERSION"), SOURCE)
+            .notes("https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md"),
+        links: vec![
+            ("gpui", "https://kit.koan.rocks/gpui/"),
+            ("docs.rs", "https://docs.rs/koan-kit-web"),
+            ("github", SOURCE),
+        ],
+        description: "The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.",
+        about: render(&About),
+        sample: stories::sample(),
+        pages: PAGES,
+        components: stories::components(),
+        glyphs: kit::icon::ALL
+            .iter()
+            .map(|glyph| {
+                (
+                    glyph.svg(24).html(),
+                    glyph.name.to_uppercase().replace('-', "_"),
+                )
+            })
+            .collect(),
+        source: Source {
+            apis: contract::read(),
+            web: true,
+        },
+    }
+}
 
-/// Every page of the storybook by its slug, the introduction's empty: static, for kit.koan.rocks, or `live` with
+/// Every page of this kit's storybook by its slug, the introduction's empty: static, for kit.koan.rocks, or `live` with
 /// Datastar from `/datastar.js` for `--serve`.
 ///
 /// # Panics
@@ -484,154 +635,151 @@ const GETTING_STARTED: &str = include_str!("getting-started.md");
 #[must_use]
 pub fn pages(live: bool) -> Vec<(&'static str, Html)> {
     crate::action::repeat_serials();
-    let components = stories::components();
-    let apis = contract::read();
-    let mut places = Places {
-        root: "",
-        slugs: PAGES
-            .iter()
-            .flat_map(|page| {
-                page.components
-                    .iter()
-                    .filter(|name| apis.contains_key(**name))
-                    .map(|name| (*name, page.slug))
-            })
-            .collect(),
-    };
-    PAGES
-        .iter()
-        .map(|page| {
-            places.root = if page.slug.is_empty() { "" } else { "../" };
-            (page.slug, written(page, &components, &apis, &places, live))
-        })
-        .collect()
+    web().pages(live)
 }
 
-/// One page.
-fn written(
-    page: &Arranged,
-    components: &[stories::Component],
-    apis: &BTreeMap<String, Api>,
-    places: &Places,
-    live: bool,
-) -> Html {
-    let shell = |sections: &[&str]| Shell::new(page, sections, places, live);
-    match page.slug {
-        "" => render(&Introduction {
-            shell: shell(&["a page", "components"]),
-            sample: places.example(&stories::sample(), live, "a-page"),
-            listed: listed(apis, places),
-        }),
-        "getting-started" => {
-            let layout = prose::uncommented(include_str!("../../templates/story/shell.html"));
-            let sections = prose::sections(GETTING_STARTED, layout);
-            let mut headings: Vec<&str> = sections
+impl Book {
+    /// Every page by its slug, the introduction's empty. Each links the others, `out.css` and `geist-mono.woff2`
+    /// relative to the introduction's address.
+    #[must_use]
+    pub fn pages(&self, live: bool) -> Vec<(&'static str, Html)> {
+        let mut places = Places {
+            root: "",
+            slugs: self
+                .pages
                 .iter()
-                .map(|section| section.heading.as_str())
-                .collect();
-            headings.push("run the storybook");
-            render(&GettingStarted {
-                shell: shell(&headings),
-                sections: sections
+                .flat_map(|page| {
+                    page.components
+                        .iter()
+                        .filter(|name| self.source.apis.contains_key(**name))
+                        .map(|name| (*name, page.slug))
+                })
+                .collect(),
+        };
+        self.pages
+            .iter()
+            .map(|page| {
+                places.root = if page.slug.is_empty() { "" } else { "../" };
+                (page.slug, self.page(page, &places, live))
+            })
+            .collect()
+    }
+
+    /// One page.
+    fn page(&self, page: &Arranged, places: &Places, live: bool) -> Html {
+        let shell = |sections: &[&str]| Shell::new(self, page, sections, places, live);
+        match page.slug {
+            "" => render(&Introduction {
+                shell: shell(&["a page", "components"]),
+                name: self.name,
+                about: self.about.clone(),
+                sample: places.example(&self.sample, live, "a-page"),
+                listed: self.listed(places),
+            }),
+            "contracts" if self.source.web => render(&Contracts {
+                shell: shell(&["every component", "the shell", "types", "common props"]),
+                held: held(&self.components, places),
+                types: TYPES
                     .iter()
-                    .map(|section| Instructions {
-                        heading: section.heading.clone(),
-                        anchor: anchor(&section.heading),
-                        blocks: section
-                            .blocks
-                            .iter()
-                            .map(|block| (places.words(&block.prose), block.code))
-                            .collect(),
+                    .map(|&(name, said)| (name, places.words(&prose::inline(said))))
+                    .collect(),
+                common: places.methods("common", &self.source.apis[contract::COMMON].props),
+            }),
+            "colour" if self.source.web => render(&Colours {
+                shell: shell(&[]),
+                colours: tokens::colours(),
+            }),
+            "type" if self.source.web => render(&Type {
+                shell: shell(&["type", "size"]),
+                roles: tokens::roles(),
+                measures: tokens::measures(),
+            }),
+            "containers" if self.source.web => render(&Containers {
+                shell: shell(&[]),
+                containers: stories::containers()
+                    .iter()
+                    .map(|entry| places.example(entry, live, "main"))
+                    .collect(),
+            }),
+            slug => {
+                let layout = prose::uncommented(include_str!("../../templates/story/shell.html"));
+                let sections = prose::sections(page.guide, layout);
+                let names: Vec<&str> = sections
+                    .iter()
+                    .map(|section| section.heading.as_str())
+                    .chain(page.components.iter().copied())
+                    .collect();
+                render(&Components {
+                    shell: shell(&names),
+                    instructions: sections
+                        .iter()
+                        .map(|section| Instructions {
+                            heading: section.heading.clone(),
+                            anchor: anchor(&section.heading),
+                            blocks: section
+                                .blocks
+                                .iter()
+                                .map(|block| (places.words(&block.prose), block.code))
+                                .collect(),
+                        })
+                        .collect(),
+                    choices: page
+                        .choices
+                        .iter()
+                        .map(|(need, answer)| {
+                            (
+                                places.words(&prose::inline(need)),
+                                places.words(&prose::inline(answer)),
+                            )
+                        })
+                        .collect(),
+                    glyphs: if slug == "icons" {
+                        self.glyphs.clone()
+                    } else {
+                        vec![]
+                    },
+                    shown: page
+                        .components
+                        .iter()
+                        .filter_map(|name| {
+                            self.components
+                                .iter()
+                                .find(|component| component.name == *name)
+                        })
+                        .map(|component| Shown::new(component, &self.source, places, live))
+                        .collect(),
+                })
+            }
+        }
+    }
+
+    /// Every page that shows components, with the first sentence about each.
+    fn listed(&self, places: &Places) -> Vec<Listed> {
+        self.pages
+            .iter()
+            .filter(|page| !page.components.is_empty())
+            .map(|page| Listed {
+                title: page.title,
+                href: address(places.root, page.slug),
+                components: page
+                    .components
+                    .iter()
+                    .filter_map(|name| {
+                        let lead = self.source.apis.get(*name)?.doc.first()?;
+                        Some((
+                            *name,
+                            places.href(name),
+                            places.words(&prose::first_sentence(lead)),
+                        ))
                     })
                     .collect(),
             })
-        }
-        "contracts" => render(&Contracts {
-            shell: shell(&["every component", "the shell", "types", "common props"]),
-            held: held(components, places),
-            types: TYPES
-                .iter()
-                .map(|&(name, said)| (name, places.words(&prose::inline(said))))
-                .collect(),
-            common: places.methods("common", &apis[contract::COMMON].props),
-        }),
-        "colour" => render(&Colours {
-            shell: shell(&[]),
-            colours: tokens::colours(),
-        }),
-        "type" => render(&Type {
-            shell: shell(&["type", "size"]),
-            roles: tokens::roles(),
-            measures: tokens::measures(),
-        }),
-        "containers" => render(&Containers {
-            shell: shell(&[]),
-            containers: stories::containers()
-                .iter()
-                .map(|entry| places.example(entry, live, "main"))
-                .collect(),
-        }),
-        slug => render(&Components {
-            shell: shell(page.components),
-            choices: page
-                .choices
-                .iter()
-                .map(|(need, answer)| {
-                    (
-                        places.words(&prose::inline(need)),
-                        places.words(&prose::inline(answer)),
-                    )
-                })
-                .collect(),
-            glyphs: if slug == "icons" { glyphs() } else { vec![] },
-            shown: page
-                .components
-                .iter()
-                .filter_map(|name| components.iter().find(|component| component.name == *name))
-                .map(|component| Shown::new(component, apis, places, live))
-                .collect(),
-        }),
+            .collect()
     }
 }
 
-fn glyphs() -> Vec<(Html, String)> {
-    kit::icon::ALL
-        .iter()
-        .map(|glyph| {
-            (
-                glyph.svg(24).html(),
-                glyph.name.to_uppercase().replace('-', "_"),
-            )
-        })
-        .collect()
-}
-
-/// Every page that shows components, with the first sentence about each.
-fn listed(apis: &BTreeMap<String, Api>, places: &Places) -> Vec<Listed> {
-    PAGES
-        .iter()
-        .filter(|page| !page.components.is_empty())
-        .map(|page| Listed {
-            title: page.title,
-            href: address(places.root, page.slug),
-            components: page
-                .components
-                .iter()
-                .filter_map(|name| {
-                    let lead = apis.get(*name)?.doc.first()?;
-                    Some((
-                        *name,
-                        places.href(name),
-                        places.words(&prose::first_sentence(lead)),
-                    ))
-                })
-                .collect(),
-        })
-        .collect()
-}
-
 /// The pieces of the shell, each with the components that rely on it.
-fn held(components: &[stories::Component], places: &Places) -> Vec<Held> {
+fn held(components: &[Component], places: &Places) -> Vec<Held> {
     Piece::ALL
         .into_iter()
         .map(|piece| Held {

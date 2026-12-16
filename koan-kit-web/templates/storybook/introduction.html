@@ -2,13 +2,12 @@
 {% extends "storybook/layout.html" %}
 {% import "storybook/macros.html" as draw %}
 {% block main %}
-<h1 class="mt-0">the kōan kit for web</h1>
-<p class="max-w-[72ch]">Askama components wired for Datastar, and the stylesheet that draws them. Each is shown in every state with the call that draws it, the markup it writes and its contract: what it needs on the page, what it asks the server, and what to answer.</p>
-<p class="max-w-[72ch]"><a href="getting-started/">Getting started</a> sets an app up with it. <a href="contracts/">Contracts</a> has what holds for every component.</p>
+<h1 class="mt-0">the {{ name }}</h1>
+{{ about }}
 
 <section id="a-page" class="mt-12 mb-20 scroll-mt-24">
   <div class="isolate border border-rule [&_.topbar]:static">{{ sample.html }}</div>
-  {% filter kit::wrap(kit::Disclosure::new("the template that drew it").class("mt-3 text-meta text-muted")) %}<pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap text-ink">{{ sample.code }}</pre>{% endfilter %}
+  {% filter kit::wrap(kit::Disclosure::new("the code that drew it").class("mt-3 text-meta text-muted")) %}<pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap text-ink">{{ sample.code }}</pre>{% endfilter %}
 </section>
 
 <section id="components" class="mb-20 scroll-mt-24">

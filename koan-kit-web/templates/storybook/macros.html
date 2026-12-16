@@ -37,6 +37,7 @@
 
 {#- A component's contract: what it needs and asks first, since no signature says it, then what its signatures do. -#}
 {% macro contract(name, of) %}
+{%- if of.web %}
 <div class="panel mt-5">
   <h3>on the page</h3>
   {%- if of.reliances.is_empty() %}
@@ -65,6 +66,11 @@
   <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{{ "{% filter kit::wrap(…) %}…{% endfilter %}" }}</code></p>
   {%- endif %}
 </div>
+{%- endif %}
+{%- if !of.variants.is_empty() %}
+<h3 class="mt-8">one of</h3>
+{% call methods(of.variants) %}{% endcall %}
+{%- endif %}
 {%- if !of.makes.is_empty() %}
 <h3 class="mt-8">made with</h3>
 {% call methods(of.makes) %}{% endcall %}
@@ -73,8 +79,12 @@
 <h3 class="mt-8">props</h3>
 {% call methods(of.props) %}{% endcall %}
 {%- endif %}
+{%- for (name, variants) in of.takes.iter() %}
+<h3 class="mt-8 normal-case">{{ name }}</h3>
+{% call methods(variants) %}{% endcall %}
+{%- endfor %}
 {%- if !of.answers.is_empty() %}
-<h3 class="mt-8">a handler answers with</h3>
+<h3 class="mt-8">{% if of.web %}a handler answers with{% else %}functions{% endif %}</h3>
 {% call methods(of.answers) %}{% endcall %}
 {%- endif %}
 {% endmacro %}

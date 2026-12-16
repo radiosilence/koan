@@ -1,4 +1,5 @@
 {% filter kit::wrap(top.clone()) %}
-  {{ kit::Link::new("docs.rs", "https://docs.rs/koan-kit-web") }}
-  {{ kit::Link::new("github", source) }}
+  {%- for (label, href) in links.iter() %}
+  {{ kit::Link::new(*label, *href) }}
+  {%- endfor %}
 {% endfilter %}

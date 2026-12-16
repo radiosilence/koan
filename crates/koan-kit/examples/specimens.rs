@@ -1,0 +1,93 @@
+//! Draws the kit's components one at a time for kit.koan.rocks: each
+//! specimen offscreen, dark and light, at twice its size and trimmed to
+//! what it drew, as WebP, and `index.json` with the code that drew each.
+//! The site renders its pages from the two. `mise run kit:specimens` runs it.
+//!
+//! cargo run -p koan-kit --example specimens -- site/public/ui/gpui
+
+use std::error::Error;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui::{AppContext, HeadlessAppContext, px, size};
+use image::{ImageFormat, RgbaImage, imageops};
+use koan_kit::storybook::specimens::{self, MARGIN, SpecimenView};
+use koan_kit::theme;
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let dir = PathBuf::from(std::env::args().nth(1).ok_or("a directory to write to")?);
+    std::fs::create_dir_all(&dir)?;
+    let text_system = gpui_platform::current_platform(true).text_system();
+    let mut cx = HeadlessAppContext::with_platform(
+        text_system,
+        Arc::new(theme::icons::Assets),
+        gpui_platform::current_headless_renderer,
+    );
+    cx.update(|cx| {
+        theme::init(cx);
+        cx.set_reduce_motion(true);
+    });
+
+    let mut index = Vec::new();
+    let mut seen = std::collections::HashMap::new();
+    for specimen in specimens::all() {
+        let at: &mut usize = seen.entry(specimen.of).or_default();
+        *at += 1;
+        let name = format!("{}-{at}", specimen.of);
+        let mut wide = 0;
+        for dark in [true, false] {
+            let window = cx.open_window(size(px(680.0), px(420.0)), |_, cx| {
+                cx.new(|_| SpecimenView(specimen.draw, specimen.width))
+            })?;
+            cx.update_window(window.into(), |_, window, cx| {
+                theme::pin_appearance(Some(dark), window, cx);
+                window.refresh();
+            })?;
+            // A second frame, for what measures itself in the first.
+            for _ in 0..2 {
+                cx.run_until_parked();
+                cx.update_window(window.into(), |_, window, _| window.refresh())?;
+            }
+            cx.run_until_parked();
+            let shot = trimmed(
+                &koan_kit::rgba(cx.capture_screenshot(window.into())?),
+                &name,
+            )?;
+            wide = shot.width();
+            let scheme = if dark { "dark" } else { "light" };
+            shot.save_with_format(dir.join(format!("{name}-{scheme}.webp")), ImageFormat::WebP)?;
+            cx.update_window(window.into(), |_, window, _| window.remove_window())?;
+        }
+        println!("{name} {}", wide / 2);
+        index.push(serde_json::json!({
+            "of": specimen.of,
+            "image": name,
+            "code": specimen.code,
+        }));
+    }
+    std::fs::write(
+        dir.join("index.json"),
+        serde_json::to_string_pretty(&index)? + "\n",
+    )?;
+    Ok(())
+}
+
+/// The shot to the edge of what it drew, the margin kept on each side.
+fn trimmed(shot: &RgbaImage, name: &str) -> Result<RgbaImage, String> {
+    let ground = shot.get_pixel(0, 0);
+    let (mut right, mut bottom) = (0, 0);
+    for (x, y, pixel) in shot.enumerate_pixels() {
+        if pixel != ground {
+            right = right.max(x);
+            bottom = bottom.max(y);
+        }
+    }
+    if right == 0 {
+        return Err(format!("{name} drew nothing"));
+    }
+    let margin = MARGIN as u32 * 2;
+    let width = (right + 1 + margin).min(shot.width());
+    let height = (bottom + 1 + margin).min(shot.height());
+    // Whole points, so the page shows it at half its pixels exactly.
+    Ok(imageops::crop_imm(shot, 0, 0, width & !1, height & !1).to_image())
+}

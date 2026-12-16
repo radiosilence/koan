@@ -7,7 +7,10 @@
 
 use std::collections::BTreeMap;
 
-use syn::{Attribute, Expr, FnArg, GenericArgument, ImplItem, ImplItemFn, Item, Lit, Meta, Pat};
+use syn::{
+    Attribute, Expr, Fields, FnArg, GenericArgument, ImplItem, ImplItemFn, Item, Lit, Meta, Pat,
+    Variant,
+};
 use syn::{PathArguments, ReturnType, Type, TypeParamBound, Visibility, WherePredicate};
 
 use super::prose::{self, Prose};
@@ -151,6 +154,8 @@ pub struct Api {
     pub answers: Vec<Method>,
     /// Whether it holds the markup of a `wrap` block.
     pub wraps: bool,
+    /// Its variants, for an enum.
+    pub variants: Vec<Method>,
 }
 
 impl Api {
@@ -189,10 +194,21 @@ const SOURCES: &[(&str, &str)] = &[
 /// Every public type of the crate's components and what its source says of it, and the props every component has, under
 /// [`COMMON`].
 pub fn read() -> BTreeMap<String, Api> {
+    let mut apis = read_sources(SOURCES.iter().copied());
+    let common = expand(include_str!("../attrs.rs"), "component", COMMON)
+        .expect("attrs.rs declares component!");
+    add(&common, &mut apis);
+    apis
+}
+
+/// Every public type in `sources`, each a module's name and its Rust, and what its source says of it.
+pub fn read_sources<'a>(
+    sources: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> BTreeMap<String, Api> {
     let mut apis = BTreeMap::new();
-    for (module, source) in SOURCES {
-        let file = syn::parse_file(source)
-            .unwrap_or_else(|error| panic!("the kit's own {module}.rs parses: {error}"));
+    for (module, source) in sources {
+        let file =
+            syn::parse_file(source).unwrap_or_else(|error| panic!("{module} parses: {error}"));
         add(&file.items, &mut apis);
         // Props written once for several components by a macro of the module's own: read as if written for each.
         for item in &file.items {
@@ -205,9 +221,6 @@ pub fn read() -> BTreeMap<String, Api> {
             }
         }
     }
-    let common = expand(include_str!("../attrs.rs"), "component", COMMON)
-        .expect("attrs.rs declares component!");
-    add(&common, &mut apis);
     apis
 }
 
@@ -234,6 +247,11 @@ fn add(items: &[Item], apis: &mut BTreeMap<String, Api>) {
         match item {
             Item::Struct(item) if matches!(item.vis, Visibility::Public(_)) => {
                 apis.entry(item.ident.to_string()).or_default().doc = doc(&item.attrs).0;
+            }
+            Item::Enum(item) if matches!(item.vis, Visibility::Public(_)) => {
+                let api = apis.entry(item.ident.to_string()).or_default();
+                api.doc = doc(&item.attrs).0;
+                api.variants = item.variants.iter().map(Method::of_variant).collect();
             }
             Item::Impl(item) => {
                 let Type::Path(this) = &*item.self_ty else {
@@ -288,6 +306,33 @@ fn kind(method: &ImplItemFn, this: &syn::Ident) -> Kind {
 }
 
 impl Method {
+    fn of_variant(variant: &Variant) -> Self {
+        let name = variant.ident.to_string();
+        let fields: Vec<String> = variant
+            .fields
+            .iter()
+            .map(|field| {
+                let ty = type_name(&field.ty, &BTreeMap::new());
+                match &field.ident {
+                    Some(name) => format!("{name}: {ty}"),
+                    None => ty,
+                }
+            })
+            .collect();
+        let signature = match &variant.fields {
+            Fields::Unit => name.clone(),
+            Fields::Unnamed(_) => format!("{name}({})", fields.join(", ")),
+            Fields::Named(_) => format!("{name} {{ {} }}", fields.join(", ")),
+        };
+        let (doc, refuses) = doc(&variant.attrs);
+        Self {
+            name,
+            signature,
+            doc,
+            refuses,
+        }
+    }
+
     fn read(method: &ImplItemFn) -> Self {
         // `T: Into<Text<'a>>` in the brackets or a where clause is written where `T` stands.
         let mut generics = BTreeMap::new();

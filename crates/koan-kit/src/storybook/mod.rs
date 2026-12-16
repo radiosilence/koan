@@ -12,6 +12,7 @@
 mod charts;
 mod more;
 mod playground;
+pub mod specimens;
 
 use std::sync::Arc;
 
