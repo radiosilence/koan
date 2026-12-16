@@ -42,13 +42,38 @@ pub trait KoanTouchDrag: ParentElement + Sized {
 
 impl<E: ParentElement> KoanTouchDrag for E {}
 
+/// Whether the touch drag carried as the pointer was taken by the system (a
+/// swipe home or to another app) rather than lifted. GPUI delivers the
+/// cancelled drag before the pointer release it carries, so the release can
+/// ask whether the person let go.
+#[derive(Default)]
+struct DragCancelled(bool);
+
+impl Global for DragCancelled {}
+
+/// Whether the pointer release being handled ends a touch drag the system
+/// took away.
+pub(crate) fn touch_drag_cancelled(cx: &App) -> bool {
+    cx.try_global::<DragCancelled>().is_some_and(|c| c.0)
+}
+
 /// A layer over its parent, leaving what is under it hovered, that claims a
 /// touch drag starting over it unless one drawn above claimed it first.
 fn touch_drag() -> impl IntoElement {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |_, hitbox, window, _| {
-            window.on_mouse_event(move |event: &TouchDragEvent, phase, window, _| {
+            // A press starts afresh, so a trackpad's release on a touch
+            // screen never reads an earlier touch's cancel.
+            window.on_mouse_event(|_: &MouseDownEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture && touch_drag_cancelled(cx) {
+                    cx.default_global::<DragCancelled>().0 = false;
+                }
+            });
+            window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture {
+                    cx.default_global::<DragCancelled>().0 = event.phase == TouchPhase::Cancelled;
+                }
                 if phase == DispatchPhase::Bubble
                     && event.phase == TouchPhase::Started
                     && !window.default_prevented()

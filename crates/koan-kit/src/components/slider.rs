@@ -556,6 +556,7 @@ impl RenderOnce for Slider {
                         // client-side window border, cannot stop it. A move
                         // that leaves the value where it was (past either
                         // end) is not passed on.
+                        let tapped = on_change.clone();
                         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                             if phase == DispatchPhase::Capture
                                 && event.pressed_button == Some(MouseButton::Left)
@@ -597,7 +598,7 @@ impl RenderOnce for Slider {
                                 if super::touch::touch_drag_cancelled(cx) {
                                     return;
                                 }
-                                on_change(&at(bounds, event.position), window, cx);
+                                tapped(&at(bounds, event.position), window, cx);
                             }
                             if let Some(on_commit) = &on_commit {
                                 on_commit(&(), window, cx);
