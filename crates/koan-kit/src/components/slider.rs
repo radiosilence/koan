@@ -452,6 +452,16 @@ const COMPACT: Pixels = px(20.0);
 const FILL: f32 = 3.0;
 /// The track's rule past what has downloaded, as the Mac dims it.
 const REACH_DIM: f32 = 0.4;
+/// How far a finger on the rail moves sideways before it drags the value.
+const TOUCH_SLOP: Pixels = px(10.0);
+
+/// A drag under way on a slider: where it was pressed, and the value it last
+/// sent, none while a touch has not yet moved far enough to drag.
+#[derive(Clone, Copy)]
+struct Drag {
+    from: Point<Pixels>,
+    sent: Option<f32>,
+}
 
 fn at(bounds: Bounds<Pixels>, position: Point<Pixels>) -> f32 {
     let width = f32::from(bounds.size.width);
@@ -488,12 +498,13 @@ impl RenderOnce for Slider {
         let reach = self.reach.clone();
         let rule = look.palette.rule.hsla();
 
-        // A drag that began on this slider, and the value it last sent: a
-        // move is compared with that, not with the value drawn, which an
-        // owner that has not redrawn yet still holds. Set and cleared without
-        // a notify: nothing is drawn from it; the press redraws the slider
-        // (`track`), which registers the drag's listeners.
-        let dragging = window.use_keyed_state(child(&self.id, "dragging"), cx, |_, _| None::<f32>);
+        // A drag that began on this slider: where it was pressed, and the
+        // value it last sent, if any. A move is compared with that, not with
+        // the value drawn, which an owner that has not redrawn yet still
+        // holds. Set and cleared without a notify: nothing is drawn from it;
+        // the press redraws the slider (`track`), which registers the drag's
+        // listeners.
+        let dragging = window.use_keyed_state(child(&self.id, "dragging"), cx, |_, _| None::<Drag>);
         let drag_live = dragging.read(cx).is_some();
         let measure = track_bounds.clone();
         let rail_id = child(&self.id, "rail");
@@ -530,7 +541,9 @@ impl RenderOnce for Slider {
                         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                             if phase == DispatchPhase::Capture
                                 && event.button == MouseButton::Left
-                                && starting.update(cx, |d, _| d.take()).is_some()
+                                && starting
+                                    .update(cx, |d, _| d.take())
+                                    .is_some_and(|drag| drag.sent.is_some())
                                 && let Some(commit) = &lost
                             {
                                 // The drag ended where the window did not
@@ -546,21 +559,47 @@ impl RenderOnce for Slider {
                         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                             if phase == DispatchPhase::Capture
                                 && event.pressed_button == Some(MouseButton::Left)
-                                && let Some(sent) = *moving.read(cx)
+                                && let Some(drag) = *moving.read(cx)
                             {
+                                // A touch moves nothing until it has gone
+                                // sideways further than a finger wobbles: one
+                                // landing here on its way to a swipe home
+                                // must not seek.
+                                if drag.sent.is_none()
+                                    && (event.position.x - drag.from.x).abs() < TOUCH_SLOP
+                                {
+                                    return;
+                                }
                                 let to = at(bounds, event.position);
-                                if to != sent {
-                                    moving.update(cx, |d, _| *d = Some(to));
+                                if drag.sent != Some(to) {
+                                    moving.update(cx, |d, _| {
+                                        *d = Some(Drag {
+                                            sent: Some(to),
+                                            ..drag
+                                        })
+                                    });
                                     on_change(&to, window, cx);
                                 }
                             }
                         });
                         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                            if phase == DispatchPhase::Capture
-                                && event.button == MouseButton::Left
-                                && ending.update(cx, |d, _| d.take()).is_some()
-                                && let Some(on_commit) = &on_commit
+                            if phase != DispatchPhase::Capture || event.button != MouseButton::Left
                             {
+                                return;
+                            }
+                            let Some(drag) = ending.update(cx, |d, _| d.take()) else {
+                                return;
+                            };
+                            if drag.sent.is_none() {
+                                // A touch that never moved: a tap sets the
+                                // value where it lifted; one the system took
+                                // away sets nothing.
+                                if super::touch::touch_drag_cancelled(cx) {
+                                    return;
+                                }
+                                on_change(&at(bounds, event.position), window, cx);
+                            }
+                            if let Some(on_commit) = &on_commit {
                                 on_commit(&(), window, cx);
                             }
                         });
@@ -728,12 +767,29 @@ impl RenderOnce for Slider {
             }
             let down_bounds = track_bounds.clone();
             let step = self.step;
+            let touch = look.touch;
             rail = rail.koan_touch_drag(&look).on_mouse_down(
                 MouseButton::Left,
                 move |event, window, cx| {
+                    // A pointer sets the value as it presses; a finger waits
+                    // until it moves or lifts.
+                    if touch {
+                        dragging.update(cx, |d, _| {
+                            *d = Some(Drag {
+                                from: event.position,
+                                sent: None,
+                            })
+                        });
+                        return;
+                    }
                     let bounds = *down_bounds.read(cx);
                     let to = at(bounds, event.position);
-                    dragging.update(cx, |d, _| *d = Some(to));
+                    dragging.update(cx, |d, _| {
+                        *d = Some(Drag {
+                            from: event.position,
+                            sent: Some(to),
+                        })
+                    });
                     down(&to, window, cx);
                 },
             );
@@ -1031,5 +1087,120 @@ mod tests {
         assert!(released < dragged, "the second drag moved the slider back");
         send(cx, window, vec![held(500., 30.)]);
         assert_eq!(value(cx), released);
+    }
+
+    struct Touched {
+        value: f32,
+        commits: usize,
+    }
+
+    impl Render for Touched {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let (changed, committed) = (cx.entity(), cx.entity());
+            div().w_full().h(px(60.)).flex().items_center().child(
+                div().flex_1().child(
+                    Slider::new("slider", self.value)
+                        .on_change(move |value, _, cx| {
+                            let value = *value;
+                            changed.update(cx, |this, cx| {
+                                this.value = value;
+                                cx.notify();
+                            })
+                        })
+                        .on_commit(move |_, _, cx| {
+                            committed.update(cx, |this, cx| {
+                                this.commits += 1;
+                                cx.notify();
+                            })
+                        }),
+                ),
+            )
+        }
+    }
+
+    fn touch(phase: gpui::TouchPhase, x: f32, y: f32) -> PlatformInput {
+        PlatformInput::Touch(gpui::TouchEvent {
+            id: gpui::TouchId(1),
+            phase,
+            position: point(px(x), px(y)),
+            ..Default::default()
+        })
+    }
+
+    /// A finger on the rail sets nothing as it lands. Taken away by the
+    /// system (a swipe home) it sets and commits nothing; lifted in place it
+    /// sets the value there; moved sideways it drags.
+    #[gpui::test]
+    fn a_touch_sets_the_value_only_once_it_drags_or_lifts(cx: &mut TestAppContext) {
+        use gpui::TouchPhase::{Cancelled, Ended, Moved, Started};
+        cx.update(|cx| {
+            crate::theme::init(cx);
+            crate::theme::KoanTheme::set_touch(true, cx);
+        });
+        let made = Rc::new(Cell::new(None));
+        let held_owner = made.clone();
+        let handle = cx.add_window(move |_, cx| {
+            let owner = cx.new(|_| Touched {
+                value: 0.1,
+                commits: 0,
+            });
+            held_owner.set(Some(owner.clone()));
+            Wrap(owner)
+        });
+        let window: AnyWindowHandle = handle.into();
+        let owner = made.take().unwrap();
+        let read = |cx: &mut TestAppContext| {
+            cx.update(|cx| {
+                let o = owner.read(cx);
+                (o.value, o.commits)
+            })
+        };
+        cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+
+        send(
+            cx,
+            window,
+            vec![
+                touch(Started, 400., 30.),
+                touch(Moved, 404., 30.),
+                touch(Cancelled, 404., 30.),
+            ],
+        );
+        assert_eq!(read(cx), (0.1, 0), "a cancelled touch set the slider");
+
+        send(
+            cx,
+            window,
+            vec![touch(Started, 400., 30.), touch(Ended, 400., 30.)],
+        );
+        let (tapped, commits) = read(cx);
+        assert!(
+            tapped > 0.3,
+            "a tap set the value where it lifted, {tapped}"
+        );
+        assert_eq!(commits, 1);
+
+        send(
+            cx,
+            window,
+            vec![
+                touch(Started, 400., 30.),
+                touch(Moved, 300., 30.),
+                touch(Moved, 200., 30.),
+                touch(Ended, 200., 30.),
+            ],
+        );
+        let (dragged, commits) = read(cx);
+        assert!(dragged < tapped, "a sideways drag moved it back, {dragged}");
+        assert_eq!(commits, 2);
+    }
+
+    struct Wrap(Entity<Touched>);
+
+    impl Render for Wrap {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(self.0.clone())
+        }
     }
 }
