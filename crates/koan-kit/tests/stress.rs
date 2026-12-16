@@ -407,7 +407,9 @@ fn a_hover_storm_gives_back_every_colour_slot(cx: &mut TestAppContext) {
     cx.executor()
         .advance_clock(Motion::LEAVE + Duration::from_millis(50));
     cx.run_until_parked();
-    assert_eq!(free_slots(), free, "a slot outlived its fade");
+    // The test before this one lets its app go, and the accent's slots with
+    // it, after its hold on `CLOCK`: more may be free than were at the start.
+    assert!(free_slots() >= free, "a slot outlived its fade");
 }
 
 struct Painted;

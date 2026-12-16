@@ -1,0 +1,1 @@
+- **Motion and covers hold steady between frames.** Animations no longer step back as the screen speeds up after a quiet spell, most often at a touch on iOS, and a cover fading in no longer risks showing another picture when its image is let go.
