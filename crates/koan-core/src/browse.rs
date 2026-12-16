@@ -291,8 +291,9 @@ pub fn artists<'a>(
         order: sort.order(),
         played: filter.played(),
         filter: filter.albums(),
-        // As the Downloaded and Saved shelves list them, so "See all" agrees.
-        whole: filter.downloaded || filter.saved,
+        // As the Downloaded and Saved shelves list them, so "See all" agrees;
+        // offline is the downloaded filter applied everywhere.
+        whole: filter.downloaded || filter.saved || crate::remote::offline::active(),
         ..Default::default()
     }
 }
