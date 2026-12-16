@@ -85,7 +85,7 @@ pub fn menus() -> Vec<MenuDef> {
     use actions::*;
     vec![
         MenuDef {
-            name: "kōan",
+            name: super::about::NAME,
             items: vec![
                 plain::<About>("About kōan"),
                 plain::<koan_kit::update::CheckForUpdates>("Check for Updates…"),
@@ -320,7 +320,14 @@ mod tests {
         assert_eq!(
             kept,
             [
-                "kōan", "File", "Edit", "View", "Playback", "Queue", "Library", "Help"
+                super::about::NAME,
+                "File",
+                "Edit",
+                "View",
+                "Playback",
+                "Queue",
+                "Library",
+                "Help"
             ]
         );
         let app: Vec<&str> = menus[0]

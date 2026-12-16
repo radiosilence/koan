@@ -343,7 +343,7 @@ fn controls(events: mpsc::UnboundedSender<MediaControlEvent>) -> Option<MediaCon
     let dbus_name = format!("koan.gui.instance{}", std::process::id());
     let config = PlatformConfig {
         dbus_name: &dbus_name,
-        display_name: "kōan",
+        display_name: super::about::NAME,
         hwnd: None,
     };
     let mut controls = MediaControls::new(config)

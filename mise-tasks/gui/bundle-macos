@@ -11,17 +11,22 @@ version=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)
 # A build from main (KOAN_VERSION=0.78.1-main.412): the bundle's short
 # version must be numbers alone, so it is the release it leads to, and the
 # build number carries the run (0.78.1.412).
+# It is kōan preview, with its own icon, in the same bundle at the same path,
+# so the updater moves an install between the channels.
 build=$version
+name=kōan
+icon=AppIcon
 if [ -n "${KOAN_VERSION:-}" ]; then
     version=${KOAN_VERSION%%-*}
     build="$version.${KOAN_VERSION##*.}"
 fi
+case "${KOAN_VERSION:-}" in *-main.*) name="kōan preview"; icon=AppIcon-preview ;; esac
 out=target/gui
 app="$out/kōan.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "${CARGO_TARGET_DIR:-target}/release/koan-gui" "$app/Contents/MacOS/koan-gui"
-cp crates/koan-gui/packaging/AppIcon.icns "$app/Contents/Resources/"
+cp "crates/koan-gui/packaging/$icon.icns" "$app/Contents/Resources/AppIcon.icns"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -29,8 +34,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <dict>
     <key>CFBundleExecutable</key><string>koan-gui</string>
     <key>CFBundleIdentifier</key><string>${GUI_ID}</string>
-    <key>CFBundleName</key><string>kōan</string>
-    <key>CFBundleDisplayName</key><string>kōan</string>
+    <key>CFBundleName</key><string>${name}</string>
+    <key>CFBundleDisplayName</key><string>${name}</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${version}</string>
     <key>CFBundleVersion</key><string>${build}</string>
@@ -51,14 +56,14 @@ esac
 codesign --verify --strict --verbose=2 "$app"
 bg="$out/dmg"
 mkdir -p "$bg"
-swift crates/koan-gui/packaging/dmg/background.swift crates/koan-gui/packaging/AppIcon.svg site/public/geist-mono.woff2 "$bg"
+swift crates/koan-gui/packaging/dmg/background.swift "crates/koan-gui/packaging/$icon.svg" site/public/geist-mono.woff2 "$bg"
 tiffutil -cathidpicheck "$bg/background.png" "$bg/background@2x.png" -out "$bg/background.tiff" >/dev/null
 if command -v uvx >/dev/null; then dmgbuild=(uvx --from dmgbuild==1.6.7 dmgbuild)
 else dmgbuild=(pipx run --spec dmgbuild==1.6.7 dmgbuild); fi
 rm -f "$out/koan-gui.dmg"
 "${dmgbuild[@]}" -s crates/koan-gui/packaging/dmg/settings.py \
     -D app="$app" -D background="$bg/background.tiff" \
-    -D volume_icon=crates/koan-gui/packaging/AppIcon.icns \
+    -D volume_icon="crates/koan-gui/packaging/$icon.icns" \
     "kōan" "$out/koan-gui.dmg"
 case "$id" in
     "Developer ID Application"*) codesign --force --timestamp --sign "$id" "$out/koan-gui.dmg" ;;

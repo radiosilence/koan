@@ -15,6 +15,10 @@ inlined rather than referenced, so every renderer draws it; AppIcon-launch.png
 is its render. At 16 and 32 pixels the spindle is drawn
 larger: at its own size it is under a pixel there.
 
+AppIcon-preview.svg and AppIcon-preview.icns are the drawing with the tile's
+colours swapped, light ground and dark stroke: the icon of kōan preview, the
+builds from main, so one is told apart from a release in the Dock.
+
     mise-tasks/gui/app-icon           write the SVGs, the .icns files and the PNG
     mise-tasks/gui/app-icon --check   fail if any of them differs from AppIcon.svg
 """
@@ -36,6 +40,11 @@ LAUNCH_PNG = os.path.join(DIR, "AppIcon-launch.png")
 ICNS = os.path.join(DIR, "AppIcon.icns")
 DEV_SVG = os.path.join(DIR, "AppIcon-dev.svg")
 DEV_ICNS = os.path.join(DIR, "AppIcon-dev.icns")
+PREVIEW_SVG = os.path.join(DIR, "AppIcon-preview.svg")
+PREVIEW_ICNS = os.path.join(DIR, "AppIcon-preview.icns")
+
+GROUND = "#15151A"
+INK = "#EDEAE2"
 
 # Apple's macOS icon grid at 1024: the tile 824 wide, centred, and its shadow
 # 10 down with a blur of 10. Halved for the 512 canvas.
@@ -97,6 +106,12 @@ def dev(source: str) -> str:
     return head + SPINDLE_SVG + tail
 
 
+def preview(source: str) -> str:
+    if GROUND not in source or INK not in source:
+        sys.exit("gui-icon: the tile's colours have changed; update GROUND and INK")
+    return source.replace(GROUND, "\0").replace(INK, GROUND).replace("\0", INK)
+
+
 def small(source: str) -> str:
     return SPINDLE.sub(rf"\g<1>{SMALL_SPINDLE}\g<2>", source)
 
@@ -117,7 +132,8 @@ def iconset(source_svg: str, small_svg: str, into: str, name: str) -> str:
 
 
 def build(into: str) -> list[str | None]:
-    """The launch SVG, launch PNG, .icns, dev SVG and dev .icns (the .icns None off macOS), in `into`."""
+    """The launch SVG, launch PNG, .icns, dev SVG, dev .icns, preview SVG and
+    preview .icns (the .icns None off macOS), in `into`."""
     with open(SOURCE) as f:
         source = f.read()
     launch = os.path.join(into, "AppIcon-launch.svg")
@@ -131,14 +147,18 @@ def build(into: str) -> list[str | None]:
     dev_svg = os.path.join(into, "AppIcon-dev.svg")
     with open(dev_svg, "w") as f:
         f.write(dev_source)
+    preview_svg = os.path.join(into, "AppIcon-preview.svg")
+    with open(preview_svg, "w") as f:
+        f.write(preview(source))
     if not shutil.which("iconutil"):
-        return [launch, png, None, dev_svg, None]
+        return [launch, png, None, dev_svg, None, preview_svg, None]
     small_svg = os.path.join(into, "AppIcon-dev-small.svg")
     with open(small_svg, "w") as f:
         f.write(small(dev_source))
     icns = iconset(SOURCE, SOURCE, into, "AppIcon")
     dev_icns = iconset(dev_svg, small_svg, into, "AppIcon-dev")
-    return [launch, png, icns, dev_svg, dev_icns]
+    preview_icns = iconset(preview_svg, preview_svg, into, "AppIcon-preview")
+    return [launch, png, icns, dev_svg, dev_icns, preview_svg, preview_icns]
 
 
 def main() -> None:
@@ -148,7 +168,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as into:
         made = build(into)
         stale = []
-        for built, kept in zip(made, (LAUNCH_SVG, LAUNCH_PNG, ICNS, DEV_SVG, DEV_ICNS)):
+        for built, kept in zip(made, (LAUNCH_SVG, LAUNCH_PNG, ICNS, DEV_SVG, DEV_ICNS, PREVIEW_SVG, PREVIEW_ICNS)):
             if built is None:
                 continue
             if check:

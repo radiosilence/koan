@@ -14,7 +14,7 @@ use crate::theme::Tone;
 pub fn init(engine: &Arc<KoanEngine>, cx: &mut App) {
     update::init(
         Updater {
-            name: "kōan",
+            name: super::about::NAME,
             repo: "radiosilence/koan",
             version: VERSION,
             build: BUILD,

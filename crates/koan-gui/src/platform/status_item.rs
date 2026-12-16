@@ -105,7 +105,7 @@ impl StatusItem {
         let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
         if let Some(button) = item.button(mtm) {
             button.setImage(Some(&mark(mtm)));
-            button.setToolTip(Some(&NSString::from_str("kōan")));
+            button.setToolTip(Some(&NSString::from_str(super::about::NAME)));
         }
         let menu = NSMenu::new(mtm);
         menu.setAutoenablesItems(false);
