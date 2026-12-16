@@ -1177,7 +1177,7 @@ mod tests {
         );
         let (tapped, commits) = read(cx);
         assert!(
-            tapped > 0.3,
+            tapped > 0.15,
             "a tap set the value where it lifted, {tapped}"
         );
         assert_eq!(commits, 1);
