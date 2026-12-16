@@ -569,7 +569,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          shared-key: gui-mac
+          shared-key: gui-mac-test
           cache-on-failure: true
       - run: cargo clippy -p koan-gui -p koan-kit --all-targets -- -D warnings
       # The frame-time measurement, built only with this feature.
