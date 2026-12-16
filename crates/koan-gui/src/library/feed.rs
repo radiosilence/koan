@@ -65,6 +65,13 @@ pub struct Feed {
     /// again when it lands.
     favourites_reading: bool,
     favourites_stale: bool,
+    /// What is pinned to this device, read again as the library moves (a pin
+    /// or an unpin moves it): the rows' pinned mark, and which of pin and
+    /// unpin a menu offers.
+    pins: koan_core::db::queries::PinMarks,
+    /// The newest read of the pins asked for: an older one landing after it
+    /// is dropped.
+    pins_read: u64,
     _observe: [Subscription; 6],
 }
 
@@ -128,6 +135,8 @@ impl Feed {
             favourites: Favourites::default(),
             favourites_reading: false,
             favourites_stale: false,
+            pins: Default::default(),
+            pins_read: 0,
             _observe: observe,
         };
         // Whatever the mirror already holds, at once: the pages are made
@@ -166,6 +175,7 @@ impl Feed {
         if version.is_some() && version != self.library_version {
             self.library_version = version;
             self.reload_favourites(cx);
+            self.reload_pins(cx);
             self.reload_playlists(cx);
             cx.notify();
         }
@@ -283,6 +293,60 @@ impl Feed {
                     .map(|p| (p.id, p.name.into()))
                     .collect();
                 cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Whether this track is pinned to the device, whether or not its file
+    /// has arrived.
+    pub fn is_pinned(&self, track: i64) -> bool {
+        self.pins.tracks.contains(&track)
+    }
+
+    /// Which of pin and unpin a menu over `items` offers: pin while any of
+    /// them is not wholly pinned, unpin while any of them has a pin. A
+    /// record or artist with nothing pinned is offered pin alone; a track is
+    /// one or the other.
+    pub fn pin_choices(&self, items: &[Playable]) -> (bool, bool) {
+        let share = |counts: Option<&(u32, u32)>| match counts {
+            Some(&(pinned, pinnable)) => (pinned < pinnable, pinned > 0),
+            None => (true, false),
+        };
+        items.iter().fold((false, false), |(pin, unpin), item| {
+            let (p, u) = match *item {
+                Playable::Track(id) => {
+                    let on = self.is_pinned(id);
+                    (!on, on)
+                }
+                Playable::Album(id) => share(self.pins.albums.get(&id)),
+                Playable::Artist(id) => share(self.pins.artists.get(&id)),
+            };
+            (pin || p, unpin || u)
+        })
+    }
+
+    /// What is pinned, read again; a read overtaken by a newer one is not
+    /// applied.
+    fn reload_pins(&mut self, cx: &mut Context<Self>) {
+        self.pins_read += 1;
+        let asked = self.pins_read;
+        let engine = self.engine.clone();
+        cx.spawn(async move |this, cx| {
+            let read = engine.pin_marks().await;
+            this.update(cx, |feed, cx| {
+                if asked != feed.pins_read {
+                    return;
+                }
+                match read {
+                    Ok(pins) if pins != feed.pins => {
+                        feed.pins = pins;
+                        cx.notify();
+                    }
+                    Ok(_) => {}
+                    Err(e) => log::warn!("pins: {e}"),
+                }
             })
             .ok();
         })

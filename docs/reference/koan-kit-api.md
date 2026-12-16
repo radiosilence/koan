@@ -1318,6 +1318,10 @@ pub enum Availability {
     /// unknown.
     Transferring(RingGlide),
     Stored { on_server: bool, on_disk: bool },
+    /// On the server and downloaded, and pinned: kept for good, where
+    /// `Stored` with both is a download fetched to play that eviction may
+    /// take.
+    Pinned,
 }
 ```
 
@@ -11550,6 +11554,7 @@ pub enum Icon {
     Info,
     Cloud,
     CloudKept,
+    CloudPinned,
     CloudMissing,
     CloudProblem,
     Wifi,

@@ -606,6 +606,7 @@ impl ArtistPage {
                     selected,
                     gathered: true,
                     transfer: feed.transfers.get(&track.id).copied(),
+                    pinned: feed.is_pinned(track.id),
                     out_of_reach: feed.out_of_reach,
                     drag,
                     kind: crate::components::RowKind::Art,

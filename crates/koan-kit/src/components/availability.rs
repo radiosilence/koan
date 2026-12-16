@@ -35,6 +35,10 @@ pub enum Availability {
         on_server: bool,
         on_disk: bool,
     },
+    /// On the server and downloaded, and pinned: kept for good, where
+    /// `Stored` with both is a download fetched to play that eviction may
+    /// take.
+    Pinned,
 }
 
 impl Availability {
@@ -46,6 +50,7 @@ impl Availability {
             Availability::Failed => Some("couldn't be fetched"),
             Availability::NotHere => Some("not on this device"),
             Availability::Transferring(_) => Some("downloading"),
+            Availability::Pinned => Some("on your server, pinned to this device"),
             Availability::Stored { on_server, on_disk } => match (on_server, on_disk) {
                 (true, true) => Some("on your server, downloaded"),
                 (true, false) => Some("on your server, downloads on play"),
@@ -130,7 +135,7 @@ impl RenderOnce for AvailabilityMark {
         // stays still.
         let stage = match self.state {
             Some(Availability::Transferring(_)) => 1,
-            Some(Availability::Stored { on_disk: true, .. }) => 2,
+            Some(Availability::Stored { on_disk: true, .. } | Availability::Pinned) => 2,
             _ => 0,
         };
         let answer = self.id.as_ref().and_then(|id| {
@@ -158,6 +163,7 @@ impl RenderOnce for AvailabilityMark {
                     .glide(&glide)
                     .into_any_element()
             }
+            Availability::Pinned => mark(Icon::CloudPinned, "pinned", ink),
             Availability::Stored { on_server, on_disk } => match (on_server, on_disk) {
                 (true, true) => mark(Icon::CloudKept, "kept", ink),
                 (true, false) => mark(Icon::Cloud, "server", quiet),

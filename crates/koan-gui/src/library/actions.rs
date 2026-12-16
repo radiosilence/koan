@@ -489,12 +489,14 @@ pub fn menu_beside(
             ));
     }
     // A remote library's files on this device: pinned (fetched now and
-    // kept), unpinned (left for eviction), or let go.
+    // kept), unpinned (left for eviction), or let go. Pin only while some of
+    // the pick is not pinned, unpin only while some of it is.
+    let (can_pin, can_unpin) = lib.feed.read(cx).pin_choices(&items);
     let (fetch_lib, fetch_items) = (lib.clone(), items.clone());
     let (unpin_lib, unpin_items) = (lib.clone(), items.clone());
     let (drop_lib, drop_items) = (lib.clone(), items.clone());
-    menu = menu
-        .item(
+    if can_pin {
+        menu = menu.item(
             MenuEntry::new(if container {
                 "pin all to device"
             } else {
@@ -502,19 +504,20 @@ pub fn menu_beside(
             })
             .icon(Icon::Downloads)
             .on_click(move |_, _, cx| download(&fetch_lib, &fetch_items, cx)),
-        )
-        .item(
-            MenuEntry::new("unpin")
-                .icon(Icon::Downloads)
-                .on_click(move |_, _, cx| unpin(&unpin_lib, &unpin_items, cx)),
-        )
-        .item(
-            MenuEntry::new("remove downloaded files…")
-                .icon(Icon::Clear)
-                .on_click(move |_, window, cx| {
-                    remove_downloads(&drop_lib, &drop_items, window, cx)
-                }),
         );
+    }
+    if can_unpin {
+        menu = menu.item(
+            MenuEntry::new("unpin")
+                .icon(Icon::CloudPinned)
+                .on_click(move |_, _, cx| unpin(&unpin_lib, &unpin_items, cx)),
+        );
+    }
+    menu = menu.item(
+        MenuEntry::new("remove downloaded files…")
+            .icon(Icon::Clear)
+            .on_click(move |_, window, cx| remove_downloads(&drop_lib, &drop_items, window, cx)),
+    );
     match single {
         Some(Playable::Track(id)) => {
             let nav = lib.nav.clone();

@@ -1110,14 +1110,17 @@ impl PlaylistPage {
                     Extras {
                         favourite,
                         feed: Some(feed.clone()),
-                        availability: crate::transfers::of_queue_row(
-                            item.status,
-                            item.track_id,
-                            item.on_server,
-                            item.on_disk,
-                            item.track_id
-                                .and_then(|t| feed.read(cx).transfers.get(&t).copied()),
-                            feed.read(cx).out_of_reach,
+                        availability: crate::transfers::pinned(
+                            crate::transfers::of_queue_row(
+                                item.status,
+                                item.track_id,
+                                item.on_server,
+                                item.on_disk,
+                                item.track_id
+                                    .and_then(|t| feed.read(cx).transfers.get(&t).copied()),
+                                feed.read(cx).out_of_reach,
+                            ),
+                            item.track_id.is_some_and(|t| feed.read(cx).is_pinned(t)),
                         ),
                     },
                     &look,
