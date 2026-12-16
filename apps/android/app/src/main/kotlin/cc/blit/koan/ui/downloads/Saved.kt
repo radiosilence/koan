@@ -69,7 +69,7 @@ data class SaveChoices(val save: Boolean, val unsave: Boolean) {
         val Both = SaveChoices(save = true, unsave = true)
 
         /** A record's or an artist's: save while any of it is not saved, unsave while any is. */
-        fun of(share: SavedShare?) = share?.let { SaveChoices(it.saved < it.of, it.saved > 0u) } ?: SaveChoices(save = true, unsave = false)
+        fun of(share: SavedShare?) = share?.let { SaveChoices(save = (it.saved < it.of), unsave = (it.saved > 0u)) } ?: SaveChoices(save = true, unsave = false)
 
         /** Tracks known by id: save while any is not saved, unsave while any is. */
         fun of(trackIds: Collection<Long>, saved: Set<Long>) =

@@ -30,12 +30,17 @@ import cc.blit.koan.ui.theme.KoanTheme
 import cc.blit.koan.ui.theme.KoanTone
 import cc.blit.koan.ui.theme.KoanType
 
-/** What the cache holds, by kind, read again whenever its size moves; null until the first read. */
+/**
+ * What the cache holds, by kind, read again whenever its size or the library
+ * moves (saving and unsaving move files without changing the size); null
+ * until the first read.
+ */
 @Composable
 fun cacheUsage(): CacheUsage? {
     val app = koanApp()
     val used by app.mirror.cacheBytes.collectAsStateWithLifecycle()
-    val usage by produceState<CacheUsage?>(null, used) {
+    val library by app.mirror.library.collectAsStateWithLifecycle()
+    val usage by produceState<CacheUsage?>(null, used, library) {
         value = attempt { app.mirror.engine().cacheUsage() }.getOrNull() ?: value
     }
     return usage

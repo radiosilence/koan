@@ -309,6 +309,7 @@ private struct RemoteSettings: View {
     @State private var usage: CacheUsage?
 
     private enum Removal { case cached, everything }
+    private struct UsageKey: Equatable { let bytes: UInt64; let library: UInt64 }
 
     init(model: SettingsModel) {
         _model = Bindable(model)
@@ -347,22 +348,30 @@ private struct RemoteSettings: View {
                 ? "Tracks cached to play that are not in the queue ahead are deleted now. What you saved stays."
                 : "Cached files over the limit are deleted now, the tracks played longest ago first. What you saved stays.")
         }
+        // Presenting the removal it was opened for, so the button removes
+        // what the dialog said whatever the binding has been reset to.
         .confirmationDialog(
-            removing == .cached ? "Remove cached files?" : "Remove everything?",
+            removing == .everything ? "Remove everything?" : "Remove cached files?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible
-        ) {
+            titleVisibility: .visible,
+            presenting: removing
+        ) { what in
             Button("Remove", role: .destructive) {
-                if removing == .cached { model.clearUnsaved() } else { model.clearCache() }
+                switch what {
+                case .cached: model.clearUnsaved()
+                case .everything: model.clearCache()
+                }
                 removing = nil
             }
             Button("Cancel", role: .cancel) { removing = nil }
-        } message: {
-            Text(removing == .cached
+        } message: { what in
+            Text(what == .cached
                 ? "Every file cached to play is deleted from this device. What you saved stays."
                 : "Every downloaded file is deleted from this device, and what you saved is unsaved. The tracks stay in the library and download again when played.")
         }
-        .task(id: mirror.cacheBytes) {
+        // Saving and unsaving move files without changing the cache's size,
+        // and the library moves with them.
+        .task(id: UsageKey(bytes: mirror.cacheBytes, library: mirror.libraryVersion)) {
             usage = await model.cacheUsage()
         }
         .confirmationDialog(

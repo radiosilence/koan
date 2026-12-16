@@ -335,10 +335,16 @@ final class LibraryModel {
         (trackIds.contains { !savedTrackIds.contains($0) }, trackIds.contains { savedTrackIds.contains($0) })
     }
 
+    /// Moves with every read asked for: a read overtaken by a newer one is
+    /// not applied, since reads can finish out of order.
+    private var savedReads = 0
+
     func refreshSaved() {
+        savedReads += 1
+        let asked = savedReads
         let engine = self.engine
         Task {
-            guard let marks = try? await engine.savedMarks() else { return }
+            guard let marks = try? await engine.savedMarks(), asked == savedReads else { return }
             let tracks = Set(marks.tracks)
             let albums = Dictionary(marks.albums.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             let artists = Dictionary(marks.artists.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
