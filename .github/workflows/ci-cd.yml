@@ -384,6 +384,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install_args: github:radiosilence/askama-analyzer
       # Advisory until the templates are formatted; it becomes blocking then.
       - run: askama-analyzer fmt --check
@@ -407,6 +408,7 @@ jobs:
           fetch-depth: 2
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install: false
       - env:
           EVENT: ${{ github.event_name }}
@@ -432,6 +434,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install_args: github:tailwindlabs/tailwindcss node
       - run: mise run web:css
       - name: Compiled stylesheets match their sources
@@ -453,6 +456,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install_args: github:microsoft/typescript-go aube node bun
       # Both at once; the npm install they share runs once.
       - run: |
@@ -621,6 +625,7 @@ jobs:
       # mise runs the tasks; ffmpeg makes the generated library's silent seed.
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install: false
       - run: brew install ffmpeg
       - run: mise run gui:smoke
@@ -846,6 +851,7 @@ jobs:
           cache-on-failure: true
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install: false
       - run: mise run bindings:swift
         env:
@@ -877,6 +883,7 @@ jobs:
           cache-on-failure: true
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install: false
       - run: brew install xcodegen
       - run: mise run tv:build
@@ -905,6 +912,7 @@ jobs:
       # terminal has them; cargo-ndk is built with mise's Rust.
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install_args: rust java cargo:cargo-ndk
       - run: rustup target add aarch64-linux-android
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -1214,9 +1222,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+      # Shared with the GUI's macOS release build: the same target and
+      # profile, and that job runs on every push to main, so this cache stays
+      # warm between releases rather than being evicted from the repository's
+      # 10 GB.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: apple-release
+          shared-key: mac-release
       - name: Developer ID
         uses: ./.github/actions/developer-id
         with:
@@ -1273,9 +1285,10 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: gui-release-${{ matrix.name }}
+          shared-key: ${{ matrix.name == 'macos-arm64' && 'mac-release' || format('gui-release-{0}', matrix.name) }}
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
           install: false
       - if: runner.os == 'macOS'
         name: Developer ID
