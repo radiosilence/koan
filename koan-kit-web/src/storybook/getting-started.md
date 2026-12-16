@@ -89,4 +89,20 @@ async fn disconnect() -> Response {
 }
 ```
 
+Every route that takes a change goes under `require_datastar_on_post`. It refuses a `POST` without Datastar's request header, which a form on another site cannot set, so no other site can send one with a signed-in person's cookies.
+
+```rust
+# use axum::{Router, middleware::from_fn, routing::post};
+# async fn disconnect() {}
+use koan_kit_web::askama_datastar::require_datastar_on_post;
+
+# let _: Router =
+Router::new()
+    .route("/account/disconnect", post(disconnect))
+    .layer(from_fn(require_datastar_on_post))
+# ;
+```
+
+A form that has to work without script, such as sign-in, is `Form::plain`. Its route stays outside that layer and checks the request's origin itself.
+
 What each component sends, and what to answer, is in its contract.
