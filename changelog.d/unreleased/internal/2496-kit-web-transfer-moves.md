@@ -1,0 +1,1 @@
+- **koan-kit-web: the transfer mover runs in a browser.** `tests/transfer_moves.rs` opens a page holding the kit's clock and transfers in headless Chrome, steps its frames, sets readings through the data attributes and checks what the meter and its line drew, where the tests beside the script only read its text.
