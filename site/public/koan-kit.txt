@@ -3625,6 +3625,27 @@ pub struct Elastic { /* private fields */ }
 
 Implements `Default`.
 
+#### `Giving`
+
+*struct* · A list whose ends give within its own place, what stands around it staying
+put: a sheet's body under its head, a picker under its filter. `child` is
+what scrolls and `source` its scroll. One that fits does not give, as a
+UIKit scroll view's does not.
+
+For a list no `Elastic` page holds: inside one, both would give at once.
+
+```rust
+#[derive(IntoElement)]
+pub struct Giving<S: super::ScrollSource> { /* private fields */ }
+```
+
+- `pub fn new(id: impl Into<ElementId>, source: &S, child: impl IntoElement) -> Self`
+
+  `child`, scrolled through `source`, its ends giving. It is laid out
+  as it would be unwrapped.
+
+Implements `RenderOnce`.
+
 #### `PULL_RING`
 
 *static* · The ring in the gap over a page pulled from its top: it rides in the
@@ -7598,6 +7619,11 @@ pub struct ScrollArea { /* private fields */ }
   The body of a page whose header holds it clear of the bar: it passes
   under the phone's foot alone (`foot_inset`).
 
+- `pub fn gives(self) -> Self`
+
+  Its ends give under a finger or a trackpad (`Giving`): for a sheet, a
+  menu or a panel. A page's give with the whole page (`Elastic`).
+
 - `pub fn handle(self, handle: &ScrollHandle) -> Self`
 
   Scrolled through the owner's handle, which reads how far it is
@@ -10373,12 +10399,24 @@ pub fn head_data(
 ) -> impl IntoElement
 ```
 
+#### `Body`
+
+*struct* · A sheet's scrolling body, as `body` makes it: styled and filled as a
+`div` is, its ends giving under a finger (`Giving`).
+
+```rust
+#[derive(IntoElement)]
+pub struct Body { /* private fields */ }
+```
+
+Implements `InteractiveElement`, `ParentElement`, `RenderOnce`, `StatefulInteractiveElement`, `Styled`.
+
 #### `body`
 
 *function* · A sheet's scrolling body.
 
 ```rust
-pub fn body(id: impl Into<ElementId>, look: &Look) -> Stateful<Div>
+pub fn body(id: impl Into<ElementId>, look: &Look) -> Body
 ```
 
 #### `scrim`

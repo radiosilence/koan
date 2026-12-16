@@ -181,10 +181,55 @@ pub fn head_data(
         )
 }
 
+/// A sheet's scrolling body, as `body` makes it: styled and filled as a
+/// `div` is, its ends giving under a finger (`Giving`).
+#[derive(IntoElement)]
+pub struct Body {
+    id: ElementId,
+    base: Stateful<Div>,
+}
+
+impl Styled for Body {
+    fn style(&mut self) -> &mut StyleRefinement {
+        self.base.style()
+    }
+}
+
+impl ParentElement for Body {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.base.extend(elements);
+    }
+}
+
+impl InteractiveElement for Body {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.base.interactivity()
+    }
+}
+
+impl StatefulInteractiveElement for Body {}
+
+impl RenderOnce for Body {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let handle = window
+            .use_keyed_state(super::child(&self.id, "scroll"), cx, |_, _| {
+                ScrollHandle::new()
+            })
+            .read(cx)
+            .clone();
+        super::Giving::new(
+            super::child(&self.id, "gives"),
+            &handle,
+            self.base.track_scroll(&handle),
+        )
+    }
+}
+
 /// A sheet's scrolling body.
-pub fn body(id: impl Into<ElementId>, look: &Look) -> Stateful<Div> {
-    div()
-        .id(id.into())
+pub fn body(id: impl Into<ElementId>, look: &Look) -> Body {
+    let id = id.into();
+    let base = div()
+        .id(id.clone())
         .flex()
         .flex_col()
         .gap(look.space(Space::S))
@@ -196,7 +241,8 @@ pub fn body(id: impl Into<ElementId>, look: &Look) -> Stateful<Div> {
         // in a `screen`, takes what the head and foot leave.
         .flex_grow_1()
         .min_h_0()
-        .overflow_y_scroll()
+        .overflow_y_scroll();
+    Body { id, base }
 }
 
 /// What a sheet sits on: the whole window dimmed, taking every click, the
@@ -1459,4 +1505,5 @@ pub fn scroll_body(
             .pb(look.space(Space::L))
             .children(rows),
     )
+    .gives()
 }

@@ -707,15 +707,19 @@ impl Render for Shell {
             library::activity::pull_to_sync(route, bar_inset, p.look.palette.muted.hsla(), cx);
         self.elastic.refresh(route.key(), pull, window, cx);
         let stage = match route {
-            Route::Downloads => self
-                .downloads(cx)
-                .cached(StyleRefinement::default().size_full())
-                .into_any_element(),
-            Route::Queue => self
-                .queue
-                .clone()
-                .cached(StyleRefinement::default().size_full())
-                .into_any_element(),
+            Route::Downloads => {
+                let page = self
+                    .downloads(cx)
+                    .cached(StyleRefinement::default().size_full());
+                self.elastic.wrap(page, window, cx)
+            }
+            Route::Queue => {
+                let page = self
+                    .queue
+                    .clone()
+                    .cached(StyleRefinement::default().size_full());
+                self.elastic.wrap(page, window, cx)
+            }
             route if LibraryStage::draws(route) => match &self.library {
                 Some(library) => {
                     let page = library

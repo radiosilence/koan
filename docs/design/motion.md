@@ -6,7 +6,7 @@ koan-kit moves things as iOS does, on every platform, so that a scroll, a swipe 
 |---|---|---|
 | Momentum after a fling | GPUI's touch scrolling; `physics::Decay` | velocity × 0.998 a millisecond (`Decay::NORMAL`), 0.99 for snapped content (`Decay::FAST`) |
 | Where a release would rest | `Decay::project` | −v / (1000 · ln rate): half the release speed's worth of a second |
-| Content pulled past an end | `Elastic`, `physics::rubber_band` | (1 − 1 / (x · 0.55 / d + 1)) · d |
+| Content pulled past an end | `Elastic` (a page), `Giving` (a list in a sheet or panel), `physics::rubber_band` | (1 − 1 / (x · 0.55 / d + 1)) · d |
 | A release's speed | `Speed` | the last four places the finger was, the moves between them weighted 0.6, 0.35, 0.05 oldest first; nothing once it stood still for 40 ms |
 | A page pushed, popped, swiped back | `Push`, `PageStack` | `Spring::PUSH`: critically damped, response 0.344 s, settled in half a second, started at the finger's speed and never passing its place |
 | Whether a release goes on | `physics::commits` | where its momentum would carry it is past half way, and it was not flung back |

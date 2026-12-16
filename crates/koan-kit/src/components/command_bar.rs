@@ -336,7 +336,8 @@ impl RenderOnce for CommandResults {
                     .child(
                         ScrollArea::items(super::child(&self.id, "rows"), items)
                             .reveal(reveal)
-                            .shrinks(),
+                            .shrinks()
+                            .gives(),
                     ),
                 )
                 .into_any_element()
