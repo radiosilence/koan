@@ -232,9 +232,8 @@ fn picture(
     })?)
 }
 
-/// koan-kit's storybook.
-fn gpui(repo: &Path, assets: &Assets, specimens: &[Specimen]) -> anyhow::Result<Book> {
-    let source = repo.join("crates/koan-kit/src");
+/// koan-kit's modules, each a path and its Rust: the components, then the theme.
+fn modules(source: &Path) -> anyhow::Result<Vec<(String, String)>> {
     let mut modules = Vec::new();
     for dir in [
         "components",
@@ -256,6 +255,13 @@ fn gpui(repo: &Path, assets: &Assets, specimens: &[Specimen]) -> anyhow::Result<
             }
         }
     }
+    Ok(modules)
+}
+
+/// koan-kit's storybook.
+fn gpui(repo: &Path, assets: &Assets, specimens: &[Specimen]) -> anyhow::Result<Book> {
+    let source = repo.join("crates/koan-kit/src");
+    let modules = modules(&source)?;
     let entries = |name: &str| -> anyhow::Result<Vec<Entry>> {
         specimens
             .iter()
