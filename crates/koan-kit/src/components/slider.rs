@@ -455,11 +455,13 @@ const REACH_DIM: f32 = 0.4;
 /// How far a finger on the rail moves sideways before it drags the value.
 const TOUCH_SLOP: Pixels = px(10.0);
 
-/// A drag under way on a slider: where it was pressed, and the value it last
-/// sent, none while a touch has not yet moved far enough to drag.
+/// A drag under way on a slider: where it was pressed, the value before it,
+/// and the value it last sent, none while a touch has not yet moved far
+/// enough to drag.
 #[derive(Clone, Copy)]
 struct Drag {
     from: Point<Pixels>,
+    before: f32,
     sent: Option<f32>,
 }
 
@@ -565,11 +567,17 @@ impl RenderOnce for Slider {
                                 // A touch moves nothing until it has gone
                                 // sideways further than a finger wobbles: one
                                 // landing here on its way to a swipe home
-                                // must not seek.
-                                if drag.sent.is_none()
-                                    && (event.position.x - drag.from.x).abs() < TOUCH_SLOP
-                                {
-                                    return;
+                                // must not seek. One that goes up or down
+                                // first was never meant for the slider, and
+                                // is let go without a value.
+                                if drag.sent.is_none() {
+                                    let moved = event.position - drag.from;
+                                    if moved.x.abs() < TOUCH_SLOP {
+                                        if moved.y.abs() >= TOUCH_SLOP {
+                                            moving.update(cx, |d, _| *d = None);
+                                        }
+                                        return;
+                                    }
                                 }
                                 let to = at(bounds, event.position);
                                 if drag.sent != Some(to) {
@@ -591,13 +599,17 @@ impl RenderOnce for Slider {
                             let Some(drag) = ending.update(cx, |d, _| d.take()) else {
                                 return;
                             };
-                            if drag.sent.is_none() {
-                                // A touch that never moved: a tap sets the
-                                // value where it lifted; one the system took
-                                // away sets nothing.
-                                if super::touch::touch_drag_cancelled(cx) {
+                            // A touch the system took away (a swipe home or
+                            // to another app) changes nothing: a drag it cut
+                            // short goes back to where it began.
+                            if super::touch::touch_drag_cancelled(cx) {
+                                if drag.sent.is_none() {
                                     return;
                                 }
+                                tapped(&drag.before, window, cx);
+                            } else if drag.sent.is_none() {
+                                // A touch that never moved: a tap, which sets
+                                // the value where it lifted.
                                 tapped(&at(bounds, event.position), window, cx);
                             }
                             if let Some(on_commit) = &on_commit {
@@ -772,12 +784,14 @@ impl RenderOnce for Slider {
             rail = rail.koan_touch_drag(&look).on_mouse_down(
                 MouseButton::Left,
                 move |event, window, cx| {
-                    // A pointer sets the value as it presses; a finger waits
-                    // until it moves or lifts.
+                    // Outside a touch window the value is set as the press
+                    // lands; in one, every press is taken for a finger, which
+                    // waits until it moves or lifts.
                     if touch {
                         dragging.update(cx, |d, _| {
                             *d = Some(Drag {
                                 from: event.position,
+                                before: value,
                                 sent: None,
                             })
                         });
@@ -788,6 +802,7 @@ impl RenderOnce for Slider {
                     dragging.update(cx, |d, _| {
                         *d = Some(Drag {
                             from: event.position,
+                            before: value,
                             sent: Some(to),
                         })
                     });
@@ -1195,6 +1210,36 @@ mod tests {
         let (dragged, commits) = read(cx);
         assert!(dragged < tapped, "a sideways drag moved it back, {dragged}");
         assert_eq!(commits, 2);
+
+        // A drag the system takes away goes back to where it began.
+        send(
+            cx,
+            window,
+            vec![
+                touch(Started, 200., 30.),
+                touch(Moved, 500., 30.),
+                touch(Cancelled, 500., 30.),
+            ],
+        );
+        assert_eq!(read(cx).0, dragged, "a cancelled drag stayed where it went");
+
+        // A touch that goes up the screen first sets nothing as it lifts.
+        let commits = read(cx).1;
+        send(
+            cx,
+            window,
+            vec![
+                touch(Started, 600., 30.),
+                touch(Moved, 602., 10.),
+                touch(Moved, 603., 0.),
+                touch(Ended, 603., 0.),
+            ],
+        );
+        assert_eq!(
+            read(cx),
+            (dragged, commits),
+            "a vertical swipe set the slider"
+        );
     }
 
     struct Wrap(Entity<Touched>);
