@@ -185,7 +185,7 @@ impl StatusItem {
         self.menu
             .addItem(&self.entry(mtm, "Open kōan", Some(sel!(open:))));
         self.menu
-            .addItem(&self.entry(mtm, "Quit kōan", Some(sel!(quit:))));
+            .addItem(&self.entry(mtm, concat!("Quit ", env!("KOAN_NAME")), Some(sel!(quit:))));
         self.shown = Some(shown);
     }
 

@@ -64,7 +64,7 @@ rm -f "$out/koan-gui.dmg"
 "${dmgbuild[@]}" -s crates/koan-gui/packaging/dmg/settings.py \
     -D app="$app" -D background="$bg/background.tiff" \
     -D volume_icon="crates/koan-gui/packaging/$icon.icns" \
-    "kōan" "$out/koan-gui.dmg"
+    "$name" "$out/koan-gui.dmg"
 case "$id" in
     "Developer ID Application"*) codesign --force --timestamp --sign "$id" "$out/koan-gui.dmg" ;;
 esac
