@@ -112,7 +112,7 @@ pub use spinner::Spinner;
 pub use status::{Meter, Status, Tone};
 pub use tabs::{Tab, Tabs};
 pub use time::{Epoch, ServerClock, Time, server_clock};
-pub use transfer::{Bytes, Transfer, rate, size};
+pub use transfer::{Bytes, Transfer, Units, rate, size};
 
 #[cfg(test)]
 mod tests {

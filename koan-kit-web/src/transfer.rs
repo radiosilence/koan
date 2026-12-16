@@ -2,7 +2,8 @@
 //!
 //! A server reads a transfer now and then: bytes done, the total and the rate. The page draws each reading as a
 //! [`Meter`] and a line of bytes, rate and time left, and the page's one mover ([`MOVE`]) advances both from the rate
-//! four times a second until the next reading replaces it. It stops at the total, at a rate of nought, and two report
+//! until the next reading replaces it: the meter every frame, so it glides, and the line four times a second, which is
+//! as often as figures can be read. It stops at the total, at a rate of nought, and two report
 //! intervals after the reading arrived, so a transfer that has stalled without saying so stops moving rather than
 //! running on.
 //!
@@ -33,36 +34,48 @@ const REPORT: Duration = Duration::from_secs(1);
 /// and each one arriving later starts itself ([`START`]).
 ///
 /// The mover reads a transfer's reading from its `data-bytes`, `data-total`, `data-rate` and `data-at`, and the report
-/// interval from `data-every`, and writes every part of its line from them, so a reading set by the page's script
+/// interval from `data-every`, and the line's words from `data-word-of`, `data-word-rate` and `data-word-left`, English
+/// where they are absent, and writes every part of its line from them, so a reading set by the page's script
 /// draws as one from the server does. It keeps when each reading arrived on the element itself, which a morph keeps, and
-/// takes a reading as new when its bytes or instant change. One timer redraws every moving transfer and stops once
-/// none is moving or the page is hidden; it starts again when the page shows or a reading arrives. It writes only a
+/// takes a reading as new when its bytes or instant change. One animation frame loop redraws every moving transfer's
+/// meter each frame and its line every 250ms, a reading's line at once and a transfer's line as it stops, and stops once
+/// none is moving or the page is
+/// hidden; it starts again when the page shows or a reading arrives. It writes only a
 /// value or text that differs from what it would write.
+///
+/// A moving transfer never draws less than it last drew: a reading that lands behind where the mover had carried it,
+/// as one does when the rate fell, holds the meter there until the rate catches it up, so readings as often as frames
+/// move it only forward. A reading whose bytes went back, whose total changed or that stands still is drawn as it is,
+/// and so is one once its window has lapsed or the meter has reached the total ahead of it, so a transfer never reads
+/// as more done than it is for longer than one reading's window.
+/// Sizes step in the `data-base` the transfer carries, 1024 without one.
 pub(crate) const MOVE: &str = concat!(
     "window.kitTransfer ??= (k => (",
-    "k.size = b => (u => u ? (Math.round(b / 1024 ** u * 10) / 10).toFixed(1) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][u]",
-    " : Math.floor(b) + ' B')([1, 2, 3, 4].filter(u => b >= 1024 ** u).length),",
+    "k.size = (b, m) => (m = +m || 1024, (u => u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][u]",
+    " : Math.floor(b) + ' B')([1, 2, 3, 4].filter(u => b >= m ** u - m ** (u - 1) / 20).length)),",
     " k.span = ms => (s => s < 60 ? s + 's' : (m => m < 60 ? m + 'm ' + String(s % 60).padStart(2, '0') + 's'",
     " : Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm')(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))),",
     " k.put = (e, v) => e && e.textContent != v && (e.textContent = v),",
-    " k.f = t => (d => (b => (n => (r => (h => (seen => (s => (x => (",
+    " k.f = (t, say) => (d => (b => (n => (r => (h => (seen => (s => (x => (",
     "(p => p && (n ? (p.max != n && (p.max = n), p.value != x && (p.value = x)) : p.hasAttribute('value') && p.removeAttribute('value')))(t.querySelector('progress')),",
-    " k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : ''),",
-    " k.put(t.querySelector('[data-kit-of]'), n ? 'of ' + k.size(n) : ''),",
-    " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? k.size(r) + '/s' : ''),",
-    " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? k.span((n - x) / r * 1000) + ' left' : ''),",
+    " (say || !(r > 0 && s < h && !(n && x >= n))) && (k.put(t.querySelector('[data-kit-done]'), n ? k.size(x, d.base) : ''),",
+    " k.put(t.querySelector('[data-kit-of]'), n ? ('wordOf' in d ? d.wordOf : 'of {}').replace('{}', k.size(n, d.base)) : ''),",
+    " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? ('wordRate' in d ? d.wordRate : '{}/s').replace('{}', k.size(r, d.base)) : ''),",
+    " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? ('wordLeft' in d ? d.wordLeft : '{} left').replace('{}', k.span((n - x) / r * 1000)) : '')),",
     " r > 0 && s < h && !(n && x >= n)))",
-    "((v => n ? Math.min(n, v) : v)(r > 0 ? b + r * Math.min(s, h) / 1000 : b)))",
+    "((v => (f => (t._kitfloor = {n: n, b: b, x: r > 0 && s < h && f && f.n == n && b >= f.b && f.x > v && !(n && f.x >= n) ? f.x : v}).x)(t._kitfloor))",
+    "((v => n ? Math.min(n, v) : v)(r > 0 ? b + r * Math.min(s, h) / 1000 : b))))",
     "(performance.now() - seen.t))",
     "(t._kitseen?.key == d.bytes + ' ' + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + ' ' + d.at, t: performance.now()})))",
     "(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset),",
-    " k.tick = () => k.ticking = !document.hidden && [...document.querySelectorAll('[data-kit-transfer]')].map(k.f)",
-    ".some(Boolean) && setTimeout(k.tick, 250),",
-    " k.go = t => k.f(t) && !k.ticking && !document.hidden && (k.ticking = setTimeout(k.tick, 250)),",
+    " k.tick = now => k.ticking = !document.hidden && (say => (say && (k.said = now),",
+    " [...document.querySelectorAll('[data-kit-transfer]')].map(t => k.f(t, say)).some(Boolean)))(!(now - k.said < 250))",
+    " && requestAnimationFrame(k.tick),",
+    " k.go = t => k.f(t, true) && !k.ticking && !document.hidden && (k.ticking = requestAnimationFrame(k.tick)),",
     " new MutationObserver(ms => ms.forEach(x => (t => t && k.go(t))",
     "((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest('[data-kit-transfer]'))))",
     ".observe(document.documentElement, {subtree: true, characterData: true,",
-    " attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at']}),",
+    " attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at', 'data-base', 'data-word-of', 'data-word-rate', 'data-word-left']}),",
     " document.addEventListener('visibilitychange', () => !k.ticking && k.tick()),",
     " k.ticking = setTimeout(k.tick), k.go))({})",
 );
@@ -93,29 +106,64 @@ impl From<&&u64> for Bytes {
     }
 }
 
+/// What a size's units step in: 1024, as the kit counts unless told, or 1000, as a disk's maker and most file
+/// managers count. A page that writes sizes of its own in one keeps its transfers in the same.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Units {
+    /// Steps of 1024.
+    #[default]
+    Binary,
+    /// Steps of 1000.
+    Decimal,
+}
+
+impl Units {
+    fn step(self) -> u64 {
+        match self {
+            Self::Binary => 1024,
+            Self::Decimal => 1000,
+        }
+    }
+
+    /// A size in these units to one decimal place: `512 B`, `12.3 MB`.
+    #[must_use]
+    pub fn size(self, bytes: impl Into<Bytes>) -> String {
+        const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+        let bytes = bytes.into().0;
+        let base = self.step();
+        let (mut unit, mut step) = (0, base);
+        // A unit is taken once its size rounds to one of it, so 999 950 bytes are 1.0 MB, not 1000.0 KB.
+        #[allow(clippy::cast_precision_loss)]
+        while unit < UNITS.len() - 1 && bytes as f64 >= step as f64 - (step / base) as f64 / 20.0 {
+            unit += 1;
+            step = step.saturating_mul(base);
+        }
+        if unit == 0 {
+            return format!("{bytes} B");
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let scaled = bytes as f64 / (step / base) as f64;
+        format!("{:.1} {}", (scaled * 10.0).round() / 10.0, UNITS[unit])
+    }
+
+    /// A rate in these units: [`Units::size`] a second, `1.3 MB/s`.
+    #[must_use]
+    pub fn rate(self, bytes_per_second: impl Into<Bytes>) -> String {
+        format!("{}/s", self.size(bytes_per_second))
+    }
+}
+
 /// A size as the kit writes it, in steps of 1024 to one decimal place: `512 B`, `12.3 MB`. The same words a
 /// [`Transfer`] writes, for the sizes around one.
 #[must_use]
 pub fn size(bytes: impl Into<Bytes>) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-    let bytes = bytes.into().0;
-    let (mut unit, mut step) = (0, 1024_u64);
-    while unit < UNITS.len() - 1 && bytes >= step {
-        unit += 1;
-        step = step.saturating_mul(1024);
-    }
-    if unit == 0 {
-        return format!("{bytes} B");
-    }
-    #[allow(clippy::cast_precision_loss)]
-    let scaled = bytes as f64 / (step / 1024) as f64;
-    format!("{:.1} {}", (scaled * 10.0).round() / 10.0, UNITS[unit])
+    Units::Binary.size(bytes)
 }
 
 /// A rate as the kit writes it: [`size`] a second, `1.3 MB/s`.
 #[must_use]
 pub fn rate(bytes_per_second: impl Into<Bytes>) -> String {
-    format!("{}/s", size(bytes_per_second))
+    Units::Binary.rate(bytes_per_second)
 }
 
 /// Bytes on their way, drawn as a meter and a line of bytes done, rate and time left that move between readings:
@@ -131,6 +179,8 @@ pub struct Transfer<'a> {
     every: Option<u128>,
     tone: Option<Tone>,
     label: Text<'a>,
+    words: Option<[Text<'a>; 3]>,
+    units: Units,
     attrs: Attrs<'a>,
 }
 
@@ -146,6 +196,8 @@ impl<'a> Transfer<'a> {
             every: None,
             tone: None,
             label: Text::default(),
+            words: None,
+            units: Units::Binary,
             attrs: Attrs::default(),
         }
     }
@@ -185,6 +237,38 @@ impl<'a> Transfer<'a> {
         self
     }
 
+    /// The line's words, for a page in another language than English: the total, read on from the bytes done
+    /// (`"of {}"`), the rate (`"{}/s"`) and the time left (`"{} left"`), `{}` standing for the figure. The mover writes
+    /// them too, as it advances the line. The figures stay the kit's: sizes in its [`Units`] and spans in `s`, `m`
+    /// and `h`.
+    pub fn words(
+        mut self,
+        of: impl Into<Text<'a>>,
+        rate: impl Into<Text<'a>>,
+        left: impl Into<Text<'a>>,
+    ) -> Self {
+        self.words = Some([of.into(), rate.into(), left.into()]);
+        self
+    }
+
+    /// Its sizes in steps of 1000 rather than 1024, or back: for a page whose other sizes count in 1000s, so the two
+    /// agree. The mover writes them so too.
+    pub fn units(mut self, units: Units) -> Self {
+        self.units = units;
+        self
+    }
+
+    /// The step the mover counts in, written only when it is not the kit's own.
+    fn base(&self) -> Option<u64> {
+        (self.units != Units::Binary).then(|| self.units.step())
+    }
+
+    /// One of the line's words with `figure` in its place, or the English when the page gave none.
+    fn word(&self, which: usize, english: &str, figure: &str) -> String {
+        let pattern = self.words.as_ref().map_or(english, |w| w[which].as_str());
+        pattern.replacen("{}", figure, 1)
+    }
+
     fn meter(&self) -> Meter<'a> {
         let meter = if self.total > 0 {
             Meter::new(self.bytes.min(self.total), self.total)
@@ -202,7 +286,7 @@ impl<'a> Transfer<'a> {
     /// nothing, and the bytes of a magnet's metadata as progress.
     fn done(&self) -> String {
         if self.total > 0 {
-            size(self.bytes)
+            self.units.size(self.bytes)
         } else {
             String::new()
         }
@@ -211,7 +295,7 @@ impl<'a> Transfer<'a> {
     /// The total, read on from the bytes done; nothing while it is not known.
     fn of(&self) -> String {
         if self.total > 0 {
-            format!("of {}", size(self.total))
+            self.word(0, "of {}", &self.units.size(self.total))
         } else {
             String::new()
         }
@@ -220,7 +304,7 @@ impl<'a> Transfer<'a> {
     /// The rate; nothing while it stands still.
     fn speed(&self) -> String {
         if self.rate > 0 {
-            rate(self.rate)
+            self.word(1, "{}/s", &self.units.size(self.rate))
         } else {
             String::new()
         }
@@ -232,7 +316,11 @@ impl<'a> Transfer<'a> {
             return String::new();
         }
         let millis = u128::from(self.total - self.bytes) * 1000 / u128::from(self.rate);
-        format!("{} left", span(i64::try_from(millis).unwrap_or(i64::MAX)))
+        self.word(
+            2,
+            "{} left",
+            &span(i64::try_from(millis).unwrap_or(i64::MAX)),
+        )
     }
 }
 
@@ -346,7 +434,7 @@ mod tests {
             "{started}"
         );
         assert!(
-            MOVE.contains("n ? k.size(x) : ''"),
+            MOVE.contains("n ? k.size(x, d.base) : ''"),
             "the mover draws the same"
         );
     }
@@ -369,17 +457,106 @@ mod tests {
     #[test]
     fn the_mover_draws_every_part_a_script_can_set() {
         for part in [
-            "k.put(t.querySelector('[data-kit-done]'), n ? k.size(x) : '')",
-            "k.put(t.querySelector('[data-kit-of]'), n ? 'of ' + k.size(n) : '')",
-            "k.put(t.querySelector('[data-kit-rate]'), r > 0 ? k.size(r) + '/s' : '')",
+            "k.put(t.querySelector('[data-kit-done]'), n ? k.size(x, d.base) : '')",
+            "k.put(t.querySelector('[data-kit-of]'), n ? ('wordOf' in d ? d.wordOf : 'of {}').replace('{}', k.size(n, d.base)) : '')",
+            "k.put(t.querySelector('[data-kit-rate]'), r > 0 ? ('wordRate' in d ? d.wordRate : '{}/s').replace('{}', k.size(r, d.base)) : '')",
             "p.max != n && (p.max = n), p.value != x && (p.value = x)",
             "p.hasAttribute('value') && p.removeAttribute('value')",
         ] {
             assert!(MOVE.contains(part), "{part}");
         }
         assert!(
-            MOVE.contains("attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at']"),
+            MOVE.contains("attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at', 'data-base', 'data-word-of', 'data-word-rate', 'data-word-left']"),
             "a reading set by script is heard"
+        );
+    }
+
+    #[test]
+    fn a_page_gives_the_line_its_words() {
+        let html = Transfer::new(10 * 1024 * 1024_u64, 40 * 1024 * 1024_u64)
+            .rate(1024 * 1024_u64, AT)
+            .words("von {}", "{} pro s", "noch {}")
+            .to_string();
+        for part in [
+            "data-word-of=\"von {}\" data-word-rate=\"{} pro s\" data-word-left=\"noch {}\"",
+            "<span data-kit-of>von 40.0 MB</span>",
+            "<span data-kit-rate>1.0 MB pro s</span>",
+            "<span data-kit-left>noch 30s</span>",
+        ] {
+            assert!(html.contains(part), "{part}: {html}");
+        }
+        let empty = Transfer::new(5_u64, 10_u64)
+            .words("", "{}/s", "{} left")
+            .to_string();
+        assert!(empty.contains("<span data-kit-of></span>"), "{empty}");
+        assert!(
+            MOVE.contains("('wordOf' in d ? d.wordOf : 'of {}')"),
+            "an empty word stays empty in the mover too"
+        );
+        assert!(
+            !Transfer::new(5_u64, 10_u64)
+                .to_string()
+                .contains("data-word"),
+            "English needs no words"
+        );
+        for part in [
+            "('wordOf' in d ? d.wordOf : 'of {}')",
+            "('wordRate' in d ? d.wordRate : '{}/s')",
+            "('wordLeft' in d ? d.wordLeft : '{} left')",
+        ] {
+            assert!(MOVE.contains(part), "the mover writes the same: {part}");
+        }
+    }
+
+    #[test]
+    fn decimal_units_step_in_1000s() {
+        assert_eq!(Units::Decimal.size(999_u64), "999 B");
+        assert_eq!(Units::Decimal.size(1000_u64), "1.0 KB");
+        assert_eq!(Units::Decimal.size(50_000_000_u64), "50.0 MB");
+        assert_eq!(Units::Decimal.rate(1_400_000_u64), "1.4 MB/s");
+        assert_eq!(Units::Binary.size(50_000_000_u64), size(50_000_000_u64));
+        assert_eq!(Units::Decimal.size(999_949_u64), "999.9 KB");
+        assert_eq!(Units::Decimal.size(999_950_u64), "1.0 MB");
+        assert_eq!(size(1_048_524_u64), "1023.9 KB");
+        assert_eq!(size(1_048_525_u64), "1.0 MB");
+        assert!(
+            MOVE.contains("b >= m ** u - m ** (u - 1) / 20"),
+            "the mover takes a unit as the server does"
+        );
+    }
+
+    #[test]
+    fn a_transfer_in_decimal_units_says_so_to_the_mover() {
+        let html = Transfer::new(10_000_000_u64, 40_000_000_u64)
+            .rate(1_000_000_u64, AT)
+            .units(Units::Decimal)
+            .to_string();
+        for part in [
+            "data-base=\"1000\"",
+            "<span data-kit-done>10.0 MB</span><span data-kit-of>of 40.0 MB</span>",
+            "<span data-kit-rate>1.0 MB/s</span>",
+        ] {
+            assert!(html.contains(part), "{part}: {html}");
+        }
+        assert!(
+            !Transfer::new(5_u64, 10_u64)
+                .to_string()
+                .contains("data-base"),
+            "the kit's own units need no base"
+        );
+        assert!(
+            MOVE.contains("k.size = (b, m) => (m = +m || 1024,"),
+            "the mover counts in the base, 1024 without one"
+        );
+    }
+
+    #[test]
+    fn a_moving_transfer_never_draws_less_than_it_drew() {
+        assert!(
+            MOVE.contains(
+                "t._kitfloor = {n: n, b: b, x: r > 0 && s < h && f && f.n == n && b >= f.b && f.x > v && !(n && f.x >= n) ? f.x : v}"
+            ),
+            "held while moving, on the same total, unless the bytes went back, the window lapsed or it reached the total"
         );
     }
 
@@ -409,6 +586,23 @@ mod tests {
         assert!(
             MOVE.ends_with("k.ticking = setTimeout(k.tick), k.go))({})"),
             "draws what is already there"
+        );
+        assert!(
+            MOVE.contains("&& requestAnimationFrame(k.tick)"),
+            "the meter glides, a frame at a time"
+        );
+        assert!(
+            MOVE.contains("!(now - k.said < 250)"),
+            "the line is redrawn four times a second"
+        );
+        assert!(
+            MOVE.contains("k.go = t => k.f(t, true)"),
+            "a reading's line is drawn at once"
+        );
+        assert!(!MOVE.contains("setTimeout(k.tick, 250)"));
+        assert!(
+            MOVE.contains("(say || !(r > 0 && s < h && !(n && x >= n))) && (k.put("),
+            "a transfer that stops draws its last figures"
         );
         assert!(MOVE.contains("2 * (+d.every || 1000)"));
         assert!(MOVE.contains("Math.min(n, v)"));

@@ -9864,6 +9864,15 @@ pub struct FieldState { /* private fields */ }
   A number, which may be negative or fractional: a software keyboard
   shows figures and the minus sign.
 
+- `pub fn url(self) -> Self`
+
+  An address: a software keyboard offers `/`, `.` and `:` beside the
+  letters, and changes nothing typed.
+
+- `pub fn set_url(&mut self)`
+
+  Makes it take an address, as [`Self::url`] does.
+
 - `pub fn content(self, content: gpui::TextContentType) -> Self`
 
   What it holds, for the platform to offer saved values: a username or

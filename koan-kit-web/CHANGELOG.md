@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.16.0
+
+### Added
+
+- **`Units` and `Transfer::units`, sizes in steps of 1000:** a transfer on a page whose other sizes count in 1000s writes its own in the same (`Units::Decimal`), and so does the mover, which reads the step from `data-base`. `Units::size` and `Units::rate` write a size in either; `size` and `rate` stay in 1024s. A size just short of the next unit is written in it (`1.0 MB`, not `1000.0 KB`), by the server and the mover alike.
+
+### Changed
+
+- **A moving transfer's meter never runs backwards:** a reading that lands behind where the mover had carried it holds the meter there until the rate catches it up, so readings as often as frames, as a page's script sets for an upload, move it only forward. A reading whose bytes went back, whose total changed or that stands still is drawn as it is, and so is one whose window has lapsed or that the meter had carried to the total, so a transfer never reads as more done than it is for longer than one reading's window.
+
+## 0.15.0
+
+### Added
+
+- **`Transfer::words`, a transfer's line in the page's language:** the total, the rate and the time left as words with `{}` for the figure (`"of {}"`, `"{}/s"`, `"{} left"`), which the server writes and the mover writes again as it advances. Without them the line is English, as before. The figures stay the kit's.
+
+## 0.14.1
+
+### Fixed
+
+- **A transfer's meter glides.** The mover redraws the meter every frame and the line of figures four times a second, a new reading's line at once. It drew both four times a second, so the meter moved in steps.
+
 ## 0.14.0
 
 ### Added

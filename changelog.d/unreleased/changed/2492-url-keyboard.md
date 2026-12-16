@@ -1,0 +1,1 @@
+- **Typing a server address on iOS brings up the URL keyboard.** Settings → Server's URL and a device's address in Settings → Devices ask for the keyboard with `/`, `.` and `:` beside the letters (koan-kit's `FieldState::url`).
