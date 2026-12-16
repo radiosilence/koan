@@ -68,6 +68,7 @@ fn run(transfers: &[Transfer<'_>], scenario: &str) -> Option<Value> {
         PAGES.fetch_add(1, Ordering::Relaxed)
     ));
     fs::create_dir_all(&dir).unwrap();
+    let _gone = Scratch(dir.clone());
     let transfers: String = transfers.iter().map(ToString::to_string).collect();
     let page = format!(
         "<!doctype html><html><body{clock}>{transfers}<output id=\"kit-result\"></output>\
@@ -134,6 +135,16 @@ fn run(transfers: &[Transfer<'_>], scenario: &str) -> Option<Value> {
         panic!("the scenario threw: {}", error.as_str().unwrap_or_default());
     }
     Some(seen)
+}
+
+/// A page's directory, the browser's profile in it, removed however the test ends: a profile is megabytes, and each
+/// page has its own.
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 fn number(value: &Value) -> f64 {
