@@ -38,10 +38,15 @@ pub use tokens::{
 /// The colours text and glyphs take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
+    /// What is read.
     Ink,
+    /// Titles, and what is chosen or current.
     Strong,
+    /// What supports the rest: details, hints, figures.
     Muted,
+    /// The window's accent: what is playing, on or the main action.
     Accent,
+    /// What failed, or cannot be undone.
     Bad,
 }
 

@@ -22,6 +22,7 @@ const _: () = assert!(SHADER_PLAIN + SHADER_TRACKS * TRACK_FLOATS == gpui::SHADE
 /// How a track moves between its ends.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TrackCurve {
+    /// At one speed.
     Linear,
     /// A CSS cubic Bézier timing function, `cubic-bezier(x1, y1, x2, y2)`.
     Bezier(f32, f32, f32, f32),

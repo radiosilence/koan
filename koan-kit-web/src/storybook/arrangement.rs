@@ -1,6 +1,9 @@
-//! Which page of the storybook each component is on, and how the pages are grouped in its navigation.
+//! Which page of a storybook each component is on, and how the pages are grouped in its navigation.
+
+use std::borrow::Cow;
 
 /// A page, in the order of the navigation.
+#[derive(Clone)]
 pub struct Arranged {
     /// The heading it is under in the navigation.
     pub group: &'static str,
@@ -14,6 +17,8 @@ pub struct Arranged {
     pub choices: &'static [(&'static str, &'static str)],
     /// The components on it, in order.
     pub components: &'static [&'static str],
+    /// Written instructions, before the components: Markdown, each section under a `## ` heading.
+    pub guide: Cow<'static, str>,
 }
 
 impl Arranged {
@@ -31,19 +36,24 @@ impl Arranged {
             intro,
             choices: &[],
             components: &[],
+            guide: Cow::Borrowed(""),
         }
     }
 }
 
-/// Every page.
+/// Every page of this kit's.
 pub const PAGES: &[Arranged] = &[
     Arranged::written("start", "", "introduction", ""),
-    Arranged::written(
-        "start",
-        "getting-started",
-        "getting started",
-        "From an empty axum app to a button that asks first and a handler that answers it.",
-    ),
+    Arranged {
+        group: "start",
+        slug: "getting-started",
+        title: "getting started",
+        intro: "From an empty axum app to a button that asks first and a handler that answers it.",
+        choices: &[],
+        components: &[],
+        // Its Rust is compiled by the doctests.
+        guide: Cow::Borrowed(include_str!("getting-started.md")),
+    },
     Arranged::written(
         "start",
         "contracts",
@@ -69,6 +79,7 @@ pub const PAGES: &[Arranged] = &[
         intro: "The kōan set, on a 24-unit grid, its stroke set by the size it is drawn at. Each is a constant of `kit::icon`.",
         choices: &[],
         components: &["Icon"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "basics",
@@ -98,6 +109,7 @@ pub const PAGES: &[Arranged] = &[
             ),
         ],
         components: &["Button", "Link"],
+        guide: Cow::Borrowed(""),
     },
     Arranged::written(
         "basics",
@@ -123,6 +135,7 @@ pub const PAGES: &[Arranged] = &[
             ("Several of the same thing", "[`RepeatField`]."),
         ],
         components: &["Field", "Input", "Select", "Textarea", "controls in a row"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "forms",
@@ -138,6 +151,7 @@ pub const PAGES: &[Arranged] = &[
             ("One of more than about five", "[`Select`]."),
         ],
         components: &["Check", "Toggle"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "forms",
@@ -146,6 +160,7 @@ pub const PAGES: &[Arranged] = &[
         intro: "Controls that work as one: a box with its button, and a list that grows as it is filled.",
         choices: &[],
         components: &["Combo", "RepeatField"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "forms",
@@ -154,6 +169,7 @@ pub const PAGES: &[Arranged] = &[
         intro: "A form keeps its real method and action, so it is a form before any script. Its submit is busy for as long as its request runs.",
         choices: &[],
         components: &["Form"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "forms",
@@ -162,6 +178,7 @@ pub const PAGES: &[Arranged] = &[
         intro: "Rows to tick and act on together. The count, the select-all box and the bar of actions follow the rows by themselves.",
         choices: &[],
         components: &["Selection", "SelectionCount", "SelectionBar"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "feedback",
@@ -178,6 +195,7 @@ pub const PAGES: &[Arranged] = &[
             ("A list with nothing in it", "[`Empty`]."),
         ],
         components: &["Status", "Notice", "Empty"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "feedback",
@@ -197,6 +215,7 @@ pub const PAGES: &[Arranged] = &[
             ),
         ],
         components: &["Transfer", "Meter", "Spinner", "Cover"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "feedback",
@@ -205,6 +224,7 @@ pub const PAGES: &[Arranged] = &[
         intro: "What floats over the page after an action, from a handler or from the page's own script.",
         choices: &[],
         components: &["Flash"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "feedback",
@@ -223,6 +243,7 @@ pub const PAGES: &[Arranged] = &[
             ),
         ],
         components: &["Sheet", "Confirm"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "content",
@@ -236,6 +257,7 @@ pub const PAGES: &[Arranged] = &[
             ("Detail most people skip", "[`Disclosure`]."),
         ],
         components: &["Card", "Pairs", "List", "Disclosure"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "content",
@@ -244,6 +266,7 @@ pub const PAGES: &[Arranged] = &[
         intro: "Times in the reader's own zone, and values to copy or scan.",
         choices: &[],
         components: &["Time", "CopyField", "Qr"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "the page",
@@ -252,6 +275,7 @@ pub const PAGES: &[Arranged] = &[
         intro: "What the document itself needs: its head, the way past its navigation, and the owner of its history.",
         choices: &[],
         components: &["Head", "SkipLink", "Navigation"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "the page",
@@ -260,6 +284,7 @@ pub const PAGES: &[Arranged] = &[
         intro: "The bar over every page, with the app's name leading home, and the foot beneath.",
         choices: &[],
         components: &["TopBar", "Wordmark", "Footer", "Release"],
+        guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "the page",
@@ -268,5 +293,32 @@ pub const PAGES: &[Arranged] = &[
         intro: "A row of addresses: an app's pages in its bar, or the views of one page.",
         choices: &[],
         components: &["Tabs", "Tab"],
+        guide: Cow::Borrowed(""),
     },
+];
+
+/// This kit's components with a counterpart in koan-kit: the component, then koan-kit's page and its name there. Each
+/// storybook links the other by it.
+pub const COUNTERPARTS: &[(&str, &str, &str)] = &[
+    ("Icon", "icons", "KoanIcon"),
+    ("Button", "buttons", "Button"),
+    ("Field", "forms", "FormRow"),
+    ("Input", "fields", "TextField"),
+    ("Textarea", "fields", "TextArea"),
+    ("Select", "choices", "Picker"),
+    ("Toggle", "choices", "Toggle"),
+    ("Form", "forms", "Form"),
+    ("SelectionBar", "selection", "SelectionBar"),
+    ("Status", "status", "StatusLine"),
+    ("Notice", "status", "Banner"),
+    ("Empty", "status", "EmptyState"),
+    ("Transfer", "progress", "ProgressRow"),
+    ("Meter", "progress", "Meter"),
+    ("Spinner", "progress", "Spinner"),
+    ("Cover", "covers", "Cover"),
+    ("Sheet", "dialogs", "a sheet"),
+    ("Pairs", "values", "DetailGroup"),
+    ("CopyField", "values", "CopyText"),
+    ("TopBar", "bars", "Toolbar"),
+    ("Tabs", "bars", "TabStrip"),
 ];

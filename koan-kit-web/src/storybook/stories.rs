@@ -10,21 +10,9 @@ use askama::Template;
 use askama_datastar::Html;
 
 use super::contract::{Ask, Need, Piece};
-use super::{Entry, STORY_AT, prose};
+use super::{Component, Entry, STORY_AT, prose};
 use crate as kit;
 use crate::attrs::render;
-
-/// A component, or a subject several share, such as controls in a row.
-pub struct Component {
-    /// The type's name, or the subject's.
-    pub name: &'static str,
-    /// What it relies on in the page's shell.
-    pub needs: Vec<Need>,
-    /// What it asks the server.
-    pub asks: Vec<Ask>,
-    /// It in each state.
-    pub entries: Vec<Entry>,
-}
 
 macro_rules! entry {
     ($component:expr) => {
@@ -32,6 +20,7 @@ macro_rules! entry {
             code: prose::layout(stringify!($component)),
             html: Html::from($component),
             wide: false,
+            markup: true,
         }
     };
 }
@@ -48,6 +37,7 @@ macro_rules! story {
             code: include_str!(concat!("../../templates/", $file)).trim_end().to_owned(),
             html: render(&$name { $($field: $value,)* }),
             wide: true,
+            markup: true,
         }
     }};
 }
@@ -58,6 +48,7 @@ fn placed(code: &str) -> Entry {
         code: code.to_owned(),
         html: Html::new(),
         wide: true,
+        markup: true,
     }
 }
 

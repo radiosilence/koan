@@ -20,8 +20,8 @@ fixed = [
 ]
 
 [prerender]
-# Pages nothing links: the invite and pairing pages are opened from links the apps make, the storybook from its own
-# host, and Apple fetches the association file.
+# Pages nothing links: the invite and pairing pages are opened from links the apps make, the storybooks from their
+# own host, and Apple fetches the association file.
 entries = ["/join/", "/pair/", "/ui/", "/.well-known/apple-app-site-association", "/koan-kit.txt"]
 # The storybook's demo endpoints, which only the kit's own `--serve` answers.
 skip = ["/stub/"]
@@ -33,12 +33,12 @@ build = "tailwindcss --input styles/style.css --output {assets}/style.css --mini
 watch = "tailwindcss --input styles/style.css --output {assets}/style.css --watch"
 on = ["styles/**"]
 
-# The web kit's storybook at kit.koan.rocks, from koan-kit-web/ as it is in this commit. Under ui/ so that its
-# relative links resolve both there and at koan.rocks/ui/.
+# kit.koan.rocks, the two kits' storybooks, from koan-kit-web/ and crates/koan-kit/ as they are in this commit. Under
+# ui/ so that their relative links resolve both there and at koan.rocks/ui/.
 [[steps]]
 name = "storybook"
-build = "tailwindcss --input ../koan-kit-web/storybook/in.css --output {assets}/ui/out.css --minify && cp ../koan-kit-web/geist-mono.woff2 {assets}/ui/"
-watch = "tailwindcss --input ../koan-kit-web/storybook/in.css --output {assets}/ui/out.css --watch"
+build = "tailwindcss --input styles/kit.css --output {assets}/ui/out.css --minify && cp ../koan-kit-web/geist-mono.woff2 {assets}/ui/"
+watch = "tailwindcss --input styles/kit.css --output {assets}/ui/out.css --watch"
 
 [dev]
 # What the app reads from the rest of the repository.
@@ -47,4 +47,6 @@ watch = [
     "../CHANGELOG.md",
     "../changelog.d",
     "../koan-kit-web/storybook",
+    "../koan-kit-web/templates",
+    "../crates/koan-kit/src",
 ]

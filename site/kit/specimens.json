@@ -1,0 +1,472 @@
+[
+  {
+    "of": "Tone",
+    "image": "Tone-1",
+    "code": "{\n    Stack::row().space(Space::L).children([Text::new(TypeRole::Body).tone(Tone::Ink).child(\"ink\"),\n    Text::new(TypeRole::Body).tone(Tone::Strong).child(\"strong\"),\n    Text::new(TypeRole::Body).tone(Tone::Muted).child(\"muted\"),\n    Text::new(TypeRole::Body).tone(Tone::Accent).child(\"accent\"),\n    Text::new(TypeRole::Body).tone(Tone::Bad).child(\"bad\"),])\n}"
+  },
+  {
+    "of": "TypeRole",
+    "image": "TypeRole-1",
+    "code": "{\n    Stack::column().space(Space::S).children([Text::new(TypeRole::Display).child(\"display\"),\n    Text::new(TypeRole::Title).child(\"title\"),\n    Text::new(TypeRole::TitleSmall).child(\"title small\"),\n    Text::new(TypeRole::Body).child(\"body\"),\n    Text::new(TypeRole::Control).child(\"control\"),\n    Text::new(TypeRole::Meta).child(\"meta\"),\n    Text::new(TypeRole::Fine).child(\"fine\"),])\n}"
+  },
+  {
+    "of": "KoanIcon",
+    "image": "KoanIcon-1",
+    "code": "KoanIcon::new(Icon::Album)"
+  },
+  {
+    "of": "KoanIcon",
+    "image": "KoanIcon-2",
+    "code": "{ KoanIcon::new(Icon::Favourited).role(TypeRole::Title).tone(Tone::Accent) }"
+  },
+  {
+    "of": "Button",
+    "image": "Button-1",
+    "code": "{ Button::new(\"play\", ButtonKind::Prominent).label(\"Play\").icon(Icon::Play) }"
+  },
+  {
+    "of": "Button",
+    "image": "Button-2",
+    "code": "{\n    Button::new(\"shuffle\",\n    ButtonKind::Standard).label(\"Shuffle\").icon(Icon::Shuffle)\n}"
+  },
+  {
+    "of": "Button",
+    "image": "Button-3",
+    "code": "{ Button::new(\"sign-out\", ButtonKind::Bordered).label(\"Sign out\") }"
+  },
+  {
+    "of": "Button",
+    "image": "Button-4",
+    "code": "{\n    Button::new(\"favourite\",\n    ButtonKind::Compact).label(\"Favourite\").icon(Icon::Favourite)\n}"
+  },
+  {
+    "of": "Button",
+    "image": "Button-5",
+    "code": "{ Button::new(\"token\", ButtonKind::Link).label(\"Find your token\") }"
+  },
+  {
+    "of": "Button",
+    "image": "Button-6",
+    "code": "{ Button::new(\"clear\", ButtonKind::Text).label(\"Clear\") }"
+  },
+  {
+    "of": "Button",
+    "image": "Button-7",
+    "code": "{ Button::new(\"next\", ButtonKind::Icon).label(\"Next\").icon(Icon::Next) }"
+  },
+  {
+    "of": "Button",
+    "image": "Button-8",
+    "code": "{\n    Button::new(\"pause\",\n    ButtonKind::IconOutlined).label(\"Pause\").icon(Icon::Pause)\n}"
+  },
+  {
+    "of": "Button",
+    "image": "Button-9",
+    "code": "{\n    Button::new(\"forget\",\n    ButtonKind::Bordered).label(\"Forget\").destructive(true)\n}"
+  },
+  {
+    "of": "Button",
+    "image": "Button-10",
+    "code": "{\n    Button::new(\"sign-in\",\n    ButtonKind::Prominent).label(\"Sign in\").disabled(true)\n}"
+  },
+  {
+    "of": "Stack",
+    "image": "Stack-1",
+    "code": "{\n    Stack::row().space(Space::M).items_center().child(Button::new(\"save\",\n    ButtonKind::Prominent).label(\"Save\")).child(Button::new(\"revert\",\n    ButtonKind::Standard).label(\"Revert\"))\n}"
+  },
+  {
+    "of": "Text",
+    "image": "Text-1",
+    "code": "{ Text::new(TypeRole::Meta).tone(Tone::Muted).child(\"12 tracks · 48 min\") }"
+  },
+  {
+    "of": "Text",
+    "image": "Text-2",
+    "code": "{\n    Text::new(TypeRole::Fine).tone(Tone::Bad).icon(Icon::Warning).child(\"Clips by 2.1 dB at full scale.\")\n}"
+  },
+  {
+    "of": "Divider",
+    "image": "Divider-1",
+    "code": "Divider::horizontal()"
+  },
+  {
+    "of": "TwoLines",
+    "image": "TwoLines-1",
+    "code": "{ TwoLines::new(\"syncing the library\").subtitle(\"312 of 1,024 records\") }"
+  },
+  {
+    "of": "ScrollArea",
+    "image": "ScrollArea-1",
+    "code": "{\n    div().h(look.spaced(120.0)).child(ScrollArea::new(\"tracks\",\n    Stack::column().space(Space::S).children((1..=12).map(|n|\n    Text::new(TypeRole::Body).child(format!(\"Track {n}\"))),),))\n}"
+  },
+  {
+    "of": "TextField",
+    "image": "TextField-1",
+    "code": "{\n    let name =\n    cx.new(|cx| FieldState::new(window, cx).default_value(\"Sunday morning\"));\n    TextField::new(&name)\n}"
+  },
+  {
+    "of": "TextField",
+    "image": "TextField-2",
+    "code": "{\n    let search =\n    cx.new(|cx| FieldState::new(window, cx).placeholder(\"search\"));\n    TextField::new(&search)\n}"
+  },
+  {
+    "of": "TextField",
+    "image": "TextField-3",
+    "code": "{\n    let password =\n    cx.new(|cx|\n    {\n        FieldState::new(window,\n        cx).masked(true).default_value(\"correct horse\")\n    }); TextField::new(&password)\n}"
+  },
+  {
+    "of": "TextField",
+    "image": "TextField-4",
+    "code": "{\n    let status =\n    cx.new(|cx| FieldState::new(window, cx).default_value(\"signing in…\"));\n    TextField::new(&status).disabled(true)\n}"
+  },
+  {
+    "of": "TextField",
+    "image": "TextField-5",
+    "code": "{\n    let port = cx.new(|cx| FieldState::new(window, cx).default_value(\"4533\"));\n    TextField::new(&port).width(FieldWidth::Number)\n}"
+  },
+  {
+    "of": "TextArea",
+    "image": "TextArea-1",
+    "code": "{\n    let curve =\n    cx.new(|cx|\n    {\n        FieldState::new(window,\n        cx).rows(4).default_value(\"20 -1.2\\n100 0.4\\n1000 0.0\\n10000 -2.1\")\n    }); TextArea::new(&curve)\n}"
+  },
+  {
+    "of": "FilterField",
+    "image": "FilterField-1",
+    "code": "{\n    let filter =\n    cx.new(|cx| FieldState::new(window, cx).default_value(\"low\"));\n    FilterField::new(&filter).fill()\n}"
+  },
+  {
+    "of": "SuggestionRow",
+    "image": "SuggestionRow-1",
+    "code": "{\n    SuggestionRow::new(\"record\",\n    \"Low Tide Arcade\").detail(\"Polar Bear\").figure(\"2014\").icon(Icon::Album).lit(true)\n}"
+  },
+  {
+    "of": "Toggle",
+    "image": "Toggle-1",
+    "code": "Toggle::new(\"gapless\", \"Gapless\", true)"
+  },
+  {
+    "of": "Toggle",
+    "image": "Toggle-2",
+    "code": "Toggle::new(\"fade\", \"Fade on pause\", false)"
+  },
+  {
+    "of": "Toggle",
+    "image": "Toggle-3",
+    "code": "{ Toggle::new(\"locked\", \"Locked\", true).disabled(true) }"
+  },
+  {
+    "of": "IconToggle",
+    "image": "IconToggle-1",
+    "code": "{ IconToggle::new(\"grouped\", Icon::Album, \"Group by record\", true) }"
+  },
+  {
+    "of": "Segmented",
+    "image": "Segmented-1",
+    "code": "{ Segmented::new(\"filter\", [\"All\", \"Favourites\", \"Lossless\"], 0) }"
+  },
+  {
+    "of": "Picker",
+    "image": "Picker-1",
+    "code": "{ Picker::new(\"sort\", [\"Title\", \"Artist\", \"Year added\"], Some(1)) }"
+  },
+  {
+    "of": "ChoiceCards",
+    "image": "ChoiceCards-1",
+    "code": "{\n    ChoiceCards::new(\"music\",\n    Some(0)).named(\"where is your music\").card(Icon::Laptop,\n    \"On this computer\",\n    Some(\"Folders of music files, or a drive it reaches.\"),).card(Icon::Server,\n    \"On a server\", Some(\"Played from here.\"))\n}"
+  },
+  {
+    "of": "Slider",
+    "image": "Slider-1",
+    "code": "{ Slider::new(\"position\", 0.38).ends(\"1:24\", \"-2:17\") }"
+  },
+  {
+    "of": "Level",
+    "image": "Level-1",
+    "code": "Level::new(\"volume\", 40, 100).numbered()"
+  },
+  {
+    "of": "Stepper",
+    "image": "Stepper-1",
+    "code": "{ Stepper::new(\"buffer\", \"Buffer\", 4, 1..=8).shown(\"4 s\") }"
+  },
+  {
+    "of": "Form",
+    "image": "Form-1",
+    "code": "{\n    Form::new(\"library\").section(FormSection::titled(\"Library\").row(FormRow::new(\"Folder\").value(\"~/Music\")).row(FormRow::new(\"Watch for changes\").value(\"on\")).footer(\"A folder is rescanned when its files change.\"),).build(look)\n}"
+  },
+  {
+    "of": "FormRow",
+    "image": "FormRow-1",
+    "code": "{ FormRow::new(\"Output\").value(\"Built-in Output\") }"
+  },
+  {
+    "of": "FormRow",
+    "image": "FormRow-2",
+    "code": "{\n    FormRow::new(\"Server\").control(Button::new(\"leave\",\n    ButtonKind::Bordered).label(\"Sign out\"))\n}"
+  },
+  {
+    "of": "SelectionBar",
+    "image": "SelectionBar-1",
+    "code": "{\n    SelectionBar::new(\"3 picked\").verb(\"play\", \"play\", |_, _, _|\n    {}).verb(\"queue\", \"add to queue\", |_, _, _| {}).on_done(|_, _, _| {})\n}"
+  },
+  {
+    "of": "StatusLine",
+    "image": "StatusLine-1",
+    "code": "{ StatusLine::new(\"Signed in.\", Tone::Muted, Some(Icon::Success)) }"
+  },
+  {
+    "of": "StatusLine",
+    "image": "StatusLine-2",
+    "code": "{\n    StatusLine::new(\"Could not reach the server.\", Tone::Bad,\n    Some(Icon::WarningFilled),)\n}"
+  },
+  {
+    "of": "Banner",
+    "image": "Banner-1",
+    "code": "{\n    Banner::new(Icon::Warning, \"Signed out of your server\",\n    Tone::Bad).action(\"sign in\", |_, _, _| {})\n}"
+  },
+  {
+    "of": "Banner",
+    "image": "Banner-2",
+    "code": "{\n    Banner::new(Icon::Speaker, \"Waiting for USB DAC…\",\n    Tone::Muted).action(\"retry\", |_, _, _| {}).action(\"cancel\", |_, _, _| {})\n}"
+  },
+  {
+    "of": "EmptyState",
+    "image": "EmptyState-1",
+    "code": "{\n    div().h(look.spaced(170.0)).child(EmptyState::new(Icon::Playlist,\n    \"No playlists\").detail(\"Make one from the queue, or drop tracks here.\"),)\n}"
+  },
+  {
+    "of": "Badge",
+    "image": "Badge-1",
+    "code": "Badge::new(\"FLAC 24/96\")"
+  },
+  {
+    "of": "Badge",
+    "image": "Badge-2",
+    "code": "Badge::new(\"Bit-perfect\").accent(true)"
+  },
+  {
+    "of": "ProgressBar",
+    "image": "ProgressBar-1",
+    "code": "ProgressBar::new(\"scan\", Some(0.62))"
+  },
+  {
+    "of": "ProgressRing",
+    "image": "ProgressRing-1",
+    "code": "{ ProgressRing::new(Some(0.75), look.color(Tone::Muted)) }"
+  },
+  {
+    "of": "ProgressRow",
+    "image": "ProgressRow-1",
+    "code": "{\n    ProgressRow::new(\"scan\",\n    \"Scanning\").counts(\"1,204 of 5,120\").detail(\"Low Tide Arcade\").fraction(Some(0.24)).on_stop(|_,\n    _, _| {})\n}"
+  },
+  {
+    "of": "Meter",
+    "image": "Meter-1",
+    "code": "Meter::new(\"space\", 0.4)"
+  },
+  {
+    "of": "UsageBar",
+    "image": "UsageBar-1",
+    "code": "{\n    UsageBar::new(\"storage\").capacity(Some(10.0)).kind(4.2, \"saved 4.2 GB\",\n    Tone::Accent).faint_kind(2.1, \"cached to play 2.1 GB\", Tone::Muted)\n}"
+  },
+  {
+    "of": "Spinner",
+    "image": "Spinner-1",
+    "code": "Spinner::new(look.spaced(24.0))"
+  },
+  {
+    "of": "Placeholder",
+    "image": "Placeholder-1",
+    "code": "Placeholder::new(look.spaced(64.0))"
+  },
+  {
+    "of": "MenuPanel",
+    "image": "MenuPanel-1",
+    "code": "{\n    MenuPanel::new().child(MenuRow::new(\"off\",\n    \"Off\").checked(true)).child(MenuRow::new(\"quarter\",\n    \"In 15 minutes\").checked(false)).child(MenuRow::new(\"playlist\",\n    \"Add to playlist\").opens(true)).child(MenuRow::new(\"forget\",\n    \"Forget\").icon(Icon::Clear).destructive(true),)\n}"
+  },
+  {
+    "of": "Menu",
+    "image": "Menu-1",
+    "code": "{\n    Menu::build(window, cx, |menu, _, _|\n    {\n        menu.section(\"output\").item(MenuEntry::new(\"system default\").icon(Icon::Output).rich(\"whatever the system plays through\").checked(false).on_click(|_,\n        _, _|\n        {}),).item(MenuEntry::data(\"Living room\").icon(Icon::Speaker).rich(\"WiiM Pro · upnp\").checked(true).on_click(|_,\n        _, _| {}),).note(\"ReplayGain does not apply there.\")\n    })\n}"
+  },
+  {
+    "of": "a sheet",
+    "image": "a-sheet-1",
+    "code": "{\n    sheet::panel(\"rename\",\n    look).child(sheet::head(\"rename the playlist\", vec![],\n    look)).child(sheet::band(Text::new(TypeRole::Body).child(\"Sunday morning becomes Sunday.\"),\n    look,)).child(sheet::foot(vec![],\n    vec![Button::new(\"cancel\",\n    ButtonKind::Standard).label(\"cancel\").into_any_element(),\n    Button::new(\"rename\",\n    ButtonKind::Prominent).label(\"rename\").into_any_element(),], look,))\n}"
+  },
+  {
+    "of": "Tooltip",
+    "image": "Tooltip-1",
+    "code": "cx.new(|_| Tooltip::new(\"add to queue\"))"
+  },
+  {
+    "of": "CommandBar",
+    "image": "CommandBar-1",
+    "code": "{\n    let query =\n    cx.new(|cx| FieldState::new(window, cx).default_value(\"polar\"));\n    div().relative().h(look.spaced(300.0)).child(CommandBar::new(\"search\",\n    CommandBar::field(&query)).results(CommandResults::new(\"results\").section(\"Records\",\n    vec![SuggestionRow::new(\"peepers\",\n    \"Peepers\").detail(\"Polar Bear\").figure(\"2010\").icon(Icon::Album),],).lit(Some(0)).key(\"↩\",\n    \"play\").key(\"esc\", \"clear\"),),)\n}"
+  },
+  {
+    "of": "Steps",
+    "image": "Steps-1",
+    "code": "{ Steps::new(\"setup\", [\"welcome\", \"your music\", \"sharing\", \"keys\"], 2) }"
+  },
+  {
+    "of": "CheckItem",
+    "image": "CheckItem-1",
+    "code": "{ CheckItem::new(\"installed\", Check::Done, \"Tailscale is installed\") }"
+  },
+  {
+    "of": "CheckItem",
+    "image": "CheckItem-2",
+    "code": "{\n    CheckItem::new(\"running\", Check::ToDo,\n    \"Tailscale is running\").detail(\"Open Tailscale and sign in.\").action(Button::new(\"open\",\n    ButtonKind::Bordered).label(\"Open Tailscale\"))\n}"
+  },
+  {
+    "of": "TableRow",
+    "image": "TableRow-1",
+    "code": "{\n    TableRow::new(\"track\",\n    RowKind::Text).title(Text::new(TypeRole::Body).child(\"Neon Breakwater\")).line(Text::new(TypeRole::Meta).tone(Tone::Muted).child(\"Low Tide Arcade\"),).figure(48.0,\n    Text::new(TypeRole::Meta).tone(Tone::Muted).child(\"5:17\"),)\n}"
+  },
+  {
+    "of": "TableRow",
+    "image": "TableRow-2",
+    "code": "{\n    TableRow::new(\"picked\",\n    RowKind::Line).selected(true).title(Text::new(TypeRole::Body).child(\"A picked row of one line\"))\n}"
+  },
+  {
+    "of": "ListRow",
+    "image": "ListRow-1",
+    "code": "{\n    ListRow::new(\"track\").number(\"3\").title(\"Coin Return\").detail(\"Low Tide Arcade\").figure(\"4:02\")\n}"
+  },
+  {
+    "of": "ListRow",
+    "image": "ListRow-2",
+    "code": "{\n    ListRow::new(\"playing\").number(\"4\").title(\"Neon Breakwater\").detail(\"Low Tide Arcade\").figure(\"5:17\").playing(true)\n}"
+  },
+  {
+    "of": "DenseTable",
+    "image": "DenseTable-1",
+    "code": "{\n    DenseTable::new(vec![Column::fixed(80.0, Align::End),\n    Column::fixed(80.0, Align::End),\n    Column::flex(),]).header([\"Hz\", \"dB\",\n    \"Type\"]).rows([DenseRow::new().cell(\"105\").cell(\"+4.5\").cell(\"low shelf\"),\n    DenseRow::new().cell(\"1,200\").cell(\"-2.0\").cell(\"peak\"),])\n}"
+  },
+  {
+    "of": "SectionHeading",
+    "image": "SectionHeading-1",
+    "code": "{ SectionHeading::new(\"Records\").count(\"12\") }"
+  },
+  {
+    "of": "Pill",
+    "image": "Pill-1",
+    "code": "Pill::new(\"artist\", Icon::Artist, \"Polar Bear\")"
+  },
+  {
+    "of": "Chip",
+    "image": "Chip-1",
+    "code": "Chip::new(\"dac\", \"Topping E30\")"
+  },
+  {
+    "of": "Cover",
+    "image": "Cover-1",
+    "code": "{\n    Cover::new(CoverArt::Colour(hsla(0.05, 0.6, 0.45, 1.0)),\n    look.spaced(96.0),)\n}"
+  },
+  {
+    "of": "Cover",
+    "image": "Cover-2",
+    "code": "{ Cover::new(CoverArt::Missing, look.spaced(96.0)) }"
+  },
+  {
+    "of": "TileArt",
+    "image": "TileArt-1",
+    "code": "{\n    TileArt::new(\"record\", look.spaced(140.0),\n    TileSleeve::Colour(hsla(0.55, 0.5, 0.45,\n    1.0)),).codec(Some(\"FLAC\".into())).heart(true, false, true)\n}"
+  },
+  {
+    "of": "Heart",
+    "image": "Heart-1",
+    "code": "Heart::new(\"heart\", true)"
+  },
+  {
+    "of": "PlayingBars",
+    "image": "PlayingBars-1",
+    "code": "{\n    let levels = BarLevels::new(); levels.hold([0.7, 0.45, 0.25]);\n    PlayingBars::new(look.accent.hsla(), move |_, _, _| Some(levels.clone()))\n}"
+  },
+  {
+    "of": "DetailGroup",
+    "image": "DetailGroup-1",
+    "code": "{\n    DetailGroup::new(\"File\").row(\"Format\",\n    \"FLAC 24/96\").row(\"Size\",\n    \"48.2 MB\").row(\"Path\", \"~/Music/Low Tide Arcade/03 Neon Breakwater.flac\")\n}"
+  },
+  {
+    "of": "CopyText",
+    "image": "CopyText-1",
+    "code": "{ CopyText::new(\"link\", \"koan.rocks/pair/7KQ2-M9XD\").help(\"copy the link\") }"
+  },
+  {
+    "of": "CopyButton",
+    "image": "CopyButton-1",
+    "code": "{ CopyButton::new(\"copy\", \"copy link\", \"https://koan.rocks/s/abc\") }"
+  },
+  {
+    "of": "Chart",
+    "image": "Chart-1",
+    "code": "{\n    let days: Arc<[f64]> = (0..120).map(f64::from).collect(); let plays:\n    Vec<f64> =\n    days.iter().map(|day| 50.0 + 18.0 * (day / 14.0).sin()).collect();\n    Chart::new(\"plays\", Axis::linear(0.0, 119.0),\n    Axis::linear(0.0,\n    100.0)).height(px(180.0)).series([Series::line(\"plays\", days,\n    plays).width(2.0).color(look.accent.hsla())]).legend(Legend::new().key(\"Plays\",\n    Swatch::line(look.accent.hsla())))\n}"
+  },
+  {
+    "of": "Sparkline",
+    "image": "Sparkline-1",
+    "code": "{\n    Sparkline::new((0..64).map(|at| (f64::from(at) / 6.0).sin() *\n    4.0).collect(), 6.0, look.accent.hsla(),)\n}"
+  },
+  {
+    "of": "Page",
+    "image": "Page-1",
+    "code": "{\n    let form =\n    Form::new(\"playback\").section(FormSection::titled(\"playback\").row(Toggle::new(\"shuffle\",\n    \"shuffle\",\n    true)).row(FormRow::new(\"quality\").control(Segmented::new(\"quality\",\n    [\"original\", \"high\", \"low\"],\n    0,))).footer(\"Low quality is used only on a metered connection.\"),);\n    div().h(look.spaced(300.0)).child(Page::new(PageHeader::new(\"playback\").detail(\"this device\")).body(form.build(look)),)\n}"
+  },
+  {
+    "of": "PageHeader",
+    "image": "PageHeader-1",
+    "code": "{\n    PageHeader::new(\"albums\").detail(Text::new(TypeRole::Control).tone(Tone::Muted).child(\"5,123 albums\"),).action(PlayButton::new(\"play\",\n    \"play\")).action(ShuffleButton::new(\"shuffle\", \"albums\"))\n}"
+  },
+  {
+    "of": "Toolbar",
+    "image": "Toolbar-1",
+    "code": "{\n    Toolbar::new().leading(ToolbarButton::new(\"sidebar\", Icon::Sidebar,\n    \"sidebar\")).leading(ToolbarButton::new(\"back\", Icon::Back,\n    \"back\")).principal(ToolbarTitle::new(\"queue\")).trailing(ToolbarButton::new(\"lyrics\",\n    Icon::Lyrics, \"lyrics\").selected(true))\n}"
+  },
+  {
+    "of": "TabStrip",
+    "image": "TabStrip-1",
+    "code": "{\n    TabStrip::new().tab(Icon::Album, \"Library\", true, |_, _, _|\n    {}).tab(Icon::Server, \"Server\", false, |_, _, _|\n    {}).tab(Icon::Speaker, \"Playback\", false, |_, _, _| {})\n}"
+  },
+  {
+    "of": "AccessoryBar",
+    "image": "AccessoryBar-1",
+    "code": "{\n    AccessoryBar::new(\"sync\").progress(0.4,\n    None).child(Cover::new(CoverArt::Colour(hsla(0.55, 0.5, 0.45, 1.0)),\n    AccessoryBar::picture(look),)).child(TwoLines::new(\"syncing\").subtitle(\"312 of 1,024 records\")).child(ControlGroup::new().control(Button::icon_only(\"pause\",\n    Icon::Pause,\n    \"pause\")).control(Button::icon_only(\"stop\", Icon::Clear, \"stop\")),)\n}"
+  },
+  {
+    "of": "NavRow",
+    "image": "NavRow-1",
+    "code": "{ NavRow::new(\"queue\", \"Queue\").icon(Icon::QueueSection).selected(true) }"
+  },
+  {
+    "of": "NavRow",
+    "image": "NavRow-2",
+    "code": "{ NavRow::new(\"albums\", \"Albums\").icon(Icon::Album) }"
+  },
+  {
+    "of": "NavHeading",
+    "image": "NavHeading-1",
+    "code": "NavHeading::new(\"Playlists\")"
+  },
+  {
+    "of": "NavNote",
+    "image": "NavNote-1",
+    "code": "NavNote::new(\"12 playlists\", Tone::Muted)"
+  },
+  {
+    "of": "StatusBlock",
+    "image": "StatusBlock-1",
+    "code": "{\n    StatusBlock::new().line(Icon::Server, \"connected\",\n    Tone::Muted).figure(\"5,123 tracks\")\n}"
+  },
+  {
+    "of": "SplitView",
+    "image": "SplitView-1",
+    "code": "{\n    div().h(look.spaced(110.0)).child(SplitView::new(\"split\", px(180.0),\n    px(120.0), px(400.0),\n    px(220.0)).leading(NavRow::new(\"queue\",\n    \"Queue\").selected(true)).trailing(PageHeader::new(\"queue\")),)\n}"
+  },
+  {
+    "of": "Inspector",
+    "image": "Inspector-1",
+    "code": "{\n    div().h(look.spaced(220.0)).child(Inspector::new(\"lyrics\").body(SyncedLines::new(\"lines\",\n    vec![\"low tide, and the lights\".into(), \"are coming up the wall\".into(),\n    \"count the coins again\".into(),], Some(1),)))\n}"
+  }
+]

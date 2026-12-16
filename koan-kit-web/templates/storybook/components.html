@@ -22,6 +22,18 @@
   {%- endfor %}
 </ul>
 {%- endif %}
+{%- for section in instructions %}
+<section id="{{ section.anchor }}" class="mb-14 scroll-mt-24">
+  <h2 class="mt-0 text-title">{{ section.heading }}</h2>
+  {%- for (block, is_code) in section.blocks %}
+  {%- if *is_code %}
+  <pre class="code my-5 block text-meta wrap-anywhere whitespace-pre-wrap">{{ block }}</pre>
+  {%- else %}
+  <p class="max-w-[72ch] text-control">{{ block }}</p>
+  {%- endif %}
+  {%- endfor %}
+</section>
+{%- endfor %}
 {%- for each in shown %}
 {% call draw::component(each) %}{% endcall %}
 {%- endfor %}

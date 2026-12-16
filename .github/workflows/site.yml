@@ -17,6 +17,7 @@ on:
     paths:
       - "site/**"
       - "koan-kit-web/**"
+      - "crates/koan-kit/**"
       - "docs/**"
       - "CHANGELOG.md"
       - "changelog.d/**"

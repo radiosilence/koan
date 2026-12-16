@@ -238,11 +238,17 @@ pub enum Space {
     /// Two points: between a line and the one under it that belongs to it,
     /// a title and its name, say.
     Xxs,
+    /// Four points: between lines of one thing.
     Xs,
+    /// Eight: between parts of one control, or controls that belong together.
     S,
+    /// Twelve: between controls in a row.
     M,
+    /// Sixteen: between things in a column, and a panel's padding.
     L,
+    /// Twenty-two: between groups.
     Xl,
+    /// Thirty-two: between sections, and round a page.
     Xxl,
 }
 
@@ -264,12 +270,19 @@ impl Space {
 /// The roles of the type scale. One face, Geist Mono.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TypeRole {
+    /// 34 points, thin: the one largest thing in a window.
     Display,
+    /// 26 points, extra light: a page's title.
     Title,
+    /// 22 points, extra light: a sheet's title, or a section's.
     TitleSmall,
+    /// 15 points: what is read, such as a track's title or a form's label.
     Body,
+    /// 14 points: buttons, and values beside a label.
     Control,
+    /// 13 points: the quieter line under another.
     Meta,
+    /// 12 points: notes, badges and figures.
     Fine,
 }
 

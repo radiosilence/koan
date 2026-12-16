@@ -227,7 +227,7 @@ pub fn code(source: &str) -> Prose {
         let after_word = plain.ends_with(|c: char| c.is_alphanumeric() || c == '_');
         let taken = if rest.starts_with("{#") {
             rest.find("#}").map(|end| (end + 2, Is::Comment))
-        } else if rest.starts_with("// ") {
+        } else if rest.starts_with("// ") || rest.starts_with("/// ") {
             Some((rest.find('\n').unwrap_or(rest.len()), Is::Comment))
         } else if c == '"' {
             string(rest).map(|end| (end, Is::Literal))

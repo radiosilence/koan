@@ -187,7 +187,7 @@ Reports classes outside the look in templates and in code that writes markup: ro
 
 ## The storybook
 
-The pages under `storybook/` are generated from the components, so [kit.koan.rocks](https://kit.koan.rocks) shows the markup apps receive. Each component has every state, the call that draws it, its markup and its contract: the pieces of the shell it relies on, the requests it makes and what a handler answers, its constructors and props, and what it panics on.
+The pages under `storybook/` are generated from the components, so [kit.koan.rocks/web/](https://kit.koan.rocks/web/) shows the markup apps receive. Each component has every state, the call that draws it, its markup and its contract: the pieces of the shell it relies on, the requests it makes and what a handler answers, its constructors and props, and what it panics on.
 
 ```sh
 cargo run -p koan-kit-web --example storybook --features storybook              # writes storybook/
@@ -198,6 +198,8 @@ cargo run -p koan-kit-web --example storybook --features storybook -- --serve   
 Constructors, props and panics are read from the source and its doc comments, so a doc comment is the reference: write it for someone who has only the page. What a component relies on and asks for is stated in `src/storybook/stories.rs`, and the tests fail when its markup relies on something else, when it names a prop that does not exist, or when a component has no example.
 
 The written pages are static, since a static site ships no Datastar; served, the same pages talk to stub handlers, so a busy button, a question, a preview and a live search can be tried. A test fails when a written page is stale, and another renders every component and fails on a class `kit.css` has no rule for.
+
+`storybook::Book` is what the pages are drawn from. koan.rocks fills another with koan-kit's components (`site/src/kit.rs`), so a change to the templates changes both. `COUNTERPARTS` in `src/storybook/arrangement.rs` pairs the components the two kits share.
 
 ## Adding to the kit
 

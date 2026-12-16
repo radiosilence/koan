@@ -39,7 +39,9 @@ pub enum TileSleeve {
 /// What dims the sleeve: playing it, under the pointer, or starting to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TileMark {
+    /// The play glyph.
     Play,
+    /// A spinner, from the press until the music starts.
     Starting,
 }
 

@@ -286,7 +286,9 @@ impl RenderOnce for Steps {
 /// Whether something a flow needs is in place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Check {
+    /// Done, and ticked.
     Done,
+    /// Still to do.
     ToDo,
     /// Not known yet: still being looked for.
     Looking,

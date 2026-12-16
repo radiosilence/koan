@@ -2253,7 +2253,10 @@ pub type PointPlaces = Rc<RefCell<Vec<(u64, Point<Pixels>)>>>;
 
 #### `Chart`
 
-*struct* · The chart. See the module's description.
+*struct* · A chart: series, rules and points over a plot between two axes. It is
+given what to draw each time its page renders and moves from what it drew
+before, the axes easing to a new range and each series by its
+`DataMotion`. Points can be dragged within ranges of their own.
 
 ```rust
 #[derive(IntoElement)]
@@ -4273,7 +4276,9 @@ Implements `RenderOnce`.
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Check {
+    /// Done, and ticked.
     Done,
+    /// Still to do.
     ToDo,
     /// Not known yet: still being looked for.
     Looking,
@@ -8684,7 +8689,9 @@ pub enum TileSleeve {
 ```rust
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TileMark {
+    /// The play glyph.
     Play,
+    /// A spinner, from the press until the music starts.
     Starting,
 }
 ```
@@ -9137,6 +9144,7 @@ floats) is laid out by koan-kit as `SHADER_PLAIN` plain values, then
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TrackCurve {
+    /// At one speed.
     Linear,
     /// A CSS cubic Bézier timing function, `cubic-bezier(x1, y1, x2, y2)`.
     Bezier(f32, f32, f32, f32),
@@ -10782,10 +10790,15 @@ Implements `RenderOnce`.
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
+    /// What is read.
     Ink,
+    /// Titles, and what is chosen or current.
     Strong,
+    /// What supports the rest: details, hints, figures.
     Muted,
+    /// The window's accent: what is playing, on or the main action.
     Accent,
+    /// What failed, or cannot be undone.
     Bad,
 }
 ```
@@ -11267,11 +11280,17 @@ pub enum Space {
     /// Two points: between a line and the one under it that belongs to it,
     /// a title and its name, say.
     Xxs,
+    /// Four points: between lines of one thing.
     Xs,
+    /// Eight: between parts of one control, or controls that belong together.
     S,
+    /// Twelve: between controls in a row.
     M,
+    /// Sixteen: between things in a column, and a panel's padding.
     L,
+    /// Twenty-two: between groups.
     Xl,
+    /// Thirty-two: between sections, and round a page.
     Xxl,
 }
 ```
@@ -11287,12 +11306,19 @@ pub enum Space {
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TypeRole {
+    /// 34 points, thin: the one largest thing in a window.
     Display,
+    /// 26 points, extra light: a page's title.
     Title,
+    /// 22 points, extra light: a sheet's title, or a section's.
     TitleSmall,
+    /// 15 points: what is read, such as a track's title or a form's label.
     Body,
+    /// 14 points: buttons, and values beside a label.
     Control,
+    /// 13 points: the quieter line under another.
     Meta,
+    /// 12 points: notes, badges and figures.
     Fine,
 }
 ```

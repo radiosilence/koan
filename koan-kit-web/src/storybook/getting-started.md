@@ -106,3 +106,12 @@ Router::new()
 A form that has to work without script, such as sign-in, is `Form::plain`. Its route stays outside that layer and checks the request's origin itself.
 
 What each component sends, and what to answer, is in its contract.
+
+## run the storybook
+
+These pages are static, so a button that asks a server has none to ask. From `koan-kit-web/` in a checkout of kōan, the same pages run with Datastar and handlers that answer.
+
+```sh
+mise run storybook
+cargo run -p koan-kit-web --example storybook --features storybook -- --serve
+```
