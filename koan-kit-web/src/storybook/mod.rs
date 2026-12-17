@@ -879,6 +879,18 @@ mod tests {
             "relative",
             "size-[132px]",
             "text-meta",
+            "absolute",
+            "bottom-1",
+            "left-1",
+            "gap-1",
+            "w-40",
+            "max-h-48",
+            "ml-auto",
+            "h-24",
+            "items-end",
+            "bg-strong",
+            "p-2",
+            "w-full",
         ];
         let entries = stories::components()
             .into_iter()
@@ -988,13 +1000,13 @@ mod tests {
                     .any(|mark| entry.html.as_str().contains(mark));
                 let states = built
                     .iter()
-                    .flat_map(|component| &component.needs)
-                    .any(|need| {
+                    .flat_map(|component| component.needs.iter().map(move |need| (component, need)))
+                    .any(|(component, need)| {
                         need.piece == piece
                             && (need.by.is_empty()
                                 || need.by.iter().any(|prop| {
                                     code.contains(&format!(".{prop}("))
-                                        || code.contains(&format!("::{prop}("))
+                                        || code.contains(&format!("kit::{}::{prop}(", component.name))
                                 }))
                     })
                     // Any component takes a Datastar attribute of the app's own.
