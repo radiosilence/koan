@@ -1487,8 +1487,8 @@ pub fn confirmation(
 }
 
 /// A sheet's body scrolled by the kit's `ScrollArea`, which keeps a field
-/// being typed in clear of the keyboard: `body`'s insets and gap around
-/// `rows`.
+/// being typed in clear of the keyboard: `body`'s sides, foot and gap around
+/// `rows`, standing a step off what is held above it.
 pub fn scroll_body(
     id: impl Into<ElementId>,
     rows: Vec<AnyElement>,
@@ -1501,7 +1501,7 @@ pub fn scroll_body(
             .flex_col()
             .gap(look.space(Space::S))
             .px(look.space(Space::L))
-            .pt(look.space(Space::Xs))
+            .pt(look.space(Space::M))
             .pb(look.space(Space::L))
             .children(rows),
     )
