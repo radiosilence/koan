@@ -19,6 +19,7 @@ pub struct Artwork<'a> {
     alt: Text<'a>,
     size: Option<Amount>,
     lazy: bool,
+    scripted: Option<(&'static str, Text<'a>)>,
     attrs: Attrs<'a>,
 }
 
@@ -34,6 +35,24 @@ impl<'a> Artwork<'a> {
     /// No picture: the ensō alone.
     pub fn empty() -> Self {
         Self::default()
+    }
+
+    /// A picture the page's own script fills, found by its `data-{key}`: hidden, with nothing to load, until the script
+    /// sets its `src` and shows it. The script also hides one that fails.
+    pub fn scripted(key: &'static str, value: impl Into<Text<'a>>) -> Self {
+        Self {
+            scripted: Some((key, value.into())),
+            ..Self::default()
+        }
+    }
+
+    /// The picture's own `data-{key}`, for a script to find it by.
+    fn hook(&self) -> Option<Attrs<'a>> {
+        self.scripted.as_ref().map(|(key, value)| {
+            let mut attrs = Attrs::default();
+            attrs.add_data(key, value.clone());
+            attrs
+        })
     }
 
     /// What it shows, for a picture that says something the words beside it do not.
@@ -74,6 +93,12 @@ mod tests {
         assert_eq!(
             Artwork::empty().to_string(),
             "<span class=\"artwork\"></span>"
+        );
+        assert_eq!(
+            Artwork::scripted("np", "cover")
+                .class("size-10")
+                .to_string(),
+            "<span class=\"artwork size-10\"><img data-np=\"cover\" alt=\"\" hidden></span>"
         );
     }
 }

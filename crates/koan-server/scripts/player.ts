@@ -114,10 +114,11 @@ export class Player<T extends Track> {
     return this.#resumeAt;
   }
 
-  // How far into the track has arrived. One decoded to play is here whole;
-  // the streaming element says what it holds past the playhead.
+  // How far into the track has arrived: nothing before it is asked for, all of
+  // one decoded to play, and what the streaming element holds past the playhead.
   get buffered() {
-    if (this.#mode !== "stream") return this.track?.dur ?? 0;
+    if (this.#mode === null) return 0;
+    if (this.#mode === "buffer") return this.track?.dur ?? 0;
     const at = this.#el.currentTime, held = this.#el.buffered;
     for (let i = 0; i < held.length; i++) {
       if (held.start(i) <= at && at <= held.end(i)) return held.end(i);

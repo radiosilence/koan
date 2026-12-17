@@ -120,6 +120,12 @@ impl<'a> Attrs<'a> {
         self.datastar.push((name, expression));
     }
 
+    /// The common props with the component's own Datastar attributes, `kit`, before them. A parser keeps the first of two
+    /// attributes of one name and drops the other, so where the app gives one the kit writes too, both go in one.
+    pub(crate) fn with<'v>(&'v self, kit: &'v [(&'static str, &'static str)]) -> With<'v, 'a> {
+        With { attrs: self, kit }
+    }
+
     /// The app's classes, as given, for a `class` attribute a template writes, which escapes them once.
     pub(crate) fn class_list(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.classes.iter().copied()
@@ -158,18 +164,67 @@ impl fmt::Display for Attrs<'_> {
             escape(f, value.as_str())?;
             f.write_str("\"")?;
         }
-        for (name, expression) in &self.datastar {
-            f.write_str(" data-")?;
-            f.write_str(name)?;
-            f.write_str("=\"")?;
-            escape(f, expression)?;
-            f.write_str("\"")?;
-        }
-        Ok(())
+        datastar(f, &self.datastar)
     }
 }
 
 impl HtmlSafe for Attrs<'_> {}
+
+/// The common props after a component's own Datastar attributes: [`Attrs::with`].
+pub(crate) struct With<'v, 'a> {
+    attrs: &'v Attrs<'a>,
+    kit: &'v [(&'static str, &'static str)],
+}
+
+impl fmt::Display for With<'_, '_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let props = Attrs {
+            datastar: [self.kit, &self.attrs.datastar].concat(),
+            ..self.attrs.clone()
+        };
+        props.fmt(f)
+    }
+}
+
+impl HtmlSafe for With<'_, '_> {}
+
+/// Writes Datastar attributes, those of one name as one: what runs, one after the other, and a list of names, as one
+/// list.
+///
+/// # Panics
+///
+/// When two of one name differ and cannot be joined, such as two values for `data-show`.
+fn datastar(
+    f: &mut fmt::Formatter<'_>,
+    attributes: &[(&'static str, &'static str)],
+) -> fmt::Result {
+    for (at, (name, first)) in attributes.iter().enumerate() {
+        if attributes[..at].iter().any(|(earlier, _)| earlier == name) {
+            continue;
+        }
+        let mut value = String::from(*first);
+        for (_, next) in attributes[at + 1..]
+            .iter()
+            .filter(|(later, next)| later == name && next != first)
+        {
+            let plugin = name.split([':', '_']).next().unwrap_or_default();
+            value.push_str(match plugin {
+                "init" | "effect" | "on" | "on-intersect" | "on-interval" | "on-signal-patch" => {
+                    "; "
+                }
+                "preserve-attr" => " ",
+                _ => panic!("data-{name} is given twice, as {value:?} and {next:?}"),
+            });
+            value.push_str(next);
+        }
+        f.write_str(" data-")?;
+        f.write_str(name)?;
+        f.write_str("=\"")?;
+        escape(f, &value)?;
+        f.write_str("\"")?;
+    }
+    Ok(())
+}
 
 /// Classes an app added for layout, each after a space.
 pub(crate) struct Classes<'v>(&'v [&'static str]);
@@ -318,7 +373,8 @@ macro_rules! component {
             ///
             /// # Panics
             ///
-            /// When `name` holds anything an attribute name cannot.
+            /// When `name` holds anything an attribute name cannot, and as it is drawn when the same name is given
+            /// twice and the two cannot run one after the other, such as two values for `show`.
             pub fn datastar(mut self, name: &'static str, expression: &'static str) -> Self {
                 self.attrs.add_datastar(name, expression);
                 self
@@ -412,6 +468,33 @@ mod tests {
             " id=\"row-1\" data-url=\"/x?a=1&#38;b=&#34;2&#34;\" title=\"&#60;b&#62;\" \
              data-on:click=\"@post(el.dataset.url)\""
         );
+    }
+
+    #[test]
+    fn expressions_of_one_name_are_one_attribute() {
+        let mut attrs = Attrs::default();
+        attrs.add_datastar("on:input", "$volume = el.value");
+        attrs.add_datastar("on:keydown", "a()");
+        attrs.add_datastar("on:keydown", "b()");
+        attrs.add_datastar("preserve-attr", "value");
+        attrs.add_datastar("ignore-morph", "");
+        attrs.add_datastar("ignore-morph", "");
+        assert_eq!(
+            attrs
+                .with(&[("preserve-attr", "style"), ("on:input", "fill()")])
+                .to_string(),
+            " data-preserve-attr=\"style value\" data-on:input=\"fill(); $volume = el.value\" \
+             data-on:keydown=\"a(); b()\" data-ignore-morph=\"\""
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "given twice")]
+    fn two_values_that_cannot_be_joined_are_refused() {
+        let mut attrs = Attrs::default();
+        attrs.add_datastar("show", "$a");
+        attrs.add_datastar("show", "$b");
+        let _ = attrs.to_string();
     }
 
     #[test]

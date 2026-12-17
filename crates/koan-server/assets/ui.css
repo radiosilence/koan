@@ -2105,7 +2105,7 @@
     max-width: none;
     max-height: min(80dvh, calc(100dvh - var(--keyboard-inset, 0px) - 1rem));
     margin: 0;
-    border-width: 1px 0 0;
+    border-width: var(--hairline) 0 0;
     padding-bottom: max(var(--sheet-padding-bottom, 0px), env(safe-area-inset-bottom));
   }
   @media (width >= 40rem) {
@@ -2115,7 +2115,7 @@
       max-width: var(--container-panel);
       max-height: 80dvh;
       margin: auto;
-      border-width: 1px;
+      border-width: var(--hairline);
       padding-bottom: var(--sheet-padding-bottom, 0px);
     }
   }
@@ -2623,6 +2623,9 @@
       @media (hover: hover) {
         text-decoration-line: none;
       }
+    }
+    @media (prefers-contrast: more) {
+      background-color: var(--surface);
     }
   }
   .pill > .icon {

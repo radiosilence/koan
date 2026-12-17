@@ -53,8 +53,8 @@ pub(crate) const MOVE: &str = concat!(
     "window.kitTransfer ??= (k => (",
     "k.size = (b, m) => (m = +m || 1024, (u => u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][u]",
     " : Math.floor(b) + ' B')([1, 2, 3, 4].filter(u => b >= m ** u - m ** (u - 1) / 20).length)),",
-    " k.eta = s => s < 60 ? s + ' s' : s < 3600 ? Math.ceil(s / 60) + ' min'",
-    " : Math.floor(s / 3600) + ' h' + (m => m ? ' ' + m + ' min' : '')(Math.floor(s % 3600 / 60)),",
+    " k.eta = s => s < 60 ? s + ' s' : s <= 3540 ? Math.ceil(s / 60) + ' min'",
+    " : (s => Math.floor(s / 3600) + ' h' + (m => m ? ' ' + m + ' min' : '')(Math.floor(s % 3600 / 60)))(Math.max(s, 3600)),",
     " k.put = (e, v) => e && e.textContent != v && (e.textContent = v),",
     " k.f = (t, say) => (d => (b => (n => (r => (h => (seen => (s => (x => (",
     "(p => p && (n ? (p.max != n && (p.max = n), p.value != x && (p.value = x)) : p.hasAttribute('value') && p.removeAttribute('value')))(t.querySelector('progress')),",
@@ -323,15 +323,19 @@ impl<'a> Transfer<'a> {
     }
 }
 
-/// How long a transfer has left, said roughly: `40 s`, `12 min`, `1 h 20 min`.
+/// How long a transfer has left, said roughly: `40 s`, `12 min`, `1 h 20 min`. What rounds up to 60 minutes is an hour.
+/// [`MOVE`]'s `k.eta` is the same rule.
 fn eta(seconds: u64) -> String {
     match seconds {
         0..60 => format!("{seconds} s"),
-        60..3600 => format!("{} min", seconds.div_ceil(60)),
-        _ => match (seconds / 3600, seconds % 3600 / 60) {
-            (hours, 0) => format!("{hours} h"),
-            (hours, minutes) => format!("{hours} h {minutes} min"),
-        },
+        60..=3540 => format!("{} min", seconds.div_ceil(60)),
+        _ => {
+            let seconds = seconds.max(3600);
+            match (seconds / 3600, seconds % 3600 / 60) {
+                (hours, 0) => format!("{hours} h"),
+                (hours, minutes) => format!("{hours} h {minutes} min"),
+            }
+        }
     }
 }
 
@@ -351,6 +355,21 @@ mod tests {
         assert_eq!(size(12_900_000_u64), "12.3 MB");
         assert_eq!(size(3 * 1024_u64.pow(3)), "3.0 GB");
         assert_eq!(size(2000 * 1024_u64.pow(4)), "2000.0 TB");
+    }
+
+    #[test]
+    fn the_time_left_never_reads_sixty_minutes() {
+        for (seconds, said) in [
+            (59, "59 s"),
+            (60, "1 min"),
+            (3540, "59 min"),
+            (3541, "1 h"),
+            (3599, "1 h"),
+            (3650, "1 h"),
+            (3660, "1 h 1 min"),
+        ] {
+            assert_eq!(eta(seconds), said);
+        }
     }
 
     #[test]

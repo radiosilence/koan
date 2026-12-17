@@ -61,6 +61,16 @@ mod tests {
         assert!(html.contains("placeholder=\"filter albums\""), "{html}");
         assert!(html.contains("data-on:keydown=\""), "{html}");
         assert!(html.contains("aria-label=\"clear\""), "{html}");
+        let listening = FilterField::new(
+            Input::search("q").datastar("on:keydown", "evt.key == 'Enter' && $go"),
+            "clear",
+        )
+        .to_string();
+        assert_eq!(listening.matches("data-on:keydown=").count(), 1);
+        assert!(
+            listening.contains("$go; evt.key == &#39;Escape&#39;"),
+            "{listening}"
+        );
         let bare = FilterField::new(Input::search("q"), "clear").to_string();
         assert!(
             bare.contains("placeholder=\" \""),

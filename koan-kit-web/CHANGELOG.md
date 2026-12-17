@@ -11,7 +11,7 @@ The look is brought level with koan-kit's, so a page and a window of the same ap
 - **`Stepper`:** a number between two buttons that step it, each disabled at its end of the range.
 - **`Slider`:** a range with the part done in the accent, the rest of what it moves through fainter past its `reach`, and a square thumb while it is in use.
 - **`Pill`:** a glyph and a name, linked, for a thing with no picture worth drawing.
-- **`Artwork`:** a square picture with the ensō behind it, which shows while the picture loads, where it failed and where there is none.
+- **`Artwork`:** a square picture with the ensō behind it, which shows while the picture loads, where it failed and where there is none. `scripted` is one the page's script fills.
 - **`Pairs::dense`:** labels and values in `fine`, for technical detail.
 - **`.section-title`,** the heading of a section of a page, and `hr` as a divider.
 - **`.frost`,** and `.frost.foot` for a bar along the window's foot: the blurred ground of a bar a page scrolls beneath, clear while nothing is under it. The top bar has it. It is the ground, opaque, where less transparency is asked for, and stands throughout in a browser without scroll timelines.
@@ -29,6 +29,7 @@ The look is brought level with koan-kit's, so a page and a window of the same ap
 - **Sheets are padded 16px,** stand at most 80% of the window tall, and dim the page less. In `Confirm`, cancel is a compact bordered button, and a destructive yes is compact and outlined.
 - **Panels are padded 16px,** the selection bar runs the full width under a rule along its top, a dense table's header is in `fine`, and an empty state's glyph is 28px.
 - **`Transfer` says the time left roughly,** as `40 s`, `12 min` or `1 h 20 min`.
+- **An expression given twice runs twice.** A `.datastar()` of a name already given, or one that a `Slider`, `Stepper`, `Menu` or `FilterField` writes itself, joins the other in one attribute, where the browser kept the first and dropped the second. Two that cannot be joined, such as two values for `show`, panic.
 - **`control` text has a line height of 1.3.**
 
 ### Upgrading

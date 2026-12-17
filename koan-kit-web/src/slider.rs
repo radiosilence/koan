@@ -111,6 +111,11 @@ mod tests {
             ),
             "{html}"
         );
+        let listening = Slider::new("volume")
+            .datastar("on:input", "$volume = el.value")
+            .to_string();
+        assert_eq!(listening.matches("data-on:input=").count(), 1);
+        assert!(listening.contains("; $volume = el.value\""), "{listening}");
         assert!(
             !html.contains(concat!(" sty", "le=")),
             "the CSP refuses an inline style"

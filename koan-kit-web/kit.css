@@ -921,7 +921,7 @@
     max-width: none;
     max-height: min(80dvh, calc(100dvh - var(--keyboard-inset, 0px) - 1rem));
     margin: 0;
-    border-width: 1px 0 0;
+    border-width: var(--hairline) 0 0;
     /* Flush with the bottom of a phone, so clear of its home indicator. */
     padding-bottom: max(var(--sheet-padding-bottom, 0px), env(safe-area-inset-bottom));
   }
@@ -933,7 +933,7 @@
       max-width: var(--container-panel);
       max-height: 80dvh;
       margin: auto;
-      border-width: 1px;
+      border-width: var(--hairline);
       padding-bottom: var(--sheet-padding-bottom, 0px);
     }
   }
@@ -1346,9 +1346,10 @@
   }
 
   /* A thing named in a collection, such as an artist among records and tracks: a glyph and its name on one line, cut
-   * short rather than wrapped. It names a thing, so it keeps its case. */
+   * short rather than wrapped. It names a thing, so it keeps its case. `rule` is a line's colour where more contrast is
+   * asked for, too close to the text to stand behind it, so the ground there is `surface`. */
   .pill {
-    @apply inline-flex max-w-[260px] min-w-0 flex-none items-center gap-1 bg-rule px-3 py-1 text-control text-ink normal-case hover:no-underline;
+    @apply inline-flex max-w-[260px] min-w-0 flex-none items-center gap-1 bg-rule px-3 py-1 text-control text-ink normal-case hover:no-underline contrast-more:bg-surface;
   }
 
   .pill > .icon {

@@ -562,10 +562,7 @@ mod tests {
             let r = send(&f.app, authed(&f.state, &uri).body(Body::empty()).unwrap()).await;
             assert_eq!(r.status, StatusCode::OK, "the fake file has no art");
             assert_eq!(r.headers[header::CONTENT_TYPE], "image/svg+xml");
-            assert!(
-                r.body.contains("<svg"),
-                "an empty picture, over the kit's ensō"
-            );
+            assert!(r.body.contains("<path"), "the apps' placeholder, drawn");
             assert!(
                 !r.headers[header::CACHE_CONTROL]
                     .to_str()

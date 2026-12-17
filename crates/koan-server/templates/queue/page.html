@@ -1,6 +1,6 @@
 {#- What plays now and next. The player's script fills Now playing and asks for the list's rows. -#}
 {%- import "parts/macros.html" as m -%}
-<header class="hero"><span class="artwork hero-cover"><img data-np="cover" alt="" hidden></span><div class="min-w-0 flex-1">{% call m::kicker("Now playing") %}{% endcall %}
+<header class="hero">{{ kit::Artwork::scripted("np", "cover").class("hero-cover") }}<div class="min-w-0 flex-1">{% call m::kicker("Now playing") %}{% endcall %}
 <h1 class="mb-1 normal-case" data-np="title">Nothing playing</h1>
 <p class="mt-0 mb-3.5 text-muted wrap-anywhere"><span data-np="artist"></span><span data-np="sep" hidden> · </span><a data-np="album"></a></p>
 {{ self.transport() }}{{ self.scrub() }}</div></header>
