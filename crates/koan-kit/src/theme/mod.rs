@@ -31,8 +31,8 @@ pub use accent::{Accent, Shade};
 pub use gpui::Hsla;
 pub use icons::{Icon, KoanIcon};
 pub use tokens::{
-    COMPACT_WIDTH, DISABLED_OPACITY, FONT_FAMILY, HAIRLINE, HIT, MARK, Measure, Motion, Palette,
-    ROW_HOVER_OPACITY, ROW_RULE_OPACITY, Scale, Space, TOOLBAR_BUTTON, TypeRole,
+    COMPACT_WIDTH, DISABLED_OPACITY, FONT_FAMILY, HAIRLINE, HIT, ICON_BUTTON, MARK, Measure,
+    Motion, Palette, ROW_HOVER_OPACITY, ROW_RULE_OPACITY, Scale, Space, TOOLBAR_BUTTON, TypeRole,
 };
 
 /// The colours text and glyphs take.
@@ -873,6 +873,12 @@ impl Look {
     /// asked of a pointer.
     pub fn target(&self) -> Pixels {
         if self.touch { HIT } else { px(0.0) }
+    }
+
+    /// The side of a glyph-only button: `HIT` under touch, `ICON_BUTTON`
+    /// under a pointer.
+    pub fn icon_target(&self) -> Pixels {
+        if self.touch { HIT } else { ICON_BUTTON }
     }
 
     /// The colour `tone` takes in this look.

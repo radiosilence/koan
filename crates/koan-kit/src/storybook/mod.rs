@@ -23,13 +23,13 @@ use gpui::*;
 
 use crate::components::{
     AccessoryBar, Availability, AvailabilityMark, Badge, Banner, Button, ButtonKind, Chip, Clear,
-    ControlGroup, CopyButton, Cover, CoverArt, DragChip, EmptyState, FormRow, INSERTION,
-    IconToggle, KoanContextMenu, KoanInsets, Level, ListRow, Menu, MenuEntry, MenuPanel, MenuRow,
-    Meter, NavRow, PageHeader, Picker, Placeholder, ProgressBar, ProgressRing, ProgressRow,
-    RowKind, RowMetrics, ScrollArea, SectionHeader, SectionHeading, Segmented, SelectionBar,
-    Slider, Sparkline, Spinner, StatusBlock, StatusLine, Stepper, TabStrip, TableRow, TextArea,
-    TextField, TileArt, TileMark, TileSleeve, Toggle, Toolbar, ToolbarButton, ToolbarTitle,
-    Tooltip, TwoLines, UsageBar,
+    ControlGroup, CopyButton, CopyField, Cover, CoverArt, Disclosure, DragChip, EmptyState,
+    FormRow, INSERTION, IconToggle, KoanContextMenu, KoanInsets, Level, ListRow, Menu, MenuEntry,
+    MenuPanel, MenuRow, Meter, NavRow, PageHeader, Picker, Placeholder, ProgressBar, ProgressRing,
+    ProgressRow, RowKind, RowMetrics, ScrollArea, SectionHeader, SectionHeading, Segmented,
+    SelectionBar, Slider, Sparkline, Spinner, Status, StatusBlock, StatusLine, Stepper, TabStrip,
+    TableRow, TextArea, TextField, TileArt, TileMark, TileSleeve, Toggle, Toolbar, ToolbarButton,
+    ToolbarTitle, Tooltip, TwoLines, UsageBar, form_note, form_text,
 };
 use crate::theme::{
     self, Accent, HAIRLINE, Icon, KoanIcon, KoanStyled, KoanTheme, Look, Space, Tone, TypeRole,
@@ -488,6 +488,9 @@ impl StoryContent {
                     ("ink", pal.ink.hsla()),
                     ("strong", pal.strong.hsla()),
                     ("bad", pal.bad.hsla()),
+                    ("ok", pal.ok.hsla()),
+                    ("warn", pal.warn.hsla()),
+                    ("field", pal.field.hsla()),
                     ("selection", pal.selection.hsla()),
                     ("accent", look.accent.hsla()),
                 ];
@@ -598,6 +601,16 @@ impl StoryContent {
                             Button::new("disabled-prominent", ButtonKind::Prominent)
                                 .label("Sign in")
                                 .disabled(true),
+                        )
+                        .child(
+                            Button::new("busy", ButtonKind::Bordered)
+                                .label("Syncing")
+                                .busy(true),
+                        )
+                        .child(
+                            Button::new("busy-prominent", ButtonKind::Prominent)
+                                .label("Signing in")
+                                .busy(true),
                         )
                         .child(
                             Button::new("helped", ButtonKind::Icon)
@@ -752,6 +765,45 @@ impl StoryContent {
                     .w(look.spaced(300.0))
                     .child(FormRow::new("Genre").compact().value("Any"))
                     .child(FormRow::new("Years").compact().value("1990 – 1999"))
+                    .into_any_element(),
+                SectionHeader::new("Refused, compact and in place").into_any_element(),
+                div()
+                    .w(look.spaced(300.0))
+                    .flex()
+                    .flex_col()
+                    .gap(look.space(Space::S))
+                    .child(div().id("story-field-refused").child(TextField::new(&self.field).error(true)))
+                    .child(form_text(
+                        "That name is taken.",
+                        TypeRole::Fine,
+                        Tone::Bad,
+                        look,
+                    ))
+                    .child(form_text(
+                        "Other devices show this name.",
+                        TypeRole::Fine,
+                        Tone::Warn,
+                        look,
+                    ))
+                    .child(div().id("story-field-compact").child(TextField::new(&self.field).compact()))
+                    .child(div().id("story-field-in-place").child(TextField::new(&self.field).in_place()))
+                    .into_any_element(),
+                SectionHeader::new("A value to copy").into_any_element(),
+                div()
+                    .w(look.spaced(420.0))
+                    .child(
+                        CopyField::new("story-copy", "server address", "https://koan.example.org")
+                            .description("Type this into the app you are signing in."),
+                    )
+                    .into_any_element(),
+                SectionHeader::new("Details on request").into_any_element(),
+                Disclosure::new("story-disclosure", "Advanced")
+                    .child(text(
+                        "The port other devices reach this one at.",
+                        TypeRole::Control,
+                        Tone::Muted,
+                        look,
+                    ))
                     .into_any_element(),
                 SectionHeader::new("Bare on a surface").into_any_element(),
                 div()
@@ -1147,6 +1199,28 @@ impl StoryContent {
                     .action("retry", |_, _, _| {})
                     .action("cancel", |_, _, _| {})
                     .into_any_element(),
+                SectionHeader::new("States").into_any_element(),
+                row()
+                    .child(Status::new("connected", Tone::Ok))
+                    .child(Status::new("out of date", Tone::Warn))
+                    .child(Status::new("refused", Tone::Bad))
+                    .child(Status::new("queued", Tone::Muted))
+                    .child(Status::new("configured", Tone::Ink))
+                    .child(Status::new("checking", Tone::Muted).busy(true))
+                    .into_any_element(),
+                SectionHeader::new("Notices").into_any_element(),
+                form_note(
+                    "This device has been signed out.",
+                    Icon::Warning,
+                    Tone::Bad,
+                    look,
+                ),
+                form_note(
+                    "The server is older than this app.",
+                    Icon::Warning,
+                    Tone::Warn,
+                    look,
+                ),
                 SectionHeader::new("Status line").into_any_element(),
                 StatusLine::new("Signed in as james.", Tone::Muted, Some(Icon::Success))
                     .into_any_element(),

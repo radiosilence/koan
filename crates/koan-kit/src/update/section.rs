@@ -104,7 +104,11 @@ pub fn section(
             Stack::row()
                 .space(Space::S)
                 .items_center()
-                .child(Spinner::new(look.font_size(TypeRole::Fine)).glow())
+                .child(
+                    Spinner::new(look.font_size(TypeRole::Fine))
+                        .color(look.text_color(tone))
+                        .glow(),
+                )
                 .child(line)
                 .into_any_element()
         } else {

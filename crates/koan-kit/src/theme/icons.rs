@@ -17,7 +17,8 @@ use std::sync::LazyLock;
 
 use gpui::{
     App, AssetSource, Hsla, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, px, svg,
+    SharedString, Styled, Transformation, Window, div, percentage, prelude::FluentBuilder as _, px,
+    svg,
 };
 use parking_lot::Mutex;
 

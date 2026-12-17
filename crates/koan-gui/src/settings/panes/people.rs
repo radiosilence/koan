@@ -515,7 +515,7 @@ pub fn invite_sheet(invite: Invite) -> Sheet {
                     .space(Space::Xs)
                     .w_full()
                     .items_center()
-                    .child(code.element(look.sized(168.0), look.spaced(12.0)))
+                    .child(code.element(look.sized(crate::settings::qr::Code::SIDE)))
                     .child(text(
                         "Scan with a phone's camera to open it there.",
                         TypeRole::Fine,

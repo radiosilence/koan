@@ -265,8 +265,8 @@ impl RenderOnce for IconToggle {
             .flex()
             .items_center()
             .justify_center()
-            .min_w(HIT)
-            .min_h(HIT)
+            .min_w(look.icon_target())
+            .min_h(look.icon_target())
             .tooltip(move |window, cx| super::Tooltip::view(label.clone(), window, cx))
             // The glyph centred as every toolbar button's is; the on-mark
             // drawn under it, outside the layout, so it lifts nothing.

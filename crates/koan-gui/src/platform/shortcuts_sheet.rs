@@ -149,7 +149,6 @@ impl Render for ShortcutsSheet {
             ))
             .child(
                 sheet::body("shortcuts-sheet-scroll", &look)
-                    .pt(look.space(Space::L))
                     .gap(look.space(Space::L))
                     .child(columns(&HOTKEYS.iter().chain(LISTS).collect::<Vec<_>>()))
                     .child(crate::components::Divider::horizontal())

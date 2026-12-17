@@ -177,6 +177,7 @@ pub fn pages(first_window: &str) -> Vec<Arranged> {
             ("feedback", "status", "status and notices"),
             "How something stands, in place. The words say what the colour does.",
             &[
+                ("The state of one thing", "[`Status`]."),
                 ("How the last thing went", "[`StatusLine`]."),
                 (
                     "Something wrong over the whole window, with a way to put it right",
@@ -185,7 +186,7 @@ pub fn pages(first_window: &str) -> Vec<Arranged> {
                 ("Nothing to show", "[`EmptyState`]."),
                 ("A word about one thing", "[`Badge`]."),
             ],
-            &["StatusLine", "Banner", "EmptyState", "Badge"],
+            &["Status", "StatusLine", "Banner", "EmptyState", "Badge"],
             "",
         ),
         page(
@@ -270,7 +271,15 @@ pub fn pages(first_window: &str) -> Vec<Arranged> {
             ("content", "values", "values"),
             "Facts about one thing, names to press, and values to copy.",
             &[],
-            &["DetailGroup", "CopyText", "CopyButton", "Pill", "Chip"],
+            &[
+                "DetailGroup",
+                "Disclosure",
+                "CopyText",
+                "CopyButton",
+                "CopyField",
+                "Pill",
+                "Chip",
+            ],
             "",
         ),
         page(

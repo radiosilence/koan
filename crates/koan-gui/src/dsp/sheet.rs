@@ -163,7 +163,7 @@ fn confirm_body(c: Confirm, sheets: Entity<Sheets>, look: &Look) -> impl IntoEle
         }
     };
     let also = c.also.clone().map(|(word, run)| {
-        Button::new("confirm-also", ButtonKind::Bordered)
+        Button::new("confirm-also", ButtonKind::Compact)
             .label(word.as_ref())
             .destructive(c.destructive)
             .on_click(go(run))
@@ -173,18 +173,25 @@ fn confirm_body(c: Confirm, sheets: Entity<Sheets>, look: &Look) -> impl IntoEle
         c.message,
         [
             Some(
-                Button::new("confirm-cancel", ButtonKind::Standard)
+                Button::new("confirm-cancel", ButtonKind::Compact)
                     .label("Cancel")
                     .on_click(cancel)
                     .into_any_element(),
             ),
             also.map(IntoElement::into_any_element),
             Some(
-                Button::new("confirm-go", ButtonKind::Bordered)
-                    .label(c.action.as_ref())
-                    .destructive(c.destructive)
-                    .on_click(go(c.run.clone()))
-                    .into_any_element(),
+                Button::new(
+                    "confirm-go",
+                    if c.destructive {
+                        ButtonKind::Compact
+                    } else {
+                        ButtonKind::Prominent
+                    },
+                )
+                .label(c.action.as_ref())
+                .destructive(c.destructive)
+                .on_click(go(c.run.clone()))
+                .into_any_element(),
             ),
         ]
         .into_iter()

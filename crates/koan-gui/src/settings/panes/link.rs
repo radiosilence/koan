@@ -151,11 +151,11 @@ impl Render for LinkDevice {
             .invite
             .as_ref()
             .map(|(invite, _)| invite.qr_link.clone());
-        let side = look.sized(220.0);
+        let side = look.sized(crate::settings::qr::Code::SIDE);
         // Laid out the same while the code is asked for, the caption and the
         // button held invisible, so nothing moves when it arrives.
         let code = match &self.invite {
-            Some((_, code)) => code.element(side, look.spaced(14.0)).into_any_element(),
+            Some((_, code)) => code.element(side).into_any_element(),
             None => crate::components::Spinner::new(look.spaced(24.0))
                 .announced("invite-loading", "making an invite")
                 .reserving(Size {

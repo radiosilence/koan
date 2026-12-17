@@ -159,16 +159,15 @@ pub fn head_data(
         .justify_between()
         .gap(look.space(Space::M))
         .px(look.space(Space::L))
-        .py(look.space(Space::M))
-        .border_b(look.hairline)
-        .border_color(look.palette.rule.hsla())
+        .pt(look.space(Space::L))
+        .pb(look.space(Space::M))
         // A title too long for a phone's sheet beside its actions wraps;
         // the actions keep their width.
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .text_role(TypeRole::Title, look)
+                .text_role(TypeRole::TitleSmall, look)
                 .text_color(look.palette.strong.hsla())
                 .child(title.into()),
         )
@@ -234,8 +233,9 @@ pub fn body(id: impl Into<ElementId>, look: &Look) -> Body {
         .flex_col()
         .gap(look.space(Space::S))
         .px(look.space(Space::L))
-        // A step off the head's rule, as most sheets set it for themselves.
-        .pt(look.space(Space::M))
+        // Room inside the clip for the focus ring of a field at the top; the
+        // head stands a step off by itself.
+        .pt(look.space(Space::Xs))
         .pb(look.space(Space::L))
         // Shrinks below its content inside the panel's height, and scrolls;
         // in a `screen`, takes what the head and foot leave.
@@ -324,24 +324,22 @@ pub fn scrim_top(id: impl Into<ElementId>, look: &Look) -> Stateful<Div> {
 pub fn band(content: impl IntoElement, look: &Look) -> impl IntoElement {
     div()
         .px(look.space(Space::L))
-        .py(look.space(Space::S))
-        .border_b(look.hairline)
-        .border_color(look.palette.rule.hsla())
+        .pb(look.space(Space::M))
         .child(content)
 }
 
 /// A sheet's foot: what it says of its state leading, in `fine`, `muted`,
-/// and its verbs trailing.
+/// and its verbs trailing, wrapping on a narrow window.
 pub fn foot(leading: Vec<AnyElement>, actions: Vec<AnyElement>, look: &Look) -> impl IntoElement {
     div()
         .flex()
+        .flex_none()
+        .flex_wrap()
         .items_center()
-        .gap(look.space(Space::S))
-        .px(look.space(Space::L))
-        .py(look.space(Space::S))
-        .border_t(look.hairline)
-        .border_color(look.palette.rule.hsla())
-        .child(
+        .justify_end()
+        .gap(look.space(Space::M))
+        .p(look.space(Space::L))
+        .children((!leading.is_empty()).then(|| {
             div()
                 .flex_1()
                 .min_w_0()
@@ -350,8 +348,8 @@ pub fn foot(leading: Vec<AnyElement>, actions: Vec<AnyElement>, look: &Look) -> 
                 .gap(look.space(Space::S))
                 .text_role(TypeRole::Fine, look)
                 .text_color(look.palette.muted.hsla())
-                .children(leading),
-        )
+                .children(leading)
+        }))
         .children(actions)
 }
 
@@ -359,6 +357,14 @@ pub fn foot(leading: Vec<AnyElement>, actions: Vec<AnyElement>, look: &Look) -> 
 pub fn note(text: impl Into<SharedString>, tone: Tone, look: &Look) -> Div {
     div()
         .text_role(TypeRole::Fine, look)
+        .text_color(look.text_color(tone))
+        .child(text.into())
+}
+
+/// What a question or a confirmation says, in `control`.
+fn line(text: impl Into<SharedString>, tone: Tone, look: &Look) -> Div {
+    div()
+        .text_role(TypeRole::Control, look)
         .text_color(look.text_color(tone))
         .child(text.into())
 }
@@ -838,14 +844,19 @@ pub fn overlay(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     };
     let go = Rc::new(go);
     let named = ask.name.is_some();
-    let cancel = Button::new("ask-cancel", ButtonKind::Standard)
+    let cancel = Button::new("ask-cancel", ButtonKind::Compact)
         .label("cancel")
         .on_click(|_, window, cx| {
             dismiss(window, cx);
         });
     let verb = {
         let go = go.clone();
-        Button::new("ask-go", ButtonKind::Standard)
+        let kind = if ask.destructive {
+            ButtonKind::Compact
+        } else {
+            ButtonKind::Prominent
+        };
+        Button::new("ask-go", kind)
             .label(ask.verb.as_ref())
             .destructive(ask.destructive)
             .disabled(blocked)
@@ -853,7 +864,7 @@ pub fn overlay(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     };
     let rows: Vec<AnyElement> = lines
         .into_iter()
-        .map(|line| note(line, Tone::Ink, &look).into_any_element())
+        .map(|text| line(text, Tone::Ink, &look).into_any_element())
         .collect();
     let focus = ask.focus.clone().filter(|_| live);
     let scrim = scrim_leaving("ask", !live, &look, window)
@@ -874,26 +885,28 @@ pub fn overlay(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
         .child(
             Rise::new(
                 panel(ask.title.as_ref(), &look)
-                    .child(head(
-                        ask.title.as_ref(),
+                    .child(head(ask.title.as_ref(), Vec::new(), &look))
+                    .child(
+                        // The foot's padding stands off it.
+                        body("ask-body", &look)
+                            .pb(look.space(Space::Xs))
+                            .when_some(ask.name.as_ref(), |d, input| {
+                                d.child(TextField::new(input).label("name"))
+                            })
+                            .children(rows)
+                            .when_some(ask.note.clone(), |d, n| {
+                                d.child(line(n, Tone::Muted, &look))
+                            }),
+                    )
+                    .child(foot(
+                        Vec::new(),
                         if ask.cancel {
                             vec![cancel.into_any_element(), verb.into_any_element()]
                         } else {
                             vec![verb.into_any_element()]
                         },
                         &look,
-                    ))
-                    .child(
-                        body("ask-body", &look)
-                            .pt(look.space(Space::M))
-                            .when_some(ask.name.as_ref(), |d, input| {
-                                d.child(TextField::new(input).label("name"))
-                            })
-                            .children(rows)
-                            .when_some(ask.note.clone(), |d, n| {
-                                d.child(note(n, Tone::Muted, &look))
-                            }),
-                    ),
+                    )),
             )
             .leaving(!live),
         );
@@ -1457,7 +1470,8 @@ impl RenderOnce for ChoiceRow {
 }
 
 /// A confirmation's panel body: its title, what will happen, and its
-/// buttons trailing, wrapping on a narrow window.
+/// buttons along the foot, trailing: the way out compact, then the verb,
+/// prominent, or compact in `bad` where it destroys something.
 pub fn confirmation(
     title: impl Into<SharedString>,
     message: impl Into<SharedString>,
@@ -1467,23 +1481,9 @@ pub fn confirmation(
     div()
         .flex()
         .flex_col()
-        .gap(look.space(Space::M))
-        .p(look.space(Space::L))
-        .child(super::title_text(title, look))
-        .child(
-            div()
-                .text_role(TypeRole::Meta, look)
-                .text_color(look.text_color(Tone::Muted))
-                .child(message.into()),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .justify_end()
-                .gap(look.space(Space::M))
-                .children(buttons),
-        )
+        .child(head_data(title, Vec::new(), look))
+        .child(line(message, Tone::Muted, look).px(look.space(Space::L)))
+        .child(foot(Vec::new(), buttons, look))
 }
 
 /// A sheet's body scrolled by the kit's `ScrollArea`, which keeps a field
@@ -1501,7 +1501,7 @@ pub fn scroll_body(
             .flex_col()
             .gap(look.space(Space::S))
             .px(look.space(Space::L))
-            .pt(look.space(Space::M))
+            .pt(look.space(Space::Xs))
             .pb(look.space(Space::L))
             .children(rows),
     )

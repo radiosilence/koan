@@ -15,8 +15,11 @@ impl Code {
         Some(Code(QrCode::new(&code.dark, code.width as usize)))
     }
 
-    /// The code drawn `side` across, inside a light quiet zone `margin` wide.
-    pub fn element(&self, side: Pixels, margin: Pixels) -> impl IntoElement + use<> {
-        self.0.element(side, margin)
+    /// How wide a code is drawn, in points at 100 %.
+    pub const SIDE: f32 = QrCode::SIDE;
+
+    /// The code drawn `side` across, its light border included.
+    pub fn element(&self, side: Pixels) -> impl IntoElement + use<> {
+        self.0.element(side)
     }
 }

@@ -208,6 +208,10 @@ pub enum Measure {
     Page,
 }
 
+/// A glyph-only button's cell under a pointer; under touch it is `HIT`
+/// (`Look::icon_target`).
+pub const ICON_BUTTON: Pixels = px(40.0);
+
 /// A toolbar button's cell, the size of the platform's own.
 pub const TOOLBAR_BUTTON: Pixels = px(36.0);
 
