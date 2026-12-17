@@ -864,6 +864,7 @@
   --hairline: 1px;
   --duration-leave: 130ms;
   --duration-normal: 120ms;
+  --duration-settle: 250ms;
 }
 @media (prefers-color-scheme: light) {
   :root {
@@ -1429,15 +1430,6 @@
         color: var(--bad);
       }
     }
-  }
-  :is(button, .button) > .icon.pressed {
-    display: none;
-  }
-  :is(button, .button):is([aria-pressed="true"], .copied) > .icon:not(.pressed) {
-    display: none;
-  }
-  :is(button, .button):is([aria-pressed="true"], .copied) > .icon.pressed {
-    display: inline-block;
   }
   .field {
     display: grid;
@@ -2830,6 +2822,398 @@
     }
   }
 }
+@property --t {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@layer components {
+  .swap {
+    display: inline-grid;
+    flex: none;
+    vertical-align: -0.2em;
+  }
+  .swap > .icon {
+    grid-area: 1 / 1;
+  }
+  .swap > .icon.pressed, :is([aria-pressed="true"], .copied) > .swap > .icon:not(.pressed) {
+    opacity: 0;
+    scale: 0.4;
+  }
+  :is([aria-pressed="true"], .copied) > .swap > .icon.pressed {
+    opacity: 1;
+    scale: 1;
+  }
+  [aria-pressed="true"] > .swap > .icon[data-motion="heart"]:not(.pressed) {
+    opacity: 1;
+    scale: 1;
+  }
+  .fold > path:nth-child(1) {
+    transform: translate(7px, 12px) rotate(90deg) scaleX(14);
+  }
+  .fold > path:nth-child(2) {
+    transform: translate(13px, 8.5px) rotate(30.26deg) scaleX(13.89);
+  }
+  .fold > path:nth-child(3) {
+    transform: translate(13px, 15.5px) rotate(149.74deg) scaleX(13.89);
+  }
+  [aria-pressed="true"] > .fold > path:nth-child(1) {
+    transform: translate(8.5px, 12px) rotate(90deg) scaleX(14);
+  }
+  [aria-pressed="true"] > .fold > path:nth-child(2) {
+    transform: translate(15.5px, 8.5px) rotate(90deg) scaleX(7);
+  }
+  [aria-pressed="true"] > .fold > path:nth-child(3) {
+    transform: translate(15.5px, 15.5px) rotate(90deg) scaleX(7);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .swap > .icon {
+      transition: opacity, scale;
+      transition-duration: var(--duration-settle);
+      transition-timing-function: var(--ease-in-out);
+    }
+    [aria-pressed="true"] > .swap > .icon[data-motion="heart"].pressed {
+      transition-timing-function: var(--ease-in-out), cubic-bezier(0.3, 2.2, 0.5, 1);
+    }
+    .swap > .icon[data-motion="tick"] {
+      scale: 1;
+    }
+    .swap > .icon[data-motion="tick"] > path {
+      stroke-dasharray: 1.02;
+      stroke-dashoffset: 1.02;
+      transition: stroke-dashoffset var(--duration-settle) var(--ease-in-out);
+    }
+    .copied > .swap > .icon[data-motion="tick"] > path {
+      stroke-dashoffset: 0;
+    }
+    .fold > path {
+      transition: transform var(--duration-settle) var(--ease-in-out);
+    }
+    .icon[data-motion] {
+      --bump: sin(180deg * var(--t));
+      transition: --t var(--duration-settle) linear;
+    }
+    :is(a, button, .button, summary):active > .icon[data-motion] {
+      --t: 0;
+      transition: none;
+    }
+    .icon[data-motion="drop"] {
+      overflow: visible;
+      translate: 0 calc(10.4% * var(--bump));
+      > path:last-child {
+        stroke: var(--brand);
+        opacity: sin(180deg * min(1.3 * var(--t), 1));
+        transform: translate(12px, calc(-2.5px * var(--bump))) scaleX(calc(1 - pow(1 - var(--t), 4))) translateX(-12px);
+      }
+    }
+    .icon[data-motion="lift"] {
+      translate: 0 calc(-12.5% * var(--bump));
+    }
+    .icon[data-motion="wiggle"] {
+      rotate: calc(0.3rad * sin(540deg * var(--t)) * (1 - var(--t)));
+    }
+    .icon[data-motion="pop"] {
+      scale: calc(1 + 0.3 * var(--bump) * (1 - 0.4 * var(--t)));
+    }
+    .icon[data-motion="wipe"] {
+      scale: calc(1 - 0.6 * var(--bump)) 1;
+      opacity: calc(1 - 0.5 * var(--bump));
+    }
+    .icon[data-motion="turn"] {
+      rotate: calc(360deg * (1 - pow(1 - var(--t), 4)));
+    }
+    .icon[data-motion="undo"] {
+      rotate: calc(-0.9rad * var(--bump));
+    }
+    .icon[data-motion="redo"] {
+      rotate: calc(0.9rad * var(--bump));
+    }
+    .icon[data-motion="left"] {
+      translate: calc(-10.4% * var(--bump)) 0;
+    }
+    .icon[data-motion="right"] {
+      translate: calc(10.4% * var(--bump)) 0;
+    }
+    .icon[data-motion="up"] {
+      translate: 0 calc(-10.4% * var(--bump));
+    }
+    .icon[data-motion="down"] {
+      translate: 0 calc(10.4% * var(--bump));
+    }
+    .icon[data-motion="out"] {
+      translate: calc(7.4% * var(--bump)) calc(-7.4% * var(--bump));
+    }
+    .icon[data-motion="next"] > path:first-child {
+      translate: calc(4px * var(--bump)) 0;
+    }
+    .icon[data-motion="next"] > path:last-child {
+      translate: 0 calc(1.5px * var(--bump));
+    }
+  }
+  .wash {
+    pointer-events: none;
+    position: fixed;
+    inset: 0px;
+    z-index: calc(10 * -1);
+    overflow: hidden;
+    height: 100lvh;
+    contain: strict;
+  }
+  .wash::before {
+    content: "";
+    position: absolute;
+    inset: 0px;
+    background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgBAMAAACBVGfHAAAAElBMVEWAgICAgICAgICAgICAgICAgID89c3yAAAABnRSTlMABAgMEBQHkLb2AAABeklEQVR42gXBzW4TUQyA0c82UrNp48xFSitE45lBKrCpJ7wA4gl4cgKsKiFIaTcQifx1k27mco59Ptn8OGxuJ6Ve7UUACcLdHT5oqJne/iDu3/LqrFvpkRlCo7IMF3G0oCZxtjitn24m8dCN+3ZHpJhK66HCEjPBy8+hfqXUax6uv1cI71yXRtJSVMkkcbEQJVWwvxPbvZ9u6qGTM936O9ICvJCJiWbYpj61sqi6nviwO13e4SkG+rFIuIUWlF6k9wgzkySgSU83li9F0aIUUDQGFFpIKdvFcVG/Vbzs9/UCe9bdzT121eqvk8yOc1LSjcQBDwIt4dHIwGxpoj7oxb+HmB1q7XfjVMduRfZOaCtEeAYGbj6kqTkp5i3LouqCKEN0FF58sVrjMBs5TFemr7eE99KDCzq48Easjv5Ur5utrcfud60owyfBPEXStBjiRvYektHgNGJ1jP1e9Pw4Jo/nj1gjg0WPZvEOcVtsxknc1Utdz//o823zH21ccfrn9ulpAAAAAElFTkSuQmCC") 0 0 / 32px;
+    image-rendering: pixelated;
+    opacity: 0;
+    transition: opacity 1.2s;
+  }
+  .wash:has(img)::before {
+    opacity: 1;
+  }
+  .wash-field {
+    --side: max(138vw, 138lvh);
+    position: absolute;
+    opacity: 80%;
+    left: calc(50vw - var(--side) / 2);
+    top: calc(50lvh - var(--side) / 2);
+    width: var(--side);
+    height: var(--side);
+    animation: wash-breathes 13s steps(15) 46 alternate both, wash-travels 23s steps(15) -11s 26 alternate both, wash-turns 19s steps(15) 32 alternate both;
+  }
+  .wash.still .wash-field {
+    animation-play-state: paused;
+  }
+  .wash-field > img {
+    position: absolute;
+    top: 0px;
+    left: 0px;
+    height: 100%;
+    max-width: none;
+    width: 200%;
+    will-change: transform;
+  }
+  .wash-field > div {
+    position: absolute;
+    inset: 0px;
+    background-color: var(--bg);
+  }
+  @media (prefers-color-scheme: light) {
+    .wash-field > img {
+      left: -100%;
+    }
+  }
+  @media (prefers-contrast: more) {
+    .wash-field {
+      opacity: 0.4;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wash-field {
+      animation: none;
+    }
+  }
+  @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    .wash {
+      display: none;
+    }
+  }
+  @keyframes wash-breathes {
+    0% {
+      scale: 1.0000;
+    }
+    7.692% {
+      scale: 1.0017;
+    }
+    15.385% {
+      scale: 1.0069;
+    }
+    23.077% {
+      scale: 1.0159;
+    }
+    30.769% {
+      scale: 1.0286;
+    }
+    38.462% {
+      scale: 1.0446;
+    }
+    46.154% {
+      scale: 1.0629;
+    }
+    53.846% {
+      scale: 1.0821;
+    }
+    61.538% {
+      scale: 1.1004;
+    }
+    69.231% {
+      scale: 1.1164;
+    }
+    76.923% {
+      scale: 1.1291;
+    }
+    84.615% {
+      scale: 1.1381;
+    }
+    92.308% {
+      scale: 1.1433;
+    }
+    100% {
+      scale: 1.1450;
+    }
+  }
+  @keyframes wash-travels {
+    0% {
+      translate: -12.00vw -10.00lvh;
+    }
+    4.348% {
+      translate: -11.91vw -9.93lvh;
+    }
+    8.696% {
+      translate: -11.64vw -9.70lvh;
+    }
+    13.043% {
+      translate: -11.19vw -9.32lvh;
+    }
+    17.391% {
+      translate: -10.53vw -8.77lvh;
+    }
+    21.739% {
+      translate: -9.67vw -8.06lvh;
+    }
+    26.087% {
+      translate: -8.62vw -7.18lvh;
+    }
+    30.435% {
+      translate: -7.37vw -6.14lvh;
+    }
+    34.783% {
+      translate: -5.94vw -4.95lvh;
+    }
+    39.130% {
+      translate: -4.37vw -3.64lvh;
+    }
+    43.478% {
+      translate: -2.67vw -2.22lvh;
+    }
+    47.826% {
+      translate: -0.90vw -0.75lvh;
+    }
+    52.174% {
+      translate: 0.90vw 0.75lvh;
+    }
+    56.522% {
+      translate: 2.67vw 2.22lvh;
+    }
+    60.870% {
+      translate: 4.37vw 3.64lvh;
+    }
+    65.217% {
+      translate: 5.94vw 4.95lvh;
+    }
+    69.565% {
+      translate: 7.37vw 6.14lvh;
+    }
+    73.913% {
+      translate: 8.62vw 7.18lvh;
+    }
+    78.261% {
+      translate: 9.67vw 8.06lvh;
+    }
+    82.609% {
+      translate: 10.53vw 8.77lvh;
+    }
+    86.957% {
+      translate: 11.19vw 9.32lvh;
+    }
+    91.304% {
+      translate: 11.64vw 9.70lvh;
+    }
+    95.652% {
+      translate: 11.91vw 9.93lvh;
+    }
+    100% {
+      translate: 12.00vw 10.00lvh;
+    }
+  }
+  @keyframes wash-turns {
+    0% {
+      rotate: -3.000deg;
+    }
+    5.263% {
+      rotate: -2.968deg;
+    }
+    10.526% {
+      rotate: -2.869deg;
+    }
+    15.789% {
+      rotate: -2.699deg;
+    }
+    21.053% {
+      rotate: -2.456deg;
+    }
+    26.316% {
+      rotate: -2.139deg;
+    }
+    31.579% {
+      rotate: -1.753deg;
+    }
+    36.842% {
+      rotate: -1.303deg;
+    }
+    42.105% {
+      rotate: -0.804deg;
+    }
+    47.368% {
+      rotate: -0.272deg;
+    }
+    52.632% {
+      rotate: 0.272deg;
+    }
+    57.895% {
+      rotate: 0.804deg;
+    }
+    63.158% {
+      rotate: 1.303deg;
+    }
+    68.421% {
+      rotate: 1.753deg;
+    }
+    73.684% {
+      rotate: 2.139deg;
+    }
+    78.947% {
+      rotate: 2.456deg;
+    }
+    84.211% {
+      rotate: 2.699deg;
+    }
+    89.474% {
+      rotate: 2.869deg;
+    }
+    94.737% {
+      rotate: 2.968deg;
+    }
+    100% {
+      rotate: 3.000deg;
+    }
+  }
+}
+@media (prefers-contrast: no-preference) {
+  :root:has(.wash.bright) {
+    --muted: #b4b4b4;
+    --bad: #ff9ea4;
+  }
+}
+@media (prefers-contrast: no-preference) and (prefers-color-scheme: light) {
+  :root:has(.wash.bright) {
+    --muted: #5e5e5e;
+    --brand: #186240;
+    --ok: #186240;
+    --bad: #a82a2a;
+    --warn: #705000;
+  }
+}
 @layer base {
   :root {
     --side-w: 200px;
@@ -3133,6 +3517,9 @@
 }
 @layer properties {
   @supports ((-webkit-hyphens: none) and (not (margin-trim: inline))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    :root, :host {
+      --t: 1;
+    }
     *, ::before, ::after, ::backdrop {
       --tw-border-style: solid;
       --tw-font-weight: initial;

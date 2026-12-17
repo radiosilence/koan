@@ -820,6 +820,8 @@ mod tests {
     fn kit_classes() -> BTreeSet<String> {
         let css = [
             include_str!("../../kit.css"),
+            include_str!("../../motion.css"),
+            include_str!("../../wash.css"),
             include_str!("../../tokens.css"),
         ]
         .concat();
@@ -1015,6 +1017,7 @@ mod tests {
                 "Icon",
                 "Navigation",
                 "SkipLink",
+                "Wash",
                 "controls in a row",
             ])
         );

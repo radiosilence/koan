@@ -127,13 +127,24 @@ Text is escaped wherever it lands. Markup is a separate type, built from a compo
 | `Transfer`, `Units`, `size`, `rate` | Bytes on their way: a meter and a line of bytes done, rate and time left, moved from the rate between the server's readings and stopped at the total, at a rate of nought or two report intervals past the reading; timed from when the page received it, so the reader's clock does not matter. Its meter never runs back between readings while it moves. Moved by one script per page, which `server_clock()` on the `<body>` installs; a page's script can feed one too, by setting its `data-bytes`, `data-total`, `data-rate` and `data-at`. `size` and `rate` write sizes and rates in the same words, in steps of 1024; `Transfer::units(Units::Decimal)` and `Units::size` count in 1000s, for a page whose other sizes do |
 | `Tabs`, `Tab` | A row of addresses, each with a count, actions, a tone and a busy state; wrapped, or scrolled sideways (`scrolls`) for a navigation of more tabs than fit |
 | `Head`, `ImportMap`, `SkipLink`, `TopBar`, `Wordmark`, `Footer`, `Release` | The page around the content; the wordmark alone for a page without the bar |
+| `Wash` | The page's picture blurred to colour, drifting behind everything; see [the wash](#the-wash) |
 | `scrolls_into_view()` | The attribute that brings a region the server draws into view as it arrives |
 | `server_clock()` | What a page's `<body>` carries once: the server's clock for counters, and the script that moves transfers |
-| `icon::*` | The kōan icon set, `kit::icon::HEART.svg(15)` |
+| `icon::*` | The kōan icon set, `kit::icon::HEART.svg(15)`. In a button or a link a glyph answers the press with a motion that says what its verb does, and a toggle's two turn into each other (`motion.css`); neither needs script |
 
 The common props, on every component: `id`, `class` for the app's own layout utilities, `italic` for words set apart without a louder tone, `data`, `attr`, and `datastar` for a Datastar attribute the kit does not write. Every component also has `html` and `patch`, so a handler answers with one: `events([kit::Flash::ok("Saved.").patch().into()])`.
 
 Containers whose markup is one element and a class stay classes: `panel`, `rows` (`rows tight` for a dense listing), `dense`, `code`, `codes` (one-time codes to keep, selected whole), `qr` (a QR code's `<svg>`, dark on white in either scheme), `skeleton`, `prose` (Markdown rendered to HTML), `controls` (a row of controls as tall as the tallest) `compact` (every control inside at the compact size), `section-title` (the heading of a section of a page) and `frost` (the ground of a fixed or sticky bar the page scrolls under, `frost foot` along the window's foot).
+
+### The wash
+
+`kit::Wash::new()`, once, straight inside `<body>`, draws a picture's colours behind the page. The server makes them: `wash::Field` (the crate's `wash` feature) reduces a picture's pixels, a thumbnail's being enough, to 768 bytes worth keeping beside the picture's other facts, and draws from those the small PNG the page shows, with the colours already held where the theme's text reads over them in each scheme. The compositor magnifies and drifts it, so it costs no layout or paint.
+
+- **A page with one picture** needs no script: `Wash::new().picture(url, field.data_url(level))`.
+- **A page whose picture changes** loads the kit's script, `Head::wash("/assets/wash.js")`, routed to `koan_kit_web::wash::serve`. `data-wash="<url>"` on an element names the wash of the page's picture, or of an open dialog's; `data-wash-item="<url>"` on each picture in a listing names its own, and the one a third of the way down the window leads as the page scrolls. Each address serves `Field::png`. Pictures dissolve into each other, and a change part-way through another carries on from what is on screen.
+- **`Level`** is how much colour: `Record`, kōan's, for pages of text, or `Bright`, for an app whose pages are pictures. Draw the pictures for the level the `Wash` has. `Bright` moves `--muted`, `--brand`, `--ok`, `--bad` and `--warn` away from the ground where they would fall short over it; an app with an accent of its own gives it a value that reads there.
+
+It stands still under reduced motion or with the `still` class, is fainter with more contrast asked for, and is gone with less transparency.
 
 ### The compact size
 

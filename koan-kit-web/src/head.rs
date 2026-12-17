@@ -30,6 +30,7 @@ pub struct Head<'a> {
     stylesheet: Text<'a>,
     title: Text<'a>,
     datastar: Option<String>,
+    wash: Option<String>,
     import_map: Option<ImportMap>,
     noindex: bool,
     /// The page's ground in the dark scheme, then in the light.
@@ -44,6 +45,7 @@ impl<'a> Head<'a> {
             stylesheet: stylesheet.into(),
             title: Text::default(),
             datastar: None,
+            wash: None,
             import_map: None,
             noindex: false,
             grounds: ("#1e1e1e".into(), "#ffffff".into()),
@@ -60,6 +62,13 @@ impl<'a> Head<'a> {
     /// `script-src` needs `'unsafe-eval'`, since Datastar compiles its expressions with `Function`.
     pub fn datastar(mut self, path: &str) -> Self {
         self.datastar = Some(askama_datastar::script::url(path));
+        self
+    }
+
+    /// The script a [`Wash`](crate::Wash) follows the page's pictures by, from `path`, where the app routes
+    /// [`wash::serve`](crate::wash::serve). It needs nothing of the policy past `script-src 'self'`.
+    pub fn wash(mut self, path: &str) -> Self {
+        self.wash = Some(crate::wash::url(path));
         self
     }
 

@@ -1008,6 +1008,18 @@ fn frame() -> Vec<Component> {
             ],
         },
         Component {
+            name: "Wash",
+            needs: vec![],
+            asks: vec![ask(
+                "new",
+                "`GET` the address in the `data-wash` or `data-wash-item` in front, for a page with the script (`Head::wash`).",
+                "the picture the crate's `wash::Field` draws, as a PNG kept for good under its address",
+            )],
+            entries: vec![placed(
+                "// once, in the shell, straight inside <body>\nkit::Wash::new()",
+            )],
+        },
+        Component {
             name: "Wordmark",
             needs: vec![
                 need(Piece::Datastar, &["in_place"]),

@@ -13,6 +13,8 @@
 {%- let renew = self.renew() %}
 <body data-signals="{{ signals }}" data-renew="{{ renew[0] }}" data-renew-then="{{ renew[1] }}" data-stylesheet="{{ self.stylesheet() }}">
 {{ kit::SkipLink::new("Skip to content", "main") }}
+{#- The playing record's colours, still unless it plays: the player's script names the record (`data-wash`, on the transport) and starts it. #}
+{{ kit::Wash::new().still(true) }}
 {{ kit::Navigation::new().follows("url") }}
 <div hidden{{ self.live() }}></div>
 {#- The player's way to load a page in place: an address from a row's data, which the page wrote. #}

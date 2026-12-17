@@ -1,0 +1,1 @@
+- **The web UI has the wash.** The playing record's colours drift behind every page, as in the apps, and a shared record's behind its page. Icons answer a press with the apps' motions.

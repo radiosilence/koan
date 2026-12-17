@@ -213,6 +213,11 @@ function render({ queue, cur, playing, track }: Player<UiTrack>) {
     el.hidden = !src;
     if (src && el.getAttribute("src") !== src) { el.classList.remove("missing"); el.src = src; }
   }
+  for (const el of all("[data-np=wash]")) {
+    if (track?.cover) el.dataset["wash"] = `${track.cover}&wash`;
+    else delete el.dataset["wash"];
+  }
+  document.querySelector(".wash")?.classList.toggle("still", !playing);
   for (const el of all("[data-np=len]")) el.textContent = fmt(track ? track.dur : 0);
   for (const el of all<HTMLInputElement>("input[data-ctl=seek]")) el.max = String(track ? track.dur : 0);
   for (const el of all<HTMLProgressElement>("progress[data-np=progress]")) el.max = track && track.dur ? track.dur : 1;

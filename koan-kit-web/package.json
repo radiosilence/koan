@@ -1,6 +1,6 @@
 {
   "name": "@radiosilence/koan-kit-web",
-  "version": "0.22.0",
+  "version": "0.24.0",
   "description": "The kōan theme for Tailwind v4: tokens, typeface and the kit of controls radiosilence's web UIs are drawn with",
   "license": "MIT AND OFL-1.1",
   "author": "James Cleveland <jc@blit.cc>",
@@ -13,12 +13,17 @@
     "./theme.css": "./theme.css",
     "./tokens.css": "./tokens.css",
     "./kit.css": "./kit.css",
+    "./motion.css": "./motion.css",
+    "./wash.css": "./wash.css",
     "./geist-mono.woff2": "./geist-mono.woff2"
   },
   "files": [
     "theme.css",
     "tokens.css",
     "kit.css",
+    "motion.css",
+    "wash.css",
+    "wash.js",
     "kit-check.mjs",
     "geist-mono.woff2",
     "OFL.txt"

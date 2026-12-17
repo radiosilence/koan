@@ -281,7 +281,7 @@ pub const PAGES: &[Arranged] = &[
         title: "shell",
         intro: "What the document itself needs: its head, the way past its navigation, and the owner of its history.",
         choices: &[],
-        components: &["Head", "SkipLink", "Navigation"],
+        components: &["Head", "SkipLink", "Navigation", "Wash"],
         guide: Cow::Borrowed(""),
     },
     Arranged {

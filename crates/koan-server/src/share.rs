@@ -26,6 +26,7 @@ use koan_core::db::queries::shares::{ShareKind, ShareRow};
 use koan_core::db::queries::{self, AlbumRow, ArtistRow, TrackRow};
 use koan_core::helpers::{ListCredits, RowCredits, credit_text, record_credit};
 use koan_kit_web as kit;
+use koan_kit_web::wash::Level;
 
 use crate::html::{Html, Render};
 use crate::ui::Logged;
@@ -360,6 +361,8 @@ struct SharePage<'a> {
     download: bool,
     rows: &'a [Row<'a>],
     albums: Option<Vec<AlbumSection<'a>>>,
+    /// The cover's colours, behind the page.
+    wash: kit::Wash<'a>,
     css: &'a str,
     engine: &'a str,
     js: &'a str,
@@ -382,6 +385,7 @@ fn render(
     subject: &Subject,
     credits: &ListCredits,
     server_url: Option<&str>,
+    wash: kit::Wash,
 ) -> Html {
     let rows_credited: Vec<RowCredits> = tracks.iter().map(|t| credits.track(t)).collect();
     let artist_of = |i: usize| credit_text(&rows_credited[i].artist);
@@ -554,6 +558,7 @@ fn render(
             .any(|t| crate::subsonic::track_file_path(t).is_some()),
         rows: &rows,
         albums,
+        wash,
         css: &SHARE_CSS_URL,
         engine: &SHARE_ENGINE_URL,
         js: &SHARE_JS_URL,
@@ -567,6 +572,11 @@ async fn page(State(s): State<ShareState>, Path(id): Path<String>) -> Response {
         let _ = queries::shares::record_visit(&db.conn, &id, koan_core::clock::unix_secs());
         let subject = subject(&db, &share, &tracks);
         let credits = ListCredits::read_rows(&db.conn, &tracks);
+        // It never changes, so it comes in the page, with no script and nothing more to ask for. `share.js` sets it moving.
+        let wash = match s.covers.wash(&tracks) {
+            Some(field) => kit::Wash::new().picture("cover", field.data_url(Level::Record)),
+            None => kit::Wash::new(),
+        };
         Some(render(
             &id,
             &share,
@@ -574,6 +584,7 @@ async fn page(State(s): State<ShareState>, Path(id): Path<String>) -> Response {
             &subject,
             &credits,
             s.server_url.get().as_deref(),
+            wash.still(true),
         ))
     })
     .await;
@@ -867,7 +878,16 @@ async fn track_cover(
 /// A cover from `Covers`. `immutable` when the URL carries the cover's
 /// version, so the same URL can never name different bytes.
 pub(crate) fn jpeg(art: Option<axum::body::Bytes>, immutable: bool) -> Response {
-    let Some(bytes) = art else {
+    picture(art, "image/jpeg", immutable)
+}
+
+/// A picture of `kind`, kept as [`jpeg`] says.
+pub(crate) fn picture(
+    bytes: Option<axum::body::Bytes>,
+    kind: &'static str,
+    immutable: bool,
+) -> Response {
+    let Some(bytes) = bytes else {
         return not_found();
     };
     let cache = if immutable {
@@ -876,10 +896,7 @@ pub(crate) fn jpeg(art: Option<axum::body::Bytes>, immutable: bool) -> Response 
         "private, max-age=86400"
     };
     (
-        [
-            (header::CONTENT_TYPE, "image/jpeg"),
-            (header::CACHE_CONTROL, cache),
-        ],
+        [(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, cache)],
         bytes,
     )
         .into_response()

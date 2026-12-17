@@ -561,6 +561,15 @@ impl Covers {
     /// The art of each of the first of `tracks` that has any, as found, read
     /// as asked for: an image beside it, or the art embedded in it.
     /// Unresized.
+    /// The colours of the cover's wash, from the first of `tracks` that has art. Blocking, as [`cover`](Self::cover) is.
+    pub(crate) fn wash(&self, tracks: &[TrackRow]) -> Option<koan_kit_web::wash::Field> {
+        let cover = self.cover(tracks, SIZES[0])?;
+        DECODE.install(|| {
+            let cover = image::load_from_memory(&cover).ok()?.to_rgba8();
+            koan_kit_web::wash::Field::of_rgba(&cover, cover.width(), cover.height())
+        })
+    }
+
     fn source_arts<'a>(&self, tracks: &'a [TrackRow]) -> impl Iterator<Item = Vec<u8>> + 'a {
         tracks
             .iter()

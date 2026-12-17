@@ -51,6 +51,8 @@
   /* A state shows at once and leaves over the first; a mark turns, such as a disclosure's, over the second. */
   --duration-leave: 130ms;
   --duration-normal: 120ms;
+  /* A control's answer to its press. */
+  --duration-settle: 250ms;
 }
 
 @media (prefers-color-scheme: light) {

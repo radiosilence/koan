@@ -195,6 +195,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("tabs", include_str!("../tabs.rs")),
     ("time", include_str!("../time.rs")),
     ("transfer", include_str!("../transfer.rs")),
+    ("wash", include_str!("../wash.rs")),
 ];
 
 /// Every public type of the crate's components and what its source says of it, and the props every component has, under
