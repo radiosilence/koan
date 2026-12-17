@@ -22,7 +22,7 @@ const CHOSEN: &str = "evt.target.closest('[role=menuitem]') && el.hidePopover()"
 /// What a [`Menu`] holds, in order.
 #[derive(Clone, Debug)]
 enum Row<'a> {
-    Item(Button<'a>),
+    Item(Box<Button<'a>>),
     Heading(Text<'a>),
     Separator,
 }
@@ -61,7 +61,8 @@ impl<'a> Menu<'a> {
 
     /// A row doing what `button` does.
     pub fn item(mut self, button: Button<'a>) -> Self {
-        self.rows.push(Row::Item(button.attr("role", "menuitem")));
+        self.rows
+            .push(Row::Item(Box::new(button.attr("role", "menuitem"))));
         self
     }
 

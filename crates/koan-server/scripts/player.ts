@@ -389,7 +389,8 @@ export const fmt = (s: number) => {
 export const fill = (el: HTMLInputElement, reach?: number) => {
   const share = (at: number) => `${Number(el.max) > 0 ? Math.min(1, at / Number(el.max)) * 100 : 0}%`;
   el.style.setProperty("--fill", share(Number(el.value)));
-  if (reach !== undefined) el.style.setProperty("--reach", share(reach));
+  // With nothing loaded there is nothing to wait for, so the track is whole.
+  if (reach !== undefined) el.style.setProperty("--reach", Number(el.max) > 0 ? share(reach) : "100%");
 };
 
 // The seek range (one matching `selector`) being dragged, which the clock must
