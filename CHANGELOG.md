@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.80.0
+
+### Changed
+
+- **Main action buttons are filled and no longer oversized.** In the GPUI app a screen's main action (sign in, approve, the confirm on a sheet) was an outline that stood taller than the buttons beside it. It is now filled with the accent, as on the web, and the same height as its neighbours.
+- **Text fields in the GPUI app let the window's colours through.** A field was a solid grey box that did not show when it had the keyboard, other than by its caret. It is now a faint tint that brightens under the pointer, with a ring in the accent while you type in it.
+- **The GPUI app's sheets scroll beneath their heads.** A sheet's title and buttons stood over a rule that cut its contents off. They are now a frosted bar the contents pass under, as a page's header is, and a question's main button is filled so that it stands out from cancel. Messages at the sidebar's foot show for 4 seconds, from 8.
+- **The web UI and share pages are drawn to the same measures as the app.** Page titles, margins, covers, tabs and fields match it, the bars blur what passes beneath them, a cover that is loading or missing shows the ensō, and the seek bar shows how much of a streamed track has arrived. A browser set to more contrast gets stronger colours and rules.
+- **Builds from main are kōan again, and you can go back to a release.** The desktop app keeps one name and icon whether it follows the releases or main; "Get builds from main" in Settings → General → Updates is the only difference. Turned off on a build ahead of the latest release, it now offers to go back to that release. kōan keeps a copy of the library before it moves from a release to a build from main, and puts it back when you return if that release cannot read the library as it is. The `koan-app@main` cask is retired. The app it installed goes on updating itself; to move to the one cask, turn the box off, wait until a release is installed, then run `brew uninstall --cask koan-app@main && brew install --cask radiosilence/tap/koan-app`. Your library and settings stay.
+- **The web UI's questions keep their buttons at the top.** Cancel and the answer sit beside the question and stay in view while a long preview scrolls beneath them. In the dark scheme a field's placeholder is easier to read.
+- **The web UI has the wash.** The playing record's colours drift behind every page, as in the apps, and a shared record's behind its page. Icons answer a press with the apps' motions.
+
+### Fixed
+
+- **A release waits longer for its iOS build to join the public TestFlight group.** App Store Connect can refuse to add a build to a group for several minutes after it has finished processing; v0.79.0's iOS build took more than the five minutes the release allowed, so it was never offered on the public link until added by hand. The release now waits up to 45 minutes.
+- **The desktop app waits for a release's own download.** A release is published before its notarised Mac app and its AppImages are attached; the updater now treats a release without the file it would install as not out yet, and asks again at the next check rather than reporting an error.
+- **Main builds of the Mac app package again, and the GUI checks pass in their new profile.** The DMG background script looked for the icon's stroke by the release colour, which the preview icon swaps, so every build from main failed to package. The macOS GUI job now builds in a `gui-test` profile that keeps GPUI's debug selectors, which koan-kit's tests find parts by, and builds its examples before testing so the smoke job gets them.
+- **A finger brushing a slider no longer seeks.** On touch screens a slider set its value the moment a finger landed on it, and committed it when the system took the touch for a swipe home or to another app, so leaving the app could jump the playing track or skip it. A slider now sets nothing until the finger moves sideways or lifts in place, and a touch the system takes away sets nothing.
+- **The seek bar answers a finger every time.** On a touch screen its thumb was hidden until the bar was pressed, a quick tap or flick could finish before the bar was listening and be lost, a finger that strayed up or down before moving sideways was ignored, and only a 20-point strip took a touch. The thumb now always shows, quick touches and stray fingers seek, and on Now Playing the bar takes a touch 44 points tall.
+- **A wash interrupted part-way carries on smoothly.** Skipping through records quickly dissolves each into the next from the colours on screen, where a change during a dissolve used to jump.
+
+### Internal
+
+- **kit.koan.rocks documents koan-kit too.** The first page leads to the kōan kit for web and to koan-kit, the GPUI kit, whose components are shown by kind with a picture in each appearance, the Rust that draws it and its constructors and props, read from the source.
+- **The GUI smoke tests run the GUI job's build instead of making their own.** The macOS GUI job now builds in the `gui-dev` profile and hands its example binaries and `koan` to the smoke job, which compiles nothing; before, the smoke job built the whole app again in release on a second macOS runner. The `gui:smoke`, `gui:smoke-settings`, `gui:present` and `gui:library` tasks run binaries from `KOAN_GUI_BIN` when it is set. Caches are saved from main alone (mise and the site's Rust were saved from pull requests too), and the macOS release builds share one, so the repository's 10 GB holds the caches the slow jobs need instead of evicting them.
+- **A release no longer waits for macOS runners.** The GitHub release, crates and image publish once the Linux and Android builds pass; the macOS CLI, the notarised Mac app and the Linux GUI packages are attached as each finishes, with Homebrew following them, and a release push no longer runs the macOS GUI checks main already ran on the same tree.
+- **The standard asks for frosted page headers.** A GPUI app's page scrolls under its header, on koan-kit's `Frost` and with no border, and a bar with nothing in it is left out.
+- **One spec for both kits.** The theme spec settles every difference between koan-kit and the kōan kit for web: translucent fields, `ok` and `warn`, the contrast palette, page titles in `title`, tabs, sheets, menus, the selection bar and the frost on the web.
+- **koan-kit matches the kōan kit for web.** The two had drifted in their spacing, button states, meters, notices and dense tables. koan-kit also gains the parts only the web kit had: `Status`, `Disclosure`, `CopyField`, `Button::busy`, compact, in-place and refused `TextField`s, and the `ok` and `warn` tones. `QrCode::element` no longer takes a margin.
+
 ## 0.79.0
 
 ### Added
