@@ -1,6 +1,6 @@
 {#- Two-step sign-in: an authenticator app, security keys and passkeys, and recovery codes. One region, redrawn whole by each action. -#}
 <section id="{{ self.id() }}">
-<h2>Two-step sign-in</h2>
+<h2 class="section-title">Two-step sign-in</h2>
 {%- if factors.enabled() %}
 <p class="mt-0 mb-3.5 text-muted"><strong class="text-ink">On.</strong> Signing in with your password also asks for a code from your authenticator app or a security key, and a passkey signs you in on its own. Apps you signed in to stay signed in; Subsonic apps sign in with an API key or app password, not your password.</p>
 {%- else %}
@@ -16,7 +16,7 @@
 
 <h3>Authenticator app</h3>
 {%- if factors.totp %}
-<ul><li class="flex min-w-0 items-center gap-3 border-b border-rule px-1 py-2.5"><span class="min-w-0 flex-1">Set up</span>{{ self.remove_totp() }}</li></ul>
+<ul><li class="flex min-w-0 items-center gap-3 px-1 py-2.5"><span class="min-w-0 flex-1">Set up</span>{{ self.remove_totp() }}</li></ul>
 {%- else if let Some(setup) = setup %}
 {%- let form = self.confirm_form() %}
 <div class="panel mt-2 mb-4 flex max-w-4xl flex-wrap items-center gap-x-8 gap-y-4">
@@ -34,7 +34,7 @@
 {%- if keys_possible %}
 <ul>
 {%- for k in keys %}
-<li class="flex min-w-0 items-center gap-3 border-b border-rule px-1 py-2.5"><span class="min-w-0 flex-1 overflow-hidden text-ellipsis wrap-anywhere">{{ k.name }}<small class="block text-meta text-muted">{{ self.key_detail(k) }}</small></span>{{ self.remove_key(k) }}</li>
+<li class="flex min-w-0 items-center gap-3 px-1 py-2.5"><span class="min-w-0 flex-1 overflow-hidden text-ellipsis wrap-anywhere">{{ k.name }}<small class="block text-meta text-muted">{{ self.key_detail(k) }}</small></span>{{ self.remove_key(k) }}</li>
 {%- endfor %}
 </ul>
 <p class="mt-0 mb-3.5 text-muted">A passkey kept by this device or your password manager, or a hardware key such as a YubiKey. A passkey signs you in on its own, with no password, once it has checked it is you with Face ID, a fingerprint or the device's PIN. A key that cannot check who you are is the second step after your password.</p>

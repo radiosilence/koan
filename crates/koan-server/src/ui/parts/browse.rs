@@ -792,7 +792,7 @@ mod page_tests {
         assert_eq!(preview.len(), 10, "ten in the preview");
         // The Tracks heading: a link, with the shelf's whole count in it.
         let heading = shelf
-            .split("<h2>")
+            .split("<h2 class=\"section-title\">")
             .skip(1)
             .find(|h| h.contains(">Tracks<"))
             .expect("a Tracks heading");

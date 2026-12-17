@@ -20,7 +20,7 @@
 }
 
 /* The element defaults, button weights, busy spinner, meter and the rest come from the kit (koan-kit-web/). What
- * is here is koan's own: the shell's layout variables, the track lists and the track menu. */
+ * is here is koan's own: the shell's layout variables and the track lists. */
 @layer base {
   :root {
     --side-w: 200px;
@@ -29,13 +29,8 @@
 
     @variant max-wide {
       --bar-h: 60px;
-      --tabs-h: 56px;
+      --tabs-h: 49px;
     }
-  }
-
-  /* The page title steps down where the shell does, at its own breakpoint rather than the kit's. */
-  h1 {
-    @apply text-display max-wide:text-title;
   }
 
   /* Room under the page for the transport bar and, on a phone, the tab bar. */
@@ -45,19 +40,6 @@
 }
 
 @layer components {
-  /* The track menu; ui.js fills it. */
-  #track-menu button {
-    @apply justify-start border-0 px-3 py-2 text-left text-control text-ink hover:bg-surface;
-  }
-
-  #track-menu p {
-    @apply m-0 truncate px-3 pt-1.5 pb-1 text-meta text-muted;
-  }
-
-  #track-menu hr {
-    @apply my-1 border-rule;
-  }
-
   /* The sort and filter row: open on a wide screen, where its disclosure's summary is not needed. */
   .browse > summary {
     @apply wide:hidden;
@@ -65,17 +47,17 @@
 
   /* Record tiles: the album grid, an artist's records, a shelf's. */
   .tiles {
-    @apply grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-4 gap-y-5 max-wide:grid-cols-[repeat(auto-fill,minmax(140px,1fr))] max-wide:gap-x-3 max-wide:gap-y-4;
+    @apply grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-[18px] gap-y-[22px];
   }
 
-  /* The head of a record, playlist or Now Playing: the cover beside the title, their tops level, stacked on a
-   * phone. */
+  /* The head of a record, playlist or Now Playing: the cover beside the title, their tops level, over it
+   * on a phone. */
   .hero {
-    @apply mb-6 flex items-start gap-6 max-wide:flex-col max-wide:items-stretch max-wide:gap-4;
+    @apply mb-6 flex items-start gap-4 max-wide:flex-col max-wide:items-stretch;
   }
 
   .hero-cover {
-    @apply size-[220px] flex-none bg-surface object-cover max-wide:aspect-square max-wide:h-auto max-wide:w-full;
+    @apply size-[132px] flex-none;
   }
 
   /* A cover that failed to load; ui.js marks it. */

@@ -3,6 +3,6 @@
 {%- when None %}
 {{ kit::Empty::new(self.no_accounts()) }}
 {%- when Some((brainz, fm)) %}
-<h2>ListenBrainz</h2>{{ brainz }}
-<h2>Last.fm</h2>{{ fm }}
+<h2 class="section-title">ListenBrainz</h2>{{ brainz }}
+<h2 class="section-title">Last.fm</h2>{{ fm }}
 {%- endmatch %}

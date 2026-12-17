@@ -610,9 +610,10 @@ async fn cover(
     .await;
     match found {
         Some(Some(art)) => crate::share::jpeg(Some(art), q.v.is_some()),
-        // A record with no artwork draws what the apps draw, not a broken
-        // image. Not kept for good: art added beside the files changes no
-        // track's mtime, so the URL stays the same when it arrives.
+        // A record with no artwork draws what the apps draw: over the page's
+        // own ensō, and on a lock screen, which has none. Not kept for good:
+        // art added beside the files changes no track's mtime, so the URL stays
+        // the same when it arrives.
         Some(None) => (
             [
                 (header::CONTENT_TYPE, "image/svg+xml"),

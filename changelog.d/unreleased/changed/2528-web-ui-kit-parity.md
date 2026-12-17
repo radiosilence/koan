@@ -1,0 +1,1 @@
+- **The web UI and share pages are drawn to the same measures as the app.** Page titles, margins, covers, tabs and fields match it, the bars blur what passes beneath them, a cover that is loading or missing shows the ensō, and the seek bar shows how much of a streamed track has arrived. A browser set to more contrast gets stronger colours and rules.

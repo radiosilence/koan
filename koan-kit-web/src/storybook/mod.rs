@@ -872,6 +872,13 @@ mod tests {
             "p-5",
             "h-9",
             "w-64",
+            "flex",
+            "flex-wrap",
+            "gap-2",
+            "p-4",
+            "relative",
+            "size-[132px]",
+            "text-meta",
         ];
         let entries = stories::components()
             .into_iter()
