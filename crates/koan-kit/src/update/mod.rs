@@ -35,7 +35,7 @@
 
 mod section;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
@@ -300,18 +300,28 @@ fn quitting(cx: &mut App) {
     if let (Some(data), Some(next)) = (data, staged)
         && !is_main(app.product.version)
         && is_main(&next.version)
-        && let Err(why) = (data.keep)()
     {
-        failed = Some(format!(
-            "{} {} was not installed: {why}",
-            app.product.name, next.version
-        ));
-        staged = None;
+        match (data.keep)() {
+            Ok(()) => write_version(&kept_from(app), app.product.version),
+            Err(why) => {
+                failed = Some(format!(
+                    "{} {} was not installed: {why}",
+                    app.product.name, next.version
+                ));
+                staged = None;
+            }
+        }
     }
+    // A release made since the copy was kept may read the data as it is, and
+    // is new enough to be asked.
+    let ask = staged.is_some_and(|next| {
+        read_version(&kept_from(app)).is_some_and(|kept| is_newer(&next.version, &kept))
+    });
     let left = koan_update::leave(Leave {
         install: &updates.install,
         staged,
         put_back: updates.back && data.is_some(),
+        ask,
         relaunch: updates.relaunch,
         state: &app.state,
     });
@@ -775,18 +785,30 @@ fn announce_updated(cx: &mut App) {
 /// The version the last launch ran, if one was kept, replaced by this one.
 fn remember_version(app: &Updater) -> Option<String> {
     let path = app.state.join("last-version");
-    let last = std::fs::read_to_string(&path)
-        .ok()
-        .map(|v| v.trim().to_owned());
+    let last = read_version(&path);
     if last.as_deref() != Some(app.product.version) {
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Err(e) = std::fs::write(&path, app.product.version) {
-            log::warn!("updates: could not keep the version run: {e}");
-        }
+        write_version(&path, app.product.version);
     }
     last
+}
+
+/// The release the app's data was last kept from.
+fn kept_from(app: &Updater) -> PathBuf {
+    app.state.join("data-kept-from")
+}
+
+fn read_version(path: &Path) -> Option<String> {
+    let version = std::fs::read_to_string(path).ok()?;
+    Some(version.trim().to_owned())
+}
+
+fn write_version(path: &Path, version: &str) {
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Err(e) = std::fs::write(path, version) {
+        log::warn!("updates: could not write {}: {e}", path.display());
+    }
 }
 
 pub fn restart(cx: &mut App) {

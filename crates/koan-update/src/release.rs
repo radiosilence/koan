@@ -5,6 +5,8 @@
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, SyncSender, sync_channel};
+use std::time::Duration;
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -233,8 +235,21 @@ pub fn fetch(
     written
 }
 
+/// What the connection's thread passes on.
+enum Piece {
+    /// The whole, where the server says it.
+    Size(Option<u64>),
+    Bytes(Vec<u8>),
+    End,
+}
+
+/// How soon a download no longer wanted ends.
+const HEARD: Duration = Duration::from_millis(100);
+
 /// Streams `url` into `to`, telling `progress` the bytes written and the
-/// whole where the server says it, and returns its SHA-256 in hex.
+/// whole where the server says it, and returns its SHA-256 in hex. The
+/// connection is read on a thread of its own, left to time out by itself, so
+/// that a stalled one does not keep a dropped download from ending.
 fn download(
     agent: &str,
     url: &str,
@@ -242,24 +257,39 @@ fn download(
     wanted: &AtomicBool,
     mut progress: impl FnMut(u64, Option<u64>),
 ) -> Result<String, UpdateError> {
-    let mut response = client(agent)?.get(url).send()?.error_for_status()?;
-    let total = response.content_length().filter(|&n| n > 0);
+    let client = client(agent)?;
+    let url = url.to_owned();
+    let (tx, pieces) = sync_channel(8);
+    std::thread::Builder::new()
+        .name("update-download".into())
+        .spawn(move || {
+            // A send fails once the download is dropped, which ends this.
+            if let Err(e) = read(&client, &url, &tx) {
+                let _ = tx.send(Err(e));
+            }
+        })?;
+    let mut total = None;
     let mut written = 0;
-    progress(written, total);
     let mut file = std::fs::File::create(to)?;
     let mut hasher = Sha256::new();
-    let mut buf = vec![0; 1 << 16];
     loop {
-        let n = response.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
+        let piece = pieces.recv_timeout(HEARD);
         if !wanted.load(Ordering::Relaxed) {
             return Err(UpdateError::Dropped);
         }
-        hasher.update(&buf[..n]);
-        file.write_all(&buf[..n])?;
-        written += n as u64;
+        match piece {
+            Ok(piece) => match piece? {
+                Piece::Size(size) => total = size,
+                Piece::Bytes(bytes) => {
+                    hasher.update(&bytes);
+                    file.write_all(&bytes)?;
+                    written += bytes.len() as u64;
+                }
+                Piece::End => break,
+            },
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => return Err(UpdateError::Dropped),
+        }
         progress(written, total);
     }
     file.sync_all()?;
@@ -270,13 +300,34 @@ fn download(
         .collect())
 }
 
+fn read(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    tx: &SyncSender<Result<Piece, UpdateError>>,
+) -> Result<(), UpdateError> {
+    let mut response = client.get(url).send()?.error_for_status()?;
+    let size = response.content_length().filter(|&n| n > 0);
+    let mut piece = Piece::Size(size);
+    while tx.send(Ok(piece)).is_ok() {
+        let mut buf = vec![0; 1 << 16];
+        let n = response.read(&mut buf)?;
+        if n == 0 {
+            let _ = tx.send(Ok(Piece::End));
+            break;
+        }
+        buf.truncate(n);
+        piece = Piece::Bytes(buf);
+    }
+    Ok(())
+}
+
 fn client(agent: &str) -> Result<reqwest::blocking::Client, reqwest::Error> {
     reqwest::blocking::Client::builder()
         .user_agent(agent)
-        // A release's files run to a hundred megabytes; the timeout is for a
-        // stalled connection, not a slow one.
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .timeout(std::time::Duration::from_secs(30 * 60))
+        // Of each read, not of the whole: for a stalled connection, not a
+        // slow one.
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(60))
         .build()
 }
 
@@ -284,6 +335,43 @@ fn client(agent: &str) -> Result<reqwest::blocking::Client, reqwest::Error> {
 mod tests {
     use super::{Choice, Release, choose, is_newer};
     use crate::Channel::{Main, Stable};
+
+    /// A server that says a file is coming and sends a part of it.
+    #[test]
+    fn a_stalled_download_ends_once_it_is_not_wanted() {
+        use super::{Asset, AtomicBool, Duration, Ordering, UpdateError, fetch};
+        use std::io::{Read as _, Write as _};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", server.local_addr().unwrap());
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        let serving = std::thread::spawn(move || {
+            let (mut peer, _) = server.accept().unwrap();
+            let _ = peer.read(&mut [0; 1024]).unwrap();
+            peer.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\npart")
+                .unwrap();
+            let _ = wait.recv();
+        });
+        let wanted = std::sync::Arc::new(AtomicBool::new(true));
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("file");
+        let asset = Asset {
+            name: String::new(),
+            url,
+            digest: Some("sha256:00".into()),
+        };
+        let stop = wanted.clone();
+        let started = std::time::Instant::now();
+        let got = fetch("test", &asset, &to, &wanted, move |written, _| {
+            if written == 4 {
+                stop.store(false, Ordering::Relaxed);
+            }
+        });
+        assert!(matches!(got, Err(UpdateError::Dropped)), "{got:?}");
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        drop(done);
+        serving.join().unwrap();
+    }
 
     fn release(version: &str) -> Option<Release> {
         Some(Release {

@@ -591,8 +591,8 @@ releases (a build from main installed by hand follows it until
 TestFlight builds. A build from main may change the database in ways a
 release cannot read yet, so `"stable"` installs nothing older by itself: the
 build stays until a release passes it, or until you go back to the latest
-release from Settings → General → Updates, which puts the library back as the
-release left it where its format has changed ([Updates](../guide/desktop.md#updates)).
+release from Settings → General → Updates, which puts the library back as a
+release left it where that one cannot read it as it is ([Updates](../guide/desktop.md#updates)).
 
 A DMG or Homebrew cask install on macOS and an AppImage on Linux update
 themselves: the release is downloaded, checked against the digest GitHub

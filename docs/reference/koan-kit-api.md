@@ -12050,6 +12050,11 @@ pub struct Data {
     /// Whether going back is possible as far as can be told from the running
     /// app, asked before anything is downloaded.
     pub can_put_back: fn() -> Result<(), String>,
+    /// Whether this version reads the data as it stands, asked of the release
+    /// gone back to when it is later than the one the copy was kept from:
+    /// where it does, nothing is put back and nothing is lost. Called as
+    /// `put_back` is.
+    pub reads: fn() -> Result<bool, String>,
     /// Puts the copy back if the data has moved on since, as the app goes
     /// back to a release. Called in a process of its own with the app gone,
     /// its logger and everything else the app starts not started. Where it
@@ -12072,7 +12077,9 @@ pub struct Entered(pub(crate) _);
 #### `enter`
 
 *function* · Call it first in `main`: where this process was started to finish an
-update rather than to be the app, it does that and exits.
+update rather than to be the app, it does that and exits. Opened while its
+update is still being put in place, it waits and becomes the version that
+is there afterwards.
 
 ```rust
 pub fn enter(data: Option<Data>) -> Entered

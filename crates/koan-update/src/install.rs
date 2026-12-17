@@ -94,6 +94,9 @@ pub fn stage(
         Install::AppImage(path) => stage_appimage(product, path, release, wanted, progress)?,
         #[cfg(target_os = "macos")]
         Install::Helper(service) => {
+            // The service reports to one staging at a time, and its drop names
+            // none.
+            let _turn = turn(wanted)?;
             let version = crate::helper::client::stage(service, channel, back, wanted, progress)?;
             return Ok(Staged { version, at: None });
         }
@@ -298,11 +301,35 @@ fn translocated(app: &Path) -> bool {
     })
 }
 
+/// What an update replaces, if this process is an app one could: its bundle.
+#[cfg(target_os = "macos")]
+pub(crate) fn own() -> Option<PathBuf> {
+    bundle_of(&std::env::current_exe().ok()?)
+}
+
+/// What an update replaces, if this process is an app one could: the AppImage
+/// it runs from. An AppImage's runtime sets both variables for everything
+/// started under it, so a copy started from another AppImage's terminal
+/// inherits them: only one running from inside the image is the AppImage.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) fn own() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    std::env::var_os("APPDIR")
+        .filter(|dir| !dir.is_empty() && exe.starts_with(dir))
+        .and_then(|_| std::env::var_os("APPIMAGE"))
+        .map(PathBuf::from)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn own() -> Option<PathBuf> {
+    None
+}
+
 /// How this copy of the app was installed. `helper` names the XPC service a
 /// sandboxed app updates through, if it carries one.
 #[cfg(target_os = "macos")]
 pub fn detect(product: &Product, helper: Option<&'static str>) -> Install {
-    let Some(app) = std::env::current_exe().ok().and_then(|e| bundle_of(&e)) else {
+    let Some(app) = own() else {
         return Install::Source;
     };
     // A sandboxed app may neither write over its bundle nor run the tools
@@ -381,17 +408,7 @@ pub fn detect(_: &Product, _: Option<&'static str>) -> Install {
 #[cfg(all(unix, not(target_os = "macos")))]
 pub fn detect(product: &Product, _: Option<&'static str>) -> Install {
     let name = product.name;
-    // An AppImage's runtime sets both for everything started under it, so a
-    // copy started from another AppImage's terminal inherits them: only one
-    // running from inside the image is the AppImage.
-    let exe = std::env::current_exe().ok();
-    let inside = std::env::var_os("APPDIR")
-        .filter(|dir| !dir.is_empty())
-        .is_some_and(|dir| exe.as_ref().is_some_and(|exe| exe.starts_with(&dir)));
-    if let Some(path) = std::env::var_os("APPIMAGE")
-        .map(PathBuf::from)
-        .filter(|_| inside)
-    {
+    if let Some(path) = own() {
         if path.parent().is_some_and(writable) {
             return Install::AppImage(path);
         }
@@ -399,7 +416,7 @@ pub fn detect(product: &Product, _: Option<&'static str>) -> Install {
             "{name} cannot write to the folder its AppImage is in, so it cannot replace itself."
         ));
     }
-    let packaged = exe.is_some_and(|exe| exe.starts_with("/usr"));
+    let packaged = std::env::current_exe().is_ok_and(|exe| exe.starts_with("/usr"));
     if packaged {
         return Install::Told(
             "The package manager installs new versions: download the release's .deb.".into(),

@@ -28,6 +28,7 @@ pub fn enter() -> Entered {
                 .map_err(|e| format!("the library could not be copied first: {e}"))
         },
         can_put_back: || library().check().map_err(|e| e.to_string()),
+        reads: || library().readable().map_err(|e| e.to_string()),
         put_back: || library().put_back().map(drop).map_err(|e| e.to_string()),
     }))
 }

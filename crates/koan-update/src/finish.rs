@@ -5,6 +5,7 @@
 //! anything; a sandboxed app's helper does the same with its executable.
 
 use std::ffi::{OsStr, OsString};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -15,6 +16,11 @@ use crate::install::{Install, Staged};
 const FINISH: &str = "--finish-update";
 /// The mode that puts the app's data back, in the version being left.
 const PUT_BACK: &str = "--put-back-data";
+/// The mode that says whether this version reads the data as it is, asked of
+/// the version being gone back to.
+const READS: &str = "--reads-data";
+const YES: &str = "yes";
+const NO: &str = "no";
 /// How often the app is asked after while it quits.
 const WAIT: Duration = Duration::from_millis(100);
 
@@ -30,6 +36,11 @@ pub struct Data {
     /// Whether going back is possible as far as can be told from the running
     /// app, asked before anything is downloaded.
     pub can_put_back: fn() -> Result<(), String>,
+    /// Whether this version reads the data as it stands, asked of the release
+    /// gone back to when it is later than the one the copy was kept from:
+    /// where it does, nothing is put back and nothing is lost. Called as
+    /// `put_back` is.
+    pub reads: fn() -> Result<bool, String>,
     /// Puts the copy back if the data has moved on since, as the app goes
     /// back to a release. Called in a process of its own with the app gone,
     /// its logger and everything else the app starts not started. Where it
@@ -48,7 +59,9 @@ impl Entered {
 }
 
 /// Call it first in `main`: where this process was started to finish an
-/// update rather than to be the app, it does that and exits.
+/// update rather than to be the app, it does that and exits. Opened while its
+/// update is still being put in place, it waits and becomes the version that
+/// is there afterwards.
 pub fn enter(data: Option<Data>) -> Entered {
     let mut args = std::env::args_os().skip(1);
     match args.next() {
@@ -69,7 +82,65 @@ pub fn enter(data: Option<Data>) -> Entered {
             println!("{why}");
             std::process::exit(1);
         }
-        _ => Entered(data),
+        Some(mode) if mode == READS => {
+            match data.map_or(Ok(true), |data| (data.reads)()) {
+                Ok(reads) => println!("{}", if reads { YES } else { NO }),
+                Err(why) => println!("{why}"),
+            }
+            std::process::exit(0);
+        }
+        _ => {
+            if let Some(app) = crate::install::own()
+                && finished(&app)
+            {
+                start_again(&app);
+            }
+            Entered(data)
+        }
+    }
+}
+
+/// Holds `app` while its update is put in place, until the file is dropped.
+fn hold(app: &Path) -> Option<File> {
+    let file = File::open(app).ok()?;
+    file.lock().ok()?;
+    Some(file)
+}
+
+/// Waits for an update of `app` being put in place, if one is. The version
+/// being left must not open its data meanwhile: it would migrate what has
+/// just been put back.
+fn finished(app: &Path) -> bool {
+    let Ok(file) = File::open(app) else {
+        return false;
+    };
+    matches!(
+        file.try_lock_shared(),
+        Err(std::fs::TryLockError::WouldBlock)
+    ) && file.lock_shared().is_ok()
+}
+
+/// Becomes the version now at `app`. Returns only where it cannot, and this
+/// version goes on.
+fn start_again(app: &Path) {
+    // A sandboxed process may not become another sandboxed app.
+    if cfg!(target_os = "macos") && std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some() {
+        let opened = Command::new("/usr/bin/open").arg("-n").arg(app).status();
+        if opened.is_ok_and(|status| status.success()) {
+            std::process::exit(0);
+        }
+        return;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        let exe = if app.is_dir() {
+            std::env::current_exe().unwrap_or_default()
+        } else {
+            app.into()
+        };
+        let e = Command::new(exe).args(std::env::args_os().skip(1)).exec();
+        eprintln!("could not start the updated version: {e}");
     }
 }
 
@@ -80,6 +151,9 @@ pub struct Leave<'a> {
     pub staged: Option<&'a Staged>,
     /// The version is older, and the app has data to put back for it.
     pub put_back: bool,
+    /// The older version is later than the one the data was kept from, so it
+    /// is asked first whether it reads the data as it is.
+    pub ask: bool,
     pub relaunch: bool,
     /// The app's state directory, where a failure is left for the next
     /// launch to tell (`take_failure`).
@@ -105,6 +179,7 @@ pub fn leave(leave: Leave) -> Result<(), String> {
                 service,
                 leave.staged.map(|s| s.version.as_str()),
                 leave.put_back,
+                leave.ask,
                 leave.relaunch,
             );
         }
@@ -115,6 +190,7 @@ pub fn leave(leave: Leave) -> Result<(), String> {
         target,
         staged: leave.staged.and_then(|s| s.at.clone()),
         put_back: leave.put_back.then(|| exe.clone()),
+        ask: leave.ask,
         relaunch: leave.relaunch,
         failure: failure_file(leave.state),
     }
@@ -170,26 +246,30 @@ pub(crate) struct Finish {
     pub staged: Option<PathBuf>,
     /// The app's executable, when its data is to be put back first.
     pub put_back: Option<PathBuf>,
+    /// Only where the new version cannot read the data as it is.
+    pub ask: bool,
     pub relaunch: bool,
     /// Where a failure is left.
     pub failure: PathBuf,
 }
 
 impl Finish {
-    fn args(&self) -> [OsString; 6] {
+    fn args(&self) -> [OsString; 7] {
         let path = |p: &Option<PathBuf>| p.clone().map_or_else(OsString::new, Into::into);
+        let flag = |on| if on { "1" } else { "0" }.into();
         [
             self.pid.to_string().into(),
             self.target.clone().into(),
             path(&self.staged),
             path(&self.put_back),
-            if self.relaunch { "1" } else { "0" }.into(),
+            flag(self.ask),
+            flag(self.relaunch),
             self.failure.clone().into(),
         ]
     }
 
     pub fn from_args(args: &[OsString]) -> Option<Self> {
-        let [pid, target, staged, put_back, relaunch, failure] = args else {
+        let [pid, target, staged, put_back, ask, relaunch, failure] = args else {
             return None;
         };
         let path = |p: &OsString| (!p.is_empty()).then(|| PathBuf::from(p));
@@ -198,6 +278,7 @@ impl Finish {
             target: path(target)?,
             staged: path(staged),
             put_back: path(put_back),
+            ask: ask == "1",
             relaunch: relaunch == "1",
             failure: path(failure)?,
         })
@@ -231,14 +312,16 @@ impl Finish {
     }
 
     pub fn run(&self) {
+        let held = hold(&self.target);
         while running(self.pid) {
             std::thread::sleep(WAIT);
         }
         if let Some(staged) = &self.staged
-            && let Err(why) = put_in_place(&self.target, staged, self.put_back.as_deref())
+            && let Err(why) = put_in_place(&self.target, staged, self.put_back.as_deref(), self.ask)
         {
             write_failure(&self.failure, &why);
         }
+        drop(held);
         if self.relaunch {
             open(&self.target);
         }
@@ -277,19 +360,31 @@ fn open(target: &Path) {
 /// Puts `staged` where `target` is. The new version is brought beside the
 /// old first, and then the data put back, so that all that is left after
 /// the data has changed is a rename.
-fn put_in_place(target: &Path, staged: &Path, put_back: Option<&Path>) -> Result<(), String> {
+fn put_in_place(
+    target: &Path,
+    staged: &Path,
+    put_back: Option<&Path>,
+    ask: bool,
+) -> Result<(), String> {
     let name = target.file_name().ok_or("the app has no name")?;
-    let mut beside = OsString::from(".");
-    beside.push(name);
-    beside.push(".update");
+    let mut prefix = OsString::from(".");
+    prefix.push(name);
+    prefix.push(".update");
+    // A name of this run's own: an old version that belongs to another user
+    // cannot be removed, and must not stand in the next update's way.
+    let mut beside = prefix.clone();
+    beside.push(format!("-{}", std::process::id()));
     let beside = target.with_file_name(beside);
-    remove(&beside);
     let done = (|| {
+        there(target)?;
+        clear(target, &prefix);
         // Another volume, or a folder that takes no renames from this one.
         if std::fs::rename(staged, &beside).is_err() {
             copy(staged, &beside)?;
         }
-        if let Some(exe) = put_back {
+        if let Some(exe) = put_back
+            && !(ask && reads_data(&new_exe(exe, target, &beside)?)?)
+        {
             put_data_back(exe)?;
         }
         exchange(&beside, target)
@@ -298,6 +393,58 @@ fn put_in_place(target: &Path, staged: &Path, put_back: Option<&Path>) -> Result
     remove(&beside);
     remove(staged);
     done.map_err(|e| format!("The update was not installed: {e}"))
+}
+
+/// An app uninstalled while it was quitting is not installed again.
+fn there(target: &Path) -> Result<(), String> {
+    if target.exists() {
+        Ok(())
+    } else {
+        Err(format!("{} is no longer there", target.display()))
+    }
+}
+
+/// Removes what earlier runs left beside `target`, as far as it can be.
+fn clear(target: &Path, prefix: &OsStr) {
+    let entries = target.parent().and_then(|dir| std::fs::read_dir(dir).ok());
+    for entry in entries.into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        if name
+            .as_encoded_bytes()
+            .starts_with(prefix.as_encoded_bytes())
+        {
+            remove(&entry.path());
+        }
+    }
+}
+
+/// The executable of the version at `new`, where `exe` is that of the one at
+/// `target`.
+fn new_exe(exe: &Path, target: &Path, new: &Path) -> Result<PathBuf, String> {
+    if !new.is_dir() {
+        return Ok(new.into());
+    }
+    let real = |p: &Path| std::fs::canonicalize(p).map_err(|e| e.to_string());
+    let (exe, target) = (real(exe)?, real(target)?);
+    let inside = exe.strip_prefix(&target).map_err(|e| e.to_string())?;
+    Ok(new.join(inside))
+}
+
+/// Whether the version `exe` is of reads the data as it is.
+fn reads_data(exe: &Path) -> Result<bool, String> {
+    let out = Command::new(exe)
+        .arg(READS)
+        .output()
+        .map_err(|e| format!("could not ask whether it reads the data: {e}"))?;
+    match String::from_utf8_lossy(&out.stdout).trim() {
+        YES => Ok(true),
+        NO => Ok(false),
+        "" => Err(format!(
+            "it did not say whether it reads the data ({})",
+            out.status
+        )),
+        why => Err(why.into()),
+    }
 }
 
 fn put_data_back(exe: &Path) -> Result<(), String> {
@@ -341,6 +488,7 @@ fn remove(path: &Path) {
 /// names, so that the app is never missing: macOS takes a missing app as
 /// uninstalled, and removes a system extension it brought.
 fn exchange(new: &Path, target: &Path) -> Result<(), String> {
+    there(target)?;
     #[cfg(target_os = "macos")]
     if swap_names(new, target) {
         return Ok(());
@@ -424,7 +572,7 @@ mod tests {
         for bundle in [true, false] {
             let dir = tempfile::tempdir().unwrap();
             let (old, new) = versions(dir.path(), bundle);
-            put_in_place(&old, &new, None).unwrap();
+            put_in_place(&old, &new, None, false).unwrap();
             assert_eq!(read(&old, bundle), "new");
             assert_eq!(names(dir.path()), ["App.app"]);
         }
@@ -437,7 +585,7 @@ mod tests {
             let (old, new) = versions(dir.path(), bundle);
             let exe = dir.path().join("exe");
             script(&exe, "echo 'the library is open'; exit 1");
-            let why = put_in_place(&old, &new, Some(&exe)).unwrap_err();
+            let why = put_in_place(&old, &new, Some(&exe), false).unwrap_err();
             assert_eq!(why, "The update was not installed: the library is open");
             assert_eq!(read(&old, bundle), "old");
             assert_eq!(names(dir.path()), ["App.app", "exe"]);
@@ -458,12 +606,85 @@ mod tests {
                 seen.display()
             ),
         );
-        put_in_place(&old, &new, Some(&exe)).unwrap();
+        put_in_place(&old, &new, Some(&exe), false).unwrap();
         assert_eq!(
             std::fs::read_to_string(seen).unwrap().trim(),
             "--put-back-data old"
         );
         assert_eq!(read(&old, true), "new");
+    }
+
+    /// A later release than the copy was kept from says for itself whether it
+    /// reads the data; only where it does not is the copy put back.
+    #[test]
+    fn data_the_new_version_reads_is_left() {
+        for (answer, put_back, installed) in [
+            ("echo yes", false, true),
+            ("echo no", true, true),
+            ("exit 101", false, false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let (old, new) = versions(dir.path(), true);
+            let seen = dir.path().join("seen");
+            script(
+                &old.join("exe"),
+                &format!("echo \"$1\" >> '{}'", seen.display()),
+            );
+            script(&new.join("exe"), answer);
+            let done = put_in_place(&old, &new, Some(&old.join("exe")), true);
+            assert_eq!(done.is_ok(), installed, "{answer}: {done:?}");
+            assert_eq!(seen.exists(), put_back, "{answer}");
+            assert_eq!(read(&old, true), if installed { "new" } else { "old" });
+        }
+    }
+
+    #[test]
+    fn an_app_uninstalled_meanwhile_stays_so() {
+        for bundle in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let (old, new) = versions(dir.path(), bundle);
+            let seen = dir.path().join("seen");
+            let exe = dir.path().join("exe");
+            script(&exe, &format!("touch '{}'", seen.display()));
+            remove(&old);
+            put_in_place(&old, &new, Some(&exe), false).unwrap_err();
+            assert_eq!(names(dir.path()), ["exe"], "nothing put back or left");
+        }
+    }
+
+    /// One that cannot be removed, as another user's old version is, does not
+    /// stop the next update.
+    #[test]
+    fn a_leftover_does_not_block_the_next() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let (old, new) = versions(dir.path(), true);
+        let stuck = dir.path().join(".App.app.update-1");
+        std::fs::create_dir(&stuck).unwrap();
+        std::fs::write(stuck.join("version"), "older").unwrap();
+        let mode = |m| std::fs::set_permissions(&stuck, std::fs::Permissions::from_mode(m));
+        mode(0o555).unwrap();
+        put_in_place(&old, &new, None, false).unwrap();
+        assert_eq!(read(&old, true), "new");
+        mode(0o755).unwrap();
+        clear(&old, OsStr::new(".App.app.update"));
+        assert_eq!(names(dir.path()), ["App.app"]);
+    }
+
+    #[test]
+    fn an_app_opened_meanwhile_waits() {
+        for bundle in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let (old, _) = versions(dir.path(), bundle);
+            assert!(!finished(&old), "nothing to wait for");
+            let held = hold(&old).unwrap();
+            let opened = old.clone();
+            let waiting = std::thread::spawn(move || finished(&opened));
+            std::thread::sleep(Duration::from_millis(100));
+            assert!(!waiting.is_finished());
+            drop(held);
+            assert!(waiting.join().unwrap());
+        }
     }
 
     #[test]
@@ -476,6 +697,7 @@ mod tests {
             target: old,
             staged: Some(dir.path().join("gone")),
             put_back: None,
+            ask: false,
             relaunch: false,
             failure,
         }
@@ -492,6 +714,7 @@ mod tests {
             target: "/Applications/kōan.app".into(),
             staged: None,
             put_back: Some("/x y".into()),
+            ask: true,
             relaunch: true,
             failure: "/state/update-failure".into(),
         };

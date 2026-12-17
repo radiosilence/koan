@@ -58,6 +58,7 @@ const TOLD: &CStr = c"told";
 const SOURCE: &CStr = c"source";
 const MAIN: &CStr = c"main";
 const BACK: &CStr = c"back";
+const ASK: &CStr = c"ask";
 const VERSION: &CStr = c"version";
 const RELAUNCH: &CStr = c"relaunch";
 const WRITTEN: &CStr = c"written";
@@ -434,6 +435,7 @@ fn leave(helper: &Helper, message: &Object, peer: &Object) -> Result<(), String>
         target: app,
         staged,
         put_back,
+        ask: message.get_flag(ASK),
         relaunch: message.get_flag(RELAUNCH),
         failure: failure_file(helper),
     }
@@ -564,10 +566,12 @@ pub(crate) mod client {
         service: &str,
         version: Option<&str>,
         put_back: bool,
+        ask_first: bool,
         relaunch: bool,
     ) -> Result<(), String> {
         let question = Object::asking(LEAVE)
             .flag(BACK, put_back)
+            .flag(ASK, ask_first)
             .flag(RELAUNCH, relaunch);
         let question = match version {
             Some(version) => question.text(VERSION, version),

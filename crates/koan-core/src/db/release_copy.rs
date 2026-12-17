@@ -92,6 +92,18 @@ impl ReleaseCopy {
         Ok(versions(&copy)? != versions(&library)?)
     }
 
+    /// Whether this version reads the library as it is, migrating it if it is
+    /// older.
+    pub fn readable(&self) -> Result<bool, PutBackError> {
+        if !self.library.exists() {
+            return Ok(true);
+        }
+        let library = Connection::open_with_flags(&self.library, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        library.busy_timeout(WAIT)?;
+        let (library, accounts) = versions(&library)?;
+        Ok(library <= super::schema::SCHEMA_VERSION && accounts <= koan_auth::schema::VERSION)
+    }
+
     /// Whether `put_back` has what it needs, asked while the app still has
     /// the library open.
     pub fn check(&self) -> Result<(), PutBackError> {
@@ -109,6 +121,7 @@ impl ReleaseCopy {
         configure(&library)?;
         hold(&library)?;
         copy_into(&library, &self.replaced)?;
+        let covers = Covers::read(&library)?;
         {
             let backup = rusqlite::backup::Backup::new(&copy, &mut library)?;
             // Every page in one step is one transaction, which an
@@ -118,7 +131,54 @@ impl ReleaseCopy {
                 _ => return Err(PutBackError::InUse),
             }
         }
+        // The library is put back by now, so going back goes on without it.
+        if let Err(e) = covers.evict(&library) {
+            log::warn!("covers kept for the library replaced may show: {e}");
+        }
         Ok(true)
+    }
+}
+
+/// The records a library holds that a cover may be kept for under its row id.
+/// The copy hands the same ids out again to other records, so whoever keeps
+/// covers by them is told to forget these.
+struct Covers {
+    records: Vec<(String, i64)>,
+    /// The last eviction announced, which the copy's own count is behind.
+    announced: i64,
+}
+
+impl Covers {
+    fn read(library: &Connection) -> rusqlite::Result<Self> {
+        let records = library
+            .prepare("SELECT 'album', id FROM albums UNION ALL SELECT 'artist', id FROM artists")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Self {
+            records,
+            announced: Self::announced(library)?,
+        })
+    }
+
+    fn announced(library: &Connection) -> rusqlite::Result<i64> {
+        library.query_row(
+            "SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = 'art_evictions'",
+            [],
+            |r| r.get(0),
+        )
+    }
+
+    fn evict(&self, library: &Connection) -> rusqlite::Result<()> {
+        let tx = library.unchecked_transaction()?;
+        let after = self.announced.max(Self::announced(&tx)?);
+        {
+            let mut evict =
+                tx.prepare("INSERT INTO art_evictions (seq, kind, id) VALUES (?1, ?2, ?3)")?;
+            for (seq, (kind, id)) in (after + 1..).zip(&self.records) {
+                evict.execute(rusqlite::params![seq, kind, id])?;
+            }
+        }
+        tx.commit()
     }
 }
 
@@ -272,6 +332,45 @@ mod tests {
             Library::artists(&library.copies.replaced),
             ["from a release", "from main"]
         );
+    }
+
+    /// Covers are kept by row id, which the copy hands out again: every mark
+    /// a cache can hold, none included, is told of the replaced records.
+    #[test]
+    fn covers_of_the_library_replaced_are_forgotten() {
+        let library = Library::new();
+        library.copies.keep().unwrap();
+        library.add("from main");
+        library.add("deleted on main");
+        let db = Database::open_existing(&library.path).unwrap();
+        db.conn
+            .execute("DELETE FROM artists WHERE name = 'deleted on main'", [])
+            .unwrap();
+        let id: i64 = db
+            .conn
+            .query_row("SELECT id FROM artists WHERE name = 'from main'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        drop(db);
+        library.migrate();
+        assert!(library.copies.put_back().unwrap());
+        let db = Database::open(&library.path).unwrap();
+        for mark in [0, 1] {
+            let gone = crate::db::queries::art_evictions_since(&db.conn, mark).unwrap();
+            assert!(
+                gone.purge || gone.named.contains(&("artist".into(), id)),
+                "{mark}: {gone:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_version_reads_what_it_or_an_older_one_left() {
+        let library = Library::new();
+        assert!(library.copies.readable().unwrap());
+        library.migrate();
+        assert!(!library.copies.readable().unwrap());
     }
 
     #[test]
