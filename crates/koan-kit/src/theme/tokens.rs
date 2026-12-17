@@ -65,6 +65,14 @@ pub struct Palette {
     pub strong: Hex,
     pub muted: Hex,
     pub bad: Hex,
+    /// What works: connected, done, moving.
+    pub ok: Hex,
+    /// What works but needs attention.
+    pub warn: Hex,
+    /// A text field's ground, letting the wash through.
+    pub field: Veil,
+    /// A text field's ground under the pointer.
+    pub field_hover: Veil,
     /// A picked list row's ground: the Mac's tables' selection, as the
     /// person's graphite accent draws it, letting the wash through.
     pub selection: Veil,
@@ -82,6 +90,10 @@ impl Palette {
         strong: Hex(0xFFFFFF),
         muted: Hex(0x919191),
         bad: Hex(0xEF6B73),
+        ok: Hex(0x7DD3A7),
+        warn: Hex(0xE6B450),
+        field: Veil(0xFFFFFF, 0x09),
+        field_hover: Veil(0xFFFFFF, 0x0E),
         selection: Veil(0xFFFFFF, 0x2D),
         on_selection: Hex(0xFFFFFF),
     };
@@ -95,6 +107,10 @@ impl Palette {
         strong: Hex(0x111111),
         muted: Hex(0x666666),
         bad: Hex(0xC43F3F),
+        ok: Hex(0x1F7A50),
+        warn: Hex(0x8A6100),
+        field: Veil(0x000000, 0x0D),
+        field_hover: Veil(0x000000, 0x14),
         selection: Veil(0x000000, 0xA3),
         on_selection: Hex(0xFFFFFF),
     };
@@ -111,6 +127,10 @@ impl Palette {
         strong: Hex(0xFFFFFF),
         muted: Hex(0xC8C8C8),
         bad: Hex(0xFF9EA4),
+        ok: Hex(0x9BE5BF),
+        warn: Hex(0xF2C766),
+        field: Veil(0xFFFFFF, 0x12),
+        field_hover: Veil(0xFFFFFF, 0x1C),
         selection: Veil(0x000000, 0xFF),
         on_selection: Hex(0xFFFFFF),
     };
@@ -124,6 +144,10 @@ impl Palette {
         strong: Hex(0x000000),
         muted: Hex(0x3D3D3D),
         bad: Hex(0x9E1F1F),
+        ok: Hex(0x0F5535),
+        warn: Hex(0x5C4000),
+        field: Veil(0x000000, 0x0D),
+        field_hover: Veil(0x000000, 0x14),
         selection: Veil(0x000000, 0xD1),
         on_selection: Hex(0xFFFFFF),
     };
@@ -183,6 +207,10 @@ pub enum Measure {
     /// size scale, so it grows with the text it holds.
     Page,
 }
+
+/// A glyph-only button's cell under a pointer; under touch it is `HIT`
+/// (`Look::icon_target`).
+pub const ICON_BUTTON: Pixels = px(40.0);
 
 /// A toolbar button's cell, the size of the platform's own.
 pub const TOOLBAR_BUTTON: Pixels = px(36.0);
@@ -443,8 +471,21 @@ mod tests {
                     ("strong", p.strong),
                     ("muted", p.muted),
                     ("bad", p.bad),
+                    ("ok", p.ok),
+                    ("warn", p.warn),
                 ] {
-                    for (ground, on) in [("bg", p.bg), ("surface", p.surface)] {
+                    for (ground, on) in [
+                        ("bg", p.bg),
+                        ("surface", p.surface),
+                        ("field", p.field.over(p.bg)),
+                        ("field_hover", p.field_hover.over(p.bg)),
+                    ] {
+                        // A field holds its text and its placeholder; a
+                        // state's tone is said beside it.
+                        let state = ["bad", "ok", "warn"].contains(&name);
+                        if state && ground.starts_with("field") {
+                            continue;
+                        }
                         let ratio = contrast(text, on);
                         assert!(
                             ratio >= minimum,

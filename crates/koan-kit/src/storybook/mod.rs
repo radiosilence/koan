@@ -23,13 +23,13 @@ use gpui::*;
 
 use crate::components::{
     AccessoryBar, Availability, AvailabilityMark, Badge, Banner, Button, ButtonKind, Chip, Clear,
-    ControlGroup, CopyButton, Cover, CoverArt, DragChip, EmptyState, FormRow, INSERTION,
-    IconToggle, KoanContextMenu, KoanInsets, Level, ListRow, Menu, MenuEntry, MenuPanel, MenuRow,
-    Meter, NavRow, PageHeader, Picker, Placeholder, ProgressBar, ProgressRing, ProgressRow,
-    RowKind, RowMetrics, ScrollArea, SectionHeader, SectionHeading, Segmented, SelectionBar,
-    Slider, Sparkline, Spinner, StatusBlock, StatusLine, Stepper, TabStrip, TableRow, TextArea,
-    TextField, TileArt, TileMark, TileSleeve, Toggle, Toolbar, ToolbarButton, ToolbarTitle,
-    Tooltip, TwoLines, UsageBar,
+    ControlGroup, CopyButton, CopyField, Cover, CoverArt, Disclosure, DragChip, EmptyState,
+    FormRow, INSERTION, IconToggle, KoanContextMenu, KoanInsets, Level, ListRow, Menu, MenuEntry,
+    MenuPanel, MenuRow, Meter, NavRow, PageHeader, Picker, Placeholder, ProgressBar, ProgressRing,
+    ProgressRow, RowKind, RowMetrics, ScrollArea, SectionHeader, SectionHeading, Segmented,
+    SelectionBar, Slider, Sparkline, Spinner, Status, StatusBlock, StatusLine, Stepper, TabStrip,
+    TableRow, TextArea, TextField, TileArt, TileMark, TileSleeve, Toggle, Toolbar, ToolbarButton,
+    ToolbarTitle, Tooltip, TwoLines, UsageBar, form_note, form_text,
 };
 use crate::theme::{
     self, Accent, HAIRLINE, Icon, KoanIcon, KoanStyled, KoanTheme, Look, Space, Tone, TypeRole,
@@ -204,6 +204,9 @@ pub struct StoryContent {
     selected_row: usize,
     tab: usize,
     field: Entity<InputState>,
+    refused_field: Entity<InputState>,
+    compact_field: Entity<InputState>,
+    in_place_field: Entity<InputState>,
     empty_field: Entity<InputState>,
     /// The bare field's own, so typing in it changes no other field.
     bare_field: Entity<InputState>,
@@ -229,7 +232,9 @@ pub struct StoryContent {
 
 impl StoryContent {
     fn new(wash: Entity<Wash>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| InputState::new(window, cx).default_value("Sunday morning"));
+        let mut named = || cx.new(|cx| InputState::new(window, cx).default_value("Sunday morning"));
+        let (field, refused_field, compact_field, in_place_field) =
+            (named(), named(), named(), named());
         let empty_field = cx.new(|cx| InputState::new(window, cx).placeholder("search"));
         let bare_field = cx.new(|cx| InputState::new(window, cx).placeholder("a title"));
         let long_field = cx.new(|cx| {
@@ -281,6 +286,9 @@ impl StoryContent {
             selected_row: 1,
             tab: 0,
             field,
+            refused_field,
+            compact_field,
+            in_place_field,
             empty_field,
             bare_field,
             long_field,
@@ -488,6 +496,9 @@ impl StoryContent {
                     ("ink", pal.ink.hsla()),
                     ("strong", pal.strong.hsla()),
                     ("bad", pal.bad.hsla()),
+                    ("ok", pal.ok.hsla()),
+                    ("warn", pal.warn.hsla()),
+                    ("field", pal.field.hsla()),
                     ("selection", pal.selection.hsla()),
                     ("accent", look.accent.hsla()),
                 ];
@@ -598,6 +609,16 @@ impl StoryContent {
                             Button::new("disabled-prominent", ButtonKind::Prominent)
                                 .label("Sign in")
                                 .disabled(true),
+                        )
+                        .child(
+                            Button::new("busy", ButtonKind::Bordered)
+                                .label("Syncing")
+                                .busy(true),
+                        )
+                        .child(
+                            Button::new("busy-prominent", ButtonKind::Prominent)
+                                .label("Signing in")
+                                .busy(true),
                         )
                         .child(
                             Button::new("helped", ButtonKind::Icon)
@@ -752,6 +773,45 @@ impl StoryContent {
                     .w(look.spaced(300.0))
                     .child(FormRow::new("Genre").compact().value("Any"))
                     .child(FormRow::new("Years").compact().value("1990 – 1999"))
+                    .into_any_element(),
+                SectionHeader::new("Refused, compact and in place").into_any_element(),
+                div()
+                    .w(look.spaced(300.0))
+                    .flex()
+                    .flex_col()
+                    .gap(look.space(Space::S))
+                    .child(TextField::new(&self.refused_field).error(true))
+                    .child(form_text(
+                        "That name is taken.",
+                        TypeRole::Fine,
+                        Tone::Bad,
+                        look,
+                    ))
+                    .child(form_text(
+                        "Other devices show this name.",
+                        TypeRole::Fine,
+                        Tone::Warn,
+                        look,
+                    ))
+                    .child(TextField::new(&self.compact_field).compact())
+                    .child(TextField::new(&self.in_place_field).in_place())
+                    .into_any_element(),
+                SectionHeader::new("A value to copy").into_any_element(),
+                div()
+                    .w(look.spaced(420.0))
+                    .child(
+                        CopyField::new("story-copy", "server address", "https://koan.example.org")
+                            .description("Type this into the app you are signing in."),
+                    )
+                    .into_any_element(),
+                SectionHeader::new("Details on request").into_any_element(),
+                Disclosure::new("story-disclosure", "Advanced")
+                    .child(text(
+                        "The port other devices reach this one at.",
+                        TypeRole::Control,
+                        Tone::Muted,
+                        look,
+                    ))
                     .into_any_element(),
                 SectionHeader::new("Bare on a surface").into_any_element(),
                 div()
@@ -1147,6 +1207,28 @@ impl StoryContent {
                     .action("retry", |_, _, _| {})
                     .action("cancel", |_, _, _| {})
                     .into_any_element(),
+                SectionHeader::new("States").into_any_element(),
+                row()
+                    .child(Status::new("connected", Tone::Ok))
+                    .child(Status::new("out of date", Tone::Warn))
+                    .child(Status::new("refused", Tone::Bad))
+                    .child(Status::new("queued", Tone::Muted))
+                    .child(Status::new("configured", Tone::Ink))
+                    .child(Status::new("checking", Tone::Muted).busy(true))
+                    .into_any_element(),
+                SectionHeader::new("Notices").into_any_element(),
+                form_note(
+                    "This device has been signed out.",
+                    Icon::Warning,
+                    Tone::Bad,
+                    look,
+                ),
+                form_note(
+                    "The server is older than this app.",
+                    Icon::Warning,
+                    Tone::Warn,
+                    look,
+                ),
                 SectionHeader::new("Status line").into_any_element(),
                 StatusLine::new("Signed in as james.", Tone::Muted, Some(Icon::Success))
                     .into_any_element(),

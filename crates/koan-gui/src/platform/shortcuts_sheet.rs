@@ -142,14 +142,13 @@ impl Render for ShortcutsSheet {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(|_, _: &Dismiss, _, cx| cx.emit(Dismissed)))
-            .child(sheet::head(
-                "keyboard shortcuts",
-                vec![done.into_any_element()],
-                &look,
-            ))
             .child(
                 sheet::body("shortcuts-sheet-scroll", &look)
-                    .pt(look.space(Space::L))
+                    .head(sheet::head(
+                        "keyboard shortcuts",
+                        vec![done.into_any_element()],
+                        &look,
+                    ))
                     .gap(look.space(Space::L))
                     .child(columns(&HOTKEYS.iter().chain(LISTS).collect::<Vec<_>>()))
                     .child(crate::components::Divider::horizontal())

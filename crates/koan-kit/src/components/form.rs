@@ -10,7 +10,7 @@ use gpui::prelude::*;
 use gpui::*;
 
 use super::ScrollArea;
-use crate::theme::{Icon, KoanIcon, KoanStyled, Look, Space, Tone, TypeRole, label};
+use crate::theme::{Icon, KoanIcon, KoanStyled, Look, MARK, Space, Tone, TypeRole, label};
 
 /// Where a form's controls start, before spacing's scale: the Mac's label
 /// column.
@@ -65,7 +65,7 @@ impl Form {
                 .when(look.touch && !look.compact, |d| {
                     d.max_w(look.spaced(REGULAR_MEASURE)).mx_auto()
                 })
-                .p(look.space(Space::Xl))
+                .p(look.space(Space::L))
                 // A phone's forms keep to the margin its pages keep to.
                 .when(look.touch, |d| d.px(super::RowMetrics::page_margin(look)))
                 .children(self.sections),
@@ -322,16 +322,20 @@ pub fn form_text(text: impl Into<SharedString>, role: TypeRole, tone: Tone, look
         .child(text.into())
 }
 
-/// A line with a glyph before it in a form: a warning, a state.
+/// A notice in a form, a warning or a state: its glyph and words in
+/// `control`, in its tone, behind a 2-point rule in the same.
 pub fn form_note(text: impl Into<SharedString>, icon: Icon, tone: Tone, look: &Look) -> AnyElement {
     let color = look.text_color(tone);
     div()
         .flex()
         .items_start()
-        .gap(look.space(Space::Xs))
-        .text_role(TypeRole::Meta, look)
+        .gap(look.space(Space::S))
+        .pl(look.space(Space::M))
+        .border_l(MARK)
+        .border_color(color)
+        .text_role(TypeRole::Control, look)
         .text_color(color)
-        .child(KoanIcon::new(icon).role(TypeRole::Meta).color(color))
+        .child(KoanIcon::new(icon).role(TypeRole::Control).color(color))
         .child(div().flex_1().child(text.into()))
         .into_any_element()
 }
