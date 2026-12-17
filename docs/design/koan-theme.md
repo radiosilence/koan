@@ -120,7 +120,7 @@ Three weights, assigned by the [rules](#rules); labels are lowercase and stay on
 - **Text button:** the label in `muted`, no outline, used in bars ("clear", "sleep"). Hover: `ink`.
 - **Icon button** (transport): the glyph in `ink`, at least 44 × 44 pt to hit, with no outline, except play/pause, which has a square 1-point `ink` outline.
 - **Toolbar button** (Mac): the glyph in `ink` centred in a 36 × 36 pt cell, the size of the platform’s toolbar button. `surface` under the pointer, `hover` pressed. Back, forward, the sidebar and lyrics toggles, filter, sort and select.
-- **Disabled:** label and outline at 40 % opacity.
+- **Disabled:** label and outline at 40 % opacity. A filled button fades its fill alone, so the label still reads on it.
 - **Focus** (keyboard, and tvOS): a 2-point `accent` ring outside the control. On a television, no lift, shadow or glass.
 
 Whatever a button draws takes the click: its outline, its padding and the cell around its glyph, not only the glyph's own strokes. A label drawn by hand in a plain button sets a content shape over all of it.

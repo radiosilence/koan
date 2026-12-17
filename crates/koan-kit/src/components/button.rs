@@ -390,7 +390,14 @@ impl RenderOnce for Button {
                 let bordered = window.pixel_snap(look.line_height(ButtonKind::Bordered.role()))
                     + window.pixel_snap(look.spaced(vertical)) * 2.0
                     + window.pixel_snap(look.hairline) * 2.0;
-                button.min_h(bordered.max(look.target())).bg(rest)
+                // GPUI fades each quad and glyph apart, which would blend
+                // the label into its fill: disabled, only the fill fades.
+                let ground = if self.disabled {
+                    rest.opacity(DISABLED_OPACITY)
+                } else {
+                    rest
+                };
+                button.min_h(bordered.max(look.target())).bg(ground)
             }
             _ => button.min_h(look.target()),
         };
@@ -398,7 +405,9 @@ impl RenderOnce for Button {
             button = button.border(look.hairline).border_color(outline);
         }
         if self.disabled {
-            button = button.opacity(DISABLED_OPACITY);
+            button = button.when(kind != ButtonKind::Prominent, |b| {
+                b.opacity(DISABLED_OPACITY)
+            });
         } else {
             // GPUI turns Enter and Space on the focused button into a click.
             button = track(button, &state).track_focus(&handle).cursor_pointer();
