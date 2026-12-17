@@ -20,7 +20,8 @@ use crate::theme::{
 /// controls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonKind {
-    /// The accent outline: what the screen is for.
+    /// Filled with the accent, as tall as a bordered button: what the
+    /// screen is for.
     Prominent,
     /// The label in `ink`, no outline.
     Standard,
@@ -57,7 +58,8 @@ impl ButtonKind {
     /// Padding, vertical then horizontal, in points before spacing's scale.
     fn padding(self) -> (f32, f32) {
         match self {
-            ButtonKind::Prominent => (12.0, 20.0),
+            // Its height is a bordered button's, set where it is drawn.
+            ButtonKind::Prominent => (0.0, 20.0),
             ButtonKind::Standard => (8.0, 4.0),
             ButtonKind::Compact => (4.0, 2.0),
             ButtonKind::Bordered => (6.0, 12.0),
@@ -91,9 +93,7 @@ impl ButtonKind {
         let glyph = px(crate::theme::icons::side(look.points(self.role())));
         let (vertical, _) = self.padding();
         let outline = match self {
-            ButtonKind::Prominent | ButtonKind::Bordered | ButtonKind::IconOutlined => {
-                look.hairline
-            }
+            ButtonKind::Bordered | ButtonKind::IconOutlined => look.hairline,
             _ => px(0.0),
         };
         let side = glyph + look.spaced(vertical) * 2.0 + outline * 2.0;
@@ -259,10 +259,14 @@ impl RenderOnce for Button {
         };
         let rest = look.text_color(tone);
         let ink = look.palette.ink.hsla();
+        let bg = look.palette.bg.hsla();
         // Text colour fades through a colour slot, for the kinds whose text
         // changes; fills are shader quads (`transition`). Both move on the
         // GPU.
         let color = match kind {
+            // Cut out of its fill, which is a text colour so that the label
+            // reads on it: `ink` where the accent does not reach 4.5:1.
+            ButtonKind::Prominent => bg,
             // Under touch nothing hovers: a text button in its default tone
             // rests at the colour the pointer would bring it to.
             ButtonKind::Text if look.touch => {
@@ -300,7 +304,6 @@ impl RenderOnce for Button {
             _ => rest,
         };
         let outline = match kind {
-            ButtonKind::Prominent => Some(look.color(Tone::Accent)),
             ButtonKind::Bordered if self.destructive => Some(look.palette.bad.hsla()),
             ButtonKind::Bordered => Some(look.palette.muted.hsla()),
             ButtonKind::IconOutlined => Some(look.palette.ink.hsla()),
@@ -332,6 +335,13 @@ impl RenderOnce for Button {
             "a glyph-only button says what it does in a tooltip: make it with Button::icon_only"
         );
         let role = self.role.unwrap_or_else(|| kind.role());
+        // What a press's answer is drawn in: the accent would not show on
+        // the accent.
+        let answer_color = if kind == ButtonKind::Prominent {
+            bg
+        } else {
+            look.accent.hsla()
+        };
         // Play and pause fold into each other as the state they show moves,
         // whoever moved it; the glyph is drawn by the program meanwhile.
         // Only a glyph alone, a toggle's face, or copy turning to its tick
@@ -346,7 +356,7 @@ impl RenderOnce for Button {
                 .seen(cx)
                 .and_then(|from| super::answer::glyph_motion(from, mark))
             {
-                answers.follow(mark, answer, look.accent.hsla(), window, cx);
+                answers.follow(mark, answer, answer_color, window, cx);
             } else {
                 answers.note(mark, cx);
             }
@@ -373,23 +383,41 @@ impl RenderOnce for Button {
                 let side = TOOLBAR_BUTTON.max(look.target());
                 button.min_w(side).h(side)
             }
+            // A bordered button's height, so the two line up in a row: each
+            // part snapped to the pixel, as layout snaps the bordered one's.
+            ButtonKind::Prominent => {
+                let (vertical, _) = ButtonKind::Bordered.padding();
+                let bordered = window.pixel_snap(look.line_height(ButtonKind::Bordered.role()))
+                    + window.pixel_snap(look.spaced(vertical)) * 2.0
+                    + window.pixel_snap(look.hairline) * 2.0;
+                // GPUI fades each quad and glyph apart, which would blend
+                // the label into its fill: disabled, only the fill fades.
+                let ground = if self.disabled {
+                    rest.opacity(DISABLED_OPACITY)
+                } else {
+                    rest
+                };
+                button.min_h(bordered.max(look.target())).bg(ground)
+            }
             _ => button.min_h(look.target()),
         };
         if let Some(outline) = outline {
             button = button.border(look.hairline).border_color(outline);
         }
         if self.disabled {
-            button = button.opacity(DISABLED_OPACITY);
+            button = button.when(kind != ButtonKind::Prominent, |b| {
+                b.opacity(DISABLED_OPACITY)
+            });
         } else {
             // GPUI turns Enter and Space on the focused button into a click.
             button = track(button, &state).track_focus(&handle).cursor_pointer();
             if let Some(on_click) = self.on_click.clone() {
-                let (answers, accent) = (answers.clone(), look.accent.hsla());
+                let answers = answers.clone();
                 #[allow(clippy::arc_with_non_send_sync)] // handlers run on the main thread only
                 let press: Handler<ClickEvent> = Arc::new(move |event, window, cx| {
                     // A glyph that morphs answers as its state lands.
                     if !morphing {
-                        answers.start(answer, accent, cx);
+                        answers.start(answer, answer_color, cx);
                     }
                     on_click(event, window, cx)
                 });
@@ -398,7 +426,8 @@ impl RenderOnce for Button {
             }
         }
 
-        // Fills: the outlined kinds' pressed `hover`. The toolbar button has
+        // Fills: the outlined kind's pressed `hover`, and the prominent
+        // one's own fill, dimmed under the pointer and further pressed. The toolbar button has
         // none; its glyph changes colour instead.
         // Under touch every button with a ground or a word dims while the
         // finger is down, as a touch screen's do, and the outlined kinds'
@@ -410,6 +439,18 @@ impl RenderOnce for Button {
                 ButtonKind::Toolbar | ButtonKind::Link | ButtonKind::Text
             );
         match kind {
+            ButtonKind::Prominent => {
+                let hover = transition(child(&self.id, "hover-fill"), hovered, window, cx);
+                let press = transition(
+                    child(&self.id, "press-fill"),
+                    pressed || self.selected,
+                    window,
+                    cx,
+                );
+                button = button
+                    .child(fill(bg.opacity(0.1), &hover))
+                    .child(fill(bg.opacity(0.1), &press));
+            }
             _ if touch_dim => {
                 let press = transition(
                     child(&self.id, "press-fill"),
@@ -419,7 +460,7 @@ impl RenderOnce for Button {
                 );
                 button = button.child(fill(look.palette.hover.hsla().opacity(0.5), &press));
             }
-            ButtonKind::Prominent | ButtonKind::IconOutlined => {
+            ButtonKind::IconOutlined => {
                 let press = transition(
                     child(&self.id, "press-fill"),
                     pressed || self.selected,
@@ -573,6 +614,31 @@ mod tests {
         press(cx, "enter");
         assert_eq!(clicks.get()[2], 0, "a disabled button was clicked");
         assert_eq!(node(cx, "remove").1["disabled"], true);
+    }
+
+    /// A page's main action and the bordered one beside it line up, with a
+    /// glyph or without.
+    #[gpui::test]
+    fn a_prominent_button_is_as_tall_as_a_bordered_one(cx: &mut TestAppContext) {
+        let (_, cx) = stage(cx, |_, _| {
+            vec![
+                (
+                    "upload",
+                    Button::new("upload", ButtonKind::Prominent)
+                        .icon(Icon::Add)
+                        .label("upload")
+                        .into_any_element(),
+                ),
+                (
+                    "new album",
+                    Button::new("new-album", ButtonKind::Bordered)
+                        .label("new album")
+                        .into_any_element(),
+                ),
+            ]
+        });
+        let mut height = |name| cx.debug_bounds(name).unwrap().size.height;
+        assert_eq!(height("upload"), height("new album"));
     }
 
     #[gpui::test]
