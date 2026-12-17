@@ -145,7 +145,7 @@ The label leads in `body`, `ink`, lowercase, whether the row is a toggle, a pick
 
 ### Slider
 
-A 1-point `rule` track with a 3-point `accent` fill up to the value, and a square 8 × 8 `ink` thumb shown only on hover, focus or drag. The hit area is 44 points tall. Times or values sit at either end in `fine`, `muted`.
+A 1-point `rule` track with a 3-point `accent` fill up to the value, and a square 8 × 8 `ink` thumb shown only on hover, focus or drag, and always under touch. The hit area is 44 points tall. Times or values sit at either end in `fine`, `muted`.
 
 ### List row
 

@@ -15,8 +15,9 @@ use super::{Handler, accessible, child, focus, pointer, ring, track};
 use crate::theme::{DISABLED_OPACITY, HAIRLINE, HIT, KoanStyled, Look, Space, TypeRole, label};
 
 /// A 1-point `rule` track with a 3-point accent fill up to the value, and a
-/// square 8 × 8 `ink` thumb shown only on hover, focus or drag. The values
-/// at either end sit in `fine`, `muted`.
+/// square 8 × 8 `ink` thumb shown only on hover, focus or drag, and always
+/// under touch, where nothing hovers. The values at either end sit in
+/// `fine`, `muted`.
 #[derive(IntoElement)]
 pub struct Slider {
     id: ElementId,
@@ -33,6 +34,8 @@ pub struct Slider {
     pending: bool,
     /// The desktop's density: a 20-point rail, as the Mac's seek bar has.
     compact: bool,
+    /// How far above and below the rail a finger still takes it.
+    touch_room: (Pixels, Pixels),
     on_change: Option<Handler<f32>>,
     on_commit: Option<Handler<()>>,
     glide: Option<Glide>,
@@ -352,6 +355,7 @@ impl Slider {
             disabled: false,
             pending: false,
             compact: false,
+            touch_room: (px(0.0), px(0.0)),
             on_change: None,
             on_commit: None,
             glide: None,
@@ -432,6 +436,14 @@ impl Slider {
         self
     }
 
+    /// Under touch, how far above and below itself the slider takes a
+    /// finger, its layout unchanged: a compact one's way to a full touch
+    /// target where the space around it is free.
+    pub fn touch_room(mut self, above: Pixels, below: Pixels) -> Self {
+        self.touch_room = (above, below);
+        self
+    }
+
     /// What each step of a drag or a key does, given the value from 0 to 1.
     pub fn on_change(mut self, handler: impl Fn(&f32, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Arc::new(handler));
@@ -465,6 +477,18 @@ struct Drag {
     sent: Option<f32>,
 }
 
+/// Whether a finger that has gone `moved` from where it landed is dragging
+/// the value: sideways, and further than a finger wobbles.
+fn drags(moved: Point<Pixels>) -> bool {
+    moved.x.abs() >= TOUCH_SLOP && moved.x.abs() > moved.y.abs()
+}
+
+/// Whether a finger that has gone `moved` is still where it landed, so that
+/// lifting it is a tap.
+fn taps(moved: Point<Pixels>) -> bool {
+    moved.x.abs() < TOUCH_SLOP && moved.y.abs() < TOUCH_SLOP
+}
+
 fn at(bounds: Bounds<Pixels>, position: Point<Pixels>) -> f32 {
     let width = f32::from(bounds.size.width);
     if width <= 0.0 {
@@ -488,7 +512,7 @@ impl RenderOnce for Slider {
         };
         let focused = handle.is_focused(window);
         let pending = self.pending && !self.disabled;
-        let thumb = !self.disabled && (hovered || pressed || focused || pending);
+        let thumb = !self.disabled && (look.touch || hovered || pressed || focused || pending);
         let thumb_ink = if pending {
             look.palette.muted.hsla()
         } else {
@@ -503,16 +527,14 @@ impl RenderOnce for Slider {
         // A drag that began on this slider: where it was pressed, and the
         // value it last sent, if any. A move is compared with that, not with
         // the value drawn, which an owner that has not redrawn yet still
-        // holds. Set and cleared without a notify: nothing is drawn from it;
-        // the press redraws the slider (`track`), which registers the drag's
-        // listeners.
+        // holds. Set and cleared without a notify: nothing is drawn from it.
         let dragging = window.use_keyed_state(child(&self.id, "dragging"), cx, |_, _| None::<Drag>);
-        let drag_live = dragging.read(cx).is_some();
         let measure = track_bounds.clone();
         let rail_id = child(&self.id, "rail");
-        // Window-wide listeners only while a drag is under way: a slider at
-        // rest costs the window's other mouse events nothing.
-        let drag_moves = (!self.disabled && drag_live)
+        // Listening whether or not a drag is under way: a press can be moved
+        // and let go before the next frame, which is too soon for listeners
+        // registered in answer to it.
+        let drag_moves = (!self.disabled)
             .then(|| self.on_change.clone())
             .flatten()
             .map(|on_change| (on_change, self.on_commit.clone(), dragging.clone()));
@@ -567,17 +589,10 @@ impl RenderOnce for Slider {
                                 // A touch moves nothing until it has gone
                                 // sideways further than a finger wobbles: one
                                 // landing here on its way to a swipe home
-                                // must not seek. One that goes up or down
-                                // first was never meant for the slider, and
-                                // is let go without a value.
-                                if drag.sent.is_none() {
-                                    let moved = event.position - drag.from;
-                                    if moved.x.abs() < TOUCH_SLOP {
-                                        if moved.y.abs() >= TOUCH_SLOP {
-                                            moving.update(cx, |d, _| *d = None);
-                                        }
-                                        return;
-                                    }
+                                // must not seek. One that strays up or down
+                                // first still drags once it goes sideways.
+                                if drag.sent.is_none() && !drags(event.position - drag.from) {
+                                    return;
                                 }
                                 let to = at(bounds, event.position);
                                 if drag.sent != Some(to) {
@@ -608,8 +623,13 @@ impl RenderOnce for Slider {
                                 }
                                 tapped(&drag.before, window, cx);
                             } else if drag.sent.is_none() {
-                                // A touch that never moved: a tap, which sets
-                                // the value where it lifted.
+                                // A tap, or a flick that lifted before any
+                                // move was heard, sets the value where it
+                                // lifted; a swipe up or down sets nothing.
+                                let moved = event.position - drag.from;
+                                if !taps(moved) && !drags(moved) {
+                                    return;
+                                }
                                 tapped(&at(bounds, event.position), window, cx);
                             }
                             if let Some(on_commit) = &on_commit {
@@ -780,25 +800,35 @@ impl RenderOnce for Slider {
             }
             let down_bounds = track_bounds.clone();
             let step = self.step;
-            let touch = look.touch;
-            rail = rail.koan_touch_drag(&look).on_mouse_down(
-                MouseButton::Left,
-                move |event, window, cx| {
-                    // Outside a touch window the value is set as the press
-                    // lands; in one, every press is taken for a finger, which
-                    // waits until it moves or lifts.
-                    if touch {
-                        dragging.update(cx, |d, _| {
-                            *d = Some(Drag {
-                                from: event.position,
-                                before: value,
-                                sent: None,
-                            })
-                        });
-                        return;
-                    }
-                    let bounds = *down_bounds.read(cx);
-                    let to = at(bounds, event.position);
+            if look.touch {
+                // In a touch window every press is taken for a finger, which
+                // waits until it moves or lifts. It is taken over the room
+                // around the rail too, as far as the ends' words, so the
+                // thumb can be caught where it stands at either end.
+                let (above, below) = self.touch_room;
+                let beside = look.space(Space::S);
+                rail = rail.child(
+                    div()
+                        .id(child(&self.id, "touch"))
+                        .absolute()
+                        .top(-above)
+                        .bottom(-below)
+                        .left(-beside)
+                        .right(-beside)
+                        .koan_touch_drag(&look)
+                        .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+                            dragging.update(cx, |d, _| {
+                                *d = Some(Drag {
+                                    from: event.position,
+                                    before: value,
+                                    sent: None,
+                                })
+                            });
+                        }),
+                );
+            } else {
+                rail = rail.on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                    let to = at(*down_bounds.read(cx), event.position);
                     dragging.update(cx, |d, _| {
                         *d = Some(Drag {
                             from: event.position,
@@ -807,8 +837,8 @@ impl RenderOnce for Slider {
                         })
                     });
                     down(&to, window, cx);
-                },
-            );
+                });
+            }
             slider = track(slider, &state)
                 .track_focus(&handle)
                 .cursor_pointer()
@@ -1116,6 +1146,8 @@ mod tests {
             div().w_full().h(px(60.)).flex().items_center().child(
                 div().flex_1().child(
                     Slider::new("slider", self.value)
+                        .compact()
+                        .touch_room(px(12.), px(12.))
                         .on_change(move |value, _, cx| {
                             let value = *value;
                             changed.update(cx, |this, cx| {
@@ -1240,6 +1272,48 @@ mod tests {
             (dragged, commits),
             "a vertical swipe set the slider"
         );
+
+        // One that strays up or down before it goes sideways still drags.
+        send(
+            cx,
+            window,
+            vec![
+                touch(Started, 200., 30.),
+                touch(Moved, 204., 42.),
+                touch(Moved, 500., 42.),
+                touch(Ended, 500., 42.),
+            ],
+        );
+        let (strayed, commits) = read(cx);
+        assert!(strayed > dragged, "a stray finger lost its drag");
+
+        // Landing in the room above the rail takes it.
+        send(
+            cx,
+            window,
+            vec![touch(Started, 300., 10.), touch(Ended, 300., 10.)],
+        );
+        let (above, now) = read(cx);
+        assert!(above < strayed, "a tap above the rail was not taken");
+        assert_eq!(now, commits + 1);
+
+        // A tap over before any frame is drawn, and a flick likewise.
+        for (to, moves) in [(600., false), (200., true)] {
+            let (before, commits) = read(cx);
+            let from = if moves { 400. } else { to };
+            cx.update_window(window, |_, window, cx| {
+                window.dispatch_event(touch(Started, from, 30.), cx);
+                if moves {
+                    window.dispatch_event(touch(Moved, to, 30.), cx);
+                }
+                window.dispatch_event(touch(Ended, to, 30.), cx);
+                window.draw(cx).clear(cx);
+            })
+            .unwrap();
+            let (after, now) = read(cx);
+            assert_ne!(after, before, "a quick touch to {to} was lost");
+            assert_eq!(now, commits + 1);
+        }
     }
 
     struct Wrap(Entity<Touched>);

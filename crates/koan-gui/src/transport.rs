@@ -1513,6 +1513,8 @@ pub(super) fn known_duration(stream_ms: u64, library_ms: Option<u64>) -> u64 {
 /// track plays and at each new anchor; paused, stopped or past the track's
 /// end it says nothing, so a koan at rest costs nothing.
 pub struct Seek {
+    /// What it is drawn in, which says how much room a finger has around it.
+    form: Form,
     playhead: Entity<Playhead>,
     playback: Entity<Playback>,
     /// Whether the window shows: hidden, no timer runs.
@@ -1577,6 +1579,7 @@ impl Seek {
             subscriptions.push(cx.observe(&transfers, |_, _, cx| cx.notify()));
         }
         let mut seek = Self {
+            form: Form::Bar,
             _subscriptions: subscriptions,
             visible: window.visibility() == WindowVisibility::Visible,
             playhead: mirror.playhead,
@@ -1591,6 +1594,11 @@ impl Seek {
         };
         seek.schedule(cx);
         seek
+    }
+
+    pub(super) fn set_form(&mut self, form: Form, cx: &mut Context<Self>) {
+        self.form = form;
+        cx.notify();
     }
 
     fn moved(&mut self, cx: &mut Context<Self>) {
@@ -1705,7 +1713,13 @@ impl Render for Seek {
             .thumb
             .map_or(position, |t| (t.share() as f64 * duration as f64) as u64);
         let (change, commit) = (cx.entity(), cx.entity());
-        let _ = p;
+        // Now Playing has room either side of the bar for a finger; in the
+        // transport bar the controls' hit row ends where the seek row starts.
+        let room = p.look.space(Space::M);
+        let above = match self.form {
+            Form::Bar => Pixels::ZERO,
+            Form::Mini | Form::Full => room,
+        };
         // How far a track still downloading can be played, moving as its
         // bytes arrive; nothing once the file is all here.
         let reach = self
@@ -1719,6 +1733,7 @@ impl Render for Seek {
         let slider = Slider::new("seek", share)
             .named("seek")
             .compact()
+            .touch_room(above, room)
             // An arrow key moves five seconds, not a twentieth of the track.
             .when(duration > 0, |s| {
                 s.step((SEEK_KEY_MS as f32 / duration as f32).min(1.0))
