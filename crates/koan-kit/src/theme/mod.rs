@@ -915,7 +915,7 @@ impl Look {
     }
 
     /// A length on spacing's scale for a padding the spec gives in points
-    /// that are not steps of the scale (a prominent button's 12 × 20).
+    /// that are not steps of the scale (a bordered button's 6 × 12).
     pub fn spaced(&self, points: f32) -> Pixels {
         px(points * self.scale.space)
     }

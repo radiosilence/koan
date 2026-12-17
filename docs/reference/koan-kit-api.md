@@ -1751,7 +1751,8 @@ controls.
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonKind {
-    /// The accent outline: what the screen is for.
+    /// Filled with the accent, as tall as a bordered button: what the
+    /// screen is for.
     Prominent,
     /// The label in `ink`, no outline.
     Standard,
@@ -11079,7 +11080,7 @@ pub struct Look {
 - `pub fn spaced(&self, points: f32) -> Pixels`
 
   A length on spacing's scale for a padding the spec gives in points
-  that are not steps of the scale (a prominent button's 12 × 20).
+  that are not steps of the scale (a bordered button's 6 × 12).
 
 - `pub fn sized(&self, points: f32) -> Pixels`
 
