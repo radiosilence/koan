@@ -222,6 +222,17 @@ enum End {
     Foot,
 }
 
+impl End {
+    /// How far the body's content has gone past this end.
+    fn past(self, scroll: &ScrollHandle) -> Pixels {
+        let offset = -scroll.offset().y;
+        match self {
+            End::Head => offset,
+            End::Foot => scroll.max_offset().y - offset,
+        }
+    }
+}
+
 /// A bar held over one end of a sheet's body: how tall it was last laid
 /// out, and whether the body is under it.
 struct Held {
@@ -254,15 +265,14 @@ impl Held {
         cx: &App,
     ) -> Div {
         let state = held.read(cx);
-        let ground = super::insets::frost(&state.frost, state.under, true, look);
+        // A blur reaches past the bar's edge to what stands beside it, so it
+        // comes in with the distance scrolled: none at rest.
+        let blur = end.past(scroll).clamp(px(0.), super::insets::FROST_BLUR);
+        let ground = super::insets::frost(&state.frost, state.under, blur, true, look);
         let (held, scroll) = (held.clone(), scroll.clone());
         let probe = canvas(
             move |bounds, window, cx| {
-                let offset = -scroll.offset().y;
-                let under = match end {
-                    End::Head => offset > px(0.5),
-                    End::Foot => offset < scroll.max_offset().y - px(0.5),
-                };
+                let under = end.past(&scroll) > px(0.5);
                 let height = bounds.size.height;
                 let was = held.read(cx);
                 if was.under == under && was.height == height {
@@ -271,15 +281,12 @@ impl Held {
                 if was.under != under {
                     super::insets::fade_frost(&was.frost, under);
                 }
-                let redraw = was.height != height || !super::SHADED;
                 held.update(cx, |held, _| {
                     held.height = height;
                     held.under = under;
                 });
-                if redraw {
-                    // A refresh is not taken while the window draws.
-                    window.on_next_frame(|window, _| window.refresh());
-                }
+                // A refresh is not taken while the window draws.
+                window.on_next_frame(|window, _| window.refresh());
             },
             |_, _, _, _| {},
         )

@@ -305,7 +305,7 @@ pub fn page_shown(page: impl Hash, window: &mut Window, cx: &mut App) {
 }
 
 /// How much a frosted ground blurs what lies under it.
-const FROST_BLUR: Pixels = px(14.);
+pub(super) const FROST_BLUR: Pixels = px(14.);
 /// How much of the ground's colour a frosted ground lays over the blur.
 const FROST_TINT: f32 = 0.45;
 /// A frost's tint: track 0 how much of it shows; `u[0..4]` its colour.
@@ -368,17 +368,18 @@ impl RenderOnce for Frost {
         // sets the transport apart from the page. The ground stays for less
         // transparency, and as the whole frost where nothing blurs.
         let tinted = !SHADED || look.opaque || matches!(self.edge, Edge::Foot);
-        frost(&animated, under, tinted, &look)
+        frost(&animated, under, FROST_BLUR, tinted, &look)
     }
 }
 
-/// A frosted ground filling its parent: what lies under it blurred, whole
-/// from the first pixel to the last, and where `tinted` the page's ground
+/// A frosted ground filling its parent: what lies under it blurred by
+/// `blur`, whole from the first pixel to the last, and where `tinted` the page's ground
 /// laid over it as far as `animated`'s track 0 says. With less transparency
 /// asked for, the ground alone, opaque.
 pub(super) fn frost(
     animated: &Animated,
     under: bool,
+    blur: Pixels,
     tinted: bool,
     look: &Look,
 ) -> impl IntoElement + use<> {
@@ -388,7 +389,8 @@ pub(super) fn frost(
     } else {
         ground.opacity(FROST_TINT)
     };
-    let blur = (!look.opaque).then(|| div().absolute().inset_0().backdrop_blur(FROST_BLUR));
+    let blur =
+        (!look.opaque && blur > px(0.0)).then(|| div().absolute().inset_0().backdrop_blur(blur));
     let tint = tinted.then(|| {
         if SHADED {
             animated.set_color(0, color);

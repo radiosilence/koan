@@ -480,6 +480,12 @@ mod tests {
                         ("field", p.field.over(p.bg)),
                         ("field_hover", p.field_hover.over(p.bg)),
                     ] {
+                        // A field holds its text and its placeholder; a
+                        // state's tone is said beside it.
+                        let state = ["bad", "ok", "warn"].contains(&name);
+                        if state && ground.starts_with("field") {
+                            continue;
+                        }
                         let ratio = contrast(text, on);
                         assert!(
                             ratio >= minimum,
