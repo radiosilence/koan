@@ -154,7 +154,7 @@ mod field {
         /// `width` by `height` pixels.
         #[must_use]
         pub fn of_rgba(rgba: &[u8], width: u32, height: u32) -> Option<Self> {
-            let (w, h) = (width as usize, height as usize);
+            let (across, down) = (width as usize, height as usize);
             if w == 0 || h == 0 || rgba.len() != w.checked_mul(h)?.checked_mul(4)? {
                 return None;
             }
@@ -165,7 +165,7 @@ mod field {
             let cell = SIDE / KEPT;
             let mut out = [0; Self::BYTES];
             for (at, byte) in out.iter_mut().enumerate() {
-                let (x, y, c) = (at / 3 % KEPT, at / 3 / KEPT, at % 3);
+                let (x, y, channel) = (at / 3 % KEPT, at / 3 / KEPT, at % 3);
                 let mut sum = 0.0;
                 for dy in 0..cell {
                     for dx in 0..cell {
@@ -192,6 +192,10 @@ mod field {
         /// The picture a [`Wash`](super::Wash) draws, as a PNG: the colours held where text over them still reads, for the
         /// dark scheme on its left half and the light on its right.
         #[must_use]
+        #[expect(
+            clippy::missing_panics_doc,
+            reason = "the pixels always fill the size given, and a Vec takes every write"
+        )]
         pub fn png(&self, level: Level) -> Vec<u8> {
             let lab = self.drawn();
             let mut rgb = Vec::with_capacity(DRAWN * 2 * DRAWN * 3);
@@ -224,8 +228,10 @@ mod field {
         fn drawn(&self) -> Vec<[f64; 3]> {
             let lab: Vec<[f64; 3]> = self
                 .0
-                .chunks_exact(3)
-                .map(|c| lab([linear(c[0]), linear(c[1]), linear(c[2])]))
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|texel| lab(texel.map(linear)))
                 .collect();
             let taps: Vec<([usize; 4], [f64; 4])> = (0..DRAWN)
                 .map(|at| {
@@ -364,6 +370,10 @@ mod field {
         (gamma(v.clamp(0.0, 1.0)) * 255.0).round() as u8
     }
 
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the colour spaces' own names"
+    )]
     fn lab([r, g, b]: [f64; 3]) -> [f64; 3] {
         let l = (0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_994_5 * b).cbrt();
         let m = (0.211_903_498_2 * r + 0.680_699_545_1 * g + 0.107_396_956_6 * b).cbrt();
