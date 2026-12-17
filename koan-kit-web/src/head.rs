@@ -488,7 +488,7 @@ mod tests {
         assert!(bar.starts_with("<header class=\"topbar\">"), "{bar}");
         assert!(
             bar.contains(
-                "<a href=\"/\" class=\"wordmark\" aria-label=\"dither: your albums\">dïther</a>"
+                "<a href=\"/\" class=\"wordmark\" aria-label=\"dïther: your albums\">dïther</a>"
             ),
             "{bar}"
         );
