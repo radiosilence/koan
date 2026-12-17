@@ -7655,8 +7655,9 @@ Implements `RenderOnce`.
 #### `Slider`
 
 *struct* · A 1-point `rule` track with a 3-point accent fill up to the value, and a
-square 8 × 8 `ink` thumb shown only on hover, focus or drag. The values
-at either end sit in `fine`, `muted`.
+square 8 × 8 `ink` thumb shown only on hover, focus or drag, and always
+under touch, where nothing hovers. The values at either end sit in
+`fine`, `muted`.
 
 ```rust
 #[derive(IntoElement)]
@@ -7717,6 +7718,12 @@ pub struct Slider { /* private fields */ }
 
   At the desktop's density, 20 points tall rather than the touch
   target's 44: a transport's seek bar under its controls.
+
+- `pub fn touch_room(self, above: Pixels, below: Pixels) -> Self`
+
+  Under touch, how far above and below itself the slider takes a
+  finger, its layout unchanged: a compact one's way to a full touch
+  target where the space around it is free.
 
 - `pub fn on_change(self, handler: impl Fn(&f32, &mut Window, &mut App) + 'static) -> Self`
 
