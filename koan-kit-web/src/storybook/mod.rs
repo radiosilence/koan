@@ -912,7 +912,17 @@ mod tests {
             .iter()
             .map(|c| c.name.to_owned())
             .collect();
-        for (name, api) in contract::read() {
+        let read = contract::read();
+        for name in shown
+            .iter()
+            .filter(|name| name.starts_with(char::is_uppercase))
+        {
+            assert!(
+                read.contains_key(name),
+                "{name} has no contract: its module is missing from SOURCES"
+            );
+        }
+        for (name, api) in read {
             // A component is a public type with a constructor. An import map is a value `Head` takes, and the rest are
             // the arguments of one.
             let aside = ["Choice", "ImportMap", "Icon", "Glyph"];

@@ -186,6 +186,8 @@
    * component's expressions or the page's script set from the value; Firefox draws it itself. `--reach` is how far what
    * it moves through has arrived, such as a track's downloaded part, past which the track is fainter. */
   input[type="range"] {
+    --track: var(--rule);
+    --track-size: var(--hairline);
     --beyond: color-mix(in srgb, var(--rule) 40%, transparent);
     @apply h-11 cursor-pointer appearance-none border-0 bg-transparent p-0;
   }
@@ -194,8 +196,8 @@
     @apply h-[3px];
     background:
       linear-gradient(var(--brand), var(--brand)) 0 50% / var(--fill, 0%) 3px no-repeat,
-      linear-gradient(var(--rule), var(--rule)) 0 50% / var(--reach, 100%) var(--hairline) no-repeat,
-      linear-gradient(var(--beyond), var(--beyond)) 0 50% / 100% var(--hairline) no-repeat;
+      linear-gradient(var(--track), var(--track)) 0 50% / var(--reach, 100%) var(--track-size) no-repeat,
+      linear-gradient(var(--beyond), var(--beyond)) 0 50% / 100% var(--track-size) no-repeat;
   }
 
   input[type="range"]::-webkit-slider-thumb {
@@ -203,9 +205,9 @@
   }
 
   input[type="range"]::-moz-range-track {
-    height: var(--hairline);
+    height: var(--track-size);
     background:
-      linear-gradient(var(--rule), var(--rule)) 0 50% / var(--reach, 100%) 100% no-repeat,
+      linear-gradient(var(--track), var(--track)) 0 50% / var(--reach, 100%) 100% no-repeat,
       var(--beyond);
   }
 
@@ -325,6 +327,14 @@
 
   .over.icon-button {
     @apply size-12;
+  }
+
+  /* A slider over a picture: a hairline in `rule` is lost on a bright one even through the veil. */
+  input[type="range"].over {
+    --track: color-mix(in srgb, var(--ink) 65%, transparent);
+    --track-size: 2px;
+    --beyond: color-mix(in srgb, var(--ink) 30%, transparent);
+    @apply px-2;
   }
 
   /* Destructive over a picture: the veil kept, the glyph or label in `bad`. */

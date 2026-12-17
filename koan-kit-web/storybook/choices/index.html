@@ -260,7 +260,7 @@
   </div>
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="text-muted">One of a long list, or a place to step into</dt>
-    <dd class="m-0"><code class="text-strong">Choices</code>, which scrolls.</dd>
+    <dd class="m-0"><a href="../choices/#Choices">Choices</a>, which scrolls.</dd>
   </div>
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="text-muted">A value whose exact figure matters little</dt>
@@ -454,7 +454,10 @@
 
 
 <section id="Choices" class="mb-20 scroll-mt-24">
-  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title ">Choices</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"></div></div>
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Choices</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="#Choices-contract">contract</a></div></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A scrolling list of rows, each a choice: <code class="text-strong">kit::Choices::new(&#34;folders&#34;).choice(kit::Button::bordered(name).get(url))</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">For a picker whose list may be long, such as a folder&#39;s contents or the albums to move images into. It scrolls within 40% of the window&#39;s height, so what stands around it stays in place, and a <code class="text-strong">max-h-*</code> in <code class="text-strong">class</code> changes that. Each row is a <a href="../buttons/#Button">Button</a> or a <a href="../buttons/#Link">Link</a> that acts on the press, or a <a href="../choices/#Check">Check</a> that a form sends; whatever its weight, it is drawn across the whole row, keeps its case, since it names a thing, and wraps rather than being cut short. A link to the choice already made takes <code class="text-strong">current(true)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Rows a template builds with a loop are the markup of a <code class="text-strong">{% filter kit::wrap(choices) %}</code> block, <code class="text-strong">&#60;li&#62;</code> elements each holding one control, after those given. With nothing in it, it draws its <code class="text-strong">empty</code> words, if given, as a compact <a href="../status/#Empty">Empty</a>. For values to read rather than choose, <a href="../cards/#List">List</a>.</p>
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><ul class="choices max-h-48" aria-label="folders">
@@ -513,6 +516,45 @@
   </figcaption>
 </figure>
 
+  <div id="Choices-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Choices</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
+  <h3>holds</h3>
+  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Choices.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>None yet, the list named <code class="text-strong">label</code> for a screen reader.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Choices.choice" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">choice(control: Markup)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A row, after those already given: a <a href="../buttons/#Button">Button</a>, a <a href="../buttons/#Link">Link</a> or a <a href="../choices/#Check">Check</a>.</span>
+    </dd>
+  </div>
+  <div id="Choices.empty" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">empty(words: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What it says when there is nothing to choose: <code class="text-strong">&#34;this folder is empty&#34;</code>.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
 </section>
 
 
@@ -652,6 +694,24 @@
   </figcaption>
 </figure>
 
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="grid h-24 items-end bg-strong p-2">
+  <input type="range" class="slider over w-full" aria-label="position" min="0" max="240" step="any" value="60" data-reach="150" data-preserve-attr="style" data-init="(set =&#62; (set(&#39;--fill&#39;, el.value), &#39;reach&#39; in el.dataset &#38;&#38; set(&#39;--reach&#39;, el.dataset.reach)))((name, at) =&#62; el.style.setProperty(name, (+el.max &#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#39;%&#39;))" data-on:input="(set =&#62; (set(&#39;--fill&#39;, el.value), &#39;reach&#39; in el.dataset &#38;&#38; set(&#39;--reach&#39;, el.dataset.reach)))((name, at) =&#62; el.style.setProperty(name, (+el.max &#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#39;%&#39;))">
+</div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">&#60;div class=<span class="text-brand">&#34;grid h-24 items-end bg-strong p-2&#34;</span>&#62;
+  {{ kit::<span class="text-strong">Slider</span>::new(<span class="text-brand">&#34;position&#34;</span>).max(240).value(60).reach(150).stepless().over().class(<span class="text-brand">&#34;w-full&#34;</span>) }}
+&#60;/div&#62;</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;grid h-24 items-end bg-strong p-2&#34;&#62;
+  &#60;input type=&#34;range&#34; class=&#34;slider over w-full&#34; aria-label=&#34;position&#34; min=&#34;0&#34; max=&#34;240&#34; step=&#34;any&#34; value=&#34;60&#34; data-reach=&#34;150&#34; data-preserve-attr=&#34;style&#34; data-init=&#34;(set =&#38;#62; (set(&#38;#39;--fill&#38;#39;, el.value), &#38;#39;reach&#38;#39; in el.dataset &#38;#38;&#38;#38; set(&#38;#39;--reach&#38;#39;, el.dataset.reach)))((name, at) =&#38;#62; el.style.setProperty(name, (+el.max &#38;#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#38;#39;%&#38;#39;))&#34; data-on:input=&#34;(set =&#38;#62; (set(&#38;#39;--fill&#38;#39;, el.value), &#38;#39;reach&#38;#39; in el.dataset &#38;#38;&#38;#38; set(&#38;#39;--reach&#38;#39;, el.dataset.reach)))((name, at) =&#38;#62; el.style.setProperty(name, (+el.max &#38;#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#38;#39;%&#38;#39;))&#34;&#62;
+&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
   <div id="Slider-contract" class="scroll-mt-24 border-t border-rule pt-8">
     <h2 class="m-0">the <span class="normal-case">Slider</span> contract</h2>
     
@@ -703,6 +763,18 @@
     <dt class="wrap-anywhere text-strong">step(step: Amount)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>The steps it moves in, 1 unless given.</span>
+    </dd>
+  </div>
+  <div id="Slider.stepless" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">stepless()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Moves to any place rather than in steps, as through a recording (<code class="text-strong">step=&#34;any&#34;</code>), where a step would round the place a script sets.</span>
+    </dd>
+  </div>
+  <div id="Slider.over" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">over()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Laid over a picture or a video, or in a bar that is: on a veil of the ground, its track in the ink and heavier, so that it and what has arrived read on any picture.</span>
     </dd>
   </div>
   <div id="Slider.reach" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">

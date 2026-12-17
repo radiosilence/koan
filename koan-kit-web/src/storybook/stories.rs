@@ -474,6 +474,7 @@ fn fields() -> Vec<Component> {
                 entry!(kit::Slider::new("volume").value(70)),
                 entry!(kit::Slider::new("position").max(240).value(60).reach(150)),
                 entry!(kit::Slider::new("volume").value(40).disabled(true)),
+                story!(SliderOver, "story/slider_over.html"),
             ],
         },
         Component {

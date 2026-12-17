@@ -7,6 +7,7 @@
 - **`Badge`:** a small fact set apart, such as a format or a length, in the accent where it is a match. `over` lays it on a picture, and `icon_only` is a glyph named for a screen reader.
 - **`Choices`:** a scrolling list of rows to choose from, such as a picker's folders. Each is a button, a link or a `Check` drawn across the whole row, and keeps its case, since it names a thing. Apps restyled a quiet button into one, which lowercased the names.
 - **`TopBar::bare`:** a bar with no wordmark.
+- **`Slider::over`,** for a player's bar over a video: on a veil of the ground with a heavier track in the ink, so the track and how much has arrived read on a bright picture. **`Slider::stepless`** writes `step="any"`.
 - **`Pairs::stacked`:** each label over its value, for labels that are sentences and values that want the whole width.
 - **`Card::heading(level)`:** the title as a heading, 2 to 6, drawn the same at every level and in its own case.
 - **`Card::edge(tone)`:** the mark along a card's edge in any tone, such as `Tone::Ok` for the one in use. `tone` still marks only the tones that want attention, so a list can pass each card's own.

@@ -270,7 +270,7 @@
   </div>
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="text-muted">A small fact beside a thing, or over its picture</dt>
-    <dd class="m-0"><code class="text-strong">Badge</code>.</dd>
+    <dd class="m-0"><a href="../cards/#Badge">Badge</a>.</dd>
   </div>
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="text-muted">Values someone else chose</dt>
@@ -669,7 +669,9 @@
 
 
 <section id="Badge" class="mb-20 scroll-mt-24">
-  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title ">Badge</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/status/#Badge">Badge for GPUI</a></div></div>
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Badge</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/status/#Badge">Badge for GPUI</a><a href="#Badge-contract">contract</a></div></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A small fact set apart from what it is about: <code class="text-strong">kit::Badge::new(&#34;FLAC 24/96&#34;)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A format, a length, a kind: something that does not change while it is watched. How a thing stands is a <a href="../status/#Status">Status</a>, whose word and colour say whether it is well. <code class="text-strong">over</code> is one laid over a picture, placed by <code class="text-strong">class</code> within an element that is <code class="text-strong">relative</code>.</p>
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="badge">FLAC 24/96</span></div>
@@ -739,6 +741,55 @@
   </figcaption>
 </figure>
 
+  <div id="Badge-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Badge</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Badge.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(text: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>One saying <code class="text-strong">text</code>, in the case it is given.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Badge.icon" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">icon(icon: Glyph)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A glyph before its words.</span>
+    </dd>
+  </div>
+  <div id="Badge.icon_only" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">icon_only(icon: Glyph)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The glyph alone, its words its name for a screen reader and shown over it: a mark in a tile&#39;s corner.</span>
+    </dd>
+  </div>
+  <div id="Badge.accent" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">accent(on: Flag)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>In the accent: the fact is a match, such as the format that was asked for.</span>
+    </dd>
+  </div>
+  <div id="Badge.over" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">over()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Laid over a picture or a video, on a veil of the ground so that it reads on any.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
 </section>
 
 
@@ -746,6 +797,7 @@
   <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Artwork</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/covers/#Cover">Cover for GPUI</a><a href="#Artwork-contract">contract</a></div></div>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A square picture with the ensō behind it: <code class="text-strong">kit::Artwork::new(url).size(300)</code>.</p>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The ensō, faded, is what shows while the picture is on its way, where it failed to load and where there is none (<code class="text-strong">empty</code>), so a grid keeps its shape throughout. It fills the width it is given: size it with <code class="text-strong">class</code>. The picture is decoration beside the name it belongs to unless <code class="text-strong">alt</code> says what it shows.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">To dim one, such as a tile not chosen, set the opacity of the artwork and not of the <code class="text-strong">&#60;img&#62;</code> inside it, which would let the ensō show through the picture.</p>
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="flex flex-wrap gap-4">

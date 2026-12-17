@@ -1133,6 +1133,8 @@
     }
   }
   input[type="range"] {
+    --track: var(--rule);
+    --track-size: var(--hairline);
     --beyond: var(--rule);
     @supports (color: color-mix(in lab, red, red)) {
       --beyond: color-mix(in srgb, var(--rule) 40%, transparent);
@@ -1147,7 +1149,7 @@
   }
   input[type="range"]::-webkit-slider-runnable-track {
     height: 3px;
-    background: linear-gradient(var(--brand), var(--brand)) 0 50% / var(--fill, 0%) 3px no-repeat, linear-gradient(var(--rule), var(--rule)) 0 50% / var(--reach, 100%) var(--hairline) no-repeat, linear-gradient(var(--beyond), var(--beyond)) 0 50% / 100% var(--hairline) no-repeat;
+    background: linear-gradient(var(--brand), var(--brand)) 0 50% / var(--fill, 0%) 3px no-repeat, linear-gradient(var(--track), var(--track)) 0 50% / var(--reach, 100%) var(--track-size) no-repeat, linear-gradient(var(--beyond), var(--beyond)) 0 50% / 100% var(--track-size) no-repeat;
   }
   input[type="range"]::-webkit-slider-thumb {
     margin-top: calc(2.5px * -1);
@@ -1160,8 +1162,8 @@
     opacity: 0%;
   }
   input[type="range"]::-moz-range-track {
-    height: var(--hairline);
-    background: linear-gradient(var(--rule), var(--rule)) 0 50% / var(--reach, 100%) 100% no-repeat, var(--beyond);
+    height: var(--track-size);
+    background: linear-gradient(var(--track), var(--track)) 0 50% / var(--reach, 100%) 100% no-repeat, var(--beyond);
   }
   input[type="range"]::-moz-range-progress {
     height: 3px;
@@ -1421,6 +1423,18 @@
   .over.icon-button {
     width: calc(var(--spacing) * 12);
     height: calc(var(--spacing) * 12);
+  }
+  input[type="range"].over {
+    --track: var(--ink);
+    @supports (color: color-mix(in lab, red, red)) {
+      --track: color-mix(in srgb, var(--ink) 65%, transparent);
+    }
+    --track-size: 2px;
+    --beyond: var(--ink);
+    @supports (color: color-mix(in lab, red, red)) {
+      --beyond: color-mix(in srgb, var(--ink) 30%, transparent);
+    }
+    padding-inline: calc(var(--spacing) * 2);
   }
   .over.bad {
     color: var(--bad);
