@@ -10,13 +10,13 @@ New screens follow these by default; a screen that breaks one says why in its PR
 
 - **One prominent action per screen.** Controls carry one of three weights: *prominent* (the accent outline, `body` type), *standard* (the label in `ink`, no outline, `control` type) and *compact* (`meta` type, tight padding). The prominent one is what the screen is for: Play on a record, play/pause in Now Playing, Sign In, the confirm on a sheet that makes or changes something. Everything else is standard, and repeated or secondary controls (favourite, ⋯, share, cancel, every control in a table) are compact. Destructive actions are compact and in `bad`. A browsing screen (search, the library root, the queue, the device tray) has no prominent action. *Why:* when every button shouts, none of them tells the eye where to go, and a row of outlined buttons reads as a form to fill in rather than a choice to make.
 - **Shared edges.** A header's text starts on the same vertical edge as the content below it: the cover is the width of the album grid's first column, and the text column starts on its second. Headers are top-aligned, so the cover's top meets the title's first line, and the primary action aligns to that line too. On a phone, where the text beside a cover would wrap at every word, the cover stacks above the text on the same leading edge, as the iPhone's and Android's record, artist and playlist headers do. Album, artist and playlist pages share one header layout, and the library's own pages (albums, artists, tracks, the shelves, history) take the same one without a cover: the title, its count under it, and the page's actions trailing. *Why:* aligned edges let the eye run down the page without re-finding where things begin; a centred cover beside a top-aligned title leaves a ragged gap that reads as a mistake.
-- **One spacing scale.** Every gap comes from `KoanTheme.Space` (4, 8, 12, 16, 22, 32), and every rule is `KoanTheme.hairline`. Lists have no rules between rows; regions are separated by space, with at most a faint hairline. *Why:* arbitrary values drift screen by screen until nothing lines up, and a reviewer cannot tell a deliberate gap from an accident.
+- **One spacing scale.** Every gap comes from `KoanTheme.Space` (2, 4, 8, 12, 16, 22, 32), and every rule is `KoanTheme.hairline`. Lists have no rules between rows; regions are separated by space, with at most a faint hairline. *Why:* arbitrary values drift screen by screen until nothing lines up, and a reviewer cannot tell a deliberate gap from an accident.
 - **No Liquid Glass with the theme on, on any platform.** macOS, iOS, iPadOS and tvOS alike: no glass effects, materials, blurs, glass toolbar panes, glass search fields or system popovers. Every one goes through a role that draws the theme's ground or a square hairline panel in the theme and the platform's look, untouched, with it off. On the Mac a popover is the theme's panel (`.koanPopover(isPresented:arrowEdge:content:)`): square, `bg`, a hairline `rule`, no arrow, opening on whichever side of its control has more of the window; the transport's quick menus (sleep, EQ presets) and the toolbar's sort menus are `KoanMenu`, which opens that panel with its buttons as rows. Context menus and menu-bar menus are `NSMenu`, whose chrome no app can draw, and keep it. In the GPUI apps the one blur is koan-kit's `Frost` under a page's header and the transport while content passes beneath, opaque with Reduce Transparency (see [Spacing and shape](#spacing-and-shape)). *Why:* glass samples and tints whatever is behind it, so it puts the platform's look back into a design that is flat by rule, and it creeps in through defaults: every bar item, sheet and popover on the 26 releases is glass unless something says otherwise.
 - **Controls are flat and square.** A dropdown is the theme's bordered button (`KoanPicker`, `KoanListPicker`, or `.koanControl()` and `.koanMenuButton(_:)` on a `Menu`); a choice laid out in a form is ticked rows (`KoanChoices`), not AppKit's round radio buttons; segmented controls, toggles, icon toggles, fields, sliders and steppers are `KoanSegmentedPicker`, `.koanToggle()`, `KoanIconToggle`, `.koanField()`, `KoanSlider` and `KoanStepper`. The list a menu opens is the system's `NSMenu` or `UIMenu`, which no app can draw, except where `KoanMenu` draws the theme's panel on the Mac. Alerts and their fields, confirmation dialogs, context menus and the menu bar stay the system's for the same reason.
 - **No system chrome in the kōan look.** No glass, materials, rounded inset cards or system fonts. Lists and forms sit on the theme's ground with their rows' own backgrounds given up (`washedRow()` on the list's content, which the shared containers apply). A page pushed onto a stack takes `.koanPushedPage()`: a stack paints an opaque ground behind every page it pushes, black in dark mode, so each page hands over the wash as its own, or the sheet's `bg` in a sheet's stack (`.koanSheetStack()`). Sheets and trays take `.koanSheet()`: the ground, one header style, rows on `RowMetrics`. Navigation titles and subtitles are in Geist Mono, through the bar's appearance. Section headers are lowercase. The platform's look keeps all of the system's chrome. *Why:* one stray card, glass circle or proportional label is enough to make the theme look applied rather than designed, and every one found so far came from a platform default nobody asked for.
 - **A tab's own page has no title on iOS.** The queue, library, search and settings roots leave their name to the tab bar, or the iPad's sidebar, where it is already lit; the theme's back chevron names nothing, so nothing pushed above them needs it either. A title that says more than the tab stays: a search's query, the playlist or record the queue follows. *Why:* the same word twice, a centimetre apart, is the screen telling you something it has already told you.
 - **No gradient fades or scrims; the wash is the only gradient.** Bars, toolbars, panels and lists are flat. Where a bar sits on the wash (the Mac's toolbar and transport), the page stops at its edge instead of passing under it behind a fade, and legibility over the wash comes from its luminance clamp and the text tokens. A flat dim over artwork is not a fade and is allowed. *Why:* a fade reads as a second, weaker wash competing with the real one, and it hides the edge it was meant to soften.
-- **Dense views for technical data.** Tables of numbers (EQ filters, formats, transfer stats) use `meta` and `fine` type, compact rows, short labels with the full name in the menu or on hover, and right-aligned figures. *Why:* the people who open those views are reading values across rows, and the generous row height that suits a track list spreads a ten-band EQ over three screens.
+- **Dense views for technical data.** Tables of numbers (EQ filters, formats, transfer stats) use `meta` and `fine` type, compact rows (a header in `fine`, `muted`, over a hairline, rows 4 apart and columns 16), short labels with the full name in the menu or on hover, and right-aligned figures. *Why:* the people who open those views are reading values across rows, and the generous row height that suits a track list spreads a ten-band EQ over three screens.
 
 ## Tokens
 
@@ -33,10 +33,15 @@ New screens follow these by default; a screen that breaks one says why in its PR
 | `muted` | `#919191` | `#666666` | Secondary text, unselected navigation, control outlines. Was `#8c8c8c`, which is 4.3:1 on `surface` |
 | `accent` | `#7dd3a7` | `#1f7a50` | Selection, the primary action, progress, the playing row, toggles on, focus. Mint is its value with nothing playing; see [Accent](#accent) |
 | `bad` | `#ef6b73` | `#c43f3f` | Errors and destructive actions |
+| `ok` | `#7dd3a7` | `#1f7a50` | A status that is fine: connected, done, moving. Mint whatever the accent, so a status reads the same in every app |
+| `warn` | `#e6b450` | `#8a6100` | A status that needs attention but has not failed |
+| `field` | white at 7% | black at 5% | A field's ground, translucent rather than a solid fill; white at 11% and black at 8% under the pointer |
 | `selection` | white at 18% (`#464646` over `bg`) | black at 64% (`#5c5c5c` over `bg`) | A picked list row's fill, translucent over the wash |
 | `on_selection` | `#ffffff` | `#ffffff` | Everything on a picked row: text, numbers, marks and errors |
 
-`accent` is `--color-brand` in the theme package's `theme.css`.
+`accent` is `--color-brand` in the web kit's `tokens.css`.
+
+With more contrast asked for (Increase Contrast, a desktop's high-contrast setting, `prefers-contrast: more` on the web) the palette moves: `ink` `#f0f0f0` / `#111111`, `strong` `#ffffff` / `#000000`, `muted` `#c8c8c8` / `#3d3d3d`, `bad` `#ff9ea4` / `#9e1f1f`, `hover` `#5a5a5a` / `#b8b8b8`, `rule` white at 48% / black at 54%, and rules are 2 points. Every text token then reaches 7:1 on `bg` and `surface`, and `rule` 3:1.
 
 Contrast, against `bg` unless stated (WCAG 2.2):
 
@@ -54,15 +59,15 @@ One face, Geist Mono (variable, weights 100–900), bundled with the app. Sizes 
 
 | Role | Size | Weight | Line height | Scales with |
 |------|------|--------|-------------|-------------|
-| `display` | 34 | 200 | 1.1 | Large Title |
-| `title` | 26 | 300 | 1.2 | Title 1 |
-| `title-sm` | 22 | 300 | 1.2 | Title 2 |
+| `display` | 34 | 100 | 1.1 | Large Title |
+| `title` | 26 | 200 | 1.2 | Title 1 |
+| `title-sm` | 22 | 200 | 1.2 | Title 2 |
 | `body` | 15 | 400 | 1.45 | Body |
 | `control` | 14 | 400 | 1.3 | Callout |
 | `meta` | 13 | 400 | 1.35 | Subheadline |
 | `fine` | 12 | 400 | 1.35 | Footnote |
 
-`body` through `title` are the server UI's `--text-*` scale; `display` is the page title, as large as the site's but lighter.
+`title` is a page's title and `title-sm` a sheet's; `display` is kept for the one largest thing on a screen, such as a site's front page.
 
 On the Mac the scale is drawn at 0.86 of these sizes, so `body` is 12.9 points. Measured against the system face, that is where Geist Mono's cap height and x-height meet those of the system's 13-point body; its lines still run about a quarter wider, which no size fixes without making the type too small to read. **Text size** (Settings → Appearance, and View → Bigger, Smaller, Actual Size) multiplies it again, from 80 % to 130 % in steps of 5. Spacing and the theme's row padding follow at half the rate (0.93 at 100 %), so the theme keeps more air than the system's look; row heights follow the text size alone. The platform's look, and iOS and tvOS, are not scaled.
 
@@ -72,11 +77,11 @@ On the Mac the scale is drawn at 0.86 of these sizes, so `body` is 12.9 points. 
 
 ### Spacing and shape
 
-- **Spacing** in steps of 4: 4, 8, 12, 16, 22, 32, scaled on the Mac as [Type](#type) says. Page margins are 32 on the Mac and 22 on a phone. Rows have 11–14 vertical padding.
+- **Spacing** in steps of the scale: 2, 4, 8, 12, 16, 22, 32, scaled on the Mac as [Type](#type) says. Page margins are 16, on every side. Rows have 11–14 vertical padding.
 - **Rules** are 1 px (one device pixel on a 2× display is too faint at `rule`'s contrast; use 1 point). A selected navigation row is marked by a 2-point `accent` rule on its leading edge.
 - **Corners** are square: controls, covers, sheets and the transport. The window's own corners are the system's.
-- **No materials.** No glass, vibrancy or shadows. A region is told apart by a rule, or rarely by `surface`. The [wash](#wash) is the one thing under the ground that is not flat. The one blur is koan-kit's `Frost` in the GPUI apps: the ground of a page's header, which has no rule, and of the transport, clear while nothing is under them and blurring what passes beneath while a page scrolls under them; with Reduce Transparency it is the opaque ground instead.
-- **Motion.** Fast and direct: a quick-out curve, a snappy start and a decisive stop, with no tail, delay, stagger or overshoot, and no springs, scale pops or glass morphs. A state (pressed, hover, selection, a toggle) shows at once as it comes on and lingers for 130 ms as it goes off (`Motion::LEAVE` in koan-kit), barely seen, so the pointer leaving a control is not a hard cut; the Swift apps still take 80 ms both ways (`Motion.fast`); a marker moving between places, a tab's underline, goes straight to its target in 120 ms (`Motion.normal`); the accent arriving with a record turns with the wash's dissolve, over 2 s on its in-out curve and in OKLab (`Motion::DISSOLVE` in koan-kit; the Swift apps still ease it over 250 ms, `Motion.settle`), and never draws the eye. A tab switch swaps the page at once. With Reduce Motion all of it is instant. Components take these tokens through `.koanAnimation`, never their own `.animation`. System transitions (navigation pushes, sheets) stay as the platform draws them.
+- **No materials.** No glass, vibrancy or shadows. A region is told apart by a rule, or rarely by `surface`. The [wash](#wash) is the one thing under the ground that is not flat. The one blur is the frost, koan-kit's `Frost` in the GPUI apps and the web kit's top and foot bars: the ground of a page's header, which has no rule, and of the transport, clear while nothing is under them and blurring what passes beneath while a page scrolls under them; with Reduce Transparency it is the opaque ground instead. The frost blurs by 14 points; a foot bar also lays the ground over the blur at 45 %, a top bar the blur alone. On the web it is `backdrop-filter`, shown as the page scrolls under the bar by a scroll-driven animation, always shown where a browser has no scroll timelines, and the opaque ground under `prefers-reduced-transparency`.
+- **Motion.** Fast and direct: a quick-out curve, a snappy start and a decisive stop, with no tail, delay, stagger or overshoot, and no springs, scale pops or glass morphs. A state (pressed, hover, selection, a toggle) shows at once as it comes on and lingers for 130 ms as it goes off (`Motion::LEAVE` in koan-kit), barely seen, so the pointer leaving a control is not a hard cut; the Swift apps still take 80 ms both ways (`Motion.fast`); a marker moving between places, a tab's underline, goes straight to its target in 120 ms (`Motion.normal`); the accent arriving with a record turns with the wash's dissolve, over 2 s on its in-out curve and in OKLab (`Motion::DISSOLVE` in koan-kit; the Swift apps still ease it over 250 ms, `Motion.settle`), and never draws the eye. A tab switch swaps the page at once. With Reduce Motion all of it is instant. Components take these tokens through `.koanAnimation`, never their own `.animation`. System transitions (navigation pushes, sheets) stay as the platform draws them. The web kit takes the same figures (`--duration-leave`, `--ease-out`, `--ease-in-out`): a button, a tab or a check shows its state at once and lets it go over 130 ms.
 
 ### Accent
 
@@ -99,7 +104,7 @@ The accent follows the record playing, and is tone-mapped the same way in both t
 
 The playing record's sleeve, blurred to colour fields and drifting, behind the ground. It is the one element that is not flat, and it carries data. Surfaces stay flat tokens drawn over it; it shows where the design leaves the ground bare: the Mac's content column, and Now Playing and page backgrounds on iOS, tvOS and Android. Nothing glass sits on it.
 
-On the Mac, "wash the whole window" (`appearance.wash_window`) runs it under the toolbar and the sidebar as well, edge to edge from the toolbar down to the transport. Those have no ground and no material then: the sidebar's system glass draws nothing, and each region meets the page at a hairline, where the page stops rather than passing beneath. The transport keeps its `bg` and spans the whole window beneath every column, as the phone's mini player does, and the sidebar, page and lyrics all stop at its rule. Off, toolbar and sidebar keep `bg` and the transport spans the page only. Either way the sidebar's ground is the page's: never a lighter panel.
+On the Mac, "wash the whole window" (`appearance.wash_window`) runs it under the toolbar and the sidebar as well, edge to edge from the toolbar down to the transport. Those have no ground and no material then: the sidebar's system glass draws nothing, and the sidebar meets the page at a hairline and the toolbar, frosted, at none, where the page stops rather than passing beneath. The transport keeps its `bg` and spans the whole window beneath every column, as the phone's mini player does, and the sidebar, page and lyrics all stop at its rule. Off, toolbar and sidebar keep `bg` and the transport spans the page only. Either way the sidebar's ground is the page's: never a lighter panel.
 
 Each sample of the baked sleeve is held to a luminance limit before it is drawn: in dark mode no brighter than the level at which `muted` text keeps 4.6:1, and in light mode no darker than keeps the wash, drawn over `bg`, at least as light as `surface` — so whatever reads on `surface`, the accent and `bad` included, reads over the wash. The wash so carries the record's hue and never its brightness, and every text token passes over any sleeve. How far each sample moves toward the limit is the person's "theme tint" (`appearance.wash_tint`, Settings → Appearance), all the way by default; below that the sleeve's own brightness comes through and the contrast guarantee is theirs to trade. `wash` is its strength, the share of the toned sleeve over `bg`: 0.6 on the Mac and iPhone, 0.5 on a television. The graphics level in Settings → Appearance governs it as in the platform's look: lower levels stop the drift, then remove the wash.
 
@@ -112,16 +117,18 @@ Each is described by its parts and states, so it can be built on any platform.
 Three weights, assigned by the [rules](#rules); labels are lowercase and stay on one line.
 
 - **Prominent:** the label in `accent`, a 1-point `accent` outline, `body` type, padding 12 × 20. Pressed: `hover` fill. At most one per screen.
-- **Standard:** the label (and glyph) in `ink`, no outline, `control` type, padding 8 × 4.
-- **Compact:** as standard in `meta` type, padding 4 × 2.
-- **Bordered:** compact, in a 1-point `muted` outline, padding 6 × 12. A secondary action standing in a form row, such as copy, scan or sign out, where bare text would not read as something to press.
-- **Link:** the label in `muted`, underlined, no outline; `ink` when pressed. Anything that goes somewhere (a web page, another page) and a lesser action inline with text.
-- **Destructive:** compact or bordered, in `bad`.
-- **Text button:** the label in `muted`, no outline, used in bars ("clear", "sleep"). Hover: `ink`.
-- **Icon button** (transport): the glyph in `ink`, at least 44 × 44 pt to hit, with no outline, except play/pause, which has a square 1-point `ink` outline.
-- **Toolbar button** (Mac): the glyph in `ink` centred in a 36 × 36 pt cell, the size of the platform’s toolbar button. `surface` under the pointer, `hover` pressed. Back, forward, the sidebar and lyrics toggles, filter, sort and select.
+- **Standard:** the label (and glyph) in `ink`, no outline, `control` type, padding 8 × 4. `strong` under the pointer.
+- **Compact:** as standard in `meta` type, padding 4 × 8.
+- **Bordered:** compact, in a 1-point `muted` outline, padding 6 × 12. A secondary action standing in a form row, such as copy, scan or sign out, where bare text would not read as something to press. Under the pointer, `hover` at 30 % behind it; pressed, `hover`.
+- **Link:** the label in `muted`, underlined, no outline; `ink` under the pointer and when pressed. Anything that goes somewhere (a web page, another page) and a lesser action inline with text.
+- **Destructive:** compact or bordered, in `bad`. The web kit also has a filled one, `bad` with the label in `bg`, for a confirmation whose verb destroys.
+- **Text button:** the label in `muted`, `meta` type, no outline, used in bars ("clear", "sleep"). Hover: `ink`.
+- **Icon button** (transport): the glyph in `ink`, 40 × 40 to hit under a pointer and 44 × 44 under touch, with no outline and no fill under the pointer, except play/pause, which has a square 1-point `ink` outline.
+- **Over a picture:** a glyph alone on a 48-point target, on a veil of `bg` at 60 % (80 % under the pointer, 90 % pressed), for a control laid over artwork or a video.
+- **Toolbar button** (Mac): the glyph in `ink` centred in a 36 × 36 pt cell, the size of the platform’s toolbar button. `strong` under the pointer, `accent` pressed, with no fill. Back, forward, the sidebar and lyrics toggles, filter, sort and select.
 - **Disabled:** label and outline at 40 % opacity.
-- **Focus** (keyboard, and tvOS): a 2-point `accent` ring outside the control. On a television, no lift, shadow or glass.
+- **Busy:** the label stays and the ensō ([Loader](#loader)) turns after it, in the label's colour, until the request ends.
+- **Focus** (keyboard, and tvOS): a 2-point `accent` ring 2 points outside the control, on buttons and fields alike. On a television, no lift, shadow or glass.
 
 Whatever a button draws takes the click: its outline, its padding and the cell around its glyph, not only the glyph's own strokes. A label drawn by hand in a plain button sets a content shape over all of it.
 
@@ -137,11 +144,27 @@ One glyph that switches a single thing on and off where a toolbar has no room fo
 
 ### Segmented control
 
-A row of text options, `control` type, 18 apart. Unselected: `muted`. Selected: `ink`, underlined with a 1-point `accent` line 5 points below the baseline. No track and no background.
+A row of text options, `control` type, 18 apart. Unselected: `muted`. Selected: `ink`, underlined with a 1-point `accent` line 5 points below the baseline. No track, no background and no rule under the row. The web kit's tabs, a row of addresses, are drawn the same way.
 
 ### Form row
 
-The label leads in `body`, `ink`, lowercase, whether the row is a toggle, a picker, a stepper or a field; a value it shows trails in `control`, `muted`. A label that is data rather than the app's words (an AutoEQ maker, a server extension) keeps its case. A pop-up picker's value is a menu: the chosen option in `control`, `ink`, with a chevron, and no bezel.
+The label leads in `body`, `ink`, lowercase, whether the row is a toggle, a picker, a stepper or a field; a value it shows trails in `control`, `muted`. A label that is data rather than the app's words (an AutoEQ maker, a server extension) keeps its case. A pop-up picker's value is a menu, drawn as the bordered button: the chosen option in `control`, `ink`, with the up-and-down chevron glyph.
+
+### Field
+
+A field's ground is `field`, translucent, so it darkens the ground in light mode and lightens it in dark rather than covering it with a solid fill; a step stronger under the pointer. No outline: focus is the 2-point `accent` ring, and an error a 1-point `bad` outline with its note under the field in `fine`, `bad` (`warn` for a warning). Text in `control` (16 px on the web, where iOS zooms into anything smaller), padding 8 × 12; the label stacked above it in `body` with 8 between, or leading in a form row; a note under it in `fine`, `muted`. A field edited in place has no ground: a hairline under its text while under the pointer, an `accent` one while focused. A filter field has no ground either: the search glyph and the prompt in `muted`, the kit's clear mark once it holds text, and Escape empties it. *Why:* a solid fill read as a slab laid on the page; a translucent one sits in it, over the wash as over `bg`. Its edge is under the 3:1 a control's boundary asks until it is focused, which the user chose for a quieter form.
+
+### Status and notice
+
+A status is a 6-point square mark in its tone and a word after it, `meta`, lowercase: `ok`, `warn`, `bad`, `ink` for one settled but not verified, and the ensō in place of the mark while it is found out. A notice, a result or an error standing in a page, has a 2-point rule in its tone on its leading edge, its text in `control`, and an action after it if it has one. A flash, a notice that goes by itself, shows for 4 seconds.
+
+### Meter
+
+A 1-point `rule` track with a 3-point fill in its tone up to the amount, as the slider's. An unknown amount is a quarter of the track sweeping end to end every 1.6 seconds; under Reduce Motion, the 3-point bar in `rule` with no fill.
+
+### Empty state
+
+The glyph at 28 points in `muted`, the title in `body`, `strong`, the detail in `meta`, `muted`, 8 apart, centred and no wider than 480.
 
 ### Slider
 
@@ -165,7 +188,7 @@ The toolbar's filter field, on the browsers and history, is the sidebar's search
 
 ### Tab bar (phone)
 
-Flat and full-width, with a 1-point `rule` along its top and `bg` beneath, 64 points tall. Labels in `fine`, lowercase, with no glyphs. Unselected: `muted`. Selected: `accent`, the label underlined. The mini player sits directly above it as a row with its own top rule, whose first part is the playhead in a 2-point `accent` line.
+Flat and full-width, with a 1-point `rule` along its top and `bg` beneath, 49 points tall, iOS's own. Labels in `fine`, lowercase, with no glyphs. Unselected: `muted`. Selected: `accent`, with a 28-point `accent` rule under it that glides from the tab chosen before. The mini player sits directly above it as a row with its own top rule, whose first part is the playhead in a 2-point `accent` line.
 
 ### Tabs (television)
 
@@ -186,6 +209,22 @@ A full-width bar on `bg`, 64 points tall, with a 1-point `rule` along its top an
 ### Loader
 
 The ensō drawing itself: its head runs round and its tail follows it off, a turn every 1.6 seconds, each half smooth at both ends, in the colour of what it stands for (the text beside it, a status's tone). It is the one mark for anything on its way, whatever the size: beside a label while its request runs, as a status's mark while the state is found out, before a placeholder, over a buffering video. Under reduced motion the whole mark stands still. *Why:* one shape for every wait reads as kōan's, where a breathing square, a pulsing fill and a rotating bar each said "loading" in a different voice.
+
+### Sheet
+
+A square panel on `bg` over the page, which a veil of `bg` at 60 % dims. Its title in `title-sm`; no rule under the head or over the foot, which space alone separates. Padding 16 at the sides, 16 over the title and 12 under it, 16 under the foot. No taller than 80 % of the window; its body scrolls inside it. A confirmation says what will change, its detail and preview in `control`, and puts its buttons in the foot, trailing: cancel compact, then the verb prominent, or compact in `bad` when it destroys.
+
+### Menu
+
+A square `bg` panel in a hairline `rule`, at least 180 wide, opening under the control that opened it on whichever side has more room, with no arrow. Rows in `control`, padded 4 × 12, `surface` under the pointer or the arrow keys; a group's heading in `fine`, `muted`; groups apart by a hairline with 4 above and below. A press outside, Escape or the control itself closes it.
+
+### Selection bar
+
+Full-width along the foot of what it picks from, with a rule along its top only: the count in `meta`, `ink`, then the verbs 16 apart, padded 12 × 16.
+
+### Page
+
+Margins of 16 on every side. The header: the title in `title`, its count under it in `meta`, `muted`, the page's actions trailing; on a record, artist or playlist page the cover leads at 132 points, 16 from the text. A section's heading in `body`, `strong`, 16 above it and 12 under; a group's heading in a form in `fine`, `ink`, 16 above. Tiles are at least 160 wide, 18 apart across and 22 down. A cover still loading or missing is the ensō on `surface`.
 
 ### Compact controls
 
