@@ -1,0 +1,1 @@
+- **Main action buttons are filled and no longer oversized.** In the GPUI app a screen's main action (sign in, approve, the confirm on a sheet) was an outline that stood taller than the buttons beside it. It is now filled with the accent, as on the web, and the same height as its neighbours.
