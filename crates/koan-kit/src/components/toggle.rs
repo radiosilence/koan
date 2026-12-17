@@ -9,9 +9,7 @@ use gpui::{
 use super::{
     Answer, Answerer, Handler, accessible, answers_click, child, fade, focus, ring, toggled,
 };
-use crate::theme::{
-    DISABLED_OPACITY, HIT, Icon, KoanIcon, KoanStyled, Look, Space, TypeRole, label,
-};
+use crate::theme::{DISABLED_OPACITY, Icon, KoanIcon, KoanStyled, Look, Space, TypeRole, label};
 
 /// A square box at the row's trailing edge, the label leading: a `muted`
 /// outline off, filled with the accent and ticked in `bg` on.
