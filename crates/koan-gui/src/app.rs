@@ -289,7 +289,7 @@ fn open_window(saved: Option<window_state::Saved>, cx: &mut App) {
     let place = saved.map(|saved| window_state::place(saved, cx));
     cx.global_mut::<MainWindowSlot>().opening = true;
     // The `.desktop` file's StartupWMClass names the app on Linux.
-    let opening = crate::components::MainWindow::new(crate::platform::about::NAME, APP_ID)
+    let opening = crate::components::MainWindow::new("kōan", APP_ID)
         .place(place)
         .min(crate::components::RowMetrics::WINDOW_MIN)
         .buttons_at(crate::components::ToolbarMetrics::WINDOW_BUTTONS_ORIGIN)
