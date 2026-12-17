@@ -478,9 +478,10 @@ struct Drag {
 }
 
 /// Whether a finger that has gone `moved` from where it landed is dragging
-/// the value: sideways, and further than a finger wobbles.
+/// the value: sideways further than a finger wobbles, and not a mostly
+/// vertical swipe that drifted. A steep diagonal still drags.
 fn drags(moved: Point<Pixels>) -> bool {
-    moved.x.abs() >= TOUCH_SLOP && moved.x.abs() > moved.y.abs()
+    moved.x.abs() >= TOUCH_SLOP && moved.x.abs() * 2.0 > moved.y.abs()
 }
 
 /// Whether a finger that has gone `moved` is still where it landed, so that
@@ -1287,6 +1288,24 @@ mod tests {
         let (strayed, commits) = read(cx);
         assert!(strayed > dragged, "a stray finger lost its drag");
 
+        // So does one moving on a steep diagonal.
+        send(
+            cx,
+            window,
+            vec![
+                touch(Started, 400., 30.),
+                touch(Moved, 385., 50.),
+                touch(Moved, 370., 65.),
+                touch(Ended, 370., 65.),
+            ],
+        );
+        let (diagonal, commits) = {
+            let (value, now) = read(cx);
+            assert_eq!(now, commits + 1, "a diagonal drag was not committed");
+            (value, now)
+        };
+        assert!(diagonal < strayed, "a diagonal drag was lost");
+
         // Landing in the room above the rail takes it.
         send(
             cx,
@@ -1294,7 +1313,7 @@ mod tests {
             vec![touch(Started, 300., 10.), touch(Ended, 300., 10.)],
         );
         let (above, now) = read(cx);
-        assert!(above < strayed, "a tap above the rail was not taken");
+        assert!(above < diagonal, "a tap above the rail was not taken");
         assert_eq!(now, commits + 1);
 
         // A tap over before any frame is drawn, and a flick likewise.
