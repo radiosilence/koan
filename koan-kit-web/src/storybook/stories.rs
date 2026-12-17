@@ -972,7 +972,7 @@ fn frame() -> Vec<Component> {
             ],
             asks: vec![],
             entries: vec![
-                entry!(kit::TopBar::new("dither", "#TopBar").in_place()),
+                entry!(kit::TopBar::new("dïther", "#TopBar").in_place()),
                 story!(BareBar, "story/bare_bar.html"),
                 story!(Frame, "story/topbar.html"),
             ],
@@ -1075,7 +1075,7 @@ fn frame() -> Vec<Component> {
             ],
             asks: vec![],
             entries: vec![
-                entry!(kit::Wordmark::new("dither", "#Wordmark").home_label("dither: your albums")),
+                entry!(kit::Wordmark::new("dïther", "#Wordmark").home_label("dïther: your albums")),
                 entry!(kit::Wordmark::new("séanced", "/stub/place?home").in_place()),
             ],
         },
@@ -1092,7 +1092,7 @@ fn frame() -> Vec<Component> {
             needs: vec![],
             asks: vec![],
             entries: vec![entry!(kit::Footer::new().body(kit::Release::new(
-                "dither",
+                "dïther",
                 "0.18.6",
                 "https://github.com/radiosilence/dither"
             )))],

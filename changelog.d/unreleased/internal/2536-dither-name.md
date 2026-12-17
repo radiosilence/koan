@@ -1,0 +1,1 @@
+- **The web kit's examples write dïther's name as it is.** The storybook's top bar, wordmark and release examples follow its new spelling.
