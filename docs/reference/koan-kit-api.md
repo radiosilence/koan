@@ -3119,12 +3119,13 @@ pub struct TextField { /* private fields */ }
 
 - `pub fn role(self, role: TypeRole) -> Self`
 
-  Its text in `role` rather than `control`: a search box's large
-  query.
+  Its text in `role` rather than its kind's own (`control`, `meta`
+  when compact, `body` in place): a search box's large query.
 
 - `pub fn error(self, error: bool) -> Self`
 
-  What it holds was refused: outlined in `bad`. Say why under it, in
+  What it holds was refused: outlined in `bad`, or underlined in it
+  where the field has no ground to outline. Say why under it, in
   `fine` and `bad` (`form_text`).
 
 - `pub fn compact(self) -> Self`
@@ -3136,7 +3137,7 @@ pub struct TextField { /* private fields */ }
   Edited in place: the text it holds rather than a box, in `body`
   across its place, with a hairline under it under the pointer and the
   accent's while it has the keyboard, in the focus ring's stead. A
-  page's title takes its own `role` after this.
+  page's title takes its own `role`.
 
 - `pub fn bare(self) -> Self`
 
@@ -10300,6 +10301,8 @@ pub fn tall_panel(name: impl AsRef<str>, look: &Look, window: &Window) -> Statef
 #### `head`
 
 *function* · A sheet's head: its title in the app's words, and its actions trailing.
+Over a body that scrolls it is given to the body (`Body::head`), which
+passes under it; over anything else it is drawn first.
 
 ```rust
 pub fn head(
@@ -10325,18 +10328,30 @@ pub fn head_data(
 #### `Body`
 
 *struct* · A sheet's scrolling body, as `body` makes it: styled and filled as a
-`div` is, its ends giving under a finger (`Giving`).
+`div` is, its ends giving under a finger (`Giving`). Its `head` and
+`foot` are drawn over it, and it passes beneath them.
 
 ```rust
 #[derive(IntoElement)]
 pub struct Body { /* private fields */ }
 ```
 
+- `pub fn head(self, head: impl IntoElement) -> Self`
+
+  The sheet's head, held over the body's top while the body scrolls
+  beneath it: frosted then, and clear while nothing is under it.
+
+- `pub fn foot(self, foot: impl IntoElement) -> Self`
+
+  The sheet's foot, held over the body's end as `head` is over its
+  top.
+
 Implements `InteractiveElement`, `ParentElement`, `RenderOnce`, `StatefulInteractiveElement`, `Styled`.
 
 #### `body`
 
-*function* · A sheet's scrolling body.
+*function* · A sheet's scrolling body. Its `head` is given to it, so that it scrolls
+beneath.
 
 ```rust
 pub fn body(id: impl Into<ElementId>, look: &Look) -> Body
@@ -10633,9 +10648,9 @@ Implements `RenderOnce`.
 
 #### `confirmation`
 
-*function* · A confirmation's panel body: its title, what will happen, and its
-buttons along the foot, trailing: the way out compact, then the verb,
-prominent, or compact in `bad` where it destroys something.
+*function* · A confirmation's panel body: its title with its buttons trailing (the
+way out compact, then the verb, prominent, or compact in `bad` where it
+destroys something), and what will happen.
 
 ```rust
 pub fn confirmation(

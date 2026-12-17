@@ -322,7 +322,7 @@
   {
     "of": "a sheet",
     "image": "a-sheet-1",
-    "code": "{\n    sheet::panel(\"rename\",\n    look).child(sheet::head(\"rename the playlist\", vec![],\n    look)).child(sheet::band(Text::new(TypeRole::Control).child(\"Sunday morning becomes Sunday.\"),\n    look,)).child(sheet::foot(vec![],\n    vec![Button::new(\"cancel\",\n    ButtonKind::Compact).label(\"cancel\").into_any_element(),\n    Button::new(\"rename\",\n    ButtonKind::Prominent).label(\"rename\").into_any_element(),], look,))\n}"
+    "code": "{\n    sheet::panel(\"rename\",\n    look).child(sheet::body(\"rename-body\",\n    look).head(sheet::head(\"rename the playlist\",\n    vec![Button::new(\"cancel\",\n    ButtonKind::Compact).label(\"cancel\").into_any_element(),\n    Button::new(\"rename\",\n    ButtonKind::Prominent).label(\"rename\").into_any_element(),],\n    look,)).child(Text::new(TypeRole::Control).child(\"Sunday morning becomes Sunday.\")),)\n}"
   },
   {
     "of": "Tooltip",
