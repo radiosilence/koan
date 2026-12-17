@@ -4853,12 +4853,13 @@ dependencies = [
 
 [[package]]
 name = "koan-kit-web"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "askama",
  "askama_datastar",
  "axum",
  "base64 0.23.1",
+ "png",
  "prettyplease",
  "qrcode",
  "serde_json",

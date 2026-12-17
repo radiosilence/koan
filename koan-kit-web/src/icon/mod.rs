@@ -6,6 +6,7 @@
 //! and a width set by the size it is drawn at, so a small glyph is not spindly and a large one is not heavy.
 
 mod glyphs;
+mod motion;
 
 pub use glyphs::*;
 
@@ -72,6 +73,24 @@ impl<'a> Icon<'a> {
 }
 
 impl Icon<'_> {
+    /// How it answers its control's press.
+    fn motion(&self) -> Option<&'static str> {
+        motion::of(self.glyph.name)
+    }
+
+    /// The strokes as separate paths, where parts of the glyph move apart: play next's triangle, then its lines.
+    fn parts(&self) -> Vec<&'static str> {
+        let strokes = self.glyph.strokes;
+        match strokes.find('Z') {
+            Some(at) if self.glyph == PLAY_NEXT => {
+                let (triangle, lines) = strokes.split_at(at + 1);
+                vec![triangle, lines]
+            }
+            _ if strokes.is_empty() => vec![],
+            _ => vec![strokes],
+        }
+    }
+
     /// The stroke width as the template writes it.
     fn stroke(&self) -> String {
         format!("{:.2}", self.stroke_width())
@@ -79,6 +98,39 @@ impl Icon<'_> {
 }
 
 component!(Icon);
+
+/// A control's glyph and the one it shows while pressed, or once copied: one turning into the other as the state changes.
+/// Play and pause are drawn as one glyph that folds.
+#[derive(Clone, Debug, askama::Template)]
+#[template(path = "swap.html")]
+pub(crate) struct Swap {
+    glyph: Glyph,
+    pressed: Glyph,
+    px: f64,
+}
+
+impl Swap {
+    /// Borrowed, as a template passes what it names.
+    pub(crate) fn new(glyph: &Glyph, pressed: &Glyph, px: f64) -> Self {
+        Self {
+            glyph: *glyph,
+            pressed: *pressed,
+            px,
+        }
+    }
+
+    fn folds(&self) -> bool {
+        self.glyph == PLAY && self.pressed == PAUSE
+    }
+
+    /// The stroke in CSS pixels, which the folding strokes keep however they are stretched.
+    fn stroke(&self) -> String {
+        let units = self.glyph.svg(self.px).stroke_width();
+        format!("{:.2}", units * self.px / 24.0)
+    }
+}
+
+impl askama::filters::HtmlSafe for Swap {}
 
 #[cfg(test)]
 mod tests {

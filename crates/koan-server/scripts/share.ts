@@ -43,6 +43,7 @@ const player = new Player<Track>({
     seek.max = String(track ? track.dur : 0);
     show();
     ticking(playing);
+    document.querySelector(".wash")?.classList.toggle("still", !playing);
   },
 });
 player.set(tracks, start >= 0 ? start : -1);

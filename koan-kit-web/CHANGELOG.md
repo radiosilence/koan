@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.24.0
+
+### Added
+
+- **`Wash`:** a picture's colours behind the page, drifting, drawn by the compositor. `wash::Field` (the `wash` feature) makes them on the server, and `Head::wash` loads the script that follows the page's pictures, dissolving from one to the next as the page scrolls.
+- **Glyphs answer a press.** A glyph in a button or a link moves as its verb means once it is let go: a download drops, a share lifts, a bin squeezes thin, a rescan turns, an arrow steps the way it points. The motions are koan-kit's, in CSS alone, and stand still under reduced motion.
+
+### Changed
+
+- **A toggle's glyphs turn into each other** rather than swapping: play folds into pause, a heart fills, and a copy button's tick is drawn along its stroke.
+
+### Upgrading
+
+- A `.pressed` glyph an app writes beside another by hand is no longer hidden by the kit. Give the button `toggles`, or put the two in a `.swap`.
+
 ## 0.23.0
 
 ### Added

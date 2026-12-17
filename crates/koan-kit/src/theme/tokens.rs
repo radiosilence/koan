@@ -152,6 +152,26 @@ impl Palette {
         on_selection: Hex(0xFFFFFF),
     };
 
+    /// The tokens as drawn over a wash at `level`: at `Bright`, `muted` and
+    /// `bad` moved away from the ground, so text keeps 4.5:1 over the most
+    /// colour the wash takes.
+    pub fn over(self, level: super::wash::Level, dark: bool) -> Palette {
+        use super::wash::Level;
+        match (level, dark) {
+            (Level::Record, _) => self,
+            (Level::Bright, true) => Palette {
+                muted: Hex(0xB4B4B4),
+                bad: Hex(0xFF9EA4),
+                ..self
+            },
+            (Level::Bright, false) => Palette {
+                muted: Hex(0x5E5E5E),
+                bad: Hex(0xA82A2A),
+                ..self
+            },
+        }
+    }
+
     /// The palette for the dark or the light appearance.
     pub fn of(dark: bool) -> Palette {
         Self::for_look(dark, false)

@@ -38,6 +38,7 @@ impl Layout {
     fn head(&self) -> kit::Head<'static> {
         kit::Head::new(super::ASSETS.css.as_str())
             .datastar(&paths::asset("datastar.js"))
+            .wash(&paths::asset(kit::wash::FILE))
             .import_map(&super::ASSETS.imports)
             .noindex()
     }

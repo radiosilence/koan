@@ -342,20 +342,6 @@
     @apply text-bad hover:text-bad;
   }
 
-  /* A button's `pressed` glyph stands in for its other glyphs while it is pressed (play and pause, mute) or has just
-   * copied its value, and is hidden otherwise. */
-  :is(button, .button) > .icon.pressed {
-    @apply hidden;
-  }
-
-  :is(button, .button):is([aria-pressed="true"], .copied) > .icon:not(.pressed) {
-    @apply hidden;
-  }
-
-  :is(button, .button):is([aria-pressed="true"], .copied) > .icon.pressed {
-    @apply inline-block;
-  }
-
   /* A labelled control: the label leads, the control fills the width, and a hint or the control's status follows. The
    * hint keeps its case, since it may quote the outside world. */
   .field {

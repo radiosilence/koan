@@ -997,7 +997,12 @@ mod tests {
             .toggles(icon::PAUSE, false)
             .to_string();
         assert!(play.contains("aria-pressed=\"false\""), "{play}");
-        assert_eq!(play.matches("<svg").count(), 2, "{play}");
+        assert_eq!(play.matches("<svg").count(), 1, "one that folds: {play}");
+        let pin = Button::quiet("pin")
+            .icon_only(icon::PIN)
+            .toggles(icon::PIN_FILLED, false)
+            .to_string();
+        assert_eq!(pin.matches("<svg").count(), 2, "{pin}");
     }
 
     #[test]
