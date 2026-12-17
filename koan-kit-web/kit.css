@@ -186,6 +186,8 @@
    * component's expressions or the page's script set from the value; Firefox draws it itself. `--reach` is how far what
    * it moves through has arrived, such as a track's downloaded part, past which the track is fainter. */
   input[type="range"] {
+    --track: var(--rule);
+    --track-size: var(--hairline);
     --beyond: color-mix(in srgb, var(--rule) 40%, transparent);
     @apply h-11 cursor-pointer appearance-none border-0 bg-transparent p-0;
   }
@@ -194,8 +196,8 @@
     @apply h-[3px];
     background:
       linear-gradient(var(--brand), var(--brand)) 0 50% / var(--fill, 0%) 3px no-repeat,
-      linear-gradient(var(--rule), var(--rule)) 0 50% / var(--reach, 100%) var(--hairline) no-repeat,
-      linear-gradient(var(--beyond), var(--beyond)) 0 50% / 100% var(--hairline) no-repeat;
+      linear-gradient(var(--track), var(--track)) 0 50% / var(--reach, 100%) var(--track-size) no-repeat,
+      linear-gradient(var(--beyond), var(--beyond)) 0 50% / 100% var(--track-size) no-repeat;
   }
 
   input[type="range"]::-webkit-slider-thumb {
@@ -203,9 +205,9 @@
   }
 
   input[type="range"]::-moz-range-track {
-    height: var(--hairline);
+    height: var(--track-size);
     background:
-      linear-gradient(var(--rule), var(--rule)) 0 50% / var(--reach, 100%) 100% no-repeat,
+      linear-gradient(var(--track), var(--track)) 0 50% / var(--reach, 100%) 100% no-repeat,
       var(--beyond);
   }
 
@@ -325,6 +327,14 @@
 
   .over.icon-button {
     @apply size-12;
+  }
+
+  /* A slider over a picture: a hairline in `rule` is lost on a bright one even through the veil. */
+  input[type="range"].over {
+    --track: color-mix(in srgb, var(--ink) 65%, transparent);
+    --track-size: 2px;
+    --beyond: color-mix(in srgb, var(--ink) 30%, transparent);
+    @apply px-2;
   }
 
   /* Destructive over a picture: the veil kept, the glyph or label in `bad`. */
@@ -503,12 +513,25 @@
     @apply border-l-2 border-l-bad;
   }
 
+  article.card.edge-ok {
+    @apply border-l-2 border-l-ok;
+  }
+
+  article.card.edge-wait {
+    @apply border-l-2 border-l-muted;
+  }
+
+  article.card.edge-neutral {
+    @apply border-l-2 border-l-ink;
+  }
+
   article.card > header {
     @apply flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5;
   }
 
-  article.card > header > strong {
-    @apply min-w-0 flex-auto wrap-anywhere;
+  /* Its title names a thing, so it keeps its case and its size whichever heading it is. */
+  article.card > header > :is(strong, h2, h3, h4, h5, h6) {
+    @apply m-0 min-w-0 flex-auto text-body font-semibold wrap-anywhere text-strong normal-case;
   }
 
   article.card > header a {
@@ -921,6 +944,8 @@
     max-width: none;
     max-height: min(80dvh, calc(100dvh - var(--keyboard-inset, 0px) - 1rem));
     margin: 0;
+    /* What Tab reaches stops clear of the head, its buttons on a line of their own included. */
+    scroll-padding-top: 7rem;
     border-width: var(--hairline) 0 0;
     /* Flush with the bottom of a phone, so clear of its home indicator. */
     padding-bottom: max(var(--sheet-padding-bottom, 0px), env(safe-area-inset-bottom));
@@ -972,18 +997,56 @@
     @apply text-fine text-muted;
   }
 
-  /* A row of actions: a sheet's foot, a form's end. Trailing, as a dialog's buttons are, and wrapping when narrow. */
+  /* A list of rows to choose from, such as a picker's folders: each a button, a link or a ticked choice across the whole
+   * row. It scrolls within its own height, so a long one leaves what is around it in place. A row names a thing, so it
+   * keeps its case and wraps whole rather than being cut short: two names may differ only at their ends. */
+  .choices {
+    @apply m-0 max-h-[40dvh] list-none overflow-y-auto overscroll-contain p-0;
+  }
+
+  .choices > li > :is(button, .button, a, .check) {
+    @apply flex min-h-(--control-height) w-full items-center justify-start gap-2 border-0 bg-transparent px-3 py-2 text-left text-control wrap-anywhere text-ink normal-case hover:bg-hover/30 hover:text-ink hover:no-underline active:bg-hover/50 disabled:hover:bg-transparent aria-[current]:text-brand;
+
+    @media (pointer: coarse) {
+      @apply min-h-11;
+    }
+  }
+
+  .choices > li > .check.choice {
+    @apply gap-3;
+  }
+
+  /* Its outline inside it, since the list clips what is drawn past its edge. */
+  .choices > li > :focus-visible {
+    @apply -outline-offset-2;
+  }
+
+  /* A row of actions: a sheet's head, a form's end. Trailing, as a dialog's buttons are, and wrapping when narrow. */
   .actions {
     @apply flex flex-wrap items-center justify-end gap-2;
   }
 
-  /* Labels and their values on two columns, the labels muted. A long value wraps anywhere rather than widen the page. */
+  /* Labels and their values on two columns, the labels muted. The labels' column is as wide as the longest up to half the
+   * width, where they wrap; a long value wraps anywhere rather than widen the page. */
   dl.pairs {
-    @apply m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-control;
+    @apply m-0 grid grid-cols-[fit-content(50%)_minmax(0,1fr)] gap-x-4 gap-y-1 text-control;
   }
 
   dl.pairs > dt {
-    @apply text-muted;
+    @apply wrap-anywhere text-muted;
+  }
+
+  /* Each label over its value, for labels that are sentences or values that want the whole width. */
+  dl.pairs.stacked {
+    @apply grid-cols-[minmax(0,1fr)] gap-y-0;
+  }
+
+  dl.pairs.stacked > dt:not(:first-child) {
+    @apply mt-3;
+  }
+
+  dl.pairs.stacked.tight > dt:not(:first-child) {
+    @apply mt-1;
   }
 
   dl.pairs > dd {
@@ -1030,33 +1093,38 @@
   }
 
   /* The ground of a bar a page scrolls under: clear while nothing is, and what lies under it blurred once something is.
-   * `.frost` gives it to any fixed or sticky element; `.frost.foot`, for a bar along the window's foot, is tinted with
-   * the ground as well, which sets it apart from the page. The layer is the bar's own, behind what it holds, so nothing
-   * inside the bar is blurred or placed by it. Where a browser has no scroll timelines the frost stands throughout, and
-   * with less transparency asked for it is the ground, opaque. */
-  .frost {
-    @apply isolate;
+   * `.frost` gives it to any bar, and `.frost.foot` to one along the foot, clear once the end is reached. It follows the
+   * nearest thing that scrolls: the window, or the sheet the bar is in. The ground is laid over the blur at 45%, as
+   * under koan-kit's foot, and at 75% under the top bar, whose fine print in `muted` would otherwise fall under 4.5:1 over
+   * the smear of a card. The layer is the bar's own, behind what it holds, so nothing inside the bar is blurred by it.
+   * Where a browser has no scroll timelines the frost stands throughout, and with less transparency asked for it is the
+   * ground, opaque.
+   *
+   * Layout containment keeps the layer within the bar however the bar is positioned, since an unpositioned one would let it
+   * cover the window, and leaves a `sticky`, `fixed` or popover bar where it was. */
+  :is(.topbar, .frost) {
+    contain: layout;
   }
 
   :is(.topbar, .frost)::before {
     content: "";
-    @apply pointer-events-none absolute inset-0 -z-10;
+    @apply pointer-events-none absolute inset-0 -z-10 bg-bg/45;
     backdrop-filter: blur(14px);
   }
 
-  .frost.foot::before {
-    @apply bg-bg/45;
+  .topbar::before {
+    @apply bg-bg/75;
   }
 
   @media (prefers-reduced-transparency: reduce) {
-    :is(.topbar, .frost, .frost.foot)::before {
+    :is(.topbar, .frost)::before {
       @apply bg-bg;
       backdrop-filter: none;
     }
   }
 
   @supports not (backdrop-filter: blur(14px)) {
-    :is(.topbar, .frost, .frost.foot)::before {
+    :is(.topbar, .frost)::before {
       @apply bg-bg;
     }
   }
@@ -1120,19 +1188,35 @@
     @apply pt-1 pb-2 pl-[1em];
   }
 
-  /* A sheet's parts: its header (the title, and a close), what it holds, and its actions along the foot. The parts
-   * carry the padding, so what it holds can run edge to edge. */
+  /* A sheet's parts: its head (the title, and its buttons at the far end), and what it holds. The parts carry the
+   * padding, so what it holds can run edge to edge. The head stays at the top, frosted (`.frost` in its markup) as the
+   * rest scrolls beneath it, so the answer to a question is in reach however long its detail is. The buttons take a line
+   * of their own where the title would otherwise be squeezed. */
   dialog.sheet > header {
-    @apply flex items-baseline justify-between gap-4 px-4 pt-4 pb-3;
+    @apply sticky top-0 z-20 flex flex-wrap items-baseline justify-end gap-x-4 gap-y-3 px-4 py-4;
   }
 
+  /* Closer to whatever shows beneath it. */
+  dialog.sheet > header:has(~ :not([hidden], section:empty:not([aria-busy="true"]))) {
+    @apply pb-3;
+  }
+
+  /* The title takes the focus in a sheet with nothing safer to give it to, and is no control, so it draws no ring. */
   dialog.sheet > header > h2 {
-    @apply m-0;
+    @apply m-0 outline-none min-w-0 flex-[1_1_14ch] wrap-anywhere;
+  }
+
+  dialog.sheet > header > .actions {
+    @apply max-w-full flex-none;
   }
 
   /* Confirm's detail: what the change does, in more words, under the question. */
   #kit-confirm-detail {
-    @apply m-0 px-4 pb-3 text-control text-muted;
+    @apply m-0 px-4 pb-4 text-control text-muted;
+  }
+
+  #kit-confirm-error {
+    @apply mx-4 mt-0;
   }
 
   /* Confirm's question keeps its case: it so often names a record or a person that the app writes its own words in it
@@ -1155,12 +1239,9 @@
     @apply mx-auto my-4 block size-4 text-muted;
   }
 
-  dialog.sheet > footer {
-    @apply px-4 pb-4;
-  }
-
-  /* A sheet that loads keeps its actions out of sight and out of reach, Tab included, until its body arrives. */
-  dialog.sheet[data-url]:has(> section[aria-busy="true"]) > footer {
+  /* A sheet that loads keeps its actions out of sight and out of reach, Tab included, until its body arrives, but for
+   * those that close it. */
+  dialog.sheet[data-url]:has(> section[aria-busy="true"]) > header > .actions > :not([command="close"]) {
     visibility: hidden;
   }
 
@@ -1358,6 +1439,24 @@
 
   .pill > span {
     @apply truncate;
+  }
+
+  /* A small fact set apart, such as a format: fine print in a square hairline, or in the accent where it is a match. Over
+   * a picture it stands on a veil of the ground in place of the outline, as a control there does. */
+  .badge {
+    @apply inline-flex flex-none items-center gap-1 border border-rule px-[7px] py-0.5 text-fine whitespace-nowrap text-ink tabular-nums;
+  }
+
+  .badge.accent {
+    @apply border-brand text-brand;
+  }
+
+  .badge.over {
+    @apply border-transparent bg-bg/80;
+  }
+
+  .badge.over.accent {
+    @apply bg-bg;
   }
 
   /* A cover, a photo or a playlist's face: square, the ensō faded back on `surface` behind the picture, so it is what

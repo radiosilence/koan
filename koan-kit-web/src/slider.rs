@@ -26,6 +26,7 @@ pub struct Slider<'a> {
     max: Amount,
     value: Amount,
     step: Option<Amount>,
+    stepless: bool,
     reach: Option<Amount>,
     disabled: bool,
     attrs: Attrs<'a>,
@@ -41,6 +42,7 @@ impl<'a> Slider<'a> {
             max: 100.into(),
             value: 0.into(),
             step: None,
+            stepless: false,
             reach: None,
             disabled: false,
             attrs: Attrs::default(),
@@ -74,6 +76,20 @@ impl<'a> Slider<'a> {
     /// The steps it moves in, 1 unless given.
     pub fn step(mut self, step: impl Into<Amount>) -> Self {
         self.step = Some(step.into());
+        self
+    }
+
+    /// Moves to any place rather than in steps, as through a recording (`step="any"`), where a step would round the
+    /// place a script sets.
+    pub fn stepless(mut self) -> Self {
+        self.stepless = true;
+        self
+    }
+
+    /// Laid over a picture or a video, or in a bar that is: on a veil of the ground, its track in the ink and heavier, so
+    /// that it and what has arrived read on any picture.
+    pub fn over(mut self) -> Self {
+        self.attrs.add_class("over");
         self
     }
 
@@ -123,6 +139,11 @@ mod tests {
         assert!(
             !Slider::new("volume").to_string().contains("data-reach"),
             "all of it has arrived unless told"
+        );
+        let player = Slider::new("position").stepless().over().to_string();
+        assert!(
+            player.contains("class=\"slider over\"") && player.contains("step=\"any\""),
+            "{player}"
         );
     }
 }

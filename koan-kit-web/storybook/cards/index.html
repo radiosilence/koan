@@ -16,7 +16,7 @@
 <body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.eta = s =&#62; s &#60; 60 ? s + &#39; s&#39; : s &#60;= 3540 ? Math.ceil(s / 60) + &#39; min&#39; : (s =&#62; Math.floor(s / 3600) + &#39; h&#39; + (m =&#62; m ? &#39; &#39; + m + &#39; min&#39; : &#39;&#39;)(Math.floor(s % 3600 / 60)))(Math.max(s, 3600)), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.eta(Math.ceil((n - x) / r))) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
 <a class="skip" href="#main">skip to content</a>
 <header class="topbar">
-  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.22.0">0.22.0</a></div>
+  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.23.0">0.23.0</a></div>
   
   <a href="https://kit.koan.rocks/gpui/">gpui</a>
   <a href="https://docs.rs/koan-kit-web">docs.rs</a>
@@ -107,6 +107,7 @@
           <li><a href="#Card" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Card</a></li>
           <li><a href="#Pairs" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Pairs</a></li>
           <li><a href="#Pill" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Pill</a></li>
+          <li><a href="#Badge" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Badge</a></li>
           <li><a href="#Artwork" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Artwork</a></li>
           <li><a href="#List" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">List</a></li>
           <li><a href="#Disclosure" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Disclosure</a></li>
@@ -217,6 +218,7 @@
           <li><a href="#Card" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Card</a></li>
           <li><a href="#Pairs" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Pairs</a></li>
           <li><a href="#Pill" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Pill</a></li>
+          <li><a href="#Badge" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Badge</a></li>
           <li><a href="#Artwork" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Artwork</a></li>
           <li><a href="#List" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">List</a></li>
           <li><a href="#Disclosure" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Disclosure</a></li>
@@ -267,6 +269,10 @@
     <dd class="m-0"><a href="../cards/#Artwork">Artwork</a>.</dd>
   </div>
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">A small fact beside a thing, or over its picture</dt>
+    <dd class="m-0"><a href="../cards/#Badge">Badge</a>.</dd>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="text-muted">Values someone else chose</dt>
     <dd class="m-0"><a href="../cards/#List">List</a>.</dd>
   </div>
@@ -279,7 +285,7 @@
 <section id="Card" class="mb-20 scroll-mt-24">
   <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Card</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="#Card-contract">contract</a></div></div>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">One thing on a panel of its own: a download, a peer, a connector. <code class="text-strong">kit::Card::new(&#34;Untrue&#34;).status(kit::Status::ok(&#34;downloading&#34;)).about(&#34;from burial-fan&#34;)</code>.</p>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Its title leads, with a <code class="text-strong">status</code> or anything else <code class="text-strong">trailing</code> at the far end and a line <code class="text-strong">about</code> it beneath. The rest is the markup of a <code class="text-strong">{% filter kit::wrap(card) %}</code> block, where a line about it that holds links is an element of class <code class="text-strong">about</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Its title leads, with a <code class="text-strong">status</code> or anything else <code class="text-strong">trailing</code> at the far end and a line <code class="text-strong">about</code> it beneath. The rest is the markup of a <code class="text-strong">{% filter kit::wrap(card) %}</code> block, where a line about it that holds links is an element of class <code class="text-strong">about</code>, and its buttons go last in one of class <code class="text-strong">actions</code>.</p>
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><article class="panel card">
@@ -350,6 +356,50 @@
   </figcaption>
 </figure>
 
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><article class="panel card edge-ok">
+  <header><h3>Living Room</h3></header>
+  <p class="about">Playing here.</p>
+  
+</article></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Card</span>::new(<span class="text-brand">&#34;Living Room&#34;</span>).heading(3).edge(kit::<span class="text-strong">Tone</span>::<span class="text-strong">Ok</span>).about(<span class="text-brand">&#34;Playing here.&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;article class=&#34;panel card edge-ok&#34;&#62;
+  &#60;header&#62;&#60;h3&#62;Living Room&#60;/h3&#62;&#60;/header&#62;
+  &#60;p class=&#34;about&#34;&#62;Playing here.&#60;/p&#62;
+  
+&#60;/article&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><article class="panel card">
+  <header><strong><a href="#Card">Music</a> / <a href="#Card">Burial</a> / <a href="https://koan.rocks" target="_blank" rel="noopener">Untrue</a></strong><span class="status ok">shared</span><span class="status warn">incomplete</span></header>
+  
+</article></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Card</span>::new(<span class="text-brand">&#34;Untrue&#34;</span>)
+    .within(<span class="text-brand">&#34;Music&#34;</span>, <span class="text-brand">&#34;#Card&#34;</span>)
+    .within(<span class="text-brand">&#34;Burial&#34;</span>, <span class="text-brand">&#34;#Card&#34;</span>)
+    .href(<span class="text-brand">&#34;https://koan.rocks&#34;</span>)
+    .new_tab()
+    .status(kit::<span class="text-strong">Status</span>::ok(<span class="text-brand">&#34;shared&#34;</span>))
+    .status(kit::<span class="text-strong">Status</span>::warn(<span class="text-brand">&#34;incomplete&#34;</span>))</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;article class=&#34;panel card&#34;&#62;
+  &#60;header&#62;&#60;strong&#62;&#60;a href=&#34;#Card&#34;&#62;Music&#60;/a&#62; / &#60;a href=&#34;#Card&#34;&#62;Burial&#60;/a&#62; / &#60;a href=&#34;https://koan.rocks&#34; target=&#34;_blank&#34; rel=&#34;noopener&#34;&#62;Untrue&#60;/a&#62;&#60;/strong&#62;&#60;span class=&#34;status ok&#34;&#62;shared&#60;/span&#62;&#60;span class=&#34;status warn&#34;&#62;incomplete&#60;/span&#62;&#60;/header&#62;
+  
+&#60;/article&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
   <div id="Card-contract" class="scroll-mt-24 border-t border-rule pt-8">
     <h2 class="m-0">the <span class="normal-case">Card</span> contract</h2>
     
@@ -379,16 +429,35 @@
       <span>Where its title leads: a page of its own.</span>
     </dd>
   </div>
+  <div id="Card.new_tab" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new_tab()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Opens where its title leads in a new tab, for a page on another site.</span>
+    </dd>
+  </div>
+  <div id="Card.within" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">within(label: Text, href: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What its title is within, a link before it and a slash after; each call goes a level further in: <code class="text-strong">kit::Card::new(&#34;Untrue&#34;).within(&#34;Music&#34;, &#34;/music&#34;).within(&#34;Burial&#34;, &#34;/music/burial&#34;)</code>.</span>
+    </dd>
+  </div>
   <div id="Card.hint" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">hint(hint: Text)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>Its title in full, shown over it, when the title is a short form.</span>
     </dd>
   </div>
+  <div id="Card.heading" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">heading(level: u8)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Its title as a heading of <code class="text-strong">level</code>, so a page of cards can be read by its headings: 2 under the page&#39;s own. It is drawn the same at every level.</span>
+      <span class="text-muted"><span class="text-warn">panics</span> When <code class="text-strong">level</code> is not 2 to 6.</span>
+    </dd>
+  </div>
   <div id="Card.status" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">status(status: Status)</dt>
     <dd class="m-0 grid gap-2 text-ink">
-      <span>How it stands.</span>
+      <span>How it stands. Each call adds one, for a card that stands in more than one way.</span>
     </dd>
   </div>
   <div id="Card.trailing" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -406,7 +475,13 @@
   <div id="Card.tone" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">tone(tone: Tone)</dt>
     <dd class="m-0 grid gap-2 text-ink">
-      <span>One that wants a person&#39;s attention, marked along its leading edge. The other tones draw no mark.</span>
+      <span>One that wants a person&#39;s attention, marked along its leading edge. The other tones draw no mark, so a list can pass each card&#39;s own; <code class="text-strong">edge</code> draws any.</span>
+    </dd>
+  </div>
+  <div id="Card.edge" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">edge(tone: Tone)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Marked along its leading edge in <code class="text-strong">tone</code>, whichever it is and whatever its <code class="text-strong">tone</code>: <code class="text-strong">Tone::Ok</code> for the one in use, or the best of several.</span>
     </dd>
   </div>
 </dl>
@@ -419,6 +494,7 @@
 <section id="Pairs" class="mb-20 scroll-mt-24">
   <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Pairs</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/values/#DetailGroup">DetailGroup for GPUI</a><a href="#Pairs-contract">contract</a></div></div>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Labels and their values, the labels muted and aligned: <code class="text-strong">kit::Pairs::new().pair(&#34;size&#34;, &#34;4.2 GB&#34;)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The labels take as much width as the longest needs, up to half, where they wrap. <code class="text-strong">stacked</code> sets each over its value instead.</p>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Collects from an iterator of pairs, so a handler builds one from its rows: <code class="text-strong">rows.iter().map(…).collect()</code>. A row that is there only sometimes is <code class="text-strong">optional</code>; rows a template builds with loops are the markup of a <code class="text-strong">{% filter kit::wrap(pairs) %}</code> block, <code class="text-strong">&#60;dt&#62;</code> and <code class="text-strong">&#60;dd&#62;</code> elements, after those given as props.</p>
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -461,6 +537,23 @@
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dl class=&#34;pairs dense&#34;&#62;&#60;dt&#62;codec&#60;/dt&#62;&#60;dd&#62;FLAC&#60;/dd&#62;&#60;dt&#62;bit depth&#60;/dt&#62;&#60;dd&#62;24&#60;/dd&#62;
+&#60;/dl&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dl class="pairs stacked"><dt>01 track.flac</dt><dd>01 Held on the Tips of Fingers.flac</dd><dt>02 track.flac</dt><dd>02 Fluffy.flac</dd>
+</dl></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Pairs</span>::new()
+    .pair(<span class="text-brand">&#34;01 track.flac&#34;</span>, <span class="text-brand">&#34;01 Held on the Tips of Fingers.flac&#34;</span>)
+    .pair(<span class="text-brand">&#34;02 track.flac&#34;</span>, <span class="text-brand">&#34;02 Fluffy.flac&#34;</span>)
+    .stacked()</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dl class=&#34;pairs stacked&#34;&#62;&#60;dt&#62;01 track.flac&#60;/dt&#62;&#60;dd&#62;01 Held on the Tips of Fingers.flac&#60;/dd&#62;&#60;dt&#62;02 track.flac&#60;/dt&#62;&#60;dd&#62;02 Fluffy.flac&#60;/dd&#62;
 &#60;/dl&#62;</pre></div>
 </details>
   </figcaption>
@@ -528,6 +621,12 @@
     <dt class="wrap-anywhere text-strong">dense()</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>In smaller type, for technical detail read beside something else: a track&#39;s properties, a file&#39;s tags.</span>
+    </dd>
+  </div>
+  <div id="Pairs.stacked" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">stacked()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Each label on a line of its own over its value, for labels that are sentences or values that want the whole width: a file&#39;s old name over its new one, a question over its answer.</span>
     </dd>
   </div>
   <div id="Pairs.tight" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -605,10 +704,136 @@
 </section>
 
 
+<section id="Badge" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Badge</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/status/#Badge">Badge for GPUI</a><a href="#Badge-contract">contract</a></div></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A small fact set apart from what it is about: <code class="text-strong">kit::Badge::new(&#34;FLAC 24/96&#34;)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A format, a length, a kind: something that does not change while it is watched. How a thing stands is a <a href="../status/#Status">Status</a>, whose word and colour say whether it is well. <code class="text-strong">over</code> is one laid over a picture, placed by <code class="text-strong">class</code> within an element that is <code class="text-strong">relative</code>.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="badge">FLAC 24/96</span></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Badge</span>::new(<span class="text-brand">&#34;FLAC 24/96&#34;</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;badge&#34;&#62;FLAC 24/96&#60;/span&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="badge accent">lossless</span></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Badge</span>::new(<span class="text-brand">&#34;lossless&#34;</span>).accent(true)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;badge accent&#34;&#62;lossless&#60;/span&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="badge"><svg class="icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.00" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M7 5L19 12L7 19Z"/></svg>3:12</span></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Badge</span>::new(<span class="text-brand">&#34;3:12&#34;</span>).icon(kit::icon::<span class="text-strong">PLAY</span>)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;badge&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;12&#34; height=&#34;12&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;2.00&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M7 5L19 12L7 19Z&#34;/&#62;&#60;/svg&#62;3:12&#60;/span&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="relative w-40">
+  <span class="artwork"></span>
+  <div class="absolute bottom-1 left-1 flex gap-1">
+    <span class="badge over accent">cover</span>
+    <span class="badge over">gif</span>
+    <span class="badge over" title="has a caption"><svg class="icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.00" stroke-linecap="square" stroke-linejoin="miter" role="img" aria-label="has a caption"><path d="M4 4L20 4L20 20L4 20ZM12 11L12 16.5M11.75 7.75L12.25 7.75"/></svg></span>
+  </div>
+</div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">&#60;div class=<span class="text-brand">&#34;relative w-40&#34;</span>&#62;
+  {{ kit::<span class="text-strong">Artwork</span>::empty() }}
+  &#60;div class=<span class="text-brand">&#34;absolute bottom-1 left-1 flex gap-1&#34;</span>&#62;
+    {{ kit::<span class="text-strong">Badge</span>::new(<span class="text-brand">&#34;cover&#34;</span>).over().accent(true) }}
+    {{ kit::<span class="text-strong">Badge</span>::new(<span class="text-brand">&#34;gif&#34;</span>).over() }}
+    {{ kit::<span class="text-strong">Badge</span>::new(<span class="text-brand">&#34;has a caption&#34;</span>).icon_only(kit::icon::<span class="text-strong">INFO</span>).over() }}
+  &#60;/div&#62;
+&#60;/div&#62;</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;relative w-40&#34;&#62;
+  &#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;
+  &#60;div class=&#34;absolute bottom-1 left-1 flex gap-1&#34;&#62;
+    &#60;span class=&#34;badge over accent&#34;&#62;cover&#60;/span&#62;
+    &#60;span class=&#34;badge over&#34;&#62;gif&#60;/span&#62;
+    &#60;span class=&#34;badge over&#34; title=&#34;has a caption&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;12&#34; height=&#34;12&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;2.00&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; role=&#34;img&#34; aria-label=&#34;has a caption&#34;&#62;&#60;path d=&#34;M4 4L20 4L20 20L4 20ZM12 11L12 16.5M11.75 7.75L12.25 7.75&#34;/&#62;&#60;/svg&#62;&#60;/span&#62;
+  &#60;/div&#62;
+&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Badge-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Badge</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Badge.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(text: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>One saying <code class="text-strong">text</code>, in the case it is given.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Badge.icon" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">icon(icon: Glyph)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A glyph before its words.</span>
+    </dd>
+  </div>
+  <div id="Badge.icon_only" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">icon_only(icon: Glyph)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The glyph alone, its words its name for a screen reader and shown over it: a mark in a tile&#39;s corner.</span>
+    </dd>
+  </div>
+  <div id="Badge.accent" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">accent(on: Flag)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>In the accent: the fact is a match, such as the format that was asked for.</span>
+    </dd>
+  </div>
+  <div id="Badge.over" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">over()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Laid over a picture or a video, on a veil of the ground so that it reads on any.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
 <section id="Artwork" class="mb-20 scroll-mt-24">
   <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Artwork</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/covers/#Cover">Cover for GPUI</a><a href="#Artwork-contract">contract</a></div></div>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A square picture with the ensō behind it: <code class="text-strong">kit::Artwork::new(url).size(300)</code>.</p>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The ensō, faded, is what shows while the picture is on its way, where it failed to load and where there is none (<code class="text-strong">empty</code>), so a grid keeps its shape throughout. It fills the width it is given: size it with <code class="text-strong">class</code>. The picture is decoration beside the name it belongs to unless <code class="text-strong">alt</code> says what it shows.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">To dim one, such as a tile not chosen, set the opacity of the artwork and not of the <code class="text-strong">&#60;img&#62;</code> inside it, which would let the ensō show through the picture.</p>
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="flex flex-wrap gap-4">
@@ -911,19 +1136,19 @@
 </div>
 <dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
-  <header data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
+  <header class="frost" data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
     <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
+    <div class="actions">
+      <button type="button" class="compact" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
+      <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:compact="$_kitconfirm.bad"
+        data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
+        data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form)}) : @post($_kitconfirm.url)"></button>
+    </div>
   </header>
   <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>
   <p id="kit-confirm-detail" hidden data-text="$_kitconfirm.detail" data-attr:hidden="!$_kitconfirm.detail"></p>
   <section id="kit-confirm-preview" data-attr:aria-busy="$_kitconfirm.ready ? 'false' : 'true'"
     data-effect="$_kitconfirm.n &amp;&amp; (el._kitpreview?.abort(), el.replaceChildren(), document.getElementById('kit-confirm-error').hidden = true, $_kitconfirm.preview &amp;&amp; @get($_kitconfirm.preview, {requestCancellation: el._kitpreview = new AbortController()}))"></section>
-  <footer class="actions">
-    <button type="button" class="compact" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
-    <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:compact="$_kitconfirm.bad"
-      data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
-      data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form)}) : @post($_kitconfirm.url)"></button>
-  </footer>
 </dialog>
 <div id="flash-failures" hidden data-failed="That did not work. Try again." data-unreachable="The storybook&#39;s server could not be reached."
   data-on:datastar-fetch__document="(d => d.type == 'error' &amp;&amp; d.argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (m => m &amp;&amp; !d.el?.dataset?.reopenUrl &amp;&amp; dispatchEvent(new CustomEvent('kit-flash', {detail: {message: m, bad: true}})))(d.type == 'error' ? el.dataset.failed : d.type == 'retries-failed' ? el.dataset.unreachable : ''))(evt.detail)"></div>

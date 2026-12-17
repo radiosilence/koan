@@ -169,9 +169,11 @@ impl Api {
 /// The modules whose components the storybook shows.
 const SOURCES: &[(&str, &str)] = &[
     ("artwork", include_str!("../artwork.rs")),
+    ("badge", include_str!("../badge.rs")),
     ("button", include_str!("../button.rs")),
     ("card", include_str!("../card.rs")),
     ("choice", include_str!("../choice.rs")),
+    ("choices", include_str!("../choices.rs")),
     ("content", include_str!("../content.rs")),
     ("cover", include_str!("../cover.rs")),
     ("field", include_str!("../field.rs")),

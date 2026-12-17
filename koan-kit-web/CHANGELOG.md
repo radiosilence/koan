@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.23.0
+
+### Added
+
+- **`Badge`:** a small fact set apart, such as a format or a length, in the accent where it is a match. `over` lays it on a picture, and `icon_only` is a glyph named for a screen reader.
+- **`Choices`:** a scrolling list of rows to choose from, such as a picker's folders. Each is a button, a link or a `Check` drawn across the whole row, and keeps its case, since it names a thing. Apps restyled a quiet button into one, which lowercased the names.
+- **`TopBar::bare`:** a bar with no wordmark.
+- **`Slider::over`,** for a player's bar over a video: on a veil of the ground with a heavier track in the ink, so the track and how much has arrived read on a bright picture. **`Slider::stepless`** writes `step="any"`.
+- **`Pairs::stacked`:** each label over its value, for labels that are sentences and values that want the whole width.
+- **`Card::heading(level)`:** the title as a heading, 2 to 6, drawn the same at every level and in its own case.
+- **`Card::edge(tone)`:** the mark along a card's edge in any tone, such as `Tone::Ok` for the one in use. `tone` still marks only the tones that want attention, so a list can pass each card's own.
+
+- **`Card::within(label, href)`,** links before the title for a thing named by its path, and **`Card::new_tab`,** for a title that leads to another site.
+
+### Changed
+
+- **`Card::status` adds a status** rather than replacing the one given before, for a card that stands in more than one way.
+- **A sheet's buttons are in its head, after the title,** in `Confirm` and in a `Sheet` with actions: cancel, compact, then the verb. The head stays in place, frosted, as the rest scrolls beneath it, so a question can be answered however long its detail is. Where the title would be squeezed the buttons take a line under it. A sheet that is still loading keeps the button that closes it in reach. Opening one focuses what its body marks `autofocus`, or its `close`, or its title, and never an action.
+- **Fields stand on a weaker veil in the dark scheme,** 3.5% white and 5.5% under the pointer, from 7% and 11%: a placeholder on the page is at least 4.5:1 on either, where it was 4.3 and 3.8. In a panel it is still short of that, at about 4.1 and 3.8.
+- **The frost is tinted with the ground as well as blurred:** by 45%, and by 75% under the top bar. Under a blur alone, a card passing beneath the bar in the dark scheme left the version's fine print at 2.9:1; it now stays above 4.5:1.
+
+### Fixed
+
+- **Long labels in `Pairs` no longer run off a phone's screen.** They wrap once they take half the width.
+- **`.frost` on an element that is not positioned covered the window.** It now stays within its element.
+
+### Upgrading
+
+- A test that looks for a sheet's actions in a `<footer>` finds them in its `<header>`, in `.actions`. `dialog.sheet > footer` has no rules now: a page that writes a sheet by hand moves its buttons into the head, and gives the head the class `frost`.
+- A cancel given to a sheet as an action can be its `close` instead, which is drawn compact and leads.
+- An app that sets `--field` and `--field-hover` should check its placeholders against them.
+
 ## 0.22.0
 
 The look is brought level with koan-kit's, so a page and a window of the same app are drawn to the same measures.
