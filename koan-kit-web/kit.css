@@ -944,6 +944,8 @@
     max-width: none;
     max-height: min(80dvh, calc(100dvh - var(--keyboard-inset, 0px) - 1rem));
     margin: 0;
+    /* What Tab reaches stops clear of the head, its buttons on a line of their own included. */
+    scroll-padding-top: 7rem;
     border-width: var(--hairline) 0 0;
     /* Flush with the bottom of a phone, so clear of its home indicator. */
     padding-bottom: max(var(--sheet-padding-bottom, 0px), env(safe-area-inset-bottom));
@@ -1094,18 +1096,14 @@
    * `.frost` gives it to any bar, and `.frost.foot` to one along the foot, clear once the end is reached. It follows the
    * nearest thing that scrolls: the window, or the sheet the bar is in. The ground is laid over the blur at 45%, as
    * under koan-kit's foot, and at 75% under the top bar, whose fine print in `muted` would otherwise fall under 4.5:1 over
-   * the smear of a bold title. The layer is the bar's own, behind what it
-   * holds, so nothing inside the bar is blurred or placed by it. Where a browser has no scroll timelines the frost stands
-   * throughout, and with less transparency asked for it is the ground, opaque.
+   * the smear of a card. The layer is the bar's own, behind what it holds, so nothing inside the bar is blurred by it.
+   * Where a browser has no scroll timelines the frost stands throughout, and with less transparency asked for it is the
+   * ground, opaque.
    *
-   * The bar is positioned in any case, at no specificity so that its own `sticky` or `fixed` wins from any rule: on an
-   * unpositioned one the layer would cover the window. */
-  :where(.frost) {
-    @apply relative;
-  }
-
-  .frost {
-    @apply isolate;
+   * Layout containment keeps the layer within the bar however the bar is positioned, since an unpositioned one would let it
+   * cover the window, and leaves a `sticky`, `fixed` or popover bar where it was. */
+  :is(.topbar, .frost) {
+    contain: layout;
   }
 
   :is(.topbar, .frost)::before {
@@ -1195,15 +1193,17 @@
    * rest scrolls beneath it, so the answer to a question is in reach however long its detail is. The buttons take a line
    * of their own where the title would otherwise be squeezed. */
   dialog.sheet > header {
-    @apply sticky top-0 z-10 flex flex-wrap items-baseline justify-end gap-x-4 gap-y-3 px-4 py-4;
+    @apply sticky top-0 z-20 flex flex-wrap items-baseline justify-end gap-x-4 gap-y-3 px-4 py-4;
   }
 
-  dialog.sheet > header:has(+ section:not(:empty), + section[aria-busy="true"]) {
+  /* Closer to whatever shows beneath it. */
+  dialog.sheet > header:has(~ :not([hidden], section:empty:not([aria-busy="true"]))) {
     @apply pb-3;
   }
 
+  /* The title takes the focus in a sheet with nothing safer to give it to, and is no control, so it draws no ring. */
   dialog.sheet > header > h2 {
-    @apply m-0 min-w-0 flex-[1_1_14ch] wrap-anywhere;
+    @apply m-0 outline-none min-w-0 flex-[1_1_14ch] wrap-anywhere;
   }
 
   dialog.sheet > header > .actions {

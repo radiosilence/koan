@@ -285,7 +285,7 @@
 <section id="Card" class="mb-20 scroll-mt-24">
   <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Card</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="#Card-contract">contract</a></div></div>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">One thing on a panel of its own: a download, a peer, a connector. <code class="text-strong">kit::Card::new(&#34;Untrue&#34;).status(kit::Status::ok(&#34;downloading&#34;)).about(&#34;from burial-fan&#34;)</code>.</p>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Its title leads, with a <code class="text-strong">status</code> or anything else <code class="text-strong">trailing</code> at the far end and a line <code class="text-strong">about</code> it beneath. The rest is the markup of a <code class="text-strong">{% filter kit::wrap(card) %}</code> block, where a line about it that holds links is an element of class <code class="text-strong">about</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Its title leads, with a <code class="text-strong">status</code> or anything else <code class="text-strong">trailing</code> at the far end and a line <code class="text-strong">about</code> it beneath. The rest is the markup of a <code class="text-strong">{% filter kit::wrap(card) %}</code> block, where a line about it that holds links is an element of class <code class="text-strong">about</code>, and its buttons go last in one of class <code class="text-strong">actions</code>.</p>
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><article class="panel card">
@@ -376,6 +376,30 @@
   </figcaption>
 </figure>
 
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><article class="panel card">
+  <header><strong><a href="#Card">Music</a> / <a href="#Card">Burial</a> / <a href="https://koan.rocks" target="_blank" rel="noopener">Untrue</a></strong><span class="status ok">shared</span><span class="status warn">incomplete</span></header>
+  
+</article></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Card</span>::new(<span class="text-brand">&#34;Untrue&#34;</span>)
+    .within(<span class="text-brand">&#34;Music&#34;</span>, <span class="text-brand">&#34;#Card&#34;</span>)
+    .within(<span class="text-brand">&#34;Burial&#34;</span>, <span class="text-brand">&#34;#Card&#34;</span>)
+    .href(<span class="text-brand">&#34;https://koan.rocks&#34;</span>)
+    .new_tab()
+    .status(kit::<span class="text-strong">Status</span>::ok(<span class="text-brand">&#34;shared&#34;</span>))
+    .status(kit::<span class="text-strong">Status</span>::warn(<span class="text-brand">&#34;incomplete&#34;</span>))</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;article class=&#34;panel card&#34;&#62;
+  &#60;header&#62;&#60;strong&#62;&#60;a href=&#34;#Card&#34;&#62;Music&#60;/a&#62; / &#60;a href=&#34;#Card&#34;&#62;Burial&#60;/a&#62; / &#60;a href=&#34;https://koan.rocks&#34; target=&#34;_blank&#34; rel=&#34;noopener&#34;&#62;Untrue&#60;/a&#62;&#60;/strong&#62;&#60;span class=&#34;status ok&#34;&#62;shared&#60;/span&#62;&#60;span class=&#34;status warn&#34;&#62;incomplete&#60;/span&#62;&#60;/header&#62;
+  
+&#60;/article&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
   <div id="Card-contract" class="scroll-mt-24 border-t border-rule pt-8">
     <h2 class="m-0">the <span class="normal-case">Card</span> contract</h2>
     
@@ -405,6 +429,18 @@
       <span>Where its title leads: a page of its own.</span>
     </dd>
   </div>
+  <div id="Card.new_tab" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new_tab()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Opens where its title leads in a new tab, for a page on another site.</span>
+    </dd>
+  </div>
+  <div id="Card.within" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">within(label: Text, href: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What its title is within, a link before it and a slash after; each call goes a level further in: <code class="text-strong">kit::Card::new(&#34;Untrue&#34;).within(&#34;Music&#34;, &#34;/music&#34;).within(&#34;Burial&#34;, &#34;/music/burial&#34;)</code>.</span>
+    </dd>
+  </div>
   <div id="Card.hint" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">hint(hint: Text)</dt>
     <dd class="m-0 grid gap-2 text-ink">
@@ -421,7 +457,7 @@
   <div id="Card.status" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">status(status: Status)</dt>
     <dd class="m-0 grid gap-2 text-ink">
-      <span>How it stands.</span>
+      <span>How it stands. Each call adds one, for a card that stands in more than one way.</span>
     </dd>
   </div>
   <div id="Card.trailing" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -445,7 +481,7 @@
   <div id="Card.edge" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">edge(tone: Tone)</dt>
     <dd class="m-0 grid gap-2 text-ink">
-      <span>Marked along its leading edge in <code class="text-strong">tone</code>, whichever it is: <code class="text-strong">Tone::Ok</code> for the one in use, or the best of several.</span>
+      <span>Marked along its leading edge in <code class="text-strong">tone</code>, whichever it is and whatever its <code class="text-strong">tone</code>: <code class="text-strong">Tone::Ok</code> for the one in use, or the best of several.</span>
     </dd>
   </div>
 </dl>

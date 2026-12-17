@@ -48,6 +48,10 @@ pub const CONFIRMED: &str = "kit-confirmed";
 /// Its body is [`body`](Self::body), or the markup of a `{% filter kit::wrap(sheet) %}` block, or what it
 /// [`loads`](Self::loads) as it opens; its [`actions`](Self::action) sit in its head, after its title, where they stay
 /// as the body scrolls beneath. On a phone it rises above the on-screen keyboard with no script of the app's.
+///
+/// Opening it focuses the field or button its body marks `autofocus`, such as by
+/// [`Input::autofocus`](crate::Input::autofocus); or else its [`close`](Self::close); or else its title. An action is
+/// never focused for it, so a stray Enter commits nothing.
 #[must_use = "a sheet draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
 #[template(path = "sheet.html")]
@@ -104,9 +108,21 @@ impl<'a> Sheet<'a> {
 
     /// An action at the end of its head, after any already given: `kit::Button::primary("add").post("/add")`, or
     /// `kit::Button::bordered("delete").bad().compact()` where it destroys.
+    ///
+    /// The head comes before the body, so of the actions that [`sends`](crate::Button::sends) a form in it, the first
+    /// is the one Enter in a field presses, ahead of the form's own submit. Where that is not what Enter should do,
+    /// leave the form's actions in the form.
     pub fn action(mut self, button: Button<'a>) -> Self {
         self.actions.push(button);
         self
+    }
+
+    /// Whether something in the body asks for the focus as the sheet opens.
+    fn body_takes_focus(&self) -> bool {
+        match &self.body {
+            Content::Markup(markup) => has_autofocus(markup.as_str()),
+            Content::Text(_) => false,
+        }
     }
 }
 
@@ -129,6 +145,33 @@ impl Sheet<'_> {
             .selector(format!("#{} > section", css_ident(id)))
             .mode(ElementPatchMode::Replace)
     }
+}
+
+/// Whether a tag in `html` has the attribute `autofocus`: not the word in its text, nor in another attribute's value.
+fn has_autofocus(html: &str) -> bool {
+    html.split('<').skip(1).any(|tag| {
+        // The pieces between quotes are values; a tag ends at the first `>` outside one.
+        for (nth, piece) in tag.split('"').enumerate() {
+            if nth % 2 == 1 {
+                continue;
+            }
+            let (names, ends) = match piece.split_once('>') {
+                Some((names, _)) => (names, true),
+                None => (piece, false),
+            };
+            if names
+                .split_whitespace()
+                .skip(usize::from(nth == 0))
+                .any(|name| name.split('=').next() == Some("autofocus"))
+            {
+                return true;
+            }
+            if ends {
+                return false;
+            }
+        }
+        false
+    })
 }
 
 /// A sheet's body alone, as [`Sheet::fill`] and [`Sheet::dismiss`] send it.
@@ -268,10 +311,9 @@ mod tests {
             let (head, rest) = sheet.split_once("</header>").expect("a sheet has a head");
             assert!(head.contains("<header class=\"frost\""), "{head}");
             assert_eq!(head.matches("<button").count(), 2, "{head}");
-            assert!(
-                head.find(">cancel<") < head.rfind("<button"),
-                "cancel leads, the verb is last: {head}"
-            );
+            let cancel = head.find(">cancel<").expect("the head has its cancel");
+            let verb = head.rfind("<button").expect("the head has its verb");
+            assert!(cancel < verb, "cancel leads, the verb is last: {head}");
             assert!(
                 !rest.contains("<button") && !rest.contains("<footer"),
                 "{rest}"
@@ -281,6 +323,51 @@ mod tests {
             !Sheet::new("plain", "plain").to_string().contains("actions"),
             "a sheet with no buttons has no row for them"
         );
+    }
+
+    #[test]
+    fn opening_a_sheet_never_focuses_its_action() {
+        let sheet = || Sheet::new("gone", "delete it?").action(Button::bordered("delete").bad());
+        let title = "<h2 id=\"gone-title\" tabindex=\"-1\" autofocus>";
+        assert!(sheet().to_string().contains(title));
+        let closes = sheet().close("cancel").to_string();
+        assert!(
+            closes.contains("command=\"close\" autofocus>cancel<"),
+            "{closes}"
+        );
+        let field = crate::Input::text("name").autofocus().to_string();
+        let filled = sheet().close("cancel").body(Markup::kit(field)).to_string();
+        assert_eq!(
+            filled.matches(" autofocus").count(),
+            1,
+            "a field that asks for the focus has it alone: {filled}"
+        );
+        assert!(
+            sheet()
+                .body(Markup::kit("<p>no autofocus here</p>".into()))
+                .to_string()
+                .contains(title),
+            "the word is not the attribute"
+        );
+    }
+
+    #[test]
+    fn autofocus_is_read_from_tags_alone() {
+        for on in [
+            "<input autofocus>",
+            "<p>a</p><input value=\"a > b\" autofocus />",
+            "<i autofocus=\"\">",
+        ] {
+            assert!(has_autofocus(on), "{on}");
+        }
+        for off in [
+            "<p> autofocus </p>",
+            "<input value=\" autofocus \">",
+            "autofocus",
+            "<input data-autofocus>",
+        ] {
+            assert!(!has_autofocus(off), "{off}");
+        }
     }
 
     #[test]

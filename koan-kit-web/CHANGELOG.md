@@ -12,11 +12,14 @@
 - **`Card::heading(level)`:** the title as a heading, 2 to 6, drawn the same at every level and in its own case.
 - **`Card::edge(tone)`:** the mark along a card's edge in any tone, such as `Tone::Ok` for the one in use. `tone` still marks only the tones that want attention, so a list can pass each card's own.
 
+- **`Card::within(label, href)`,** links before the title for a thing named by its path, and **`Card::new_tab`,** for a title that leads to another site.
+
 ### Changed
 
-- **A sheet's buttons are in its head, after the title,** in `Confirm` and in a `Sheet` with actions: cancel, compact, then the verb. The head stays in place, frosted, as the rest scrolls beneath it, so a question can be answered however long its detail is. Where the title would be squeezed the buttons take a line under it. A sheet that is still loading keeps the button that closes it in reach.
-- **Fields stand on a weaker veil in the dark scheme,** 3.5% white and 5.5% under the pointer, from 7% and 11%: a placeholder is at least 4.5:1 on either, where it was 4.3 and 3.8.
-- **The frost is tinted with the ground as well as blurred:** by 45%, and by 75% under the top bar. Under a blur alone, a bold title passing beneath the bar dimmed the ground behind the version's fine print to 3:1.
+- **`Card::status` adds a status** rather than replacing the one given before, for a card that stands in more than one way.
+- **A sheet's buttons are in its head, after the title,** in `Confirm` and in a `Sheet` with actions: cancel, compact, then the verb. The head stays in place, frosted, as the rest scrolls beneath it, so a question can be answered however long its detail is. Where the title would be squeezed the buttons take a line under it. A sheet that is still loading keeps the button that closes it in reach. Opening one focuses what its body marks `autofocus`, or its `close`, or its title, and never an action.
+- **Fields stand on a weaker veil in the dark scheme,** 3.5% white and 5.5% under the pointer, from 7% and 11%: a placeholder on the page is at least 4.5:1 on either, where it was 4.3 and 3.8. In a panel it is still short of that, at about 4.1 and 3.8.
+- **The frost is tinted with the ground as well as blurred:** by 45%, and by 75% under the top bar. Under a blur alone, a card passing beneath the bar in the dark scheme left the version's fine print at 2.9:1; it now stays above 4.5:1.
 
 ### Fixed
 

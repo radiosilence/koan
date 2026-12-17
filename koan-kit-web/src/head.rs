@@ -327,7 +327,7 @@ impl<'a> TopBar<'a> {
         self
     }
 
-    /// The version running, as fine print under the wordmark, or where it would be, linking to its release.
+    /// The version running, as fine print under the wordmark, or leading a bare bar, linking to its release.
     pub fn release(mut self, release: Release<'a>) -> Self {
         self.release = Some(Release {
             bare: true,

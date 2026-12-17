@@ -837,6 +837,13 @@ fn content() -> Vec<Component> {
                     entry!(kit::Card::new("too slow").trailing("12").tone(kit::Tone::Warn).about("The last 30 days.")),
                     entry!(kit::Card::new("burial-fan").tone(kit::Tone::Bad).status(kit::Status::bad("banned"))),
                     entry!(kit::Card::new("Living Room").heading(3).edge(kit::Tone::Ok).about("Playing here.")),
+                    entry!(kit::Card::new("Untrue")
+                        .within("Music", "#Card")
+                        .within("Burial", "#Card")
+                        .href("https://koan.rocks")
+                        .new_tab()
+                        .status(kit::Status::ok("shared"))
+                        .status(kit::Status::warn("incomplete"))),
                 ],
             },
             Component {

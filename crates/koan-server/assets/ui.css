@@ -2141,6 +2141,7 @@
     max-width: none;
     max-height: min(80dvh, calc(100dvh - var(--keyboard-inset, 0px) - 1rem));
     margin: 0;
+    scroll-padding-top: 7rem;
     border-width: var(--hairline) 0 0;
     padding-bottom: max(var(--sheet-padding-bottom, 0px), env(safe-area-inset-bottom));
   }
@@ -2390,11 +2391,8 @@
     line-height: var(--tw-leading, var(--text-meta--line-height));
     padding-top: max(12px, env(safe-area-inset-top));
   }
-  :where(.frost) {
-    position: relative;
-  }
-  .frost {
-    isolation: isolate;
+  :is(.topbar, .frost) {
+    contain: layout;
   }
   :is(.topbar, .frost)::before {
     content: "";
@@ -2499,7 +2497,7 @@
   dialog.sheet > header {
     position: sticky;
     top: 0px;
-    z-index: 10;
+    z-index: 20;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -2509,7 +2507,7 @@
     padding-inline: calc(var(--spacing) * 4);
     padding-block: calc(var(--spacing) * 4);
   }
-  dialog.sheet > header:has(+ section:not(:empty), + section[aria-busy="true"]) {
+  dialog.sheet > header:has(~ :not([hidden], section:empty:not([aria-busy="true"]))) {
     padding-bottom: calc(var(--spacing) * 3);
   }
   dialog.sheet > header > h2 {
@@ -2517,6 +2515,8 @@
     min-width: 0px;
     flex: 1 1 14ch;
     overflow-wrap: anywhere;
+    --tw-outline-style: none;
+    outline-style: none;
   }
   dialog.sheet > header > .actions {
     max-width: 100%;

@@ -1,6 +1,6 @@
 {#- One thing on a panel: its title and how it stands, a line about it, then what the app says of it. -#}
-<article class="panel card{% if let Some(tone) = tone %} edge-{{ tone }}{% endif %}{{ attrs.classes() }}"{{ attrs }}>
-  <header><{{ self.title_element() }}{% if let Some(hint) = hint.present() %} title="{{ hint }}"{% endif %}>{% if let Some(href) = href.present() %}<a href="{{ href }}">{{ title }}</a>{% else %}{{ title }}{% endif %}</{{ self.title_element() }}>{% if !trailing.is_empty() %}<span>{{ trailing }}</span>{% endif %}{% if let Some(status) = status %}{{ status }}{% endif %}</header>
+<article class="panel card{% if let Some(tone) = edge.or(*tone) %} edge-{{ tone }}{% endif %}{{ attrs.classes() }}"{{ attrs }}>
+  <header><{{ self.title_element() }}{% if let Some(hint) = hint.present() %} title="{{ hint }}"{% endif %}>{% for (label, href) in within %}<a href="{{ href }}">{{ label }}</a> / {% endfor %}{% if let Some(href) = href.present() %}<a href="{{ href }}"{% if new_tab %} target="_blank" rel="noopener"{% endif %}>{{ title }}</a>{% else %}{{ title }}{% endif %}</{{ self.title_element() }}>{% if !trailing.is_empty() %}<span>{{ trailing }}</span>{% endif %}{% for status in statuses %}{{ status }}{% endfor %}</header>
 {%- if !about.is_empty() %}
   <p class="about">{{ about }}</p>
 {%- endif %}

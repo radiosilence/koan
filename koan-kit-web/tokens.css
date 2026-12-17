@@ -44,7 +44,8 @@
   --selection: #ffffff2d;
   --on-selection: #ffffff;
   /* A field's ground, and the same under the pointer: a veil, so a field reads on the page and on a panel alike. No
-   * stronger, or a placeholder in --muted falls under 4.5:1 on it over --bg. */
+   * stronger, or a placeholder in --muted falls under 4.5:1 on it over --bg. On a panel, over --surface, it is about 4.1:1, and 3.8:1 under
+   * the pointer. */
   --field: #ffffff09;
   --field-hover: #ffffff0e;
   /* The width of every rule and outline. */

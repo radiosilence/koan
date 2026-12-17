@@ -12,19 +12,22 @@ use crate::status::{Status, Tone};
 ///
 /// Its title leads, with a [`status`](Self::status) or anything else [`trailing`](Self::trailing) at the far end and a
 /// line [`about`](Self::about) it beneath. The rest is the markup of a `{% filter kit::wrap(card) %}` block, where a
-/// line about it that holds links is an element of class `about`.
+/// line about it that holds links is an element of class `about`, and its buttons go last in one of class `actions`.
 #[must_use = "a card draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
 #[template(path = "card.html")]
 pub struct Card<'a> {
     title: Text<'a>,
     href: Text<'a>,
+    new_tab: bool,
+    within: Vec<(Text<'a>, Text<'a>)>,
     hint: Text<'a>,
     heading: Option<u8>,
-    status: Option<Status<'a>>,
+    statuses: Vec<Status<'a>>,
     trailing: Content<'a>,
     about: Content<'a>,
     tone: Option<Tone>,
+    edge: Option<Tone>,
     body: Markup,
     attrs: Attrs<'a>,
 }
@@ -35,12 +38,15 @@ impl<'a> Card<'a> {
         Self {
             title: title.into(),
             href: Text::default(),
+            new_tab: false,
+            within: Vec::new(),
             hint: Text::default(),
             heading: None,
-            status: None,
+            statuses: Vec::new(),
             trailing: Content::default(),
             about: Content::default(),
             tone: None,
+            edge: None,
             body: Markup::default(),
             attrs: Attrs::default(),
         }
@@ -49,6 +55,19 @@ impl<'a> Card<'a> {
     /// Where its title leads: a page of its own.
     pub fn href(mut self, href: impl Into<Text<'a>>) -> Self {
         self.href = href.into();
+        self
+    }
+
+    /// Opens where its title leads in a new tab, for a page on another site.
+    pub fn new_tab(mut self) -> Self {
+        self.new_tab = true;
+        self
+    }
+
+    /// What its title is within, a link before it and a slash after; each call goes a level further in:
+    /// `kit::Card::new("Untrue").within("Music", "/music").within("Burial", "/music/burial")`.
+    pub fn within(mut self, label: impl Into<Text<'a>>, href: impl Into<Text<'a>>) -> Self {
+        self.within.push((label.into(), href.into()));
         self
     }
 
@@ -85,9 +104,9 @@ impl<'a> Card<'a> {
         }
     }
 
-    /// How it stands.
+    /// How it stands. Each call adds one, for a card that stands in more than one way.
     pub fn status(mut self, status: Status<'a>) -> Self {
-        self.status = Some(status);
+        self.statuses.push(status);
         self
     }
 
@@ -110,9 +129,9 @@ impl<'a> Card<'a> {
         self
     }
 
-    /// Marked along its leading edge in `tone`, whichever it is: `Tone::Ok` for the one in use, or the best of several.
+    /// Marked along its leading edge in `tone`, whichever it is and whatever its [`tone`](Self::tone): `Tone::Ok` for the one in use, or the best of several.
     pub fn edge(mut self, tone: Tone) -> Self {
-        self.tone = Some(tone);
+        self.edge = Some(tone);
         self
     }
 }
@@ -165,6 +184,27 @@ mod tests {
     }
 
     #[test]
+    fn a_card_can_be_named_by_its_path_and_stand_in_two_ways() {
+        let card = Card::new("Untrue")
+            .within("Music", "/music")
+            .within("Burial <3", "/music/burial")
+            .href("https://example.com/untrue")
+            .new_tab()
+            .status(Status::ok("shared"))
+            .status(Status::warn("incomplete"))
+            .to_string();
+        assert!(
+            card.contains(
+                "<strong><a href=\"/music\">Music</a> / <a href=\"/music/burial\">Burial &#60;3</a> / \
+                 <a href=\"https://example.com/untrue\" target=\"_blank\" rel=\"noopener\">Untrue</a></strong>"
+            ),
+            "{card}"
+        );
+        let (shared, incomplete) = (card.find("shared"), card.find("incomplete"));
+        assert!(shared.is_some() && shared < incomplete, "{card}");
+    }
+
+    #[test]
     fn only_a_tone_that_wants_attention_marks_the_edge() {
         let marked = |tone| Card::new("x").tone(tone).to_string();
         assert!(marked(Tone::Warn).contains("class=\"panel card edge-warn\""));
@@ -174,6 +214,11 @@ mod tests {
         assert!(
             edged.contains("class=\"panel card edge-ok\""),
             "a mark asked for is drawn: {edged}"
+        );
+        let both = Card::new("x").edge(Tone::Ok).tone(Tone::Wait).to_string();
+        assert!(
+            both.contains("class=\"panel card edge-ok\""),
+            "in either order: {both}"
         );
     }
 
