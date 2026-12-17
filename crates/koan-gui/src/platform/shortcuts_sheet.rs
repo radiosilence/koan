@@ -191,11 +191,9 @@ mod tests {
     fn linux_lists_settings_and_quit_and_the_mac_leaves_them_to_its_menu() {
         let titles = |os| -> Vec<&str> { with_modifier(os).iter().map(|s| s.title).collect() };
         let linux = titles(OperatingSystem::Linux);
-        assert!(
-            linux.contains(&concat!("Quit ", env!("KOAN_NAME"))) && linux.contains(&"Settings…")
-        );
+        assert!(linux.contains(&"Quit kōan") && linux.contains(&"Settings…"));
         assert!(!linux.contains(&"Hide kōan"));
-        assert!(!titles(OperatingSystem::Mac).contains(&concat!("Quit ", env!("KOAN_NAME"))));
+        assert!(!titles(OperatingSystem::Mac).contains(&"Quit kōan"));
     }
 
     #[test]

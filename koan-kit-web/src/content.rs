@@ -46,6 +46,12 @@ impl<'a> Pairs<'a> {
         }
     }
 
+    /// In smaller type, for technical detail read beside something else: a track's properties, a file's tags.
+    pub fn dense(mut self) -> Self {
+        self.attrs.add_class("dense");
+        self
+    }
+
     /// Its rows closer together, for a dense listing such as a release's details beside its tracks. A list of `rows`
     /// takes the same density from `class="rows tight"`.
     pub fn tight(mut self) -> Self {

@@ -1,13 +1,11 @@
-//! How this copy of the app was installed, and putting a fetched release in
-//! its place.
+//! How this copy of the app was installed, and staging a release for it.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
-use crate::app::App;
-
-use super::release::{self, Release};
-use super::{Updater, Updates};
+use crate::release::{self, Release, UpdateError};
+use crate::{Channel, Product};
 
 /// How this copy can be updated.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,150 +25,136 @@ pub enum Install {
     /// The AppImage at this path.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     AppImage(PathBuf),
+    /// A sandboxed app's bundle, replaced by the XPC service in it of this
+    /// name (`helper`).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Helper(&'static str),
     /// Kept by something else, which installs the new version: the reason.
     Told(String),
 }
 
-/// Hands a staged bundle, or a relaunch, to a script that waits for this
-/// process to exit: a bundle is not replaced under a running app, and a
-/// second copy started while this one runs would only hand it its files.
-pub(super) fn apply_on_quit(cx: &mut App) {
-    #[cfg(unix)]
-    swap_on_quit(cx);
-    #[cfg(not(unix))]
-    let _ = cx;
+/// A release fetched, checked and waiting for the app to quit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Staged {
+    pub version: String,
+    /// Where it is, or `None` where the helper holds it.
+    pub(crate) at: Option<PathBuf>,
 }
-
-#[cfg(unix)]
-fn swap_on_quit(cx: &mut App) {
-    let Some(updates) = cx.try_global::<Updates>() else {
-        return;
-    };
-    let relaunch = if updates.relaunch { "1" } else { "0" };
-    let pid = std::process::id().to_string();
-    let args: Vec<String> = match (&updates.install, &updates.staged) {
-        (Install::Bundle { app, .. }, Some(staged)) => vec![
-            SWAP.into(),
-            pid,
-            app.display().to_string(),
-            staged.display().to_string(),
-            relaunch.into(),
-        ],
-        (Install::AppImage(path), _) if updates.relaunch => {
-            vec![RELAUNCH.into(), pid, path.display().to_string()]
-        }
-        _ => return,
-    };
-    use std::os::unix::process::CommandExt as _;
-    let spawned = std::process::Command::new("/bin/sh")
-        .arg("-c")
-        .arg(&args[0])
-        .arg("update")
-        .args(&args[1..])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        // Out of the terminal's process group, so the Ctrl-C that quit the
-        // app does not stop the swap.
-        .process_group(0)
-        .spawn();
-    if let Err(e) = spawned {
-        log::warn!("updates: could not start the swap: {e}");
-    }
-}
-
-/// Moves the running bundle aside, copies the staged one into its place and
-/// removes the old, or puts the old back if the copy failed.
-const SWAP: &str = r#"
-pid=$1 app=$2 new=$3 relaunch=$4
-while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
-old="$app.old-$$"
-if mv "$app" "$old"; then
-    if ditto "$new" "$app"; then
-        rm -rf "$old" "$new"
-    else
-        rm -rf "$app"
-        mv "$old" "$app"
-    fi
-fi
-[ "$relaunch" = 1 ] && open "$app"
-"#;
-
-const RELAUNCH: &str = r#"
-pid=$1 path=$2
-while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
-exec "$path"
-"#;
 
 /// Whether `release` carries the file `install` updates from. A release is
 /// published before the files its macOS runners build are attached, so one
 /// without them is not offered until they are.
-pub(super) fn attached(app: &Updater, install: &Install, release: &Release) -> bool {
+pub fn attached(product: &Product, install: &Install, release: &Release) -> bool {
     let name = match install {
-        Install::AppImage(_) => format!("{}-{}.AppImage", app.appimage, std::env::consts::ARCH),
-        _ if cfg!(target_os = "macos") => app.dmg.replace("{version}", &release.version),
+        Install::AppImage(_) => appimage(product),
+        _ if cfg!(target_os = "macos") => product.dmg.replace("{version}", &release.version),
         _ => return true,
     };
     release.asset(&name).is_ok()
 }
 
-/// Fetches and checks the release's file for `install`. The AppImage is put
-/// in place at once, unless `wanted` was cleared meanwhile; a bundle is
-/// staged and its path returned.
-pub(super) fn stage(
-    app: &Updater,
+fn appimage(product: &Product) -> String {
+    format!("{}-{}.AppImage", product.appimage, std::env::consts::ARCH)
+}
+
+/// One staging at a time: one dropped for another channel's may still be
+/// writing the files the next would, and an older version left in their
+/// place is signed as validly as the one asked for.
+static STAGING: Mutex<()> = Mutex::new(());
+
+/// The turn to stage, or why not: dropped while waiting for it.
+fn turn(wanted: &AtomicBool) -> Result<MutexGuard<'static, ()>, String> {
+    let turn = STAGING.lock().unwrap_or_else(|e| e.into_inner());
+    if wanted.load(Ordering::Relaxed) {
+        Ok(turn)
+    } else {
+        Err(UpdateError::Dropped.to_string())
+    }
+}
+
+/// Fetches and checks the release's file for `install`, and leaves it to be
+/// put in place once the app quits. `cache` is the app's cache directory;
+/// clearing `wanted` stops it. The helper looks for itself at what `channel`
+/// has, and takes an older release only where `back` is asked for.
+#[allow(clippy::too_many_arguments)]
+pub fn stage(
+    product: &Product,
     install: &Install,
+    release: &Release,
+    channel: Channel,
+    back: bool,
+    cache: &Path,
+    wanted: &AtomicBool,
+    progress: impl FnMut(u64, Option<u64>) + Send + 'static,
+) -> Result<Staged, String> {
+    let at = match install {
+        Install::Bundle { id, team, .. } => {
+            stage_bundle(product, id, team, release, cache, wanted, progress)?
+        }
+        Install::AppImage(path) => stage_appimage(product, path, release, wanted, progress)?,
+        #[cfg(target_os = "macos")]
+        Install::Helper(service) => {
+            // The service reports to one staging at a time, and its drop names
+            // none.
+            let _turn = turn(wanted)?;
+            let version = crate::helper::client::stage(service, channel, back, wanted, progress)?;
+            return Ok(Staged { version, at: None });
+        }
+        _ => return Err("this copy does not replace itself".into()),
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = (channel, back);
+    Ok(Staged {
+        version: release.version.clone(),
+        at: Some(at),
+    })
+}
+
+/// The new image beside the one it replaces, so that it is renamed over it.
+fn stage_appimage(
+    product: &Product,
+    path: &Path,
     release: &Release,
     wanted: &AtomicBool,
     progress: impl FnMut(u64, Option<u64>),
-) -> Result<Option<PathBuf>, String> {
-    match install {
-        Install::Bundle { id, team, .. } => {
-            stage_bundle(app, id, team, release, progress).map(Some)
-        }
-        Install::AppImage(path) => {
-            let asset = release
-                .asset(&format!(
-                    "{}-{}.AppImage",
-                    app.appimage,
-                    std::env::consts::ARCH
-                ))
-                .map_err(|e| e.to_string())?;
-            let new = path.with_extension("AppImage.new");
-            release::fetch(&super::agent(app), asset, &new, progress).map_err(|e| e.to_string())?;
-            if !wanted.load(Ordering::Relaxed) {
-                let _ = std::fs::remove_file(&new);
-                return Ok(None);
-            }
-            #[cfg(unix)]
-            let executable = {
-                use std::os::unix::fs::PermissionsExt as _;
-                std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))
-            };
-            #[cfg(not(unix))]
-            let executable = Ok(());
-            executable
-                .and_then(|()| std::fs::rename(&new, path))
-                .map_err(|e| {
-                    let _ = std::fs::remove_file(&new);
-                    e.to_string()
-                })?;
-            Ok(None)
-        }
-        _ => Ok(None),
+) -> Result<PathBuf, String> {
+    let _turn = turn(wanted)?;
+    let asset = release
+        .asset(&appimage(product))
+        .map_err(|e| e.to_string())?;
+    let new = path.with_extension("AppImage.new");
+    release::fetch(&product.agent(), asset, &new, wanted, progress).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).map_err(|e| {
+            let _ = std::fs::remove_file(&new);
+            e.to_string()
+        })?;
     }
+    Ok(new)
+}
+
+/// The code requirement met by an app `team` signed as `id`.
+pub(crate) fn requirement(id: &str, team: &str) -> String {
+    format!(
+        "anchor apple generic and identifier \"{id}\" and certificate leaf[subject.OU] = \"{team}\""
+    )
 }
 
 /// The DMG fetched, its app copied out and checked: signed by `team`, with
 /// this app's identifier `id`.
-fn stage_bundle(
-    app: &Updater,
+pub(crate) fn stage_bundle(
+    product: &Product,
     id: &str,
     team: &str,
     release: &Release,
+    cache: &Path,
+    wanted: &AtomicBool,
     progress: impl FnMut(u64, Option<u64>),
 ) -> Result<PathBuf, String> {
-    let dir = app.cache.join("update");
+    let _turn = turn(wanted)?;
+    let dir = cache.join("update");
     let mount = dir.join("mount");
     // An image left attached by a run that was killed while staging.
     if mount.exists() {
@@ -181,10 +165,10 @@ fn stage_bundle(
     }
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let name = app.dmg.replace("{version}", &release.version);
+    let name = product.dmg.replace("{version}", &release.version);
     let dmg = dir.join(&name);
     let asset = release.asset(&name).map_err(|e| e.to_string())?;
-    release::fetch(&super::agent(app), asset, &dmg, progress).map_err(|e| e.to_string())?;
+    release::fetch(&product.agent(), asset, &dmg, wanted, progress).map_err(|e| e.to_string())?;
     run(
         "hdiutil",
         &[
@@ -214,9 +198,7 @@ fn stage_bundle(
     );
     let _ = std::fs::remove_file(&dmg);
     let staged = copied?;
-    let requirement = format!(
-        "=anchor apple generic and identifier \"{id}\" and certificate leaf[subject.OU] = \"{team}\""
-    );
+    let requirement = format!("={}", requirement(id, team));
     run(
         "codesign",
         &[
@@ -235,7 +217,7 @@ fn stage_bundle(
     Ok(staged)
 }
 
-fn run(program: &str, args: &[&std::ffi::OsStr]) -> Result<String, String> {
+pub(crate) fn run(program: &str, args: &[&std::ffi::OsStr]) -> Result<String, String> {
     let out = std::process::Command::new(program)
         .args(args)
         .output()
@@ -250,7 +232,7 @@ fn run(program: &str, args: &[&std::ffi::OsStr]) -> Result<String, String> {
 
 /// The `.app` an executable inside `Contents/MacOS` belongs to.
 #[cfg(any(target_os = "macos", test))]
-fn bundle_of(exe: &Path) -> Option<PathBuf> {
+pub(crate) fn bundle_of(exe: &Path) -> Option<PathBuf> {
     let app = exe.parent()?.parent()?.parent()?;
     app.extension()
         .is_some_and(|e| e == "app")
@@ -319,26 +301,65 @@ fn translocated(app: &Path) -> bool {
     })
 }
 
+/// What an update replaces, if this process is an app one could: its bundle.
 #[cfg(target_os = "macos")]
-pub(super) fn detect(updater: &Updater) -> Install {
-    let name = updater.name;
-    let Some(app) = std::env::current_exe().ok().and_then(|e| bundle_of(&e)) else {
+pub(crate) fn own() -> Option<PathBuf> {
+    bundle_of(&std::env::current_exe().ok()?)
+}
+
+/// What an update replaces, if this process is an app one could: the AppImage
+/// it runs from. An AppImage's runtime sets both variables for everything
+/// started under it, so a copy started from another AppImage's terminal
+/// inherits them: only one running from inside the image is the AppImage.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) fn own() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    std::env::var_os("APPDIR")
+        .filter(|dir| !dir.is_empty() && exe.starts_with(dir))
+        .and_then(|_| std::env::var_os("APPIMAGE"))
+        .map(PathBuf::from)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn own() -> Option<PathBuf> {
+    None
+}
+
+/// How this copy of the app was installed. `helper` names the XPC service a
+/// sandboxed app updates through, if it carries one.
+#[cfg(target_os = "macos")]
+pub fn detect(product: &Product, helper: Option<&'static str>) -> Install {
+    let Some(app) = own() else {
         return Install::Source;
     };
     // A sandboxed app may neither write over its bundle nor run the tools
-    // that check and swap one, so it is only told: the sandbox names its
-    // container in the environment of every process it holds.
+    // that check and swap one: the sandbox names its container in the
+    // environment of every process it holds. Its helper can, or it is only
+    // told.
     if std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some() {
-        return Install::Told(match updater.casks.first() {
-            Some(cask) => format!(
-                "{name} runs sandboxed, so it cannot replace itself: {} updates it, or the release's disk image.",
-                cask.upgrade
-            ),
-            None => format!(
-                "{name} runs sandboxed, so it cannot replace itself: the release's disk image updates it."
-            ),
-        });
+        return match helper {
+            Some(service) => crate::helper::client::detect(service),
+            None => {
+                let name = product.name;
+                Install::Told(match product.cask {
+                    Some(cask) => format!(
+                        "{name} runs sandboxed, so it cannot replace itself: {} updates it, or the release's disk image.",
+                        cask.upgrade
+                    ),
+                    None => format!(
+                        "{name} runs sandboxed, so it cannot replace itself: the release's disk image updates it."
+                    ),
+                })
+            }
+        };
     }
+    detect_bundle(product, app)
+}
+
+/// How the bundle at `app` was installed, asked from outside a sandbox.
+#[cfg(target_os = "macos")]
+pub(crate) fn detect_bundle(product: &Product, app: PathBuf) -> Install {
+    let name = product.name;
     let Some((id, team)) = signature(&app) else {
         return Install::Source;
     };
@@ -358,7 +379,7 @@ pub(super) fn detect(updater: &Updater) -> Install {
         }
         // The cask's copy, in a /Applications this user cannot write to. The
         // cask declares `auto_updates`, so a plain `brew upgrade` skips it.
-        let cask = updater.casks.iter().find(|cask| {
+        let cask = product.cask.filter(|cask| {
             ["/opt/homebrew", "/usr/local"]
                 .iter()
                 .any(|prefix| Path::new(prefix).join("Caskroom").join(cask.token).exists())
@@ -380,24 +401,14 @@ pub(super) fn detect(updater: &Updater) -> Install {
 
 /// Elsewhere (Windows, so far) nothing replaces itself yet.
 #[cfg(not(unix))]
-pub(super) fn detect(_: &Updater) -> Install {
+pub fn detect(_: &Product, _: Option<&'static str>) -> Install {
     Install::Source
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-pub(super) fn detect(updater: &Updater) -> Install {
-    let name = updater.name;
-    // An AppImage's runtime sets both for everything started under it, so a
-    // copy started from another AppImage's terminal inherits them: only one
-    // running from inside the image is the AppImage.
-    let exe = std::env::current_exe().ok();
-    let inside = std::env::var_os("APPDIR")
-        .filter(|dir| !dir.is_empty())
-        .is_some_and(|dir| exe.as_ref().is_some_and(|exe| exe.starts_with(&dir)));
-    if let Some(path) = std::env::var_os("APPIMAGE")
-        .map(PathBuf::from)
-        .filter(|_| inside)
-    {
+pub fn detect(product: &Product, _: Option<&'static str>) -> Install {
+    let name = product.name;
+    if let Some(path) = own() {
         if path.parent().is_some_and(writable) {
             return Install::AppImage(path);
         }
@@ -405,7 +416,7 @@ pub(super) fn detect(updater: &Updater) -> Install {
             "{name} cannot write to the folder its AppImage is in, so it cannot replace itself."
         ));
     }
-    let packaged = exe.is_some_and(|exe| exe.starts_with("/usr"));
+    let packaged = std::env::current_exe().is_ok_and(|exe| exe.starts_with("/usr"));
     if packaged {
         return Install::Told(
             "The package manager installs new versions: download the release's .deb.".into(),

@@ -50,7 +50,11 @@ const COLOURS: &[(&str, bool, &str)] = &[
         true,
         "Headings, and the value a reader must not miss.",
     ),
-    ("muted", true, "Secondary text, and a control's outline."),
+    (
+        "muted",
+        true,
+        "Secondary text, and a checkbox's or a button's outline.",
+    ),
     (
         "brand",
         true,
@@ -102,30 +106,30 @@ pub fn roles() -> Vec<Role> {
     [
         (
             "display",
-            "text-display font-extralight text-strong",
-            "A page's heading.",
+            "text-display font-thin text-strong",
+            "The one largest thing on a site, such as its name.",
         ),
         (
             "title",
-            "text-title font-light text-strong",
-            "A page's heading on a phone.",
+            "text-title font-extralight text-strong",
+            "A page's title.",
         ),
         (
             "title-sm",
-            "text-title-sm font-light text-strong",
-            "A section's heading, and the wordmark.",
+            "text-title-sm font-extralight text-strong",
+            "A sheet's title, and the wordmark.",
         ),
         (
             "input",
             "text-input",
             "What is typed. iOS zooms into anything smaller.",
         ),
-        ("body", "text-body", "The text of a page."),
         (
-            "control",
-            "text-control",
-            "A field's label, a notice, a tab.",
+            "body",
+            "text-body",
+            "The text of a page, a section's heading, a field's label.",
         ),
+        ("control", "text-control", "A notice, a tab, a pill."),
         (
             "meta",
             "text-meta text-muted",
@@ -226,6 +230,35 @@ mod tests {
                         colour.name,
                         value.hex
                     );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn text_reaches_aaa_where_more_contrast_is_asked_for() {
+        let (base, more) = CSS
+            .split_once("@media (prefers-contrast: more) {")
+            .expect("tokens.css raises its contrast when asked");
+        let (dark, light) = more
+            .split_once("@media (prefers-contrast: more) and (prefers-color-scheme: light) {")
+            .expect("and on the light ground");
+        let (base_dark, base_light) = base
+            .split_once("@media (prefers-color-scheme: light)")
+            .expect("the light scheme follows the dark");
+        for (raised, scheme) in [(dark, base_dark), (light, base_light)] {
+            let held = |name: &str| {
+                let css = if raised.contains(&format!(" --{name}: ")) {
+                    raised
+                } else {
+                    scheme
+                };
+                declared(css, name)
+            };
+            for &(name, _, _) in COLOURS.iter().filter(|(_, text, _)| *text) {
+                for ground in ["bg", "surface"] {
+                    let ratio = contrast(held(name), held(ground));
+                    assert!(ratio >= 7.0, "--{name} on --{ground} is {ratio:.2}:1");
                 }
             }
         }

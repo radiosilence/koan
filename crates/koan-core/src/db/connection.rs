@@ -177,7 +177,7 @@ pub fn without_waiting<T, E: From<rusqlite::Error>>(
 
 /// Connection-scoped pragmas. Every connection needs these; none of them touch
 /// the file on disk, so they are cheap enough to repeat per connection.
-fn configure(conn: &Connection) -> Result<(), DbError> {
+pub(super) fn configure(conn: &Connection) -> Result<(), DbError> {
     // WAL mode for concurrent reads + single writer.
     conn.pragma_update(None, "journal_mode", "wal")?;
     conn.pragma_update(None, "foreign_keys", "on")?;

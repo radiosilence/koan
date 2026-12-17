@@ -4,7 +4,7 @@
 {%- match lead %}
 {%- when Lead::Number(n) %}<span class="n">{{ n }}</span>
 {%- when Lead::Queued(q) %}<span class="n">{{ q + 1 }}</span>
-{%- when Lead::Played { time, play } %}<input type="checkbox" class="flex-none max-wide:hidden" value="{{ play }}" aria-label="Select this play"><span class="n w-auto max-wide:text-meta">{{ time }}</span>
+{%- when Lead::Played { time, play } %}{{ kit::Check::new("play", "Select this play").bare().value(play).class("flex-none max-wide:hidden") }}<span class="n w-auto max-wide:text-meta">{{ time }}</span>
 {%- endmatch -%}
 <span class="t">{{ t.title }}{{ sub }}</span><span class="d">{{ self.duration() }}</span>
 <span class="contents max-wide:hidden">{{ heart }}{% if let Some(b) = self.share_button() %}{{ b }}{% endif %}{{ self.add() }}</span>{{ self.mark_html() }}{{ self.menu() }}</li>

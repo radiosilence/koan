@@ -9,30 +9,29 @@
 {%- endfor %}
 </ol>
 {%- endmacro -%}
-<!doctype html><html lang="en"><head><meta charset="utf-8"><base href="{{ base }}">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex,nofollow"><title>{{ title }}</title>
+<!doctype html><html lang="en"><head><base href="{{ base }}">
+{{ kit::Head::new(css).title(title.as_str()).import_map(&*SHARE_IMPORTS).noindex() }}
 {%- for (attr, key, content) in preview %}
 <meta {{ attr }}="{{ key }}" content="{{ content }}">
 {%- endfor %}
-{{ crate::ui::icons("./share/assets") }}<link rel="stylesheet" href="{{ css }}"></head><body>
-<main class="mx-auto max-w-[760px] px-4 pt-[max(24px,env(safe-area-inset-top))] pb-12">
-<header class="mb-5 flex items-end gap-5 max-wide:flex-col max-wide:items-stretch">
-<img id="cover" class="size-[200px] flex-none bg-surface object-cover max-wide:aspect-square max-wide:h-auto max-wide:w-full" src="share/{{ id }}/cover" alt="">
+{{ crate::ui::icons("./share/assets") }}</head><body>
+<main class="mx-auto max-w-[760px] p-4 pt-[max(16px,env(safe-area-inset-top))]">
+<header class="mb-5 flex items-start gap-4 max-wide:flex-col max-wide:items-stretch">
+<span class="artwork size-[132px] flex-none"><img id="cover" src="share/{{ id }}/cover" alt=""></span>
 <div class="min-w-0 flex-1"><p class="m-0 text-fine text-muted lowercase">{{ kicker }}</p>
 <h1 class="my-1 normal-case">{{ title }}</h1><p class="mt-0 mb-3.5 text-muted">{{ sub }}</p>
 {%- if let Some(note) = note %}
 {#- A loose list is titled by its note; a slice keeps the note beside it. #}
 <p class="-mt-1.5 mb-3.5 text-ink italic wrap-anywhere">{{ note }}</p>
 {%- endif %}
-<div class="flex items-center gap-2"><button id="prev" class="icon-button size-11" aria-label="Previous">{{ crate::icon::PREVIOUS.svg(18.0).class("size-[18px]") }}</button>
-<button id="play" class="primary min-w-24">Play</button>
-<button id="next" class="icon-button size-11" aria-label="Next">{{ crate::icon::NEXT.svg(18.0).class("size-[18px]") }}</button>
+<div class="flex items-center gap-2">{{ kit::Button::quiet("Previous").icon_only(kit::icon::PREVIOUS).id("prev").class("size-11") }}
+{{ kit::Button::primary("Play").id("play").class("min-w-24") }}
+{{ kit::Button::quiet("Next").icon_only(kit::icon::NEXT).id("next").class("size-11") }}
 {%- if download %}
-<a class="button ml-auto" href="share/{{ id }}/download" download>Download</a>
+{{ kit::Button::bordered("Download").href(self.download_href()).attr("download", "").class("ml-auto") }}
 {%- endif %}</div>
 <div class="mt-3 flex items-center gap-2.5 text-meta text-muted tabular-nums"><span id="pos">0:00</span>
-<input id="seek" class="min-w-0 flex-1" type="range" min="0" max="0" step="0.1" value="0" aria-label="Position">
+{{ kit::Slider::new("Position").max(0).step(0.1).id("seek").class("min-w-0 flex-1") }}
 <span id="len">0:00</span></div></div></header>
 <div id="tracks" data-start="{{ start }}">
 {%- match albums %}
@@ -40,8 +39,8 @@
 {#- An artist's share: one section per album, in the order shared, which is release order. #}
 {%- for a in albums %}
 <section class="mt-7"><header class="mb-2.5 flex items-center gap-3.5">
-<img class="art size-16 flex-none bg-surface object-cover [&.missing]:invisible" src="share/{{ id }}/{{ a.first }}/cover" alt="" loading="lazy">
-<div><h2 class="m-0 normal-case wrap-anywhere">{{ a.title }}</h2>
+<span class="artwork size-16 flex-none"><img class="art [&.missing]:hidden" src="share/{{ id }}/{{ a.first }}/cover" alt="" loading="lazy"></span>
+<div><h2 class="section-title m-0 normal-case wrap-anywhere">{{ a.title }}</h2>
 <p class="mt-0.5 mb-0 text-meta text-muted">{{ a.sub }}</p></div></header>
 {%- call tracks(a.rows) %}{% endcall %}
 </section>
@@ -50,6 +49,5 @@
 {%- call tracks(rows) %}{% endcall %}
 {%- endmatch %}
 </div><noscript><p>{% for r in rows %}<a href="share/{{ id }}/{{ r.pos }}">{{ r.track.title }}</a><br>{% endfor %}</p></noscript></main>
-<script type="importmap">{{ imports|safe }}</script>
 <link rel="modulepreload" href="{{ engine }}">
 <script type="module" src="{{ js }}"></script></body></html>

@@ -31,7 +31,7 @@ const show = () => {
   const p = player.position;
   pos.textContent = fmt(p);
   if (dragging() !== seek) seek.value = String(p);
-  fill(seek);
+  fill(seek, player.buffered);
 };
 const ticking = clock(show);
 

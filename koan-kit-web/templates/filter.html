@@ -1,0 +1,3 @@
+{#- The search glyph, what is typed, and the mark that clears it, which the stylesheet shows while there is anything to
+    clear. -#}
+<span class="filter{{ attrs.classes() }}"{{ attrs }}>{{ icon::SEARCH.svg(15.6) }}{{ input }}<button type="button" class="icon-button" aria-label="{{ clear }}" data-on:click="{{ CLEAR }}">{{ icon::CLOSE.svg(12) }}</button></span>

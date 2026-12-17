@@ -25,18 +25,20 @@ use koan_core::db::pool::{Handle, Pool};
 use koan_core::db::queries::shares::{ShareKind, ShareRow};
 use koan_core::db::queries::{self, AlbumRow, ArtistRow, TrackRow};
 use koan_core::helpers::{ListCredits, RowCredits, credit_text, record_credit};
+use koan_kit_web as kit;
 
 use crate::html::{Html, Render};
 use crate::ui::Logged;
 
 /// The page's own scripts and stylesheet, from this server and nowhere else,
-/// and the import map naming the player; `connect-src` is for the player
+/// and the import map naming the player; `data:` images are the stylesheet's
+/// own masks, the ensō behind a cover among them, and `connect-src` is for the player
 /// fetching the tracks it decodes.
 static PAGE_CSP: LazyLock<HeaderValue> = LazyLock::new(|| {
     let csp = format!(
-        "default-src 'none'; script-src 'self' {}; style-src 'self'; font-src 'self'; img-src 'self'; \
+        "default-src 'none'; script-src 'self' {}; style-src 'self'; font-src 'self'; img-src 'self' data:; \
          media-src 'self' blob:; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
-        SHARE_IMPORTS.csp
+        SHARE_IMPORTS.csp_source()
     );
     HeaderValue::from_str(&csp).expect("the CSP is ASCII")
 });
@@ -65,44 +67,12 @@ static SHARE_JS_URL: LazyLock<String> =
     LazyLock::new(|| versioned("./share/assets/share.js", PLAYER_JS));
 static SHARE_ENGINE_URL: LazyLock<String> =
     LazyLock::new(|| versioned("./share/assets/player.js", ENGINE_JS));
-static SHARE_IMPORTS: LazyLock<ImportMap> = LazyLock::new(|| ImportMap::player(&SHARE_ENGINE_URL));
 
-/// An inline import map naming the player `koan/player` at `url`, its
-/// versioned address, which the scripts import it by; and the CSP source that
-/// lets the map through. Importing "./player.js" would fetch the player
-/// without its version, so a tab could pair a new script with an old player
-/// from cache.
-pub(crate) struct ImportMap {
-    pub json: String,
-    pub csp: String,
-}
-
-impl ImportMap {
-    pub(crate) fn player(url: &str) -> Self {
-        Self::of(&[("koan/player", url)])
-    }
-
-    /// A map of each specifier to its versioned URL.
-    pub(crate) fn of(entries: &[(&str, &str)]) -> Self {
-        let imports: serde_json::Map<String, serde_json::Value> = entries
-            .iter()
-            .map(|(name, url)| ((*name).to_owned(), (*url).into()))
-            .collect();
-        let json = serde_json::json!({ "imports": imports }).to_string();
-        Self {
-            csp: csp_hash(&json),
-            json,
-        }
-    }
-}
-
-/// The CSP source allowing an inline script whose text is `text`.
-pub(crate) fn csp_hash(text: &str) -> String {
-    use base64::Engine as _;
-    use sha2::{Digest, Sha256};
-    let hash = base64::engine::general_purpose::STANDARD.encode(Sha256::digest(text));
-    format!("'sha256-{hash}'")
-}
+/// Names the player `koan/player` at its versioned address, which the scripts
+/// import it by. Importing "./player.js" would fetch the player without its
+/// version, so a tab could pair a new script with an old player from cache.
+static SHARE_IMPORTS: LazyLock<kit::ImportMap> =
+    LazyLock::new(|| kit::ImportMap::new([("koan/player", SHARE_ENGINE_URL.as_str())]));
 
 /// Whether `csp` allows the import map inline in `html` by its hash: the map
 /// as the page carries it, not as the server meant to write it.
@@ -114,7 +84,10 @@ pub(crate) fn import_map_allowed(html: &str, csp: &str) -> bool {
     let Some((json, _)) = rest.split_once("</script>") else {
         return false;
     };
-    csp.contains(&csp_hash(json))
+    use base64::Engine as _;
+    use sha2::{Digest, Sha256};
+    let hash = base64::engine::general_purpose::STANDARD.encode(Sha256::digest(json));
+    csp.contains(&format!("'sha256-{hash}'"))
 }
 
 /// The classes in `html` that `css` has no rule for, bar `hooks`: the names
@@ -389,8 +362,13 @@ struct SharePage<'a> {
     albums: Option<Vec<AlbumSection<'a>>>,
     css: &'a str,
     engine: &'a str,
-    imports: &'a str,
     js: &'a str,
+}
+
+impl SharePage<'_> {
+    fn download_href(&self) -> String {
+        format!("share/{}/download", self.id)
+    }
 }
 
 /// The page: what was shared, shown the way the app shows it, and the player.
@@ -578,7 +556,6 @@ fn render(
         albums,
         css: &SHARE_CSS_URL,
         engine: &SHARE_ENGINE_URL,
-        imports: &SHARE_IMPORTS.json,
         js: &SHARE_JS_URL,
     }
     .html()

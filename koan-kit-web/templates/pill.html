@@ -1,0 +1,2 @@
+{#- A glyph and a name, linked. -#}
+<a class="pill{{ attrs.classes() }}" href="{{ href }}"{{ attrs }}>{% if let Some(icon) = icon %}{{ icon.svg(15.6) }}{% endif %}<span>{{ name }}</span></a>

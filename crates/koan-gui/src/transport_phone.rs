@@ -39,6 +39,7 @@ impl Transport {
     /// times.
     pub fn set_form(&mut self, form: Form, cx: &mut Context<Self>) {
         self.form = form;
+        self.seek.update(cx, |seek, cx| seek.set_form(form, cx));
         self.playhead_followed = (form != Form::Bar).then(|| {
             let playhead = cx.global::<Mirror>().playhead.clone();
             cx.observe(&playhead, |_, _, cx| cx.notify())

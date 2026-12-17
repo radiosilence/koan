@@ -1,0 +1,11 @@
+{#- Rows of actions in a popover. The platform opens and closes it; the expressions move through it by key, focus its first
+    row as it opens and close it once a row is chosen. One the page's script runs carries none of them. -#}
+<div class="menu{{ attrs.classes() }}" popover{% if manual %}="manual"{% endif %} role="menu" aria-label="{{ label }}"
+{%- if manual %}{{ attrs }}{% else %}{{ attrs.with([("on:toggle", OPENED), ("on:keydown", KEYS), ("on:click", CHOSEN)]) }}{% endif %}>
+{%- for row in rows %}
+{%- match row %}
+{%- when Row::Item(button) %}{{ button }}
+{%- when Row::Heading(words) %}<p class="heading">{{ words }}</p>
+{%- when Row::Separator %}<hr>
+{%- endmatch %}
+{%- endfor %}{{ content }}</div>

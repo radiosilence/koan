@@ -6,7 +6,8 @@
  * Tailwind's own palette, radii, shadows, blurs and type sizes are removed rather than left beside the theme's, so
  * `rounded-lg`, `shadow-xl`, `text-sm` and `bg-red-500` compile to nothing. What clearing cannot reach (`rounded-full`,
  * arbitrary values) `kit-check` reports. The look has square corners, no shadows or blur, one accent and seven type roles
- * (koan's docs/design/koan-theme.md); a vocabulary that cannot say anything else keeps it that way.
+ * (koan's docs/design/koan-theme.md); a vocabulary that cannot say anything else keeps it that way. The one blur is the
+ * frost under a bar a page scrolls beneath, which kit.css draws.
  *
  * The font URL is relative, so it resolves beside the compiled stylesheet, where an app routes the koan-kit-web crate's
  * `font::serve`. Its query is a hash of the font (FNV-1a), so the font can be kept for good and a new one is fetched
@@ -39,6 +40,17 @@
   --ok: #7dd3a7;
   --bad: #ef6b73;
   --warn: #e6b450;
+  /* A picked row's ground, and what is drawn on it. Selected text takes the accent instead. */
+  --selection: #ffffff2d;
+  --on-selection: #ffffff;
+  /* A field's ground, and the same under the pointer: a veil, so a field reads on the page and on a panel alike. */
+  --field: #ffffff12;
+  --field-hover: #ffffff1c;
+  /* The width of every rule and outline. */
+  --hairline: 1px;
+  /* A state shows at once and leaves over the first; a mark turns, such as a disclosure's, over the second. */
+  --duration-leave: 130ms;
+  --duration-normal: 120ms;
 }
 
 @media (prefers-color-scheme: light) {
@@ -56,6 +68,39 @@
     --bad: #c43f3f;
     /* The dark amber is unreadable on white; this one is 4.9:1 on --surface. */
     --warn: #8a6100;
+    --selection: #000000a3;
+    --on-selection: #ffffff;
+    --field: #0000000d;
+    --field-hover: #00000014;
+  }
+}
+
+/* More contrast asked for: every text colour reaches 7:1 on --bg and on --surface, and rules read as lines. An app with
+ * an accent of its own gives it here too, where its own is short of 7:1. */
+@media (prefers-contrast: more) {
+  :root {
+    --rule: #ffffff7b;
+    --hover: #5a5a5a;
+    --ink: #f0f0f0;
+    --muted: #c8c8c8;
+    --bad: #ff9ea4;
+    --selection: #000000;
+    --hairline: 2px;
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: light) {
+  :root {
+    --rule: #00000089;
+    --hover: #b8b8b8;
+    --ink: #111111;
+    --strong: #000000;
+    --muted: #3d3d3d;
+    --brand: #175b3c;
+    --ok: #175b3c;
+    --bad: #9e1f1f;
+    --warn: #6b4b00;
+    --selection: #000000d1;
   }
 }
 
@@ -78,7 +123,7 @@
   --text-meta: 13px;
   --text-meta--line-height: 1.35;
   --text-control: 14px;
-  --text-control--line-height: 1.45;
+  --text-control--line-height: 1.3;
   --text-body: 15px;
   --text-body--line-height: 1.45;
   /* iOS zooms into a focused field set smaller than this. */
@@ -99,7 +144,10 @@
   --container-form: 520px;
   --container-panel: 560px;
 
-  --animate-sweep: sweep 1.6s ease-in-out infinite alternate;
+  --ease-out: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
+
+  --animate-sweep: sweep 1.6s var(--ease-in-out) infinite alternate;
   /* A confirmation: seen, then gone by itself. */
   --animate-fade: fade 4s forwards;
 
@@ -140,5 +188,8 @@
   --color-ok: var(--ok);
   --color-bad: var(--bad);
   --color-warn: var(--warn);
+  --color-selection: var(--selection);
+  --color-on-selection: var(--on-selection);
+  --default-border-width: var(--hairline);
   --default-font-family: "Geist Mono", ui-monospace, monospace;
 }

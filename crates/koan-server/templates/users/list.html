@@ -3,7 +3,7 @@
 {%- match listing %}
 {%- when Some(listing) %}
 {%- for u in listing.rows %}
-<li class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule px-1 py-2.5">
+<li class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-1 py-2.5">
 <span class="min-w-[8em] flex-1 truncate wrap-anywhere">{{ u.username }}{% if u.id == me %}<small class="ml-2 text-meta text-muted">you</small>{% endif %}{% if self.two_step(u) %}<small class="ml-2 text-meta text-muted">two-step</small>{% endif %}</span>
 {{ self.role(u) }}{{ self.invite(u) }}
 {%- if u.id != me %}{{ self.password(u) }}{% if self.two_step(u) %}{{ self.two_step_off(u) }}{% endif %}{{ self.delete(u) }}{% endif %}</li>

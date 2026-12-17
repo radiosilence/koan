@@ -20,14 +20,7 @@ rm -rf "$root"
 mkdir -p "$root/usr/bin" "$root/usr/share/applications" "$root/usr/share/icons/hicolor/scalable/apps"
 install -m 0755 "${CARGO_TARGET_DIR:-target}/release/koan-gui" "$root/usr/bin/koan-gui"
 install -m 0644 crates/koan-gui/packaging/koan-gui.desktop "$root/usr/share/applications/"
-icon=AppIcon
-# A build from main is kōan preview, with its own icon.
-case "${KOAN_VERSION:-}" in
-    *-main.*)
-        icon=AppIcon-preview
-        sed -i 's/^Name=kōan$/Name=kōan preview/' "$root/usr/share/applications/koan-gui.desktop" ;;
-esac
-install -m 0644 "crates/koan-gui/packaging/$icon.svg" "$root/usr/share/icons/hicolor/scalable/apps/koan-gui.svg"
+install -m 0644 crates/koan-gui/packaging/AppIcon.svg "$root/usr/share/icons/hicolor/scalable/apps/koan-gui.svg"
 
 # The libraries the binary links, glibc's floor among them, as
 # dpkg-shlibdeps reads them off it (it wants a source package's control

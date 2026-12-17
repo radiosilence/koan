@@ -1,0 +1,1 @@
+- **One spec for both kits.** The theme spec settles every difference between koan-kit and the kōan kit for web: translucent fields, `ok` and `warn`, the contrast palette, page titles in `title`, tabs, sheets, menus, the selection bar and the frost on the web.
