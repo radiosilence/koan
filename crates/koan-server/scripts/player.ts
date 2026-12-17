@@ -114,6 +114,17 @@ export class Player<T extends Track> {
     return this.#resumeAt;
   }
 
+  // How far into the track has arrived. One decoded to play is here whole;
+  // the streaming element says what it holds past the playhead.
+  get buffered() {
+    if (this.#mode !== "stream") return this.track?.dur ?? 0;
+    const at = this.#el.currentTime, held = this.#el.buffered;
+    for (let i = 0; i < held.length; i++) {
+      if (held.start(i) <= at && at <= held.end(i)) return held.end(i);
+    }
+    return at;
+  }
+
   // Runs synchronously at the top of every gesture handler, before any await:
   // iOS only lets a context start from inside the gesture itself.
   #wake(t: T | null | undefined) {
@@ -373,9 +384,13 @@ export const fmt = (s: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-// How far a slider's accent runs; see styles/controls.css.
-export const fill = (el: HTMLInputElement) =>
-  el.style.setProperty("--fill", `${Number(el.max) > 0 ? (Number(el.value) / Number(el.max)) * 100 : 0}%`);
+// How far the kit's Slider is drawn done, and how far what it moves through has
+// arrived where `reach` says.
+export const fill = (el: HTMLInputElement, reach?: number) => {
+  const share = (at: number) => `${Number(el.max) > 0 ? Math.min(1, at / Number(el.max)) * 100 : 0}%`;
+  el.style.setProperty("--fill", share(Number(el.value)));
+  if (reach !== undefined) el.style.setProperty("--reach", share(reach));
+};
 
 // The seek range (one matching `selector`) being dragged, which the clock must
 // not move under the finger. Focus is no guide: a clicked range keeps it long

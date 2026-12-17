@@ -12,7 +12,7 @@
 {%- if let Some(link) = link %}
 <section class="panel mt-6 mb-8 flex max-w-4xl flex-wrap items-center gap-x-8 gap-y-4">
 {%- if let Some(qr) = link.qr %}{{ qr }}{% endif %}
-<div class="min-w-0 flex-1 basis-64"><h2 class="mt-0">Link a device</h2><p class="text-body text-ink">Scan this with your phone's camera to sign it in as <strong>{{ username }}</strong>.</p><p class="mt-0 mb-3.5 text-muted">kōan opens and loads the library, or the page offers the download first. The code works for ten minutes; reload the page for a fresh one. On this device, open the link instead.</p>
+<div class="min-w-0 flex-1 basis-64"><h2 class="section-title mt-0">Link a device</h2><p class="text-body text-ink">Scan this with your phone's camera to sign it in as <strong>{{ username }}</strong>.</p><p class="mt-0 mb-3.5 text-muted">kōan opens and loads the library, or the page offers the download first. The code works for ten minutes; reload the page for a fresh one. On this device, open the link instead.</p>
 {{ kit::CopyField::new("Sign-in link", link.link, "Copy link").copied("Copied") }}</div>
 </section>
 {%- endif %}
@@ -20,7 +20,7 @@
 {{ keys }}
 {{ passwords }}
 {%- endmatch %}
-<h2>More</h2><ul class="my-2 flex flex-col gap-1.5">
+<h2 class="section-title">More</h2><ul class="my-2 flex flex-col gap-1.5">
 {%- for (href, name, what) in self.more() %}
 <li><a href="{{ href }}">{{ name }}</a>{{ what }}</li>
 {%- endfor %}

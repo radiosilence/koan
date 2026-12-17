@@ -25,6 +25,10 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  ::selection {
+    background: color-mix(in srgb, var(--brand) 30%, transparent);
+  }
+
   a {
     @apply text-brand hover:underline;
   }
@@ -34,17 +38,24 @@
   }
 
   /* The app's own words are lowercase; what comes from a person or the outside world keeps its case, so a heading that
-   * shows one says `normal-case`. Screen readers read the markup, which keeps its capitals. */
+   * shows one says `normal-case`. Screen readers read the markup, which keeps its capitals.
+   *
+   * An h1 is a page's title, an h2 a sheet's, and an h3 heads a group of a form. A section of a page is an h2 in
+   * `.section-title`, and `text-display font-thin` is for the one largest thing on a site. */
   h1 {
-    @apply mt-1 mb-4 text-display font-extralight wrap-anywhere text-strong lowercase max-sm:text-title;
+    @apply mt-1 mb-4 text-title font-extralight wrap-anywhere text-strong lowercase;
   }
 
   h2 {
-    @apply mt-8 mb-3 text-title-sm font-light text-strong lowercase;
+    @apply mt-8 mb-3 text-title-sm font-extralight text-strong lowercase;
   }
 
   h3 {
-    @apply mt-6 mb-2 text-meta font-normal text-muted lowercase;
+    @apply mt-4 mb-2 text-fine font-normal text-ink lowercase;
+  }
+
+  hr {
+    @apply my-4 border-rule;
   }
 
   /* Labels and summaries are not lowercased here: they so often hold a person's or the outside world's text (a file
@@ -89,10 +100,18 @@
   input:not([type="submit"], [type="button"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
   select,
   textarea {
-    @apply min-w-0 border border-muted bg-transparent px-2.5 py-2 text-input text-ink normal-case;
+    @apply min-w-0 border border-transparent px-3 py-2 text-input text-ink normal-case;
+    background-color: var(--field);
+
+    &:hover:not(:disabled) {
+      background-color: var(--field-hover);
+    }
   }
 
-  /* A field and a select at the controls' height, set rather than left to the padding and each engine's rounding of
+  /* A field is told apart by its ground alone; the border is there but clear, for an error to colour without moving
+   * anything, and for a forced palette to draw.
+   *
+   * A field and a select at the controls' height, set rather than left to the padding and each engine's rounding of
    * the line, and centred on the line as a button is, so either beside a button lines up. A textarea keeps its rows. */
   input:not([type="submit"], [type="button"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
   select {
@@ -107,12 +126,23 @@
   /* Drawn rather than native, which on Safari is a rounded menu button whatever the border says. */
   select {
     @apply cursor-pointer appearance-none pr-8;
-    /* The chevron's two strokes, each corner to corner of a 5px square. Gradients, since a select has no pseudo-element
-     * to mask and an image cannot read the theme's colours. */
-    --stroke: transparent calc(50% - 1px), var(--muted) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 1px);
-    background:
-      linear-gradient(45deg, var(--stroke)) right 15px center / 5px 5px no-repeat,
-      linear-gradient(-45deg, var(--stroke)) right 10px center / 5px 5px no-repeat;
+    /* The set's `chevron-up-down`, each of its four strokes corner to corner of a 3px square. Gradients, since a select
+     * has no pseudo-element to mask and an image cannot read the theme's colours. */
+    --stroke: transparent calc(50% - 1px), var(--muted) calc(50% - 0.6px) calc(50% + 0.6px), transparent calc(50% + 1px);
+    background-image:
+      linear-gradient(-45deg, var(--stroke)), linear-gradient(45deg, var(--stroke)),
+      linear-gradient(45deg, var(--stroke)), linear-gradient(-45deg, var(--stroke));
+    background-size: 3px 3px;
+    background-repeat: no-repeat;
+    --chevron-end: 13px;
+    background-position:
+      right calc(var(--chevron-end) + 3px) top calc(50% - 3.4px), right var(--chevron-end) top calc(50% - 3.4px),
+      right calc(var(--chevron-end) + 3px) top calc(50% + 3.4px), right var(--chevron-end) top calc(50% + 3.4px);
+  }
+
+  /* The list a select opens is the browser's own, on the ground: the field's veil would leave it see-through. */
+  option {
+    @apply bg-bg;
   }
 
   ::placeholder {
@@ -125,12 +155,16 @@
     @apply m-0 size-3.5 flex-none cursor-pointer appearance-none border border-muted bg-transparent p-0 align-[-2px] checked:border-brand checked:bg-brand;
   }
 
-  /* The tick, in the ground's colour: a mask, since an image cannot read the theme's. */
-  input[type="checkbox"]:checked::before,
-  input[type="radio"]:checked::before {
+  /* The tick, in the ground's colour: a mask, since an image cannot read the theme's. Always there and clear until it is
+   * ticked, so it can fade out with its box. */
+  input:is([type="checkbox"], [type="radio"])::before {
     content: "";
-    @apply block size-full bg-bg;
+    @apply block size-full bg-bg opacity-0;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.5l2.5 2.5L11 4.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='square'/%3E%3C/svg%3E") center / 100% no-repeat;
+  }
+
+  input:is([type="checkbox"], [type="radio"]):checked::before {
+    @apply opacity-100;
   }
 
   /* A forced palette drops gradients and repaints grounds, which would leave a select with no chevron and a ticked box
@@ -148,9 +182,11 @@
   }
 
   /* The slider: a hairline track, the part done thicker in the accent, and a square thumb shown only while it is in
-   * use. WebKit has no part for the done share, so there it is drawn from `--fill` (a percentage), which the page's
-   * script sets from the value on load and on input; Firefox draws it itself. */
+   * use. WebKit has no part for the done share, so there it is drawn from `--fill` (a percentage), which the `Slider`
+   * component's expressions or the page's script set from the value; Firefox draws it itself. `--reach` is how far what
+   * it moves through has arrived, such as a track's downloaded part, past which the track is fainter. */
   input[type="range"] {
+    --beyond: color-mix(in srgb, var(--rule) 40%, transparent);
     @apply h-11 cursor-pointer appearance-none border-0 bg-transparent p-0;
   }
 
@@ -158,7 +194,8 @@
     @apply h-[3px];
     background:
       linear-gradient(var(--brand), var(--brand)) 0 50% / var(--fill, 0%) 3px no-repeat,
-      linear-gradient(var(--rule), var(--rule)) 0 50% / 100% 1px no-repeat;
+      linear-gradient(var(--rule), var(--rule)) 0 50% / var(--reach, 100%) var(--hairline) no-repeat,
+      linear-gradient(var(--beyond), var(--beyond)) 0 50% / 100% var(--hairline) no-repeat;
   }
 
   input[type="range"]::-webkit-slider-thumb {
@@ -166,7 +203,10 @@
   }
 
   input[type="range"]::-moz-range-track {
-    @apply h-px bg-rule;
+    height: var(--hairline);
+    background:
+      linear-gradient(var(--rule), var(--rule)) 0 50% / var(--reach, 100%) 100% no-repeat,
+      var(--beyond);
   }
 
   input[type="range"]::-moz-range-progress {
@@ -196,7 +236,28 @@
   }
 
   dialog::backdrop {
-    @apply bg-bg/80;
+    @apply bg-bg/60;
+  }
+
+  /* A state shows at once and fades as it leaves: entering one, its own rule takes the time away. */
+  @media (prefers-reduced-motion: no-preference) {
+    a,
+    button,
+    .button,
+    input,
+    input::before,
+    select,
+    textarea {
+      transition: color, background-color, border-color, opacity;
+      transition-duration: var(--duration-leave);
+      transition-timing-function: var(--ease-in-out);
+    }
+
+    :is(a, button, .button, input, select, textarea):is(:hover, :active, :focus, :disabled),
+    input:checked,
+    input:checked::before {
+      transition-duration: 0s;
+    }
   }
 }
 
@@ -209,7 +270,7 @@
   }
 
   .standard {
-    @apply border-transparent px-1 text-control hover:bg-transparent hover:text-strong;
+    @apply border-transparent px-1 text-control hover:bg-transparent hover:text-strong active:bg-transparent active:text-strong;
   }
 
   .quiet {
@@ -217,7 +278,7 @@
   }
 
   .link {
-    @apply min-h-0 border-0 bg-transparent p-0 align-baseline text-muted underline hover:bg-transparent hover:text-ink active:bg-transparent;
+    @apply min-h-0 border-0 bg-transparent p-0 align-baseline text-muted underline hover:bg-transparent hover:text-ink active:bg-transparent active:text-ink;
   }
 
   /* Filled: the button's own tone as its ground rather than its outline. On the bordered default a quiet fill a step
@@ -245,9 +306,14 @@
     @apply border-transparent hover:text-bad;
   }
 
-  /* A glyph alone, with a 40px target. Its accessible name is an aria-label. */
+  /* A glyph alone, with a 40px target, or 44px under a finger. No ground of its own: the glyph is what lights. Its
+   * accessible name is an aria-label. */
   .icon-button {
-    @apply inline-grid size-(--control-height) place-items-center border-0 bg-transparent p-0 text-ink hover:bg-hover/30;
+    @apply inline-grid size-(--control-height) place-items-center border-0 bg-transparent p-0 text-ink hover:bg-transparent hover:text-strong active:bg-transparent active:text-strong;
+
+    @media (pointer: coarse) {
+      @apply size-11;
+    }
   }
 
   /* Over a picture or a video: on a veil of the ground, darker under the pointer, so it reads on any picture. A glyph
@@ -283,7 +349,7 @@
   /* A labelled control: the label leads, the control fills the width, and a hint or the control's status follows. The
    * hint keeps its case, since it may quote the outside world. */
   .field {
-    @apply grid gap-1.5 text-control text-ink;
+    @apply grid gap-2 text-body text-ink;
   }
 
   .field :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
@@ -350,7 +416,12 @@
    * Not `inline`, which is Tailwind's display utility. In a heading's type for a page's title, keeping the case it was typed in; that rule, and the one keeping a compact
    * field edited in place free of a box, follow the compact size, whose selectors outweigh these. */
   :is(input, textarea).in-place {
-    @apply h-auto w-full border-0 border-b border-transparent bg-transparent px-0 py-1 text-body text-ink hover:border-rule focus:border-brand focus:outline-none;
+    @apply h-auto w-full border-0 border-b border-transparent px-0 py-1 text-body text-ink hover:border-rule focus:border-brand focus:outline-none;
+
+    &,
+    &:hover:not(:disabled) {
+      background-color: transparent;
+    }
   }
 
   textarea.in-place {
@@ -358,20 +429,20 @@
     field-sizing: content;
   }
 
-  /* A field joined to the action it feeds: the two share a border and read as one control. The field takes the spare
+  /* A field joined to the action it feeds: the two touch and read as one control. The field takes the spare
    * width and the action keeps its own; a focused part is lifted so its outline is not hidden under its neighbour. */
   .combo {
     @apply inline-flex items-stretch;
-  }
-
-  .combo > * + * {
-    @apply -ml-px;
   }
 
   /* Its own width to start from, so a select is not drawn narrower than its options, growing into spare room;
    * `min-w-0`, or a field's intrinsic width overflows a narrow column. */
   .combo > :is(input, select) {
     @apply min-w-0 flex-auto;
+  }
+
+  .combo > :is(button, .button) {
+    @apply flex-none whitespace-nowrap;
   }
 
   /* Its outline inside it, so it does not cross the neighbour it is joined to. */
@@ -392,7 +463,7 @@
 
   /* A value to copy with what it is for above it, in a field's note's type but leading, since it is read first. */
   .copy {
-    @apply grid gap-1.5;
+    @apply grid gap-2;
   }
 
   .copy > .description {
@@ -408,7 +479,7 @@
    * than a grid of boxes. The border is there but clear, so an app can tone it (a status, a selection) without the
    * panel changing size. What would sit on `surface` inside it (a code value, a nested panel) drops back to `bg`. */
   .panel {
-    @apply border border-transparent bg-surface p-5;
+    @apply border border-transparent bg-surface p-4;
   }
 
   .panel :is(.code, .panel) {
@@ -517,7 +588,7 @@
   progress.meter {
     --tone: var(--brand);
     @apply block h-[3px] w-full appearance-none border-0 bg-transparent;
-    background: linear-gradient(var(--rule), var(--rule)) 0 50% / 100% 1px no-repeat;
+    background: linear-gradient(var(--rule), var(--rule)) 0 50% / 100% var(--hairline) no-repeat;
   }
 
   progress.meter::-webkit-progress-bar {
@@ -536,7 +607,7 @@
     @apply animate-sweep;
     background:
       linear-gradient(var(--tone), var(--tone)) 0 50% / 25% 3px no-repeat,
-      linear-gradient(var(--rule), var(--rule)) 0 50% / 100% 1px no-repeat;
+      linear-gradient(var(--rule), var(--rule)) 0 50% / 100% var(--hairline) no-repeat;
 
     @media (prefers-reduced-motion: reduce) {
       animation: none;
@@ -679,10 +750,11 @@
   }
 
   /* The actions on what a selection has ticked: stuck to the window's foot while its rows scroll by, clear of a phone's
-   * home indicator, and gone while nothing is ticked. The count leads, the actions at the far end. */
+   * home indicator, and gone while nothing is ticked. A rule along its top alone. The count leads, the actions at the far
+   * end. */
   .selectionbar {
-    @apply sticky bottom-0 z-10 mt-2 flex flex-wrap items-center gap-2 border border-rule bg-bg px-3 py-2.5 text-meta;
-    padding-bottom: max(10px, env(safe-area-inset-bottom));
+    @apply sticky bottom-0 z-10 mt-2 flex w-full flex-wrap items-center gap-4 border-t border-rule bg-bg px-4 py-3 text-meta;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
 
   .selectionbar[hidden] {
@@ -796,7 +868,7 @@
   }
 
   table.dense th {
-    @apply border-b border-rule pb-1.5 text-left font-normal text-muted lowercase;
+    @apply border-b border-rule text-left text-fine font-normal text-muted lowercase;
   }
 
   table.dense :is(th, td) {
@@ -818,7 +890,7 @@
 
   details.disclosure > summary::before {
     content: "›";
-    @apply inline-block w-[1em] transition-transform duration-[120ms] motion-reduce:transition-none;
+    @apply inline-block w-[1em] transition-transform duration-(--duration-normal) ease-out motion-reduce:transition-none;
   }
 
   details.disclosure[open] > summary::before {
@@ -847,7 +919,7 @@
     inset: auto 0 var(--keyboard-inset, 0px) 0;
     width: auto;
     max-width: none;
-    max-height: min(85dvh, calc(100dvh - var(--keyboard-inset, 0px) - 1rem));
+    max-height: min(80dvh, calc(100dvh - var(--keyboard-inset, 0px) - 1rem));
     margin: 0;
     border-width: 1px 0 0;
     /* Flush with the bottom of a phone, so clear of its home indicator. */
@@ -859,7 +931,7 @@
       inset: 0;
       width: 100%;
       max-width: var(--container-panel);
-      max-height: 85dvh;
+      max-height: 80dvh;
       margin: auto;
       border-width: 1px;
       padding-bottom: var(--sheet-padding-bottom, 0px);
@@ -918,13 +990,18 @@
     @apply m-0 wrap-anywhere;
   }
 
+  /* Technical detail read beside something else: a track's properties, a file's tags. */
+  dl.pairs.dense {
+    @apply text-fine;
+  }
+
   dl.pairs.tight {
     @apply gap-y-0;
   }
 
   /* Where a list would be, when it has nothing: quiet and centred, the title a step stronger than why. */
   .empty {
-    @apply grid justify-items-center gap-2 py-12 text-center text-control text-muted;
+    @apply grid justify-items-center gap-2 py-12 text-center text-meta text-muted;
   }
 
   /* In a sidebar's list or a panel, where a page's empty state would tower. */
@@ -933,11 +1010,11 @@
   }
 
   .empty > strong {
-    @apply font-normal text-strong;
+    @apply text-body font-normal text-strong;
   }
 
   .empty > :is(p, div) {
-    @apply m-0 max-w-form;
+    @apply m-0 max-w-[480px];
   }
 
   /* The link a keyboard reaches first: out of sight until it is focused, then over the page's top-left corner. */
@@ -946,10 +1023,65 @@
   }
 
   /* The bar over an app's pages: the wordmark leads, everything after it sits at the far end. It stays at the top as the
-   * page scrolls, on the ground so the page passes under it, and clear of a phone's notch. */
+   * page scrolls, frosted where the page passes under it, and clear of a phone's notch. */
   .topbar {
-    @apply sticky top-0 z-20 flex items-center gap-4 border-b border-rule bg-bg px-4 py-3 text-meta;
+    @apply sticky top-0 z-20 flex items-center gap-4 px-4 py-3 text-meta;
     padding-top: max(12px, env(safe-area-inset-top));
+  }
+
+  /* The ground of a bar a page scrolls under: clear while nothing is, and what lies under it blurred once something is.
+   * `.frost` gives it to any fixed or sticky element; `.frost.foot`, for a bar along the window's foot, is tinted with
+   * the ground as well, which sets it apart from the page. The layer is the bar's own, behind what it holds, so nothing
+   * inside the bar is blurred or placed by it. Where a browser has no scroll timelines the frost stands throughout, and
+   * with less transparency asked for it is the ground, opaque. */
+  .frost {
+    @apply isolate;
+  }
+
+  :is(.topbar, .frost)::before {
+    content: "";
+    @apply pointer-events-none absolute inset-0 -z-10;
+    backdrop-filter: blur(14px);
+  }
+
+  .frost.foot::before {
+    @apply bg-bg/45;
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    :is(.topbar, .frost, .frost.foot)::before {
+      @apply bg-bg;
+      backdrop-filter: none;
+    }
+  }
+
+  @supports not (backdrop-filter: blur(14px)) {
+    :is(.topbar, .frost, .frost.foot)::before {
+      @apply bg-bg;
+    }
+  }
+
+  @supports (animation-timeline: scroll()) {
+    :is(.topbar, .frost)::before {
+      opacity: 0;
+      animation: frost linear both;
+      animation-timeline: scroll();
+      animation-range: 0px 8px;
+    }
+
+    .frost.foot::before {
+      animation-direction: reverse;
+      animation-range: calc(100% - 8px) 100%;
+    }
+  }
+
+  @keyframes frost {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 
   /* The app's name as its mark, wherever it stands: leading the bar, or above a sign-in form. */
@@ -991,7 +1123,7 @@
   /* A sheet's parts: its header (the title, and a close), what it holds, and its actions along the foot. The parts
    * carry the padding, so what it holds can run edge to edge. */
   dialog.sheet > header {
-    @apply flex items-baseline justify-between gap-4 px-5 pt-5 pb-3;
+    @apply flex items-baseline justify-between gap-4 px-4 pt-4 pb-3;
   }
 
   dialog.sheet > header > h2 {
@@ -1000,7 +1132,7 @@
 
   /* Confirm's detail: what the change does, in more words, under the question. */
   #kit-confirm-detail {
-    @apply m-0 px-5 pb-3 text-control text-muted;
+    @apply m-0 px-4 pb-3 text-control text-muted;
   }
 
   /* Confirm's question keeps its case: it so often names a record or a person that the app writes its own words in it
@@ -1010,7 +1142,7 @@
   }
 
   dialog.sheet > section {
-    @apply px-5 pb-4 text-control;
+    @apply px-4 pb-4 text-control;
   }
 
   dialog.sheet > section:empty:not([aria-busy="true"]) {
@@ -1024,7 +1156,7 @@
   }
 
   dialog.sheet > footer {
-    @apply px-5 pb-5;
+    @apply px-4 pb-4;
   }
 
   /* A sheet that loads keeps its actions out of sight and out of reach, Tab included, until its body arrives. */
@@ -1032,21 +1164,19 @@
     visibility: hidden;
   }
 
-  /* Tabs: a row of addresses over a hairline, the one shown underlined in the accent and the rest muted until hovered.
-     A tab's count and its actions (pin, close) follow its words; the row wraps when it runs out of room. */
+  /* Tabs: a row of addresses, the one shown in the text's colour and underlined in the accent, the rest muted until
+     hovered. A tab's count and its actions (pin, close) follow its words; the row wraps when it runs out of room. */
   .tabs {
-    @apply flex flex-wrap items-end gap-x-5 gap-y-1 border-b border-rule;
+    @apply flex flex-wrap items-end gap-x-[18px] gap-y-1;
   }
 
   .tab {
-    @apply -mb-px inline-flex items-center gap-1.5 border-b-2 border-transparent pb-1.5 text-control;
+    @apply inline-flex items-center gap-1.5 border-b border-transparent pb-[5px] text-control;
   }
 
-  /* A row of more tabs than fit, scrolled sideways rather than wrapped: never vertically, with no scrollbar drawn. The
-   * hairline is an inset shadow rather than the border, which the clip would cut through a current tab's underline. */
+  /* A row of more tabs than fit, scrolled sideways rather than wrapped: never vertically, with no scrollbar drawn. */
   .tabs.scrolls {
-    @apply max-w-full min-w-0 flex-nowrap overflow-x-auto overflow-y-clip border-b-0;
-    box-shadow: inset 0 -1px var(--rule);
+    @apply max-w-full min-w-0 flex-nowrap overflow-x-auto overflow-y-clip;
     scrollbar-width: none;
   }
 
@@ -1055,16 +1185,16 @@
   }
 
   .tabs.scrolls > .tab {
-    @apply mb-0 flex-none whitespace-nowrap;
+    @apply flex-none whitespace-nowrap;
   }
 
   /* An app's pages in the bar: a row of their own along its foot, edge to edge, so they stay in view with it. */
   .topbar:has(> .tabs) {
-    @apply flex-wrap border-b-0 pb-0;
+    @apply flex-wrap pb-2;
   }
 
   .topbar > .tabs {
-    @apply -mx-4 -mt-1 w-[calc(100%+2rem)] max-w-none flex-none border-t border-rule bg-surface px-4 pt-2;
+    @apply -mx-4 -mt-1 w-[calc(100%+2rem)] max-w-none flex-none px-4;
   }
 
   .tab > a {
@@ -1076,7 +1206,18 @@
   }
 
   .tab.current > a {
-    @apply text-strong;
+    @apply text-ink;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .tab {
+      transition: border-color var(--duration-leave) var(--ease-in-out);
+    }
+
+    .tab.current,
+    .tab.current > a {
+      transition-duration: 0s;
+    }
   }
 
   .tab > small {
@@ -1166,7 +1307,7 @@
 
   input.in-place.heading,
   .compact input.in-place.heading {
-    @apply text-display font-extralight text-strong max-sm:text-title;
+    @apply text-title font-extralight text-strong;
   }
 
   :is(button, .button):not(.link).compact,
@@ -1181,12 +1322,12 @@
 
   :is(select.compact, .compact select) {
     @apply pr-6;
-    background-position: right 12px center, right 7px center;
+    --chevron-end: 8px;
   }
 
   :is(button, .button):not(.link, .icon-button).compact,
   .compact :is(button, .button):not(.link, .icon-button) {
-    @apply px-2 text-meta;
+    @apply px-2 py-1 text-meta;
   }
 
   /* A glyph alone at the compact size: square. */
@@ -1197,5 +1338,154 @@
 
   .field.compact {
     @apply gap-1 text-meta;
+  }
+
+  /* The heading of a section of a page: the body's size, set apart by its colour and the room over it. */
+  .section-title {
+    @apply mt-4 mb-3 text-body font-normal text-strong lowercase;
+  }
+
+  /* A thing named in a collection, such as an artist among records and tracks: a glyph and its name on one line, cut
+   * short rather than wrapped. It names a thing, so it keeps its case. */
+  .pill {
+    @apply inline-flex max-w-[260px] min-w-0 flex-none items-center gap-1 bg-rule px-3 py-1 text-control text-ink normal-case hover:no-underline;
+  }
+
+  .pill > .icon {
+    @apply text-muted;
+  }
+
+  .pill > span {
+    @apply truncate;
+  }
+
+  /* A cover, a photo or a playlist's face: square, the ensō faded back on `surface` behind the picture, so it is what
+   * shows while the picture is on its way and where there is none. */
+  .artwork {
+    @apply relative block aspect-square overflow-hidden bg-surface;
+  }
+
+  .artwork::before {
+    content: "";
+    @apply absolute inset-0 m-auto size-[48%] bg-muted/50;
+    mask: var(--enso-still) center / contain no-repeat;
+  }
+
+  .artwork > img {
+    @apply absolute inset-0 size-full object-cover;
+  }
+
+  /* A picture that failed to load, which a browser may draw as a broken one: the page's script marks it. */
+  .artwork > img:is(.missing, [hidden]) {
+    @apply hidden;
+  }
+
+  /* A menu: rows over one another on the ground, edged by a hairline, with no arrow and no shadow. A popover, which
+   * opens below the button that opens it and turns to the side with room; one the page's script opens (`popover=manual`)
+   * is placed by the script. A row a finger presses is taller. */
+  .menu {
+    @apply m-0 min-w-[180px] border border-rule bg-bg p-0 py-1 text-ink;
+    max-height: calc(100dvh - 16px);
+
+    &:popover-open {
+      @apply flex flex-col;
+    }
+
+    &[popover="manual"] {
+      inset: auto;
+    }
+  }
+
+  @supports (position-area: block-end) {
+    .menu {
+      inset: auto;
+      position-area: block-end span-inline-end;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+  }
+
+  @supports not (position-area: block-end) {
+    .menu:not([popover="manual"]) {
+      margin: auto;
+    }
+  }
+
+  .menu > :is(button, .button, a) {
+    @apply flex min-h-0 w-full flex-none items-center justify-start gap-2 border-0 bg-transparent px-3 py-1 text-left text-control text-ink lowercase hover:bg-surface hover:text-ink hover:no-underline active:bg-surface aria-[current]:text-brand;
+
+    @media (pointer: coarse) {
+      @apply min-h-11;
+    }
+  }
+
+  .menu > .bad:is(button, .button, a) {
+    @apply text-bad hover:text-bad;
+  }
+
+  .menu > :focus-visible {
+    @apply bg-surface -outline-offset-2;
+  }
+
+  .menu > .heading {
+    @apply m-0 flex-none truncate px-3 py-1 text-fine text-muted;
+  }
+
+  .menu > hr {
+    @apply my-1 w-full flex-none;
+  }
+
+  /* The filter over a list: the search glyph and what is typed, with no box, and a mark that clears it while it holds
+   * anything. The browser's own clear mark is put away, since each draws it differently. */
+  .filter {
+    @apply relative inline-flex items-center;
+  }
+
+  .filter > .icon {
+    @apply pointer-events-none absolute left-0 text-muted;
+  }
+
+  .filter > input[type="search"] {
+    @apply w-full appearance-none ps-6 pe-8;
+
+    &,
+    &:hover:not(:disabled) {
+      background-color: transparent;
+    }
+  }
+
+  .filter > input::-webkit-search-cancel-button {
+    @apply hidden;
+  }
+
+  .filter > button.icon-button {
+    @apply absolute right-0 h-full w-7 text-muted hover:text-ink;
+  }
+
+  .filter > input:placeholder-shown ~ button {
+    @apply hidden;
+  }
+
+  /* A number with a button either side to step it. The browser's own spin buttons are put away. */
+  .stepper {
+    @apply inline-flex items-center gap-1 justify-self-start;
+  }
+
+  .stepper > input[type="number"] {
+    @apply w-[7em] text-center tabular-nums;
+    appearance: textfield;
+  }
+
+  .stepper > input::-webkit-inner-spin-button,
+  .stepper > input::-webkit-outer-spin-button {
+    @apply hidden;
+  }
+
+  /* A slider with no script to say how far it is done shows what it was drawn with, where a browser can read that from
+   * the element. */
+  @supports (width: calc(attr(value type(<number>)) * 1px)) {
+    input.slider {
+      --from: attr(min type(<number>), 0);
+      --fill: calc((attr(value type(<number>), 0) - var(--from)) / (attr(max type(<number>), 100) - var(--from)) * 100%);
+    }
   }
 }

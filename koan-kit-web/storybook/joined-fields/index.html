@@ -13,10 +13,10 @@
 <meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
 <link rel="icon" href="data:,">
 </head>
-<body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.span((n - x) / r * 1000)) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
+<body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.eta = s =&#62; s &#60; 60 ? s + &#39; s&#39; : s &#60; 3600 ? Math.ceil(s / 60) + &#39; min&#39; : Math.floor(s / 3600) + &#39; h&#39; + (m =&#62; m ? &#39; &#39; + m + &#39; min&#39; : &#39;&#39;)(Math.floor(s % 3600 / 60)), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.eta(Math.ceil((n - x) / r))) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
 <a class="skip" href="#main">skip to content</a>
 <header class="topbar">
-  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.21.0">0.21.0</a></div>
+  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.22.0">0.22.0</a></div>
   
   <a href="https://kit.koan.rocks/gpui/">gpui</a>
   <a href="https://docs.rs/koan-kit-web">docs.rs</a>
@@ -74,6 +74,8 @@
         <a href="../joined-fields/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">joined fields</a>
         <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
           <li><a href="#Combo" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Combo</a></li>
+          <li><a href="#FilterField" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">FilterField</a></li>
+          <li><a href="#Stepper" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Stepper</a></li>
           <li><a href="#RepeatField" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">RepeatField</a></li>
         </ul>
       </li>
@@ -180,6 +182,8 @@
         <a href="../joined-fields/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">joined fields</a>
         <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
           <li><a href="#Combo" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Combo</a></li>
+          <li><a href="#FilterField" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">FilterField</a></li>
+          <li><a href="#Stepper" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Stepper</a></li>
           <li><a href="#RepeatField" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">RepeatField</a></li>
         </ul>
       </li>
@@ -239,7 +243,7 @@
 </nav>
 <main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
 <h1 class="mt-0">joined fields</h1>
-<p class="mb-10 max-w-[72ch] text-muted">Controls that work as one: a box with its button, and a list that grows as it is filled.</p>
+<p class="mb-10 max-w-[72ch] text-muted">Controls that work as one: a box with its button, a filter with its clear mark, a number with its steps, and a list that grows as it is filled.</p>
 
 <section id="Combo" class="mb-20 scroll-mt-24">
   <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Combo</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="#Combo-contract">contract</a></div></div>
@@ -288,7 +292,7 @@
   <div id="Combo.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">new(control: Control, button: Button)</dt>
     <dd class="m-0 grid gap-2 text-ink">
-      <span><code class="text-strong">control</code> and <code class="text-strong">button</code>, sharing a border. Name the control with its own <code class="text-strong">label</code>, since no field names it.</span>
+      <span><code class="text-strong">control</code> and <code class="text-strong">button</code>, edge to edge. Name the control with its own <code class="text-strong">label</code>, since no field names it.</span>
     </dd>
   </div>
 </dl>
@@ -300,6 +304,113 @@
     <dt class="wrap-anywhere text-strong">compact()</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>The control and the button at the compact size, level with a compact field or button beside them.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="FilterField" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">FilterField</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/fields/#FilterField">FilterField for GPUI</a><a href="#FilterField-contract">contract</a></div></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">What narrows a list as it is typed, in a toolbar: the search glyph and the words, with no box, and a mark that clears them while there are any. <code class="text-strong">kit::FilterField::new(kit::Input::search(&#34;q&#34;).placeholder(&#34;filter albums&#34;).label(&#34;filter&#34;), &#34;clear&#34;)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">What the typing does is the app&#39;s: a live <a href="../forms/#Form">Form</a> around it, or a signal the <a href="../fields/#Input">Input</a> binds. Clearing it, by the mark or with Escape, is a change like any other. A search that is the page&#39;s purpose, with its own button, is a <a href="../joined-fields/#Combo">Combo</a>.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="filter"><svg class="icon" width="15.6" height="15.6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.72" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4.5 10.5C4.5 7.186 7.186 4.5 10.5 4.5C13.814 4.5 16.5 7.186 16.5 10.5C16.5 13.814 13.814 16.5 10.5 16.5C7.186 16.5 4.5 13.814 4.5 10.5ZM15 15L20.5 20.5"/></svg><input type="search" placeholder="filter albums" name="q" aria-label="filter" data-on:keydown="evt.key == &#39;Escape&#39; &#38;&#38; el.value &#38;&#38; (evt.preventDefault(), evt.stopPropagation(), el.value = &#39;&#39;, el.dispatchEvent(new Event(&#39;input&#39;, {bubbles: true})), el.dispatchEvent(new Event(&#39;change&#39;, {bubbles: true})))"><button type="button" class="icon-button" aria-label="clear" data-on:click="(i =&#62; (i.value = &#39;&#39;, i.dispatchEvent(new Event(&#39;input&#39;, {bubbles: true})), i.dispatchEvent(new Event(&#39;change&#39;, {bubbles: true})), i.focus()))(el.parentElement.querySelector(&#39;input&#39;))"><svg class="icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.00" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button></span></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">FilterField</span>::new(
+    kit::<span class="text-strong">Input</span>::search(<span class="text-brand">&#34;q&#34;</span>).placeholder(<span class="text-brand">&#34;filter albums&#34;</span>).label(<span class="text-brand">&#34;filter&#34;</span>),
+    <span class="text-brand">&#34;clear&#34;</span>,
+)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;filter&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;15.6&#34; height=&#34;15.6&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.72&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M4.5 10.5C4.5 7.186 7.186 4.5 10.5 4.5C13.814 4.5 16.5 7.186 16.5 10.5C16.5 13.814 13.814 16.5 10.5 16.5C7.186 16.5 4.5 13.814 4.5 10.5ZM15 15L20.5 20.5&#34;/&#62;&#60;/svg&#62;&#60;input type=&#34;search&#34; placeholder=&#34;filter albums&#34; name=&#34;q&#34; aria-label=&#34;filter&#34; data-on:keydown=&#34;evt.key == &#38;#39;Escape&#38;#39; &#38;#38;&#38;#38; el.value &#38;#38;&#38;#38; (evt.preventDefault(), evt.stopPropagation(), el.value = &#38;#39;&#38;#39;, el.dispatchEvent(new Event(&#38;#39;input&#38;#39;, {bubbles: true})), el.dispatchEvent(new Event(&#38;#39;change&#38;#39;, {bubbles: true})))&#34;&#62;&#60;button type=&#34;button&#34; class=&#34;icon-button&#34; aria-label=&#34;clear&#34; data-on:click=&#34;(i =&#38;#62; (i.value = &#38;#39;&#38;#39;, i.dispatchEvent(new Event(&#38;#39;input&#38;#39;, {bubbles: true})), i.dispatchEvent(new Event(&#38;#39;change&#38;#39;, {bubbles: true})), i.focus()))(el.parentElement.querySelector(&#38;#39;input&#38;#39;))&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;12&#34; height=&#34;12&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;2.00&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M6 6L18 18M18 6L6 18&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;&#60;/span&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="filter"><svg class="icon" width="15.6" height="15.6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.72" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4.5 10.5C4.5 7.186 7.186 4.5 10.5 4.5C13.814 4.5 16.5 7.186 16.5 10.5C16.5 13.814 13.814 16.5 10.5 16.5C7.186 16.5 4.5 13.814 4.5 10.5ZM15 15L20.5 20.5"/></svg><input type="search" value="polar bear" placeholder="filter albums" name="q" aria-label="filter" data-on:keydown="evt.key == &#39;Escape&#39; &#38;&#38; el.value &#38;&#38; (evt.preventDefault(), evt.stopPropagation(), el.value = &#39;&#39;, el.dispatchEvent(new Event(&#39;input&#39;, {bubbles: true})), el.dispatchEvent(new Event(&#39;change&#39;, {bubbles: true})))"><button type="button" class="icon-button" aria-label="clear" data-on:click="(i =&#62; (i.value = &#39;&#39;, i.dispatchEvent(new Event(&#39;input&#39;, {bubbles: true})), i.dispatchEvent(new Event(&#39;change&#39;, {bubbles: true})), i.focus()))(el.parentElement.querySelector(&#39;input&#39;))"><svg class="icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.00" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button></span></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">FilterField</span>::new(
+    kit::<span class="text-strong">Input</span>::search(<span class="text-brand">&#34;q&#34;</span>)
+        .placeholder(<span class="text-brand">&#34;filter albums&#34;</span>)
+        .value(<span class="text-brand">&#34;polar bear&#34;</span>)
+        .label(<span class="text-brand">&#34;filter&#34;</span>),
+    <span class="text-brand">&#34;clear&#34;</span>,
+)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;filter&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;15.6&#34; height=&#34;15.6&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.72&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M4.5 10.5C4.5 7.186 7.186 4.5 10.5 4.5C13.814 4.5 16.5 7.186 16.5 10.5C16.5 13.814 13.814 16.5 10.5 16.5C7.186 16.5 4.5 13.814 4.5 10.5ZM15 15L20.5 20.5&#34;/&#62;&#60;/svg&#62;&#60;input type=&#34;search&#34; value=&#34;polar bear&#34; placeholder=&#34;filter albums&#34; name=&#34;q&#34; aria-label=&#34;filter&#34; data-on:keydown=&#34;evt.key == &#38;#39;Escape&#38;#39; &#38;#38;&#38;#38; el.value &#38;#38;&#38;#38; (evt.preventDefault(), evt.stopPropagation(), el.value = &#38;#39;&#38;#39;, el.dispatchEvent(new Event(&#38;#39;input&#38;#39;, {bubbles: true})), el.dispatchEvent(new Event(&#38;#39;change&#38;#39;, {bubbles: true})))&#34;&#62;&#60;button type=&#34;button&#34; class=&#34;icon-button&#34; aria-label=&#34;clear&#34; data-on:click=&#34;(i =&#38;#62; (i.value = &#38;#39;&#38;#39;, i.dispatchEvent(new Event(&#38;#39;input&#38;#39;, {bubbles: true})), i.dispatchEvent(new Event(&#38;#39;change&#38;#39;, {bubbles: true})), i.focus()))(el.parentElement.querySelector(&#38;#39;input&#38;#39;))&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;12&#34; height=&#34;12&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;2.00&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M6 6L18 18M18 6L6 18&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;&#60;/span&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="FilterField-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">FilterField</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a></li>
+  </ul>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="FilterField.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(input: Input, clear: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The filter over <code class="text-strong">input</code>, a search whose placeholder says what it narrows, with a mark named <code class="text-strong">clear</code> for a screen reader.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Stepper" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Stepper</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/ranges/#Stepper">Stepper for GPUI</a><a href="#Stepper-contract">contract</a></div></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A number between two buttons that step it: <code class="text-strong">kit::Stepper::new(kit::Input::number(&#34;slots&#34;).value(4).min(0).max(20).label(&#34;upload slots&#34;), &#34;fewer&#34;, &#34;more&#34;)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The number can be typed as well. Each button moves it by the input&#39;s <a href="../fields/#Input">step</a> and is disabled at its end of the range. In a form it goes in a <a href="../fields/#Field">Field::custom</a>, which labels it.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="stepper" data-init="(([less, more], i) =&#62; (less.disabled = i.disabled || i.min != &#39;&#39; &#38;&#38; i.value != &#39;&#39; &#38;&#38; +i.value &#60;= +i.min, more.disabled = i.disabled || i.max != &#39;&#39; &#38;&#38; i.value != &#39;&#39; &#38;&#38; +i.value &#62;= +i.max))(el.querySelectorAll(&#39;button&#39;), el.querySelector(&#39;input&#39;))" data-on:input="(([less, more], i) =&#62; (less.disabled = i.disabled || i.min != &#39;&#39; &#38;&#38; i.value != &#39;&#39; &#38;&#38; +i.value &#60;= +i.min, more.disabled = i.disabled || i.max != &#39;&#39; &#38;&#38; i.value != &#39;&#39; &#38;&#38; +i.value &#62;= +i.max))(el.querySelectorAll(&#39;button&#39;), el.querySelector(&#39;input&#39;))" data-on:click="(b =&#62; b &#38;&#38; (i =&#62; (b.dataset.step == &#39;less&#39; ? i.stepDown() : i.stepUp(), i.dispatchEvent(new Event(&#39;input&#39;, {bubbles: true})), i.dispatchEvent(new Event(&#39;change&#39;, {bubbles: true}))))(el.querySelector(&#39;input&#39;)))(evt.target.closest(&#39;[data-step]&#39;))"><button type="button" class="icon-button compact" data-step="less" aria-label="fewer"><svg class="icon" width="15.6" height="15.6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.72" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4.5 12L19.5 12"/></svg></button><input type="number" class="compact short" value="4" min="0" max="20" name="slots" aria-label="upload slots"><button type="button" class="icon-button compact" data-step="more" aria-label="more"><svg class="icon" width="15.6" height="15.6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.72" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M12 4.5L12 19.5M4.5 12L19.5 12"/></svg></button></span></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Stepper</span>::new(
+    kit::<span class="text-strong">Input</span>::number(<span class="text-brand">&#34;slots&#34;</span>).value(<span class="text-brand">&#34;4&#34;</span>).min(0).max(20).label(<span class="text-brand">&#34;upload slots&#34;</span>),
+    <span class="text-brand">&#34;fewer&#34;</span>,
+    <span class="text-brand">&#34;more&#34;</span>,
+)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;stepper&#34; data-init=&#34;(([less, more], i) =&#38;#62; (less.disabled = i.disabled || i.min != &#38;#39;&#38;#39; &#38;#38;&#38;#38; i.value != &#38;#39;&#38;#39; &#38;#38;&#38;#38; +i.value &#38;#60;= +i.min, more.disabled = i.disabled || i.max != &#38;#39;&#38;#39; &#38;#38;&#38;#38; i.value != &#38;#39;&#38;#39; &#38;#38;&#38;#38; +i.value &#38;#62;= +i.max))(el.querySelectorAll(&#38;#39;button&#38;#39;), el.querySelector(&#38;#39;input&#38;#39;))&#34; data-on:input=&#34;(([less, more], i) =&#38;#62; (less.disabled = i.disabled || i.min != &#38;#39;&#38;#39; &#38;#38;&#38;#38; i.value != &#38;#39;&#38;#39; &#38;#38;&#38;#38; +i.value &#38;#60;= +i.min, more.disabled = i.disabled || i.max != &#38;#39;&#38;#39; &#38;#38;&#38;#38; i.value != &#38;#39;&#38;#39; &#38;#38;&#38;#38; +i.value &#38;#62;= +i.max))(el.querySelectorAll(&#38;#39;button&#38;#39;), el.querySelector(&#38;#39;input&#38;#39;))&#34; data-on:click=&#34;(b =&#38;#62; b &#38;#38;&#38;#38; (i =&#38;#62; (b.dataset.step == &#38;#39;less&#38;#39; ? i.stepDown() : i.stepUp(), i.dispatchEvent(new Event(&#38;#39;input&#38;#39;, {bubbles: true})), i.dispatchEvent(new Event(&#38;#39;change&#38;#39;, {bubbles: true}))))(el.querySelector(&#38;#39;input&#38;#39;)))(evt.target.closest(&#38;#39;[data-step]&#38;#39;))&#34;&#62;&#60;button type=&#34;button&#34; class=&#34;icon-button compact&#34; data-step=&#34;less&#34; aria-label=&#34;fewer&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;15.6&#34; height=&#34;15.6&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.72&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M4.5 12L19.5 12&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;&#60;input type=&#34;number&#34; class=&#34;compact short&#34; value=&#34;4&#34; min=&#34;0&#34; max=&#34;20&#34; name=&#34;slots&#34; aria-label=&#34;upload slots&#34;&#62;&#60;button type=&#34;button&#34; class=&#34;icon-button compact&#34; data-step=&#34;more&#34; aria-label=&#34;more&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;15.6&#34; height=&#34;15.6&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.72&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34;&#62;&#60;path d=&#34;M12 4.5L12 19.5M4.5 12L19.5 12&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;&#60;/span&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Stepper-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Stepper</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a></li>
+  </ul>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Stepper.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(input: Input, less: Text, more: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A stepper over <code class="text-strong">input</code>, a number, its buttons named <code class="text-strong">less</code> and <code class="text-strong">more</code> for a screen reader.</span>
     </dd>
   </div>
 </dl>
@@ -429,8 +540,8 @@
   <section id="kit-confirm-preview" data-attr:aria-busy="$_kitconfirm.ready ? 'false' : 'true'"
     data-effect="$_kitconfirm.n &amp;&amp; (el._kitpreview?.abort(), el.replaceChildren(), document.getElementById('kit-confirm-error').hidden = true, $_kitconfirm.preview &amp;&amp; @get($_kitconfirm.preview, {requestCancellation: el._kitpreview = new AbortController()}))"></section>
   <footer class="actions">
-    <button type="button" class="quiet" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
-    <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:fill="$_kitconfirm.bad"
+    <button type="button" class="compact" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
+    <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:compact="$_kitconfirm.bad"
       data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
       data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form)}) : @post($_kitconfirm.url)"></button>
   </footer>

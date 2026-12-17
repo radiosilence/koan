@@ -13,10 +13,10 @@
 <meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
 <link rel="icon" href="data:,">
 </head>
-<body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.span((n - x) / r * 1000)) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
+<body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.eta = s =&#62; s &#60; 60 ? s + &#39; s&#39; : s &#60; 3600 ? Math.ceil(s / 60) + &#39; min&#39; : Math.floor(s / 3600) + &#39; h&#39; + (m =&#62; m ? &#39; &#39; + m + &#39; min&#39; : &#39;&#39;)(Math.floor(s % 3600 / 60)), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.eta(Math.ceil((n - x) / r))) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
 <a class="skip" href="#main">skip to content</a>
 <header class="topbar">
-  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.21.0">0.21.0</a></div>
+  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.22.0">0.22.0</a></div>
   
   <a href="https://kit.koan.rocks/gpui/">gpui</a>
   <a href="https://docs.rs/koan-kit-web">docs.rs</a>
@@ -72,6 +72,7 @@
         <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
           <li><a href="#Check" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Check</a></li>
           <li><a href="#Toggle" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Toggle</a></li>
+          <li><a href="#Slider" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Slider</a></li>
         </ul>
       </li>
       <li>
@@ -178,6 +179,7 @@
         <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
           <li><a href="#Check" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Check</a></li>
           <li><a href="#Toggle" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Toggle</a></li>
+          <li><a href="#Slider" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Slider</a></li>
         </ul>
       </li>
       <li>
@@ -239,7 +241,7 @@
 </nav>
 <main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
 <h1 class="mt-0">choices</h1>
-<p class="mb-10 max-w-[72ch] text-muted">Checkboxes and radios, inline or as rows.</p>
+<p class="mb-10 max-w-[72ch] text-muted">Checkboxes and radios, inline or as rows, and a value along a range.</p>
 <h3>which to use</h3>
 <dl class="m-0 mb-16 text-meta">
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -253,6 +255,10 @@
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="text-muted">One of more than about five</dt>
     <dd class="m-0"><a href="../fields/#Select">Select</a>.</dd>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">A value whose exact figure matters little</dt>
+    <dd class="m-0"><a href="../choices/#Slider">Slider</a>.</dd>
   </div>
 </dl>
 
@@ -537,6 +543,118 @@
 </section>
 
 
+<section id="Slider" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Slider</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/ranges/#Slider">Slider for GPUI</a><a href="#Slider-contract">contract</a></div></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A value along a range, such as a volume or a place in a recording: <code class="text-strong">kit::Slider::new(&#34;volume&#34;).value(70).max(100)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A hairline with the part done thicker in the accent, and a square thumb while it is in use, on a target 44 pixels tall. With a <code class="text-strong">reach</code> the hairline is fainter past what has arrived, as a track still downloading is. It is an <code class="text-strong">&#60;input type=&#34;range&#34;&#62;</code>, so it takes the arrow keys and sends its value with its form. A page&#39;s script that moves it sets <code class="text-strong">value</code>, and the custom properties <code class="text-strong">--fill</code> and <code class="text-strong">--reach</code>, each a percentage of the range, with it.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><input type="range" class="slider" aria-label="volume" min="0" max="100" value="70" data-preserve-attr="style" data-init="(set =&#62; (set(&#39;--fill&#39;, el.value), &#39;reach&#39; in el.dataset &#38;&#38; set(&#39;--reach&#39;, el.dataset.reach)))((name, at) =&#62; el.style.setProperty(name, (+el.max &#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#39;%&#39;))" data-on:input="(set =&#62; (set(&#39;--fill&#39;, el.value), &#39;reach&#39; in el.dataset &#38;&#38; set(&#39;--reach&#39;, el.dataset.reach)))((name, at) =&#62; el.style.setProperty(name, (+el.max &#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#39;%&#39;))"></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Slider</span>::new(<span class="text-brand">&#34;volume&#34;</span>).value(70)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;input type=&#34;range&#34; class=&#34;slider&#34; aria-label=&#34;volume&#34; min=&#34;0&#34; max=&#34;100&#34; value=&#34;70&#34; data-preserve-attr=&#34;style&#34; data-init=&#34;(set =&#38;#62; (set(&#38;#39;--fill&#38;#39;, el.value), &#38;#39;reach&#38;#39; in el.dataset &#38;#38;&#38;#38; set(&#38;#39;--reach&#38;#39;, el.dataset.reach)))((name, at) =&#38;#62; el.style.setProperty(name, (+el.max &#38;#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#38;#39;%&#38;#39;))&#34; data-on:input=&#34;(set =&#38;#62; (set(&#38;#39;--fill&#38;#39;, el.value), &#38;#39;reach&#38;#39; in el.dataset &#38;#38;&#38;#38; set(&#38;#39;--reach&#38;#39;, el.dataset.reach)))((name, at) =&#38;#62; el.style.setProperty(name, (+el.max &#38;#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#38;#39;%&#38;#39;))&#34;&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><input type="range" class="slider" aria-label="position" min="0" max="240" value="60" data-reach="150" data-preserve-attr="style" data-init="(set =&#62; (set(&#39;--fill&#39;, el.value), &#39;reach&#39; in el.dataset &#38;&#38; set(&#39;--reach&#39;, el.dataset.reach)))((name, at) =&#62; el.style.setProperty(name, (+el.max &#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#39;%&#39;))" data-on:input="(set =&#62; (set(&#39;--fill&#39;, el.value), &#39;reach&#39; in el.dataset &#38;&#38; set(&#39;--reach&#39;, el.dataset.reach)))((name, at) =&#62; el.style.setProperty(name, (+el.max &#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#39;%&#39;))"></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Slider</span>::new(<span class="text-brand">&#34;position&#34;</span>).max(240).value(60).reach(150)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;input type=&#34;range&#34; class=&#34;slider&#34; aria-label=&#34;position&#34; min=&#34;0&#34; max=&#34;240&#34; value=&#34;60&#34; data-reach=&#34;150&#34; data-preserve-attr=&#34;style&#34; data-init=&#34;(set =&#38;#62; (set(&#38;#39;--fill&#38;#39;, el.value), &#38;#39;reach&#38;#39; in el.dataset &#38;#38;&#38;#38; set(&#38;#39;--reach&#38;#39;, el.dataset.reach)))((name, at) =&#38;#62; el.style.setProperty(name, (+el.max &#38;#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#38;#39;%&#38;#39;))&#34; data-on:input=&#34;(set =&#38;#62; (set(&#38;#39;--fill&#38;#39;, el.value), &#38;#39;reach&#38;#39; in el.dataset &#38;#38;&#38;#38; set(&#38;#39;--reach&#38;#39;, el.dataset.reach)))((name, at) =&#38;#62; el.style.setProperty(name, (+el.max &#38;#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#38;#39;%&#38;#39;))&#34;&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><input type="range" class="slider" aria-label="volume" min="0" max="100" value="40" disabled data-preserve-attr="style" data-init="(set =&#62; (set(&#39;--fill&#39;, el.value), &#39;reach&#39; in el.dataset &#38;&#38; set(&#39;--reach&#39;, el.dataset.reach)))((name, at) =&#62; el.style.setProperty(name, (+el.max &#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#39;%&#39;))" data-on:input="(set =&#62; (set(&#39;--fill&#39;, el.value), &#39;reach&#39; in el.dataset &#38;&#38; set(&#39;--reach&#39;, el.dataset.reach)))((name, at) =&#62; el.style.setProperty(name, (+el.max &#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#39;%&#39;))"></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Slider</span>::new(<span class="text-brand">&#34;volume&#34;</span>).value(40).disabled(true)</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;input type=&#34;range&#34; class=&#34;slider&#34; aria-label=&#34;volume&#34; min=&#34;0&#34; max=&#34;100&#34; value=&#34;40&#34; disabled data-preserve-attr=&#34;style&#34; data-init=&#34;(set =&#38;#62; (set(&#38;#39;--fill&#38;#39;, el.value), &#38;#39;reach&#38;#39; in el.dataset &#38;#38;&#38;#38; set(&#38;#39;--reach&#38;#39;, el.dataset.reach)))((name, at) =&#38;#62; el.style.setProperty(name, (+el.max &#38;#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#38;#39;%&#38;#39;))&#34; data-on:input=&#34;(set =&#38;#62; (set(&#38;#39;--fill&#38;#39;, el.value), &#38;#39;reach&#38;#39; in el.dataset &#38;#38;&#38;#38; set(&#38;#39;--reach&#38;#39;, el.dataset.reach)))((name, at) =&#38;#62; el.style.setProperty(name, (+el.max &#38;#62; +el.min ? Math.min(1, Math.max(0, (at - el.min) / (el.max - el.min))) * 100 : 0) + &#38;#39;%&#38;#39;))&#34;&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Slider-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Slider</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a></li>
+  </ul>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Slider.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A slider from 0 to 100, at 0, named <code class="text-strong">label</code> for a screen reader.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Slider.name" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">name(name: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The name its form sends it under.</span>
+    </dd>
+  </div>
+  <div id="Slider.value" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">value(value: Amount)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Where it stands as the page opens.</span>
+    </dd>
+  </div>
+  <div id="Slider.min" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">min(min: Amount)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The least it goes to, 0 unless given.</span>
+    </dd>
+  </div>
+  <div id="Slider.max" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">max(max: Amount)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The most it goes to, 100 unless given.</span>
+    </dd>
+  </div>
+  <div id="Slider.step" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">step(step: Amount)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>The steps it moves in, 1 unless given.</span>
+    </dd>
+  </div>
+  <div id="Slider.reach" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">reach(reach: Amount)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>How far what it moves through has arrived, in the slider&#39;s own terms: the seconds of a recording downloaded.</span>
+    </dd>
+  </div>
+  <div id="Slider.disabled" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">disabled(on: Flag)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Unavailable, and drawn so.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
 <nav aria-label="Next and previous" class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control">
   <a href="../fields/" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>fields</a>
   <a href="../joined-fields/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>joined fields</a>
@@ -554,8 +672,8 @@
   <section id="kit-confirm-preview" data-attr:aria-busy="$_kitconfirm.ready ? 'false' : 'true'"
     data-effect="$_kitconfirm.n &amp;&amp; (el._kitpreview?.abort(), el.replaceChildren(), document.getElementById('kit-confirm-error').hidden = true, $_kitconfirm.preview &amp;&amp; @get($_kitconfirm.preview, {requestCancellation: el._kitpreview = new AbortController()}))"></section>
   <footer class="actions">
-    <button type="button" class="quiet" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
-    <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:fill="$_kitconfirm.bad"
+    <button type="button" class="compact" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
+    <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:compact="$_kitconfirm.bad"
       data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
       data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form)}) : @post($_kitconfirm.url)"></button>
   </footer>
