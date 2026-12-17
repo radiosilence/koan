@@ -1,0 +1,1 @@
+- **koan-kit matches the kōan kit for web.** The two had drifted in their spacing, button states, meters, notices and dense tables. koan-kit also gains the parts only the web kit had: `Status`, `Disclosure`, `CopyField`, `Button::busy`, compact, in-place and refused `TextField`s, and the `ok` and `warn` tones. `QrCode::element` no longer takes a margin.
