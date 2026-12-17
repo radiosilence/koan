@@ -68,7 +68,7 @@ const PASSKEY_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/passkey.js"));
 /// Zod, which the scripts parse JSON with, bundled into one module by
 /// `mise run web:zod` (vendor/zod.ts) and committed, so `cargo build` needs no Node.
 const ZOD_JS: &str = include_str!("../assets/zod.js");
-const NO_COVER_SVG: &str = include_str!("../assets/no-cover.svg");
+const NO_COVER_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>"#;
 
 /// The page's stylesheet and scripts, each URL carrying a hash of its asset.
 pub(crate) struct AssetUrls {
@@ -610,8 +610,8 @@ async fn cover(
     .await;
     match found {
         Some(Some(art)) => crate::share::jpeg(Some(art), q.v.is_some()),
-        // A record with no artwork draws what the apps draw, not a broken
-        // image. Not kept for good: art added beside the files changes no
+        // A record with no artwork answers an empty picture, so the ensō the
+        // kit draws behind every cover shows through it. Not kept for good: art added beside the files changes no
         // track's mtime, so the URL stays the same when it arrives.
         Some(None) => (
             [

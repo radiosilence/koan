@@ -554,7 +554,7 @@ mod tests {
         );
         assert!(
             page.body
-                .contains("loading=\"lazy\" decoding=\"async\" width=\"600\" height=\"600\"")
+                .contains("width=\"600\" height=\"600\" loading=\"lazy\" decoding=\"async\"")
         );
 
         let uri = format!("/ui/cover/{}?size=300&v=1", f.album_id);
@@ -562,7 +562,10 @@ mod tests {
             let r = send(&f.app, authed(&f.state, &uri).body(Body::empty()).unwrap()).await;
             assert_eq!(r.status, StatusCode::OK, "the fake file has no art");
             assert_eq!(r.headers[header::CONTENT_TYPE], "image/svg+xml");
-            assert!(r.body.contains("<svg"), "the apps' placeholder, drawn");
+            assert!(
+                r.body.contains("<svg"),
+                "an empty picture, over the kit's ensō"
+            );
             assert!(
                 !r.headers[header::CACHE_CONTROL]
                     .to_str()

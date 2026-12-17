@@ -31,11 +31,12 @@ use crate::html::{Html, Render};
 use crate::ui::Logged;
 
 /// The page's own scripts and stylesheet, from this server and nowhere else,
-/// and the import map naming the player; `connect-src` is for the player
+/// and the import map naming the player; `data:` images are the stylesheet's
+/// own masks, the ensō behind a cover among them, and `connect-src` is for the player
 /// fetching the tracks it decodes.
 static PAGE_CSP: LazyLock<HeaderValue> = LazyLock::new(|| {
     let csp = format!(
-        "default-src 'none'; script-src 'self' {}; style-src 'self'; font-src 'self'; img-src 'self'; \
+        "default-src 'none'; script-src 'self' {}; style-src 'self'; font-src 'self'; img-src 'self' data:; \
          media-src 'self' blob:; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
         SHARE_IMPORTS.csp_source()
     );
