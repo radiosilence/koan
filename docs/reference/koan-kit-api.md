@@ -11996,29 +11996,91 @@ built on the kit: it names itself and its files (`Updater`), keeps the
 person's two choices where it keeps its settings (`Prefs`), and draws the
 kit's `section` wherever its settings are shown.
 
-Two channels: the numbered releases, and main, a rolling prerelease of
-each change to main once its checks pass, which follows the releases too
-(`release::newer_than`). Main is the app's beta: those on it run every
-change, so a numbered release is a build that has already been in use.
+One app follows either of two channels, and is the same app on both: the
+numbered releases, and main, a rolling prerelease of each change to main
+once its checks pass, which follows the releases too. Main is the app's
+beta: those on it run every change, so a numbered release is a build that
+has already been in use. Leaving main installs nothing by itself: a build
+ahead of the latest release stays until a release passes it, or the
+person asks to go back.
+
+A build from main may change the app's data in ways an older release
+cannot read, so an app with data to protect says how to keep a copy and
+put it back (`Data`): kept as the app quits to move from a release to a
+build from main, put back as it goes back to a release.
 
 What an update can do depends on how this copy was installed. The DMG's
 app on macOS and the AppImage on Linux replace themselves: the release's
 file is fetched and checked against the digest GitHub published, and on
 macOS the app inside it against the Developer ID this one is signed with.
-The AppImage is renamed into place at once, since a running AppImage
-keeps its own mounted image; the Mac's bundle is swapped by a script that
-waits for this process to exit. A Homebrew cask's copy is the DMG's app
-and replaces itself as it does; the cask declares `auto_updates`, so
-`brew upgrade` leaves it alone. A `.deb` belongs to its package manager,
-an app bundle the app cannot write to belongs to an administrator, and a
-Mac app run from the disk image or from where it was downloaded is asked
-to be moved to Applications first: those are only told a version is out.
-A build from source never checks.
+It is put in place once the app has quit, by the app's own executable
+started again for that alone (`enter`). A sandboxed app can do none of
+this and leaves it to an XPC service in its bundle (`helper`), which
+trusts it with nothing but the channel. A Homebrew cask's copy is the
+DMG's app and replaces itself as it does; the cask declares
+`auto_updates`, so `brew upgrade` leaves it alone. A `.deb` belongs to its
+package manager, an app bundle the app cannot write to belongs to an
+administrator, and a Mac app run from the disk image or from where it was
+downloaded is asked to be moved to Applications first: those are only
+told a version is out. A build from source never checks.
 
-### update::install
+What does not draw is in koan-update, so that the helper links no GPUI.
 
-How this copy of the app was installed, and putting a fetched release in
-its place.
+### koan_update::finish
+
+Putting a staged release in place once the app has quit: a bundle is not
+replaced under a running app, and an older version's data is not put back
+under one either. The app's own executable does it, started again as it
+quits in a mode of its own, which `enter` answers before the app starts
+anything; a sandboxed app's helper does the same with its executable.
+
+#### `Data`
+
+*struct* · What an app does about its data as it moves between releases and builds
+from main. A build from main may change the data in ways an older release
+cannot read. Each answers why it could not, in words for the person.
+
+```rust
+#[derive(Clone, Copy)]
+pub struct Data {
+    /// Keeps a copy, as the app quits to move from a release to a build from
+    /// main. Where it fails, nothing is installed. The app still has its
+    /// data open.
+    pub keep: fn() -> Result<(), String>,
+    /// Whether going back is possible as far as can be told from the running
+    /// app, asked before anything is downloaded.
+    pub can_put_back: fn() -> Result<(), String>,
+    /// Puts the copy back if the data has moved on since, as the app goes
+    /// back to a release. Called in a process of its own with the app gone,
+    /// its logger and everything else the app starts not started. Where it
+    /// fails, the build from main stays.
+    pub put_back: fn() -> Result<(), String>,
+}
+```
+
+#### `Entered`
+
+*struct* · Says `enter` has been called, which `Updater` needs.
+
+```rust
+#[derive(Clone, Copy)]
+pub struct Entered(pub(crate) _);
+```
+
+- `pub fn data(&self) -> Option<Data>`
+
+#### `enter`
+
+*function* · Call it first in `main`: where this process was started to finish an
+update rather than to be the app, it does that and exits.
+
+```rust
+pub fn enter(data: Option<Data>) -> Entered
+```
+
+### koan_update::install
+
+How this copy of the app was installed, and staging a release for it.
 
 #### `Install`
 
@@ -12036,42 +12098,44 @@ pub enum Install {
     Bundle { app: PathBuf, id: String, team: String },
     /// The AppImage at this path.
     AppImage(PathBuf),
+    /// A sandboxed app's bundle, replaced by the XPC service in it of this
+    /// name (`helper`).
+    Helper(&'static str),
     /// Kept by something else, which installs the new version: the reason.
     Told(String),
 }
 ```
 
-#### `Updater`
+### koan_update
 
-*struct* · Who the app is, and the files its releases carry.
+koan-kit's updater without its interface: an app's releases on GitHub,
+how a copy of it was installed, staging a release and putting it in place
+once the app has quit. Apart from koan-kit so that the helper a sandboxed
+app updates through (`helper`) links none of GPUI.
+
+#### `Product`
+
+*struct* · What the app is and the files its releases carry, shared by the app and
+its helper.
 
 ```rust
-pub struct Updater {
+#[derive(Clone, Copy, Debug)]
+pub struct Product {
     /// The app's name as people read it: "kōan".
     pub name: &'static str,
     /// The GitHub repository releasing it: `owner/name`.
     pub repo: &'static str,
-    /// This build's version, a prerelease for a build from main.
+    /// This build's version, a prerelease for a build from main
+    /// (`0.78.1-main.412`).
     pub version: &'static str,
-    /// The commit it was built from.
-    pub build: &'static str,
     /// The Mac app's disk image among a release's files: `Koan.dmg`, or
     /// with `{version}` for a name that carries it (`sbr-{version}.dmg`).
     pub dmg: &'static str,
     /// The AppImage's name before its architecture: `koan-gui` for
     /// `koan-gui-x86_64.AppImage`.
     pub appimage: &'static str,
-    /// The Homebrew casks that install the Mac app: each release's, and
-    /// main's.
-    pub casks: &'static [Cask],
-    /// Where a download is staged: the app's cache directory.
-    pub cache: PathBuf,
-    /// Where the version last run is kept: the app's state directory.
-    pub state: PathBuf,
-    /// The window questions are asked in, if one is open.
-    pub window: fn(&App) -> Option<AnyWindowHandle>,
-    /// A line the app shows in passing, for when no window is open.
-    pub notice: fn(String, &mut App),
+    /// The Homebrew cask that installs the Mac app.
+    pub cask: Option<Cask>,
 }
 ```
 
@@ -12080,6 +12144,7 @@ pub struct Updater {
 *struct*
 
 ```rust
+#[derive(Clone, Copy, Debug)]
 pub struct Cask {
     /// Its token in the Caskroom: `koan-app`.
     pub token: &'static str,
@@ -12100,6 +12165,74 @@ pub enum Channel {
 }
 ```
 
+### koan_update::release
+
+An app's releases on GitHub: the newest on the channel followed, whether
+it is newer than this build, and fetching one of its files with its
+digest checked.
+
+#### `Release`
+
+*struct* · A published release.
+
+```rust
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    /// `0.71.0`, without the tag's `v`.
+    pub version: String,
+    /// The release's page, for installs that cannot update themselves.
+    pub page: String,
+    pub assets: Vec<Asset>,
+}
+```
+
+- `pub fn asset(&self, name: &str) -> Result<&Asset, UpdateError>`
+
+#### `is_main`
+
+*function* · Whether `version` is a build from main rather than a release.
+
+```rust
+pub fn is_main(version: &str) -> bool
+```
+
+#### `is_newer`
+
+*function* · Whether `candidate` is a later version than `current`, by semver's
+precedence: `0.78.0 < 0.78.1-main.411 < 0.78.1-main.412 < 0.78.1`. A
+version that does not parse is never newer.
+
+```rust
+pub fn is_newer(candidate: &str, current: &str) -> bool
+```
+
+#### `Updater`
+
+*struct* · The app to keep up to date, and what the updater needs of it.
+
+```rust
+pub struct Updater {
+    /// What it is and the files its releases carry.
+    pub product: Product,
+    /// The commit it was built from.
+    pub build: &'static str,
+    /// What `enter` returned, called first in the app's `main`: it carries
+    /// what the app does about its data.
+    pub entered: Entered,
+    /// The XPC service in a sandboxed Mac app that updates it, by its bundle
+    /// identifier. Without one a sandboxed app is only told of new versions.
+    pub helper: Option<&'static str>,
+    /// Where a download is staged: the app's cache directory.
+    pub cache: PathBuf,
+    /// Where the version last run is kept: the app's state directory.
+    pub state: PathBuf,
+    /// The window questions are asked in, if one is open.
+    pub window: fn(&App) -> Option<AnyWindowHandle>,
+    /// A line the app shows in passing, for when no window is open.
+    pub notice: fn(String, &mut App),
+}
+```
+
 #### `Prefs`
 
 *struct* · The person's choices, kept by the app with its other settings.
@@ -12110,8 +12243,8 @@ pub struct Prefs {
     /// Fetch each new version and install it when the app quits.
     pub auto: bool,
     /// The channel chosen, or `None` for the one this build came from: a
-    /// build from main, installed from its cask or its page, follows main
-    /// until the person says otherwise.
+    /// build from main, downloaded from its page, follows main until the
+    /// person says otherwise.
     pub channel: Option<Channel>,
 }
 ```
@@ -12131,9 +12264,11 @@ pub enum State {
     Checking,
     Current,
     Fetching(String),
-    /// The version installed or staged, and what is left to do: on macOS,
-    /// quitting.
+    /// The version staged, put in place when the app quits.
     Ready(String),
+    /// A build from main that has left main, ahead of the latest release:
+    /// that release, which the person may go back to, and its page.
+    Ahead { release: String, page: String },
     /// A newer version this install cannot take itself, and its page.
     Available { version: String, page: String },
     Failed(String),
@@ -12197,9 +12332,13 @@ pub fn init(app: Updater, cx: &mut App)
 #### `follow`
 
 *function* · The person's choices as the app keeps them now, whoever changed them.
-Turned on, a check now. Turned off, or moved to another channel, a fetch
-running is dropped and a version waiting for quit is not installed: on
-the other channel, a check follows.
+Turned on, a check now. Turned off, a fetch running is dropped and a
+version waiting for quit is not installed, unless it is one the person
+asked to go back to. Moved to another channel, either is dropped, and the
+new channel is looked at straight away, updating automatically or not:
+the person asked just now, and leaving main may leave a release to go
+back to. The first call only says how things stood, and checks nothing
+unless updating automatically.
 
 ```rust
 pub fn follow(prefs: Prefs, cx: &mut App)
@@ -12255,39 +12394,6 @@ pub fn check(cx: &mut App)
 pub fn restart(cx: &mut App)
 ```
 
-### update::release
-
-An app's releases on GitHub: the newest on the channel followed, whether
-it is newer than this build, and fetching one of its files with its
-digest checked.
-
-#### `Release`
-
-*struct* · A published release.
-
-```rust
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Release {
-    /// `0.71.0`, without the tag's `v`.
-    pub version: String,
-    /// The release's page, for installs that cannot update themselves.
-    pub page: String,
-    pub assets: Vec<Asset>,
-}
-```
-
-- `pub fn asset(&self, name: &str) -> Result<&Asset, UpdateError>`
-
-#### `is_newer`
-
-*function* · Whether `candidate` is a later version than `current`, by semver's
-precedence: `0.78.0 < 0.78.1-main.411 < 0.78.1-main.412 < 0.78.1`. A
-version that does not parse is never newer.
-
-```rust
-pub fn is_newer(candidate: &str, current: &str) -> bool
-```
-
 ### update::section
 
 The updates section an app's settings show: updating automatically, the
@@ -12310,4 +12416,57 @@ pub fn section(
     look: &Look,
     cx: &App,
 ) -> Option<AnyElement>
+```
+
+## `koan_kit::update::helper`
+
+The XPC service that updates a sandboxed Mac app, inside its bundle. Its
+binary depends on koan-update alone, as `koan_update::helper`, so that it
+links no GPUI.
+
+### koan_update::helper
+
+Updating a sandboxed Mac app: an XPC service inside its bundle, not
+sandboxed itself, which fetches, checks and stages a release and swaps it
+in once the app has quit.
+
+The service takes nothing from the app but which of its channels to look
+at, and whether an older release was asked for. The repository, the
+signing identifier and the team are fixed in its binary, the bundle it
+replaces is the one it is in, and the process it waits for is the one the
+system says is at the other end. What it installs is signed by that team
+with that identifier, and is either newer than the app it came with or
+the latest release.
+
+The service's binary is a `main` that calls `run`. It goes in the app at
+`Contents/XPCServices/<id>.xpc/Contents/MacOS/<executable>`, beside an
+`Info.plist` naming its `CFBundleIdentifier` (`<id>`),
+`CFBundleExecutable`, `CFBundlePackageType` (`XPC!`) and `XPCService`
+(`{ ServiceType = Application }`). It is signed before the app, with the
+app's Developer ID and the hardened runtime and without the sandbox
+entitlement; the app needs no entitlement to reach it.
+
+#### `Helper`
+
+*struct* · What the service is built for.
+
+```rust
+#[derive(Clone, Copy, Debug)]
+pub struct Helper {
+    /// The same product the app gives its updater.
+    pub product: Product,
+    /// The app's signing identifier: `cc.blit.koan.desktop`.
+    pub app_id: &'static str,
+    /// The team the app is signed by.
+    pub team: &'static str,
+}
+```
+
+#### `run`
+
+*function* · The service's `main`: answers the app it is in until the system ends it.
+Started again to finish an update, it does that and exits.
+
+```rust
+pub fn run(helper: Helper) -> !
 ```
