@@ -415,24 +415,22 @@ fn feedback() -> Vec<Specimen> {
             })
         }),
         specimen!("a sheet", 480.0, |look, _, _| {
-            sheet::panel("rename", look)
-                .child(sheet::head("rename the playlist", vec![], look))
-                .child(sheet::band(
-                    Text::new(TypeRole::Control).child("Sunday morning becomes Sunday."),
-                    look,
-                ))
-                .child(sheet::foot(
-                    vec![],
-                    vec![
-                        Button::new("cancel", ButtonKind::Compact)
-                            .label("cancel")
-                            .into_any_element(),
-                        Button::new("rename", ButtonKind::Prominent)
-                            .label("rename")
-                            .into_any_element(),
-                    ],
-                    look,
-                ))
+            sheet::panel("rename", look).child(
+                sheet::body("rename-body", look)
+                    .head(sheet::head(
+                        "rename the playlist",
+                        vec![
+                            Button::new("cancel", ButtonKind::Compact)
+                                .label("cancel")
+                                .into_any_element(),
+                            Button::new("rename", ButtonKind::Prominent)
+                                .label("rename")
+                                .into_any_element(),
+                        ],
+                        look,
+                    ))
+                    .child(Text::new(TypeRole::Control).child("Sunday morning becomes Sunday.")),
+            )
         }),
         specimen!("Tooltip", _, |_, _, cx| cx
             .new(|_| Tooltip::new("add to queue"))),

@@ -73,7 +73,8 @@ pub struct TextField {
     /// Its focus ring inside its edge, so it does not cross the control it
     /// is joined to.
     joined: bool,
-    role: TypeRole,
+    /// Its type where it was asked for; its frame's otherwise.
+    role: Option<TypeRole>,
     label: Option<SharedString>,
     width: Option<FieldWidth>,
 }
@@ -118,7 +119,7 @@ impl TextField {
             disabled: false,
             error: false,
             joined: false,
-            role: TypeRole::Control,
+            role: None,
             label: None,
             width: None,
         }
@@ -144,14 +145,15 @@ impl TextField {
         self
     }
 
-    /// Its text in `role` rather than `control`: a search box's large
-    /// query.
+    /// Its text in `role` rather than its kind's own (`control`, `meta`
+    /// when compact, `body` in place): a search box's large query.
     pub fn role(mut self, role: TypeRole) -> Self {
-        self.role = role;
+        self.role = Some(role);
         self
     }
 
-    /// What it holds was refused: outlined in `bad`. Say why under it, in
+    /// What it holds was refused: outlined in `bad`, or underlined in it
+    /// where the field has no ground to outline. Say why under it, in
     /// `fine` and `bad` (`form_text`).
     pub fn error(mut self, error: bool) -> Self {
         self.error = error;
@@ -161,17 +163,15 @@ impl TextField {
     /// In `meta`, as tall as a compact button: in a dense row, beside one.
     pub fn compact(mut self) -> Self {
         self.frame = Frame::Compact;
-        self.role = TypeRole::Meta;
         self
     }
 
     /// Edited in place: the text it holds rather than a box, in `body`
     /// across its place, with a hairline under it under the pointer and the
     /// accent's while it has the keyboard, in the focus ring's stead. A
-    /// page's title takes its own `role` after this.
+    /// page's title takes its own `role`.
     pub fn in_place(mut self) -> Self {
         self.frame = Frame::InPlace;
-        self.role = TypeRole::Body;
         self
     }
 
@@ -202,6 +202,11 @@ impl RenderOnce for TextField {
         let id = gpui::ElementId::from(("koan-field", self.state.entity_id().as_u64()));
         let answers = super::Answerer::of(&id, window, cx);
         let focused = self.state.read(cx).focus.is_focused(window);
+        let role = self.role.unwrap_or(match self.frame {
+            Frame::Compact => TypeRole::Meta,
+            Frame::InPlace => TypeRole::Body,
+            Frame::Ground | Frame::Bare | Frame::Cell => TypeRole::Control,
+        });
         let tall = self.frame == Frame::Cell && look.touch;
         let grounded = matches!(self.frame, Frame::Ground | Frame::Compact);
         let in_place = self.frame == Frame::InPlace;
@@ -260,6 +265,7 @@ impl RenderOnce for TextField {
             .when_some(underline, |field, color| {
                 field
                     .w_full()
+                    .min_h(look.target())
                     .py(look.space(Space::Xs))
                     .border_b(look.hairline)
                     .border_color(color)
@@ -274,10 +280,10 @@ impl RenderOnce for TextField {
                         if tall {
                             editor.h(look.target()).items_center()
                         } else {
-                            editor.h(look.line_height(self.role))
+                            editor.h(look.line_height(role))
                         }
                     })
-                    .text_role(self.role, &look)
+                    .text_role(role, &look)
                     .text_color(look.palette.ink.hsla()),
             )
             .when(tall, |field| {
@@ -298,7 +304,7 @@ impl RenderOnce for TextField {
                 )
             })
             .children(answers.layer(window, cx))
-            .children((grounded && self.error).then(|| outline(&look)))
+            .children((self.error && !in_place).then(|| refused(grounded, &look)))
             .children((grounded && focused).then(|| {
                 let ring = super::ring_around(&look);
                 if self.joined { ring.inset_0() } else { ring }
@@ -321,14 +327,18 @@ fn lit_ground(
     super::fill(step, &transition)
 }
 
-/// The outline of a field whose value was refused, inside its edge so it
-/// moves nothing.
-fn outline(look: &Look) -> gpui::Div {
-    div()
+/// What marks a field whose value was refused, inside its edge so it moves
+/// nothing: an outline around its ground, or a line under one with none.
+fn refused(grounded: bool, look: &Look) -> gpui::Div {
+    let mark = div()
         .absolute()
         .inset_0()
-        .border(look.hairline)
-        .border_color(look.palette.bad.hsla())
+        .border_color(look.palette.bad.hsla());
+    if grounded {
+        mark.border(look.hairline)
+    } else {
+        mark.border_b(look.hairline)
+    }
 }
 
 /// Several lines of text pasted or typed (a measurement's rows): `control`

@@ -92,8 +92,8 @@ impl Palette {
         bad: Hex(0xEF6B73),
         ok: Hex(0x7DD3A7),
         warn: Hex(0xE6B450),
-        field: Veil(0xFFFFFF, 0x12),
-        field_hover: Veil(0xFFFFFF, 0x1C),
+        field: Veil(0xFFFFFF, 0x09),
+        field_hover: Veil(0xFFFFFF, 0x0E),
         selection: Veil(0xFFFFFF, 0x2D),
         on_selection: Hex(0xFFFFFF),
     };
@@ -474,7 +474,12 @@ mod tests {
                     ("ok", p.ok),
                     ("warn", p.warn),
                 ] {
-                    for (ground, on) in [("bg", p.bg), ("surface", p.surface)] {
+                    for (ground, on) in [
+                        ("bg", p.bg),
+                        ("surface", p.surface),
+                        ("field", p.field.over(p.bg)),
+                        ("field_hover", p.field_hover.over(p.bg)),
+                    ] {
                         let ratio = contrast(text, on);
                         assert!(
                             ratio >= minimum,

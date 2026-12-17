@@ -141,7 +141,12 @@ pub fn tall_panel(name: impl AsRef<str>, look: &Look, window: &Window) -> Statef
     }
 }
 
+/// The least width a head's title keeps beside its actions, in points.
+const TITLE_ROOM: f32 = 120.0;
+
 /// A sheet's head: its title in the app's words, and its actions trailing.
+/// Over a body that scrolls it is given to the body (`Body::head`), which
+/// passes under it; over anything else it is drawn first.
 pub fn head(title: impl AsRef<str>, actions: Vec<AnyElement>, look: &Look) -> impl IntoElement {
     head_data(label(title), actions, look)
 }
@@ -155,18 +160,21 @@ pub fn head_data(
 ) -> impl IntoElement {
     div()
         .flex()
+        .flex_none()
+        .flex_wrap()
         .items_center()
-        .justify_between()
+        .justify_end()
         .gap(look.space(Space::M))
         .px(look.space(Space::L))
         .pt(look.space(Space::L))
         .pb(look.space(Space::M))
-        // A title too long for a phone's sheet beside its actions wraps;
-        // the actions keep their width.
+        // A title too long beside its actions wraps, and the actions keep
+        // their width; where they would leave it no room, on a phone, they
+        // go under it.
         .child(
             div()
                 .flex_1()
-                .min_w_0()
+                .min_w(look.sized(TITLE_ROOM))
                 .text_role(TypeRole::TitleSmall, look)
                 .text_color(look.palette.strong.hsla())
                 .child(title.into()),
@@ -181,11 +189,110 @@ pub fn head_data(
 }
 
 /// A sheet's scrolling body, as `body` makes it: styled and filled as a
-/// `div` is, its ends giving under a finger (`Giving`).
+/// `div` is, its ends giving under a finger (`Giving`). Its `head` and
+/// `foot` are drawn over it, and it passes beneath them.
 #[derive(IntoElement)]
 pub struct Body {
     id: ElementId,
     base: Stateful<Div>,
+    head: Option<AnyElement>,
+    foot: Option<AnyElement>,
+}
+
+impl Body {
+    /// The sheet's head, held over the body's top while the body scrolls
+    /// beneath it: frosted then, and clear while nothing is under it.
+    pub fn head(mut self, head: impl IntoElement) -> Self {
+        self.head = Some(head.into_any_element());
+        self
+    }
+
+    /// The sheet's foot, held over the body's end as `head` is over its
+    /// top.
+    pub fn foot(mut self, foot: impl IntoElement) -> Self {
+        self.foot = Some(foot.into_any_element());
+        self
+    }
+}
+
+/// Which end of a sheet's body a bar is held over.
+#[derive(Clone, Copy, PartialEq)]
+enum End {
+    Head,
+    Foot,
+}
+
+/// A bar held over one end of a sheet's body: how tall it was last laid
+/// out, and whether the body is under it.
+struct Held {
+    height: Pixels,
+    under: bool,
+    frost: super::Animated,
+}
+
+impl Held {
+    fn of(id: &ElementId, name: &'static str, window: &mut Window, cx: &mut App) -> Entity<Held> {
+        window.use_keyed_state(super::child(id, name), cx, |_, _| {
+            let frost = super::Animated::new();
+            frost.hold(0, 0.0);
+            Held {
+                height: Pixels::ZERO,
+                under: false,
+                frost,
+            }
+        })
+    }
+
+    /// `bar` on its frost, measured as it is laid out, after the body it is
+    /// held over.
+    fn draw(
+        held: &Entity<Held>,
+        bar: AnyElement,
+        end: End,
+        scroll: &ScrollHandle,
+        look: &Look,
+        cx: &App,
+    ) -> Div {
+        let state = held.read(cx);
+        let ground = super::insets::frost(&state.frost, state.under, true, look);
+        let (held, scroll) = (held.clone(), scroll.clone());
+        let probe = canvas(
+            move |bounds, window, cx| {
+                let offset = -scroll.offset().y;
+                let under = match end {
+                    End::Head => offset > px(0.5),
+                    End::Foot => offset < scroll.max_offset().y - px(0.5),
+                };
+                let height = bounds.size.height;
+                let was = held.read(cx);
+                if was.under == under && was.height == height {
+                    return;
+                }
+                if was.under != under {
+                    super::insets::fade_frost(&was.frost, under);
+                }
+                let redraw = was.height != height || !super::SHADED;
+                held.update(cx, |held, _| {
+                    held.height = height;
+                    held.under = under;
+                });
+                if redraw {
+                    // A refresh is not taken while the window draws.
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full();
+        div()
+            .relative()
+            .flex_none()
+            .occlude()
+            .child(ground)
+            .child(probe)
+            .child(bar)
+    }
 }
 
 impl Styled for Body {
@@ -216,15 +323,62 @@ impl RenderOnce for Body {
             })
             .read(cx)
             .clone();
-        super::Giving::new(
-            super::child(&self.id, "gives"),
-            &handle,
-            self.base.track_scroll(&handle),
-        )
+        let gives = super::child(&self.id, "gives");
+        let base = self.base.track_scroll(&handle);
+        if self.head.is_none() && self.foot.is_none() {
+            return super::Giving::new(gives, &handle, base).into_any_element();
+        }
+        let look = Look::of(window, cx);
+        let over = self
+            .head
+            .map(|bar| (Held::of(&self.id, "head", window, cx), bar));
+        let below = self
+            .foot
+            .map(|bar| (Held::of(&self.id, "foot", window, cx), bar));
+        // The body reaches under each bar by the bar's height, as it was last
+        // laid out, and holds its content clear by as much, so the content
+        // stands where the bar ends whatever that height was.
+        let base = match &over {
+            Some((held, _)) => {
+                let height = held.read(cx).height;
+                base.mt(-height).pt(height + top_room(&look))
+            }
+            None => base,
+        };
+        let base = match &below {
+            Some((held, _)) => {
+                let height = held.read(cx).height;
+                base.mb(-height).pb(height + top_room(&look))
+            }
+            None => base,
+        };
+        // Each bar is drawn after the body, and so over it.
+        content()
+            .child(
+                content()
+                    .flex_col_reverse()
+                    .child(super::Giving::new(gives, &handle, base))
+                    .children(
+                        over.map(|(held, bar)| {
+                            Held::draw(&held, bar, End::Head, &handle, &look, cx)
+                        }),
+                    ),
+            )
+            .children(
+                below.map(|(held, bar)| Held::draw(&held, bar, End::Foot, &handle, &look, cx)),
+            )
+            .into_any_element()
     }
 }
 
-/// A sheet's scrolling body.
+/// The room at a body's clipped edge for the focus ring of a control
+/// standing there; the head and foot stand a step off by themselves.
+fn top_room(look: &Look) -> Pixels {
+    look.space(Space::Xs).max(super::ring_reach())
+}
+
+/// A sheet's scrolling body. Its `head` is given to it, so that it scrolls
+/// beneath.
 pub fn body(id: impl Into<ElementId>, look: &Look) -> Body {
     let id = id.into();
     let base = div()
@@ -233,16 +387,19 @@ pub fn body(id: impl Into<ElementId>, look: &Look) -> Body {
         .flex_col()
         .gap(look.space(Space::S))
         .px(look.space(Space::L))
-        // Room inside the clip for the focus ring of a field at the top; the
-        // head stands a step off by itself.
-        .pt(look.space(Space::Xs))
+        .pt(top_room(look))
         .pb(look.space(Space::L))
         // Shrinks below its content inside the panel's height, and scrolls;
         // in a `screen`, takes what the head and foot leave.
         .flex_grow_1()
         .min_h_0()
         .overflow_y_scroll();
-    Body { id, base }
+    Body {
+        id,
+        base,
+        head: None,
+        foot: None,
+    }
 }
 
 /// What a sheet sits on: the whole window dimmed, taking every click, the
@@ -884,29 +1041,25 @@ pub fn overlay(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(
             Rise::new(
-                panel(ask.title.as_ref(), &look)
-                    .child(head(ask.title.as_ref(), Vec::new(), &look))
-                    .child(
-                        // The foot's padding stands off it.
-                        body("ask-body", &look)
-                            .pb(look.space(Space::Xs))
-                            .when_some(ask.name.as_ref(), |d, input| {
-                                d.child(TextField::new(input).label("name"))
-                            })
-                            .children(rows)
-                            .when_some(ask.note.clone(), |d, n| {
-                                d.child(line(n, Tone::Muted, &look))
-                            }),
-                    )
-                    .child(foot(
-                        Vec::new(),
-                        if ask.cancel {
-                            vec![cancel.into_any_element(), verb.into_any_element()]
-                        } else {
-                            vec![verb.into_any_element()]
-                        },
-                        &look,
-                    )),
+                panel(ask.title.as_ref(), &look).child(
+                    body("ask-body", &look)
+                        .head(head(
+                            ask.title.as_ref(),
+                            if ask.cancel {
+                                vec![cancel.into_any_element(), verb.into_any_element()]
+                            } else {
+                                vec![verb.into_any_element()]
+                            },
+                            &look,
+                        ))
+                        .when_some(ask.name.as_ref(), |d, input| {
+                            d.child(TextField::new(input).label("name"))
+                        })
+                        .children(rows)
+                        .when_some(ask.note.clone(), |d, n| {
+                            d.child(line(n, Tone::Muted, &look))
+                        }),
+                ),
             )
             .leaving(!live),
         );
@@ -975,6 +1128,67 @@ mod tests {
         );
         assert!(panel.bottom() <= height, "{panel:?} runs past the foot");
         assert!(body.bottom() <= panel.bottom(), "{body:?} leaves {panel:?}");
+    }
+
+    struct Headed {
+        bars: bool,
+    }
+
+    impl Render for Headed {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let look = Look::of(window, cx);
+            let bar = |name: &'static str| div().debug_selector(move || name.into()).h(px(60.));
+            div().size_full().child(
+                scrim("scrim", &look, window).child(
+                    panel("headed", &look)
+                        .debug_selector(|| "panel".into())
+                        .child(
+                            body("body", &look)
+                                .debug_selector(|| "body".into())
+                                .when(self.bars, |b| b.head(bar("head")).foot(bar("foot")))
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .debug_selector(|| "rows".into())
+                                        .h(px(20_000.)),
+                                ),
+                        ),
+                ),
+            )
+        }
+    }
+
+    /// The body runs under its head and foot, its content starting where the
+    /// head ends, and passes beneath the head as it scrolls.
+    #[gpui::test]
+    fn a_body_scrolls_beneath_its_head_and_foot(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let (_, cx) = cx.add_window_view(|_, _| Headed { bars: true });
+        let cx: &mut VisualTestContext = cx;
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        let of = |cx: &mut VisualTestContext, name: &'static str| {
+            cx.debug_bounds(name).expect("it is drawn")
+        };
+        let (panel, head, foot) = (of(cx, "panel"), of(cx, "head"), of(cx, "foot"));
+        let (body, rows) = (of(cx, "body"), of(cx, "rows"));
+        assert!(head.top() - panel.top() <= px(2.), "{head:?} in {panel:?}");
+        assert!(
+            panel.bottom() - foot.bottom() <= px(2.),
+            "{foot:?} in {panel:?}"
+        );
+        assert_eq!(body.top(), head.top());
+        assert_eq!(body.bottom(), foot.bottom());
+        assert_eq!(rows.top(), head.bottom() + crate::components::ring_reach());
+        cx.simulate_event(ScrollWheelEvent {
+            position: body.center(),
+            delta: ScrollDelta::Pixels(point(px(0.), px(-200.))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        assert!(of(cx, "rows").top() < of(cx, "head").top());
     }
 
     #[gpui::test]
@@ -1469,9 +1683,9 @@ impl RenderOnce for ChoiceRow {
     }
 }
 
-/// A confirmation's panel body: its title, what will happen, and its
-/// buttons along the foot, trailing: the way out compact, then the verb,
-/// prominent, or compact in `bad` where it destroys something.
+/// A confirmation's panel body: its title with its buttons trailing (the
+/// way out compact, then the verb, prominent, or compact in `bad` where it
+/// destroys something), and what will happen.
 pub fn confirmation(
     title: impl Into<SharedString>,
     message: impl Into<SharedString>,
@@ -1481,9 +1695,12 @@ pub fn confirmation(
     div()
         .flex()
         .flex_col()
-        .child(head_data(title, Vec::new(), look))
-        .child(line(message, Tone::Muted, look).px(look.space(Space::L)))
-        .child(foot(Vec::new(), buttons, look))
+        .child(head_data(title, buttons, look))
+        .child(
+            line(message, Tone::Muted, look)
+                .px(look.space(Space::L))
+                .pb(look.space(Space::L)),
+        )
 }
 
 /// A sheet's body scrolled by the kit's `ScrollArea`, which keeps a field

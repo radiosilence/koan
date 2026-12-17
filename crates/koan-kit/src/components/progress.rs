@@ -99,7 +99,8 @@ impl RenderOnce for ProgressBar {
         };
         let rule = look.palette.rule.hsla();
         let track = div().w_full().h(px(height)).relative().overflow_hidden();
-        if self.fraction.is_none() && self.glide.is_none() && !KoanTheme::motion_allowed(cx) {
+        let glides = SHADED && self.glide.is_some();
+        if self.fraction.is_none() && !glides && !KoanTheme::motion_allowed(cx) {
             return track.bg(rule).into_any_element();
         }
         let track = track.child(super::meter::track_line(px(height), rule, &look));

@@ -123,8 +123,7 @@ impl Render for TrackInfo {
                 ask::panel("track info", look)
                     .id("track-info")
                     .on_click(|_, _, cx| cx.stop_propagation())
-                    .child(ask::head("track info", vec![done.into_any_element()], look))
-                    .child(body),
+                    .child(body.head(ask::head("track info", vec![done.into_any_element()], look))),
             ))
     }
 }

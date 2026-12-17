@@ -204,6 +204,9 @@ pub struct StoryContent {
     selected_row: usize,
     tab: usize,
     field: Entity<InputState>,
+    refused_field: Entity<InputState>,
+    compact_field: Entity<InputState>,
+    in_place_field: Entity<InputState>,
     empty_field: Entity<InputState>,
     /// The bare field's own, so typing in it changes no other field.
     bare_field: Entity<InputState>,
@@ -229,7 +232,9 @@ pub struct StoryContent {
 
 impl StoryContent {
     fn new(wash: Entity<Wash>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| InputState::new(window, cx).default_value("Sunday morning"));
+        let mut named = || cx.new(|cx| InputState::new(window, cx).default_value("Sunday morning"));
+        let (field, refused_field, compact_field, in_place_field) =
+            (named(), named(), named(), named());
         let empty_field = cx.new(|cx| InputState::new(window, cx).placeholder("search"));
         let bare_field = cx.new(|cx| InputState::new(window, cx).placeholder("a title"));
         let long_field = cx.new(|cx| {
@@ -281,6 +286,9 @@ impl StoryContent {
             selected_row: 1,
             tab: 0,
             field,
+            refused_field,
+            compact_field,
+            in_place_field,
             empty_field,
             bare_field,
             long_field,
@@ -772,7 +780,7 @@ impl StoryContent {
                     .flex()
                     .flex_col()
                     .gap(look.space(Space::S))
-                    .child(div().id("story-field-refused").child(TextField::new(&self.field).error(true)))
+                    .child(TextField::new(&self.refused_field).error(true))
                     .child(form_text(
                         "That name is taken.",
                         TypeRole::Fine,
@@ -785,8 +793,8 @@ impl StoryContent {
                         Tone::Warn,
                         look,
                     ))
-                    .child(div().id("story-field-compact").child(TextField::new(&self.field).compact()))
-                    .child(div().id("story-field-in-place").child(TextField::new(&self.field).in_place()))
+                    .child(TextField::new(&self.compact_field).compact())
+                    .child(TextField::new(&self.in_place_field).in_place())
                     .into_any_element(),
                 SectionHeader::new("A value to copy").into_any_element(),
                 div()

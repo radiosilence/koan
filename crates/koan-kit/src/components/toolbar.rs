@@ -431,7 +431,7 @@ impl RenderOnce for ToolbarSelection {
             .gap(ToolbarMetrics::SPACER)
             .child(
                 div()
-                    .text_role(crate::theme::TypeRole::Control, &look)
+                    .text_role(crate::theme::TypeRole::Meta, &look)
                     .text_color(look.palette.ink.hsla())
                     .whitespace_nowrap()
                     .child(self.count),

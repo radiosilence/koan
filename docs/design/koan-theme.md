@@ -35,7 +35,7 @@ New screens follow these by default; a screen that breaks one says why in its PR
 | `bad` | `#ef6b73` | `#c43f3f` | Errors and destructive actions |
 | `ok` | `#7dd3a7` | `#1f7a50` | A status that is fine: connected, done, moving. Mint whatever the accent, so a status reads the same in every app |
 | `warn` | `#e6b450` | `#8a6100` | A status that needs attention but has not failed |
-| `field` | white at 7% | black at 5% | A field's ground, translucent rather than a solid fill; white at 11% and black at 8% under the pointer |
+| `field` | white at 3.5% | black at 5% | A field's ground, translucent rather than a solid fill; white at 5.5% and black at 8% under the pointer, so that a `muted` placeholder keeps 4.5:1 |
 | `selection` | white at 18% (`#464646` over `bg`) | black at 64% (`#5c5c5c` over `bg`) | A picked list row's fill, translucent over the wash |
 | `on_selection` | `#ffffff` | `#ffffff` | Everything on a picked row: text, numbers, marks and errors |
 
@@ -224,7 +224,7 @@ The ensō drawing itself: its head runs round and its tail follows it off, a tur
 
 ### Sheet
 
-A square panel on `bg` over the page, which a veil of `bg` at 60 % dims. Its title in `title-sm`; no rule under the head or over the foot, which space alone separates. Padding 16 at the sides, 16 over the title and 12 under it, 16 under the foot. No taller than 80 % of the window; its body scrolls inside it. A confirmation says what will change, its detail and preview in `control`, and puts its buttons in the foot, trailing: cancel compact, then the verb prominent, or compact in `bad` when it destroys.
+A square panel on `bg` over the page, which a veil of `bg` at 60 % dims. Its title in `title-sm`; its buttons trailing beside it, or under it where they would leave the title no room. Padding 16 at the sides, 16 over the title and 12 under it, 16 under the body. No taller than 80 % of the window. The head has no rule: it is a frosted bar the body scrolls beneath, as a page's header is, clear while nothing is under it, and the opaque ground with Reduce Transparency. Its frost is the blur with the ground laid over it at 45 %. A foot, where a sheet has one, is held over the body's end the same way. A head over something that does not scroll beneath it, such as the EQ's graph, needs no frost, and a rule marks where the body stops. A question or a confirmation says what will change, its detail and preview in `control`, and keeps its buttons in the head: cancel compact, then the verb prominent, or compact in `bad` when it destroys.
 
 ### Menu
 

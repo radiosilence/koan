@@ -455,6 +455,12 @@ pub(crate) fn ease(
 /// How far a focus ring's inner edge stands off its control.
 const RING_STANDOFF: gpui::Pixels = px(2.0);
 
+/// How far the focus ring reaches outside its control: the room a container
+/// that clips leaves at its edge for a control standing there.
+pub(crate) fn ring_reach() -> gpui::Pixels {
+    RING_STANDOFF + MARK
+}
+
 /// The keyboard's focus ring, 2 points of accent standing 2 outside the
 /// control, drawn over it as its last child. The control is `relative`.
 pub(crate) fn ring(handle: &FocusHandle, look: &Look, window: &Window) -> Option<Div> {
@@ -464,7 +470,7 @@ pub(crate) fn ring(handle: &FocusHandle, look: &Look, window: &Window) -> Option
 
 /// The focus ring itself, around whatever it is the last child of.
 pub(crate) fn ring_around(look: &Look) -> Div {
-    let reach = -(RING_STANDOFF + MARK);
+    let reach = -ring_reach();
     div()
         .absolute()
         .top(reach)

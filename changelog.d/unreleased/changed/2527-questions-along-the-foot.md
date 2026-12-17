@@ -1,1 +1,0 @@
-- **The GPUI app's questions have their buttons along the foot.** Cancel and the action stood beside the question's title, where a long title pushed against them. They now follow what the question says will change, with the action filled, or in red where it deletes something. Messages at the sidebar's foot show for 4 seconds, from 8.
