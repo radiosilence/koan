@@ -10845,8 +10845,8 @@ pub fn confirmation(
 #### `scroll_body`
 
 *function* · A sheet's body scrolled by the kit's `ScrollArea`, which keeps a field
-being typed in clear of the keyboard: `body`'s insets and gap around
-`rows`.
+being typed in clear of the keyboard: `body`'s sides, foot and gap around
+`rows`, standing a step off what is held above it.
 
 ```rust
 pub fn scroll_body(
