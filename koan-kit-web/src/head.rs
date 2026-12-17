@@ -297,12 +297,13 @@ component!(Wordmark);
 ///
 /// What follows the name is the markup of a `{% filter kit::wrap(bar) %}` block: links and buttons, laid out in a row.
 /// [`Tabs`](crate::Tabs) among them, the app's pages, take a row of their own along the bar's foot. It stays at the top
-/// as the page scrolls, clear of a phone's notch.
+/// as the page scrolls, frosted over what passes beneath, and clear of a phone's notch. [`bare`](Self::bare) is one
+/// with no name, for a site whose first page already says it large.
 #[must_use = "a top bar draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
 #[template(path = "topbar.html")]
 pub struct TopBar<'a> {
-    wordmark: Wordmark<'a>,
+    wordmark: Option<Wordmark<'a>>,
     release: Option<Release<'a>>,
     items: Markup,
     attrs: Attrs<'a>,
@@ -312,7 +313,16 @@ impl<'a> TopBar<'a> {
     /// The app's `name`, its wordmark, linking to `home`.
     pub fn new(name: impl Into<Text<'a>>, home: impl Into<Text<'a>>) -> Self {
         Self {
-            wordmark: Wordmark::new(name, home),
+            wordmark: Some(Wordmark::new(name, home)),
+            ..Self::bare()
+        }
+    }
+
+    /// One with no wordmark: what it holds leads from the start of the bar, and `class="ml-auto"` sends an item and
+    /// those after it to the far end.
+    pub fn bare() -> Self {
+        Self {
+            wordmark: None,
             release: None,
             items: Markup::default(),
             attrs: Attrs::default(),
@@ -320,13 +330,13 @@ impl<'a> TopBar<'a> {
     }
 
     /// What the wordmark's link is named for a screen reader, when the name alone does not say where it goes:
-    /// `"dither: your albums"`.
+    /// `"dither: your albums"`. A bare bar has none to name.
     pub fn home_label(mut self, label: impl Into<Text<'a>>) -> Self {
-        self.wordmark = self.wordmark.home_label(label);
+        self.wordmark = self.wordmark.map(|mark| mark.home_label(label));
         self
     }
 
-    /// The version running, as fine print under the wordmark, linking to its release.
+    /// The version running, as fine print under the wordmark, or leading a bare bar, linking to its release.
     pub fn release(mut self, release: Release<'a>) -> Self {
         self.release = Some(Release {
             bare: true,
@@ -335,9 +345,9 @@ impl<'a> TopBar<'a> {
         self
     }
 
-    /// Loads home in place; see [`Wordmark::in_place`].
+    /// Loads home in place; see [`Wordmark::in_place`]. A bare bar has no link home.
     pub fn in_place(mut self) -> Self {
-        self.wordmark = self.wordmark.in_place();
+        self.wordmark = self.wordmark.map(Wordmark::in_place);
         self
     }
 }
@@ -498,6 +508,13 @@ mod tests {
         assert!(
             released.contains("aria-label=\"dither 1.0.0\">1.0.0</a></div>"),
             "the version alone, named in full for a screen reader: {released}"
+        );
+        let bare = TopBar::bare()
+            .wrap(Markup::kit("<a href=\"/cv\">cv</a>".into()))
+            .to_string();
+        assert!(
+            bare.contains("<a href=\"/cv\">cv</a>") && !bare.contains("wordmark"),
+            "{bare}"
         );
         let alone = Wordmark::new("dither", "/").id("mark").to_string();
         assert!(

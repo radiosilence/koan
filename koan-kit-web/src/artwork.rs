@@ -11,6 +11,9 @@ use crate::attrs::{Attrs, component};
 /// ([`empty`](Self::empty)), so a grid keeps its shape throughout. It fills the width it is given: size it with
 /// [`class`](Self::class). The picture is decoration beside the name it belongs to unless [`alt`](Self::alt) says what
 /// it shows.
+///
+/// To dim one, such as a tile not chosen, set the opacity of the artwork and not of the `<img>` inside it, which would
+/// let the ensō show through the picture.
 #[must_use = "artwork draws nothing until it is rendered"]
 #[derive(Clone, Debug, Default, Template)]
 #[template(path = "artwork.html")]

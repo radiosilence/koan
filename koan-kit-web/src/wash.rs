@@ -155,10 +155,10 @@ mod field {
         #[must_use]
         pub fn of_rgba(rgba: &[u8], width: u32, height: u32) -> Option<Self> {
             let (across, down) = (width as usize, height as usize);
-            if w == 0 || h == 0 || rgba.len() != w.checked_mul(h)?.checked_mul(4)? {
+            if across == 0 || down == 0 || rgba.len() != across.checked_mul(down)?.checked_mul(4)? {
                 return None;
             }
-            let mut channels = small(rgba, w, h);
+            let mut channels = small(rgba, across, down);
             for channel in &mut channels {
                 blur(channel);
             }
@@ -169,7 +169,7 @@ mod field {
                 let mut sum = 0.0;
                 for dy in 0..cell {
                     for dx in 0..cell {
-                        sum += channels[c][(y * cell + dy) * SIDE + x * cell + dx];
+                        sum += channels[channel][(y * cell + dy) * SIDE + x * cell + dx];
                     }
                 }
                 *byte = encoded(sum / (cell * cell) as f64);

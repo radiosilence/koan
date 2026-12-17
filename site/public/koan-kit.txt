@@ -2608,6 +2608,13 @@ pub struct Collection { /* private fields */ }
   Brings the page's keyboard cursor into view as the keys move it,
   wherever it is laid out: a pill in its flow, a tile in its row.
 
+- `pub fn on_leading(self, hears: impl Fn(Option<usize>, &mut Window, &mut App) + 'static) -> Self`
+
+  Hears which tile leads the page as it scrolls, for what follows it, as
+  a wash does: the first of the row a third of the way down, counted
+  over every section's tiles, and `None` while the page stands at its
+  top. Called after the frame, only when it changes.
+
 - `pub fn header(self, header: PageHeader) -> Self`
 
   The page header above the sections.
@@ -11031,6 +11038,9 @@ pub struct KoanTheme {
     /// A wash painted from something other than the record (the rainbow's
     /// sheen), which runs whatever "colours from the record" says.
     pub painted_wash: bool,
+    /// How much of the picture's colour the wash takes, and with it the tones
+    /// text is drawn in. The app's choice, not the person's.
+    pub wash_level: wash::Level,
     /// "Theme tint", in percent: how far the wash is held to its contrast
     /// limit.
     pub wash_tint: u32,
@@ -11360,6 +11370,12 @@ pub struct Palette {
     pub on_selection: Hex,
 }
 ```
+
+- `pub fn over(self, level: super::wash::Level, dark: bool) -> Palette`
+
+  The tokens as drawn over a wash at `level`: at `Bright`, `muted` and
+  `bad` moved away from the ground, so text keeps 4.5:1 over the most
+  colour the wash takes.
 
 - `pub fn of(dark: bool) -> Palette`
 
@@ -11988,13 +12004,33 @@ this one.
 pub const SIDE: u32 = 128;
 ```
 
-#### `STRENGTH`
+#### `Level`
 
-*constant* · The share of the toned sleeve over `bg`.
+*enum* · How much of the picture's colour a window takes: the app's choice, set on
+the theme (`KoanTheme::wash_level`), which draws text in tones that read
+over it.
 
 ```rust
-pub const STRENGTH: f32 = 0.6;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Level {
+    /// The toned sleeve at 60 % over `bg`: kōan's, behind a library that is
+    /// mostly text.
+    Record,
+    /// The toned picture whole, and held less tightly, with `muted` and `bad`
+    /// moved away from the ground to keep their contrast: for an app whose
+    /// pages are pictures.
+    Bright,
+}
 ```
+
+- `pub fn strength(self) -> f32`
+
+  The share of the toned sleeve over `bg`.
+
+- `pub fn limit(self, dark: bool) -> f64`
+
+  The luminance every sample is held to: the most in dark mode, the
+  least in light, where `muted` text over it still reads at 4.6:1.
 
 #### `FIELD`
 
@@ -12022,13 +12058,13 @@ pub const FIELD_DRAWN: u32 = 128;
 each present: the field as `field` coloured it, the ground at the wash's
 strength, and a dither of a level either way, so a gradient this soft
 shows no bands at any size. Uniforms: 0 whether to lay it over `bg` (the
-layer drawn first), 2..5 `bg`, 7 to 11 the pose `prepare` works out from
+layer drawn first), 1 the strength, 2..5 `bg`, 7 to 11 the pose `prepare` works out from
 the tracks. Tracks: 0 the drift's
 amplitude, 1 the opacity, 2 the breath's scale, 3 the travel (-1 to 1),
 4 the turn's swing (-1 to 1) and 5 how far it turns, in radians, each at
 full amplitude; a new turn eases there rather than jumping (#1883). The
-overscan (1.38), reach (0.12), rise (0.10) and strength (0.6) are written
-into the source; a test holds them to the constants.
+overscan (1.38), reach (0.12) and rise (0.10) are written into the
+source; a test holds them to the constants.
 
 ```rust
 pub static WASH: ShaderProgram = ShaderProgram {
@@ -12055,7 +12091,7 @@ float4 shade(float2 position, float2 size, float time, constant float *u, textur
     // the eye can tell from the curve: one filtered read.
     float3 wash = koan_sample(image, tile, uv).rgb;
     float3 ground = float3(u[2], u[3], u[4]);
-    float3 colour = ground + (wash - ground) * 0.6;
+    float3 colour = ground + (wash - ground) * u[1];
     colour += (koan_wash_ign(position) + koan_wash_ign(position + float2(37.0, 91.0)) - 1.0) / 255.0;
     if (u[0] > 0.5) {
         return float4(mix(ground, colour, opacity), 1.0);
@@ -12080,7 +12116,7 @@ fn shade(position: vec2<f32>, size: vec2<f32>, time: f32, u: array<vec4<f32>, 20
     let uv = vec2<f32>(c * d.x + s * d.y, c * d.y - s * d.x) / side + 0.5;
     let wash = koan_sample(tile, uv).rgb;
     let ground = vec3<f32>(u[0].z, u[0].w, u[1].x);
-    var colour = ground + (wash - ground) * 0.6;
+    var colour = ground + (wash - ground) * u[0].y;
     colour = colour + (koan_wash_ign(position) + koan_wash_ign(position + vec2<f32>(37.0, 91.0)) - 1.0) / 255.0;
     if (u[0].x > 0.5) {
         return vec4<f32>(mix(ground, colour, opacity), 1.0);
@@ -12113,7 +12149,7 @@ all the way, to 0, the sleeve's own colour. Returns BGRA pixels, as GPUI's
 image sprites take them.
 
 ```rust
-pub fn bake(sleeve: &Sleeve, dark: bool, hold: f64) -> image::RgbaImage
+pub fn bake(sleeve: &Sleeve, dark: bool, hold: f64, level: Level) -> image::RgbaImage
 ```
 
 #### `field`
@@ -12126,7 +12162,7 @@ program reads it once a pixel and lays it over the ground with the
 dither. BGRA, as GPUI's images are.
 
 ```rust
-pub fn field(sleeve: &Sleeve, dark: bool, hold: f64) -> image::RgbaImage
+pub fn field(sleeve: &Sleeve, dark: bool, hold: f64, level: Level) -> image::RgbaImage
 ```
 
 #### `OUT`
@@ -12177,6 +12213,12 @@ pub struct Wash { /* private fields */ }
 - `pub fn new() -> Self`
 
   A wash with no sleeve yet: the bare ground.
+
+- `pub fn dissolving_over(self, over: Duration) -> Self`
+
+  How long one record dissolves into the next, from the next change on:
+  `Motion::DISSOLVE` unless said. Shorter suits a wash that follows
+  what is being scrolled or stepped through.
 
 - `pub fn set_sleeve(&mut self, sleeve: Option<Sleeve>, cx: &mut Context<Self>)`
 

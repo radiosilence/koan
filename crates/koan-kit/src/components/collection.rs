@@ -270,6 +270,8 @@ impl RenderOnce for Collection {
                                 |_, _, _, _| {},
                             )
                             .absolute()
+                            .top_0()
+                            .left_0()
                             .size_full()
                         });
                         // On the grid's inset, the page's margin: the first
@@ -328,6 +330,8 @@ impl RenderOnce for Collection {
                 |_, _, _, _| {},
             )
             .absolute()
+            .top_0()
+            .left_0()
             .size_full()
         });
 
@@ -460,6 +464,8 @@ mod tests {
             });
             cx.run_until_parked();
         };
+        wheel(-20.);
+        assert_eq!(seen.borrow().last(), Some(&Some(0)), "the row in view");
         wheel(-900.);
         let middle = *seen.borrow().last().expect("a row leads");
         assert!(middle.is_some_and(|at| at > 0 && at < 59));
@@ -468,7 +474,7 @@ mod tests {
         assert!(last > middle);
         wheel(100_000.);
         assert_eq!(*seen.borrow().last().expect("the top"), None);
-        assert_eq!(seen.borrow().len(), 3);
+        assert_eq!(seen.borrow().len(), 4);
     }
 
     /// The collection measures itself, so the page's tiles come on the
