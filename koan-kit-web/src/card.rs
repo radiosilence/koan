@@ -20,6 +20,7 @@ pub struct Card<'a> {
     title: Text<'a>,
     href: Text<'a>,
     hint: Text<'a>,
+    heading: Option<u8>,
     status: Option<Status<'a>>,
     trailing: Content<'a>,
     about: Content<'a>,
@@ -35,6 +36,7 @@ impl<'a> Card<'a> {
             title: title.into(),
             href: Text::default(),
             hint: Text::default(),
+            heading: None,
             status: None,
             trailing: Content::default(),
             about: Content::default(),
@@ -56,6 +58,33 @@ impl<'a> Card<'a> {
         self
     }
 
+    /// Its title as a heading of `level`, so a page of cards can be read by its headings: 2 under the page's own. It is
+    /// drawn the same at every level.
+    ///
+    /// # Panics
+    ///
+    /// When `level` is not 2 to 6.
+    pub fn heading(mut self, level: u8) -> Self {
+        assert!(
+            (2..=6).contains(&level),
+            "a card's heading is 2 to 6, not {level}: 1 is the page's own"
+        );
+        self.heading = Some(level);
+        self
+    }
+
+    /// The element its title is.
+    fn title_element(&self) -> &'static str {
+        match self.heading {
+            None => "strong",
+            Some(2) => "h2",
+            Some(3) => "h3",
+            Some(4) => "h4",
+            Some(5) => "h5",
+            Some(_) => "h6",
+        }
+    }
+
     /// How it stands.
     pub fn status(mut self, status: Status<'a>) -> Self {
         self.status = Some(status);
@@ -74,9 +103,16 @@ impl<'a> Card<'a> {
         self
     }
 
-    /// One that wants a person's attention, marked along its leading edge. The other tones draw no mark.
+    /// One that wants a person's attention, marked along its leading edge. The other tones draw no mark, so a list can
+    /// pass each card's own; [`edge`](Self::edge) draws any.
     pub fn tone(mut self, tone: Tone) -> Self {
         self.tone = matches!(tone, Tone::Warn | Tone::Bad).then_some(tone);
+        self
+    }
+
+    /// Marked along its leading edge in `tone`, whichever it is: `Tone::Ok` for the one in use, or the best of several.
+    pub fn edge(mut self, tone: Tone) -> Self {
+        self.tone = Some(tone);
         self
     }
 }
@@ -134,5 +170,25 @@ mod tests {
         assert!(marked(Tone::Warn).contains("class=\"panel card edge-warn\""));
         assert!(marked(Tone::Bad).contains("class=\"panel card edge-bad\""));
         assert!(marked(Tone::Ok).contains("class=\"panel card\""));
+        let edged = Card::new("x").edge(Tone::Ok).to_string();
+        assert!(
+            edged.contains("class=\"panel card edge-ok\""),
+            "a mark asked for is drawn: {edged}"
+        );
+    }
+
+    #[test]
+    fn a_card_can_be_one_of_the_pages_headings() {
+        let card = Card::new("Untrue").heading(3).href("/jobs/1").to_string();
+        assert!(
+            card.contains("<h3><a href=\"/jobs/1\">Untrue</a></h3>") && !card.contains("<strong"),
+            "{card}"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "2 to 6, not 1")]
+    fn a_card_is_never_the_pages_own_heading() {
+        let _ = Card::new("Untrue").heading(1);
     }
 }

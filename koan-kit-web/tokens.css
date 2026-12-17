@@ -43,9 +43,10 @@
   /* A picked row's ground, and what is drawn on it. Selected text takes the accent instead. */
   --selection: #ffffff2d;
   --on-selection: #ffffff;
-  /* A field's ground, and the same under the pointer: a veil, so a field reads on the page and on a panel alike. */
-  --field: #ffffff12;
-  --field-hover: #ffffff1c;
+  /* A field's ground, and the same under the pointer: a veil, so a field reads on the page and on a panel alike. No
+   * stronger, or a placeholder in --muted falls under 4.5:1 on it over --bg. */
+  --field: #ffffff09;
+  --field-hover: #ffffff0e;
   /* The width of every rule and outline. */
   --hairline: 1px;
   /* A state shows at once and leaves over the first; a mark turns, such as a disclosure's, over the second. */

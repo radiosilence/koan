@@ -118,11 +118,12 @@ Text is escaped wherever it lands. Markup is a separate type, built from a compo
 | `Selection`, `SelectionCount`, `SelectionBar` | Rows to tick and act on together: a form whose select-all box, count and bar of actions (stuck to the window's foot while anything is ticked, an action for tagged rows only with `action_when`) follow its own boxes, and which refuses to send with none ticked |
 | `Status`, `Meter`, `Spinner` | A state in a tone, in words (`neutral` for one settled but not verified); progress as a hairline, named for a screen reader; the ensō, for anything on its way |
 | `Notice`, `Flash`, `Empty` | A message in place; one over the page; what stands where a list would be |
-| `Sheet`, `Confirm` | A dialog opened through `commandfor`, kept above an on-screen keyboard, whose body can load as it opens; the page's one sheet for asking before a change |
+| `Sheet`, `Confirm` | A dialog opened through `commandfor`, kept above an on-screen keyboard, whose buttons stay in its head as the body scrolls beneath, and whose body can load as it opens; the page's one sheet for asking before a change |
 | `Menu` | Actions in a popover, opened by `Button::opens_menu`, with headings and separators; `manual` for one the page's script fills and places |
-| `Pill`, `Artwork` | A name in a collection, linked; a square picture over the ensō, which shows until it has loaded and where there is none |
-| `Pairs`, `List`, `Disclosure`, `CopyField` | Labels and values, optional or from a template's loops; values someone else chose, each behind a marker; a summary, words or markup, that opens or loads; a value to copy, with a word or a glyph and what it is for, and `grows` to take its row's or column's room |
-| `Card` | One thing on a panel of its own, such as a download or a peer: its title, a status or a count at the far end, a line about it, and a mark along its edge when it wants a person |
+| `Pill`, `Badge`, `Artwork` | A name in a collection, linked; a small fact set apart, or laid `over` a picture; a square picture over the ensō, which shows until it has loaded and where there is none |
+| `Choices` | A scrolling list of rows to choose from, each a button, a link or a ticked choice across the whole row, keeping its case |
+| `Pairs`, `List`, `Disclosure`, `CopyField` | Labels and values, optional or from a template's loops, and `stacked` for long labels; values someone else chose, each behind a marker; a summary, words or markup, that opens or loads; a value to copy, with a word or a glyph and what it is for, and `grows` to take its row's or column's room |
+| `Card` | One thing on a panel of its own, such as a download or a peer: its title, a status or a count at the far end, a line about it, and a mark along its edge when it wants a person or is the one in use; `heading` makes the title one of the page's headings |
 | `Time` | An instant, drawn in UTC and rewritten in the reader's zone: a date, a time, a clock or how long ago; or a counter of the time spent since it or left until it, stepping each second against the server's clock |
 | `Transfer`, `Units`, `size`, `rate` | Bytes on their way: a meter and a line of bytes done, rate and time left, moved from the rate between the server's readings and stopped at the total, at a rate of nought or two report intervals past the reading; timed from when the page received it, so the reader's clock does not matter. Its meter never runs back between readings while it moves. Moved by one script per page, which `server_clock()` on the `<body>` installs; a page's script can feed one too, by setting its `data-bytes`, `data-total`, `data-rate` and `data-at`. `size` and `rate` write sizes and rates in the same words, in steps of 1024; `Transfer::units(Units::Decimal)` and `Units::size` count in 1000s, for a page whose other sizes do |
 | `Tabs`, `Tab` | A row of addresses, each with a count, actions, a tone and a busy state; wrapped, or scrolled sideways (`scrolls`) for a navigation of more tabs than fit |
@@ -133,7 +134,7 @@ Text is escaped wherever it lands. Markup is a separate type, built from a compo
 
 The common props, on every component: `id`, `class` for the app's own layout utilities, `italic` for words set apart without a louder tone, `data`, `attr`, and `datastar` for a Datastar attribute the kit does not write. Every component also has `html` and `patch`, so a handler answers with one: `events([kit::Flash::ok("Saved.").patch().into()])`.
 
-Containers whose markup is one element and a class stay classes: `panel`, `rows` (`rows tight` for a dense listing), `dense`, `code`, `codes` (one-time codes to keep, selected whole), `qr` (a QR code's `<svg>`, dark on white in either scheme), `skeleton`, `prose` (Markdown rendered to HTML), `controls` (a row of controls as tall as the tallest) `compact` (every control inside at the compact size), `section-title` (the heading of a section of a page) and `frost` (the ground of a fixed or sticky bar the page scrolls under, `frost foot` along the window's foot).
+Containers whose markup is one element and a class stay classes: `panel`, `rows` (`rows tight` for a dense listing), `dense`, `code`, `codes` (one-time codes to keep, selected whole), `qr` (a QR code's `<svg>`, dark on white in either scheme), `skeleton`, `prose` (Markdown rendered to HTML), `controls` (a row of controls as tall as the tallest) `compact` (every control inside at the compact size), `section-title` (the heading of a section of a page) and `frost` (the ground of a fixed or sticky bar the page scrolls under, tinted and blurred, `frost foot` along the window's foot; it stays within the bar whatever its position).
 
 ### The compact size
 
@@ -153,7 +154,7 @@ A component with a slot takes its content as a prop, or from the template that p
 {% endfilter %}
 ```
 
-`Sheet`, `Menu`, `Disclosure`, `Notice`, `Empty`, `Pairs`, `Check`, `Toggle`, `Link` and `Field::custom` have a slot. A disclosure's block that opens with its own `<summary>` gives the summary too, and a pairs block holds `<dt>` and `<dd>` rows built with loops.
+`Sheet`, `Menu`, `TopBar`, `Disclosure`, `Notice`, `Empty`, `Pairs`, `List`, `Choices`, `Check`, `Toggle`, `Link` and `Field::custom` have a slot. A disclosure's block that opens with its own `<summary>` gives the summary too, and a pairs block holds `<dt>` and `<dd>` rows built with loops.
 
 ### Datastar
 
@@ -177,7 +178,7 @@ Every expression a component writes is the kit's own constant. A URL, a question
 @import "@radiosilence/koan-kit-web";
 ```
 
-Plain elements come out in the theme, and the classes the components use give the rest: the button weights, `field`, `combo`, `check`, `toggle`, `panel`, `notice`, `status`, `meter`, `spinner`, `pairs`, `list`, `prose`, `empty`, `qr`, `codes`, `tabs` and `tab`, `card`, `cover`, `skeleton`, `sheet` and its parts, `copy`, `repeat`, `topbar`, `frost`, `menu`, `filter`, `stepper`, `pill`, `artwork`, `section-title`, `footer`, `actions`, `controls`, `compact`, `skip`. A static site with markup of its own imports `@radiosilence/koan-kit-web/tokens.css` for the tokens alone. The package is published to GitHub Packages, so installing it needs a token with `read:packages`.
+Plain elements come out in the theme, and the classes the components use give the rest: the button weights, `field`, `combo`, `check`, `toggle`, `panel`, `notice`, `status`, `meter`, `spinner`, `pairs`, `list`, `prose`, `empty`, `qr`, `codes`, `tabs` and `tab`, `card`, `cover`, `skeleton`, `sheet` and its parts, `copy`, `repeat`, `topbar`, `frost`, `menu`, `filter`, `stepper`, `pill`, `badge`, `choices`, `artwork`, `section-title`, `footer`, `actions`, `controls`, `compact`, `skip`. A static site with markup of its own imports `@radiosilence/koan-kit-web/tokens.css` for the tokens alone. The package is published to GitHub Packages, so installing it needs a token with `read:packages`.
 
 Tailwind's palette, radii, shadows, blurs and type sizes are removed (the one blur is the kit's own `frost`): `rounded-lg`, `shadow-xl`, `text-sm` and `bg-red-500` compile to nothing. What that cannot reach, such as `rounded-full` and arbitrary values, kit-check reports.
 

@@ -520,6 +520,30 @@ fn fields() -> Vec<Component> {
             ],
         },
         Component {
+            name: "Choices",
+            needs: vec![],
+            asks: vec![],
+            entries: vec![
+                story!(
+                    ChoicesStory,
+                    "story/choices.html",
+                    folders: Vec<&'static str> = vec![
+                        "Films",
+                        "Music",
+                        "Lectures, 2019 to 2024, part 1 of 2 (the sound only)",
+                        "Lectures, 2019 to 2024, part 2 of 2 (the sound only)",
+                        "TV",
+                    ]
+                ),
+                entry!(
+                    kit::Choices::new("albums")
+                        .choice(kit::Check::radio("album", "a1", "Holiday, 2024").checked(true))
+                        .choice(kit::Check::radio("album", "a2", "Garden"))
+                ),
+                entry!(kit::Choices::new("folders").empty("this folder is empty")),
+            ],
+        },
+        Component {
             name: "Toggle",
             needs: vec![need(Piece::Datastar, &["bind"])],
             asks: vec![],
@@ -770,16 +794,15 @@ fn messages() -> Vec<Component> {
                     ),
                     ask(
                         "action",
-                        "What the button in its foot asks.",
+                        "What the button in its head asks.",
                         "`kit::Sheet::dismiss(id)` once the work is done, beside what changed.",
                     ),
                 ],
                 entries: vec![
                     entry!(kit::Button::primary("add a server").opens("story-sheet")),
                     entry!(kit::Sheet::new("story-sheet", "add a server")
-                        .close("close")
+                        .close("cancel")
                         .body("A dialog that rises from the bottom on a phone and is a centred panel elsewhere.")
-                        .action(kit::Button::quiet("cancel").closes("story-sheet"))
                         .action(kit::Button::primary("add").closes("story-sheet"))),
                     entry!(kit::Button::bordered("move to…").opens("story-loads")),
                     entry!(kit::Sheet::new("story-loads", "move to").loads("/stub/sheet").close("close")),
@@ -812,6 +835,7 @@ fn content() -> Vec<Component> {
                     story!(TitledCard, "story/titled_card.html"),
                     entry!(kit::Card::new("too slow").trailing("12").tone(kit::Tone::Warn).about("The last 30 days.")),
                     entry!(kit::Card::new("burial-fan").tone(kit::Tone::Bad).status(kit::Status::bad("banned"))),
+                    entry!(kit::Card::new("Living Room").heading(3).edge(kit::Tone::Ok).about("Playing here.")),
                 ],
             },
             Component {
@@ -826,6 +850,10 @@ fn content() -> Vec<Component> {
                         .pair("source", kit::Button::link("soulseek").href("#Pairs"))),
                     entry!(kit::Pairs::new().pair("released", "2007").pair("label", "Hyperdub").tight()),
                     entry!(kit::Pairs::new().pair("codec", "FLAC").pair("bit depth", "24").dense()),
+                    entry!(kit::Pairs::new()
+                        .pair("01 track.flac", "01 Held on the Tips of Fingers.flac")
+                        .pair("02 track.flac", "02 Fluffy.flac")
+                        .stacked()),
                     story!(
                         PairsStory,
                         "story/pairs.html",
@@ -838,6 +866,17 @@ fn content() -> Vec<Component> {
             needs: vec![],
             asks: vec![],
             entries: vec![story!(Pills, "story/pills.html")],
+        },
+        Component {
+            name: "Badge",
+            needs: vec![],
+            asks: vec![],
+            entries: vec![
+                entry!(kit::Badge::new("FLAC 24/96")),
+                entry!(kit::Badge::new("lossless").accent(true)),
+                entry!(kit::Badge::new("3:12").icon(kit::icon::PLAY)),
+                story!(BadgeOver, "story/badge_over.html"),
+            ],
         },
         Component {
             name: "Artwork",
@@ -926,6 +965,7 @@ fn frame() -> Vec<Component> {
             asks: vec![],
             entries: vec![
                 entry!(kit::TopBar::new("dither", "#TopBar").in_place()),
+                story!(BareBar, "story/bare_bar.html"),
                 story!(Frame, "story/topbar.html"),
             ],
         },

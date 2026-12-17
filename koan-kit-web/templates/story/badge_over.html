@@ -1,0 +1,8 @@
+<div class="relative w-40">
+  {{ kit::Artwork::empty() }}
+  <div class="absolute bottom-1 left-1 flex gap-1">
+    {{ kit::Badge::new("cover").over().accent(true) }}
+    {{ kit::Badge::new("gif").over() }}
+    {{ kit::Badge::new("has a caption").icon_only(kit::icon::INFO).over() }}
+  </div>
+</div>

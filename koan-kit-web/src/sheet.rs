@@ -46,8 +46,8 @@ pub const CONFIRMED: &str = "kit-confirmed";
 /// A sheet: `kit::Sheet::new("add", "add a download")`, opened by `kit::Button::primary("add").opens("add")`.
 ///
 /// Its body is [`body`](Self::body), or the markup of a `{% filter kit::wrap(sheet) %}` block, or what it
-/// [`loads`](Self::loads) as it opens; its [`actions`](Self::action) sit along its foot. On a phone it rises above
-/// the on-screen keyboard with no script of the app's.
+/// [`loads`](Self::loads) as it opens; its [`actions`](Self::action) sit in its head, after its title, where they stay
+/// as the body scrolls beneath. On a phone it rises above the on-screen keyboard with no script of the app's.
 #[must_use = "a sheet draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
 #[template(path = "sheet.html")]
@@ -89,8 +89,8 @@ impl<'a> Sheet<'a> {
         self
     }
 
-    /// A close button in its header, saying `label`. Without one it closes from its actions, a press outside it, or
-    /// Escape.
+    /// A compact button in its head that closes it, saying `label`, before its actions: `"cancel"` on one with a verb,
+    /// `"close"` on one without. Without one it closes from its actions, a press outside it, or Escape.
     pub fn close(mut self, label: impl Into<Text<'a>>) -> Self {
         self.close = label.into();
         self
@@ -102,7 +102,8 @@ impl<'a> Sheet<'a> {
         self
     }
 
-    /// An action along its foot, after any already given: `kit::Button::quiet("cancel").closes("add")`.
+    /// An action at the end of its head, after any already given: `kit::Button::primary("add").post("/add")`, or
+    /// `kit::Button::bordered("delete").bad().compact()` where it destroys.
     pub fn action(mut self, button: Button<'a>) -> Self {
         self.actions.push(button);
         self
@@ -255,6 +256,34 @@ mod tests {
     }
 
     #[test]
+    fn a_sheets_buttons_are_in_its_head() {
+        for sheet in [
+            Sheet::new("add", "add a download")
+                .close("cancel")
+                .action(Button::primary("verb"))
+                .body("Paste a link.")
+                .to_string(),
+            Confirm::new("cancel").to_string(),
+        ] {
+            let (head, rest) = sheet.split_once("</header>").expect("a sheet has a head");
+            assert!(head.contains("<header class=\"frost\""), "{head}");
+            assert_eq!(head.matches("<button").count(), 2, "{head}");
+            assert!(
+                head.find(">cancel<") < head.rfind("<button"),
+                "cancel leads, the verb is last: {head}"
+            );
+            assert!(
+                !rest.contains("<button") && !rest.contains("<footer"),
+                "{rest}"
+            );
+        }
+        assert!(
+            !Sheet::new("plain", "plain").to_string().contains("actions"),
+            "a sheet with no buttons has no row for them"
+        );
+    }
+
+    #[test]
     fn a_sheet_that_loads_reads_its_body_as_it_opens() {
         let sheet = Sheet::new("mover", "move to")
             .loads("/albums/1/mover?x='y'")
@@ -297,7 +326,7 @@ mod tests {
         );
         let css = include_str!("../kit.css");
         assert!(
-            css.contains("dialog.sheet[data-url]:has(> section[aria-busy=\"true\"]) > footer {\n    visibility: hidden;"),
+            css.contains("dialog.sheet[data-url]:has(> section[aria-busy=\"true\"]) > header > .actions > :not([command=\"close\"]) {\n    visibility: hidden;"),
             "its actions wait for the body, out of Tab's reach too"
         );
     }
