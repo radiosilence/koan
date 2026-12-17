@@ -1754,18 +1754,20 @@ pub enum ButtonKind {
     /// Filled with the accent, as tall as a bordered button: what the
     /// screen is for.
     Prominent,
-    /// The label in `ink`, no outline.
+    /// The label in `ink`, `strong` under the pointer, no outline.
     Standard,
     /// As standard, smaller and tighter.
     Compact,
-    /// Compact, in a `muted` outline: an action standing in a form row.
+    /// Compact, in a `muted` outline, its ground filling under the pointer:
+    /// an action standing in a form row.
     Bordered,
-    /// Underlined `muted` text: anything that goes somewhere.
+    /// Underlined `muted` text, `ink` under the pointer: anything that goes
+    /// somewhere.
     Link,
     /// `muted` text in a bar, `ink` under the pointer; `ink` at rest under
     /// touch.
     Text,
-    /// A transport glyph, no outline, a 44-point target.
+    /// A transport glyph, no outline, in a 40-point cell; 44 under touch.
     Icon,
     /// Play/pause: a transport glyph in a square `ink` outline.
     IconOutlined,
@@ -1839,6 +1841,11 @@ pub struct Button { /* private fields */ }
 - `pub fn disabled(self, disabled: bool) -> Self`
 
   Drawn at 40 % and taking no press or focus.
+
+- `pub fn busy(self, busy: bool) -> Self`
+
+  What it does is under way: the ensō turns after the label, or in a
+  lone glyph's place, and it takes no press until it is done.
 
 - `pub fn role(self, role: TypeRole) -> Self`
 
@@ -2581,8 +2588,9 @@ Implements `RenderOnce`.
 
 ### components::copy
 
-Copying a value: a button that says what it copies ("copy link"), and a
-value that copies itself when clicked (a server's address). Each says
+Copying a value: a button that says what it copies ("copy link"), a field
+showing the value joined to its button (a key, an address), and a value
+that copies itself when clicked (a server's address). Each says
 "copied" for a moment after, so the click is seen to have done something,
 and answers with a line drawn under it (the button's press answers as
 every button's does), keeping that moment itself: a page holds no state
@@ -2613,6 +2621,29 @@ pub struct CopyButton { /* private fields */ }
 
   The glyph before the label, the copy glyph unless what is copied has
   one of its own (a link to share).
+
+Implements `RenderOnce`.
+
+#### `CopyField`
+
+*struct* · A value in a read-only field joined to the button that copies it: a key,
+an address to type elsewhere. The field takes the width it is given, and
+the value can be selected in it to copy by hand.
+
+```rust
+#[derive(IntoElement)]
+pub struct CopyField { /* private fields */ }
+```
+
+- `pub fn new(id: impl Into<ElementId>, name: impl AsRef<str>, value: impl Into<SharedString>) -> Self`
+
+  `name` says what the value is to a screen reader, in the app's words:
+  "server address".
+
+- `pub fn description(self, description: impl Into<SharedString>) -> Self`
+
+  A sentence above the field saying what the value is for, in `fine`,
+  `muted`.
 
 Implements `RenderOnce`.
 
@@ -2784,7 +2815,7 @@ pub struct DenseTable { /* private fields */ }
 
 - `pub fn header(self, titles: impl IntoIterator<Item = impl Into<SharedString>>) -> Self`
 
-  The columns' titles, in `fine`, `muted`, as written: they are units
+  The columns' titles over a rule, in `fine`, `muted`, as written: they are units
   ("Hz", "dB") as often as words.
 
 - `pub fn trailing_width(self, width: Pixels) -> Self`
@@ -2807,7 +2838,7 @@ Implements `RenderOnce`.
 
 Named values read off something, dense, under a section header: the Mac's
 track info, where each of a track's sources lists its own fields. The
-name in a column of its own, in `muted`; the value beside it, in `ink`,
+name in a column as wide as the longest, in `muted`; the value beside it, in `ink`,
 wrapping. Both in `fine`.
 
 #### `DetailGroup`
@@ -2832,6 +2863,32 @@ pub struct DetailGroup { /* private fields */ }
   Names and their values.
 
 Implements `RenderOnce`.
+
+### components::disclosure
+
+A summary that opens onto what it stands for: details most readers pass
+over, under a chevron that turns as they open.
+
+#### `Disclosure`
+
+*struct* · A summary in `control` after a chevron, and a body drawn only while it is
+open, set in past the chevron. It keeps whether it is open itself, under
+its id.
+
+```rust
+#[derive(IntoElement)]
+pub struct Disclosure { /* private fields */ }
+```
+
+- `pub fn new(id: impl Into<ElementId>, summary: impl Into<SharedString>) -> Self`
+
+  A closed one whose `summary`, a sentence or a name, keeps its case.
+
+- `pub fn open(self, open: bool) -> Self`
+
+  Whether it starts open, until the person opens or closes it.
+
+Implements `ParentElement`, `RenderOnce`.
 
 ### components::drag
 
@@ -2894,7 +2951,7 @@ pub fn landed(cx: &App)
 
 #### `EmptyState`
 
-*struct* · An empty page: the place's glyph in `muted`, a title in `body`, `ink`,
+*struct* · An empty page: the place's glyph in `muted`, a title in `body`, `strong`,
 and what to do about it in `meta`, `muted`, centred. In an area too small
 for it (a narrow column, the lyrics beside a small window) it is drawn
 smaller, down to half size, and past that clipped to the area rather than
@@ -3013,10 +3070,10 @@ with the arrows and double and triple clicks, words and lines move as
 the Mac's fields move them, the clipboard and undo work, a line too long
 for the field scrolls to keep the caret in view, and a screen reader
 hears a text field with its value and selection. The look is kōan's:
-the type and ground of a `control`, no bezel and no focus ring (the
-caret says where typing goes), the selection the accent at 30 %, the
-placeholder in `muted`, and the caret a shader quad whose blink draws
-nothing.
+`control` type on a translucent ground that lets the wash through, a step
+stronger under the pointer, with no outline, and the focus ring while it
+has the keyboard; the selection the accent at 30 %, the placeholder in
+`muted`, and the caret a shader quad whose blink draws nothing.
 
 #### `AreaState`
 
@@ -3028,10 +3085,11 @@ pub type AreaState = FieldState;
 
 #### `TextField`
 
-*struct* · A text field: `control` type in `ink` on a square `surface` field with no
-bezel, or on nothing at all without `ground`, as the sidebar's search is.
-As on the Mac, a field draws no focus ring: the caret shows where typing
-goes, and the field answers taking the keyboard with a line drawn under
+*struct* · A text field: `control` type in `ink` on a square, translucent ground, or
+on nothing at all when `bare`, as the sidebar's search is. It has no
+outline unless what it holds is refused (`error`), and takes the focus
+ring while it has the keyboard, however it came by it. A bare one shows
+only its caret, and answers taking the keyboard with a line drawn under
 it. The owner makes the state
 (`cx.new(|cx| FieldState::new(window, cx))`), which carries the
 placeholder, drawn in `muted`.
@@ -3063,6 +3121,22 @@ pub struct TextField { /* private fields */ }
 
   Its text in `role` rather than `control`: a search box's large
   query.
+
+- `pub fn error(self, error: bool) -> Self`
+
+  What it holds was refused: outlined in `bad`. Say why under it, in
+  `fine` and `bad` (`form_text`).
+
+- `pub fn compact(self) -> Self`
+
+  In `meta`, as tall as a compact button: in a dense row, beside one.
+
+- `pub fn in_place(self) -> Self`
+
+  Edited in place: the text it holds rather than a box, in `body`
+  across its place, with a hairline under it under the pointer and the
+  accent's while it has the keyboard, in the focus ring's stead. A
+  page's title takes its own `role` after this.
 
 - `pub fn bare(self) -> Self`
 
@@ -3103,7 +3177,7 @@ pub enum FieldWidth {
 #### `TextArea`
 
 *struct* · Several lines of text pasted or typed (a measurement's rows): `control`
-type in `ink` on a square `surface` ground, as a `TextField`, the state
+type in `ink` on the ground and with the ring of a `TextField`, the state
 made with `.rows(n)` for its height in lines.
 
 ```rust
@@ -3934,7 +4008,8 @@ pub fn form_text(
 
 #### `form_note`
 
-*function* · A line with a glyph before it in a form: a warning, a state.
+*function* · A notice in a form, a warning or a state: its glyph and words in
+`control`, in its tone, behind a 2-point rule in the same.
 
 ```rust
 pub fn form_note(
@@ -5593,8 +5668,8 @@ id from one render to the next, so callers hold no state of their own.
 
 #### `Meter`
 
-*struct* · A bar filled to `fraction`, from 0 to 1, in the accent over the rule's
-colour, unless given others.
+*struct* · A hairline in the rule's colour under a thicker fill to `fraction`, from
+0 to 1, in the accent, unless given others.
 
 ```rust
 #[derive(IntoElement)]
@@ -5612,11 +5687,11 @@ pub struct Meter { /* private fields */ }
 
 - `pub fn track(self, track: Hsla) -> Self`
 
-  The colour of the bar behind the fill.
+  The colour of the line the fill runs along.
 
 - `pub fn height(self, height: Pixels) -> Self`
 
-  The bar's thickness, rather than the 3-point default.
+  The fill's thickness, rather than the 3-point default.
 
 - `pub fn ease(self, ease: Duration) -> Self`
 
@@ -6168,7 +6243,7 @@ Implements `RenderOnce`.
 #### `ShuffleButton`
 
 *struct* · Beside the header's play and quieter than it: the same tracks shuffled.
-The glyph in `muted`, 44 points to hit.
+The glyph in `muted`, in a glyph button's cell.
 
 ```rust
 #[derive(IntoElement)]
@@ -6820,8 +6895,10 @@ at a sidebar's foot never sits on the rule beneath.
 
 #### `ProgressBar`
 
-*struct* · A bar on its own: `fraction` from 0 to 1, or `None` while there is no
-measure, when a segment runs along it (still with Reduce Motion).
+*struct* · A bar on its own, a hairline under a thicker fill: `fraction` from 0 to
+1, or `None` while there is no measure, when a segment runs along it and
+back. With Reduce Motion that is the thicker bar in `rule`, which no
+amount done looks like.
 
 ```rust
 #[derive(IntoElement)]
@@ -6985,9 +7062,10 @@ pub struct QrCode { /* private fields */ }
   module the slice falls short of is light: a short slice draws a code
   that does not read, rather than taking the window down.
 
-- `pub fn element(&self, side: Pixels, margin: Pixels) -> impl IntoElement + use<>`
+- `pub fn element(&self, side: Pixels) -> impl IntoElement + use<>`
 
-  The code drawn `side` across, inside a light quiet zone `margin` wide.
+  The code drawn `side` across, its quiet zone and a 12-point light
+  border included.
 
 ### components::ring
 
@@ -8129,9 +8207,32 @@ pub struct PageStack { /* private fields */ }
 
 ### components::status
 
-The foot of a navigation list: what the app is connected to, as a line
+A state as a word with its mark (`Status`), and the foot of a navigation
+list (`StatusBlock`): what the app is connected to, as a line
 with its glyph, and figures about what it holds, under a faint rule. The
 block decides its own inset, so it lines up with the rows above it.
+
+#### `Status`
+
+*struct* · A state: a square mark and a word, both in its tone, in `meta`. The word
+says what the colour does, so the colour is never the only way to read it.
+`Tone::Ok` works, `Warn` works but needs attention, `Bad` failed, `Muted`
+waits or is unknown, and `Ink` is settled but not verified.
+
+```rust
+#[derive(IntoElement)]
+pub struct Status { /* private fields */ }
+```
+
+- `pub fn new(word: impl AsRef<str>, tone: Tone) -> Self`
+
+  `word`, in the app's words, in `tone`.
+
+- `pub fn busy(self, busy: bool) -> Self`
+
+  Still being found out: the mark is the ensō turning.
+
+Implements `RenderOnce`.
 
 #### `StatusBlock`
 
@@ -9073,7 +9174,7 @@ Implements `RenderOnce`, `Selectable`.
 #### `ToolbarSelection`
 
 *struct* · What a toolbar says while things are picked, the Mac's selection bar: how
-many, in `muted`, then what can be done to them as text buttons in the
+many, in `ink`, then what can be done to them as text buttons in the
 accent, the toolbar's group spacing between each.
 
 ```rust
@@ -9746,10 +9847,10 @@ with the arrows and double and triple clicks, words and lines move as
 the Mac's fields move them, the clipboard and undo work, a line too long
 for the field scrolls to keep the caret in view, and a screen reader
 hears a text field with its value and selection. The look is kōan's:
-the type and ground of a `control`, no bezel and no focus ring (the
-caret says where typing goes), the selection the accent at 30 %, the
-placeholder in `muted`, and the caret a shader quad whose blink draws
-nothing.
+`control` type on a translucent ground that lets the wash through, a step
+stronger under the pointer, with no outline, and the focus ring while it
+has the keyboard; the selection the accent at 30 %, the placeholder in
+`muted`, and the caret a shader quad whose blink draws nothing.
 
 ### components::field::actions
 
@@ -10270,7 +10371,7 @@ pub fn band(content: impl IntoElement, look: &Look) -> impl IntoElement
 #### `foot`
 
 *function* · A sheet's foot: what it says of its state leading, in `fine`, `muted`,
-and its verbs trailing.
+and its verbs trailing, wrapping on a narrow window.
 
 ```rust
 pub fn foot(
@@ -10526,7 +10627,8 @@ Implements `RenderOnce`.
 #### `confirmation`
 
 *function* · A confirmation's panel body: its title, what will happen, and its
-buttons trailing, wrapping on a narrow window.
+buttons along the foot, trailing: the way out compact, then the verb,
+prominent, or compact in `bad` where it destroys something.
 
 ```rust
 pub fn confirmation(
@@ -10755,6 +10857,11 @@ pub struct KoanIcon { /* private fields */ }
 
   Sized for `body` type, in `ink`.
 
+- `pub fn turned(self, turns: f32) -> Self`
+
+  Turned clockwise about its middle by `turns` of a whole turn: a
+  disclosure's chevron pointing down at a quarter.
+
 - `pub fn hover_color(self, group: impl Into<SharedString>, color: Hsla) -> Self`
 
   The colour it takes while the pointer is over the group named, as the
@@ -10801,6 +10908,10 @@ pub enum Tone {
     Accent,
     /// What failed, or cannot be undone.
     Bad,
+    /// What works: connected, done, moving.
+    Ok,
+    /// What works but needs attention.
+    Warn,
 }
 ```
 
@@ -11054,6 +11165,11 @@ pub struct Look {
   The least height of anything pressed: `HIT` under touch, nothing
   asked of a pointer.
 
+- `pub fn icon_target(&self) -> Pixels`
+
+  The side of a glyph-only button: `HIT` under touch, `ICON_BUTTON`
+  under a pointer.
+
 - `pub fn color(&self, tone: Tone) -> Hsla`
 
   The colour `tone` takes in this look.
@@ -11143,6 +11259,14 @@ pub struct Palette {
     pub strong: Hex,
     pub muted: Hex,
     pub bad: Hex,
+    /// What works: connected, done, moving.
+    pub ok: Hex,
+    /// What works but needs attention.
+    pub warn: Hex,
+    /// A text field's ground, letting the wash through.
+    pub field: Veil,
+    /// A text field's ground under the pointer.
+    pub field_hover: Veil,
     /// A picked list row's ground: the Mac's tables' selection, as the
     /// person's graphite accent draws it, letting the wash through.
     pub selection: Veil,
@@ -11237,6 +11361,15 @@ pub enum Measure {
     /// size scale, so it grows with the text it holds.
     Page,
 }
+```
+
+#### `ICON_BUTTON`
+
+*constant* · A glyph-only button's cell under a pointer; under touch it is `HIT`
+(`Look::icon_target`).
+
+```rust
+pub const ICON_BUTTON: Pixels = px(40.0);
 ```
 
 #### `TOOLBAR_BUTTON`
