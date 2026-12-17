@@ -569,28 +569,32 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          shared-key: gui-mac
+          shared-key: gui-mac-test
           cache-on-failure: true
       - run: cargo clippy -p koan-gui -p koan-kit --all-targets -- -D warnings
       # The frame-time measurement, built only with this feature.
       - run: cargo clippy -p koan-gui -p koan-kit --all-targets --features profiler -- -D warnings
-      # In the `gui-dev` profile (the app at -O1 with debug assertions, its
-      # dependencies at -O3) and with the shaders compiled ahead, as a
-      # release has them: the examples it builds are quick enough for the
-      # smoke job below to run as they are, rather than build the app again.
-      # koan-cli is in the same invocation, so its dependencies resolve and
-      # compile once with the app's. The same build, its binaries gathered
-      # as below and named by KOAN_GUI_BIN, reproduces a smoke run locally.
+      # In the `gui-test` profile (the app at -O1, its dependencies at -O3,
+      # debug assertions on throughout) and with the shaders compiled ahead,
+      # as a release has them: the examples are quick enough for the smoke job
+      # below to run as they are, rather than build the app again. koan-cli
+      # is in the same invocation, so its dependencies resolve and compile
+      # once with the app's. Built first, so the examples and `koan` are put
+      # where the next step finds them, which `cargo test` does not do; the
+      # tests then reuse the build. The same build, its binaries gathered as
+      # below and named by KOAN_GUI_BIN, reproduces a smoke run locally.
       - if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
-        run: cargo test --profile gui-dev -p koan-gui -p koan-kit -p koan-cli --all-targets
+        run: cargo build --profile gui-test -p koan-gui -p koan-kit -p koan-cli --all-targets
+      - if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
+        run: cargo test --profile gui-test -p koan-gui -p koan-kit -p koan-cli --all-targets
       - id: smoke-bin
         if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
         run: |
           mkdir -p "$RUNNER_TEMP/gui-bin"
           for b in smoke settings_smoke present gen_library; do
-            cp "target/gui-dev/examples/$b" "$RUNNER_TEMP/gui-bin/"
+            cp "target/gui-test/examples/$b" "$RUNNER_TEMP/gui-bin/"
           done
-          cp target/gui-dev/koan "$RUNNER_TEMP/gui-bin/"
+          cp target/gui-test/koan "$RUNNER_TEMP/gui-bin/"
       - id: upload
         if: ${{ !cancelled() && steps.smoke-bin.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

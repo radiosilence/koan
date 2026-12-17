@@ -530,9 +530,19 @@ mod tests {
     use super::*;
 
     fn script(path: &Path, body: &str) {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Written by a shell: a file open for writing here is inherited by
+        // whatever another test forks meanwhile, and Linux will not run it
+        // until that has gone (ETXTBSY).
+        let wrote = Command::new("sh")
+            .args([
+                "-c",
+                r#"printf '#!/bin/sh\n%s\n' "$1" > "$2" && chmod 755 "$2""#,
+            ])
+            .args(["sh", body])
+            .arg(path)
+            .status()
+            .unwrap();
+        assert!(wrote.success());
     }
 
     /// An old and a new version, as bundles (directories) or AppImages.

@@ -34,8 +34,11 @@ let plate = CGSize(width: 112, height: 22)
 
 func ensoPoints() -> [CGPoint] {
     let svg = try! String(contentsOfFile: svgPath, encoding: .utf8)
-    // The stroke is the path drawn with `stroke=`; the others are the tile.
-    let path = svg.components(separatedBy: "<path ").first { $0.contains("stroke=\"#EDEAE2\"") }!
+    // The stroke is the path drawn with `stroke=`, in whichever colour the
+    // icon draws it (the preview's are swapped); the others are the tile.
+    guard let path = svg.components(separatedBy: "<path ").first(where: { $0.contains("stroke=\"#") }) else {
+        fatalError("\(svgPath): no stroked <path> to draw the ensō from")
+    }
     let d = path.components(separatedBy: "d=\"")[1].components(separatedBy: "\"")[0]
     return d.split(whereSeparator: { $0 == "M" || $0 == "L" }).compactMap { pair in
         let xy = pair.trimmingCharacters(in: .whitespaces).split(separator: ",")
