@@ -1443,6 +1443,15 @@ impl SubsonicClient {
             .unwrap_or_default())
     }
 
+    /// What has been written about an album, from a server offering
+    /// `koanAlbumInfo`.
+    pub fn get_album_info2(&self, id: &str) -> Result<SubsonicAlbumInfo, SubsonicError> {
+        Ok(self
+            .get_with_params("getAlbumInfo2", &[("id", id)])?
+            .album_info
+            .unwrap_or_default())
+    }
+
     /// The artist's photograph as the server keeps it (`koanArtistImage`);
     /// `None` when the artist has none.
     pub fn koan_artist_image(&self, id: &str) -> Result<Option<Vec<u8>>, SubsonicError> {
@@ -1702,6 +1711,18 @@ struct SubsonicResponse {
     koan_dsp_saved: Option<KoanDspSaved>,
     koan_dsp_deleted: Option<KoanDspDeleted>,
     artist_info2: Option<SubsonicArtistInfo>,
+    album_info: Option<SubsonicAlbumInfo>,
+}
+
+/// `getAlbumInfo2`'s answer. The `koan` fields come only from a server
+/// offering `koanAlbumInfo`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubsonicAlbumInfo {
+    pub notes: Option<String>,
+    /// The page the notes are from, and whose it is.
+    pub koan_notes_url: Option<String>,
+    pub koan_notes_source: Option<String>,
 }
 
 /// `getArtistInfo2`'s answer. The `koan` fields come only from a server

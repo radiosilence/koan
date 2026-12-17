@@ -39,6 +39,7 @@ pub struct Config {
     pub mcp: McpConfig,
     pub push: PushConfig,
     pub lastfm: LastfmConfig,
+    pub discogs: DiscogsConfig,
     pub devices: DevicesConfig,
     pub dsp: DspConfig,
     pub appearance: AppearanceConfig,
@@ -234,6 +235,15 @@ impl LastfmConfig {
     pub fn is_set(&self) -> bool {
         !self.api_key.trim().is_empty() && !self.secret.trim().is_empty()
     }
+}
+
+/// Discogs, read for an album's notes where Wikipedia and Last.fm have
+/// nothing (`crate::album_info`). Its API answers nothing without a token.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiscogsConfig {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub token: String,
 }
 
 /// MCP clients signing in through this server's OAuth.
@@ -1563,7 +1573,7 @@ pub enum Layer {
 /// The settings that are secrets: kept in `config.local.toml`, and left out
 /// of the copy a reset keeps of a `config.toml` written by hand or by an
 /// older version.
-const SECRETS: [&str; 7] = [
+const SECRETS: [&str; 8] = [
     "remote.password",
     "remote.api_key",
     "remote.device_key",
@@ -1571,6 +1581,7 @@ const SECRETS: [&str; 7] = [
     "auth.refresh_token",
     "lastfm.api_key",
     "lastfm.secret",
+    "discogs.token",
 ];
 
 /// Where the setting at a dotted path belongs.
@@ -3660,6 +3671,7 @@ fps = 30
     fn lastfm_credentials_are_secrets_and_need_both_halves() {
         assert!(matches!(layer_of("lastfm.api_key"), Layer::Machine));
         assert!(matches!(layer_of("lastfm.secret"), Layer::Machine));
+        assert!(matches!(layer_of("discogs.token"), Layer::Machine));
         let mut cfg = LastfmConfig::default();
         assert!(!cfg.is_set());
         cfg.api_key = "key".into();

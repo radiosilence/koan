@@ -27,7 +27,7 @@ Three kinds of setting are machine-scoped and always land in
 
 | Kind | Settings |
 |------|----------|
-| Secrets | `remote.password/api_key/device_key`, `subsonic.password`, `auth.refresh_token`, `lastfm.api_key`, `lastfm.secret` |
+| Secrets | `remote.password/api_key/device_key`, `subsonic.password`, `auth.refresh_token`, `lastfm.api_key`, `lastfm.secret`, `discogs.token` |
 | This machine's paths, disk, hardware and account | `library.folders`, `remote.enabled/url/username/server_url`, `remote.cache_dir`, `remote.cache_limit`, `remote.download_ahead`, `remote.play_queue`, `server.url`, `auth.server`, `playback.output_device/renderer/renderer_name/renderers/muted/rate_switch_lead_in_ms`, `subsonic.enabled/port/username/transcode/ffmpeg`, `devices.nearby/discoverable/port/addresses/nearby_control/refused/keep_running`, `updates.auto/channel`, `appearance.text_size`, everything under `dsp` |
 | Volatile UI state -- flipped by a keypress or a mouse drag | `playback.art_size/art_graphics/tui_theme/queue_grouped`, `visualizer.enabled`, `visualizer.mode`, `visualizer.matrix_overlay`, `visualizer.bass_shake`, `appearance.rainbow` |
 
@@ -492,7 +492,21 @@ secret  = "..."
 
 The API account the server scrobbles to Last.fm through. Last.fm gives one key and shared secret to each application, so the server's admin registers kōan at <https://www.last.fm/api/account/create> and sets both here, or as `KOAN_LASTFM__API_KEY` and `KOAN_LASTFM__SECRET`. Every account on the server then connects its own Last.fm. Without both, Last.fm is not offered.
 
+`api_key` alone also lets kōan show an album's Last.fm wiki where Wikipedia has no article on it.
+
 Connecting also needs `server.url` (above), since Last.fm sends the person back to `<server.url>/scrobbling/lastfm/return/...`. See [Scrobbling](../guide/headless-server.md#scrobbling).
+
+---
+
+## `[discogs]`
+
+```toml
+# config.local.toml -- a secret
+[discogs]
+token = "..."
+```
+
+A personal access token, generated at <https://www.discogs.com/settings/developers>, or set as `KOAN_DISCOGS__TOKEN`. With it, an album that neither Wikipedia nor Last.fm describes shows its Discogs notes. Discogs answers nothing without one. A device signed in to a kōan server needs neither this nor the Last.fm key: the server looks its albums up.
 
 ---
 

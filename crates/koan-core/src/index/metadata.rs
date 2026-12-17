@@ -114,6 +114,58 @@ fn read_tagged_file(path: &Path) -> Result<lofty::file::TaggedFile, Box<dyn std:
     Ok(lofty::probe::Probe::open(path)?.options(options).read()?)
 }
 
+/// What a file's tags say its album is elsewhere.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct AlbumIds {
+    pub release_group: Option<String>,
+    pub discogs_release: Option<u64>,
+}
+
+/// Read when an album is looked up rather than kept by the scan, which would
+/// have to read every file again to learn them. Empty for a file that cannot
+/// be read.
+pub fn album_ids(path: &Path) -> AlbumIds {
+    let file = match read_tagged_file(path) {
+        Ok(file) => file,
+        Err(e) => {
+            log::debug!("album ids in {}: {e}", path.display());
+            return AlbumIds::default();
+        }
+    };
+    let Some(tag) = file.primary_tag().or_else(|| file.first_tag()) else {
+        return AlbumIds::default();
+    };
+    AlbumIds {
+        release_group: tag
+            .get_string(ItemKey::MusicBrainzReleaseGroupId)
+            .map(|id| id.trim().to_ascii_lowercase())
+            .filter(|id| !id.is_empty()),
+        discogs_release: discogs_release(tag),
+    }
+}
+
+/// `DISCOGS_ALBUMID`, as beets and sift write it to a Vorbis comment or an
+/// ID3v2 `TXXX` frame. lofty has no key for it in common.
+fn discogs_release(tag: &lofty::tag::Tag) -> Option<u64> {
+    const KEY: &str = "DISCOGS_ALBUMID";
+    match tag.tag_type() {
+        lofty::tag::TagType::VorbisComments => lofty::ogg::VorbisComments::from(tag.clone())
+            .get(KEY)
+            .and_then(|id| id.trim().parse().ok()),
+        lofty::tag::TagType::Id3v2 => lofty::id3::v2::Id3v2Tag::from(tag.clone())
+            .into_iter()
+            .find_map(|frame| match frame {
+                lofty::id3::v2::Frame::UserText(text)
+                    if text.description.eq_ignore_ascii_case(KEY) =>
+                {
+                    text.content.trim().parse().ok()
+                }
+                _ => None,
+            }),
+        _ => None,
+    }
+}
+
 /// Full metadata read via lofty (happy path).
 fn read_metadata_lofty(
     path: &Path,

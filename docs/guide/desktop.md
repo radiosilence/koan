@@ -83,6 +83,8 @@ Albums, Artists and Tracks each hold a filter, a sort and Select in the toolbar;
 
 The album browser shows its records as tiles, or as a list with the sleeve beside each record's title, artist, and year and format (`2019 · FLAC`); the button beside its sort switches between them, and the choice is remembered across launches. A long title or artist name in a list wraps onto as many lines as it needs, as a track's title and credits do on every page and in the queue, with the track's number, heart and length kept beside its first line.
 
+A record's page ends with what has been written about it, under "about", where anything has: the opening of its Wikipedia article, else its Last.fm wiki, else its Discogs notes, with a link to the page it is from. Most records have none. The article is found by the record's MusicBrainz ids, which Picard and sift write into the files, and never by its title. Last.fm and Discogs are asked only with a key for each ([Configuration](../reference/configuration.md#discogs)); signed in to a kōan server, the server does the asking.
+
 The artist browser lists artists by name under a heading per initial, as a phone's contacts do, with names in scripts that have no capitals (Japanese, Chinese, Korean) under `#`; a search lists them by closest match and the Recently played filter by last played, until another order is chosen. Its sort menu also orders them flat by most records, most tracks or most recently added. The order chosen lasts until kōan quits, unlike the album and track sorts, which are remembered: each launch opens on the grouped list.
 
 ## The queue

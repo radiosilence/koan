@@ -225,6 +225,7 @@ Pre-push hook (`.claude/settings.json`, `.claude/hooks/pre-push.sh`): a `PreTool
 | `lyrics.rs` | LRCLIB lyrics fetching and parsing (synced LRC + plain) |
 | `scrobbling.rs` | Forwarding plays to ListenBrainz and Last.fm (`scrobbling/lastfm.rs`: signed calls, the sign-in round trip, the API key from `[lastfm]`): one sleeping thread, woken when a play is queued, sending the durable `scrobble_outbox` in batches and backing off only while the service is unreachable. Now-playing notices are best effort |
 | `artist_info.rs` | Artist bio and photo: MusicBrainz id → Wikidata → Wikipedia/Commons. Resolved by id, never by name alone; cached per artist, misses included. Asked of a koan server offering `koanArtistInfo` for its artists; everything else resolved ahead of time by the walk (`start`, the `Artists` slice), newest first, photos kept in the cache directory |
+| `album_info.rs` | What has been written about an album, through `sift::about`: Wikipedia by the release group in the files' tags (Wikidata, fifty albums a request; MusicBrainz only where the tags lack it), else Last.fm, else Discogs. Cached per album, misses included; its walk follows the artists' on the same thread. Asked of a koan server offering `koanAlbumInfo` |
 
 ### koan-tui (`crates/koan-tui/src/`)
 
