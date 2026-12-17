@@ -1182,9 +1182,10 @@ mod tests {
         assert_eq!(body.top(), head.top());
         assert_eq!(body.bottom(), foot.bottom());
         assert_eq!(rows.top(), head.bottom() + crate::components::ring_reach());
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(gpui::ScrollEvent {
             position: body.center(),
-            delta: ScrollDelta::Pixels(point(px(0.), px(-200.))),
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-200.))),
+            source: gpui::ScrollSource::Pointer,
             ..Default::default()
         });
         cx.run_until_parked();
