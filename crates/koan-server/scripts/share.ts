@@ -31,7 +31,7 @@ const show = () => {
   const p = player.position;
   pos.textContent = fmt(p);
   if (dragging() !== seek) seek.value = String(p);
-  fill(seek);
+  fill(seek, player.buffered);
 };
 const ticking = clock(show);
 
@@ -43,6 +43,7 @@ const player = new Player<Track>({
     seek.max = String(track ? track.dur : 0);
     show();
     ticking(playing);
+    document.querySelector(".wash")?.classList.toggle("still", !playing);
   },
 });
 player.set(tracks, start >= 0 ? start : -1);

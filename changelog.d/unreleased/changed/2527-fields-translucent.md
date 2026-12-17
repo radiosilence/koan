@@ -1,0 +1,1 @@
+- **Text fields in the GPUI app let the window's colours through.** A field was a solid grey box that did not show when it had the keyboard, other than by its caret. It is now a faint tint that brightens under the pointer, with a ring in the accent while you type in it.

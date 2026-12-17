@@ -43,6 +43,19 @@ impl CollectionWidth {
     }
 }
 
+/// What hears which tile leads the page: `None` while it stands at its top.
+type OnLeading = Rc<dyn Fn(Option<usize>, &mut Window, &mut App)>;
+
+/// How far a page is scrolled before a tile leads it rather than its header.
+const LEADS_FROM: Pixels = px(8.0);
+
+/// Where on a page the tile leading it is read, down from the bar: a third
+/// of the way, and on towards the foot over the last of the scroll, so the
+/// rows that can never be scrolled that high lead in their turn.
+fn leading_line(top: Pixels, bottom: Pixels, remaining: Pixels) -> Pixels {
+    (top + (bottom - top) / 3.0).max(bottom - remaining)
+}
+
 enum Items {
     Pills(Vec<AnyElement>),
     Tiles(TileGrid, Vec<AnyElement>),
@@ -108,6 +121,7 @@ pub struct Collection {
     sections: Vec<CollectionSection>,
     empty: Option<EmptyState>,
     follow: Option<super::CursorSpot>,
+    leading: Option<OnLeading>,
     under_bar: bool,
     under_foot: bool,
 }
@@ -122,6 +136,7 @@ impl Collection {
             sections: Vec::new(),
             empty: None,
             follow: None,
+            leading: None,
             under_bar: false,
             under_foot: false,
         }
@@ -145,6 +160,18 @@ impl Collection {
     /// wherever it is laid out: a pill in its flow, a tile in its row.
     pub fn follow(mut self, spot: &super::CursorSpot) -> Self {
         self.follow = Some(spot.clone());
+        self
+    }
+
+    /// Hears which tile leads the page as it scrolls, for what follows it, as
+    /// a wash does: the first of the row a third of the way down, counted
+    /// over every section's tiles, and `None` while the page stands at its
+    /// top. Called after the frame, only when it changes.
+    pub fn on_leading(
+        mut self,
+        hears: impl Fn(Option<usize>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.leading = Some(Rc::new(hears));
         self
     }
 
@@ -189,6 +216,19 @@ impl RenderOnce for Collection {
         .absolute()
         .size_full();
 
+        let scroll = window
+            .use_keyed_state(
+                ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "scroll".into()),
+                cx,
+                |_, _| ScrollHandle::new(),
+            )
+            .read(cx)
+            .clone();
+        // Where each row of tiles stands this frame, by its first tile.
+        let rows: Rc<std::cell::RefCell<Vec<(usize, Pixels)>>> = Rc::default();
+        let mut counted = 0;
+        let leads = self.leading.is_some();
+
         let inset = |content: AnyElement| div().w_full().px(margin).child(content);
         let empty = self.sections.is_empty();
         // One line per heading, pill flow, row of tiles and table row, so
@@ -220,16 +260,32 @@ impl RenderOnce for Collection {
                     let columns = grid.columns.max(1);
                     let mut tiles = tiles.into_iter().peekable();
                     while tiles.peek().is_some() {
+                        let row: Vec<AnyElement> = tiles.by_ref().take(columns).collect();
+                        let first = counted;
+                        counted += row.len();
+                        let rows = rows.clone();
+                        let stands = leads.then(|| {
+                            canvas(
+                                move |at, _, _| rows.borrow_mut().push((first, at.top())),
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full()
+                        });
                         // On the grid's inset, the page's margin: the first
                         // column is level with the heading above it.
                         lines.push(
                             div()
+                                .relative()
                                 .w_full()
                                 .px(grid.inset)
                                 .flex()
                                 .gap(grid.gap)
                                 .h(grid.row)
-                                .children(tiles.by_ref().take(columns))
+                                .children(row)
+                                .children(stands)
                                 .into_any_element(),
                         );
                     }
@@ -243,6 +299,41 @@ impl RenderOnce for Collection {
             }
         }
         lines.push(div().h(look.space(Space::Xl)).into_any_element());
+
+        // After the content, whose rows have been laid out this frame.
+        let leading = self.leading.map(|hears| {
+            let led = window.use_keyed_state(
+                ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "leading".into()),
+                cx,
+                |_, _| None,
+            );
+            let bar = if self.under_bar {
+                super::bar_inset(window, cx)
+            } else {
+                Pixels::ZERO
+            };
+            let scroll = scroll.clone();
+            canvas(
+                move |area, window, cx| {
+                    let scrolled = -scroll.offset().y;
+                    let remaining = scroll.max_offset().y - scrolled;
+                    let line = leading_line(area.top() + bar, area.bottom(), remaining);
+                    let leads = (scrolled >= LEADS_FROM)
+                        .then(|| rows.borrow().iter().rfind(|(_, top)| *top <= line).copied())
+                        .flatten()
+                        .map(|(first, _)| first);
+                    if *led.read(cx) != leads {
+                        led.update(cx, |led, _| *led = leads);
+                        window.defer(cx, move |window, cx| hears(leads, window, cx));
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+        });
 
         div()
             .relative()
@@ -260,6 +351,7 @@ impl RenderOnce for Collection {
                 ),
                 _ => {
                     let area = ScrollArea::items(self.id, lines)
+                        .handle(&scroll)
                         .when(self.under_bar, ScrollArea::under_bar)
                         .when(self.under_foot, ScrollArea::under_foot);
                     d.child(match &self.follow {
@@ -268,6 +360,7 @@ impl RenderOnce for Collection {
                     })
                 }
             })
+            .children(leading)
     }
 }
 
@@ -311,6 +404,77 @@ mod tests {
             }
             div().w(px(700.)).h(px(900.)).child(collection)
         }
+    }
+
+    /// The line the leading tile is read at: a third of the way down, until
+    /// the foot of the page nears and takes it to the bottom.
+    #[test]
+    fn every_row_can_lead() {
+        let line = |remaining| leading_line(px(60.0), px(660.0), px(remaining));
+        assert_eq!(line(5000.0), px(260.0));
+        assert_eq!(line(300.0), px(360.0));
+        assert_eq!(line(0.0), px(660.0));
+    }
+
+    /// A page at its top is led by no tile; scrolled, by the row at the
+    /// line, heard once.
+    #[gpui::test]
+    fn the_leading_tile_is_heard_as_the_page_scrolls(cx: &mut TestAppContext) {
+        struct Long {
+            width: CollectionWidth,
+            heard: Rc<std::cell::RefCell<Vec<Option<usize>>>>,
+        }
+        impl Render for Long {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let look = Look::of(window, cx);
+                let grid = self
+                    .width
+                    .grid(&look)
+                    .unwrap_or_else(|| TileGrid::for_width(px(700.), &look.scale));
+                let heard = self.heard.clone();
+                let tiles = (0..60).map(|_| div().size(grid.side).into_any_element());
+                div().w(px(700.)).h(px(600.)).child(
+                    Collection::new("long", &self.width)
+                        .on_leading(move |leads, _, _| heard.borrow_mut().push(leads))
+                        .section(CollectionSection::tiles(
+                            SectionHeading::new("pictures"),
+                            grid,
+                            tiles,
+                        )),
+                )
+            }
+        }
+        cx.update(|cx| {
+            crate::theme::init(cx);
+        });
+        let heard = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = heard.clone();
+        let (_, cx) = cx.add_window_view(|_, _| Long {
+            width: CollectionWidth::default(),
+            heard,
+        });
+        let cx: &mut VisualTestContext = cx;
+        cx.run_until_parked();
+        assert!(seen.borrow().is_empty());
+        let mut wheel = |by: f32| {
+            cx.simulate_event(ScrollEvent {
+                position: point(px(300.), px(300.)),
+                delta: ScrollDelta::Pixels(point(px(0.), px(by))),
+                ..Default::default()
+            });
+            cx.run_until_parked();
+        };
+        wheel(-20.);
+        assert_eq!(seen.borrow().last(), Some(&Some(0)), "the row in view");
+        wheel(-900.);
+        let middle = *seen.borrow().last().expect("a row leads");
+        assert!(middle.is_some_and(|at| at > 0 && at < 59));
+        wheel(-100_000.);
+        let last = *seen.borrow().last().expect("the last row leads");
+        assert!(last > middle);
+        wheel(100_000.);
+        assert_eq!(*seen.borrow().last().expect("the top"), None);
+        assert_eq!(seen.borrow().len(), 4);
     }
 
     /// The collection measures itself, so the page's tiles come on the

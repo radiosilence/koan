@@ -772,8 +772,10 @@ impl Render for ManageEq {
             )
             .into_any_element(),
         );
-        content()
-            .child(head("Manage EQ", vec![done.into_any_element()], &look))
-            .child(body("manage-body", &look).children(sections))
+        content().child(
+            body("manage-body", &look)
+                .head(head("Manage EQ", vec![done.into_any_element()], &look))
+                .children(sections),
+        )
     }
 }

@@ -12,7 +12,7 @@ const ROOM: f32 = 280.0;
 /// The least an empty state is drawn at. Smaller areas clip it.
 const LEAST: f32 = 0.5;
 
-/// An empty page: the place's glyph in `muted`, a title in `body`, `ink`,
+/// An empty page: the place's glyph in `muted`, a title in `body`, `strong`,
 /// and what to do about it in `meta`, `muted`, centred. In an area too small
 /// for it (a narrow column, the lyrics beside a small window) it is drawn
 /// smaller, down to half size, and past that clipped to the area rather than
@@ -159,7 +159,7 @@ impl RenderOnce for EmptyState {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(look.space(Space::M))
+                    .gap(look.space(Space::S))
                     .p(look.space(Space::Xxl))
                     // Room for a title on one line, and a sentence of detail on
                     // one or two with no word left alone on the last, at the size
@@ -175,7 +175,7 @@ impl RenderOnce for EmptyState {
                         div()
                             .w_full()
                             .text_role(TypeRole::Body, &look)
-                            .text_color(look.palette.ink.hsla())
+                            .text_color(look.palette.strong.hsla())
                             .child(self.title),
                     )
                     .children(self.detail.map(|detail| {

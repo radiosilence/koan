@@ -105,8 +105,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let sleeve = sleeve();
     let mut shots = Vec::new();
     for dark in [true, false] {
-        let baked = image(wash::bake(&sleeve, dark, 1.0));
-        let field = image(wash::field(&sleeve, dark, 1.0));
+        let baked = image(wash::bake(&sleeve, dark, 1.0, wash::Level::Record));
+        let field = image(wash::field(&sleeve, dark, 1.0, wash::Level::Record));
         let window = cx.open_window(size(px(WIDTH), px(HEIGHT)), move |_, cx| {
             cx.new(|_| Baked(baked))
         })?;
@@ -116,7 +116,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let bg = Palette::of(dark).bg.hsla().to_rgb();
         let animated = Animated::new();
         // At rest, whole, laid over the ground: no drift, full opacity.
-        animated.set_all(0, &[1.0, 0.0, bg.r, bg.g, bg.b]);
+        animated.set_all(0, &[1.0, 0.6, bg.r, bg.g, bg.b]);
         animated.hold(0, 0.0);
         animated.hold(1, 1.0);
         animated.hold(2, 1.0);

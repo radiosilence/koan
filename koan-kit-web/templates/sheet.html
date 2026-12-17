@@ -1,24 +1,25 @@
 {#- A sheet: named by its title, closed by its header's button through commandfor, a press outside it or Escape, and kept
     above an on-screen keyboard. One that loads empties its body, shows the ensō and reads it again each time a button
-    opens it; its actions are hidden until the body arrives, and it closes if the read fails, leaving the failure to
+    opens it; its actions, in its head, are hidden until the body arrives, and it closes if the read fails, leaving the failure to
     the flash region. A server it cannot reach is tried once more, not for the minutes Datastar's retries would
-    take, since the person is waiting on the sheet. -#}
+    take, since the person is waiting on the sheet. Opening focuses what the body marks `autofocus`, or else the button that
+    closes it, or else the title: never an action, which a stray Enter would press. -#}
 <dialog class="sheet{{ attrs.classes() }}" closedby="any" aria-labelledby="{{ attrs.id() }}-title"{{ attrs }} data-init="{{ crate::sheet::KEYBOARD_INSET }}"
 {%- if let Some(url) = loads.present() %} data-url="{{ url }}" data-on:command="evt.command == 'show-modal' &amp;&amp; (s => (s.replaceChildren(), s.ariaBusy = 'true', @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(':scope > section'))" data-on:datastar-fetch="evt.detail.el === el &amp;&amp; ['error', 'retries-failed'].includes(evt.detail.type) &amp;&amp; el.close()"{% endif %}>
-  <header>
-    <h2 id="{{ attrs.id() }}-title">{{ title }}</h2>
-    {%- if !close.is_empty() %}
-    <button type="button" class="quiet" commandfor="{{ attrs.id() }}" command="close">{{ close }}</button>
+  <header class="frost">
+    <h2 id="{{ attrs.id() }}-title"{% if close.is_empty() && !self.body_takes_focus() %} tabindex="-1" autofocus{% endif %}>{{ title }}</h2>
+    {%- if !close.is_empty() || !actions.is_empty() %}
+    <div class="actions">
+      {%- if !close.is_empty() %}
+      <button type="button" class="compact" commandfor="{{ attrs.id() }}" command="close"{% if !self.body_takes_focus() %} autofocus{% endif %}>{{ close }}</button>
+      {%- endif %}
+      {%- for action in actions %}
+      {{ action }}
+      {%- endfor %}
+    </div>
     {%- endif %}
   </header>
   {%- if !body.is_empty() || !loads.is_empty() %}
   <section>{{ body }}</section>
-  {%- endif %}
-  {%- if !actions.is_empty() %}
-  <footer class="actions">
-    {%- for action in actions %}
-    {{ action }}
-    {%- endfor %}
-  </footer>
   {%- endif %}
 </dialog>

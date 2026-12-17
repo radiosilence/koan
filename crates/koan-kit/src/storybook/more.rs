@@ -559,7 +559,7 @@ impl StoryContent {
                         .into_any_element(),
                     SectionHeader::new("A code to scan").into_any_element(),
                     div()
-                        .child(self.more.qr.element(look.spaced(160.0), look.spaced(12.0)))
+                        .child(self.more.qr.element(look.spaced(QrCode::SIDE)))
                         .into_any_element(),
                     SectionHeader::new("The artwork viewer").into_any_element(),
                     crate::components::Button::new(

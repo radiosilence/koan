@@ -1,6 +1,6 @@
-{#- The bar over an app's pages: the wordmark leading home, the version running beneath it, and the app's links and
+{#- The bar over an app's pages: the wordmark leading home, if it has one, the version running beneath it, and the app's links and
     actions after them at the far end. -#}
 <header class="topbar{{ attrs.classes() }}"{{ attrs }}>
-  {% if let Some(release) = release %}<div class="mark">{{ wordmark }}{{ release }}</div>{% else %}{{ wordmark }}{% endif %}
+  {% if let Some(wordmark) = wordmark %}{% if let Some(release) = release %}<div class="mark">{{ wordmark }}{{ release }}</div>{% else %}{{ wordmark }}{% endif %}{% else if let Some(release) = release %}{{ release }}{% endif %}
   {{ items }}
 </header>

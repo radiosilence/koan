@@ -2,7 +2,7 @@
 name = "koan-kit-web"
 # The kit's own version, shared with package.json and released on its own rather than with koan: a push to main that
 # changes it publishes both (.github/workflows/koan-kit-web.yml). A test fails when the two disagree.
-version = "0.21.0"
+version = "0.24.0"
 edition = "2024"
 license = "MIT AND OFL-1.1"
 repository = "https://github.com/radiosilence/koan"
@@ -20,6 +20,9 @@ include = [
   "theme.css",
   "tokens.css",
   "kit.css",
+  "motion.css",
+  "wash.css",
+  "wash.js",
   "kit-check.mjs",
   "geist-mono.woff2",
   "OFL.txt",
@@ -33,6 +36,10 @@ include = [
 # has no need of it. The contracts it shows are read from the crate's own source with syn, and its examples laid out with
 # prettyplease.
 storybook = ["dep:prettyplease", "dep:syn"]
+
+# A picture reduced to the colours of its wash, and the wash drawn from them: for a server, or the worker that opens its
+# pictures.
+wash = ["dep:png"]
 
 [dependencies]
 askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
@@ -48,6 +55,7 @@ base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
 sha2 = { version = "0.11.1", default-features = false }
 prettyplease = { version = "0.3", optional = true }
+png = { version = "0.18", optional = true }
 syn = { version = "3", default-features = false, features = ["full", "parsing", "printing"], optional = true }
 
 [dev-dependencies]

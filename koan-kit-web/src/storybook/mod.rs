@@ -820,6 +820,8 @@ mod tests {
     fn kit_classes() -> BTreeSet<String> {
         let css = [
             include_str!("../../kit.css"),
+            include_str!("../../motion.css"),
+            include_str!("../../wash.css"),
             include_str!("../../tokens.css"),
         ]
         .concat();
@@ -872,6 +874,25 @@ mod tests {
             "p-5",
             "h-9",
             "w-64",
+            "flex",
+            "flex-wrap",
+            "gap-2",
+            "p-4",
+            "relative",
+            "size-[132px]",
+            "text-meta",
+            "absolute",
+            "bottom-1",
+            "left-1",
+            "gap-1",
+            "w-40",
+            "max-h-48",
+            "ml-auto",
+            "h-24",
+            "items-end",
+            "bg-strong",
+            "p-2",
+            "w-full",
         ];
         let entries = stories::components()
             .into_iter()
@@ -905,7 +926,17 @@ mod tests {
             .iter()
             .map(|c| c.name.to_owned())
             .collect();
-        for (name, api) in contract::read() {
+        let read = contract::read();
+        for name in shown
+            .iter()
+            .filter(|name| name.starts_with(char::is_uppercase))
+        {
+            assert!(
+                read.contains_key(name),
+                "{name} has no contract: its module is missing from SOURCES"
+            );
+        }
+        for (name, api) in read {
             // A component is a public type with a constructor. An import map is a value `Head` takes, and the rest are
             // the arguments of one.
             let aside = ["Choice", "ImportMap", "Icon", "Glyph"];
@@ -971,13 +1002,13 @@ mod tests {
                     .any(|mark| entry.html.as_str().contains(mark));
                 let states = built
                     .iter()
-                    .flat_map(|component| &component.needs)
-                    .any(|need| {
+                    .flat_map(|component| component.needs.iter().map(move |need| (component, need)))
+                    .any(|(component, need)| {
                         need.piece == piece
                             && (need.by.is_empty()
                                 || need.by.iter().any(|prop| {
                                     code.contains(&format!(".{prop}("))
-                                        || code.contains(&format!("::{prop}("))
+                                        || code.contains(&format!("kit::{}::{prop}(", component.name))
                                 }))
                     })
                     // Any component takes a Datastar attribute of the app's own.
@@ -1008,6 +1039,7 @@ mod tests {
                 "Icon",
                 "Navigation",
                 "SkipLink",
+                "Wash",
                 "controls in a row",
             ])
         );

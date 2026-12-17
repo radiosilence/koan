@@ -79,6 +79,16 @@ pub(crate) struct Scrub {
 }
 
 impl Scrub {
+    /// The slider, which the player's script moves.
+    fn seek(&self) -> kit::Slider<'static> {
+        kit::Slider::new("Position")
+            .max(0)
+            .step(0.1)
+            .data("ctl", "seek")
+            .class("min-w-0 flex-1")
+            .class(self.height)
+    }
+
     pub(crate) fn bar() -> Html {
         Self {
             place: "max-wide:hidden",

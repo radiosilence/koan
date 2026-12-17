@@ -341,8 +341,11 @@ impl Render for StagePicker {
             .into_any_element(),
         );
         content()
-            .child(head(title, vec![done.into_any_element()], &look))
-            .child(body("picker-body", &look).children(sections))
+            .child(
+                body("picker-body", &look)
+                    .head(head(title, vec![done.into_any_element()], &look))
+                    .children(sections),
+            )
             .into_any_element()
     }
 }
@@ -539,9 +542,9 @@ impl Render for Explainer {
             .label("Done")
             .on_click(move |_, _, cx| sheets.update(cx, |s, cx| s.pop(cx)));
         content()
-            .child(head("How EQ works", vec![done.into_any_element()], &look))
             .child(
                 body("explain-body", &look)
+                    .head(head("How EQ works", vec![done.into_any_element()], &look))
                     .child(
                         Text::new(TypeRole::Body).tone(Tone::Ink)
                             .child("Music plays through the correction, then the filters' EQs in order, then out to the device. Each device has its own."),
@@ -704,9 +707,9 @@ impl Render for NewEq {
                 }
             });
         content()
-            .child(head("New EQ", vec![cancel.into_any_element(), create.into_any_element()], &look))
             .child(
                 body("new-body", &look)
+                    .head(head("New EQ", vec![cancel.into_any_element(), create.into_any_element()], &look))
                     .child(TextField::new(&self.name))
                     .child(FormRow::new("Start from").control(
                         Segmented::new("new-starter", STARTERS.map(|s| s.0), self.starter).on_change(move |i, _, cx| {

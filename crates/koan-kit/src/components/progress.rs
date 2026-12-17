@@ -13,18 +13,21 @@ use gpui::*;
 use super::{Animated, AnimatedQuad, Ease, Handler, Repeat, SHADED, ShaderProgram};
 use crate::theme::{Icon, KoanIcon, KoanStyled, KoanTheme, Look, Motion, Space, TypeRole};
 
-/// The bar's thickness.
-const BAR: f32 = 2.0;
-/// One run of an unmeasured bar's segment along it.
-const RUN: Duration = Duration::from_millis(1200);
+/// The fill's thickness, over a hairline.
+const BAR: f32 = 3.0;
+/// One run of an unmeasured bar's segment along it, which the next takes
+/// back.
+const RUN: Duration = Duration::from_millis(1600);
+/// The segment's share of the bar.
+const SEGMENT: f32 = 0.25;
 
 /// An unmeasured bar's segment, run by the GPU. Uniforms: 1 the segment's
-/// share of the bar, 4..8 the colour; track 0 a run along it, looping.
+/// share of the bar, 4..8 the colour; track 0 a run along it, there and back.
 static RUNNING: ShaderProgram = ShaderProgram {
     name: "koan-progress-running",
     msl: r#"
 float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {
-    float left = -u[1] + (1.0 + u[1]) * koan_track(u, 0, time);
+    float left = (1.0 - u[1]) * koan_track(u, 0, time);
     float x = position.x / size.x;
     float cover = clamp((x - left) * size.x + 0.5, 0.0, 1.0)
         * clamp((left + u[1] - x) * size.x + 0.5, 0.0, 1.0);
@@ -33,7 +36,7 @@ float4 shade(float2 position, float2 size, float time, constant float *u, textur
 "#,
     wgsl: r#"
 fn shade(position: vec2<f32>, size: vec2<f32>, time: f32, u: array<vec4<f32>, 20>, tile: vec4<f32>) -> vec4<f32> {
-    let left = -u[0].y + (1.0 + u[0].y) * koan_track(u, 0u, time);
+    let left = (1.0 - u[0].y) * koan_track(u, 0u, time);
     let x = position.x / size.x;
     let cover = clamp((x - left) * size.x + 0.5, 0.0, 1.0)
         * clamp((left + u[0].y - x) * size.x + 0.5, 0.0, 1.0);
@@ -46,8 +49,10 @@ fn shade(position: vec2<f32>, size: vec2<f32>, time: f32, u: array<vec4<f32>, 20
 /// When the first running bar was drawn: every one runs in step.
 static START: OnceLock<Instant> = OnceLock::new();
 
-/// A bar on its own: `fraction` from 0 to 1, or `None` while there is no
-/// measure, when a segment runs along it (still with Reduce Motion).
+/// A bar on its own, a hairline under a thicker fill: `fraction` from 0 to
+/// 1, or `None` while there is no measure, when a segment runs along it and
+/// back. With Reduce Motion that is the thicker bar in `rule`, which no
+/// amount done looks like.
 #[derive(IntoElement)]
 pub struct ProgressBar {
     id: ElementId,
@@ -92,12 +97,13 @@ impl RenderOnce for ProgressBar {
         } else {
             BAR
         };
-        let track = div()
-            .w_full()
-            .h(px(height))
-            .bg(look.palette.rule.hsla())
-            .relative()
-            .overflow_hidden();
+        let rule = look.palette.rule.hsla();
+        let track = div().w_full().h(px(height)).relative().overflow_hidden();
+        let glides = SHADED && self.glide.is_some();
+        if self.fraction.is_none() && !glides && !KoanTheme::motion_allowed(cx) {
+            return track.bg(rule).into_any_element();
+        }
+        let track = track.child(super::meter::track_line(px(height), rule, &look));
         if let Some(glide) = self.glide.filter(|_| SHADED) {
             return track
                 .child(super::slider::glide_fill(glide, accent, height))
@@ -109,18 +115,22 @@ impl RenderOnce for ProgressBar {
                 let id = super::child(&self.id, "prism");
                 track
                     .child(
-                        div().h_full().w(relative(fraction.clamp(0.0, 1.0))).map(
-                            |fill| match prism {
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .h_full()
+                            .w(relative(fraction.clamp(0.0, 1.0)))
+                            .map(|fill| match prism {
                                 Some(brat) => fill.child(super::PrismFill::new(id, brat)),
                                 None => fill.bg(accent),
-                            },
-                        ),
+                            }),
                     )
                     .into_any_element()
             }
-            None if SHADED && KoanTheme::motion_allowed(cx) => {
+            None if SHADED => {
                 let running = Animated::new();
-                running.set_all(0, &[0.0, 0.3, 0.0, 0.0]);
+                running.set_all(0, &[0.0, SEGMENT, 0.0, 0.0]);
                 running.set_color(4, accent);
                 running.segment(
                     0,
@@ -129,7 +139,7 @@ impl RenderOnce for ProgressBar {
                     *START.get_or_init(Instant::now),
                     RUN,
                     Ease::InOut,
-                    Repeat::Loop,
+                    Repeat::Alternate,
                 );
                 track
                     .child(
@@ -140,21 +150,19 @@ impl RenderOnce for ProgressBar {
                     )
                     .into_any_element()
             }
-            None if KoanTheme::motion_allowed(cx) => track
+            None => track
                 .child(
                     div()
                         .absolute()
                         .top_0()
                         .h_full()
-                        .w(relative(0.3))
+                        .w(relative(SEGMENT))
                         .bg(accent)
-                        .with_animation(self.id, Animation::new(RUN).repeat(), |segment, t| {
-                            segment.left(relative(-0.3 + 1.3 * Motion::ease_in_out(t)))
+                        .with_animation(self.id, Animation::new(RUN * 2).repeat(), |segment, t| {
+                            let there = 1.0 - (t * 2.0 - 1.0).abs();
+                            segment.left(relative((1.0 - SEGMENT) * Motion::ease_in_out(there)))
                         }),
                 )
-                .into_any_element(),
-            None => track
-                .child(div().h_full().w_full().bg(accent.opacity(0.4)))
                 .into_any_element(),
         }
     }
@@ -290,7 +298,7 @@ impl RenderOnce for ProgressRow {
         .min_w_0()
         .flex()
         .flex_col()
-        .gap(look.spaced(3.0))
+        .gap(look.space(Space::Xs))
         .when(!self.flush, |d| {
             d.px(look.space(Space::L))
                 .pt(look.space(Space::S))

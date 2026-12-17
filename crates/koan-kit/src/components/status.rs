@@ -1,11 +1,71 @@
-//! The foot of a navigation list: what the app is connected to, as a line
+//! A state as a word with its mark (`Status`), and the foot of a navigation
+//! list (`StatusBlock`): what the app is connected to, as a line
 //! with its glyph, and figures about what it holds, under a faint rule. The
 //! block decides its own inset, so it lines up with the rows above it.
 
 use gpui::prelude::*;
 use gpui::*;
 
-use crate::theme::{Icon, KoanIcon, KoanStyled, Look, ROW_RULE_OPACITY, Space, Tone, TypeRole};
+use crate::theme::{
+    Icon, KoanIcon, KoanStyled, Look, ROW_RULE_OPACITY, Space, Tone, TypeRole, label,
+};
+
+/// The side of a status's mark, in points.
+const MARK_SIDE: f32 = 6.0;
+
+/// A state: a square mark and a word, both in its tone, in `meta`. The word
+/// says what the colour does, so the colour is never the only way to read it.
+/// `Tone::Ok` works, `Warn` works but needs attention, `Bad` failed, `Muted`
+/// waits or is unknown, and `Ink` is settled but not verified.
+#[derive(IntoElement)]
+pub struct Status {
+    word: SharedString,
+    tone: Tone,
+    busy: bool,
+}
+
+impl Status {
+    /// `word`, in the app's words, in `tone`.
+    pub fn new(word: impl AsRef<str>, tone: Tone) -> Self {
+        Self {
+            word: label(word),
+            tone,
+            busy: false,
+        }
+    }
+
+    /// Still being found out: the mark is the ensō turning.
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
+        self
+    }
+}
+
+impl RenderOnce for Status {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let look = Look::of(window, cx);
+        let color = look.text_color(self.tone);
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(look.space(Space::S))
+            .text_role(TypeRole::Meta, &look)
+            .text_color(color)
+            .child(if self.busy {
+                super::Spinner::new(look.font_size(TypeRole::Meta) * 0.9)
+                    .color(color)
+                    .into_any_element()
+            } else {
+                div()
+                    .flex_none()
+                    .size(px(MARK_SIDE))
+                    .bg(color)
+                    .into_any_element()
+            })
+            .child(div().whitespace_nowrap().child(self.word))
+    }
+}
 
 /// What a line opens when clicked, and the tooltip saying so.
 type LineAction = (SharedString, std::rc::Rc<dyn Fn(&mut Window, &mut App)>);
@@ -70,7 +130,7 @@ impl RenderOnce for StatusBlock {
             .w_full()
             .flex()
             .flex_col()
-            .gap(look.spaced(6.0))
+            .gap(look.space(Space::Xs))
             .border_t(look.hairline)
             .border_color(look.palette.ink.hsla().opacity(ROW_RULE_OPACITY))
             .p(look.space(Space::L))
@@ -116,7 +176,7 @@ impl RenderOnce for StatusBlock {
                     div()
                         .flex()
                         .flex_col()
-                        .gap(look.spaced(2.0))
+                        .gap(look.space(Space::Xxs))
                         .text_role(TypeRole::Meta, &look)
                         .text_color(look.palette.muted.hsla())
                         .children(self.figures.into_iter().map(|f| truncated(div()).child(f))),

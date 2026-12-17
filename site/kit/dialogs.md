@@ -23,7 +23,7 @@ sheet::confirm(
 
 ## a sheet of the app's own
 
-`sheet::present` puts a view over the window and `sheet::close` takes it away. The view draws itself with `sheet::panel`, `head`, `body` and `foot`. Focus stays inside while it is open and goes back to where it was after.
+`sheet::present` puts a view over the window and `sheet::close` takes it away. The view draws itself with `sheet::panel` and a `sheet::body`, which is given the sheet's `head` (and `foot`) so that it scrolls beneath them. Focus stays inside while it is open and goes back to where it was after.
 
 ## what the window draws
 

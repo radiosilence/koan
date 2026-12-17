@@ -179,7 +179,7 @@ mod tests {
         )
         .await;
         assert!(
-            r.body.contains("<div id=\"track-menu\" popover"),
+            r.body.contains("<div class=\"menu max-wide:"),
             "the shell's one menu"
         );
         let row = r

@@ -24,6 +24,9 @@ use std::process::ExitCode;
 
 use syn::{Attribute, Expr, ImplItem, Item, Lit, Meta, TraitItem, Type, UseTree, Visibility};
 
+/// The crate the kit's updater is written in.
+const UPDATE: &str = "koan_update";
+
 /// The modules left out: tooling, and GPUI re-exported whole.
 const SKIPPED: &[&str] = &["storybook", "raw"];
 
@@ -74,6 +77,13 @@ fn main() -> ExitCode {
 
     let mut modules = Vec::new();
     if let Err(e) = load(&src, &src.join("lib.rs"), Vec::new(), true, &mut modules) {
+        eprintln!("kit-reference: {e}");
+        return ExitCode::FAILURE;
+    }
+    // The updater's crate, whose items the kit re-exports as its own.
+    let update = root.join("crates/koan-update/src");
+    let at = vec![UPDATE.to_owned()];
+    if let Err(e) = load(&update, &update.join("lib.rs"), at, false, &mut modules) {
         eprintln!("kit-reference: {e}");
         return ExitCode::FAILURE;
     }
@@ -280,7 +290,9 @@ impl<'a> Reference<'a> {
                 let mut flat = Vec::new();
                 flatten(tree, Vec::new(), &mut flat);
                 for (segments, alias) in flat {
-                    match resolve(&module.path, &segments, &by_path) {
+                    let named = resolve(&module.path, &segments, &by_path)
+                        .map(|named| written(modules, &by_path, named));
+                    match named {
                         Some((target, Some(name))) => {
                             let shown = alias.clone().unwrap_or_else(|| name.clone());
                             if modules[target].items.iter().any(|item| {
@@ -658,6 +670,7 @@ fn resolve(
             "super" => {
                 at.pop();
             }
+            UPDATE if n == 0 => at = vec![UPDATE.to_owned()],
             name => {
                 at.push(name.to_owned());
                 modules.get(at.as_slice())?;
@@ -670,6 +683,32 @@ fn resolve(
     } else {
         Some((module, Some(last.clone())))
     }
+}
+
+/// Where an item is written, when the module it was named from only
+/// re-exports it.
+fn written(
+    modules: &[Module],
+    by_path: &HashMap<&[String], usize>,
+    (module, name): (usize, Option<String>),
+) -> (usize, Option<String>) {
+    let Some(wanted) = &name else {
+        return (module, name);
+    };
+    let from = &modules[module];
+    let here = |item: &Item| name_of(item).as_ref() == Some(wanted);
+    if from.path.first().is_none_or(|first| first != UPDATE) || from.items.iter().any(here) {
+        return (module, name);
+    }
+    let mut flat = Vec::new();
+    for tree in &from.uses {
+        flatten(tree, Vec::new(), &mut flat);
+    }
+    let target = flat
+        .iter()
+        .filter(|(segments, _)| segments.last() == Some(wanted))
+        .find_map(|(segments, _)| resolve(&from.path, segments, by_path));
+    target.unwrap_or((module, name))
 }
 
 fn crate_path(path: &[String]) -> String {

@@ -12,6 +12,9 @@ use crate::slot::Wrap;
 
 /// Labels and their values, the labels muted and aligned: `kit::Pairs::new().pair("size", "4.2 GB")`.
 ///
+/// The labels take as much width as the longest needs, up to half, where they wrap. [`stacked`](Self::stacked) sets
+/// each over its value instead.
+///
 /// Collects from an iterator of pairs, so a handler builds one from its rows: `rows.iter().map(…).collect()`. A row
 /// that is there only sometimes is [`optional`](Self::optional); rows a template builds with loops are the markup of a
 /// `{% filter kit::wrap(pairs) %}` block, `<dt>` and `<dd>` elements, after those given as props.
@@ -44,6 +47,19 @@ impl<'a> Pairs<'a> {
         } else {
             self.pair(label, value)
         }
+    }
+
+    /// In smaller type, for technical detail read beside something else: a track's properties, a file's tags.
+    pub fn dense(mut self) -> Self {
+        self.attrs.add_class("dense");
+        self
+    }
+
+    /// Each label on a line of its own over its value, for labels that are sentences or values that want the whole
+    /// width: a file's old name over its new one, a question over its answer.
+    pub fn stacked(mut self) -> Self {
+        self.attrs.add_class("stacked");
+        self
     }
 
     /// Its rows closer together, for a dense listing such as a release's details beside its tracks. A list of `rows`

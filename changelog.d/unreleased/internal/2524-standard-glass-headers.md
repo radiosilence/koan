@@ -1,0 +1,1 @@
+- **The standard asks for frosted page headers.** A GPUI app's page scrolls under its header, on koan-kit's `Frost` and with no border, and a bar with nothing in it is left out.

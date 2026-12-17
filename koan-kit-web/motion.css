@@ -1,0 +1,187 @@
+/*
+ * A glyph answering the press of its control with a motion that says what its verb does, as koan-kit's do: a download
+ * drops, a share lifts, settings rock, a plus pops, a bin wipes thin, a rescan turns once round, an arrow steps the way it
+ * points. Each starts and ends at the glyph's rest, so a control at rest is unchanged and nothing waits for it.
+ *
+ * `--t` is the time, from 0 to 1. A press holds it at 0, where nothing has moved, and letting go lets it run: no script,
+ * and nothing moves as a page loads. The figures are koan-kit's (`gesture.rs`), on the same 24-unit grid.
+ */
+@property --t {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+@layer components {
+  /* Two glyphs in one place: a button's own and the one it shows while `aria-pressed`, or once it has `copied`. */
+  .swap {
+    @apply inline-grid flex-none align-[-0.2em];
+  }
+
+  .swap > .icon {
+    grid-area: 1 / 1;
+  }
+
+  .swap > .icon.pressed,
+  :is([aria-pressed="true"], .copied) > .swap > .icon:not(.pressed) {
+    opacity: 0;
+    scale: 0.4;
+  }
+
+  :is([aria-pressed="true"], .copied) > .swap > .icon.pressed {
+    opacity: 1;
+    scale: 1;
+  }
+
+  /* A heart fills inside its outline, which stays. */
+  [aria-pressed="true"] > .swap > .icon[data-motion="heart"]:not(.pressed) {
+    opacity: 1;
+    scale: 1;
+  }
+
+  /* Play and pause are the same three strokes: the triangle's upright side is the left bar, and its slopes fold up into
+   * the right. */
+  .fold > path:nth-child(1) {
+    transform: translate(7px, 12px) rotate(90deg) scaleX(14);
+  }
+
+  .fold > path:nth-child(2) {
+    transform: translate(13px, 8.5px) rotate(30.26deg) scaleX(13.89);
+  }
+
+  .fold > path:nth-child(3) {
+    transform: translate(13px, 15.5px) rotate(149.74deg) scaleX(13.89);
+  }
+
+  [aria-pressed="true"] > .fold > path:nth-child(1) {
+    transform: translate(8.5px, 12px) rotate(90deg) scaleX(14);
+  }
+
+  [aria-pressed="true"] > .fold > path:nth-child(2) {
+    transform: translate(15.5px, 8.5px) rotate(90deg) scaleX(7);
+  }
+
+  [aria-pressed="true"] > .fold > path:nth-child(3) {
+    transform: translate(15.5px, 15.5px) rotate(90deg) scaleX(7);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .swap > .icon {
+      transition: opacity, scale;
+      transition-duration: var(--duration-settle);
+      transition-timing-function: var(--ease-in-out);
+    }
+
+    /* Past its size and back, as a heart fills. */
+    [aria-pressed="true"] > .swap > .icon[data-motion="heart"].pressed {
+      transition-timing-function: var(--ease-in-out), cubic-bezier(0.3, 2.2, 0.5, 1);
+    }
+
+    /* A tick drawn along its stroke. */
+    .swap > .icon[data-motion="tick"] {
+      scale: 1;
+    }
+
+    .swap > .icon[data-motion="tick"] > path {
+      stroke-dasharray: 1.02;
+      stroke-dashoffset: 1.02;
+      transition: stroke-dashoffset var(--duration-settle) var(--ease-in-out);
+    }
+
+    .copied > .swap > .icon[data-motion="tick"] > path {
+      stroke-dashoffset: 0;
+    }
+
+    .fold > path {
+      transition: transform var(--duration-settle) var(--ease-in-out);
+    }
+
+    .icon[data-motion] {
+      --bump: sin(180deg * var(--t));
+      transition: --t var(--duration-settle) linear;
+    }
+
+    :is(a, button, .button, summary):active > .icon[data-motion] {
+      --t: 0;
+      transition: none;
+    }
+
+    /* Dips onto a line drawn under it: something put somewhere. */
+    .icon[data-motion="drop"] {
+      @apply overflow-visible;
+      translate: 0 calc(10.4% * var(--bump));
+
+      > path:last-child {
+        stroke: var(--brand);
+        opacity: sin(180deg * min(1.3 * var(--t), 1));
+        transform: translate(12px, calc(-2.5px * var(--bump))) scaleX(calc(1 - pow(1 - var(--t), 4))) translateX(-12px);
+      }
+    }
+
+    /* Sent out. */
+    .icon[data-motion="lift"] {
+      translate: 0 calc(-12.5% * var(--bump));
+    }
+
+    /* Opened, or looked at. */
+    .icon[data-motion="wiggle"] {
+      rotate: calc(0.3rad * sin(540deg * var(--t)) * (1 - var(--t)));
+    }
+
+    /* Added, or chosen. */
+    .icon[data-motion="pop"] {
+      scale: calc(1 + 0.3 * var(--bump) * (1 - 0.4 * var(--t)));
+    }
+
+    /* Taken away. */
+    .icon[data-motion="wipe"] {
+      scale: calc(1 - 0.6 * var(--bump)) 1;
+      opacity: calc(1 - 0.5 * var(--bump));
+    }
+
+    /* Run again. */
+    .icon[data-motion="turn"] {
+      rotate: calc(360deg * (1 - pow(1 - var(--t), 4)));
+    }
+
+    .icon[data-motion="undo"] {
+      rotate: calc(-0.9rad * var(--bump));
+    }
+
+    .icon[data-motion="redo"] {
+      rotate: calc(0.9rad * var(--bump));
+    }
+
+    /* A step the way it points. */
+    .icon[data-motion="left"] {
+      translate: calc(-10.4% * var(--bump)) 0;
+    }
+
+    .icon[data-motion="right"] {
+      translate: calc(10.4% * var(--bump)) 0;
+    }
+
+    .icon[data-motion="up"] {
+      translate: 0 calc(-10.4% * var(--bump));
+    }
+
+    .icon[data-motion="down"] {
+      translate: 0 calc(10.4% * var(--bump));
+    }
+
+    .icon[data-motion="out"] {
+      translate: calc(7.4% * var(--bump)) calc(-7.4% * var(--bump));
+    }
+
+    /* The triangle steps forward while the lines under it make room. */
+    .icon[data-motion="next"] {
+      > path:first-child {
+        translate: calc(4px * var(--bump)) 0;
+      }
+
+      > path:last-child {
+        translate: 0 calc(1.5px * var(--bump));
+      }
+    }
+  }
+}

@@ -4839,29 +4839,27 @@ dependencies = [
  "gpui-koan",
  "gpui-koan-platform",
  "image",
+ "koan-update",
  "log",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "objc2-ui-kit",
  "parking_lot 0.13.0",
- "reqwest",
- "serde",
  "serde_json",
- "sha2 0.11.3",
  "smallvec",
- "thiserror 2.0.21",
  "unicode-segmentation",
 ]
 
 [[package]]
 name = "koan-kit-web"
-version = "0.21.0"
+version = "0.24.0"
 dependencies = [
  "askama",
  "askama_datastar",
  "axum",
  "base64 0.23.1",
+ "png",
  "prettyplease",
  "qrcode",
  "serde_json",
@@ -4980,6 +4978,22 @@ dependencies = [
  "tempfile",
  "unicode-width",
  "uuid",
+]
+
+[[package]]
+name = "koan-update"
+version = "0.79.0"
+dependencies = [
+ "block2 0.6.2",
+ "libc",
+ "log",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "reqwest",
+ "serde",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

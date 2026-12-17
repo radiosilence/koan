@@ -13,10 +13,10 @@
 <meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
 <link rel="icon" href="data:,">
 </head>
-<body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.span((n - x) / r * 1000)) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
+<body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.eta = s =&#62; s &#60; 60 ? s + &#39; s&#39; : s &#60;= 3540 ? Math.ceil(s / 60) + &#39; min&#39; : (s =&#62; Math.floor(s / 3600) + &#39; h&#39; + (m =&#62; m ? &#39; &#39; + m + &#39; min&#39; : &#39;&#39;)(Math.floor(s % 3600 / 60)))(Math.max(s, 3600)), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.eta(Math.ceil((n - x) / r))) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
 <a class="skip" href="#main">skip to content</a>
 <header class="topbar">
-  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.21.0">0.21.0</a></div>
+  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.24.0">0.24.0</a></div>
   
   <a href="https://kit.koan.rocks/gpui/">gpui</a>
   <a href="https://docs.rs/koan-kit-web">docs.rs</a>
@@ -98,6 +98,7 @@
         <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
           <li><a href="#Sheet" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Sheet</a></li>
           <li><a href="#Confirm" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Confirm</a></li>
+          <li><a href="#Menu" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Menu</a></li>
         </ul>
       </li>
     </ul>
@@ -204,6 +205,7 @@
         <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
           <li><a href="#Sheet" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Sheet</a></li>
           <li><a href="#Confirm" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Confirm</a></li>
+          <li><a href="#Menu" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Menu</a></li>
         </ul>
       </li>
     </ul>
@@ -239,12 +241,16 @@
 </nav>
 <main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
 <h1 class="mt-0">dialogs</h1>
-<p class="mb-10 max-w-[72ch] text-muted">What opens over the page: a sheet for a task, and the one question asked before a change. A request here goes nowhere, since this page has no server; <a href="../getting-started/#run-the-storybook">run the storybook</a> to try one.</p>
+<p class="mb-10 max-w-[72ch] text-muted">What opens over the page: a sheet for a task, the one question asked before a change, and a menu of actions. A request here goes nowhere, since this page has no server; <a href="../getting-started/#run-the-storybook">run the storybook</a> to try one.</p>
 <h3>which to use</h3>
 <dl class="m-0 mb-16 text-meta">
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="text-muted">A form or a detail over the page</dt>
     <dd class="m-0"><a href="../dialogs/#Sheet">Sheet</a>.</dd>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">More actions than a row has room for</dt>
+    <dd class="m-0"><a href="../dialogs/#Menu">Menu</a>.</dd>
   </div>
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="text-muted">Asking before a change</dt>
@@ -259,7 +265,8 @@
 <section id="Sheet" class="mb-20 scroll-mt-24">
   <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Sheet</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/dialogs/#a-sheet">a sheet for GPUI</a><a href="#Sheet-contract">contract</a></div></div>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A sheet: <code class="text-strong">kit::Sheet::new(&#34;add&#34;, &#34;add a download&#34;)</code>, opened by <code class="text-strong">kit::Button::primary(&#34;add&#34;).opens(&#34;add&#34;)</code>.</p>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Its body is <code class="text-strong">body</code>, or the markup of a <code class="text-strong">{% filter kit::wrap(sheet) %}</code> block, or what it <code class="text-strong">loads</code> as it opens; its <code class="text-strong">actions</code> sit along its foot. On a phone it rises above the on-screen keyboard with no script of the app&#39;s.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Its body is <code class="text-strong">body</code>, or the markup of a <code class="text-strong">{% filter kit::wrap(sheet) %}</code> block, or what it <code class="text-strong">loads</code> as it opens; its <code class="text-strong">actions</code> sit in its head, after its title, where they stay as the body scrolls beneath. On a phone it rises above the on-screen keyboard with no script of the app&#39;s.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Opening it focuses the field or button its body marks <code class="text-strong">autofocus</code>, such as by <a href="../fields/#Input">Input::autofocus</a>; or else its <code class="text-strong">close</code>; or else its title. An action is never focused for it, so a stray Enter commits nothing.</p>
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" class="primary" commandfor="story-sheet" command="show-modal">add a server</button></div>
@@ -275,36 +282,33 @@
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="sheet" closedby="any" aria-labelledby="story-sheet-title" id="story-sheet" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)">
-  <header>
+  <header class="frost">
     <h2 id="story-sheet-title">add a server</h2>
-    <button type="button" class="quiet" commandfor="story-sheet" command="close">close</button>
+    <div class="actions">
+      <button type="button" class="compact" commandfor="story-sheet" command="close" autofocus>cancel</button>
+      <button type="button" class="primary" commandfor="story-sheet" command="close">add</button>
+    </div>
   </header>
   <section>A dialog that rises from the bottom on a phone and is a centred panel elsewhere.</section>
-  <footer class="actions">
-    <button type="button" class="quiet" commandfor="story-sheet" command="close">cancel</button>
-    <button type="button" class="primary" commandfor="story-sheet" command="close">add</button>
-  </footer>
 </dialog></div>
   <figcaption class="min-w-0">
     <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Sheet</span>::new(<span class="text-brand">&#34;story-sheet&#34;</span>, <span class="text-brand">&#34;add a server&#34;</span>)
-    .close(<span class="text-brand">&#34;close&#34;</span>)
+    .close(<span class="text-brand">&#34;cancel&#34;</span>)
     .body(
         <span class="text-brand">&#34;A dialog that rises from the bottom on a phone and is a centred panel elsewhere.&#34;</span>,
     )
-    .action(kit::<span class="text-strong">Button</span>::quiet(<span class="text-brand">&#34;cancel&#34;</span>).closes(<span class="text-brand">&#34;story-sheet&#34;</span>))
     .action(kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;add&#34;</span>).closes(<span class="text-brand">&#34;story-sheet&#34;</span>))</pre>
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;sheet&#34; closedby=&#34;any&#34; aria-labelledby=&#34;story-sheet-title&#34; id=&#34;story-sheet&#34; data-init=&#34;(r =&#38;#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#38;#62; (n =&#38;#62; n != r._kitinset &#38;#38;&#38;#38; (r._kitinset = n, r.style.setProperty(&#38;#39;--keyboard-inset&#38;#39;, n + &#38;#39;px&#38;#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#38;#39;resize&#38;#39;, r._kitkeyboard), visualViewport.addEventListener(&#38;#39;scroll&#38;#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;#38;&#38;#38; document.documentElement)&#34;&#62;
-  &#60;header&#62;
+  &#60;header class=&#34;frost&#34;&#62;
     &#60;h2 id=&#34;story-sheet-title&#34;&#62;add a server&#60;/h2&#62;
-    &#60;button type=&#34;button&#34; class=&#34;quiet&#34; commandfor=&#34;story-sheet&#34; command=&#34;close&#34;&#62;close&#60;/button&#62;
+    &#60;div class=&#34;actions&#34;&#62;
+      &#60;button type=&#34;button&#34; class=&#34;compact&#34; commandfor=&#34;story-sheet&#34; command=&#34;close&#34; autofocus&#62;cancel&#60;/button&#62;
+      &#60;button type=&#34;button&#34; class=&#34;primary&#34; commandfor=&#34;story-sheet&#34; command=&#34;close&#34;&#62;add&#60;/button&#62;
+    &#60;/div&#62;
   &#60;/header&#62;
   &#60;section&#62;A dialog that rises from the bottom on a phone and is a centred panel elsewhere.&#60;/section&#62;
-  &#60;footer class=&#34;actions&#34;&#62;
-    &#60;button type=&#34;button&#34; class=&#34;quiet&#34; commandfor=&#34;story-sheet&#34; command=&#34;close&#34;&#62;cancel&#60;/button&#62;
-    &#60;button type=&#34;button&#34; class=&#34;primary&#34; commandfor=&#34;story-sheet&#34; command=&#34;close&#34;&#62;add&#60;/button&#62;
-  &#60;/footer&#62;
 &#60;/dialog&#62;</pre></div>
 </details>
   </figcaption>
@@ -325,9 +329,11 @@
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="sheet" closedby="any" aria-labelledby="story-loads-title" id="story-loads" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)" data-url="/stub/sheet" data-on:command="evt.command == 'show-modal' &amp;&amp; (s => (s.replaceChildren(), s.ariaBusy = 'true', @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(':scope > section'))" data-on:datastar-fetch="evt.detail.el === el &amp;&amp; ['error', 'retries-failed'].includes(evt.detail.type) &amp;&amp; el.close()">
-  <header>
+  <header class="frost">
     <h2 id="story-loads-title">move to</h2>
-    <button type="button" class="quiet" commandfor="story-loads" command="close">close</button>
+    <div class="actions">
+      <button type="button" class="compact" commandfor="story-loads" command="close" autofocus>close</button>
+    </div>
   </header>
   <section></section>
 </dialog></div>
@@ -336,9 +342,11 @@
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;sheet&#34; closedby=&#34;any&#34; aria-labelledby=&#34;story-loads-title&#34; id=&#34;story-loads&#34; data-init=&#34;(r =&#38;#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#38;#62; (n =&#38;#62; n != r._kitinset &#38;#38;&#38;#38; (r._kitinset = n, r.style.setProperty(&#38;#39;--keyboard-inset&#38;#39;, n + &#38;#39;px&#38;#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#38;#39;resize&#38;#39;, r._kitkeyboard), visualViewport.addEventListener(&#38;#39;scroll&#38;#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;#38;&#38;#38; document.documentElement)&#34; data-url=&#34;/stub/sheet&#34; data-on:command=&#34;evt.command == &#39;show-modal&#39; &#38;amp;&#38;amp; (s =&#62; (s.replaceChildren(), s.ariaBusy = &#39;true&#39;, @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(&#39;:scope &#62; section&#39;))&#34; data-on:datastar-fetch=&#34;evt.detail.el === el &#38;amp;&#38;amp; [&#39;error&#39;, &#39;retries-failed&#39;].includes(evt.detail.type) &#38;amp;&#38;amp; el.close()&#34;&#62;
-  &#60;header&#62;
+  &#60;header class=&#34;frost&#34;&#62;
     &#60;h2 id=&#34;story-loads-title&#34;&#62;move to&#60;/h2&#62;
-    &#60;button type=&#34;button&#34; class=&#34;quiet&#34; commandfor=&#34;story-loads&#34; command=&#34;close&#34;&#62;close&#60;/button&#62;
+    &#60;div class=&#34;actions&#34;&#62;
+      &#60;button type=&#34;button&#34; class=&#34;compact&#34; commandfor=&#34;story-loads&#34; command=&#34;close&#34; autofocus&#62;close&#60;/button&#62;
+    &#60;/div&#62;
   &#60;/header&#62;
   &#60;section&#62;&#60;/section&#62;
 &#60;/dialog&#62;</pre></div>
@@ -361,9 +369,11 @@
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="sheet" closedby="any" aria-labelledby="story-wrapped-title" id="story-wrapped" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)">
-  <header>
+  <header class="frost">
     <h2 id="story-wrapped-title">rename</h2>
-    <button type="button" class="quiet" commandfor="story-wrapped" command="close">close</button>
+    <div class="actions">
+      <button type="button" class="compact" commandfor="story-wrapped" command="close" autofocus>close</button>
+    </div>
   </header>
   <section>
   <p>The sheet holds whatever the block renders.</p>
@@ -376,9 +386,11 @@
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;sheet&#34; closedby=&#34;any&#34; aria-labelledby=&#34;story-wrapped-title&#34; id=&#34;story-wrapped&#34; data-init=&#34;(r =&#38;#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#38;#62; (n =&#38;#62; n != r._kitinset &#38;#38;&#38;#38; (r._kitinset = n, r.style.setProperty(&#38;#39;--keyboard-inset&#38;#39;, n + &#38;#39;px&#38;#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#38;#39;resize&#38;#39;, r._kitkeyboard), visualViewport.addEventListener(&#38;#39;scroll&#38;#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;#38;&#38;#38; document.documentElement)&#34;&#62;
-  &#60;header&#62;
+  &#60;header class=&#34;frost&#34;&#62;
     &#60;h2 id=&#34;story-wrapped-title&#34;&#62;rename&#60;/h2&#62;
-    &#60;button type=&#34;button&#34; class=&#34;quiet&#34; commandfor=&#34;story-wrapped&#34; command=&#34;close&#34;&#62;close&#60;/button&#62;
+    &#60;div class=&#34;actions&#34;&#62;
+      &#60;button type=&#34;button&#34; class=&#34;compact&#34; commandfor=&#34;story-wrapped&#34; command=&#34;close&#34; autofocus&#62;close&#60;/button&#62;
+    &#60;/div&#62;
   &#60;/header&#62;
   &#60;section&#62;
   &#60;p&#62;The sheet holds whatever the block renders.&#60;/p&#62;
@@ -405,7 +417,7 @@
     </div>
     <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
       <dt><a href="#Sheet.action" class="text-strong">action</a></dt>
-      <dd class="m-0"><span class="block text-fine text-muted">sends</span>What the button in its foot asks.</dd>
+      <dd class="m-0"><span class="block text-fine text-muted">sends</span>What the button in its head asks.</dd>
       <dd class="m-0"><span class="block text-fine text-muted">answer with</span><code class="text-strong">kit::Sheet::dismiss(id)</code> once the work is done, beside what changed.</dd>
     </div>
   </dl>
@@ -436,7 +448,7 @@
   <div id="Sheet.close" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">close(label: Text)</dt>
     <dd class="m-0 grid gap-2 text-ink">
-      <span>A close button in its header, saying <code class="text-strong">label</code>. Without one it closes from its actions, a press outside it, or Escape.</span>
+      <span>A compact button in its head that closes it, saying <code class="text-strong">label</code>, before its actions: <code class="text-strong">&#34;cancel&#34;</code> on one with a verb, <code class="text-strong">&#34;close&#34;</code> on one without. Without one it closes from its actions, a press outside it, or Escape.</span>
     </dd>
   </div>
   <div id="Sheet.body" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -448,7 +460,8 @@
   <div id="Sheet.action" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">action(button: Button)</dt>
     <dd class="m-0 grid gap-2 text-ink">
-      <span>An action along its foot, after any already given: <code class="text-strong">kit::Button::quiet(&#34;cancel&#34;).closes(&#34;add&#34;)</code>.</span>
+      <span>An action at the end of its head, after any already given: <code class="text-strong">kit::Button::primary(&#34;add&#34;).post(&#34;/add&#34;)</code>, or <code class="text-strong">kit::Button::bordered(&#34;delete&#34;).bad().compact()</code> where it destroys.</span>
+      <span>The head comes before the body, so of the actions that <a href="../buttons/#Button">sends</a> a form in it, the first is the one Enter in a field presses, ahead of the form&#39;s own submit. Where that is not what Enter should do, leave the form&#39;s actions in the form.</span>
     </dd>
   </div>
 </dl>
@@ -558,6 +571,86 @@ kit::<span class="text-strong">Confirm</span>::new(<span class="text-brand">&#34
 </section>
 
 
+<section id="Menu" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Menu</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/menus/#MenuPanel">MenuPanel for GPUI</a><a href="#Menu-contract">contract</a></div></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Rows of actions over the page: <code class="text-strong">kit::Menu::new(&#34;track-1&#34;, &#34;track&#34;).item(kit::Button::standard(&#34;play next&#34;).post(url))</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A <a href="../buttons/#Button">Button</a> opens it with <a href="../buttons/#Button">opens_menu</a>, and it sits under that button, turning to the side with room. The arrow keys, Home and End move through the rows; choosing one, Escape and a press outside close it. Each item is a button of any weight, drawn as a row: one that goes somewhere takes <a href="../buttons/#Button">href</a>, one that cannot be undone <a href="../buttons/#Button">bad</a>. A row named for something from outside the app keeps its case with <code class="text-strong">.class(&#34;normal-case&#34;)</code>.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><button type="button" commandfor="story-menu" command="toggle-popover" aria-haspopup="menu">more</button>
+<div class="menu" popover role="menu" aria-label="Archangel" id="story-menu" data-on:toggle="evt.newState == &#39;open&#39; &#38;&#38; el.querySelector(&#39;[role=menuitem]:not(:disabled)&#39;)?.focus()" data-on:keydown="(i =&#62; (at =&#62; (n =&#62; n == null || (evt.preventDefault(), i.at(n % i.length)?.focus()))({ArrowDown: at + 1, ArrowUp: at &#62; 0 ? at - 1 : -1, Home: 0, End: -1}[evt.key]))(i.indexOf(document.activeElement)))([...el.querySelectorAll(&#39;[role=menuitem]:not(:disabled)&#39;)])" data-on:click="evt.target.closest(&#39;[role=menuitem]&#39;) &#38;&#38; el.hidePopover()"><p class="heading">Archangel</p><button type="button" class="standard" data-url="/stub/slow" data-indicator="_busyfc1e434ea2e6" data-class:busy="$_busyfc1e434ea2e6" data-attr:disabled="$_busyfc1e434ea2e6" data-on:click="@post(el.dataset.url)" role="menuitem">play next</button><a class="button standard" href="#Menu" role="menuitem">go to the record</a><hr><button type="button" class="standard bad" data-url="/stub/slow?remove" data-indicator="_busy2d5c49b6349f" data-class:busy="$_busy2d5c49b6349f" data-attr:disabled="$_busy2d5c49b6349f" data-on:click="@post(el.dataset.url)" role="menuitem">remove from the queue</button></div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{{ kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;more&#34;</span>).opens_menu(<span class="text-brand">&#34;story-menu&#34;</span>) }}
+{{ kit::<span class="text-strong">Menu</span>::new(<span class="text-brand">&#34;story-menu&#34;</span>, <span class="text-brand">&#34;Archangel&#34;</span>)
+    .heading(<span class="text-brand">&#34;Archangel&#34;</span>)
+    .item(kit::<span class="text-strong">Button</span>::standard(<span class="text-brand">&#34;play next&#34;</span>).post(<span class="text-brand">&#34;/stub/slow&#34;</span>))
+    .item(kit::<span class="text-strong">Button</span>::standard(<span class="text-brand">&#34;go to the record&#34;</span>).href(<span class="text-brand">&#34;#Menu&#34;</span>))
+    .separator()
+    .item(kit::<span class="text-strong">Button</span>::standard(<span class="text-brand">&#34;remove from the queue&#34;</span>).bad().post(<span class="text-brand">&#34;/stub/slow?remove&#34;</span>)) }}</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; commandfor=&#34;story-menu&#34; command=&#34;toggle-popover&#34; aria-haspopup=&#34;menu&#34;&#62;more&#60;/button&#62;
+&#60;div class=&#34;menu&#34; popover role=&#34;menu&#34; aria-label=&#34;Archangel&#34; id=&#34;story-menu&#34; data-on:toggle=&#34;evt.newState == &#38;#39;open&#38;#39; &#38;#38;&#38;#38; el.querySelector(&#38;#39;[role=menuitem]:not(:disabled)&#38;#39;)?.focus()&#34; data-on:keydown=&#34;(i =&#38;#62; (at =&#38;#62; (n =&#38;#62; n == null || (evt.preventDefault(), i.at(n % i.length)?.focus()))({ArrowDown: at + 1, ArrowUp: at &#38;#62; 0 ? at - 1 : -1, Home: 0, End: -1}[evt.key]))(i.indexOf(document.activeElement)))([...el.querySelectorAll(&#38;#39;[role=menuitem]:not(:disabled)&#38;#39;)])&#34; data-on:click=&#34;evt.target.closest(&#38;#39;[role=menuitem]&#38;#39;) &#38;#38;&#38;#38; el.hidePopover()&#34;&#62;&#60;p class=&#34;heading&#34;&#62;Archangel&#60;/p&#62;&#60;button type=&#34;button&#34; class=&#34;standard&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busyfc1e434ea2e6&#34; data-class:busy=&#34;$_busyfc1e434ea2e6&#34; data-attr:disabled=&#34;$_busyfc1e434ea2e6&#34; data-on:click=&#34;@post(el.dataset.url)&#34; role=&#34;menuitem&#34;&#62;play next&#60;/button&#62;&#60;a class=&#34;button standard&#34; href=&#34;#Menu&#34; role=&#34;menuitem&#34;&#62;go to the record&#60;/a&#62;&#60;hr&#62;&#60;button type=&#34;button&#34; class=&#34;standard bad&#34; data-url=&#34;/stub/slow?remove&#34; data-indicator=&#34;_busy2d5c49b6349f&#34; data-class:busy=&#34;$_busy2d5c49b6349f&#34; data-attr:disabled=&#34;$_busy2d5c49b6349f&#34; data-on:click=&#34;@post(el.dataset.url)&#34; role=&#34;menuitem&#34;&#62;remove from the queue&#60;/button&#62;&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Menu-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Menu</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a>, for <a href="#Menu.item" class="text-strong">item</a></li>
+  </ul>
+  <h3>holds</h3>
+  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Menu.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(id: Text, label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>An empty menu with the id a button opens it by, named <code class="text-strong">label</code> for a screen reader.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Menu.item" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">item(button: Button)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A row doing what <code class="text-strong">button</code> does.</span>
+    </dd>
+  </div>
+  <div id="Menu.heading" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">heading(words: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What the rows after it are about: the thing the menu acts on, or a group&#39;s name. It keeps its case.</span>
+    </dd>
+  </div>
+  <div id="Menu.separator" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">separator()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A rule between two groups of rows.</span>
+    </dd>
+  </div>
+  <div id="Menu.manual" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">manual()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Filled, placed, opened and closed by the page&#39;s own script rather than by a button: one menu for every row of a list, opened at the pointer. The script sets <code class="text-strong">left</code> and <code class="text-strong">top</code>, calls <code class="text-strong">showPopover()</code>, and keeps its own keys.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
 <nav aria-label="Next and previous" class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control">
   <a href="../flash/" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>flash messages</a>
   <a href="../cards/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>cards and lists</a>
@@ -567,19 +660,19 @@ kit::<span class="text-strong">Confirm</span>::new(<span class="text-brand">&#34
 </div>
 <dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
-  <header data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
+  <header class="frost" data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
     <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
+    <div class="actions">
+      <button type="button" class="compact" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
+      <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:compact="$_kitconfirm.bad"
+        data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
+        data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form)}) : @post($_kitconfirm.url)"></button>
+    </div>
   </header>
   <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>
   <p id="kit-confirm-detail" hidden data-text="$_kitconfirm.detail" data-attr:hidden="!$_kitconfirm.detail"></p>
   <section id="kit-confirm-preview" data-attr:aria-busy="$_kitconfirm.ready ? 'false' : 'true'"
     data-effect="$_kitconfirm.n &amp;&amp; (el._kitpreview?.abort(), el.replaceChildren(), document.getElementById('kit-confirm-error').hidden = true, $_kitconfirm.preview &amp;&amp; @get($_kitconfirm.preview, {requestCancellation: el._kitpreview = new AbortController()}))"></section>
-  <footer class="actions">
-    <button type="button" class="quiet" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
-    <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:fill="$_kitconfirm.bad"
-      data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
-      data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form)}) : @post($_kitconfirm.url)"></button>
-  </footer>
 </dialog>
 <div id="flash-failures" hidden data-failed="That did not work. Try again." data-unreachable="The storybook&#39;s server could not be reached."
   data-on:datastar-fetch__document="(d => d.type == 'error' &amp;&amp; d.argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (m => m &amp;&amp; !d.el?.dataset?.reopenUrl &amp;&amp; dispatchEvent(new CustomEvent('kit-flash', {detail: {message: m, bad: true}})))(d.type == 'error' ? el.dataset.failed : d.type == 'retries-failed' ? el.dataset.unreachable : ''))(evt.detail)"></div>
