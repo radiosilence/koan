@@ -7,10 +7,10 @@
 //! the Mac's fields move them, the clipboard and undo work, a line too long
 //! for the field scrolls to keep the caret in view, and a screen reader
 //! hears a text field with its value and selection. The look is kōan's:
-//! the type and ground of a `control`, no bezel and no focus ring (the
-//! caret says where typing goes), the selection the accent at 30 %, the
-//! placeholder in `muted`, and the caret a shader quad whose blink draws
-//! nothing.
+//! `control` type on a translucent ground that lets the wash through, a step
+//! stronger under the pointer, with no outline, and the focus ring while it
+//! has the keyboard; the selection the accent at 30 %, the placeholder in
+//! `muted`, and the caret a shader quad whose blink draws nothing.
 
 mod actions;
 mod element;
@@ -40,20 +40,39 @@ use crate::theme::{KoanStyled, Look, Space, TypeRole};
 /// What a `TextArea` edits: a `FieldState` made with `.rows(n)`.
 pub type AreaState = FieldState;
 
-/// A text field: `control` type in `ink` on a square `surface` field with no
-/// bezel, or on nothing at all without `ground`, as the sidebar's search is.
-/// As on the Mac, a field draws no focus ring: the caret shows where typing
-/// goes, and the field answers taking the keyboard with a line drawn under
+/// What a field stands on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Frame {
+    /// The translucent ground, a control's padding round the text.
+    Ground,
+    /// The ground at a compact button's height.
+    Compact,
+    /// The line of text it edits, across its place, underlined while pointed
+    /// at or typed in.
+    InPlace,
+    /// Nothing.
+    Bare,
+    /// Nothing, and a finger's height under touch.
+    Cell,
+}
+
+/// A text field: `control` type in `ink` on a square, translucent ground, or
+/// on nothing at all when `bare`, as the sidebar's search is. It has no
+/// outline unless what it holds is refused (`error`), and takes the focus
+/// ring while it has the keyboard, however it came by it. A bare one shows
+/// only its caret, and answers taking the keyboard with a line drawn under
 /// it. The owner makes the state
 /// (`cx.new(|cx| FieldState::new(window, cx))`), which carries the
 /// placeholder, drawn in `muted`.
 #[derive(IntoElement)]
 pub struct TextField {
     state: Entity<FieldState>,
-    ground: bool,
-    /// Bare, and a finger's height under touch.
-    cell: bool,
+    frame: Frame,
     disabled: bool,
+    error: bool,
+    /// Its focus ring inside its edge, so it does not cross the control it
+    /// is joined to.
+    joined: bool,
     role: TypeRole,
     label: Option<SharedString>,
     width: Option<FieldWidth>,
@@ -95,9 +114,10 @@ impl TextField {
     pub fn new(state: &Entity<FieldState>) -> Self {
         Self {
             state: state.clone(),
-            ground: true,
-            cell: false,
+            frame: Frame::Ground,
             disabled: false,
+            error: false,
+            joined: false,
             role: TypeRole::Control,
             label: None,
             width: None,
@@ -131,9 +151,39 @@ impl TextField {
         self
     }
 
+    /// What it holds was refused: outlined in `bad`. Say why under it, in
+    /// `fine` and `bad` (`form_text`).
+    pub fn error(mut self, error: bool) -> Self {
+        self.error = error;
+        self
+    }
+
+    /// In `meta`, as tall as a compact button: in a dense row, beside one.
+    pub fn compact(mut self) -> Self {
+        self.frame = Frame::Compact;
+        self.role = TypeRole::Meta;
+        self
+    }
+
+    /// Edited in place: the text it holds rather than a box, in `body`
+    /// across its place, with a hairline under it under the pointer and the
+    /// accent's while it has the keyboard, in the focus ring's stead. A
+    /// page's title takes its own `role` after this.
+    pub fn in_place(mut self) -> Self {
+        self.frame = Frame::InPlace;
+        self.role = TypeRole::Body;
+        self
+    }
+
     /// No field of its own, on the page's ground.
     pub fn bare(mut self) -> Self {
-        self.ground = false;
+        self.frame = Frame::Bare;
+        self
+    }
+
+    /// Joined to a control at its edge (a copy field's button).
+    pub(super) fn joined(mut self) -> Self {
+        self.joined = true;
         self
     }
 
@@ -141,8 +191,7 @@ impl TextField {
     /// anywhere across a finger's height, and a tap there keeps the
     /// keyboard, rather than its line of text alone.
     pub fn cell(mut self) -> Self {
-        self.ground = false;
-        self.cell = true;
+        self.frame = Frame::Cell;
         self
     }
 }
@@ -153,17 +202,39 @@ impl RenderOnce for TextField {
         let id = gpui::ElementId::from(("koan-field", self.state.entity_id().as_u64()));
         let answers = super::Answerer::of(&id, window, cx);
         let focused = self.state.read(cx).focus.is_focused(window);
-        let tall = self.cell && look.touch;
-        // Taking the keyboard is answered by a line drawn under the field,
-        // once each time.
+        let tall = self.frame == Frame::Cell && look.touch;
+        let grounded = matches!(self.frame, Frame::Ground | Frame::Compact);
+        let in_place = self.frame == Frame::InPlace;
+        let pointer = super::pointer(&super::child(&id, "pointer"), window, cx);
+        let hovered = !self.disabled && pointer.read(cx).hovered;
+        // Taking the keyboard is answered, where nothing else shows it, by a
+        // line drawn under the field, once each time.
         let was = window.use_keyed_state(super::child(&id, "focused"), cx, |_, _| focused);
         if *was.read(cx) != focused {
             was.update(cx, |was, _| *was = focused);
-            if focused {
+            if focused && !grounded && !in_place {
                 answers.start(super::Answer::Sweep, look.accent.hsla(), cx);
             }
         }
-        div()
+        let underline = in_place.then(|| {
+            let lit = if self.error {
+                look.palette.bad.hsla()
+            } else if focused {
+                look.accent.hsla()
+            } else {
+                look.palette.rule.hsla()
+            };
+            super::fade(
+                super::child(&id, "underline"),
+                hovered || focused || self.error,
+                gpui::transparent_black(),
+                lit,
+                window,
+                cx,
+            )
+        });
+        let lit = grounded.then(|| lit_ground(&id, hovered, &look, window, cx));
+        super::track(div().id(super::child(&id, "frame")), &pointer)
             .relative()
             .flex()
             .items_center()
@@ -174,16 +245,29 @@ impl RenderOnce for TextField {
                     .w_full()
                     .min_w(look.sized(FieldWidth::Name.points().unwrap_or_default())),
             })
-            .when(self.ground, |field| {
+            .when(grounded, |field| {
+                let (x, y) = if self.frame == Frame::Compact {
+                    (Space::S, Space::Xs)
+                } else {
+                    (Space::M, Space::S)
+                };
                 field
-                    .px(look.space(Space::M))
-                    .py(look.space(Space::S))
+                    .px(look.space(x))
+                    .py(look.space(y))
                     .min_h(look.target())
-                    .bg(look.palette.surface.hsla())
+                    .bg(look.palette.field.hsla())
+            })
+            .when_some(underline, |field, color| {
+                field
+                    .w_full()
+                    .py(look.space(Space::Xs))
+                    .border_b(look.hairline)
+                    .border_color(color)
             })
             .when(self.disabled, |field| {
                 field.opacity(crate::theme::DISABLED_OPACITY)
             })
+            .children(lit)
             .child(
                 editor(&self.state, &id, self.label, !self.disabled, window, cx)
                     .map(|editor| {
@@ -214,11 +298,41 @@ impl RenderOnce for TextField {
                 )
             })
             .children(answers.layer(window, cx))
+            .children((grounded && self.error).then(|| outline(&look)))
+            .children((grounded && focused).then(|| {
+                let ring = super::ring_around(&look);
+                if self.joined { ring.inset_0() } else { ring }
+            }))
     }
 }
 
+/// What a field's ground takes on under the pointer, over `field`: what
+/// brings it to `field_hover`, fading as every control's fill does.
+fn lit_ground(
+    id: &gpui::ElementId,
+    hovered: bool,
+    look: &Look,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::AnyElement {
+    let (rest, lit) = (look.palette.field.hsla(), look.palette.field_hover.hsla());
+    let step = lit.alpha((lit.a - rest.a) / (1.0 - rest.a));
+    let transition = super::transition(super::child(id, "lit"), hovered, window, cx);
+    super::fill(step, &transition)
+}
+
+/// The outline of a field whose value was refused, inside its edge so it
+/// moves nothing.
+fn outline(look: &Look) -> gpui::Div {
+    div()
+        .absolute()
+        .inset_0()
+        .border(look.hairline)
+        .border_color(look.palette.bad.hsla())
+}
+
 /// Several lines of text pasted or typed (a measurement's rows): `control`
-/// type in `ink` on a square `surface` ground, as a `TextField`, the state
+/// type in `ink` on the ground and with the ring of a `TextField`, the state
 /// made with `.rows(n)` for its height in lines.
 #[derive(IntoElement)]
 pub struct TextArea {
@@ -246,17 +360,24 @@ impl RenderOnce for TextArea {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = Look::of(window, cx);
         let id = gpui::ElementId::from(("koan-area", self.state.entity_id().as_u64()));
+        let focused = self.state.read(cx).focus.is_focused(window);
+        let pointer = super::pointer(&super::child(&id, "pointer"), window, cx);
+        let hovered = pointer.read(cx).hovered;
         // The width of what holds it: in a row, beside a label, it would
         // otherwise shrink to the text it holds.
-        div()
+        super::track(div().id(super::child(&id, "frame")), &pointer)
+            .relative()
             .w_full()
-            .p(look.space(Space::S))
-            .bg(look.palette.surface.hsla())
+            .px(look.space(Space::M))
+            .py(look.space(Space::S))
+            .bg(look.palette.field.hsla())
+            .child(lit_ground(&id, hovered, &look, window, cx))
             .child(
                 editor(&self.state, &id, self.label, true, window, cx)
                     .text_role(TypeRole::Control, &look)
                     .text_color(look.palette.ink.hsla()),
             )
+            .children(focused.then(|| super::ring_around(&look)))
     }
 }
 

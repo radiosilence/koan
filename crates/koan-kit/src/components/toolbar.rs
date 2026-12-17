@@ -121,17 +121,9 @@ impl RenderOnce for Toolbar {
             .pr(ToolbarMetrics::INSET)
             .gap(ToolbarMetrics::ITEM_GAP)
             // With the wash under the whole window the toolbar has no
-            // ground and meets the page at a hairline; otherwise it is on
-            // `bg`, flush with the page.
-            .map(|d| {
-                if self.flush {
-                    d
-                } else if KoanTheme::washes_window(cx) {
-                    d.border_b(look.hairline)
-                        .border_color(look.palette.rule.hsla())
-                } else {
-                    d.bg(look.palette.bg.hsla())
-                }
+            // ground; otherwise it is on `bg`. Neither has a rule under it.
+            .when(!self.flush && !KoanTheme::washes_window(cx), |d| {
+                d.bg(look.palette.bg.hsla())
             })
             .children(self.leading)
             .child(
@@ -394,7 +386,7 @@ impl RenderOnce for TextTrigger {
 }
 
 /// What a toolbar says while things are picked, the Mac's selection bar: how
-/// many, in `muted`, then what can be done to them as text buttons in the
+/// many, in `ink`, then what can be done to them as text buttons in the
 /// accent, the toolbar's group spacing between each.
 #[derive(IntoElement)]
 pub struct ToolbarSelection {
@@ -440,7 +432,7 @@ impl RenderOnce for ToolbarSelection {
             .child(
                 div()
                     .text_role(crate::theme::TypeRole::Control, &look)
-                    .text_color(look.palette.muted.hsla())
+                    .text_color(look.palette.ink.hsla())
                     .whitespace_nowrap()
                     .child(self.count),
             )

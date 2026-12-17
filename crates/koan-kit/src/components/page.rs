@@ -277,7 +277,7 @@ impl RenderOnce for PageHeader {
             .w_full()
             .flex()
             .items_start()
-            .gap(look.spaced(18.0))
+            .gap(look.space(Space::L))
             .children(self.art)
             .child(
                 div()
@@ -285,7 +285,7 @@ impl RenderOnce for PageHeader {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .gap(look.spaced(6.0))
+                    .gap(look.space(Space::Xs))
                     .when(!self.lead.is_empty(), |d| {
                         d.child(
                             div()
@@ -373,7 +373,7 @@ impl PageHeader {
             .w_full()
             .flex()
             .flex_col()
-            .gap(look.spaced(10.0))
+            .gap(look.space(Space::S))
             .children(self.art)
             .child(title)
             .when(self.detail.is_some() || !self.badges.is_empty(), |d| {

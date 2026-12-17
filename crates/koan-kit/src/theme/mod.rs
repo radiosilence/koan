@@ -48,6 +48,10 @@ pub enum Tone {
     Accent,
     /// What failed, or cannot be undone.
     Bad,
+    /// What works: connected, done, moving.
+    Ok,
+    /// What works but needs attention.
+    Warn,
 }
 
 /// The theme global: what the person chose (text size, icons, the wash,
@@ -879,6 +883,8 @@ impl Look {
             Tone::Strong => p.strong.hsla(),
             Tone::Muted => p.muted.hsla(),
             Tone::Bad => p.bad.hsla(),
+            Tone::Ok => p.ok.hsla(),
+            Tone::Warn => p.warn.hsla(),
             Tone::Accent => self.accent.hsla(),
         }
     }
