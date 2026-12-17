@@ -39,6 +39,10 @@ crates/
 │                  the components. Knows nothing of the engine or of kōan's
 │                  data. Not published.
 │
+├── koan-update/   Library. koan-kit's updater without its interface, so
+│                  that the XPC service a sandboxed app updates through
+│                  links no GPUI. Not published.
+│
 └── koan-cli/      Binary crate. The `koan` executable.
                    Thin entry point: clap CLI, logger, signal handling.
                    Depends on koan-core, koan-tui and koan-server.
@@ -51,7 +55,7 @@ apps/
                    shared library. No Rust of its own.
 ```
 
-Eight crates, one workspace. `koan-core` is the engine; `koan-tui`, `koan-server` and `koan-runtime` are three front doors onto it, `koan-ffi` binds `koan-runtime` for Swift and Kotlin, and `koan-gui` is the kōan GUI app in GPUI, drawn from `koan-kit`, its design system, which depends on neither the engine nor kōan's data; `koan-cli` is the binary that ties the first two together. Dependency rule, enforced by Cargo: business logic lives in `koan-core`, and the front doors are shims over it. `koan-tui` and `koan-server` depend only on `koan-core`. `koan-runtime` also embeds `koan-server`, as `koan-cli` does for the TUI, so an app can share its own library (`koan-runtime/src/serve.rs`). `koan-gui` depends on `koan-runtime` and drives `KoanEngine` as the Mac app does, with no bindings in between; nothing but the native apps' bindings depends on `koan-ffi`. `koan-ffi` is a crate of its own because uniffi names every symbol after the crate that exports it: it re-declares each of `koan-runtime`'s records for `uniffi::remote`, which the compiler checks against the original, and wraps its objects with delegating exports, so the Swift and Kotlin bindings stay `koan_ffi`'s. If you want a different UI, write against `koan-core` -- the CLI owns zero business logic.
+Ten crates, one workspace. `koan-core` is the engine; `koan-tui`, `koan-server` and `koan-runtime` are three front doors onto it, `koan-ffi` binds `koan-runtime` for Swift and Kotlin, and `koan-gui` is the kōan GUI app in GPUI, drawn from `koan-kit`, its design system, which depends on neither the engine nor kōan's data; `koan-cli` is the binary that ties the first two together. Dependency rule, enforced by Cargo: business logic lives in `koan-core`, and the front doors are shims over it. `koan-tui` and `koan-server` depend only on `koan-core`. `koan-runtime` also embeds `koan-server`, as `koan-cli` does for the TUI, so an app can share its own library (`koan-runtime/src/serve.rs`). `koan-gui` depends on `koan-runtime` and drives `KoanEngine` as the Mac app does, with no bindings in between; nothing but the native apps' bindings depends on `koan-ffi`. `koan-ffi` is a crate of its own because uniffi names every symbol after the crate that exports it: it re-declares each of `koan-runtime`'s records for `uniffi::remote`, which the compiler checks against the original, and wraps its objects with delegating exports, so the Swift and Kotlin bindings stay `koan_ffi`'s. If you want a different UI, write against `koan-core` -- the CLI owns zero business logic.
 
 ### Two front doors for UIs, and when to use which
 

@@ -1,36 +1,60 @@
 //! kōan on koan-kit's updater: who kōan is, the files its releases carry,
-//! and its two settings (`updates.auto`, `updates.channel`), which live in
-//! `config.toml` with the rest and reach the updater through `follow`.
+//! what it does about the library as it moves between releases and builds
+//! from main, and its two settings (`updates.auto`, `updates.channel`),
+//! which live in `config.toml` with the rest and reach the updater through
+//! `follow`.
 
 use std::sync::Arc;
 
+use koan_core::db::release_copy::ReleaseCopy;
 use koan_kit::app::*;
-use koan_kit::update::{self, Cask, Channel, Prefs, Updater};
+use koan_kit::update::{self, Cask, Channel, Data, Entered, Prefs, Product, Updater};
 use koan_runtime::{KoanEngine, Settings};
 
 use super::about::{BUILD, VERSION};
 use crate::theme::Tone;
 
-pub fn init(engine: &Arc<KoanEngine>, cx: &mut App) {
+fn library() -> ReleaseCopy {
+    ReleaseCopy::new(&koan_core::config::db_path(), &koan_core::places::state())
+}
+
+/// Called first in `main`: a process started to finish an update does that
+/// and exits here.
+pub fn enter() -> Entered {
+    update::enter(Some(Data {
+        keep: || {
+            library()
+                .keep()
+                .map_err(|e| format!("the library could not be copied first: {e}"))
+        },
+        can_put_back: || library().check().map_err(|e| e.to_string()),
+        put_back: || library().put_back().map(drop).map_err(|e| e.to_string()),
+    }))
+}
+
+pub fn init(engine: &Arc<KoanEngine>, entered: Entered, cx: &mut App) {
+    // A release that has opened the library is past needing the copy.
+    if !update::is_main(VERSION) {
+        cx.background_executor()
+            .spawn(async { library().forget() })
+            .detach();
+    }
     update::init(
         Updater {
-            name: "kōan",
-            repo: "radiosilence/koan",
-            version: VERSION,
-            build: BUILD,
-            dmg: "Koan.dmg",
-            appimage: "koan-gui",
-            casks: &[
-                Cask {
+            product: Product {
+                name: "kōan",
+                repo: "radiosilence/koan",
+                version: VERSION,
+                dmg: "Koan.dmg",
+                appimage: "koan-gui",
+                cask: Some(Cask {
                     token: "koan-app",
                     upgrade: "brew upgrade --cask radiosilence/tap/koan-app",
-                },
-                // `version :latest`, which only --greedy upgrades.
-                Cask {
-                    token: "koan-app@main",
-                    upgrade: "brew upgrade --cask --greedy radiosilence/tap/koan-app@main",
-                },
-            ],
+                }),
+            },
+            build: BUILD,
+            entered,
+            helper: None,
             cache: koan_core::places::cache(),
             state: koan_core::places::state(),
             window: crate::app::main_window,

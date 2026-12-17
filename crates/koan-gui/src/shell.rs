@@ -571,7 +571,7 @@ impl Shell {
                     div().id("koan-menu").child(ToolbarButton::new(
                         "koan-menu-button",
                         Icon::More,
-                        crate::platform::about::NAME,
+                        "kōan",
                     )),
                     |this: &mut Self| &mut this.koan_menu,
                     |_, window, cx| {

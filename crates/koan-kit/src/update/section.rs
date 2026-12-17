@@ -25,14 +25,15 @@ pub fn section(
     cx: &App,
 ) -> Option<AnyElement> {
     let updates = cx.try_global::<Updates>()?;
-    let name = updates.app.name;
+    let name = updates.app.product.name;
+    let version = updates.app.product.version;
     let told = match &updates.install {
         Install::Unknown | Install::Source => return None,
         Install::Told(why) => Some(why.clone()),
-        Install::Bundle { .. } | Install::AppImage(_) => None,
+        Install::Bundle { .. } | Install::AppImage(_) | Install::Helper(_) => None,
     };
     let auto = prefs.auto;
-    let channel = prefs.channel_for(updates.app.version);
+    let channel = prefs.channel_for(version);
     let state = updates.state.clone();
     let label = if told.is_some() {
         "Check for new versions"
@@ -60,16 +61,26 @@ pub fn section(
             format!("{name} {v} is downloaded, and installed when {name} quits"),
             Tone::Ink,
         )),
+        State::Ahead { release, .. } => Some((
+            format!("This build from main is ahead of the latest release, {release}"),
+            Tone::Muted,
+        )),
         State::Available { version, .. } => Some((format!("{name} {version} is out"), Tone::Ink)),
         State::Failed(e) => Some((e.clone(), Tone::Bad)),
     };
     // One button, following the state: look, take what was found, or read
     // about what this install cannot take itself.
     let button = match &state {
+        State::Ahead { release, .. } if told.is_none() => {
+            let release = release.clone();
+            Button::new("updates-back", ButtonKind::Bordered)
+                .label(format!("Go back to {release}…"))
+                .on_click(move |_, _, cx| super::offer_back(release.clone(), cx))
+        }
         State::Ready(_) => Button::new("updates-restart", ButtonKind::Prominent)
             .label("Update now")
             .on_click(|_, _, cx| super::restart(cx)),
-        State::Available { page, .. } => {
+        State::Available { page, .. } | State::Ahead { page, .. } => {
             let page = page.clone();
             Button::new("updates-page", ButtonKind::Bordered)
                 .label("Release notes")
@@ -88,7 +99,7 @@ pub fn section(
     }
     rows.push(
         form_text(
-            format!("{name} {} ({})", updates.app.version, updates.app.build),
+            format!("{name} {version} ({})", updates.app.build),
             TypeRole::Body,
             Tone::Ink,
             look,
@@ -114,14 +125,23 @@ pub fn section(
     if channel == Channel::Main && told.is_none() {
         rows.push(form_note(
             format!(
-                "Builds from main may change {name}'s data in ways a release cannot read yet. Turned off, this build stays until a release passes it."
+                "Builds from main may change {name}'s data in ways a release cannot read yet. Turned off, this build stays until a release passes it, or until you go back to the latest one."
             ),
             Icon::Warning,
             Tone::Muted,
             look,
         ));
     }
-    rows.push(form_buttons(vec![button.into_any_element()], look));
+    let mut buttons = vec![button.into_any_element()];
+    if matches!(state, State::Ahead { .. }) {
+        buttons.push(
+            Button::new("updates-check", ButtonKind::Bordered)
+                .label("Check now")
+                .on_click(|_, _, cx| super::check(cx))
+                .into_any_element(),
+        );
+    }
+    rows.push(form_buttons(buttons, look));
     let footer = told.unwrap_or_else(|| match channel {
         Channel::Stable => {
             format!("New versions are downloaded from GitHub, checked, and installed when {name} quits.")

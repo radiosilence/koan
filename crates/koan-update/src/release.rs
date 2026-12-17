@@ -4,11 +4,12 @@
 
 use std::io::{Read, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use super::Channel;
+use super::{Channel, Product};
 
 /// The rolling prerelease of builds from main, its tag moved and its files
 /// replaced by each one. Its title is the build's version.
@@ -24,6 +25,8 @@ pub enum UpdateError {
     MissingAsset(String),
     #[error("the download does not match its published digest")]
     Digest,
+    #[error("the download was dropped")]
+    Dropped,
 }
 
 /// A published release.
@@ -64,30 +67,63 @@ impl Release {
     }
 }
 
-/// The newest release of `repo` (`owner/name`) on `channel`, when it is
-/// newer than `current`. Main follows the stable releases too, so a release
-/// made since the last build from main is taken, and leaving main installs
-/// nothing older: the build stays until a stable release passes it.
-pub fn newer_than(
-    repo: &str,
-    agent: &str,
-    current: &str,
-    channel: Channel,
-) -> Result<Option<Release>, UpdateError> {
-    let api = format!("https://api.github.com/repos/{repo}/releases");
-    let stable = published(&format!("{api}/latest"), agent)?;
+/// What the channel followed has for a build.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Choice {
+    /// Nothing newer.
+    Current,
+    /// A newer version, to install.
+    Newer(Release),
+    /// The build is from main and ahead of this, the latest release, whose
+    /// channel is followed: going back to it is for the person to ask.
+    Back(Release),
+}
+
+/// Whether `version` is a build from main rather than a release.
+pub fn is_main(version: &str) -> bool {
+    version.contains("-main.")
+}
+
+/// What `channel` has for this build of `product`, asked of GitHub.
+pub fn look(product: &Product, channel: Channel) -> Result<Choice, UpdateError> {
+    let api = format!("https://api.github.com/repos/{}/releases", product.repo);
+    let agent = product.agent();
+    let stable = published(&format!("{api}/latest"), &agent)?;
     let main = match channel {
         Channel::Stable => None,
-        Channel::Main => published(&format!("{api}/tags/{MAIN_TAG}"), agent)?,
+        Channel::Main => published(&format!("{api}/tags/{MAIN_TAG}"), &agent)?,
     };
-    let newest = stable
-        .into_iter()
-        .chain(main)
-        .fold(None, |best: Option<Release>, r| match best {
-            Some(b) if !is_newer(&r.version, &b.version) => Some(b),
-            _ => Some(r),
-        });
-    Ok(newest.filter(|r| is_newer(&r.version, current)))
+    Ok(choose(product.version, channel, stable, main))
+}
+
+/// The newest of the releases on `channel`, when it is newer than `current`.
+/// Main follows the stable releases too, so a release made since the last
+/// build from main is taken. Nothing older is ever an update: a build from
+/// main that has left main is offered the latest release apart, as `Back`.
+fn choose(
+    current: &str,
+    channel: Channel,
+    stable: Option<Release>,
+    main: Option<Release>,
+) -> Choice {
+    let newest = match channel {
+        Channel::Stable => stable.clone(),
+        Channel::Main => match (stable.clone(), main) {
+            (Some(stable), Some(main)) if is_newer(&stable.version, &main.version) => Some(stable),
+            (stable, main) => main.or(stable),
+        },
+    };
+    match (newest, stable) {
+        (Some(newest), _) if is_newer(&newest.version, current) => Choice::Newer(newest),
+        (_, Some(stable))
+            if channel == Channel::Stable
+                && is_main(current)
+                && is_newer(current, &stable.version) =>
+        {
+            Choice::Back(stable)
+        }
+        _ => Choice::Current,
+    }
 }
 
 /// The release at `url`, or nothing where there is none.
@@ -167,10 +203,12 @@ fn parse(version: &str) -> Option<Version> {
 /// renames it into place only once its digest matches the one GitHub
 /// published. An asset published without one is refused. `progress` hears
 /// the bytes written after each read, and the whole where the server says.
+/// Stops once `wanted` is cleared.
 pub fn fetch(
     agent: &str,
     asset: &Asset,
     dest: &Path,
+    wanted: &AtomicBool,
     progress: impl FnMut(u64, Option<u64>),
 ) -> Result<(), UpdateError> {
     let expected = asset
@@ -183,7 +221,7 @@ pub fn fetch(
         dest.extension()
             .map_or("part".into(), |e| format!("{}.part", e.to_string_lossy())),
     );
-    let written = download(agent, &asset.url, &part, progress).and_then(|got| {
+    let written = download(agent, &asset.url, &part, wanted, progress).and_then(|got| {
         if got != expected {
             return Err(UpdateError::Digest);
         }
@@ -201,6 +239,7 @@ fn download(
     agent: &str,
     url: &str,
     to: &Path,
+    wanted: &AtomicBool,
     mut progress: impl FnMut(u64, Option<u64>),
 ) -> Result<String, UpdateError> {
     let mut response = client(agent)?.get(url).send()?.error_for_status()?;
@@ -214,6 +253,9 @@ fn download(
         let n = response.read(&mut buf)?;
         if n == 0 {
             break;
+        }
+        if !wanted.load(Ordering::Relaxed) {
+            return Err(UpdateError::Dropped);
         }
         hasher.update(&buf[..n]);
         file.write_all(&buf[..n])?;
@@ -240,7 +282,67 @@ fn client(agent: &str) -> Result<reqwest::blocking::Client, reqwest::Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_newer;
+    use super::{Choice, Release, choose, is_newer};
+    use crate::Channel::{Main, Stable};
+
+    fn release(version: &str) -> Option<Release> {
+        Some(Release {
+            version: version.into(),
+            page: String::new(),
+            assets: Vec::new(),
+        })
+    }
+
+    fn newer(version: &str) -> Choice {
+        Choice::Newer(release(version).unwrap())
+    }
+
+    fn back(version: &str) -> Choice {
+        Choice::Back(release(version).unwrap())
+    }
+
+    #[test]
+    fn main_takes_the_newest_of_either() {
+        let on = |now, stable, main| choose(now, Main, release(stable), release(main));
+        assert_eq!(
+            on("0.78.0", "0.78.0", "0.78.1-main.5"),
+            newer("0.78.1-main.5")
+        );
+        assert_eq!(
+            on("0.78.1-main.5", "0.78.1", "0.78.1-main.5"),
+            newer("0.78.1")
+        );
+        assert_eq!(
+            on("0.78.1-main.5", "0.78.0", "0.78.1-main.5"),
+            Choice::Current
+        );
+        assert_eq!(
+            choose("0.78.0", Main, None, release("0.78.1-main.5")),
+            newer("0.78.1-main.5")
+        );
+        assert_eq!(
+            choose("0.78.0", Main, release("0.78.1"), None),
+            newer("0.78.1")
+        );
+    }
+
+    #[test]
+    fn a_build_from_main_ahead_of_the_releases_can_go_back() {
+        let on = |now, stable| choose(now, Stable, release(stable), None);
+        assert_eq!(on("0.78.1-main.5", "0.78.0"), back("0.78.0"));
+        assert_eq!(on("0.78.1-main.5", "0.78.1"), newer("0.78.1"));
+        assert_eq!(choose("0.78.1-main.5", Stable, None, None), Choice::Current);
+    }
+
+    #[test]
+    fn a_release_never_goes_back() {
+        let on = |now, stable| choose(now, Stable, release(stable), None);
+        assert_eq!(on("0.78.1", "0.78.0"), Choice::Current);
+        assert_eq!(on("0.78.0", "0.78.0"), Choice::Current);
+        assert_eq!(on("0.78.1-dev", "0.78.0"), Choice::Current);
+        assert_eq!(on("0.78.0", "nonsense"), Choice::Current);
+        assert_eq!(on("0.78.1-main.5", "nonsense"), Choice::Current);
+    }
 
     #[test]
     fn compares_versions_as_numbers() {

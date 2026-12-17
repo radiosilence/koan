@@ -586,11 +586,13 @@ channel = "main"                    # or "stable"; unset, the channel this build
 ```
 
 `channel = "main"` follows a build of each change to main as well as the
-releases (a build from main, installed from its cask, follows it until
+releases (a build from main installed by hand follows it until
 `channel` says otherwise): it is kōan's beta, the desktop's counterpart to the internal
 TestFlight builds. A build from main may change the database in ways a
-release cannot read yet, so going back to `"stable"` installs nothing older:
-the build stays until a release passes it.
+release cannot read yet, so `"stable"` installs nothing older by itself: the
+build stays until a release passes it, or until you go back to the latest
+release from Settings → General → Updates, which puts the library back as the
+release left it where its format has changed ([Updates](../guide/desktop.md#updates)).
 
 A DMG or Homebrew cask install on macOS and an AppImage on Linux update
 themselves: the release is downloaded, checked against the digest GitHub

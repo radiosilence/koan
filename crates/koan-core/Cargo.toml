@@ -47,7 +47,7 @@ realfft = "3"
 ebur128 = "0.1"
 rtrb = "0.4"
 # Database
-rusqlite = { workspace = true, features = ["collation", "functions"] }
+rusqlite = { workspace = true, features = ["backup", "collation", "functions"] }
 # Serialization
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.129"

@@ -105,7 +105,7 @@ impl StatusItem {
         let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
         if let Some(button) = item.button(mtm) {
             button.setImage(Some(&mark(mtm)));
-            button.setToolTip(Some(&NSString::from_str(super::about::NAME)));
+            button.setToolTip(Some(&NSString::from_str("kōan")));
         }
         let menu = NSMenu::new(mtm);
         menu.setAutoenablesItems(false);
@@ -185,7 +185,7 @@ impl StatusItem {
         self.menu
             .addItem(&self.entry(mtm, "Open kōan", Some(sel!(open:))));
         self.menu
-            .addItem(&self.entry(mtm, concat!("Quit ", env!("KOAN_NAME")), Some(sel!(quit:))));
+            .addItem(&self.entry(mtm, "Quit kōan", Some(sel!(quit:))));
         self.shown = Some(shown);
     }
 

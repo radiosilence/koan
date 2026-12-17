@@ -3,27 +3,36 @@
 //! person's two choices where it keeps its settings (`Prefs`), and draws the
 //! kit's `section` wherever its settings are shown.
 //!
-//! Two channels: the numbered releases, and main, a rolling prerelease of
-//! each change to main once its checks pass, which follows the releases too
-//! (`release::newer_than`). Main is the app's beta: those on it run every
-//! change, so a numbered release is a build that has already been in use.
+//! One app follows either of two channels, and is the same app on both: the
+//! numbered releases, and main, a rolling prerelease of each change to main
+//! once its checks pass, which follows the releases too. Main is the app's
+//! beta: those on it run every change, so a numbered release is a build that
+//! has already been in use. Leaving main installs nothing by itself: a build
+//! ahead of the latest release stays until a release passes it, or the
+//! person asks to go back.
+//!
+//! A build from main may change the app's data in ways an older release
+//! cannot read, so an app with data to protect says how to keep a copy and
+//! put it back (`Data`): kept as the app quits to move from a release to a
+//! build from main, put back as it goes back to a release.
 //!
 //! What an update can do depends on how this copy was installed. The DMG's
 //! app on macOS and the AppImage on Linux replace themselves: the release's
 //! file is fetched and checked against the digest GitHub published, and on
 //! macOS the app inside it against the Developer ID this one is signed with.
-//! The AppImage is renamed into place at once, since a running AppImage
-//! keeps its own mounted image; the Mac's bundle is swapped by a script that
-//! waits for this process to exit. A Homebrew cask's copy is the DMG's app
-//! and replaces itself as it does; the cask declares `auto_updates`, so
-//! `brew upgrade` leaves it alone. A `.deb` belongs to its package manager,
-//! an app bundle the app cannot write to belongs to an administrator, and a
-//! Mac app run from the disk image or from where it was downloaded is asked
-//! to be moved to Applications first: those are only told a version is out.
-//! A build from source never checks.
+//! It is put in place once the app has quit, by the app's own executable
+//! started again for that alone (`enter`). A sandboxed app can do none of
+//! this and leaves it to an XPC service in its bundle (`helper`), which
+//! trusts it with nothing but the channel. A Homebrew cask's copy is the
+//! DMG's app and replaces itself as it does; the cask declares
+//! `auto_updates`, so `brew upgrade` leaves it alone. A `.deb` belongs to its
+//! package manager, an app bundle the app cannot write to belongs to an
+//! administrator, and a Mac app run from the disk image or from where it was
+//! downloaded is asked to be moved to Applications first: those are only
+//! told a version is out. A build from source never checks.
+//!
+//! What does not draw is in koan-update, so that the helper links no GPUI.
 
-mod install;
-mod release;
 mod section;
 
 use std::path::PathBuf;
@@ -32,14 +41,24 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use futures::StreamExt as _;
+use koan_update::{Choice, Leave, Staged};
 
 use crate::app::*;
 use crate::components::sheet as ask;
 use crate::components::{Glide, ProgressGlides, ProgressReport};
 
-pub use install::Install;
-pub use release::{Release, is_newer};
+pub use koan_update::{
+    Cask, Channel, Data, Entered, Install, Product, Release, enter, is_main, is_newer,
+};
 pub use section::section;
+
+/// The XPC service that updates a sandboxed Mac app, inside its bundle. Its
+/// binary depends on koan-update alone, as `koan_update::helper`, so that it
+/// links no GPUI.
+#[cfg(target_os = "macos")]
+pub mod helper {
+    pub use koan_update::helper::{Helper, run};
+}
 
 actions!(
     koan_kit,
@@ -49,25 +68,18 @@ actions!(
     ]
 );
 
-/// Who the app is, and the files its releases carry.
+/// The app to keep up to date, and what the updater needs of it.
 pub struct Updater {
-    /// The app's name as people read it: "kōan".
-    pub name: &'static str,
-    /// The GitHub repository releasing it: `owner/name`.
-    pub repo: &'static str,
-    /// This build's version, a prerelease for a build from main.
-    pub version: &'static str,
+    /// What it is and the files its releases carry.
+    pub product: Product,
     /// The commit it was built from.
     pub build: &'static str,
-    /// The Mac app's disk image among a release's files: `Koan.dmg`, or
-    /// with `{version}` for a name that carries it (`sbr-{version}.dmg`).
-    pub dmg: &'static str,
-    /// The AppImage's name before its architecture: `koan-gui` for
-    /// `koan-gui-x86_64.AppImage`.
-    pub appimage: &'static str,
-    /// The Homebrew casks that install the Mac app: each release's, and
-    /// main's.
-    pub casks: &'static [Cask],
+    /// What `enter` returned, called first in the app's `main`: it carries
+    /// what the app does about its data.
+    pub entered: Entered,
+    /// The XPC service in a sandboxed Mac app that updates it, by its bundle
+    /// identifier. Without one a sandboxed app is only told of new versions.
+    pub helper: Option<&'static str>,
     /// Where a download is staged: the app's cache directory.
     pub cache: PathBuf,
     /// Where the version last run is kept: the app's state directory.
@@ -78,29 +90,14 @@ pub struct Updater {
     pub notice: fn(String, &mut App),
 }
 
-pub struct Cask {
-    /// Its token in the Caskroom: `koan-app`.
-    pub token: &'static str,
-    /// The command that upgrades it: `brew upgrade --cask radiosilence/tap/koan-app`.
-    pub upgrade: &'static str,
-}
-
-/// The releases an install follows.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Channel {
-    #[default]
-    Stable,
-    Main,
-}
-
 /// The person's choices, kept by the app with its other settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Prefs {
     /// Fetch each new version and install it when the app quits.
     pub auto: bool,
     /// The channel chosen, or `None` for the one this build came from: a
-    /// build from main, installed from its cask or its page, follows main
-    /// until the person says otherwise.
+    /// build from main, downloaded from its page, follows main until the
+    /// person says otherwise.
     pub channel: Option<Channel>,
 }
 
@@ -108,7 +105,7 @@ impl Prefs {
     /// The channel followed by a build of `version`.
     pub fn channel_for(&self, version: &str) -> Channel {
         self.channel.unwrap_or_else(|| {
-            if version.contains("-main.") {
+            if is_main(version) {
                 Channel::Main
             } else {
                 Channel::Stable
@@ -133,9 +130,14 @@ pub enum State {
     Checking,
     Current,
     Fetching(String),
-    /// The version installed or staged, and what is left to do: on macOS,
-    /// quitting.
+    /// The version staged, put in place when the app quits.
     Ready(String),
+    /// A build from main that has left main, ahead of the latest release:
+    /// that release, which the person may go back to, and its page.
+    Ahead {
+        release: String,
+        page: String,
+    },
     /// A newer version this install cannot take itself, and its page.
     Available {
         version: String,
@@ -191,11 +193,14 @@ pub struct Updates {
     pub state: State,
     /// What `State::Fetching` has fetched so far.
     pub fetch: Entity<Fetch>,
-    /// The app bundle fetched and checked, swapped in when the app quits.
-    staged: Option<PathBuf>,
+    /// The version fetched and checked, put in place when the app quits.
+    staged: Option<Staged>,
+    /// What is fetched or staged is an older release, asked for.
+    back: bool,
     /// Open the app again once the update is in.
     relaunch: bool,
-    prefs: Prefs,
+    /// `None` until the app first gives them.
+    prefs: Option<Prefs>,
     /// When GitHub was last asked.
     last: Option<SystemTime>,
     /// The version last announced to an install that cannot take it.
@@ -224,8 +229,9 @@ pub fn init(app: Updater, cx: &mut App) {
         state: State::Idle,
         fetch,
         staged: None,
+        back: false,
         relaunch: false,
-        prefs: Prefs::default(),
+        prefs: None,
         last: None,
         told: None,
         tell: false,
@@ -235,7 +241,12 @@ pub fn init(app: Updater, cx: &mut App) {
     });
     let schedule = cx.spawn(async move |cx| {
         let found = app.clone();
-        let Some(install) = off_thread(move || install::detect(&found)).await else {
+        let detected = off_thread(move || {
+            let install = koan_update::detect(&found.product, found.helper);
+            let failure = koan_update::take_failure(&found.state, &install);
+            (install, failure)
+        });
+        let Some((install, failure)) = detected.await else {
             return;
         };
         log::info!("updates: {install:?}");
@@ -248,10 +259,14 @@ pub fn init(app: Updater, cx: &mut App) {
             return;
         }
         cx.update(announce_updated);
+        if let Some(why) = failure {
+            log::warn!("updates: {why}");
+            cx.update(|cx| not_installed(why, cx));
+        }
         loop {
             let due = cx.update(|cx| {
                 let u = cx.global::<Updates>();
-                u.prefs.auto
+                u.prefs.is_some_and(|p| p.auto)
                     && u.last
                         // A clock set back since counts as due.
                         .is_none_or(|last| last.elapsed().map_or(true, |since| since >= EVERY))
@@ -264,44 +279,86 @@ pub fn init(app: Updater, cx: &mut App) {
     });
     cx.global_mut::<Updates>()._schedule = Some(schedule);
     cx.on_app_quit(|cx| {
-        install::apply_on_quit(cx);
+        quitting(cx);
         async {}
     })
     .detach();
 }
 
+/// Starts what is left to do once this process has exited. Moving from a
+/// release to a build from main, the app's data is copied first, here rather
+/// than when the build was fetched so that the copy holds all there is; where
+/// it cannot be, nothing is installed and the next launch says why.
+fn quitting(cx: &mut App) {
+    let Some(updates) = cx.try_global::<Updates>() else {
+        return;
+    };
+    let app = &updates.app;
+    let data = app.entered.data();
+    let mut staged = updates.staged.as_ref();
+    let mut failed = None;
+    if let (Some(data), Some(next)) = (data, staged)
+        && !is_main(app.product.version)
+        && is_main(&next.version)
+        && let Err(why) = (data.keep)()
+    {
+        failed = Some(format!(
+            "{} {} was not installed: {why}",
+            app.product.name, next.version
+        ));
+        staged = None;
+    }
+    let left = koan_update::leave(Leave {
+        install: &updates.install,
+        staged,
+        put_back: updates.back && data.is_some(),
+        relaunch: updates.relaunch,
+        state: &app.state,
+    });
+    if let Err(why) = left {
+        failed.get_or_insert(why);
+    }
+    if let Some(why) = failed {
+        log::warn!("updates: {why}");
+        koan_update::keep_failure(&app.state, &why);
+    }
+}
+
 /// The person's choices as the app keeps them now, whoever changed them.
-/// Turned on, a check now. Turned off, or moved to another channel, a fetch
-/// running is dropped and a version waiting for quit is not installed: on
-/// the other channel, a check follows.
+/// Turned on, a check now. Turned off, a fetch running is dropped and a
+/// version waiting for quit is not installed, unless it is one the person
+/// asked to go back to. Moved to another channel, either is dropped, and the
+/// new channel is looked at straight away, updating automatically or not:
+/// the person asked just now, and leaving main may leave a release to go
+/// back to. The first call only says how things stood, and checks nothing
+/// unless updating automatically.
 pub fn follow(prefs: Prefs, cx: &mut App) {
     if !cx.has_global::<Updates>() {
         return;
     }
     let updates = cx.global_mut::<Updates>();
-    let was = std::mem::replace(&mut updates.prefs, prefs);
-    if was == prefs {
+    let was = updates.prefs.replace(prefs);
+    let Some(was) = was else {
+        if prefs.auto {
+            check(cx);
+        }
         return;
-    }
-    let version = updates.app.version;
+    };
+    let version = updates.app.product.version;
     let moved = was.channel_for(version) != prefs.channel_for(version);
-    // An AppImage taken is already in place, whatever is chosen now: only
-    // the restart into it is left.
-    let installed =
-        matches!(updates.install, Install::AppImage(_)) && matches!(updates.state, State::Ready(_));
-    let moved = moved && !installed;
-    if (was.auto && !prefs.auto) || moved {
+    if moved || (was.auto && !prefs.auto && !updates.back) {
         if let Some(wanted) = updates.wanted.take() {
             wanted.store(false, Ordering::Relaxed);
         }
         updates.check = None;
         updates.told = None;
+        updates.back = false;
         let dropped = updates.staged.take().is_some();
         if dropped || moved || matches!(updates.state, State::Checking | State::Fetching(_)) {
             set_state(State::Idle, cx);
         }
     }
-    if prefs.auto && (!was.auto || moved) {
+    if moved || (prefs.auto && !was.auto) {
         check(cx);
     }
 }
@@ -309,7 +366,8 @@ pub fn follow(prefs: Prefs, cx: &mut App) {
 /// The person's choices as last followed.
 pub fn prefs(cx: &App) -> Prefs {
     cx.try_global::<Updates>()
-        .map_or(Prefs::default(), |u| u.prefs)
+        .and_then(|u| u.prefs)
+        .unwrap_or_default()
 }
 
 pub fn install_kind(cx: &App) -> Install {
@@ -331,12 +389,22 @@ pub fn state(cx: &App) -> State {
 /// Asks GitHub for a newer release, and fetches it where this install takes
 /// it itself. Nothing while a check runs or an update waits.
 pub fn check(cx: &mut App) {
+    look(false, cx);
+}
+
+/// Fetches the latest release for a build from main ahead of it, once the
+/// person has agreed to go back.
+fn go_back(cx: &mut App) {
+    look(true, cx);
+}
+
+fn look(back: bool, cx: &mut App) {
     let Some(updates) = cx.try_global::<Updates>() else {
         return;
     };
     let install = updates.install.clone();
     let app = updates.app.clone();
-    let channel = updates.prefs.channel_for(app.version);
+    let channel = prefs(cx).channel_for(app.product.version);
     if matches!(install, Install::Unknown | Install::Source)
         || matches!(
             updates.state,
@@ -348,32 +416,57 @@ pub fn check(cx: &mut App) {
     let wanted = Arc::new(AtomicBool::new(true));
     let updates = cx.global_mut::<Updates>();
     updates.wanted = Some(wanted.clone());
+    updates.back = false;
     set_state(State::Checking, cx);
     let task = cx.spawn(async move |cx| {
         let asked = app.clone();
-        let Some(found) = off_thread(move || {
-            release::newer_than(asked.repo, &agent(&asked), asked.version, channel)
-        })
-        .await
+        let Some(found) = off_thread(move || koan_update::look(&asked.product, channel)).await
         else {
             return;
         };
         // A check or a fetch that failed is tried again at the next tick,
         // not tomorrow: a fetch can fail only because CD was replacing the
         // rolling release's files as it read them.
-        let release = match found {
-            Ok(Some(release)) => release,
-            Ok(None) => {
+        let replaces = !matches!(install, Install::Told(_));
+        let (release, back) = match found {
+            Ok(Choice::Newer(release)) => (release, false),
+            Ok(Choice::Back(release))
+                if back && koan_update::attached(&app.product, &install, &release) =>
+            {
+                (release, true)
+            }
+            // Nothing to go back to until its files are attached.
+            Ok(Choice::Back(release))
+                if replaces && !koan_update::attached(&app.product, &install, &release) =>
+            {
+                cx.update(latest);
+                return;
+            }
+            Ok(Choice::Back(release)) => {
                 cx.update(|cx| {
                     checked(cx);
-                    set_state(State::Current, cx);
                     if take_tell(cx) {
                         let app = cx.global::<Updates>().app.clone();
                         (app.notice)(
-                            format!("{} {} is the latest version", app.name, app.version),
+                            format!(
+                                "{} {} is ahead of the latest release, {}",
+                                app.product.name, app.product.version, release.version
+                            ),
                             cx,
                         );
                     }
+                    let state = State::Ahead {
+                        release: release.version,
+                        page: release.page,
+                    };
+                    set_state(state, cx);
+                });
+                return;
+            }
+            Ok(Choice::Current) => {
+                cx.update(|cx| {
+                    checked(cx);
+                    latest(cx);
                 });
                 return;
             }
@@ -391,21 +484,12 @@ pub fn check(cx: &mut App) {
         };
         // Its files still to come: asked again at the next tick, as a check
         // that failed is, and meanwhile this version is the latest there is.
-        if !install::attached(&app, &install, &release) {
+        if !koan_update::attached(&app.product, &install, &release) {
             log::info!(
                 "updates: {} has no file for this install yet",
                 release.version
             );
-            cx.update(|cx| {
-                set_state(State::Current, cx);
-                if take_tell(cx) {
-                    let app = cx.global::<Updates>().app.clone();
-                    (app.notice)(
-                        format!("{} {} is the latest version", app.name, app.version),
-                        cx,
-                    );
-                }
-            });
+            cx.update(latest);
             return;
         }
         let version = release.version.clone();
@@ -432,10 +516,11 @@ pub fn check(cx: &mut App) {
             return;
         }
         cx.update(|cx| {
+            cx.global_mut::<Updates>().back = back;
             set_state(State::Fetching(version.clone()), cx);
             if take_tell(cx) {
                 let app = cx.global::<Updates>().app.clone();
-                (app.notice)(format!("Downloading {} {version}", app.name), cx);
+                (app.notice)(format!("Downloading {} {version}", app.product.name), cx);
             }
         });
         let (tx, mut rx) = futures::channel::mpsc::unbounded();
@@ -471,9 +556,19 @@ pub fn check(cx: &mut App) {
             }
         };
         let staging = app.clone();
-        let staged =
-            off_thread(move || install::stage(&staging, &install, &release, &going, progress))
-                .await;
+        let staged = off_thread(move || {
+            koan_update::stage(
+                &staging.product,
+                &install,
+                &release,
+                channel,
+                back,
+                &staging.cache,
+                &going,
+                progress,
+            )
+        })
+        .await;
         drop(reports);
         let Some(staged) = staged else {
             return;
@@ -483,9 +578,11 @@ pub fn check(cx: &mut App) {
         }
         cx.update(|cx| match staged {
             Ok(staged) => {
+                // The helper looks for itself, and may have found a later one.
+                let version = staged.version.clone();
                 log::info!("updates: {version} is ready");
                 checked(cx);
-                cx.global_mut::<Updates>().staged = staged;
+                cx.global_mut::<Updates>().staged = Some(staged);
                 set_state(State::Ready(version.clone()), cx);
                 offer_restart(&version, cx);
             }
@@ -498,6 +595,80 @@ pub fn check(cx: &mut App) {
     cx.global_mut::<Updates>().check = Some(task);
 }
 
+/// This version is the latest there is, said where the menu asked.
+fn latest(cx: &mut App) {
+    set_state(State::Current, cx);
+    if take_tell(cx) {
+        let app = cx.global::<Updates>().app.clone();
+        (app.notice)(
+            format!(
+                "{} {} is the latest version",
+                app.product.name, app.product.version
+            ),
+            cx,
+        );
+    }
+}
+
+/// Asks before going back to `release`, once the app's data is known to
+/// allow it: what changed since this copy moved to main may go with it.
+pub(super) fn offer_back(release: String, cx: &mut App) {
+    let Some(updates) = cx.try_global::<Updates>() else {
+        return;
+    };
+    let app = updates.app.clone();
+    cx.spawn(async move |cx| {
+        let name = app.product.name;
+        let data = app.entered.data();
+        let Some(possible) =
+            off_thread(move || data.map_or(Ok(()), |data| (data.can_put_back)())).await
+        else {
+            return;
+        };
+        cx.update(|cx| {
+            let Some(main) = (app.window)(cx) else {
+                (app.notice)(format!("Open {name}'s window to go back to {release}"), cx);
+                return;
+            };
+            let title = format!("Go back to {name} {release}?");
+            main.update(cx, |_, window, cx| {
+                // Settings asks from a window of its own.
+                window.activate_window();
+                if let Err(why) = possible {
+                    let title = format!("{name} cannot go back to {release}");
+                    ask::tell(title, vec![why.into()], window, cx);
+                    return;
+                }
+                let confirm = ask::Confirm {
+                    title: title.into(),
+                    verb: "go back".into(),
+                    destructive: true,
+                    lines: vec![
+                        format!("{name} {release} replaces {}, an earlier version.", app.product.version).into(),
+                        format!("What changed in {name} since it moved to builds from main may be lost.").into(),
+                    ],
+                    note: Some(
+                        format!("{release} is downloaded and checked first, and installed when {name} quits.").into(),
+                    ),
+                };
+                ask::confirm(confirm, window, cx, go_back)
+            })
+            .ok();
+        });
+    })
+    .detach();
+}
+
+/// The version the last run quit for did not go in: said where the person
+/// is, and left as the section's state.
+fn not_installed(why: String, cx: &mut App) {
+    let app = cx.global::<Updates>().app.clone();
+    if cx.global::<Updates>().state == State::Idle {
+        set_state(State::Failed(why.clone()), cx);
+    }
+    (app.notice)(why, cx);
+}
+
 /// The menu's Check for Updates…: a check whose outcome is said, or what is
 /// already under way.
 fn asked(cx: &mut App) {
@@ -505,7 +676,7 @@ fn asked(cx: &mut App) {
         return;
     };
     let app = updates.app.clone();
-    let name = app.name;
+    let name = app.product.name;
     match (&updates.install, &updates.state) {
         (Install::Unknown, _) => {
             (app.notice)("Still working out how this copy was installed".into(), cx)
@@ -541,7 +712,7 @@ fn checked(cx: &mut App) {
 /// quits.
 fn offer_restart(version: &str, cx: &mut App) {
     let app = cx.global::<Updates>().app.clone();
-    let name = app.name;
+    let name = app.product.name;
     let Some(main) = (app.window)(cx) else {
         (app.notice)(
             format!("{name} {version} is ready: it opens next time {name} starts"),
@@ -566,7 +737,7 @@ fn offer_restart(version: &str, cx: &mut App) {
 /// and the release's page.
 fn offer_page(version: &str, why: &str, page: String, cx: &mut App) {
     let app = cx.global::<Updates>().app.clone();
-    let name = app.name;
+    let name = app.product.name;
     let Some(main) = (app.window)(cx) else {
         (app.notice)(format!("{name} {version} is out"), cx);
         return;
@@ -593,8 +764,9 @@ fn announce_updated(cx: &mut App) {
         let Some(last) = off_thread(move || remember_version(&kept)).await else {
             return;
         };
-        if last.is_some_and(|last| is_newer(app.version, &last)) {
-            cx.update(|cx| (app.notice)(format!("Updated to {} {}", app.name, app.version), cx));
+        if last.is_some_and(|last| is_newer(app.product.version, &last)) {
+            let (name, version) = (app.product.name, app.product.version);
+            cx.update(|cx| (app.notice)(format!("Updated to {name} {version}"), cx));
         }
     });
     task.detach();
@@ -606,11 +778,11 @@ fn remember_version(app: &Updater) -> Option<String> {
     let last = std::fs::read_to_string(&path)
         .ok()
         .map(|v| v.trim().to_owned());
-    if last.as_deref() != Some(app.version) {
+    if last.as_deref() != Some(app.product.version) {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Err(e) = std::fs::write(&path, app.version) {
+        if let Err(e) = std::fs::write(&path, app.product.version) {
             log::warn!("updates: could not keep the version run: {e}");
         }
     }
@@ -637,15 +809,6 @@ fn set_state(state: State, cx: &mut App) {
         });
     }
     cx.refresh_windows();
-}
-
-/// What the app calls itself to GitHub: its name and version.
-fn agent(app: &Updater) -> String {
-    format!(
-        "{}/{}",
-        app.repo.rsplit('/').next().unwrap_or(app.repo),
-        app.version
-    )
 }
 
 /// Runs blocking work on a thread of its own: a release's download takes

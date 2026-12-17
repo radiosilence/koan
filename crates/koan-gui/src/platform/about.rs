@@ -8,8 +8,6 @@ use super::actions::About;
 
 /// The version, and the commit it was built from.
 pub const VERSION: &str = env!("KOAN_VERSION");
-/// The app's name: kōan, or kōan preview for a build from main.
-pub const NAME: &str = env!("KOAN_NAME");
 pub const BUILD: &str = env!("KOAN_BUILD");
 const SITE: &str = "https://koan.rocks";
 const SOURCE: &str = "https://github.com/radiosilence/koan";
@@ -47,7 +45,7 @@ pub fn name_unbundled() {
         if info.is_null() {
             return;
         }
-        let name = NSString::from_str(NAME);
+        let name = NSString::from_str("kōan");
         let key = NSString::from_str("CFBundleName");
         // Nothing the closure touches outlives it if it unwinds.
         if objc2::exception::catch(std::panic::AssertUnwindSafe(|| {
@@ -111,7 +109,7 @@ fn show(_cx: &mut App) {
             NSString::from_str("Version"),
         ];
         let values = [
-            NSString::from_str(NAME),
+            NSString::from_str("kōan"),
             NSString::from_str(VERSION),
             NSString::from_str(BUILD),
         ];
@@ -164,7 +162,7 @@ fn show(cx: &mut App) {
                 .items_center()
                 .justify_center()
                 .bg(look.palette.bg.hsla())
-                .child(crate::components::title_text(NAME, &look))
+                .child(crate::components::title_text("kōan", &look))
                 .child(
                     Text::new(TypeRole::Meta)
                         .tone(Tone::Muted)
