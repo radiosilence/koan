@@ -1,0 +1,1 @@
+- **The web UI's questions keep their buttons at the top.** Cancel and the answer sit beside the question and stay in view while a long preview scrolls beneath them. In the dark scheme a field's placeholder is easier to read.
