@@ -17,7 +17,8 @@ use std::sync::LazyLock;
 
 use gpui::{
     App, AssetSource, Hsla, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, px, svg,
+    SharedString, Styled, Transformation, Window, div, percentage, prelude::FluentBuilder as _, px,
+    svg,
 };
 use parking_lot::Mutex;
 
@@ -195,6 +196,8 @@ pub struct KoanIcon {
     tone: Colour,
     fill: Option<Colour>,
     hover: Option<(SharedString, Hsla)>,
+    /// How far round it is turned, clockwise, in whole turns.
+    turn: f32,
 }
 
 enum Size {
@@ -216,7 +219,15 @@ impl KoanIcon {
             tone: Colour::Tone(Tone::Ink),
             fill: None,
             hover: None,
+            turn: 0.0,
         }
+    }
+
+    /// Turned clockwise about its middle by `turns` of a whole turn: a
+    /// disclosure's chevron pointing down at a quarter.
+    pub fn turned(mut self, turns: f32) -> Self {
+        self.turn = turns;
+        self
     }
 
     /// The colour it takes while the pointer is over the group named, as the
@@ -272,11 +283,15 @@ impl RenderOnce for KoanIcon {
         };
         let color = resolve(self.tone);
         let side = px(side(points));
+        let turn = self.turn;
         let sprite = |layer: Layer, color: Hsla| {
             svg()
                 .path(path(self.icon, points, layer))
                 .size(side)
                 .text_color(color)
+                .when(turn != 0.0, |glyph| {
+                    glyph.with_transformation(Transformation::rotate(percentage(turn)))
+                })
         };
         // A glyph's colour is its own, so following the pointer is two
         // sprites, the second shown while the group is under it.

@@ -99,7 +99,7 @@ impl DenseTable {
         }
     }
 
-    /// The columns' titles, in `fine`, `muted`, as written: they are units
+    /// The columns' titles over a rule, in `fine`, `muted`, as written: they are units
     /// ("Hz", "dB") as often as words.
     pub fn header(mut self, titles: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
         self.header = Some(titles.into_iter().map(Into::into).collect());
@@ -182,7 +182,8 @@ fn lay_out(
 impl RenderOnce for DenseTable {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = Look::of(window, cx);
-        let gap = look.space(Space::S);
+        // A phone's width has no room between the columns for a wider gap.
+        let gap = look.space(if look.compact { Space::S } else { Space::L });
         let columns = self.columns.clone();
         let header = self.header.map(|titles| {
             let row = titles
@@ -191,6 +192,9 @@ impl RenderOnce for DenseTable {
             lay_out(&columns, row, self.trailing, gap, &look)
                 .text_role(TypeRole::Fine, &look)
                 .text_color(look.text_color(Tone::Muted))
+                .pb(look.space(Space::Xs))
+                .border_b(look.hairline)
+                .border_color(look.palette.rule.hsla())
         });
         div()
             .flex()
@@ -198,7 +202,7 @@ impl RenderOnce for DenseTable {
             .children(header)
             .children(self.rows.into_iter().map(|row| {
                 lay_out(&columns, row, self.trailing, gap, &look)
-                    .py(look.spaced(2.0))
+                    .py(look.space(Space::Xs))
                     // Under touch a row is a finger's height, so a figure
                     // typed into is not a line's sliver to hit.
                     .min_h(look.target())

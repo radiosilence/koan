@@ -6,7 +6,8 @@
 //! It opens a real engine on a throwaway `KOAN_CONFIG_DIR` (the walk's
 //! library is the one meant: `mise run gui:walk` makes it), and refuses to run
 //! without one. `KOAN_SHEETS` names the sheets to draw, by name, comma
-//! separated; all of them otherwise.
+//! separated; all of them otherwise. `KOAN_SHEETS_SCROLL` scrolls each by that
+//! many points first, for what its head looks like over its contents.
 //!
 //! KOAN_CONFIG_DIR=… cargo run -p koan-gui --example sheet_shot -- target/sheets
 
@@ -17,10 +18,12 @@ use std::time::Duration;
 use koan_gui::components::sheet;
 use koan_gui::platform::actions::{Search, ShowShortcuts};
 use koan_gui::{app, root::WindowRoot, shell::Shell, theme};
-use koan_kit::app::{App, AppContext, Keystroke, SharedString, Window};
+use koan_kit::app::{App, AppContext, Keystroke, Modifiers, ScrollEvent, SharedString, Window};
 use koan_runtime::KoanEngine;
 // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
-use koan_kit::raw::{HeadlessAppContext, px, size};
+use koan_kit::raw::{
+    HeadlessAppContext, PlatformInput, ScrollDelta, ScrollSource, TouchPhase, point, px, size,
+};
 
 const WIDTH: f32 = 1180.0;
 const HEIGHT: f32 = 760.0;
@@ -97,6 +100,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let only: Option<Vec<String>> = std::env::var("KOAN_SHEETS")
         .ok()
         .map(|names| names.split(',').map(str::to_owned).collect());
+    let scroll: Option<f32> = std::env::var("KOAN_SHEETS_SCROLL")
+        .ok()
+        .map(|by| by.parse())
+        .transpose()?;
 
     // A screenshot is no reason to announce a device on the network or take
     // the devices port from a koan already running here.
@@ -158,6 +165,21 @@ fn main() -> Result<(), Box<dyn Error>> {
             settle(&mut cx, window)?;
             cx.update_window(window, |_, window, cx| open(&record, window, cx))?;
             settle(&mut cx, window)?;
+            if let Some(by) = scroll {
+                cx.update_window(window, |_, window, cx| {
+                    window.dispatch_event(
+                        PlatformInput::Scroll(ScrollEvent {
+                            position: point(px(WIDTH * 0.5), px(HEIGHT * 0.5)),
+                            delta: ScrollDelta::Pixels(point(px(0.), px(-by))),
+                            modifiers: Modifiers::default(),
+                            touch_phase: TouchPhase::Moved,
+                            source: ScrollSource::Pointer,
+                        }),
+                        cx,
+                    );
+                })?;
+                settle(&mut cx, window)?;
+            }
             shots.push(koan_kit::rgba(cx.capture_screenshot(window)?));
             // Closed as a person closes it, before the next: the app's sheets
             // outlive a window. The search box takes Escape twice, once to

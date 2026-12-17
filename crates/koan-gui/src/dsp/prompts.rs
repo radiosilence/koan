@@ -92,13 +92,13 @@ fn import_plan(dsp: &Entity<Dsp>, look: &Look, window: &mut Window, cx: &mut App
         })
         .collect();
     content()
-        .child(head(
-            "Import",
-            vec![cancel.into_any_element(), go.into_any_element()],
-            look,
-        ))
         .child(
             body("import-body", look)
+                .head(head(
+                    "Import",
+                    vec![cancel.into_any_element(), go.into_any_element()],
+                    look,
+                ))
                 .child(section(Some(&heading), files, Some(footer.into()), look))
                 .child(SectionHeader::new(if plan.group {
                     "Group name"
@@ -124,9 +124,9 @@ fn rate(dsp: &Entity<Dsp>, look: &Look) -> AnyElement {
             .on_click(move |_, _, cx| dsp.update(cx, |d, cx| d.retry(r, cx)))
     });
     content()
-        .child(head("What sample rate is it at?", vec![cancel.into_any_element()], look))
         .child(
             body("rate-body", look)
+                .head(head("What sample rate is it at?", vec![cancel.into_any_element()], look))
                 .child(note(
                     "These coefficients carry no rate of their own. Use the one the filter was designed at.",
                     Tone::Muted,
@@ -188,9 +188,9 @@ fn role(dsp: &Entity<Dsp>, ask: RoleAsk, look: &Look, cx: &App) -> AnyElement {
             })
     };
     content()
-        .child(head(if many { "What are these EQs?" } else { "What is this EQ?" }, Vec::new(), look))
         .child(
             body("role-body", look)
+                .head(head(if many { "What are these EQs?" } else { "What is this EQ?" }, Vec::new(), look))
                 .child(Text::new(TypeRole::Body).tone(Tone::Ink).child(what))
                 .children(into.map(|i| note(i, Tone::Muted, look)))
                 .child(choice(

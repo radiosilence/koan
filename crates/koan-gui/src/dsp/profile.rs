@@ -111,24 +111,14 @@ impl Render for ProfilePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = Look::of(window, cx);
         let (name, curve) = self.body.read(cx).shown();
-        let head = if curve {
-            let body = self.body.clone();
-            let back = Button::new("curve-back", ButtonKind::Standard)
-                .label("Back")
-                .on_click(move |_, _, cx| {
-                    body.update(cx, |p, cx| {
-                        p.curve = None;
-                        cx.notify();
-                    })
-                });
-            head("Graphic EQ", vec![back.into_any_element()], &look).into_any_element()
-        } else {
+        // A curve's points come with a head of their own (`curve_page`).
+        let head = (!curve).then(|| {
             let (sheets, me) = (self.sheets.clone(), cx.entity_id());
             let done = Button::new("profile-done", ButtonKind::Standard)
                 .label("Done")
                 .on_click(move |_, _, cx| sheets.update(cx, |s, cx| s.close(me, cx)));
-            head_data(name, vec![done.into_any_element()], &look).into_any_element()
-        };
+            head_data(name, vec![done.into_any_element()], &look)
+        });
         // A definite height, so the cached body has one to lay out in: on
         // the desktop most of the window, on a phone the whole of the
         // sheet's screen, which stops at the keyboard.
@@ -139,7 +129,7 @@ impl Render for ProfilePage {
         content()
             .w_full()
             .when(!look.touch, |d| d.h(window.viewport_size().height * 0.8))
-            .child(head)
+            .children(head)
             .when(!curve, |d| {
                 // The frame's margins fold away with its last quarter.
                 let margin = look.space(Space::M) * (frame / GRAPH_FOLDED).min(1.0);
@@ -150,12 +140,10 @@ impl Render for ProfilePage {
                         .overflow_hidden()
                         .px(look.space(Space::L))
                         .py(margin)
-                        // No rule over the field being typed in once the
-                        // graph has folded away.
-                        .when(frame > 0.0, |d| {
-                            d.border_b(look.hairline)
-                                .border_color(look.palette.rule.hsla())
-                        })
+                        // Where the body stops, under the head itself once
+                        // the graph has folded away.
+                        .border_b(look.hairline)
+                        .border_color(look.palette.rule.hsla())
                         .child(
                             div().h(Pixels::from(frame)).child(
                                 koan_kit::app::AnyView::from(self.graph.clone())
@@ -1772,10 +1760,16 @@ impl ProfileBody {
                     .into_any_element(),
             );
         }
-        body("curve-body", &look)
-            .size_full()
-            .children(s)
-            .into_any_element()
+        let back = Button::new("curve-back", ButtonKind::Standard)
+            .label("Back")
+            .on_click(cx.listener(|p, _, _, cx| {
+                p.curve = None;
+                cx.notify();
+            }));
+        let body = body("curve-body", &look)
+            .head(head("Graphic EQ", vec![back.into_any_element()], &look))
+            .children(s);
+        content().size_full().child(body).into_any_element()
     }
 }
 

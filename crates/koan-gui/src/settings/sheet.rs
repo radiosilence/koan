@@ -351,7 +351,7 @@ impl Sheets {
             // The last action is what the sheet is for; a destructive one is
             // compact and in `bad`, as the spec has it.
             let kind = if action.destructive {
-                ButtonKind::Bordered
+                ButtonKind::Compact
             } else if index == last {
                 ButtonKind::Prominent
             } else {
@@ -390,15 +390,14 @@ impl Sheets {
                     .tone(Tone::Strong)
                     .child(sheet.title.clone()),
             )
-            .children(
-                sheet
-                    .message
-                    .clone()
-                    .map(|message| Text::new(TypeRole::Meta).tone(Tone::Muted).child(message)),
-            )
+            .children(sheet.message.clone().map(|message| {
+                Text::new(TypeRole::Control)
+                    .tone(Tone::Muted)
+                    .child(message)
+            }))
             .children(sheet.fields.iter().map(|(name, state)| {
                 Stack::column()
-                    .space(Space::Xs)
+                    .space(Space::S)
                     .child(
                         Text::new(TypeRole::Fine)
                             .tone(Tone::Ink)
