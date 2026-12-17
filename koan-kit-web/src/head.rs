@@ -240,7 +240,7 @@ impl<'a> Release<'a> {
 
 component!(Release);
 
-/// The app's name as its mark, leading home: `kit::Wordmark::new("dither", "/")`. The [`TopBar`] leads with one; a page
+/// The app's name as its mark, leading home: `kit::Wordmark::new("dïther", "/")`. The [`TopBar`] leads with one; a page
 /// without the bar, such as a sign-in page with the name above its form, places one itself.
 #[must_use = "a wordmark draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
@@ -266,7 +266,7 @@ impl<'a> Wordmark<'a> {
     }
 
     /// What its link is named for a screen reader, when the name alone does not say where it goes:
-    /// `"dither: your albums"`.
+    /// `"dïther: your albums"`.
     pub fn home_label(mut self, label: impl Into<Text<'a>>) -> Self {
         self.home_label = label.into();
         self
@@ -330,7 +330,7 @@ impl<'a> TopBar<'a> {
     }
 
     /// What the wordmark's link is named for a screen reader, when the name alone does not say where it goes:
-    /// `"dither: your albums"`. A bare bar has none to name.
+    /// `"dïther: your albums"`. A bare bar has none to name.
     pub fn home_label(mut self, label: impl Into<Text<'a>>) -> Self {
         self.wordmark = self.wordmark.map(|mark| mark.home_label(label));
         self
@@ -481,14 +481,14 @@ mod tests {
 
     #[test]
     fn a_top_bar_leads_home_and_holds_the_rest() {
-        let bar = TopBar::new("dither", "/")
-            .home_label("dither: your albums")
+        let bar = TopBar::new("dïther", "/")
+            .home_label("dïther: your albums")
             .wrap(Markup::kit("<a href=\"/account\">jc</a>".into()))
             .to_string();
         assert!(bar.starts_with("<header class=\"topbar\">"), "{bar}");
         assert!(
             bar.contains(
-                "<a href=\"/\" class=\"wordmark\" aria-label=\"dither: your albums\">dither</a>"
+                "<a href=\"/\" class=\"wordmark\" aria-label=\"dither: your albums\">dïther</a>"
             ),
             "{bar}"
         );
@@ -497,16 +497,16 @@ mod tests {
             !bar.contains("data-in-place"),
             "home is a whole load unless asked: {bar}"
         );
-        let in_place = TopBar::new("dither", "/").in_place().to_string();
+        let in_place = TopBar::new("dïther", "/").in_place().to_string();
         assert!(
             in_place.contains("class=\"wordmark\"") && in_place.contains(" data-in-place "),
             "{in_place}"
         );
-        let released = TopBar::new("dither", "/")
-            .release(Release::new("dither", "1.0.0", "https://x"))
+        let released = TopBar::new("dïther", "/")
+            .release(Release::new("dïther", "1.0.0", "https://x"))
             .to_string();
         assert!(
-            released.contains("aria-label=\"dither 1.0.0\">1.0.0</a></div>"),
+            released.contains("aria-label=\"dïther 1.0.0\">1.0.0</a></div>"),
             "the version alone, named in full for a screen reader: {released}"
         );
         let bare = TopBar::bare()
@@ -516,7 +516,7 @@ mod tests {
             bare.contains("<a href=\"/cv\">cv</a>") && !bare.contains("wordmark"),
             "{bare}"
         );
-        let alone = Wordmark::new("dither", "/").id("mark").to_string();
+        let alone = Wordmark::new("dïther", "/").id("mark").to_string();
         assert!(
             alone.starts_with("<a href=\"/\" class=\"wordmark\" id=\"mark\""),
             "a wordmark alone carries its own props: {alone}"
