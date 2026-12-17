@@ -19,9 +19,32 @@ let showing = field?.querySelector("img")?.dataset.url ?? "";
 let wanted = showing;
 let started = -Infinity;
 let timer = 0;
+let turns = 0;
+let turned = 0;
+/* Washes asked for and not yet shown, by address: the next picture's is here before the page reaches it. */
+const coming = new Map();
+const AHEAD = 6;
 
-/* The first picture of the row a third of the way down, and, as the foot of the page nears, on towards the bottom, so the
- * last rows lead in their turn. Pictures stand in the document's order, so the row is found by halving. */
+/* The picture at an address, decoded; a bare layer when it is not to be had. */
+function fetched(url) {
+  let picture = coming.get(url);
+  if (!picture) {
+    const image = new Image();
+    image.alt = "";
+    image.src = url;
+    picture = image.decode().then(
+      () => image,
+      () => document.createElement("div"),
+    );
+    coming.set(url, picture);
+    if (coming.size > AHEAD) coming.delete(coming.keys().next().value);
+  }
+  return picture;
+}
+
+/* The first picture of the row leading the page, and the pictures either side of that row. It is the row a third of the way
+ * down, and, as the foot of the page nears, on towards the bottom, so the last rows lead in their turn. Pictures stand in
+ * the document's order, so it is found by halving. */
 function leading() {
   const height = innerHeight;
   const remaining = document.documentElement.scrollHeight - height - scrollY;
@@ -38,7 +61,7 @@ function leading() {
   if (at < 0) return undefined;
   const row = top(at);
   while (at > 0 && Math.abs(top(at - 1) - row) < 1) at -= 1;
-  return items[at];
+  return { item: items[at], before: items[at - 1], after: items[low] };
 }
 
 function wash() {
@@ -47,7 +70,13 @@ function wash() {
     if (own) return own.dataset.wash;
   }
   const lead = scrollY >= LEADS_FROM && items.length > 0 ? leading() : undefined;
-  if (lead?.dataset.washItem) return lead.dataset.washItem;
+  if (lead?.item.dataset.washItem) {
+    for (const near of [lead.before, lead.after]) {
+      const url = near?.dataset.washItem;
+      if (url && url !== showing) fetched(url);
+    }
+    return lead.item.dataset.washItem;
+  }
   const page = [...document.querySelectorAll("[data-wash]")].find((el) => !el.closest("dialog"));
   return page?.dataset.wash ?? "";
 }
@@ -57,33 +86,35 @@ function wash() {
 function dissolve(layer) {
   started = performance.now();
   field.append(layer);
-  const coming = layer.animate([{ opacity: 0 }, { opacity: 1 }], {
+  const dissolving = layer.animate([{ opacity: 0 }, { opacity: 1 }], {
     duration: DISSOLVE,
     easing: "ease-in-out",
   });
-  coming.onfinish = () => {
+  dissolving.onfinish = () => {
     while (layer.previousSibling) layer.previousSibling.remove();
     if (layer.localName !== "img") layer.remove();
   };
 }
 
+/* Shows the picture wanted once it is here. One that arrives after the page has moved on still shows, and the next follows
+ * from it, so a page that never stops scrolling keeps changing. */
 async function turn() {
   timer = 0;
   const url = wanted;
   if (url === showing) return;
-  let layer = document.createElement("div");
-  if (url !== "") {
-    layer = new Image();
-    layer.alt = "";
-    layer.src = url;
-    try {
-      await layer.decode();
-    } catch {
-      layer = document.createElement("div"); // Not to be had, so there is none.
-    }
-    if (url !== wanted) return;
+  turns += 1;
+  const at = turns;
+  let layer = url === "" ? document.createElement("div") : await fetched(url);
+  for (let wait; (wait = started + APART - performance.now()) > 0; ) {
+    await new Promise((done) => setTimeout(done, wait));
   }
+  // A newer one is showing, or the page is back at the picture that shows.
+  if (at < turned || wanted === showing) return;
+  turned = at;
+  coming.delete(url);
   showing = url;
+  // The same picture may still be dissolving out beneath.
+  if (layer.isConnected) layer = layer.cloneNode();
   if (layer.localName === "img" || field.firstChild) dissolve(layer);
 }
 
@@ -91,7 +122,7 @@ function settle() {
   const url = wash();
   if (url === wanted) return;
   wanted = url;
-  if (timer === 0) timer = setTimeout(turn, Math.max(0, started + APART - performance.now()));
+  timer ||= setTimeout(turn, Math.max(0, started + APART - performance.now()));
 }
 
 let asked = 0;
