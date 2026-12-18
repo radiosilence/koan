@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.80.1
+
+### Fixed
+
+- **The web player holds the chosen position during a seek.** The seek bar also shows download progress on the library and share pages.
+
+### Internal
+
+- **The web kit's examples write dïther's name as it is.** The storybook's top bar, wordmark and release examples follow its new spelling.
+
 ## 0.80.0
 
 ### Changed
