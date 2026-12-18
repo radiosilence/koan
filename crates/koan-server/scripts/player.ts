@@ -62,7 +62,7 @@ export class Player<T extends Track> {
 
   #queue: T[] = [];
   #cur = -1;                // playing (or paused) track
-  #resumeAt = 0;            // where a restored queue resumes
+  #resumeAt = 0;            // restored position or latest seek while loading
   #playing = false;
   #gen = 0;                 // bumped on every jump, so stale callbacks do nothing
   // Decoded audio on the context's clock, a stream, or null when stopped.
@@ -71,7 +71,7 @@ export class Player<T extends Track> {
   #source: AudioBufferSourceNode | null = null; // buffer mode
   #startedAt = 0;
   #queued: { source: AudioBufferSourceNode; at: number } | null = null; // the next track, scheduled gaplessly
-  #buffers = new Map<string, Promise<AudioBuffer | null>>(); // by src
+  #buffers = new Map<string, { audio: Promise<AudioBuffer | null>; fraction: number }>(); // by src
   #el = new Audio();        // stream mode
   #dest: MediaStreamAudioDestinationNode | null = null; // MediaStream the graph plays into
   #out = new Audio();       // what is heard in buffer mode, or what holds its media session
@@ -109,7 +109,7 @@ export class Player<T extends Track> {
 
   get position() {
     if (this.#cur < 0) return 0;
-    if (this.#mode === "buffer" && this.#ctx) return Math.max(0, this.#ctx.currentTime - this.#startedAt);
+    if (this.#mode === "buffer" && this.#ctx) return Math.max(this.#resumeAt, this.#ctx.currentTime - this.#startedAt);
     if (this.#mode === "stream") return this.#el.currentTime;
     return this.#resumeAt;
   }
@@ -117,7 +117,10 @@ export class Player<T extends Track> {
   // How far into the track has arrived: nothing before it is asked for, all of
   // one decoded to play, and what the streaming element holds past the playhead.
   get buffered() {
-    if (this.#mode === null) return 0;
+    if (this.#mode === null) {
+      const track = this.track;
+      return track ? track.dur * (this.#buffers.get(track.src)?.fraction ?? 0) : 0;
+    }
     if (this.#mode === "buffer") return this.track?.dur ?? 0;
     const at = this.#el.currentTime, held = this.#el.buffered;
     for (let i = 0; i < held.length; i++) {
@@ -156,17 +159,32 @@ export class Player<T extends Track> {
     const t = this.#queue[i], ctx = this.#ctx;
     if (!ctx || !t || !decodable(t)) return Promise.resolve(null);
     if (!this.#buffers.has(t.src)) {
-      this.#buffers.set(t.src, fetch(t.src, { credentials: "same-origin" })
-        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+      const audio = fetch(t.src, { credentials: "same-origin" })
+        .then((r) => {
+          if (!r.ok) throw new Error(r.statusText);
+          const total = Number(r.headers.get("Content-Length"));
+          if (!r.body || !(total > 0) || r.headers.has("Content-Encoding")) return r.arrayBuffer();
+          let bytes = 0;
+          const counted = r.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+              bytes += chunk.byteLength;
+              entry.fraction = Math.min(1, bytes / total);
+              controller.enqueue(chunk);
+            },
+          }));
+          return new Response(counted).arrayBuffer();
+        })
         .then((b) => ctx.decodeAudioData(b))
-        .catch(() => null));
+        .catch(() => null);
+      const entry = { audio, fraction: 0 };
+      this.#buffers.set(t.src, entry);
     }
     // Hold the playing track and the next only: decoded audio is large, about
     // 345 MB for fifteen minutes.
     const cur = this.#cur;
     const keep = new Set([cur, cur + 1, i].map((k) => this.#queue[k]?.src));
     for (const k of this.#buffers.keys()) if (!keep.has(k)) this.#buffers.delete(k);
-    return this.#buffers.get(t.src);
+    return this.#buffers.get(t.src)?.audio;
   }
 
   #unqueue() {
@@ -217,6 +235,7 @@ export class Player<T extends Track> {
     if (this.#queued) {
       // The next track already started on the last sample of this one.
       this.#cur++;
+      this.#resumeAt = 0;
       const { source, at } = this.#queued;
       this.#source = source; this.#startedAt = at; this.#queued = null;
       source.onended = () => this.#ended(g);
@@ -250,7 +269,7 @@ export class Player<T extends Track> {
     if (i < 0 || i >= this.#queue.length) { this.#cur = -1; this.#resumeAt = 0; this.#setPlaying(false); this.#out.pause(); return; }
     const g = this.#gen;
     this.#cur = i;
-    this.#resumeAt = 0;
+    this.#resumeAt = from;
     this.#setPlaying(true);
     // A track that will stream starts without an await, so play() is still
     // inside the gesture; a decode that fails falls back to it afterwards.
@@ -258,13 +277,14 @@ export class Player<T extends Track> {
     const buf = ctx && decodable(this.#queue[i]) ? await this.#buffer(i) : null;
     if (g !== this.#gen) return;
     if (ctx && buf) {
-      this.#mode = "buffer";
       this.#hear();
       if (ctx.state !== "running") await ctx.resume();
+      if (g !== this.#gen) return;
+      this.#mode = "buffer";
       const at = ctx.currentTime + 0.03;
-      const source = this.#startBuffer(ctx, buf, from, at);
+      const source = this.#startBuffer(ctx, buf, this.#resumeAt, at);
       this.#source = source;
-      this.#startedAt = at - from;
+      this.#startedAt = at - this.#resumeAt;
       source.onended = () => this.#ended(g);
       this.#queueNext(g);
     } else {
@@ -273,7 +293,7 @@ export class Player<T extends Track> {
       const el = this.#el, t = this.#queue[i];
       let retried = false;
       el.src = t.src;
-      el.currentTime = from;
+      el.currentTime = this.#resumeAt;
       el.onended = () => { if (g === this.#gen) this.#go(this.#cur + 1, 0); };
       el.onerror = async () => {
         if (g !== this.#gen) return;
@@ -373,8 +393,14 @@ export class Player<T extends Track> {
 
   seek(s: number) {
     if (this.#cur < 0) return;
-    this.#wake(this.#queue[this.#cur]);
+    if (this.#mode === "stream") {
+      this.#el.currentTime = s;
+      this.#notify();
+      return;
+    }
+    if (!this.#playing && this.#mode === "buffer") this.#stop();
     if (this.#mode === null) { this.#resumeAt = s; this.#notify(); return; }
+    this.#wake(this.#queue[this.#cur]);
     this.#go(this.#cur, s);
   }
 }
@@ -398,14 +424,17 @@ export const fill = (el: HTMLInputElement, reach?: number) => {
 // not move under the finger. Focus is no guide: a clicked range keeps it long
 // after the drag ends.
 export function dragged(selector: string) {
-  let held: EventTarget | null = null;
+  let held: HTMLInputElement | null = null;
   for (const type of ["pointerdown", "touchstart"]) {
     document.addEventListener(type, (e) => {
-      if (e.target instanceof Element && e.target.matches(selector)) held = e.target;
+      if (e.target instanceof HTMLInputElement && e.target.matches(selector)) held = e.target;
     }, { passive: true });
   }
   for (const type of ["pointerup", "pointercancel", "touchend", "touchcancel", "change", "focusout"]) {
-    document.addEventListener(type, () => { held = null; }, { passive: true });
+    document.addEventListener(type, (e) => {
+      if ((type === "focusout" || type === "change") && e.target !== held) return;
+      held = null;
+    }, { passive: true });
   }
   return () => held;
 }
