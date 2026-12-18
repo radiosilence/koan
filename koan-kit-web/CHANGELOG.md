@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.1
+
+### Fixed
+
+- **Wordmark examples.** The top bar examples and their tests use the spelling dïther.
+
 ## 0.24.0
 
 ### Added
