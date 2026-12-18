@@ -1,0 +1,1 @@
+- **The web player holds the chosen position during a seek.** The seek bar also shows download progress on the library and share pages.

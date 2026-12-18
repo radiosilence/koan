@@ -121,7 +121,7 @@ To run a server, play from Navidrome, or move off it, see the [documentation](ht
 
 `koan --headless`, or the container image, serves the library to everything else. See [Running a server](https://koan.rocks/docs/headless-server/), or [Migrating from Navidrome](https://koan.rocks/docs/migrating-from-navidrome/).
 
-- **A web UI** laid out for a phone and a desktop, with gapless playback in the browser.
+- **A web UI** laid out for a phone and a desktop, with gapless playback and download progress on the seek bar.
 - **Share links** whose pages play without an account and unfurl with their cover.
 - **An OpenSubsonic API**, so Subsonic apps play from it too, with favourites, ratings, bookmarks, saved play queues and transcoding to Opus, MP3 or AAC.
 - **Accounts** with API keys and app passwords, managed from the web UI or the apps, and web UI sign-in through an authenticating reverse proxy.

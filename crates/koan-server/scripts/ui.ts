@@ -288,9 +288,10 @@ let lastSave = 0;
 function tick() {
   const { track } = player;
   const p = track ? player.position : 0;
-  for (const el of all("[data-np=pos]")) el.textContent = fmt(p);
+  const held = dragging();
+  for (const el of all("[data-np=pos]")) el.textContent = fmt(held ? held.valueAsNumber : p);
   for (const el of all<HTMLInputElement>("input[data-ctl=seek]")) {
-    if (el !== dragging()) el.value = String(p);
+    if (el !== held) el.value = String(p);
     fill(el, player.buffered);
   }
   for (const el of all<HTMLProgressElement>("progress[data-np=progress]")) el.value = p;
