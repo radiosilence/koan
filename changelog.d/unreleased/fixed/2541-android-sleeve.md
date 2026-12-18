@@ -1,0 +1,1 @@
+- **Android artwork.** Transparent parts of a sleeve no longer tint the record accent or the page background.

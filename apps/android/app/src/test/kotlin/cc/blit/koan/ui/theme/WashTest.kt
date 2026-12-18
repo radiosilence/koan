@@ -20,6 +20,16 @@ class WashTest {
     ).map { solid(it.toInt()) } + listOf(split(0xFFFFFFFF.toInt(), 0xFFFF00FF.toInt()))
 
     @Test
+    fun transparentColoursContributeOnlyTheirVisibleShare() {
+        assertEquals(0xFF000000.toInt(), sleeveRgb(0x00FF8030))
+        assertEquals(0xFF804018.toInt(), sleeveRgb(0x80FF8030.toInt()))
+        assertEquals(0xFFFF8030.toInt(), sleeveRgb(0xFFFF8030.toInt()))
+        fun wash(pixel: Int) = WashBake.bake(solid(pixel), side, WashTone.Dark, darkBg, 0.6f)
+        assertTrue(wash(0x00FF8030).contentEquals(wash(0xFF000000.toInt())))
+        assertTrue(wash(0x80FF8030.toInt()).contentEquals(wash(0xFF804018.toInt())))
+    }
+
+    @Test
     fun mutedTextReadsOverEveryDarkWash() {
         for (sleeve in sleeves) {
             val baked = WashBake.bake(sleeve, side, WashTone.Dark, darkBg, RecordWash.strength(koan = true))

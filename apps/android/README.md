@@ -10,6 +10,8 @@ mise run android:walk            # screenshot every page on an emulator
 
 The tasks find the SDK (`mise-tasks/android/sdk`) at `ANDROID_HOME` when it holds one, else where Android Studio or Homebrew's `android-commandlinetools` install it; `local.properties` overrides them. mise provides the JDK and cargo-ndk.
 
+The record accent and background wash weight sleeve colours by opacity so hidden pixels in transparent artwork cannot tint the page.
+
 ## Sideloading
 
 `mise run android:apk` builds the release APK, minified and signed with this machine's debug key, and prints its path. Install it with `adb install -r <path>`, or copy it to the phone and open it there, allowing the file manager or browser to install apps when Android asks.
