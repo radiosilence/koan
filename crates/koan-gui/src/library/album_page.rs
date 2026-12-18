@@ -1,12 +1,14 @@
 //! A record's page: the header with its cover, title, credits as links and
 //! play, the one prominent action; then its tracks, under a heading per disc
-//! where the record numbers by disc.
+//! where the record numbers by disc; then what has been written about it,
+//! under "about". Most records have nothing written about them, so the page
+//! says nothing of looking: the text fades in below the tracks if it comes.
 
 use std::cell::Cell;
 use std::rc::Rc;
 
 use koan_kit::app::*;
-use koan_runtime::{Album, Track};
+use koan_runtime::{Album, AlbumInfo, Track};
 
 use super::covers::{Art, Covers, Key, Priority};
 use super::drag::{Playable, PlayableDrag};
@@ -16,7 +18,7 @@ use super::selection::Selection;
 use super::tile::Grid;
 use super::tokens::{Paint, Type, Typeset};
 use super::{Dismiss, Lib, SelectAll, actions, chrome};
-use crate::components::{Cover, CoverArt, RowKind, RowMetrics};
+use crate::components::{Cover, CoverArt, FadeIn, RowKind, RowMetrics, SectionHeading};
 use crate::components::{Inset, Stack, Text};
 use crate::theme::Space;
 use crate::theme::Tone;
@@ -67,9 +69,16 @@ fn lines(tracks: &[Track]) -> Vec<Line> {
 /// still reading.
 const SLOW_READ: std::time::Duration = std::time::Duration::from_millis(300);
 
+/// Text longer than this opens clamped, with "more" under it.
+const ABOUT_CLAMP: usize = 300;
+
 pub struct AlbumPage {
     lib: Lib,
     album_id: i64,
+    info: Option<AlbumInfo>,
+    /// The text shown whole rather than its opening.
+    expanded: bool,
+    _enrich: Option<Task<()>>,
     album: Option<Album>,
     tracks: Vec<Track>,
     lines: Vec<Line>,
@@ -121,6 +130,9 @@ impl AlbumPage {
         let mut this = Self {
             lib,
             album_id,
+            info: None,
+            expanded: false,
+            _enrich: None,
             album: None,
             tracks: Vec::new(),
             lines: Vec::new(),
@@ -141,6 +153,7 @@ impl AlbumPage {
             _subscriptions: subscriptions,
         };
         this.load(cx);
+        this.enrich(cx);
         // One timer for the first read alone, so a spinner shows only for a
         // read there was something to wait for.
         this._slow = Some(cx.spawn(async move |this, cx| {
@@ -234,6 +247,82 @@ impl AlbumPage {
             })
             .ok();
         }));
+    }
+
+    /// What has been written about the record, from the cache while it is
+    /// fresh and otherwise looked up: seconds on a miss, never waited on.
+    fn enrich(&mut self, cx: &mut Context<Self>) {
+        let (engine, id) = (self.lib.engine.clone(), self.album_id);
+        self._enrich = Some(cx.spawn(async move |this, cx| {
+            let Some(info) = engine.fetch_album_info(id).await.ok().flatten() else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                this.info = Some(info);
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn about(&self, p: &Paint, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let info = self.info.as_ref()?;
+        let about = info.about.as_ref()?;
+        let clamped = about.len() > ABOUT_CLAMP && !self.expanded;
+        let mut text = Text::new(Type::Control)
+            .tone(Tone::Muted)
+            .w_full()
+            .min_w_0()
+            .max_w(p.look.spaced(680.0))
+            .child(about.replace('\n', "\n\n"));
+        if clamped {
+            text = text.line_clamp(4);
+        }
+        let links = Stack::row()
+            .space(Space::M)
+            .type_role(Type::Fine)
+            .tone(Tone::Muted)
+            .when(clamped, |d| {
+                d.child(
+                    div()
+                        .id("about-more")
+                        .cursor_pointer()
+                        .underline()
+                        .child("more")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.expanded = true;
+                            cx.notify();
+                        })),
+                )
+            })
+            .when_some(
+                info.url.clone().zip(info.source.clone()),
+                |d, (url, source)| {
+                    d.child(
+                        div()
+                            .id("about-source")
+                            .cursor_pointer()
+                            .underline()
+                            .child(format!("from {}", source.to_lowercase()))
+                            .on_click(move |_, _, cx| cx.open_url(&url)),
+                    )
+                },
+            );
+        Some(
+            Stack::block()
+                .page_margins()
+                .w_full()
+                .child(SectionHeading::new("about"))
+                .child(FadeIn::new(
+                    ("album-about", self.album_id as u64),
+                    Stack::column()
+                        .space(Space::S)
+                        .w_full()
+                        .child(text)
+                        .child(links),
+                ))
+                .into_any_element(),
+        )
     }
 
     fn retry(&mut self, cx: &mut Context<Self>) {
@@ -541,6 +630,7 @@ impl Render for AlbumPage {
                 // are few enough to lay out at once.
                 let mut items = vec![self.header(p, grid, window, cx).into_any_element()];
                 items.extend((0..self.lines.len()).map(|i| self.line(p, i, lead_width, cx)));
+                items.extend(self.about(p, cx));
                 items.push(div().h(grid.margin).into_any_element());
                 crate::components::ScrollArea::items("album-page", items)
                     .under_bar()

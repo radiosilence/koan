@@ -227,7 +227,7 @@ fn served(
     conn: &Connection,
     artist_id: i64,
 ) -> rusqlite::Result<Option<(std::sync::Arc<SubsonicClient>, String)>> {
-    let Some(client) = serving_client() else {
+    let Some(client) = serving_client(crate::remote::profile::ARTIST_INFO) else {
         return Ok(None);
     };
     let remote_id: Option<String> = conn
@@ -241,16 +241,26 @@ fn served(
     Ok(remote_id.filter(|id| !id.is_empty()).map(|id| (client, id)))
 }
 
-/// The signed-in server, where it offers `koanArtistInfo`.
-fn serving_client() -> Option<std::sync::Arc<SubsonicClient>> {
+/// The signed-in server, where it offers `extension`.
+pub(crate) fn serving_client(extension: &str) -> Option<std::sync::Arc<SubsonicClient>> {
     let cfg = crate::config::Config::cached();
     if !cfg.remote.enabled {
         return None;
     }
     let client = crate::helpers::subsonic_client(&cfg)?;
     crate::remote::profile::probed(client.auth())
-        .is_some_and(|p| p.offers(crate::remote::profile::ARTIST_INFO))
+        .is_some_and(|p| p.offers(extension))
         .then_some(client)
+}
+
+/// Whether a walk leaves what was synced from the signed-in server to it:
+/// where it offers `extension`, and until it is known whether it does.
+pub(crate) fn leaves_remote(extension: &str) -> bool {
+    let cfg = crate::config::Config::cached();
+    cfg.remote.enabled
+        && crate::helpers::subsonic_client(&cfg).is_none_or(|client| {
+            crate::remote::profile::probed(client.auth()).is_none_or(|p| p.offers(extension))
+        })
 }
 
 /// How long after a lookup a refused photo address is not looked up again.
@@ -495,8 +505,8 @@ pub fn start() {
 
 /// Why a walk ended.
 #[derive(Debug, PartialEq, Eq)]
-enum Ended {
-    /// Every artist found was looked up, or none needed it.
+pub(crate) enum Ended {
+    /// Everything found was looked up, or nothing needed it.
     Through,
     /// The app went quiet, or the network is constrained.
     NotNow,
@@ -508,7 +518,11 @@ fn run() {
     loop {
         crate::quiet::wait_until_awake();
         let generation = WAKE.generation();
-        let ended = walk(crate::db::pool::shared());
+        // Albums after artists, on the one thread: both ask MusicBrainz.
+        let ended = match walk(crate::db::pool::shared()) {
+            Ended::Through => crate::album_info::walk(crate::db::pool::shared()),
+            ended => ended,
+        };
         match ended {
             // Not woken early by the library: the next walk would only fail
             // again.
@@ -532,7 +546,7 @@ fn run() {
     }
 }
 
-fn may_walk() -> bool {
+pub(crate) fn may_walk() -> bool {
     crate::quiet::awake() && !crate::remote::covers::constrained()
 }
 
@@ -541,16 +555,7 @@ fn walk(pool: &Pool) -> Ended {
     if !may_walk() {
         return Ended::NotNow;
     }
-    // Signed in to a server: its artists are its to resolve, unless it is
-    // known not to. Until it is known, they wait.
-    let skip_remote = {
-        let cfg = crate::config::Config::cached();
-        cfg.remote.enabled
-            && crate::helpers::subsonic_client(&cfg).is_none_or(|client| {
-                crate::remote::profile::probed(client.auth())
-                    .is_none_or(|p| p.offers(crate::remote::profile::ARTIST_INFO))
-            })
-    };
+    let skip_remote = leaves_remote(crate::remote::profile::ARTIST_INFO);
     let due = match pool.get() {
         Ok(db) => {
             match prune_stranded_artists(&db.conn) {
@@ -884,7 +889,9 @@ fn store(conn: &Connection, artist_id: i64, info: &ArtistInfo) -> rusqlite::Resu
 /// time: a page opened then would otherwise show nothing until its next
 /// visit. Only the request that was refused is repeated, not the look-up
 /// around it.
-fn when_busy<T>(request: impl Fn() -> Result<T, MusicBrainzError>) -> Result<T, MusicBrainzError> {
+pub(crate) fn when_busy<T>(
+    request: impl Fn() -> Result<T, MusicBrainzError>,
+) -> Result<T, MusicBrainzError> {
     let mut answer = request();
     for wait in [2, 4] {
         if !matches!(answer, Err(MusicBrainzError::RateLimited)) {
@@ -899,7 +906,7 @@ fn when_busy<T>(request: impl Fn() -> Result<T, MusicBrainzError>) -> Result<T, 
 
 /// MusicBrainz allows one request a second per client, and paging through
 /// artists quickly would otherwise exceed it.
-fn throttle() {
+pub(crate) fn throttle() {
     static LAST: LazyLock<parking_lot::Mutex<Option<Instant>>> =
         LazyLock::new(|| parking_lot::Mutex::new(None));
     let mut last = LAST.lock();

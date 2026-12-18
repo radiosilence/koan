@@ -1,3 +1,4 @@
+pub mod album_info;
 pub mod artist_info;
 pub mod audio;
 pub mod auth;

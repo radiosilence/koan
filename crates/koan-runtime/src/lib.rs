@@ -2227,6 +2227,37 @@ impl KoanEngine {
         .await
     }
 
+    /// Cached only, as `artist_info`.
+    pub async fn album_info(
+        self: Arc<Self>,
+        album_id: i64,
+    ) -> Result<Option<AlbumInfo>, KoanError> {
+        offload::offload(move || {
+            let db = self.db()?;
+            Ok(koan_core::album_info::cached(&db.conn, album_id)
+                .map_err(db_err)?
+                .map(AlbumInfo::from))
+        })
+        .await
+    }
+
+    /// The cache while fresh, otherwise the server or the network. Most
+    /// albums have nothing written about them.
+    pub async fn fetch_album_info(
+        self: Arc<Self>,
+        album_id: i64,
+    ) -> Result<Option<AlbumInfo>, KoanError> {
+        offload::offload(move || {
+            Ok(
+                koan_core::album_info::fetch(koan_core::db::pool::shared(), album_id)
+                    .ok()
+                    .flatten()
+                    .map(AlbumInfo::from),
+            )
+        })
+        .await
+    }
+
     /// The artist's photograph. Hits the network; the caller caches it.
     /// `None` when the artist has no photograph, or has not been looked up yet
     /// (`fetch_artist_info`): a download that failed is an error, worth asking

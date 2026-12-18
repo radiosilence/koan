@@ -26,8 +26,9 @@ figment = { version = "0.10", features = ["toml", "env"] }
 # Credentials (cross-platform: macOS Keychain, Linux secret-service)
 # Metadata
 lofty = "0.26"
-# Format strings, shared with sift's importer. Published as `sift-music`.
-sift = { package = "sift-music", version = "0.13", default-features = false }
+# Format strings and album descriptions, shared with sift's importer.
+# Published as `sift-music`.
+sift = { package = "sift-music", git = "https://github.com/radiosilence/sift", rev = "759c0f3fb6cc93c851da440051cf8484cec0671f", default-features = false, features = ["about"] }
 unicode-normalization = "0.1"
 log = "0.4"
 # Subsonic/Navidrome
@@ -38,9 +39,10 @@ url = "2"
 # Async/threading
 nucleo = "0.5"
 parking_lot = "0.13"
-# Only `sync`: `watch` is the analyser telling its subscribers a frame is
-# ready. No runtime, no reactor — koan-core stays threads and channels.
-tokio = { version = "1", default-features = false, features = ["sync"] }
+# `sync`: `watch` is the analyser telling its subscribers a frame is ready.
+# `rt`: `album_info` drives sift's async lookups on the thread that asks.
+# No runtime threads; koan-core stays threads and channels.
+tokio = { version = "1", default-features = false, features = ["rt", "sync"] }
 rayon = "1"
 reqwest = { workspace = true }
 realfft = "3"

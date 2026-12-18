@@ -244,6 +244,45 @@ pub(super) fn artist_info_node(
     ))
 }
 
+/// What has been written about an album (`koan_core::album_info`), under both
+/// of Subsonic's names for it, with koan's fields (`koanAlbumInfo`): the page
+/// the notes are from and whose it is. As `getArtistInfo2`, a lookup that
+/// failed is an error and one that found nothing an empty answer.
+pub(super) async fn get_album_info(
+    State(state): State<Arc<AppState>>,
+    Query(params): Query<IdParam>,
+) -> Response {
+    offload_response(move || {
+        respond(&state, &params.auth, |_, b| {
+            let (album_id, mbid) = {
+                let db = state.open_db()?;
+                let album_id = require_id(&db, params.id.as_deref(), EntityKind::Album)?;
+                let mbid = queries::album_mbids_and_sort_names(&db.conn, &[album_id])?
+                    .remove(&album_id)
+                    .and_then(|(mbid, _)| mbid);
+                (album_id, mbid)
+            };
+            // No connection is held while the sources answer.
+            let info = koan_core::album_info::fetch(&state.pool, album_id)
+                .map_err(|e| SubsonicError::internal(e.to_string()))?
+                .unwrap_or_default();
+            let mut node = XmlNode::new(Tag::AlbumInfo);
+            for (tag, value) in [
+                (Tag::Notes, info.about),
+                (Tag::MusicBrainzId, mbid.filter(|m| !m.is_empty())),
+                (Tag::KoanNotesUrl, info.url),
+                (Tag::KoanNotesSource, info.source),
+            ] {
+                if let Some(value) = value {
+                    node = node.child(XmlNode::scalar(tag, AttrValue::Str(value.into())));
+                }
+            }
+            Ok(b.child(node))
+        })
+    })
+    .await
+}
+
 /// `koanArtistImage`: the artist's photograph as this server keeps it,
 /// downloaded and kept first where the walk has not reached the artist yet.
 /// Not found (70) when the artist has none.
@@ -800,6 +839,62 @@ mod tests {
 
         let v = get(format!("koanArtistImage?id={missed_uid}")).await;
         assert_eq!(v["error"]["code"], 70, "{v}");
+    }
+
+    #[tokio::test]
+    async fn album_info_is_answered_from_what_the_server_holds() {
+        let (state, _dir) = test_state();
+        let (found, missed) = {
+            let db = Database::open(state.pool.path()).unwrap();
+            let artist = queries::get_or_create_artist(&db.conn, "Glass Candy", None).unwrap();
+            let album = |title: &str| {
+                db.conn
+                    .execute(
+                        "INSERT INTO albums (title, artist_id, mbid, uid) VALUES (?1, ?2, 'mb', ?1)",
+                        rusqlite::params![title, artist],
+                    )
+                    .unwrap();
+                db.conn.last_insert_rowid()
+            };
+            let (found, missed) = (album("Beatbox"), album("Demo"));
+            db.conn
+                .execute(
+                    "INSERT INTO album_info (album_id, about, url, source, fetched_at)
+                     VALUES (?1, 'The second album.', 'https://en.wikipedia.org/wiki/Beatbox',
+                             'Wikipedia', ?3),
+                            (?2, NULL, NULL, NULL, ?3)",
+                    rusqlite::params![found, missed, koan_core::clock::unix_secs()],
+                )
+                .unwrap();
+            (
+                uid_of(&state, queries::UidKind::Album, found),
+                uid_of(&state, queries::UidKind::Album, missed),
+            )
+        };
+        let get = |path: String| {
+            let state = state.clone();
+            async move {
+                json_of(
+                    build_test_router(state),
+                    &format!("/rest/{path}&{}", auth_query("f=json")),
+                )
+                .await
+            }
+        };
+        for name in ["getAlbumInfo", "getAlbumInfo2"] {
+            let v = get(format!("{name}?id={found}")).await;
+            let info = &v["albumInfo"];
+            assert_eq!(info["notes"], "The second album.", "{v}");
+            assert_eq!(info["musicBrainzId"], "mb");
+            assert_eq!(info["koanNotesSource"], "Wikipedia");
+            assert_eq!(
+                info["koanNotesUrl"],
+                "https://en.wikipedia.org/wiki/Beatbox"
+            );
+        }
+        let v = get(format!("getAlbumInfo2?id={missed}")).await;
+        assert_eq!(v["status"], "ok", "{v}");
+        assert!(v["albumInfo"]["notes"].is_null(), "{v}");
     }
 
     /// Folder-browse clients read artists from `getIndexes` and albums from

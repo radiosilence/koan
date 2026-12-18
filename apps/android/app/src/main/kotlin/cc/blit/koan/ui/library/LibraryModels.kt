@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import cc.blit.koan.engine.EngineMirror
 import cc.blit.koan.engine.attempt
 import cc.blit.koan.ffi.Album
+import cc.blit.koan.ffi.AlbumInfo
 import cc.blit.koan.ffi.AlbumPage
 import cc.blit.koan.ffi.AlbumSort
 import cc.blit.koan.ffi.Artist
@@ -265,11 +266,20 @@ class ShelfModel(mirror: EngineMirror, shelf: Shelf) : ViewModel() {
  * failed read. A failure is said as one, never left as a page still reading;
  * a page read with no `album` is a record that has left the library.
  */
-class AlbumModel(fetch: suspend () -> AlbumPage, library: Flow<Long>) : ViewModel() {
+class AlbumModel(fetch: suspend () -> AlbumPage, library: Flow<Long>, about: suspend () -> AlbumInfo?) : ViewModel() {
     /** Things picked to play or queue together; ends with the page. */
     val selection = playableSelection()
 
     val page = listing(library) { fetch() }
+
+    private val _info = MutableStateFlow<AlbumInfo?>(null)
+
+    /** What has been written about the record, looked up once per visit. Most have nothing, so the page never says it is looking. */
+    val info: StateFlow<AlbumInfo?> = _info
+
+    init {
+        viewModelScope.launch { _info.value = attempt { about() }.getOrNull() }
+    }
 }
 
 data class ArtistRecord(

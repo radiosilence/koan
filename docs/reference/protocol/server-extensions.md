@@ -185,6 +185,23 @@ An artist nothing was found for is an `artistInfo2` with `koanImage` false and n
 
 kōan's apps ask these for an artist synced from a server listing the extension, and keep the answer for a week. Where the server cannot be reached, or does not list it, they resolve the artist themselves, and a device with a library of its own walks it as the server does. Other Subsonic clients read `getArtistInfo2` as Navidrome's, without koan's fields.
 
+### `koanAlbumInfo`
+
+What has been written about the server's albums, looked up ahead of time as `koanArtistInfo`'s biographies are, so that a client asks one server rather than Wikidata, Wikipedia, Last.fm and Discogs.
+
+The text is the opening of the album's Wikipedia article, else its Last.fm wiki (where the server has `lastfm.api_key`), else its Discogs notes (where it has `discogs.token`). The article is found by the album's MusicBrainz release group, read from its files' tags or, where they lack it, from MusicBrainz by the release id. Last.fm is asked by artist and title, and an answer for any other is discarded. What was found is looked up again after 90 days, an album nothing was found for after 30.
+
+`getAlbumInfo2` and `getAlbumInfo` (role `user`, Subsonic's `id`, an album's) answer `albumInfo` with Subsonic's `notes` (plain text, a paragraph to a line) and `musicBrainzId`, and koan's:
+
+| Field | |
+|-------|---|
+| `koanNotesUrl` | the page the notes are from, to be linked wherever they are shown, as Wikipedia's and Last.fm's licence asks |
+| `koanNotesSource` | whose page it is: `Wikipedia`, `Last.fm` or `Discogs` |
+
+An album nothing was found for is an `albumInfo` without `notes`. A lookup that failed, with nothing held, is an error (`0`), so a client does not remember it as nothing found.
+
+kōan's apps ask this for an album synced from a server listing the extension, and keep the answer for a week. Where the server cannot be reached, or does not list it, they look the album up themselves.
+
 ### `koanCovers`
 
 Many records' covers in one request, for a client keeping a library's covers on the device ahead of time. A cover fetched with `getCoverArt` costs a round trip each; this one costs a round trip per two hundred, and the server answers from the covers it has already made, reading files and decoding nothing.

@@ -198,9 +198,9 @@ private fun FeaturesOn(albums: List<Album>, modifier: Modifier) {
     }
 }
 
-/** The opening of the artist's Wikipedia article: a few lines, a tap for the rest, credited as its licence asks. */
+/** What has been written about an artist or a record: a few lines, a tap for the rest, credited as its licence asks. */
 @Composable
-private fun Bio(bio: String, source: String?, imageCredit: String?) {
+fun Bio(bio: String, source: String?, imageCredit: String?, sourceName: String = "Wikipedia") {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     Column(
@@ -213,7 +213,7 @@ private fun Bio(bio: String, source: String?, imageCredit: String?) {
         KoanText(bio.replace("\n", "\n\n"), role = KoanType.Meta, tone = KoanTone.Muted, maxLines = if (expanded) Int.MAX_VALUE else 4)
         if (expanded) {
             Row(horizontalArrangement = Arrangement.spacedBy(KoanSpace.m), verticalAlignment = Alignment.CenterVertically) {
-                if (source != null) KoanButton("From Wikipedia", { uri.openUri(source) }, kind = KoanButtonKind.Link)
+                if (source != null) KoanButton("From $sourceName", { uri.openUri(source) }, kind = KoanButtonKind.Link)
                 if (imageCredit != null) KoanText("Photo: $imageCredit", role = KoanType.Fine, tone = KoanTone.Muted)
             }
         } else {
