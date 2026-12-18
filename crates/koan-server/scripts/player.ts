@@ -398,8 +398,9 @@ export class Player<T extends Track> {
       this.#notify();
       return;
     }
-    this.#wake(this.#queue[this.#cur]);
+    if (!this.#playing && this.#mode === "buffer") this.#stop();
     if (this.#mode === null) { this.#resumeAt = s; this.#notify(); return; }
+    this.#wake(this.#queue[this.#cur]);
     this.#go(this.#cur, s);
   }
 }
