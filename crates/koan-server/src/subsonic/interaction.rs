@@ -276,7 +276,7 @@ pub(super) async fn scrobble(
                 }
                 Err(koan_core::db::connection::DbError::Sqlite(
                     rusqlite::Error::SqliteFailure(e, _),
-                )) if e.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY => {
+                )) if e.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY => {
                     Err(SubsonicError::not_found("Track"))
                 }
                 Err(e) => Err(SubsonicError::internal(e)),
