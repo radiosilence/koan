@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.81.0
+
+### Fixed
+
+- **Android artwork.** Transparent parts of a sleeve no longer tint the record accent or the page background.
+
 ## 0.80.1
 
 ### Fixed
