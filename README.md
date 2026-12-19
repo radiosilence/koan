@@ -14,6 +14,8 @@ My philosophy is that you should lead with your opinions, but let people customi
 
 Because it grew organically, and I've insisted on staying compatible with OpenSubsonic, every part works on its own. You can use the desktop app with Navidrome. You can use the server with Arpeggi. Or you can use kōan all the way down and get the non-standard (sorry) features such as remote control. I think a shared standard like OpenSubsonic is incredibly important so everyone plays nicely together, but it shouldn't stop us experimenting to compete with how well the professional streaming platforms integrate.
 
+When controlling another player, the downloads view shows its progress for tracks in the shared library.
+
 One thing I've noticed: when you mix self-hosted apps with proprietary tech, say AirPlay from the fantastically solid play:Sub, you're treated as a second-class citizen. The audio has to stream over the wire from your phone, which is laggy. With kōan's remote features, the device you send it to plays its own copy.
 
 I did use AI-assisted coding for this project. I've been building fairly high-quality software for 20+ years, since long before AI existed, and I'd like to think the decisions reflect that rather than vibing slop. I probably could have written it myself, but I wanted to step back and be more of an architect, technical lead and product owner than the person typing out the code, as I'm just one person.

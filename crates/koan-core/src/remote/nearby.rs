@@ -1474,6 +1474,7 @@ fn for_the_network(state: LinkState, full: bool) -> LinkState {
     }
     LinkState {
         outputs: None,
+        downloads: Vec::new(),
         ..state
     }
 }
