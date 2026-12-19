@@ -107,7 +107,12 @@ pub struct DownloadsPage {
     /// a row moves when its transfer starts or finishes, and the cursor
     /// goes with the track rather than staying on its old place.
     cursor_seen: Option<(usize, i64)>,
-    _subscriptions: [Subscription; 7],
+    target: Option<String>,
+    _subscriptions: [Subscription; 8],
+}
+
+fn remote(cx: &App) -> bool {
+    cx.global::<Mirror>().devices.read(cx).0.target.is_some()
 }
 
 impl DownloadsPage {
@@ -116,6 +121,14 @@ impl DownloadsPage {
         let mut page = Self {
             nav: nav.clone(),
             _subscriptions: [
+                cx.observe(&mirror.devices, |this, devices, cx| {
+                    let target = devices.read(cx).0.target.as_ref();
+                    if target != this.target.as_ref() {
+                        this.target = target.cloned();
+                        this._owed = this.read_owed(cx);
+                        cx.notify();
+                    }
+                }),
                 cx.observe(&mirror.transfers, |this, _, cx| {
                     this._owed = this.read_owed(cx);
                     cx.notify();
@@ -143,6 +156,7 @@ impl DownloadsPage {
                     this._owed = this.read_owed(cx);
                 }),
             ],
+            target: mirror.devices.read(cx).0.target.clone(),
             transfers: mirror.transfers,
             figures: mirror.figures,
             cache: mirror.cache,
@@ -207,6 +221,14 @@ impl DownloadsPage {
     fn read_owed(&mut self, cx: &mut Context<Self>) -> Task<()> {
         self.asked += 1;
         let number = self.asked;
+        if remote(cx) {
+            self.taken = number;
+            self.waiting.clear();
+            self.waiting_count = 0;
+            self.waiting_bytes = 0;
+            self.owed = 0;
+            return Task::ready(());
+        }
         let read = engine(cx).owed_downloads(WAITING_SHOWN);
         cx.spawn(async move |this, cx| {
             let Ok(owed) = read.await else { return };
@@ -323,6 +345,16 @@ impl DownloadsPage {
         let figures = self.figures.read(cx).0.clone();
         let transfers = self.transfers.read(cx).0.clone();
         let coming = Coming::of(&transfers, &figures, self.waiting_bytes);
+        if remote(cx) {
+            return PageHeader::new("downloads").detail(
+                Stack::column().children(
+                    coming
+                        .said()
+                        .into_iter()
+                        .map(|text| Text::new(TypeRole::Control).tone(Tone::Muted).child(text)),
+                ),
+            );
+        }
         let limit = self.usage.limit;
         let cache = match limit {
             _ if used == 0 => "nothing cached".to_string(),
@@ -392,6 +424,7 @@ impl DownloadsPage {
         let (t, estimate, waiting) = (&listed.transfer, listed.estimate, listed.waiting);
         let id = t.track_id;
         let page = cx.entity().downgrade();
+        let controlled = remote(cx);
         let figure = self
             .figures
             .read(cx)
@@ -400,7 +433,7 @@ impl DownloadsPage {
             .find(|f| f.track_id == id)
             .cloned();
         let (status_text, warns) = match t.state {
-            TransferState::Queued if self.out_of_reach(cx) => {
+            TransferState::Queued if !controlled && self.out_of_reach(cx) => {
                 ("waiting for your server".to_owned(), false)
             }
             TransferState::Queued => (
@@ -474,7 +507,7 @@ impl DownloadsPage {
                 };
                 // A phone's width is the title's: the rate and the verb's
                 // word give way to the bar and the verb's glyph.
-                if p.look.compact {
+                let row = if p.look.compact {
                     let short = match bar {
                         Some(bar) => div().w_full().child(bar).into_any_element(),
                         // The header says what the queue waits for; a row,
@@ -487,11 +520,17 @@ impl DownloadsPage {
                         None => status(status_text).into_any_element(),
                     };
                     row.figure_fitted(COMPACT_STATUS, short)
-                        .figure(COMPACT_VERB, verb(t, true, waiting, page.clone()))
                 } else {
                     row.figure(BAR, div().w_full().children(bar))
                         .figure(STATUS, status(status_text))
-                        .figure(VERB, verb(t, false, waiting, page.clone()))
+                };
+                if controlled {
+                    row
+                } else {
+                    row.figure(
+                        if p.look.compact { COMPACT_VERB } else { VERB },
+                        verb(t, p.look.compact, waiting, page.clone()),
+                    )
                 }
             });
         let album = t.album_id;
@@ -728,6 +767,9 @@ fn verb(
     button
         .on_click(move |_, window, cx| {
             cx.stop_propagation();
+            if remote(cx) {
+                return;
+            }
             match state {
                 TransferState::Failed => {
                     command(cx, "retry download", move |e| e.retry_downloads(vec![id]))
@@ -766,6 +808,9 @@ fn ask_cancel(
         window,
         cx,
         move |cx| {
+            if remote(cx) {
+                return;
+            }
             if page.update(cx, |page, cx| page.cancel(id, cx)).is_err() {
                 command(cx, "cancel download", move |e| e.cancel_downloads(vec![id]));
             }
@@ -784,7 +829,7 @@ fn ask_remove(id: i64, title: &str, window: &mut Window, cx: &mut App) {
         },
         window,
         cx,
-        move |cx| command(cx, "remove download", move |e| e.clear_downloads(vec![id])),
+        move |cx| {if !remote(cx){command(cx, "remove download", move |e| e.clear_downloads(vec![id]))}},
     );
 }
 
