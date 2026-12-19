@@ -610,7 +610,12 @@ pub struct LinkDownload {
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum LinkDownloadState { Queued, Running, Done, Failed }
+pub enum LinkDownloadState {
+    Queued,
+    Running,
+    Done,
+    Failed,
+}
 
 impl LinkState {
     /// Whether `self` says something `sent`, reported `elapsed` ago, did not.
@@ -642,7 +647,8 @@ impl LinkState {
             || *repeat != sent.repeat
             || *sleep != sent.sleep
             || *sleep_fading != sent.sleep_fading
-            || *queue != sent.queue || *downloads != sent.downloads
+            || *queue != sent.queue
+            || *downloads != sent.downloads
         {
             return true;
         }
@@ -2196,19 +2202,25 @@ mod device_key_tests {
         assert!(!valid_device_key(""));
     }
 
-#[test]
-fn download_reports_include_progress_and_settlement() {
- let old = LinkState::default();
- let json = serde_json::to_string(&old).unwrap();
- assert!(!json.contains("downloads"));
- let mut now: LinkState = serde_json::from_str(&json).unwrap();
- now.downloads.push(LinkDownload{track_id:"abc".into(),state: LinkDownloadState::Running,written:1,total:2,rate:1});
- assert!(now.differs(&old, Duration::ZERO));
- let before = now.clone();
- now.downloads[0].written=2;
- assert!(now.differs(&before,Duration::ZERO));
- let before = now.clone();
- now.downloads[0].state=LinkDownloadState::Done;
- assert!(now.differs(&before,Duration::ZERO));
-}
+    #[test]
+    fn download_reports_include_progress_and_settlement() {
+        let old = LinkState::default();
+        let json = serde_json::to_string(&old).unwrap();
+        assert!(!json.contains("downloads"));
+        let mut now: LinkState = serde_json::from_str(&json).unwrap();
+        now.downloads.push(LinkDownload {
+            track_id: "abc".into(),
+            state: LinkDownloadState::Running,
+            written: 1,
+            total: 2,
+            rate: 1,
+        });
+        assert!(now.differs(&old, Duration::ZERO));
+        let before = now.clone();
+        now.downloads[0].written = 2;
+        assert!(now.differs(&before, Duration::ZERO));
+        let before = now.clone();
+        now.downloads[0].state = LinkDownloadState::Done;
+        assert!(now.differs(&before, Duration::ZERO));
+    }
 }

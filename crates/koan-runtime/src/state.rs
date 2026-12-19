@@ -267,10 +267,25 @@ impl EngineState {
     }
 
     pub(crate) fn active_figures(&self) -> Vec<TransferFigure> {
-       let slots=self.slots.lock();
-       let Some(StateSlice::Figures{figures})=slots.latest[Slot::Figures as usize].as_deref() else {return Vec::new()};
-       let Some(StateSlice::Transfers{transfers})=slots.latest[Slot::Transfers as usize].as_deref() else {return Vec::new()};
-       figures.iter().filter(|f|transfers.iter().any(|t|t.track_id==f.track_id && !t.state.is_settled())).cloned().collect()
+        let slots = self.slots.lock();
+        let Some(StateSlice::Figures { figures }) = slots.latest[Slot::Figures as usize].as_deref()
+        else {
+            return Vec::new();
+        };
+        let Some(StateSlice::Transfers { transfers }) =
+            slots.latest[Slot::Transfers as usize].as_deref()
+        else {
+            return Vec::new();
+        };
+        figures
+            .iter()
+            .filter(|f| {
+                transfers
+                    .iter()
+                    .any(|t| t.track_id == f.track_id && !t.state.is_settled())
+            })
+            .cloned()
+            .collect()
     }
 
     /// Publish a playhead anchor whether or not it reads the same as the last.

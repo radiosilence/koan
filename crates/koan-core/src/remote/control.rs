@@ -29,28 +29,52 @@ use crate::remote::link::{
 /// Server IDs are stable across byte readings. Resolve them only when the transfer list changes.
 #[derive(Default)]
 pub struct LinkDownloads {
-    ids: parking_lot::Mutex<Option<(u64, HashMap<i64,String>)>>,
+    ids: parking_lot::Mutex<Option<(u64, HashMap<i64, String>)>>,
 }
 impl LinkDownloads {
- pub fn read(&self,state:&SharedPlayerState)->Vec<super::link::LinkDownload>{
- use super::downloads::DownloadState;
- use super::link::{LinkDownload,LinkDownloadState};
- let store=state.downloads();
- let version=store.version();
- let all=store.all();
- if all.is_empty(){return Vec::new()}
- let mut cache=self.ids.lock();
- if cache.as_ref().is_none_or(|(v,_)| *v!=version){
- let ids:Vec<_>=all.iter().map(|d|d.track_id).collect();
- let Some(rows)=crate::db::pool::shared().get().ok().and_then(|db|queries::tracks_by_ids(&db.conn,&ids).ok()) else{return Vec::new()};
- *cache=Some((version,rows.into_iter().filter_map(|r|Some((r.id,r.remote_id?))).collect()));
- }
- all.iter().filter_map(|d|Some(LinkDownload{
- track_id:cache.as_ref()?.1.get(&d.track_id)?.clone(),
- state:match d.state{DownloadState::Queued=>LinkDownloadState::Queued,DownloadState::Running=>LinkDownloadState::Running,DownloadState::Done=>LinkDownloadState::Done,DownloadState::Failed(_)=>LinkDownloadState::Failed},
- written:d.bytes_written(),total:d.total,rate:d.bytes_per_second
- })).collect()
- }
+    pub fn read(&self, state: &SharedPlayerState) -> Vec<super::link::LinkDownload> {
+        use super::downloads::DownloadState;
+        use super::link::{LinkDownload, LinkDownloadState};
+        let store = state.downloads();
+        let version = store.version();
+        let all = store.all();
+        if all.is_empty() {
+            return Vec::new();
+        }
+        let mut cache = self.ids.lock();
+        if cache.as_ref().is_none_or(|(v, _)| *v != version) {
+            let ids: Vec<_> = all.iter().map(|d| d.track_id).collect();
+            let Some(rows) = crate::db::pool::shared()
+                .get()
+                .ok()
+                .and_then(|db| queries::tracks_by_ids(&db.conn, &ids).ok())
+            else {
+                return Vec::new();
+            };
+            *cache = Some((
+                version,
+                rows.into_iter()
+                    .filter_map(|r| Some((r.id, r.remote_id?)))
+                    .collect(),
+            ));
+        }
+        all.iter()
+            .filter_map(|d| {
+                Some(LinkDownload {
+                    track_id: cache.as_ref()?.1.get(&d.track_id)?.clone(),
+                    state: match d.state {
+                        DownloadState::Queued => LinkDownloadState::Queued,
+                        DownloadState::Running => LinkDownloadState::Running,
+                        DownloadState::Done => LinkDownloadState::Done,
+                        DownloadState::Failed(_) => LinkDownloadState::Failed,
+                    },
+                    written: d.bytes_written(),
+                    total: d.total,
+                    rate: d.bytes_per_second,
+                })
+            })
+            .collect()
+    }
 }
 /// Offer this player to the server and the local network as `identity`.
 /// Commands are acted on one at a time, in the order they came, on a thread
@@ -915,4 +939,3 @@ mod tests {
         devices::set_account(Vec::new(), None);
     }
 }
-
