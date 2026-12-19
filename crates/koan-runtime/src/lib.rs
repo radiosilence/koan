@@ -1476,7 +1476,9 @@ impl KoanEngine {
     /// Forget the transfers that have already settled. Running ones are left
     /// alone — stopping one is a different verb.
     pub fn clear_settled_downloads(&self) {
-        self.state.downloads().clear_settled();
+        if koan_core::remote::devices::target().is_none() {
+            self.state.downloads().clear_settled();
+        }
     }
 
     /// The byte counts of every transfer still going, read now.
@@ -1487,6 +1489,9 @@ impl KoanEngine {
     /// time to await one; it holds the download list's read lock for one pass
     /// over a few dozen entries and touches nothing else.
     pub fn transfer_readings(&self) -> Vec<TransferFigure> {
+        if koan_core::remote::devices::target().is_some() {
+            return self.out.active_figures();
+        }
         self.state
             .downloads()
             .readings()
@@ -6080,7 +6085,7 @@ impl KoanEngine {
                         return;
                     };
                     let figures = store.figures();
-                    if figures != last {
+                    if figures != last && koan_core::remote::devices::target().is_none() {
                         last = figures;
                         engine.out.publish(StateSlice::Figures {
                             figures: store.all().iter().map(TransferFigure::of).collect(),
@@ -6145,6 +6150,7 @@ impl KoanEngine {
                     let target = koan_core::remote::devices::target();
                     if target != last_target {
                         last_target = target.clone();
+                        last_store = u64::MAX;
                         anchor = None;
                         last_seekable = u64::MAX;
                         last_queue = u64::MAX;
@@ -6302,34 +6308,44 @@ impl KoanEngine {
                     if store_moved {
                         last_store = store_version;
                         let transfers = store.all();
-                        let ids: Vec<i64> = transfers.iter().map(|d| d.track_id).collect();
-                        let db = engine.db().ok();
-                        let rows: HashMap<i64, queries::TrackRow> = db
-                            .as_ref()
-                            .and_then(|db| queries::tracks_by_ids(&db.conn, &ids).ok())
-                            .unwrap_or_default()
-                            .into_iter()
-                            .map(|r| (r.id, r))
-                            .collect();
-                        let credits = db
-                            .as_ref()
-                            .map(|db| {
-                                koan_core::helpers::ListCredits::read_rows(&db.conn, rows.values())
-                            })
-                            .unwrap_or_default();
-                        out.publish(StateSlice::Transfers {
-                            transfers: transfers
-                                .iter()
-                                .map(|d| {
-                                    let row = rows.get(&d.track_id);
-                                    let credit = match row {
-                                        Some(r) => types::Credits::from(credits.track(r)).artist,
-                                        None => types::credit_parts(&d.artist, None, &[]),
-                                    };
-                                    Transfer::of(d, row, credit)
+                        if target.is_none() {
+                            out.publish(StateSlice::Figures {
+                                figures: transfers.iter().map(TransferFigure::of).collect(),
+                            });
+                            let ids: Vec<i64> = transfers.iter().map(|d| d.track_id).collect();
+                            let db = engine.db().ok();
+                            let rows: HashMap<i64, queries::TrackRow> = db
+                                .as_ref()
+                                .and_then(|db| queries::tracks_by_ids(&db.conn, &ids).ok())
+                                .unwrap_or_default()
+                                .into_iter()
+                                .map(|r| (r.id, r))
+                                .collect();
+                            let credits = db
+                                .as_ref()
+                                .map(|db| {
+                                    koan_core::helpers::ListCredits::read_rows(
+                                        &db.conn,
+                                        rows.values(),
+                                    )
                                 })
-                                .collect(),
-                        });
+                                .unwrap_or_default();
+                            out.publish(StateSlice::Transfers {
+                                transfers: transfers
+                                    .iter()
+                                    .map(|d| {
+                                        let row = rows.get(&d.track_id);
+                                        let credit = match row {
+                                            Some(r) => {
+                                                types::Credits::from(credits.track(r)).artist
+                                            }
+                                            None => types::credit_parts(&d.artist, None, &[]),
+                                        };
+                                        Transfer::of(d, row, credit)
+                                    })
+                                    .collect(),
+                            });
+                        }
                         let now_running: HashSet<_> = transfers
                             .iter()
                             .filter(|d| !d.state.is_settled())
@@ -6598,6 +6614,43 @@ impl KoanEngine {
     fn publish_remote(&self, device: Option<&koan_core::remote::devices::Device>) {
         let none = koan_core::remote::link::LinkState::default();
         let st = device.and_then(|d| d.state.as_ref()).unwrap_or(&none);
+        use koan_core::remote::link::LinkDownloadState;
+        let mut transfers = Vec::new();
+        let mut figures = Vec::new();
+        if !st.downloads.is_empty() {
+            let ids: Vec<_> = st.downloads.iter().map(|d| d.track_id.clone()).collect();
+            let rows = self.rows_for_remote(&ids);
+            for d in &st.downloads {
+                let Some(row) = rows.get(&d.track_id) else {
+                    continue;
+                };
+                transfers.push(Transfer {
+                    track_id: row.id,
+                    album_id: row.album_id,
+                    artist_id: row.artist_id,
+                    title: row.title.clone(),
+                    artist: row.artist_name.clone(),
+                    artist_credit: types::credit_parts(&row.artist_name, None, &[]),
+                    album: row.album_title.clone(),
+                    failure_reason: None,
+                    state: match d.state {
+                        LinkDownloadState::Running => TransferState::Running,
+                        LinkDownloadState::Queued => TransferState::Queued,
+                        LinkDownloadState::Done => TransferState::Done,
+                        LinkDownloadState::Failed => TransferState::Failed,
+                    },
+                });
+                figures.push(TransferFigure {
+                    track_id: row.id,
+                    progress: (d.total > 0).then(|| (d.written as f64 / d.total as f64).min(1.0)),
+                    bytes_written: d.written,
+                    total_bytes: d.total,
+                    bytes_per_second: d.rate,
+                });
+            }
+        }
+        self.out.publish(StateSlice::Transfers { transfers });
+        self.out.publish(StateSlice::Figures { figures });
         let current = st.queue.iter().position(|e| e.current);
         let library = queries::library_version();
         let mut held = self.remote_queue.lock();
@@ -7157,6 +7210,7 @@ impl KoanEngine {
             std::sync::Mutex::new(None::<(u64, Vec<koan_core::remote::link::LinkQueueEntry>)>);
         // Profiles of one name from two devices are told apart by it.
         koan_core::remote::dsp_sync::set_device_name(device_name.clone());
+        let downloads = koan_core::remote::control::LinkDownloads::default();
         koan_core::remote::devices::start(koan_core::remote::link::Local {
             identity,
             // What a command may cost, and where it may go, depends on who
@@ -7185,6 +7239,7 @@ impl KoanEngine {
                     album: item.as_ref().map(|i| i.album.clone()),
                     position_ms: state.position_ms(),
                     duration_ms: state.duration_ms(),
+                    downloads: downloads.read(&state),
                     queue: held.as_ref().map(|(_, q)| q.clone()).unwrap_or_default(),
                     outputs: Some(koan_core::remote::outputs::local(&state)),
                     shuffle: state.play_mode().shuffle,

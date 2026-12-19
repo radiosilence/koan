@@ -136,3 +136,7 @@ Ids are random unsigned 64-bit integers across the whole range, so a client must
 `koanShares`. A device reports `share` about itself only. A link opened with `devices=1` is sent `shares` when it links and whenever the list changes. A shared device appears in each grantee's `devices` with its `owner`, and a grantee's command reaches it wrapped as `shared`. It runs as the grantee's request, from the playback set: transport, the queue, the sleep timer, the volume, the output and preset, and moving the music (`LinkCommand::allowed_playback`; the list is on [Nearby](nearby-protocol.md#what-a-peer-may-do)). Nothing a shared command does changes the owner's library, favourites, playlists or history, and a track it names that the library lacks is not synced for.
 
 The other way, a shared device may send its grantee's devices one command: `play` with `handoff`, which is how Move here hands the music to a grantee. The server delivers it wrapped as `shared` and refuses anything else.
+
+## Download reports
+
+The optional `downloads` array in a state report identifies tracks by server ID. Each entry carries its state, bytes written, total bytes (zero if unknown) and rate in bytes per second. Controllers resolve IDs against their own library. Local paths and failure details stay on the player. Nearby connections with limited control receive no download list.

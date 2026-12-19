@@ -1,0 +1,1 @@
+- **Remote downloads.** The downloads view follows the controlled player and returns to local transfers when control ends.
