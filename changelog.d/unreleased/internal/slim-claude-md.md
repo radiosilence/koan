@@ -1,0 +1,1 @@
+- **`CLAUDE.md` holds only what every session needs.** It had grown to 100 KB, most of it tables repeating the modules' own docs, and was loaded into every agent session. The tables are gone, and the rules for the GUI, the server, the Apple apps and the web kit are in a `CLAUDE.md` in each directory, read only when working there.
