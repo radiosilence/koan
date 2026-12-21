@@ -2,39 +2,43 @@
 {% extends "storybook/layout.html" %}
 {% import "storybook/macros.html" as draw %}
 {% block main %}
-<h1 class="mt-0">{{ shell.title }}</h1>
-<p class="mb-10 max-w-[72ch] text-muted">{{ shell.intro }}{% if !shell.live && self.asks() %} A request here goes nowhere, since this page has no server; <a href="{{ shell.root }}getting-started/#run-the-storybook">run the storybook</a> to try one.{% endif %}</p>
-{%- if !choices.is_empty() %}
-<h3>which to use</h3>
-<dl class="m-0 mb-16 text-meta">
-  {%- for (need, answer) in choices %}
-  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="text-muted">{{ need }}</dt>
-    <dd class="m-0">{{ answer }}</dd>
-  </div>
-  {%- endfor %}
-</dl>
-{%- endif %}
-{%- if !glyphs.is_empty() %}
-<ul class="m-0 mb-20 grid list-none grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-3 gap-y-8 border-t border-rule p-0 pt-8">
-  {%- for (glyph, name) in glyphs %}
-  <li class="grid justify-items-center gap-2 text-center">{{ glyph }}<code class="max-w-full text-fine wrap-anywhere text-muted select-all">{{ name }}</code></li>
-  {%- endfor %}
-</ul>
-{%- endif %}
-{%- for section in instructions %}
-<section id="{{ section.anchor }}" class="mb-14 scroll-mt-24">
-  <h2 class="mt-0 text-title">{{ section.heading }}</h2>
-  {%- for (block, is_code) in section.blocks %}
-  {%- if *is_code %}
-  <pre class="code my-5 block text-meta wrap-anywhere whitespace-pre-wrap">{{ block }}</pre>
-  {%- else %}
-  <p class="max-w-[72ch] text-control">{{ block }}</p>
+  <h1 class="mt-0">{{ shell.title }}</h1>
+  <p class="mb-10 max-w-[72ch] text-muted">{{ shell.intro }}{% if !shell.live && self.asks() %} A request here goes nowhere, since this page has no server; <a href="{{ shell.root }}getting-started/#run-the-storybook">run the storybook</a> to try one.{% endif %}</p>
+  {%- if !choices.is_empty() %}
+    <h3>which to use</h3>
+    <dl class="m-0 mb-16 text-meta">
+      {%- for (need, answer) in choices %}
+        <div
+          class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+        >
+          <dt class="text-muted">{{ need }}</dt>
+          <dd class="m-0">{{ answer }}</dd>
+        </div>
+      {%- endfor %}
+    </dl>
   {%- endif %}
+  {%- if !glyphs.is_empty() %}
+    <ul
+      class="m-0 mb-20 grid list-none grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-3 gap-y-8 border-t border-rule p-0 pt-8"
+    >
+      {%- for (glyph, name) in glyphs %}
+        <li class="grid justify-items-center gap-2 text-center">{{ glyph }}<code class="max-w-full text-fine wrap-anywhere text-muted select-all">{{ name }}</code></li>
+      {%- endfor %}
+    </ul>
+  {%- endif %}
+  {%- for section in instructions %}
+    <section id="{{ section.anchor }}" class="mb-14 scroll-mt-24">
+      <h2 class="mt-0 text-title">{{ section.heading }}</h2>
+      {%- for (block, is_code) in section.blocks %}
+        {%- if *is_code %}
+          <pre class="code my-5 block text-meta wrap-anywhere whitespace-pre-wrap">{{ block }}</pre>
+        {%- else %}
+          <p class="max-w-[72ch] text-control">{{ block }}</p>
+        {%- endif %}
+      {%- endfor %}
+    </section>
   {%- endfor %}
-</section>
-{%- endfor %}
-{%- for each in shown %}
-{% call draw::component(each) %}{% endcall %}
-{%- endfor %}
+  {%- for each in shown %}
+    {% call draw::component(each) %}{% endcall %}
+  {%- endfor %}
 {% endblock %}

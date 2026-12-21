@@ -1,23 +1,30 @@
 {#- The colours, as tokens.css states them. -#}
 {% extends "storybook/layout.html" %}
 {% block main %}
-<h1 class="mt-0">{{ shell.title }}</h1>
-<p class="mb-6 max-w-[72ch] text-muted">{{ shell.intro }}</p>
-<section class="mb-20">
-  <p class="max-w-[72ch] text-control">Each is a custom property, and a Tailwind colour of the same name: <code class="text-strong">text-muted</code>, <code class="text-strong">bg-surface</code>, <code class="text-strong">border-rule</code>. An app sets <code class="text-strong">--brand</code> in both schemes. The figure is the contrast of text in that colour on the page's ground or a panel's, whichever is less.</p>
-  <ul class="m-0 list-none p-0 text-meta">
-    {%- for colour in colours %}
-    <li class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]">
-      <code class="text-strong max-md:col-span-2">{{ colour.name }}</code>
-      {%- for value in colour.values %}
-      <span class="flex items-center gap-3">
-        <svg class="size-8 flex-none border border-rule" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><rect width="1" height="1" fill="{{ value.hex }}"/></svg>
-        <span class="grid"><code class="select-all">{{ value.hex }}</code><span class="text-fine text-muted">{% if loop.first %}dark{% else %}light{% endif %}{% if let Some(least) = value.least() %} · {{ least }}{% endif %}</span></span>
-      </span>
+  <h1 class="mt-0">{{ shell.title }}</h1>
+  <p class="mb-6 max-w-[72ch] text-muted">{{ shell.intro }}</p>
+  <section class="mb-20">
+    <p class="max-w-[72ch] text-control">Each is a custom property, and a Tailwind colour of the same name: <code class="text-strong">text-muted</code>, <code class="text-strong">bg-surface</code>, <code class="text-strong">border-rule</code>. An app sets <code class="text-strong">--brand</code> in both schemes. The figure is the contrast of text in that colour on the page's ground or a panel's, whichever is less.</p>
+    <ul class="m-0 list-none p-0 text-meta">
+      {%- for colour in colours %}
+        <li
+          class="grid grid-cols-2 items-center gap-x-6 gap-y-2 border-t border-rule py-3 md:grid-cols-[5rem_11rem_11rem_minmax(0,1fr)]"
+        >
+          <code class="text-strong max-md:col-span-2">{{ colour.name }}</code>
+          {%- for value in colour.values %}
+            <span class="flex items-center gap-3">
+              <svg
+                class="size-8 flex-none border border-rule"
+                viewBox="0 0 1 1"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              ><rect width="1" height="1" fill="{{ value.hex }}"/></svg>
+              <span class="grid"><code class="select-all">{{ value.hex }}</code><span class="text-fine text-muted">{% if loop.first %}dark{% else %}light{% endif %}{% if let Some(least) = value.least() %} · {{ least }}{% endif %}</span></span>
+            </span>
+          {%- endfor %}
+          <span class="text-muted max-md:col-span-2">{{ colour.purpose }}</span>
+        </li>
       {%- endfor %}
-      <span class="text-muted max-md:col-span-2">{{ colour.purpose }}</span>
-    </li>
-    {%- endfor %}
-  </ul>
-</section>
+    </ul>
+  </section>
 {% endblock %}

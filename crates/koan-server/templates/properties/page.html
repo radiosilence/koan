@@ -2,8 +2,8 @@
 {%- import "parts/macros.html" as m -%}
 {% call m::kicker("Properties") %}{% endcall %}<h1 class="my-1 normal-case">{{ title }}</h1><p class="mt-0 mb-3.5 text-muted wrap-anywhere">{{ artist }}</p>
 {%- if let Some(path) = path %}
-<h2 class="section-title">File on the server</h2>{{ kit::CopyField::new("File on the server", path, "Copy").copied("Copied") }}
+  <h2 class="section-title">File on the server</h2>{{ kit::CopyField::new("File on the server", path, "Copy").copied("Copied") }}
 {%- endif %}
 {%- for (heading, pairs) in lists %}
-<h2 class="section-title">{{ heading }}</h2>{{ pairs }}
+  <h2 class="section-title">{{ heading }}</h2>{{ pairs }}
 {%- endfor %}

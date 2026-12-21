@@ -1,12 +1,12 @@
 {#- A run of doc comment or code. Written without a break, since it is drawn where whitespace shows. -#}
 {%- for span in prose -%}
-{%- match span.is -%}
-{%- when Is::Plain -%}{{ span.text }}
-{%- when Is::Code -%}<code class="text-strong">{{ span.text }}</code>
-{%- when Is::Component with (of) -%}
-{%- if let Some(href) = places.href(of) -%}<a href="{{ href }}">{{ span.text }}</a>{%- else -%}<code class="text-strong">{{ span.text }}</code>{%- endif -%}
-{%- when Is::Literal -%}<span class="text-brand">{{ span.text }}</span>
-{%- when Is::Name -%}<span class="text-strong">{{ span.text }}</span>
-{%- when Is::Comment -%}<span class="text-muted italic">{{ span.text }}</span>
-{%- endmatch -%}
+  {%- match span.is -%}
+    {%- when Is::Plain -%}{{ span.text }}
+    {%- when Is::Code -%}<code class="text-strong">{{ span.text }}</code>
+    {%- when Is::Component with (of) -%}
+      {%- if let Some(href) = places.href(of) -%}<a href="{{ href }}">{{ span.text }}</a>{%- else -%}<code class="text-strong">{{ span.text }}</code>{%- endif -%}
+    {%- when Is::Literal -%}<span class="text-brand">{{ span.text }}</span>
+    {%- when Is::Name -%}<span class="text-strong">{{ span.text }}</span>
+    {%- when Is::Comment -%}<span class="text-muted italic">{{ span.text }}</span>
+  {%- endmatch -%}
 {%- endfor -%}

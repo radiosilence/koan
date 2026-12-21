@@ -2771,11 +2771,12 @@ impl KoanEngine {
         self.0.clone().sync_remote().await
     }
 
-    /// The library of a server just signed in to. Walked only if the server's
-    /// has moved since the last complete walk, which on a first sign-in it
-    /// has: signing in also starts koan's own sync, and when that one has
-    /// walked it first and recorded the server's version, this one waits for
-    /// it and does not walk it again.
+    /// Bring the library up to date with the server's, for a listing pulled to
+    /// refresh it and for a server just signed in to: what changed since the
+    /// last sync where the server can say, and otherwise a walk, made only if
+    /// the server's library has moved since the last complete one. Signing in
+    /// also starts koan's own sync, and when that one has walked the library
+    /// first, this one waits for it and does not walk it again.
     pub async fn load_remote_library(self: Arc<Self>) -> Result<SyncSummary, KoanError> {
         self.0.clone().load_remote_library().await
     }

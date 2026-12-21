@@ -17,7 +17,8 @@ import cc.blit.koan.ui.theme.KoanTheme
 
 /**
  * A library listing whose top, pulled down and let go, syncs with the server,
- * as Settings' Sync does. Offered only while this device has a server; the
+ * fetching only what changed where the server can say; Settings' Sync walks the
+ * whole library. Offered only while this device has a server; the
  * indicator turns while any sync runs, whoever started it. The listing sits in
  * the same place in the tree either way, so signing in or out keeps its state.
  */
@@ -40,7 +41,7 @@ fun SyncOnPull(content: @Composable () -> Unit) {
                 onRefresh = {
                     if (!syncing) {
                         app.mirror.launch {
-                            app.activity.run(ActivityModel.SYNCING, followsSync = true) { syncRemote() }
+                            app.activity.run(ActivityModel.SYNCING, followsSync = true) { loadRemoteLibrary() }
                         }
                     }
                 },

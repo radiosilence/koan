@@ -48,6 +48,7 @@ tags! {
     Invite = "invite",
     Join = "join",
     KoanBioUrl = "koanBioUrl",
+    KoanChanges = "koanChanges",
     KoanCommand = "koanCommand",
     KoanDspDeleted = "koanDspDeleted",
     KoanDspProfiles = "koanDspProfiles",

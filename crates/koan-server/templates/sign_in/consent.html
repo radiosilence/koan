@@ -4,7 +4,7 @@
 <p><small>Approve only a connection you started yourself, just now. Approving connects whichever account started it.</small></p>
 {%- let form = self.form() %}
 <form {{ form.attrs() }} class="grid gap-3.5">
-{%- for (field, value) in fields %}{{ kit::Input::hidden(*field, *value) }}{% endfor %}
-{{ self.allow() }}{{ self.deny() }}</form>
+  {%- for (field, value) in fields %}{{ kit::Input::hidden(*field, *value) }}{% endfor %}
+  {{ self.allow() }}{{ self.deny() }}</form>
 {%- let out = self.sign_out() %}
 <form {{ out.attrs() }} class="mt-3.5 grid gap-3.5">{{ kit::Input::hidden("next", here) }}{{ self.not_me() }}</form>

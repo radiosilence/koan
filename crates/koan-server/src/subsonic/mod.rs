@@ -112,6 +112,7 @@ const EXTENSIONS: &[(&str, &[i64])] = &[
     (koan_core::remote::profile::PLAYLIST_ORDER, &[1]),
     (koan_core::remote::profile::COVERS, &[1]),
     (koan_core::remote::profile::ARTIST_INFO, &[1]),
+    (koan_core::remote::profile::CHANGES, &[1]),
 ];
 
 /// Articles clients strip when sorting the artist index. Every real server
@@ -269,6 +270,7 @@ fn register_subsonic_routes(router: axum::Router<Arc<AppState>>) -> axum::Router
             get(koan_delete_user).post(koan_delete_user),
         )
         .route("/rest/koanCommand", get(koan_command).post(koan_command))
+        .route("/rest/koanChanges", get(koan_changes).post(koan_changes))
         .route("/rest/koanHistory", get(koan_history).post(koan_history))
         .route(
             "/rest/koanHistory.view",

@@ -202,6 +202,29 @@ pub fn set_library_version(
     Ok(())
 }
 
+/// The version of a koan server's library this copy is an exact one of, to
+/// ask for what changed since. None once `library_version` is cleared, which
+/// is how everything that needs the library walked again says so.
+pub fn library_cursor(db: &Database, url: &str) -> Option<String> {
+    db.conn
+        .query_row(
+            "SELECT library_cursor FROM remote_servers
+              WHERE url = ?1 AND library_version IS NOT NULL",
+            params![url],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .ok()
+        .flatten()
+}
+
+fn set_library_cursor(db: &Database, url: &str, cursor: &str) -> rusqlite::Result<()> {
+    db.conn.execute(
+        "UPDATE remote_servers SET library_cursor = ?2 WHERE url = ?1",
+        params![url, cursor],
+    )?;
+    Ok(())
+}
+
 /// Update (or insert) the last sync timestamp for a remote server.
 pub fn update_last_sync(
     db: &Database,
@@ -216,6 +239,143 @@ pub fn update_last_sync(
         params![url, username, timestamp],
     )?;
     Ok(())
+}
+
+/// Bring this copy of a koan server's library up to date with what changed
+/// since the last sync, without walking it. `None` when that cannot be done,
+/// or cannot be shown to have worked, and the library has to be walked: no
+/// version is held to ask about, the server does not know it, or this copy
+/// would not come out holding as many songs as the server.
+///
+/// The whole answer lands in one transaction with the version it brings the
+/// copy to. Interrupted at any point, nothing has changed and the next sync
+/// asks the same question; asked twice, the second finds nothing to do.
+///
+/// Albums are written before removals are made, so a song the server gave a
+/// new id takes the row of the old one, with its favourites, playlist places,
+/// history and download, as in a walk.
+pub fn sync_changes(
+    db: &Database,
+    client: &SubsonicClient,
+    server_url: &str,
+    username: &str,
+    progress: &(dyn Fn(SyncProgress) + Sync),
+    cancel: &AtomicBool,
+) -> Result<Option<SyncResult>, SyncError> {
+    use crate::db::connection::DbError;
+    let Some(since) = library_cursor(db, server_url) else {
+        return Ok(None);
+    };
+    let started = crate::clock::unix_secs();
+    let changes = client.koan_changes(Some(&since))?;
+    check(cancel)?;
+    if changes.full {
+        log::info!("the server cannot say what changed since the last sync; walking its library");
+        return Ok(None);
+    }
+    // An empty library is far likelier to be a server fault than the truth,
+    // and a walk removes nothing on the strength of one either.
+    if changes.songs == 0 {
+        log::warn!("the server says it has no songs; not removing any on its word");
+        return Ok(None);
+    }
+
+    let mut result = SyncResult::default();
+    let tx = queries::write_transaction(&db.conn).map_err(DbError::from)?;
+    let gone: Vec<String> = changes.removed.into_iter().map(|r| r.id).collect();
+    let mut live = queries::remote_entry_ids(&db.conn).map_err(DbError::from)?;
+    let held: HashSet<&String> = gone.iter().filter(|id| live.contains(*id)).collect();
+    result.tracks_removed = held.len();
+    for id in &gone {
+        live.remove(id);
+    }
+    // Every id the server has, before any song is written: one held already
+    // is an entry of its own, never an old id of the song being written.
+    live.extend(
+        changes
+            .album
+            .iter()
+            .flat_map(|a| a.song.iter().map(|s| s.id.clone())),
+    );
+    write_albums_within(db, client, &changes.album, &mut result, &mut live);
+    result.albums_synced = changes.album.len();
+    progress(SyncProgress {
+        phase: SyncPhase::Tracks,
+        done: result.tracks_synced as u64,
+        total: Some(result.tracks_synced as u64),
+    });
+    let downloads = if gone.is_empty() {
+        Vec::new()
+    } else {
+        queries::remove_named_remote(&db.conn, &gone, &live)?
+    };
+    result.artists_synced = enrich_artists(db, &changes.artist);
+
+    let holds = queries::remote_entry_ids(&db.conn)
+        .map_err(DbError::from)?
+        .len() as u64;
+    if result.tracks_failed > 0 || holds != changes.songs {
+        log::warn!(
+            "this copy would hold {holds} songs to the server's {}, {} not written; \
+             walking the library instead",
+            changes.songs,
+            result.tracks_failed,
+        );
+        return Ok(None);
+    }
+    check(cancel)?;
+    set_library_cursor(db, server_url, &changes.version).map_err(DbError::from)?;
+    update_last_sync(db, server_url, username, started)?;
+    tx.commit().map_err(DbError::from)?;
+
+    // Only once the rows naming them are gone for good.
+    queries::delete_downloads(&downloads);
+    if result.albums_synced + result.artists_synced + result.tracks_removed > 0 {
+        queries::library_written();
+    }
+    log::info!(
+        "library brought up to date: {} albums, {} tracks, {} removed",
+        result.albums_synced,
+        result.tracks_synced,
+        result.tracks_removed,
+    );
+    Ok(Some(result))
+}
+
+/// Record that the walk just finished left an exact copy of the library as
+/// the server had it at `before`, the version asked for ahead of the walk, so
+/// the next sync can ask what changed since.
+///
+/// Only when it did. A walk pages by offset, so a song deleted under it hides
+/// another that nothing will name again, and is caught by the server having
+/// moved; any other shortfall, by this copy not holding as many songs. The
+/// next sync then walks again, or goes by `getIndexes`.
+pub fn record_exact_walk(db: &Database, client: &SubsonicClient, url: &str, before: &str) {
+    let now = match client.koan_changes(Some(before)) {
+        Ok(now) => now,
+        Err(e) => {
+            log::debug!("could not check the walk against the server: {e}");
+            return;
+        }
+    };
+    let holds = match queries::remote_entry_ids(&db.conn) {
+        Ok(ids) => ids.len() as u64,
+        Err(e) => {
+            log::warn!("could not count what the walk left: {e}");
+            return;
+        }
+    };
+    if now.full || now.version != before || holds != now.songs {
+        log::info!(
+            "the library moved during the walk, or came out at {holds} songs to the server's {}; \
+             the next sync goes by its date",
+            now.songs
+        );
+        return;
+    }
+    if let Err(e) = set_library_cursor(db, url, before) {
+        log::warn!("could not record the version walked: {e}");
+    }
 }
 
 /// Which part of a sync is running.
@@ -290,6 +450,18 @@ pub fn sync_library(
     let sync_start = crate::clock::unix_secs();
 
     let albums = list_albums(client, progress, cancel)?;
+
+    // A walk stopped part way leaves a copy of no version of the server's
+    // library: one entry can hold another's row until the other is reached.
+    // Nothing is to be built on it, so what it was a copy of is forgotten
+    // before the first page is written.
+    db.conn
+        .execute(
+            "UPDATE remote_servers SET library_version = NULL, library_cursor = NULL
+              WHERE url = ?1",
+            params![server_url],
+        )
+        .map_err(crate::db::connection::DbError::from)?;
 
     let expected: u64 = albums
         .iter()
@@ -762,6 +934,20 @@ fn write_artists(db: &Database, artists: &[SubsonicArtist], result: &mut SyncRes
     if db.conn.execute_batch("BEGIN IMMEDIATE").is_err() {
         return;
     }
+    let enriched = enrich_artists(db, artists);
+    if db.conn.execute_batch("COMMIT").is_err() {
+        let _ = db.conn.execute_batch("ROLLBACK");
+        return;
+    }
+    if enriched > 0 {
+        queries::library_written();
+    }
+    result.artists_synced = enriched;
+    log::info!("recorded metadata for {enriched} artists");
+}
+
+/// [`write_artists`], in the caller's transaction. How many were recorded.
+fn enrich_artists(db: &Database, artists: &[SubsonicArtist]) -> usize {
     let mut enriched = 0;
     for artist in artists {
         match queries::enrich_remote_artist(
@@ -778,15 +964,7 @@ fn write_artists(db: &Database, artists: &[SubsonicArtist], result: &mut SyncRes
             ),
         }
     }
-    if db.conn.execute_batch("COMMIT").is_err() {
-        let _ = db.conn.execute_batch("ROLLBACK");
-        return;
-    }
-    if enriched > 0 {
-        queries::library_written();
-    }
-    result.artists_synced = enriched;
-    log::info!("recorded metadata for {enriched} artists");
+    enriched
 }
 
 /// Write one batch of fetched albums in a single transaction.
@@ -802,7 +980,24 @@ fn write_albums(
     db.conn
         .execute_batch("BEGIN IMMEDIATE")
         .map_err(crate::db::connection::DbError::from)?;
+    write_albums_within(db, client, albums, result, song_ids);
+    db.conn
+        .execute_batch("COMMIT")
+        .map_err(crate::db::connection::DbError::from)?;
+    queries::library_written();
 
+    Ok(())
+}
+
+/// [`write_albums`], in the caller's transaction. A song that could not be
+/// written is counted in `result`.
+fn write_albums_within(
+    db: &Database,
+    client: &SubsonicClient,
+    albums: &[SubsonicAlbumFull],
+    result: &mut SyncResult,
+    song_ids: &mut HashSet<String>,
+) {
     for album in albums {
         let artist_name = album.artist.as_deref().unwrap_or("Unknown Artist");
         let release_types =
@@ -881,13 +1076,6 @@ fn write_albums(
             log::warn!("failed to record album metadata for {}: {}", album.name, e);
         }
     }
-
-    db.conn
-        .execute_batch("COMMIT")
-        .map_err(crate::db::connection::DbError::from)?;
-    queries::library_written();
-
-    Ok(())
 }
 
 /// Treat a non-positive figure as absent. None of sample rate, bit depth or
@@ -1457,6 +1645,16 @@ mod tests {
         plays: usize,
         playlists: usize,
         playlist_songs: usize,
+        /// Offer `koanChanges`, answering for the library at this version.
+        tells: bool,
+        version: Mutex<String>,
+        /// The answer since any other version, but for its `version` and
+        /// `songs`; `None` says the library has to be walked.
+        delta: Mutex<Option<String>>,
+        /// `songs` to answer with, when not how many there are.
+        songs: Mutex<Option<usize>>,
+        /// The version moves on with every album listing.
+        busy: bool,
     }
 
     impl StubServer {
@@ -1563,6 +1761,9 @@ mod tests {
                     .unwrap()
                     .push(params.get("type").copied().unwrap_or("").to_string());
                 let offset: usize = params.get("offset").and_then(|o| o.parse().ok()).unwrap_or(0);
+                if state.busy {
+                    state.version.lock().unwrap().push('+');
+                }
                 let size: usize = params.get("size").and_then(|s| s.parse().ok()).unwrap_or(500);
 
                 let albums = state.albums.lock().unwrap();
@@ -1637,17 +1838,44 @@ mod tests {
                     ),
                 )
             }
-            "ping" if state.koan => (
+            "ping" if state.koan || state.tells => (
                 200,
                 r#"{"subsonic-response":{"status":"ok","type":"koan","openSubsonic":true}}"#.to_string(),
             ),
-            "getOpenSubsonicExtensions" if state.koan => (
+            "getOpenSubsonicExtensions" if state.koan || state.tells => (
                 200,
                 format!(
                     r#"{{"subsonic-response":{{"status":"ok","openSubsonicExtensions":[{{"name":"{}","versions":[1]}}]}}}}"#,
-                    crate::remote::profile::HISTORY
+                    if state.tells {
+                        crate::remote::profile::CHANGES
+                    } else {
+                        crate::remote::profile::HISTORY
+                    }
                 ),
             ),
+            "koanChanges" if state.tells => {
+                let version = state.version.lock().unwrap().clone();
+                let songs = state
+                    .songs
+                    .lock()
+                    .unwrap()
+                    .unwrap_or_else(|| state.albums.lock().unwrap().len());
+                let rest = match params.get("since") {
+                    Some(since) if *since == version => Some(String::new()),
+                    Some(_) => state.delta.lock().unwrap().clone(),
+                    None => None,
+                };
+                let (full, rest) = match rest {
+                    Some(rest) => (false, rest),
+                    None => (true, String::new()),
+                };
+                (
+                    200,
+                    format!(
+                        r#"{{"subsonic-response":{{"status":"ok","koanChanges":{{"version":"{version}","full":{full},"songs":{songs}{rest}}}}}}}"#
+                    ),
+                )
+            }
             "getStarred2" if state.koan => (
                 200,
                 r#"{"subsonic-response":{"status":"ok","starred2":{}}}"#.to_string(),
@@ -2110,6 +2338,337 @@ mod tests {
             "unchanged, so not walked"
         );
         assert!(get_last_sync(&db, &server.url()).unwrap().unwrap() > 1);
+    }
+
+    /// A library synced from a server offering `koanChanges`, and what a test
+    /// does to it.
+    struct Told {
+        db: Database,
+        _dir: tempfile::TempDir,
+        state: Arc<StubState>,
+        server: StubServer,
+        client: SubsonicClient,
+    }
+
+    impl Told {
+        /// Three albums of a song each, walked at version `v1`.
+        fn synced(state: StubState) -> Self {
+            let (db, dir) = test_db();
+            let state = Arc::new(StubState {
+                albums: Mutex::new(stub_albums(3)),
+                library_modified: Mutex::new(Some(1_000)),
+                lists_songs: true,
+                tells: true,
+                version: Mutex::new("v1".into()),
+                ..state
+            });
+            let server = StubServer::start(state.clone());
+            let client = SubsonicClient::new(&server.url(), "u", "p");
+            let told = Self {
+                db,
+                _dir: dir,
+                state,
+                server,
+                client,
+            };
+            told.sync().unwrap();
+            told
+        }
+
+        fn sync(&self) -> Result<crate::helpers::Synced, SyncError> {
+            crate::helpers::sync_remote(
+                &self.db,
+                &self.client,
+                crate::helpers::Walk::IfChanged,
+                &self.server.url(),
+                "u",
+                &|_| {},
+            )
+        }
+
+        /// The server's library moves to `version`, `delta` being what it
+        /// says changed.
+        fn moves(&self, version: &str, delta: Option<&str>) {
+            *self.state.version.lock().unwrap() = version.into();
+            *self.state.delta.lock().unwrap() = delta.map(str::to_owned);
+            *self.state.library_modified.lock().unwrap() = Some(2_000);
+        }
+
+        fn walks(&self) -> usize {
+            self.state.list_types.lock().unwrap().len()
+        }
+
+        fn cursor(&self) -> Option<String> {
+            library_cursor(&self.db, &self.server.url())
+        }
+
+        fn held(&self) -> Vec<String> {
+            let mut ids: Vec<String> = queries::remote_entry_ids(&self.db.conn)
+                .unwrap()
+                .into_iter()
+                .collect();
+            ids.sort();
+            ids
+        }
+
+        fn track(&self, remote_id: &str) -> i64 {
+            self.db
+                .conn
+                .query_row(
+                    "SELECT id FROM tracks WHERE remote_id = ?1",
+                    [remote_id],
+                    |r| r.get(0),
+                )
+                .unwrap()
+        }
+    }
+
+    /// The `album` of a delta: `album`, holding songs of these ids.
+    fn album_delta(album: &str, name: &str, songs: &[&str]) -> String {
+        let songs: Vec<String> = songs
+            .iter()
+            .enumerate()
+            .map(|(i, id)| {
+                format!(
+                    r#"{{"id":"{id}","title":"Song {i} of {album}","track":{},"suffix":"flac"}}"#,
+                    i + 1
+                )
+            })
+            .collect();
+        format!(
+            r#","album":[{{"id":"{album}","name":"{name}","artist":"Stub Artist","song":[{}]}}]"#,
+            songs.join(",")
+        )
+    }
+
+    /// One album added costs one request, not a walk.
+    #[test]
+    fn an_album_added_is_fetched_without_a_walk() {
+        let told = Told::synced(StubState::default());
+        assert_eq!(told.cursor().as_deref(), Some("v1"));
+        let walks = told.walks();
+
+        told.state.albums.lock().unwrap().push((
+            "a0003".into(),
+            "Album 0003".into(),
+            "2024-01-15T10:30:00Z".into(),
+        ));
+        told.moves("v2", Some(&album_delta("a0003", "Album 0003", &["sa0003"])));
+        let synced = told.sync().unwrap();
+
+        assert_eq!(told.walks(), walks, "not walked");
+        assert_eq!(told.held(), ["sa0000", "sa0001", "sa0002", "sa0003"]);
+        assert_eq!(synced.library.tracks_synced, 1);
+        assert_eq!(told.cursor().as_deref(), Some("v2"));
+
+        told.sync().unwrap();
+        assert_eq!(told.walks(), walks, "nor again");
+        assert_eq!(told.held().len(), 4);
+    }
+
+    /// A song removed goes with its download; the rest keep everything.
+    #[test]
+    fn a_song_removed_takes_nothing_else_with_it() {
+        let told = Told::synced(StubState::default());
+        let (kept, gone) = (told.track("sa0000"), told.track("sa0001"));
+        let files = tempfile::tempdir().unwrap();
+        for (id, name) in [(kept, "kept"), (gone, "gone")] {
+            let path = files.path().join(name);
+            std::fs::write(&path, b"x").unwrap();
+            queries::set_cached_path(&told.db.conn, id, path.to_str().unwrap()).unwrap();
+        }
+        queries::add_favourite(&told.db.conn, queries::LOCAL_USER, kept).unwrap();
+
+        told.state.albums.lock().unwrap().remove(1);
+        told.moves("v2", Some(r#","removed":[{"id":"sa0001"}]"#));
+        let walks = told.walks();
+        told.sync().unwrap();
+
+        assert_eq!(told.walks(), walks);
+        assert_eq!(told.held(), ["sa0000", "sa0002"]);
+        assert_eq!(told.track("sa0000"), kept);
+        assert!(files.path().join("kept").exists());
+        assert!(!files.path().join("gone").exists());
+        assert_eq!(
+            queries::load_favourites(&told.db.conn, queries::LOCAL_USER).unwrap(),
+            HashSet::from([kept])
+        );
+        assert!(
+            queries::list_albums(&told.db.conn, &Default::default())
+                .unwrap()
+                .iter()
+                .all(|a| a.title != "Album 0001"),
+            "an album left empty goes"
+        );
+    }
+
+    /// A song the server gave a new id is the same track here.
+    #[test]
+    fn a_song_renumbered_keeps_its_favourite_and_download() {
+        let told = Told::synced(StubState::default());
+        let track = told.track("sa0001");
+        let files = tempfile::tempdir().unwrap();
+        let path = files.path().join("a");
+        std::fs::write(&path, b"x").unwrap();
+        queries::set_cached_path(&told.db.conn, track, path.to_str().unwrap()).unwrap();
+        queries::add_favourite(&told.db.conn, queries::LOCAL_USER, track).unwrap();
+
+        told.moves(
+            "v2",
+            Some(
+                r#","album":[{"id":"a0001","name":"Album 0001","artist":"Stub Artist","song":[{"id":"new","title":"Song a0001","track":1,"suffix":"flac"}]}],"removed":[{"id":"sa0001"}]"#,
+            ),
+        );
+        let walks = told.walks();
+        told.sync().unwrap();
+
+        assert_eq!(told.walks(), walks);
+        assert_eq!(told.track("new"), track);
+        assert!(path.exists());
+        assert_eq!(
+            queries::load_favourites(&told.db.conn, queries::LOCAL_USER).unwrap(),
+            HashSet::from([track])
+        );
+    }
+
+    /// The server saying it cannot tell is a walk, whatever `getIndexes`
+    /// says, and leaves a version to ask since.
+    #[test]
+    fn a_version_the_server_does_not_know_is_a_walk() {
+        let told = Told::synced(StubState::default());
+        let walks = told.walks();
+        told.moves("v9", None);
+        *told.state.library_modified.lock().unwrap() = Some(1_000);
+        told.sync().unwrap();
+        assert!(told.walks() > walks);
+        assert_eq!(told.cursor().as_deref(), Some("v9"));
+    }
+
+    /// An answer that would not leave as many songs as the server has is not
+    /// applied, its removals included, nor any download deleted for it.
+    #[test]
+    fn an_answer_that_does_not_add_up_changes_nothing() {
+        let told = Told::synced(StubState::default());
+        let gone = told.track("sa0001");
+        let files = tempfile::tempdir().unwrap();
+        let path = files.path().join("a");
+        std::fs::write(&path, b"x").unwrap();
+        queries::set_cached_path(&told.db.conn, gone, path.to_str().unwrap()).unwrap();
+
+        told.moves("v2", Some(r#","removed":[{"id":"sa0001"}]"#));
+        let applied = sync_changes(
+            &told.db,
+            &told.client,
+            &told.server.url(),
+            "u",
+            &|_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+
+        assert!(applied.is_none(), "left to a walk");
+        assert_eq!(told.held(), ["sa0000", "sa0001", "sa0002"]);
+        assert_eq!(told.track("sa0001"), gone);
+        assert!(path.exists());
+        assert_eq!(told.cursor().as_deref(), Some("v1"));
+    }
+
+    /// Stopped after its rows are written, a sync of what changed leaves the
+    /// library and the version as they were, and the next one does it all.
+    #[test]
+    fn an_answer_part_applied_is_applied_again_whole() {
+        let told = Told::synced(StubState::default());
+        told.state.albums.lock().unwrap().push((
+            "a0003".into(),
+            "Album 0003".into(),
+            "2024-01-15T10:30:00Z".into(),
+        ));
+        told.moves("v2", Some(&album_delta("a0003", "Album 0003", &["sa0003"])));
+        let stop = AtomicBool::new(false);
+        let stopped = sync_changes(
+            &told.db,
+            &told.client,
+            &told.server.url(),
+            "u",
+            &|_| stop.store(true, Ordering::Relaxed),
+            &stop,
+        );
+        assert!(matches!(stopped, Err(SyncError::Cancelled)));
+        assert_eq!(told.held(), ["sa0000", "sa0001", "sa0002"]);
+        assert_eq!(told.cursor().as_deref(), Some("v1"));
+
+        told.sync().unwrap();
+        assert_eq!(told.held().len(), 4);
+        assert_eq!(told.cursor().as_deref(), Some("v2"));
+    }
+
+    /// A server with no songs is taken for a fault, as in a walk.
+    #[test]
+    fn an_empty_library_removes_nothing() {
+        let told = Told::synced(StubState::default());
+        told.state.albums.lock().unwrap().clear();
+        told.moves(
+            "v2",
+            Some(r#","removed":[{"id":"sa0000"},{"id":"sa0001"},{"id":"sa0002"}]"#),
+        );
+        let _ = told.sync();
+        assert_eq!(told.held().len(), 3);
+    }
+
+    /// A walk that stops part way is walked again, not built on.
+    #[test]
+    fn a_walk_that_failed_leaves_no_version() {
+        let told = Told::synced(StubState::default());
+        told.moves("v2", None);
+        told.state.failing_song_pages.lock().unwrap().insert(0);
+        assert!(!told.sync().unwrap().library.is_complete());
+        assert_eq!(told.cursor(), None);
+
+        told.state.failing_song_pages.lock().unwrap().clear();
+        let walks = told.walks();
+        told.sync().unwrap();
+        assert!(told.walks() > walks);
+        assert_eq!(told.cursor().as_deref(), Some("v2"));
+    }
+
+    /// Where no version can be recorded, because the songs never agree or the
+    /// library never stands still for a walk, the library's date decides, as
+    /// for any other server: one that has not moved is not walked.
+    #[test]
+    fn without_a_version_an_unchanged_library_is_not_walked() {
+        for state in [
+            StubState {
+                songs: Mutex::new(Some(7)),
+                ..Default::default()
+            },
+            StubState {
+                busy: true,
+                ..Default::default()
+            },
+        ] {
+            let told = Told::synced(state);
+            assert_eq!(told.cursor(), None);
+            let walks = told.walks();
+            told.sync().unwrap();
+            told.sync().unwrap();
+            assert_eq!(told.walks(), walks);
+
+            *told.state.library_modified.lock().unwrap() = Some(3_000);
+            told.sync().unwrap();
+            assert!(told.walks() > walks, "moved, so walked");
+        }
+    }
+
+    /// Whatever asks for a walk by clearing the library's date also drops the
+    /// version.
+    #[test]
+    fn clearing_the_date_drops_the_version() {
+        let told = Told::synced(StubState::default());
+        told.db
+            .conn
+            .execute("UPDATE remote_servers SET library_version = NULL", [])
+            .unwrap();
+        assert_eq!(told.cursor(), None);
     }
 
     /// A server that gives no version is walked every time.

@@ -2,7 +2,7 @@ use rusqlite::Connection;
 
 /// Bumped whenever the schema changes. Stored in `PRAGMA user_version` so an
 /// older build refuses a database it does not understand rather than writing to it.
-pub const SCHEMA_VERSION: i64 = 33;
+pub const SCHEMA_VERSION: i64 = 35;
 
 /// Create all tables. Idempotent — safe to call on every startup.
 pub fn create_tables(conn: &Connection) -> rusqlite::Result<()> {
@@ -639,6 +639,7 @@ fn upgrade(conn: &Connection, found: i64) -> rusqlite::Result<()> {
     )?;
     cascade_orphans(conn)?;
     refuse_dangling_references(conn)?;
+    crate::db::queries::changes::restart_change_log(conn)?;
     // The account tables are `koan-auth`'s, versioned apart: made above as
     // they were before they moved, which its first version adopts as they
     // are, and changed only by its own migrations since.
@@ -872,6 +873,10 @@ const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
     ("playlists", "remote_changed", "TEXT"),
     ("playlists", "remote_account", "TEXT"),
     ("remote_servers", "library_version", "INTEGER"),
+    // The version a koan server's changes are asked for since
+    // (`koanChanges`). Read only beside a `library_version`, so whatever
+    // clears that to have the library walked clears this.
+    ("remote_servers", "library_cursor", "TEXT"),
     // OAuth grants, for reuse detection; see `queries::auth::revoke_replayed_grant`.
     ("refresh_tokens", "grant_id", "TEXT"),
     ("refresh_tokens", "client_name", "TEXT"),

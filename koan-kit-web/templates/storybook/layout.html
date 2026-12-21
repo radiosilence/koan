@@ -3,34 +3,43 @@
 {% import "storybook/nav.html" as side %}
 <!doctype html>
 <html lang="en-GB">
-<head>
-{{ shell.head }}
-<meta name="description" content="{{ shell.description }}">
-<link rel="icon" href="data:,">
-</head>
-<body{{ shell.clock }} data-signals="{url: ''}">
-{{ kit::SkipLink::new("skip to content", "main") }}
-{{ shell.bar }}
-<div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
-<nav aria-label="Storybook" class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7">
-  <div class="max-lg:hidden">{% call side::nav(shell.nav) %}{% endcall %}</div>
-  <div class="lg:hidden">{% filter kit::wrap(kit::Disclosure::new("all pages").class("text-meta")) %}<div class="py-4">{% call side::nav(shell.nav) %}{% endcall %}</div>{% endfilter %}</div>
-</nav>
-<main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
-{%- block main %}{% endblock %}
-<nav aria-label="Next and previous" class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control">
-  {%- if let Some((title, href)) = shell.before %}
-  <a href="{{ href }}" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>{{ title }}</a>
-  {%- endif %}
-  {%- if let Some((title, href)) = shell.after %}
-  <a href="{{ href }}" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>{{ title }}</a>
-  {%- endif %}
-</nav>
-{{ shell.footer }}
-</main>
-</div>
-{{ shell.confirm }}
-{{ shell.flash }}
-{{ shell.navigation }}
-</body>
+  <head>
+    {{ shell.head }}
+    <meta name="description" content="{{ shell.description }}">
+    <link rel="icon" href="data:,">
+  </head>
+  <body{{ shell.clock }} data-signals="{url: ''}">
+    {{ kit::SkipLink::new("skip to content", "main") }}
+    {{ shell.bar }}
+    <div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <nav
+        aria-label="Storybook"
+        class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7"
+      >
+        <div class="max-lg:hidden">{% call side::nav(shell.nav) %}{% endcall %}</div>
+        <div class="lg:hidden">{% filter kit::wrap(kit::Disclosure::new("all pages").class("text-meta")) %}<div class="py-4">{% call side::nav(shell.nav) %}{% endcall %}</div>{% endfilter %}</div>
+      </nav>
+      <main
+        id="main"
+        class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10"
+      >
+        {%- block main %}{% endblock %}
+        <nav
+          aria-label="Next and previous"
+          class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control"
+        >
+          {%- if let Some((title, href)) = shell.before %}
+            <a href="{{ href }}" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>{{ title }}</a>
+          {%- endif %}
+          {%- if let Some((title, href)) = shell.after %}
+            <a href="{{ href }}" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>{{ title }}</a>
+          {%- endif %}
+        </nav>
+        {{ shell.footer }}
+      </main>
+    </div>
+    {{ shell.confirm }}
+    {{ shell.flash }}
+    {{ shell.navigation }}
+  </body>
 </html>

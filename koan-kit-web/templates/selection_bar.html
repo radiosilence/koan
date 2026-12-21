@@ -3,7 +3,7 @@
 <div class="selectionbar{{ attrs.classes() }}" hidden data-kit-selected{{ attrs }}>
   {{- count -}}
   {%- for (when, action) in actions %}
-  {%- if let Some(tag) = when %}<span data-kit-when="{{ tag }}" hidden>{{ action }}</span>{% else %}{{ action }}{% endif %}
+    {%- if let Some(tag) = when %}<span data-kit-when="{{ tag }}" hidden>{{ action }}</span>{% else %}{{ action }}{% endif %}
   {%- endfor -%}
   {{- markup -}}
 </div>

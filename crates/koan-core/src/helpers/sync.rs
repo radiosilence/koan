@@ -34,8 +34,10 @@ pub enum Walk {
     /// Somebody asked: walk it, whatever the server says.
     Always,
     /// On koan's own account — a server saying something changed, a timer, a
-    /// favourite on another device: walk it only if the server's library has
-    /// moved since the last complete walk.
+    /// favourite on another device, or a listing pulled to refresh it: fetch
+    /// what changed where the server can say (`koanChanges`), and elsewhere
+    /// walk it only if the server's library has moved since the last complete
+    /// walk.
     IfChanged,
 }
 
@@ -86,7 +88,8 @@ fn settle_codecs_once(db: &Database) {
 /// The library comes first: favourites and playlists both name tracks by the
 /// server's ids, and neither can find a track the library has not seen yet.
 /// Walking it is most of a sync's cost — fifty thousand tracks written for
-/// every walk — so `Walk::IfChanged` asks the server first. Its version is
+/// every walk — so `Walk::IfChanged` asks the server first: a koan server for
+/// what changed (`sync_changes`), any other for the library's version. That is
 /// read before the walk, so a change landing mid-walk leaves it newer than
 /// what is recorded, and the next sync walks again. Favourites and playlists
 /// are a request or two each, and are reconciled every time.
@@ -115,31 +118,33 @@ pub fn sync_remote(
     cancelled()?;
     settle_codecs_once(db);
 
-    let walked = sync::library_version(db, url);
-    let modified = client.library_modified(walked);
-    crate::remote::refusal::observe(client.auth(), &modified);
-    let version = modified
-        .inspect_err(|e| log::debug!("library version unavailable: {e}"))
-        .ok()
-        .flatten();
-    let library = if walk == Walk::IfChanged && version.is_some() && version == walked {
-        log::info!("library unchanged on the server; not walked");
-        let now = crate::clock::unix_secs();
-        sync::update_last_sync(db, url, username, now)?;
-        sync::SyncResult::default()
-    } else {
-        let library = sync::sync_library(db, client, url, username, progress, &running.cancel)
-            .inspect_err(|e| {
-                if let sync::SyncError::Subsonic(e) = e {
-                    crate::remote::refusal::observe_error(client.auth(), e);
-                }
-            })?;
-        if library.is_complete()
-            && let Some(version) = version
-        {
-            sync::set_library_version(db, url, username, version)?;
+    let tells = crate::remote::profile::for_auth(client.auth())
+        .is_some_and(|p| p.offers(crate::remote::profile::CHANGES));
+    // Whether to go by the version `getIndexes` gives: not once the server
+    // has been asked what changed and only a walk will do.
+    let mut by_version = walk == Walk::IfChanged;
+    let changed = if by_version && tells && sync::library_cursor(db, url).is_some() {
+        match sync::sync_changes(db, client, url, username, progress, &running.cancel) {
+            Ok(changed) => {
+                by_version = false;
+                changed
+            }
+            // Asked for something it could not answer just now: as for a
+            // server that cannot.
+            Err(sync::SyncError::Subsonic(e)) => {
+                log::warn!("could not read what changed in the library: {e}");
+                None
+            }
+            Err(e) => return Err(e),
         }
-        library
+    } else {
+        None
+    };
+    let library = match changed {
+        Some(library) => library,
+        None => walk_library(
+            db, client, by_version, tells, url, username, progress, &running,
+        )?,
     };
     cancelled()?;
     // The apps show all of these as the sync's last phase, so each is timed:
@@ -183,4 +188,56 @@ pub fn sync_remote(
         dsp,
         after,
     })
+}
+
+/// Walk the server's library, unless `by_version` and it has not moved since
+/// the last complete walk. `tells` is whether the server offers `koanChanges`.
+#[allow(clippy::too_many_arguments)]
+fn walk_library(
+    db: &Database,
+    client: &SubsonicClient,
+    by_version: bool,
+    tells: bool,
+    url: &str,
+    username: &str,
+    progress: &(dyn Fn(crate::remote::sync::SyncProgress) + Sync),
+    running: &crate::remote::sync::Running,
+) -> Result<crate::remote::sync::SyncResult, crate::remote::sync::SyncError> {
+    use crate::remote::sync;
+    let walked = sync::library_version(db, url);
+    let modified = client.library_modified(walked);
+    crate::remote::refusal::observe(client.auth(), &modified);
+    let version = modified
+        .inspect_err(|e| log::debug!("library version unavailable: {e}"))
+        .ok()
+        .flatten();
+    if by_version && version.is_some() && version == walked {
+        log::info!("library unchanged on the server; not walked");
+        let now = crate::clock::unix_secs();
+        sync::update_last_sync(db, url, username, now)?;
+        return Ok(sync::SyncResult::default());
+    }
+    let before = if tells {
+        client
+            .koan_changes(None)
+            .inspect_err(|e| log::debug!("library changes unavailable: {e}"))
+            .ok()
+    } else {
+        None
+    };
+    let library = sync::sync_library(db, client, url, username, progress, &running.cancel)
+        .inspect_err(|e| {
+            if let sync::SyncError::Subsonic(e) = e {
+                crate::remote::refusal::observe_error(client.auth(), e);
+            }
+        })?;
+    if library.is_complete()
+        && let Some(version) = version
+    {
+        sync::set_library_version(db, url, username, version)?;
+        if let Some(before) = before {
+            sync::record_exact_walk(db, client, url, &before.version);
+        }
+    }
+    Ok(library)
 }
