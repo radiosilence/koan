@@ -40,6 +40,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Bounds, Context, Corners, Entity, Global, IntoElement, ParentElement, Pixels, Render,
     RenderImage, Styled, Task, WeakEntity, Window, canvas, div, point, px, size,
@@ -1100,12 +1101,13 @@ impl Wash {
                 wash.update(cx, |_, cx| cx.notify()).ok();
             })
         });
-        // The ground under the layers too: a program the renderer could not
-        // compile draws nothing, and the window would show what is behind it.
+        // Only without layers: under them the ground would be a layer of its
+        // own, the window's size, copied at every present and never seen.
+        let blank = quads.is_empty();
         div()
             .size_full()
             .overflow_hidden()
-            .bg(look.palette.bg.hsla())
+            .when(blank, |d| d.bg(look.palette.bg.hsla()))
             .child(
                 canvas(
                     move |_, window, cx| {
