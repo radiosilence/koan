@@ -23,7 +23,7 @@ const SEGMENT: f32 = 0.25;
 
 /// An unmeasured bar's segment, run by the GPU. Uniforms: 1 the segment's
 /// share of the bar, 4..8 the colour; track 0 a run along it, there and back.
-static RUNNING: ShaderProgram = ShaderProgram {
+pub(super) static RUNNING: ShaderProgram = ShaderProgram {
     name: "koan-progress-running",
     msl: r#"
 float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {

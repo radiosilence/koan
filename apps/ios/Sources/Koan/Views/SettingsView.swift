@@ -345,8 +345,8 @@ private struct RemoteSettings: View {
             Button("Cancel", role: .cancel) { pendingLimit = nil }
         } message: {
             Text(pendingLimit == "0"
-                ? "Tracks cached to play that are not in the queue ahead are deleted now. What you saved stays."
-                : "Cached files over the limit are deleted now, the tracks played longest ago first. What you saved stays.")
+                ? "Tracks cached to play that are not in the queue ahead are deleted now. What you offlined stays."
+                : "Cached files over the limit are deleted now, the tracks played longest ago first. What you offlined stays.")
         }
         // Presenting the removal it was opened for, so the button removes
         // what the dialog said whatever the binding has been reset to.
@@ -366,8 +366,8 @@ private struct RemoteSettings: View {
             Button("Cancel", role: .cancel) { removing = nil }
         } message: { what in
             Text(what == .cached
-                ? "Every file cached to play is deleted from this device. What you saved stays."
-                : "Every downloaded file is deleted from this device, and what you saved is unsaved. The tracks stay in the library and download again when played.")
+                ? "Every file cached to play is deleted from this device. What you offlined stays."
+                : "Every downloaded file is deleted from this device, and what you offlined is unofflined. The tracks stay in the library and download again when played.")
         }
         // Saving and unsaving move files without changing the cache's size,
         // and the library moves with them.
@@ -647,8 +647,8 @@ private struct RemoteSettings: View {
             lines.append("Nothing plays gaplessly, and each track waits for its download before it starts.")
         }
         switch keeping {
-        case .off: lines.append("Tracks are deleted once played. What you saved stays.")
-        case .limited: lines.append("Past the limit, the tracks played longest ago are deleted first. What you saved stays.")
+        case .off: lines.append("Tracks are deleted once played. What you offlined stays.")
+        case .limited: lines.append("Past the limit, the tracks played longest ago are deleted first. What you offlined stays.")
         case .unlimited: break
         }
         return lines.joined(separator: " ")

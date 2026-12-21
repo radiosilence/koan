@@ -42,7 +42,7 @@ pub struct ProgressRing {
 /// ring's own share of its side, so a glide drawn at two sizes needs nothing
 /// per size. Ahead of the last report it reckons at most a second on, so a
 /// transfer that stalls is not drawn finishing.
-static RING: ShaderProgram = ShaderProgram {
+pub(super) static RING: ShaderProgram = ShaderProgram {
     name: "koan-progress-ring",
     msl: r#"
 float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {

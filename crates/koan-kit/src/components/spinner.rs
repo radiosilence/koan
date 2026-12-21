@@ -240,7 +240,7 @@ const FIELD: u32 = 128;
 /// alpha at the stroke's edge, 7 the margin drawn past each side of the
 /// square, as a share of it; 8..12 the colour. Track 0 the turn's phase,
 /// looping 0 to 1.
-static ENSO: ShaderProgram = ShaderProgram {
+pub(super) static ENSO: ShaderProgram = ShaderProgram {
     name: "koan-enso",
     msl: r#"
 float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {

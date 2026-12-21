@@ -1471,11 +1471,11 @@ fn row_menu(menu: Menu, view: &Entity<QueueView>, cx: &mut Context<Menu>) -> Men
     if can_pin {
         let tracks = tracks.clone();
         menu = menu.item(
-            MenuEntry::new("save")
+            MenuEntry::new("offline")
                 .icon(Icon::Saved)
                 .on_click(move |_, _, cx| {
                     let tracks = tracks.clone();
-                    command(cx, "save", move |e| e.download_to_cache(tracks))
+                    command(cx, "offline", move |e| e.download_to_cache(tracks))
                 }),
         );
     }
@@ -1483,12 +1483,14 @@ fn row_menu(menu: Menu, view: &Entity<QueueView>, cx: &mut Context<Menu>) -> Men
     // fetched no more.
     if can_unpin {
         let tracks = tracks.clone();
-        menu = menu.item(MenuEntry::new("unsave").icon(Icon::SavedPending).on_click(
-            move |_, _, cx| {
-                let tracks = tracks.clone();
-                command(cx, "unsave", move |e| e.unpin_downloads(tracks))
-            },
-        ));
+        menu = menu.item(
+            MenuEntry::new("unoffline")
+                .icon(Icon::SavedPending)
+                .on_click(move |_, _, cx| {
+                    let tracks = tracks.clone();
+                    command(cx, "unoffline", move |e| e.unpin_downloads(tracks))
+                }),
+        );
     }
     if on_disk != Some(false) {
         let tracks = tracks.clone();

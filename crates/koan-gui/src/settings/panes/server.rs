@@ -392,7 +392,7 @@ impl ServerPane {
                     .on_change(|on, _, cx| crate::engine::engine(cx).set_offline(*on))
                     .into_any_element(),
             ],
-            Some("Shows only what can play on this device, and asks nothing of the server until it is turned off or kōan quits: it is not kept across launches. Save what you want to keep for it: what was only cached to play may be gone when you need it.".into()),
+            Some("Shows only what can play on this device, and asks nothing of the server until it is turned off or kōan quits: it is not kept across launches. Offline what you want to keep for it: what was only cached to play may be gone when you need it.".into()),
             look,
         ));
 

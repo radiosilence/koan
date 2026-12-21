@@ -309,7 +309,7 @@ pub(super) const FROST_BLUR: Pixels = px(14.);
 /// How much of the ground's colour a frosted ground lays over the blur.
 const FROST_TINT: f32 = 0.45;
 /// A frost's tint: track 0 how much of it shows; `u[0..4]` its colour.
-static FROST: ShaderProgram = ShaderProgram {
+pub(super) static FROST: ShaderProgram = ShaderProgram {
     name: "koan-frost",
     msl: r#"
 float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {

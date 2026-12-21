@@ -74,7 +74,7 @@ fun UsageBar(usage: CacheUsage, modifier: Modifier = Modifier) {
             if (rest > 0uL) Box(Modifier.weight(rest.toFloat() / whole.toFloat()))
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(KoanSpace.m)) {
-            Key(saved, "saved ${size(usage.pinned)}")
+            Key(saved, "offlined ${size(usage.pinned)}")
             Key(cached, "cached to play ${size(usage.fetched)}")
             Key(covers, "covers ${size(usage.artwork)}")
         }

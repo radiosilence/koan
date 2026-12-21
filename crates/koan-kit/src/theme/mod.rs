@@ -152,6 +152,7 @@ pub fn init(cx: &mut App) {
         .expect("Geist Mono is bundled and loads");
     cx.set_global(KoanTheme::default());
     crate::components::install_color_slots();
+    crate::components::compile_shaders_ahead();
     let feed = cx.new(|_| AccentFeed::new());
     cx.set_global(AccentHandle(feed));
     // Tests draw as an unconfigured machine would, whatever the host's

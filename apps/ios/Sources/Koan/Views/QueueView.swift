@@ -391,11 +391,11 @@ struct QueueView: View {
             TrackInfoButton(trackId: trackId)
             if library.isSaved(track: trackId) {
                 Button { library.unsave(trackIds: [trackId]) } label: {
-                    Label("Unsave", koan: Icon.savedPending)
+                    Label("Unoffline", koan: Icon.savedPending)
                 }
             } else {
                 Button { library.save(trackIds: [trackId]) } label: {
-                    Label("Save", koan: Icon.saved)
+                    Label("Offline", koan: Icon.saved)
                 }
             }
             if item.onDisk {
@@ -487,12 +487,12 @@ struct QueueView: View {
             let choices = library.saveChoices(trackIds: picked)
             if choices.save {
                 Button { library.save(trackIds: picked) } label: {
-                    Label("Save All", koan: Icon.saved)
+                    Label("Offline All", koan: Icon.saved)
                 }
             }
             if choices.unsave {
                 Button { library.unsave(trackIds: picked) } label: {
-                    Label("Unsave", koan: Icon.savedPending)
+                    Label("Unoffline", koan: Icon.savedPending)
                 }
             }
             Button { library.clearDownloads(trackIds: picked) } label: {

@@ -15,7 +15,7 @@ struct OnDeviceView: View {
             empty: EmptyShelf(
                 icon: Icon.onDevice,
                 title: "Nothing on this device",
-                detail: "What can play here without the server: everything cached, saved or not. What is cached only to play goes when the cache needs the room; save it to keep it."
+                detail: "What can play here without the server: everything cached, offlined or not. What is cached only to play goes when the cache needs the room; offline it to keep it."
             )
         )
     }
@@ -28,13 +28,13 @@ struct SavedView: View {
 
     var body: some View {
         ShelfView(
-            title: "Saved",
+            title: "Offlined",
             shelf: .saved,
             summary: library.visibleShelf,
             empty: EmptyShelf(
                 icon: Icon.saved,
-                title: "Nothing saved yet",
-                detail: "Save a track, a record or an artist to keep it on this device. It downloads by itself, and stays until you unsave it."
+                title: "Nothing offlined yet",
+                detail: "Offline a track, a record or an artist to keep it on this device. It downloads by itself, and stays until you unoffline it."
             )
         )
     }

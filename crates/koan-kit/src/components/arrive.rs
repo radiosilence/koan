@@ -14,7 +14,7 @@ use super::{Animated, Ease, Repeat, SHADED, ShaderProgram};
 /// The picture, cropped to fill its bounds as `ObjectFit::Cover` does, at the
 /// opacity of track 0. Uniforms: 0..2 the crop's offset, 2..4 its scale, in
 /// the picture's 0-to-1 coordinates.
-static ARRIVE: ShaderProgram = ShaderProgram {
+pub(super) static ARRIVE: ShaderProgram = ShaderProgram {
     name: "koan-arrive",
     msl: r#"
 float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {

@@ -16,7 +16,7 @@ use crate::theme::{KoanTheme, Look, Motion, Tone};
 const HEIGHT: f32 = 3.0;
 
 /// The fill. Uniforms: track 0 the fraction, 4..8 the colour.
-static METER: ShaderProgram = ShaderProgram {
+pub(super) static METER: ShaderProgram = ShaderProgram {
     name: "koan-meter",
     msl: r#"
 float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {

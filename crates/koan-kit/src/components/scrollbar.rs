@@ -85,7 +85,7 @@ impl ScrollSource for ListState {
 }
 
 /// The thumb in its colour (uniforms 4..8), at the opacity of track 0.
-static THUMB: ShaderProgram = ShaderProgram {
+pub(super) static THUMB: ShaderProgram = ShaderProgram {
     name: "koan-scrollbar",
     msl: r#"
 float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {

@@ -15,7 +15,7 @@ use gpui::{
 use super::state::{FieldState, Line};
 
 /// The caret, in its colour (uniforms 4..8) while uniform 0 says it shows.
-pub(super) static CARET: ShaderProgram = ShaderProgram {
+pub(in crate::components) static CARET: ShaderProgram = ShaderProgram {
     name: "koan-caret",
     msl: r#"
 float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {

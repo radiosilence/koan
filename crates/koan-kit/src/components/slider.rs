@@ -304,7 +304,7 @@ struct Style {
 /// 3 the thumb's side (0 hidden), 4 the inset, in device pixels; 8..12 the
 /// fill's colour, 12..16 the thumb's; tracks 0 the value and 1 a correction
 /// easing out (`Glide`).
-static GLIDE: ShaderProgram = ShaderProgram {
+pub(super) static GLIDE: ShaderProgram = ShaderProgram {
     name: "koan-slider-glide",
     msl: r#"
 float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {

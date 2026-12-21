@@ -56,11 +56,11 @@ struct DownloadMenu: View {
         if transfer.state == .done {
             if library.isSaved(track: transfer.trackId) {
                 Button { library.unsave(trackIds: [transfer.trackId]) } label: {
-                    Label("Unsave", koan: Icon.savedPending)
+                    Label("Unoffline", koan: Icon.savedPending)
                 }
             } else {
                 Button { library.save(trackIds: [transfer.trackId]) } label: {
-                    Label("Save", koan: Icon.saved)
+                    Label("Offline", koan: Icon.saved)
                 }
             }
             Button { library.clearDownloads(trackIds: [transfer.trackId]) } label: {

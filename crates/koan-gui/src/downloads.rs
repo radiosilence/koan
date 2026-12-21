@@ -825,7 +825,7 @@ fn ask_remove(id: i64, title: &str, window: &mut Window, cx: &mut App) {
             verb: "remove".into(),
             destructive: true,
             lines: vec![format!("The copy of “{title}” on this device is deleted.").into()],
-            note: Some("It stays on the server and is cached again when played; if it was saved, it is unsaved.".into()),
+            note: Some("It stays on the server and is cached again when played; if it was offlined, it is unofflined.".into()),
         },
         window,
         cx,
@@ -876,8 +876,12 @@ pub(crate) fn usage_bar(usage: &CacheUsage) -> Option<UsageBar> {
     // What eviction never takes, over the limit: it cannot be met.
     let over = limit.is_some_and(|limit| pinned > limit);
     let saved_label = match limit {
-        Some(limit) if over => format!("saved {}, over the {} limit", bytes(pinned), bytes(limit)),
-        _ => format!("saved {}", bytes(pinned)),
+        Some(limit) if over => format!(
+            "offlined {}, over the {} limit",
+            bytes(pinned),
+            bytes(limit)
+        ),
+        _ => format!("offlined {}", bytes(pinned)),
     };
     Some(
         UsageBar::new("cache-usage")

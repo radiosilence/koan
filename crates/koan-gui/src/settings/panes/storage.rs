@@ -187,12 +187,12 @@ impl StoragePane {
         };
         let message = if limit == "0" {
             format!(
-                "{} of downloads are stored. Files cached to play that are not in the queue ahead are deleted now. What you saved stays.",
+                "{} of downloads are stored. Files cached to play that are not in the queue ahead are deleted now. What you offlined stays.",
                 bytes(stored)
             )
         } else {
             format!(
-                "{} of downloads are stored. Those over the limit are deleted now, the tracks played longest ago first. What you saved stays.",
+                "{} of downloads are stored. Those over the limit are deleted now, the tracks played longest ago first. What you offlined stays.",
                 bytes(stored)
             )
         };
@@ -297,7 +297,7 @@ impl StoragePane {
                     .into_any_element(),
                 Row::new("Everything").value(bytes(stored)).control(all).into_any_element(),
             ],
-            Some("Cached files go and what you saved stays. Everything takes the saved files too, and unsaves them.".into()),
+            Some("Cached files go and what you offlined stays. Everything takes the offlined files too, and unofflines them.".into()),
             look,
         )
     }
@@ -325,21 +325,21 @@ impl StoragePane {
                 }),
             ),
             row(
-                "Saved, still to download",
+                "Offlined, still to download",
                 mark(Availability::Saved {
                     on_disk: false,
                     reachable: true,
                 }),
             ),
             row(
-                "Saved: stays until you unsave it",
+                "Offlined: stays until you unoffline it",
                 mark(Availability::Saved {
                     on_disk: true,
                     reachable: true,
                 }),
             ),
             row(
-                "Saved, waiting for the server",
+                "Offlined, waiting for the server",
                 mark(Availability::Saved {
                     on_disk: false,
                     reachable: false,
@@ -359,7 +359,7 @@ impl StoragePane {
         section(
             Some("What the marks mean"),
             rows,
-            Some("Saving is asking to keep something here: it downloads by itself and eviction never takes it. Caching is what is here now, saved or not.".into()),
+            Some("Offlining is asking to keep something here: it downloads by itself and eviction never takes it. Caching is what is here now, offlined or not.".into()),
             look,
         )
     }
@@ -464,7 +464,7 @@ impl StoragePane {
         let model = self.ctx.model.clone();
         let sheet = Sheet::new("Remove cached files?")
             .message(format!(
-                "Deletes the {} of tracks cached to play. What you saved stays. They are cached again when they play.",
+                "Deletes the {} of tracks cached to play. What you offlined stays. They are cached again when they play.",
                 bytes(self.usage.fetched)
             ))
             .action(
@@ -483,7 +483,7 @@ impl StoragePane {
         let model = self.ctx.model.clone();
         let sheet = Sheet::new("Remove everything?")
             .message(format!(
-                "Deletes all {} of downloads, saved ones too, and unsaves everything. Your music stays on the server.",
+                "Deletes all {} of downloads, offlined ones too, and unofflines everything. Your music stays on the server.",
                 bytes(self.cache.read(cx).0)
             ))
             .action(
