@@ -81,6 +81,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Ok(())
     };
     for (tab, name) in [
+        (Tab::General, "general"),
         (Tab::Library, "library"),
         (Tab::Server, "server"),
         (Tab::Storage, "storage"),
