@@ -85,7 +85,7 @@ impl Follow {
         let scale = window.scale_factor();
         self.0.hold(1, f32::from(by.x) * scale);
         self.0.hold(2, f32::from(by.y) * scale);
-        self.0.run_for(FOLLOWED);
+        self.0.followed_for(FOLLOWED);
     }
 
     /// The offset easing from where it stands to `to`, on the quick-out over
@@ -1272,7 +1272,7 @@ impl Push {
     /// The progress standing where a finger has it.
     pub fn follow(&self, progress: f32) {
         self.0.hold(0, progress);
-        self.0.run_for(FOLLOWED);
+        self.0.followed_for(FOLLOWED);
     }
 
     /// The progress carried from where it stands to `to` from rest; how long
@@ -1610,6 +1610,17 @@ mod tests {
     /// pace a drift beside it keeps, and that pace once the finger is still.
     #[gpui::test]
     fn a_page_under_a_finger_is_shown_at_every_refresh(cx: &mut TestAppContext) {
+        shown_at_every_refresh(false, cx);
+    }
+
+    /// Reduce Motion stills what moves by itself, not what a finger moves.
+    #[gpui::test]
+    fn a_page_under_a_finger_keeps_its_rate_under_reduce_motion(cx: &mut TestAppContext) {
+        shown_at_every_refresh(true, cx);
+    }
+
+    fn shown_at_every_refresh(reduce_motion: bool, cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_reduce_motion(reduce_motion));
         const DRIFT: Duration = Duration::from_millis(33);
         let drift = Animated::new();
         drift.pace(DRIFT);

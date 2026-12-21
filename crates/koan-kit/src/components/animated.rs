@@ -110,6 +110,8 @@ struct Inner {
     running: AtomicBool,
     /// When a `run_for` stops by itself.
     until: Mutex<Option<Instant>>,
+    /// Until when a finger's last step keeps it moving (`followed_for`).
+    followed: Mutex<Option<Instant>>,
     /// Decorative and the person asked for less motion: tracks hold their
     /// ends.
     still: AtomicBool,
@@ -195,10 +197,17 @@ impl Animated {
             .filter(|end| *end > t)
             .map(|end| now + Duration::from_secs_f32(end - t));
         let run_until = run_until.filter(|_| running);
-        uniforms.present_until(match (tracks_until, run_until) {
-            (Some(a), Some(b)) => Some(a.max(b)),
-            (a, b) => a.or(b),
-        });
+        let followed_until = self.0.followed.lock().filter(|until| *until > now);
+        uniforms.present_until(tracks_until.max(run_until).max(followed_until));
+    }
+
+    /// Counts as moving for `length` from now, which a finger's next step
+    /// puts off: presented at every refresh meanwhile. Under Reduce Motion
+    /// too, which stills motion of its own but not what a finger holds.
+    pub(super) fn followed_for(&self, length: Duration) {
+        *self.0.followed.lock() = Some(Self::now() + length);
+        self.refresh_liveness();
+        self.wake();
     }
 
     /// Holds the presents made because this moves with time at least

@@ -454,7 +454,7 @@ fn pull(
         shell.update(cx, |s, cx| s.show(route, cx));
     });
     settle(cx, window)?;
-    let mut step = |cx: &mut HeadlessAppContext, touch: Option<(TouchPhase, f32)>, at| {
+    let step = |cx: &mut HeadlessAppContext, touch: Option<(TouchPhase, f32)>, at| {
         std::thread::sleep(FRAME);
         cx.advance_clock(FRAME);
         let began = Instant::now();
