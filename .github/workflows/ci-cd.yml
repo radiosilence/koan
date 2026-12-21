@@ -664,6 +664,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo install cargo-audit --locked --version 0.23.0
       - run: cargo audit
+      - run: cargo audit --file site/Cargo.lock
 
   pulumi-package:
     name: Pulumi package
