@@ -40,7 +40,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Bounds, Context, Corners, Entity, Global, IntoElement, ParentElement, Pixels, Render,
     RenderImage, Styled, Task, WeakEntity, Window, canvas, div, point, px, size,
@@ -1101,11 +1100,12 @@ impl Wash {
                 wash.update(cx, |_, cx| cx.notify()).ok();
             })
         });
-        let blank = quads.is_empty();
+        // The ground under the layers too: a program the renderer could not
+        // compile draws nothing, and the window would show what is behind it.
         div()
             .size_full()
             .overflow_hidden()
-            .when(blank, |d| d.bg(look.palette.bg.hsla()))
+            .bg(look.palette.bg.hsla())
             .child(
                 canvas(
                     move |_, window, cx| {

@@ -427,7 +427,7 @@ fn koan_track(u: array<vec4<f32>, 20>, k: u32, time: f32) -> f32 {
     var blocks = u;
     let ends = blocks[4u + k * 2u];
     let shape = blocks[5u + k * 2u];
-    let from = ends.x;
+    let start_value = ends.x;
     let to = ends.y;
     let length = ends.w;
     if (length <= 0.0) {
@@ -441,7 +441,7 @@ fn koan_track(u: array<vec4<f32>, 20>, k: u32, time: f32) -> f32 {
         if (e >= length) {
             return to;
         }
-        return to + koan_spring(from - to, shape.w, shape.y, shape.z, e);
+        return to + koan_spring(start_value - to, shape.w, shape.y, shape.z, e);
     }
     var p = e / length;
     if (repeat == 0u) {
@@ -457,7 +457,7 @@ fn koan_track(u: array<vec4<f32>, 20>, k: u32, time: f32) -> f32 {
         let b = unpack2x16float(bitcast<u32>(shape.z));
         p = koan_bezier(a.x, a.y, b.x, b.y, p);
     }
-    return from + (to - from) * p;
+    return start_value + (to - start_value) * p;
 }
 
 // The quad's image at `uv`, 0 to 1 across it: the renderer's sampler, under
@@ -485,5 +485,23 @@ mod prelude_tests {
             TRACKS_WGSL.contains("fn koan_sample(tile: vec4<f32>, uv: vec2<f32>) -> vec4<f32>")
         );
         assert!(TRACKS_WGSL.contains("sample_image(tile, uv)"));
+    }
+
+    /// Every program's WGSL starts with these functions, so one that naga
+    /// rejects (`from` is a reserved word) leaves every shader quad undrawn
+    /// on Linux, the wash under the window included.
+    #[test]
+    fn the_wgsl_prelude_parses_and_validates() {
+        let source = format!(
+            "fn sample_image(tile: vec4<f32>, uv: vec2<f32>) -> vec4<f32> {{ return vec4<f32>(0.0); }}\n{TRACKS_WGSL}"
+        );
+        let module = naga::front::wgsl::parse_str(&source)
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::default(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
     }
 }

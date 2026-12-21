@@ -1,0 +1,1 @@
+- **On Linux, the desktop app now draws the drifting background colours and animated controls.** A reserved word kept every shader from compiling, so the desktop showed through the window. The window now paints its background colour even if a shader fails to compile.
