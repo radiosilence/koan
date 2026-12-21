@@ -76,6 +76,9 @@ enum Step {
     /// A page pulled past its top and let go, a finger's step a frame: what
     /// each step costs the main thread, and its picture, printed.
     Pull(Route),
+    /// Queue rows swiped by touches as iOS delivers them, failing if one let
+    /// go stays or one the system took away goes.
+    SwipeRows,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -152,6 +155,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             pull(&mut cx, window, &shell, route, &name)?;
             continue;
         }
+        if let Step::SwipeRows = step {
+            swipe_rows(&mut cx, window, &shell)?;
+            continue;
+        }
         match step {
             Step::Page(route) => cx.update(|cx| shell.update(cx, |s, cx| s.show(route, cx))),
             Step::Downloads(transfers) => cx.update(|cx| {
@@ -193,7 +200,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             Step::PlaylistSheet(tracks) => cx.update_window(window, |_, window, cx| {
                 shell.update(cx, |s, cx| s.walk_playlist_sheet(tracks, window, cx))
             })?,
-            Step::SwipeBack(_) | Step::Across(_) | Step::SwipeClose | Step::Pull(_) => {
+            Step::SwipeBack(_)
+            | Step::Across(_)
+            | Step::SwipeClose
+            | Step::Pull(_)
+            | Step::SwipeRows => {
                 unreachable!()
             }
         }
@@ -329,6 +340,7 @@ fn prepare(engine: &std::sync::Arc<KoanEngine>) -> Result<Vec<(String, Step)>, B
         steps.push(("now-playing-swipe".into(), Step::SwipeClose));
     }
     if !ids.is_empty() {
+        steps.push(("swipe-rows".into(), Step::SwipeRows));
         steps.push(("queue-pick".into(), Step::QueuePick));
         steps.push(("playlist-sheet".into(), Step::PlaylistSheet(ids)));
     }
@@ -433,6 +445,74 @@ fn swipe_back(
     }
     if landed != Route::Library {
         return Err(format!("the swipe back landed on {landed:?}").into());
+    }
+    Ok(())
+}
+
+/// Swipes the row in the middle of the queue toward the leading edge, each
+/// way a finger's movement can be split over its steps, and counts the queue.
+fn swipe_rows(
+    cx: &mut HeadlessAppContext,
+    window: AnyWindowHandle,
+    shell: &Entity<TouchShell>,
+) -> Result<(), Box<dyn Error>> {
+    use TouchPhase::{Cancelled, Ended, Moved, Started};
+    let held = |cx: &mut HeadlessAppContext| {
+        cx.update(|cx| {
+            let queue = cx.global::<koan_gui::mirror::Mirror>().queue.clone();
+            queue.read(cx).items.len()
+        })
+    };
+    cx.update(|cx| shell.update(cx, |s, cx| s.show(Route::Queue, cx)));
+    settle(cx, window)?;
+    let far = -width() / 2.0;
+    for (name, steps, goes) in [
+        (
+            "dragged",
+            &[(Started, 0.), (Moved, far), (Ended, 0.)][..],
+            true,
+        ),
+        (
+            "far by its lift alone",
+            &[(Started, 0.), (Ended, far)],
+            true,
+        ),
+        (
+            "flicked by its lift alone",
+            &[(Started, 0.), (Ended, -30.)],
+            true,
+        ),
+        (
+            "taken away",
+            &[(Started, 0.), (Moved, far), (Cancelled, 0.)],
+            false,
+        ),
+    ] {
+        let before = held(cx);
+        for (touch_phase, dx) in steps {
+            std::thread::sleep(Duration::from_millis(16));
+            cx.update_window(window, |_, window, cx| {
+                window.dispatch_event(
+                    PlatformInput::Scroll(ScrollEvent {
+                        position: point(px(width() / 2.), px(height() / 2.)),
+                        delta: ScrollDelta::Pixels(point(px(*dx), px(0.))),
+                        modifiers: Modifiers::default(),
+                        touch_phase: *touch_phase,
+                        source: ScrollSource::Touch,
+                    }),
+                    cx,
+                );
+            })?;
+            cx.run_until_parked();
+        }
+        cx.advance_clock(Duration::from_secs(1));
+        settle(cx, window)?;
+        let went = before - held(cx);
+        println!("a row {name}: {went} removed");
+        // A heading takes its record's tracks with it.
+        if (went > 0) != goes {
+            return Err(format!("a row {name} removed {went}").into());
+        }
     }
     Ok(())
 }

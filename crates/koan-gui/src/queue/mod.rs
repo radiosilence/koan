@@ -591,18 +591,17 @@ impl QueueView {
         picked.into_iter().map(|(_, id)| id.clone()).collect()
     }
 
-    /// The queue items a row action applies to: the selection when the row
-    /// is in it, the row alone otherwise.
     /// A finger begins swiping `row`, `dx` across already.
     fn arm_swipe(&mut self, row: usize, dx: Pixels, window: &Window) {
         self.unswipe = None;
         self.gone = None;
-        self.swipe_speed = crate::components::Speed::new();
         let dx = dx.min(Pixels::ZERO);
         self.swiped.follow(Point::new(dx, Pixels::ZERO), window);
         self.swipe = Some((row, dx));
     }
 
+    /// The queue items a row action applies to: the selection when the row
+    /// is in it, the row alone otherwise.
     fn acting_on(&self, row: usize, cx: &App) -> Vec<String> {
         if self.is_selected(row, cx) {
             self.selected_ids(cx)
@@ -1201,6 +1200,9 @@ impl QueueView {
                 match event.touch_phase {
                     koan_kit::app::platform::TouchPhase::Started => {
                         this.swipe_pending = None;
+                        // From here, so that a flick whose first step is also
+                        // its last is read at its speed.
+                        this.swipe_speed = crate::components::Speed::new();
                         // A pan along the list is the list's to scroll.
                         if delta.y != Pixels::ZERO {
                             return;
@@ -1243,15 +1245,30 @@ impl QueueView {
                         return;
                     }
                     phase => {
+                        // A lift carries what of the finger's way no step has
+                        // shown: all of it, for a flick lifted before a frame.
+                        let rest = if phase == koan_kit::app::platform::TouchPhase::Ended
+                            && delta.y == Pixels::ZERO
+                        {
+                            delta.x
+                        } else {
+                            Pixels::ZERO
+                        };
                         if this.swipe_pending == Some(row) {
                             this.swipe_pending = None;
+                            if this.swipe.is_none() && rest != Pixels::ZERO {
+                                this.arm_swipe(row, Pixels::ZERO, window);
+                            }
                         }
                         let Some((_, dx)) = this.swipe.take().filter(|(at, _)| *at == row) else {
                             return;
                         };
                         let width = window.viewport_size().width;
+                        let to = (dx + rest).min(Pixels::ZERO).max(-width);
+                        this.swiped.follow(Point::new(to, Pixels::ZERO), window);
+                        this.swipe_speed.step(f32::from(to - dx));
                         let speed = this.swipe_speed.get();
-                        if swiped_away(phase, dx, speed, width) {
+                        if swiped_away(phase, to, speed, width) {
                             // Off at the finger's speed, and out of the
                             // queue once it is.
                             let ids = this.acting_on(row, cx);
