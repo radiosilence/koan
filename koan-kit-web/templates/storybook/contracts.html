@@ -2,88 +2,72 @@
 {% extends "storybook/layout.html" %}
 {% import "storybook/macros.html" as draw %}
 {% block main %}
-  <h1 class="mt-0">{{ shell.title }}</h1>
-  <p class="mb-12 max-w-[72ch] text-muted">{{ shell.intro }}</p>
-  <section id="every-component" class="mb-20 scroll-mt-24">
-    <h2 class="mt-0 text-title">every component</h2>
-    <p class="max-w-[72ch] text-control">Signatures and their words are read from the source, and tests hold the rest to the markup.</p>
-    <dl class="m-0 text-meta">
-      <div
-        class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]"
-      >
-        <dt class="text-strong">text is escaped</dt>
-        <dd class="m-0">Whatever a prop takes is escaped where it lands. Markup is a type of its own that no string converts into.</dd>
-      </div>
-      <div
-        class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]"
-      >
-        <dt class="text-strong">no text reaches script</dt>
-        <dd class="m-0">Every Datastar expression is a constant. A URL or a question travels in a <code class="text-strong">data-*</code> attribute the expression reads.</dd>
-      </div>
-      <div
-        class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]"
-      >
-        <dt class="text-strong">busy while it asks</dt>
-        <dd class="m-0">A control that sends a request is busy and disabled for exactly as long as its own request runs. <code class="text-strong">busy_key</code> joins several.</dd>
-      </div>
-      <div
-        class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]"
-      >
-        <dt class="text-strong">a change is a POST</dt>
-        <dd class="m-0">It carries Datastar's request header, which <code class="text-strong">require_datastar_on_post</code> checks. A GET changes nothing.</dd>
-      </div>
-      <div
-        class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]"
-      >
-        <dt class="text-strong">the same markup</dt>
-        <dd class="m-0">The same props write the same markup, so a stream sends a region again only when it changed. A flash is the exception, since two alike are two messages.</dd>
-      </div>
-      <div
-        class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]"
-      >
-        <dt class="text-strong">the kit's classes</dt>
-        <dd class="m-0">A component writes no class the stylesheet has no rule for, and no utility an app's Tailwind would have to find.</dd>
-      </div>
-    </dl>
-  </section>
+<h1 class="mt-0">{{ shell.title }}</h1>
+<p class="mb-12 max-w-[72ch] text-muted">{{ shell.intro }}</p>
+<section id="every-component" class="mb-20 scroll-mt-24">
+  <h2 class="mt-0 text-title">every component</h2>
+  <p class="max-w-[72ch] text-control">Signatures and their words are read from the source, and tests hold the rest to the markup.</p>
+  <dl class="m-0 text-meta">
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt class="text-strong">text is escaped</dt>
+      <dd class="m-0">Whatever a prop takes is escaped where it lands. Markup is a type of its own that no string converts into.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt class="text-strong">no text reaches script</dt>
+      <dd class="m-0">Every Datastar expression is a constant. A URL or a question travels in a <code class="text-strong">data-*</code> attribute the expression reads.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt class="text-strong">busy while it asks</dt>
+      <dd class="m-0">A control that sends a request is busy and disabled for exactly as long as its own request runs. <code class="text-strong">busy_key</code> joins several.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt class="text-strong">a change is a POST</dt>
+      <dd class="m-0">It carries Datastar's request header, which <code class="text-strong">require_datastar_on_post</code> checks. A GET changes nothing.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt class="text-strong">the same markup</dt>
+      <dd class="m-0">The same props write the same markup, so a stream sends a region again only when it changed. A flash is the exception, since two alike are two messages.</dd>
+    </div>
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt class="text-strong">the kit's classes</dt>
+      <dd class="m-0">A component writes no class the stylesheet has no rule for, and no utility an app's Tailwind would have to find.</dd>
+    </div>
+  </dl>
+</section>
 
-  <section id="the-shell" class="mb-20 scroll-mt-24">
-    <h2 class="mt-0 text-title">the shell</h2>
-    <p class="max-w-[72ch] text-control">What every page holds once, for the components that rely on it. <a href="../shell/#Head">Head</a> shows them all in place.</p>
-    {%- for piece in held %}
-      <div
-        class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-4 text-meta md:grid-cols-[9.5rem_minmax(0,1fr)]"
-      >
-        <strong class="font-normal">{% if let Some(href) = piece.href %}<a href="{{ href }}">{{ piece.name }}</a>{% else %}{{ piece.name }}{% endif %}</strong>
-        <div class="grid gap-2">
-          <pre class="m-0 wrap-anywhere whitespace-pre-wrap">{{ piece.code }}</pre>
-          <span><span class="text-muted">without it</span> {{ piece.without }}</span>
-          {%- if !piece.relied_on.is_empty() %}
-            <span><span class="text-muted">relied on by</span> {% for (name, href) in piece.relied_on %}{% if !loop.first %}, {% endif %}{% if let Some(href) = href %}<a href="{{ href }}">{{ name }}</a>{% else %}{{ name }}{% endif %}{% endfor %}</span>
-          {%- endif %}
-        </div>
-      </div>
+<section id="the-shell" class="mb-20 scroll-mt-24">
+  <h2 class="mt-0 text-title">the shell</h2>
+  <p class="max-w-[72ch] text-control">What every page holds once, for the components that rely on it. <a href="../shell/#Head">Head</a> shows them all in place.</p>
+  {%- for piece in held %}
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-4 text-meta md:grid-cols-[9.5rem_minmax(0,1fr)]">
+    <strong class="font-normal">{% if let Some(href) = piece.href %}<a href="{{ href }}">{{ piece.name }}</a>{% else %}{{ piece.name }}{% endif %}</strong>
+    <div class="grid gap-2">
+      <pre class="m-0 wrap-anywhere whitespace-pre-wrap">{{ piece.code }}</pre>
+      <span><span class="text-muted">without it</span> {{ piece.without }}</span>
+      {%- if !piece.relied_on.is_empty() %}
+      <span><span class="text-muted">relied on by</span> {% for (name, href) in piece.relied_on %}{% if !loop.first %}, {% endif %}{% if let Some(href) = href %}<a href="{{ href }}">{{ name }}</a>{% else %}{{ name }}{% endif %}{% endfor %}</span>
+      {%- endif %}
+    </div>
+  </div>
+  {%- endfor %}
+</section>
+
+<section id="types" class="mb-20 scroll-mt-24">
+  <h2 class="mt-0 text-title">types</h2>
+  <p class="max-w-[72ch] text-control">A contract writes the type a prop takes, and each converts from what a view holds, by value or by reference, so a template never writes <code class="text-strong">*count</code> or <code class="text-strong">&amp;name</code>.</p>
+  <dl class="m-0 text-meta">
+    {%- for (name, said) in types %}
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]">
+      <dt class="text-strong">{{ name }}</dt>
+      <dd class="m-0">{{ said }}</dd>
+    </div>
     {%- endfor %}
-  </section>
+  </dl>
+</section>
 
-  <section id="types" class="mb-20 scroll-mt-24">
-    <h2 class="mt-0 text-title">types</h2>
-    <p class="max-w-[72ch] text-control">A contract writes the type a prop takes, and each converts from what a view holds, by value or by reference, so a template never writes <code class="text-strong">*count</code> or <code class="text-strong">&amp;name</code>.</p>
-    <dl class="m-0 text-meta">
-      {%- for (name, said) in types %}
-        <div
-          class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]"
-        >
-          <dt class="text-strong">{{ name }}</dt>
-          <dd class="m-0">{{ said }}</dd>
-        </div>
-      {%- endfor %}
-    </dl>
-  </section>
-
-  <section id="common-props" class="mb-20 scroll-mt-24">
-    <h2 class="mt-0 text-title">common props</h2>
-    <p class="max-w-[72ch] text-control">On every component, and left out of each one's own list.</p>
-    {% call draw::methods(common) %}{% endcall %}
-  </section>
+<section id="common-props" class="mb-20 scroll-mt-24">
+  <h2 class="mt-0 text-title">common props</h2>
+  <p class="max-w-[72ch] text-control">On every component, and left out of each one's own list.</p>
+  {% call draw::methods(common) %}{% endcall %}
+</section>
 {% endblock %}

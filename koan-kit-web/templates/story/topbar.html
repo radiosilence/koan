@@ -1,21 +1,6 @@
-{%
-    filter kit::wrap(
-        kit::TopBar::new("dither", "#TopBar")
-            .home_label("dither: your albums")
-            .release(kit::Release::new(
-                "dither",
-                "0.18.6",
-                "https://github.com/radiosilence/dither",
-            )),
-    )
-%}
+{% filter kit::wrap(kit::TopBar::new("dither", "#TopBar").home_label("dither: your albums").release(kit::Release::new("dither", "0.18.6", "https://github.com/radiosilence/dither"))) %}
   {{ kit::Link::new("accounts", "#TopBar") }}
   {{ kit::Link::new("jc", "#TopBar").current(true) }}
   {{ kit::Link::new("sign out", "#TopBar") }}
-  {{
-      kit::Tabs::new("Pages")
-          .scrolls()
-          .tab(kit::Tab::new("albums", "#TopBar").current(true))
-          .tab(kit::Tab::new("hosts", "#TopBar"))
-  }}
+  {{ kit::Tabs::new("Pages").scrolls().tab(kit::Tab::new("albums", "#TopBar").current(true)).tab(kit::Tab::new("hosts", "#TopBar")) }}
 {% endfilter %}

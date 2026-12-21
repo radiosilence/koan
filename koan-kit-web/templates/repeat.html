@@ -9,12 +9,12 @@
   data-on:paste="(r => r &amp;&amp; (v => v.length > 1 &amp;&amp; (evt.preventDefault(), el._kitfill(r, v)))(el._kitsplit(evt.clipboardData?.getData('text') ?? '')))(evt.target.closest('[data-repeat-row]'))">
   <span id="{{ self.base() }}-label">{{ label }}</span>
   <div>
-    {%- for row in self.rows() %}
-      <div class="controls" data-repeat-row>{{ row }}{% if let Some(paste) = self.paste_button() %}{{ paste }}{% endif %}{{ self.remove_button() }}</div>
-    {%- endfor %}
+  {%- for row in self.rows() %}
+    <div class="controls" data-repeat-row>{{ row }}{% if let Some(paste) = self.paste_button() %}{{ paste }}{% endif %}{{ self.remove_button() }}</div>
+  {%- endfor %}
   </div>
   {{ self.add_button() }}
   {%- if let Some(text) = hint.present() %}
-    <small id="{{ self.base() }}-note">{{ text }}</small>
+  <small id="{{ self.base() }}-note">{{ text }}</small>
   {%- endif %}
 </div>

@@ -4,5 +4,5 @@
 {%- if let Some(total) = total %} data-total="{{ total }}"{% endif %}
 {%- if let Some(none) = none.present() %} data-none="{{ none }}"{% endif %}
 {%- if !all_tags.is_empty() %} data-all-tags="{{ self.all_tags() }}"{% endif %}{{ attrs }} data-init="{{ crate::selection::COUNT }}" data-on:change="{{ crate::selection::CHANGE }}" data-on:datastar-fetch__document="{{ crate::selection::PATCHED }}" data-on:keydown__document="{{ crate::selection::ENTER }}">
-  {{- rows -}}
+{{- rows -}}
 </form>

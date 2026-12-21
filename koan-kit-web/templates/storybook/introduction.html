@@ -2,34 +2,28 @@
 {% extends "storybook/layout.html" %}
 {% import "storybook/macros.html" as draw %}
 {% block main %}
-  <h1 class="mt-0">the {{ name }}</h1>
-  {{ about }}
+<h1 class="mt-0">the {{ name }}</h1>
+{{ about }}
 
-  <section id="a-page" class="mt-12 mb-20 scroll-mt-24">
-    <div class="isolate border border-rule [&_.topbar]:static">{{ sample.html }}</div>
-    {%
-        filter kit::wrap(
-            kit::Disclosure::new("the code that drew it").class("mt-3 text-meta text-muted"),
-        )
-    %}<pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap text-ink">{{ sample.code }}</pre>{% endfilter %}
-  </section>
+<section id="a-page" class="mt-12 mb-20 scroll-mt-24">
+  <div class="isolate border border-rule [&_.topbar]:static">{{ sample.html }}</div>
+  {% filter kit::wrap(kit::Disclosure::new("the code that drew it").class("mt-3 text-meta text-muted")) %}<pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap text-ink">{{ sample.code }}</pre>{% endfilter %}
+</section>
 
-  <section id="components" class="mb-20 scroll-mt-24">
-    <h2 class="mt-0 text-title">components</h2>
-    {%- for page in listed %}
-      <div
-        class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]"
-      >
-        <h3 class="m-0"><a href="{{ page.href }}" class="text-ink">{{ page.title }}</a></h3>
-        <dl class="m-0 grid gap-2.5 text-meta">
-          {%- for (name, href, about) in page.components %}
-            <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
-              <dt>{% if let Some(href) = href %}<a href="{{ href }}">{{ name }}</a>{% else %}{{ name }}{% endif %}</dt>
-              <dd class="m-0 text-muted">{{ about }}</dd>
-            </div>
-          {%- endfor %}
-        </dl>
+<section id="components" class="mb-20 scroll-mt-24">
+  <h2 class="mt-0 text-title">components</h2>
+  {%- for page in listed %}
+  <div class="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-rule py-5 md:grid-cols-[10rem_minmax(0,1fr)]">
+    <h3 class="m-0"><a href="{{ page.href }}" class="text-ink">{{ page.title }}</a></h3>
+    <dl class="m-0 grid gap-2.5 text-meta">
+      {%- for (name, href, about) in page.components %}
+      <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <dt>{% if let Some(href) = href %}<a href="{{ href }}">{{ name }}</a>{% else %}{{ name }}{% endif %}</dt>
+        <dd class="m-0 text-muted">{{ about }}</dd>
       </div>
-    {%- endfor %}
-  </section>
+      {%- endfor %}
+    </dl>
+  </div>
+  {%- endfor %}
+</section>
 {% endblock %}
