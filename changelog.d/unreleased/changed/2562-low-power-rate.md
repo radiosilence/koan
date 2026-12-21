@@ -1,0 +1,1 @@
+- **Full frame rate in Low Power Mode.** Scrolling and dragging keep the display's rate there instead of dropping to 30 fps. Decorative motion still stands still.
