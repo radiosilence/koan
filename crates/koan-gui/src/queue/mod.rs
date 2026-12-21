@@ -591,18 +591,17 @@ impl QueueView {
         picked.into_iter().map(|(_, id)| id.clone()).collect()
     }
 
-    /// The queue items a row action applies to: the selection when the row
-    /// is in it, the row alone otherwise.
     /// A finger begins swiping `row`, `dx` across already.
     fn arm_swipe(&mut self, row: usize, dx: Pixels, window: &Window) {
         self.unswipe = None;
         self.gone = None;
-        self.swipe_speed = crate::components::Speed::new();
         let dx = dx.min(Pixels::ZERO);
         self.swiped.follow(Point::new(dx, Pixels::ZERO), window);
         self.swipe = Some((row, dx));
     }
 
+    /// The queue items a row action applies to: the selection when the row
+    /// is in it, the row alone otherwise.
     fn acting_on(&self, row: usize, cx: &App) -> Vec<String> {
         if self.is_selected(row, cx) {
             self.selected_ids(cx)
@@ -1201,6 +1200,9 @@ impl QueueView {
                 match event.touch_phase {
                     koan_kit::app::platform::TouchPhase::Started => {
                         this.swipe_pending = None;
+                        // From here, so that a flick whose first step is also
+                        // its last is read at its speed.
+                        this.swipe_speed = crate::components::Speed::new();
                         // A pan along the list is the list's to scroll.
                         if delta.y != Pixels::ZERO {
                             return;
@@ -1242,18 +1244,31 @@ impl QueueView {
                         cx.stop_propagation();
                         return;
                     }
-                    _ => {
+                    phase => {
+                        // A lift carries what of the finger's way no step has
+                        // shown: all of it, for a flick lifted before a frame.
+                        let rest = if phase == koan_kit::app::platform::TouchPhase::Ended
+                            && delta.y == Pixels::ZERO
+                        {
+                            delta.x
+                        } else {
+                            Pixels::ZERO
+                        };
                         if this.swipe_pending == Some(row) {
                             this.swipe_pending = None;
+                            if this.swipe.is_none() && rest != Pixels::ZERO {
+                                this.arm_swipe(row, Pixels::ZERO, window);
+                            }
                         }
                         let Some((_, dx)) = this.swipe.take().filter(|(at, _)| *at == row) else {
                             return;
                         };
                         let width = window.viewport_size().width;
+                        let to = (dx + rest).min(Pixels::ZERO).max(-width);
+                        this.swiped.follow(Point::new(to, Pixels::ZERO), window);
+                        this.swipe_speed.step(f32::from(to - dx));
                         let speed = this.swipe_speed.get();
-                        let flicked =
-                            speed < -crate::components::Speed::FLICK && dx < -Pixels::from(8.);
-                        if dx < -width / 4.0 || flicked {
+                        if swiped_away(phase, to, speed, width) {
                             // Off at the finger's speed, and out of the
                             // queue once it is.
                             let ids = this.acting_on(row, cx);
@@ -1295,6 +1310,20 @@ impl QueueView {
             }))
             .into_any_element()
     }
+}
+
+/// Whether a row's swipe ending in `phase`, `dx` from its place and moving
+/// `speed` points a second, removes the row: let go past a quarter of the
+/// `width`, or flicked. A touch the system took away (a swipe home or to
+/// another app) was not let go, and the row goes back.
+fn swiped_away(
+    phase: koan_kit::app::platform::TouchPhase,
+    dx: Pixels,
+    speed: f32,
+    width: Pixels,
+) -> bool {
+    let flicked = speed < -crate::components::Speed::FLICK && dx < -Pixels::from(8.);
+    phase == koan_kit::app::platform::TouchPhase::Ended && (dx < -width / 4.0 || flicked)
 }
 
 /// The queue's verbs on the rows a right click acts on, then the library's
@@ -2623,6 +2652,20 @@ mod tests {
             },
             "b as measured, c at its kind's height"
         );
+    }
+
+    /// A row goes only when a finger lets go of it: past a quarter of the
+    /// width, or flicked. A swipe the system cut short leaves it.
+    #[test]
+    fn a_swipe_the_system_takes_away_removes_nothing() {
+        use koan_kit::app::platform::TouchPhase;
+        let width = Pixels::from(375.);
+        let away = |phase, dx: f32, speed| swiped_away(phase, Pixels::from(dx), speed, width);
+        assert!(away(TouchPhase::Ended, -100., 0.));
+        assert!(away(TouchPhase::Ended, -30., -1200.));
+        assert!(!away(TouchPhase::Ended, -30., -100.));
+        assert!(!away(TouchPhase::Cancelled, -100., 0.));
+        assert!(!away(TouchPhase::Cancelled, -300., -1200.));
     }
 
     /// Below the last row the drop is at the end and above the first at the

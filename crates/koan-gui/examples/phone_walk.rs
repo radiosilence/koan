@@ -12,6 +12,7 @@
 //! `KOAN_WALK_PAGES=library,now-playing` walks only those, and
 //! `KOAN_WALK_WIDTH=375` walks a narrower phone, an iPhone mini, and
 //! `KOAN_WALK_WIDTH=1366 KOAN_WALK_HEIGHT=1024` a tablet.
+//! `KOAN_WALK_PAGES=pull` pulls pages past their tops and times each step.
 
 use std::error::Error;
 use std::path::PathBuf;
@@ -72,6 +73,12 @@ enum Step {
     /// widened again, as Split View does: pictured at each, and failing if
     /// the page changed.
     Across(Route),
+    /// A page pulled past its top and let go, a finger's step a frame: what
+    /// each step costs the main thread, and its picture, printed.
+    Pull(Route),
+    /// Queue rows swiped by touches as iOS delivers them, failing if one let
+    /// go stays or one the system took away goes.
+    SwipeRows,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -144,6 +151,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             across(&mut cx, window, &shell, route, &out)?;
             continue;
         }
+        if let Step::Pull(route) = step {
+            pull(&mut cx, window, &shell, route, &name)?;
+            continue;
+        }
+        if let Step::SwipeRows = step {
+            swipe_rows(&mut cx, window, &shell)?;
+            continue;
+        }
         match step {
             Step::Page(route) => cx.update(|cx| shell.update(cx, |s, cx| s.show(route, cx))),
             Step::Downloads(transfers) => cx.update(|cx| {
@@ -185,7 +200,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             Step::PlaylistSheet(tracks) => cx.update_window(window, |_, window, cx| {
                 shell.update(cx, |s, cx| s.walk_playlist_sheet(tracks, window, cx))
             })?,
-            Step::SwipeBack(_) | Step::Across(_) | Step::SwipeClose => unreachable!(),
+            Step::SwipeBack(_)
+            | Step::Across(_)
+            | Step::SwipeClose
+            | Step::Pull(_)
+            | Step::SwipeRows => {
+                unreachable!()
+            }
         }
         for dark in [true, false] {
             cx.update_window(window, |_, window, cx| {
@@ -302,6 +323,11 @@ fn prepare(engine: &std::sync::Arc<KoanEngine>) -> Result<Vec<(String, Step)>, B
         }
     }
     steps.push(("swipe-back".into(), Step::SwipeBack(Route::Albums)));
+    steps.push(("pull-library".into(), Step::Pull(Route::Library)));
+    steps.push(("pull-settings".into(), Step::Pull(Route::Settings)));
+    if let Some(album) = tracks.iter().find_map(|t| t.album_id) {
+        steps.push(("pull-album".into(), Step::Pull(Route::Album(album))));
+    }
     if let Some(artist) = tracks.iter().find_map(|t| t.artist_id) {
         steps.push(page("artist", Route::Artist(artist)));
     }
@@ -314,6 +340,7 @@ fn prepare(engine: &std::sync::Arc<KoanEngine>) -> Result<Vec<(String, Step)>, B
         steps.push(("now-playing-swipe".into(), Step::SwipeClose));
     }
     if !ids.is_empty() {
+        steps.push(("swipe-rows".into(), Step::SwipeRows));
         steps.push(("queue-pick".into(), Step::QueuePick));
         steps.push(("playlist-sheet".into(), Step::PlaylistSheet(ids)));
     }
@@ -418,6 +445,140 @@ fn swipe_back(
     }
     if landed != Route::Library {
         return Err(format!("the swipe back landed on {landed:?}").into());
+    }
+    Ok(())
+}
+
+/// Swipes the row in the middle of the queue toward the leading edge, each
+/// way a finger's movement can be split over its steps, and counts the queue.
+fn swipe_rows(
+    cx: &mut HeadlessAppContext,
+    window: AnyWindowHandle,
+    shell: &Entity<TouchShell>,
+) -> Result<(), Box<dyn Error>> {
+    use TouchPhase::{Cancelled, Ended, Moved, Started};
+    let held = |cx: &mut HeadlessAppContext| {
+        cx.update(|cx| {
+            let queue = cx.global::<koan_gui::mirror::Mirror>().queue.clone();
+            queue.read(cx).items.len()
+        })
+    };
+    cx.update(|cx| shell.update(cx, |s, cx| s.show(Route::Queue, cx)));
+    settle(cx, window)?;
+    let far = -width() / 2.0;
+    for (name, steps, goes) in [
+        (
+            "dragged",
+            &[(Started, 0.), (Moved, far), (Ended, 0.)][..],
+            true,
+        ),
+        (
+            "far by its lift alone",
+            &[(Started, 0.), (Ended, far)],
+            true,
+        ),
+        (
+            "flicked by its lift alone",
+            &[(Started, 0.), (Ended, -30.)],
+            true,
+        ),
+        (
+            "taken away",
+            &[(Started, 0.), (Moved, far), (Cancelled, 0.)],
+            false,
+        ),
+    ] {
+        let before = held(cx);
+        for (touch_phase, dx) in steps {
+            std::thread::sleep(Duration::from_millis(16));
+            cx.update_window(window, |_, window, cx| {
+                window.dispatch_event(
+                    PlatformInput::Scroll(ScrollEvent {
+                        position: point(px(width() / 2.), px(height() / 2.)),
+                        delta: ScrollDelta::Pixels(point(px(*dx), px(0.))),
+                        modifiers: Modifiers::default(),
+                        touch_phase: *touch_phase,
+                        source: ScrollSource::Touch,
+                    }),
+                    cx,
+                );
+            })?;
+            cx.run_until_parked();
+        }
+        cx.advance_clock(Duration::from_secs(1));
+        settle(cx, window)?;
+        let went = before - held(cx);
+        println!("a row {name}: {went} removed");
+        // A heading takes its record's tracks with it.
+        if (went > 0) != goes {
+            return Err(format!("a row {name} removed {went}").into());
+        }
+    }
+    Ok(())
+}
+
+/// Pulls `route` down past its top with motion on and lets go, printing what
+/// each step costs the main thread and what composing each present costs.
+fn pull(
+    cx: &mut HeadlessAppContext,
+    window: AnyWindowHandle,
+    shell: &Entity<TouchShell>,
+    route: Route,
+    name: &str,
+) -> Result<(), Box<dyn Error>> {
+    use koan_kit::raw::{TouchEvent, TouchId};
+    use std::time::Instant;
+    const FRAME: Duration = Duration::from_millis(16);
+    cx.update(|cx| {
+        cx.set_reduce_motion(false);
+        shell.update(cx, |s, cx| s.show(route, cx));
+    });
+    settle(cx, window)?;
+    let step = |cx: &mut HeadlessAppContext, touch: Option<(TouchPhase, f32)>, at| {
+        std::thread::sleep(FRAME);
+        cx.advance_clock(FRAME);
+        let began = Instant::now();
+        cx.update_window(window, |_, window, cx| {
+            if let Some((phase, y)) = touch {
+                window.dispatch_event(
+                    PlatformInput::Touch(TouchEvent {
+                        id: TouchId(1),
+                        phase,
+                        position: point(px(width() / 2.), px(y)),
+                        timestamp: Some(at),
+                        ..Default::default()
+                    }),
+                    cx,
+                );
+            }
+            window.simulate_next_frame(cx);
+        })?;
+        cx.run_until_parked();
+        let main = began.elapsed();
+        let began = Instant::now();
+        cx.capture_screenshot(window)?;
+        Ok::<_, Box<dyn Error>>((main, began.elapsed()))
+    };
+    let mut y = 300.0;
+    let mut at = Instant::now();
+    let mut steps = vec![("down", step(cx, Some((TouchPhase::Started, y)), at)?)];
+    for _ in 0..20 {
+        y += 12.0;
+        at += FRAME;
+        steps.push(("move", step(cx, Some((TouchPhase::Moved, y)), at)?));
+    }
+    steps.push(("lift", step(cx, Some((TouchPhase::Ended, y)), at)?));
+    for _ in 0..40 {
+        steps.push(("back", step(cx, None, at)?));
+    }
+    cx.update(|cx| cx.set_reduce_motion(true));
+    println!("{name}:");
+    for (what, (main, present)) in steps {
+        println!(
+            "  {what} main {:.2} ms, picture {:.2} ms",
+            main.as_secs_f64() * 1e3,
+            present.as_secs_f64() * 1e3
+        );
     }
     Ok(())
 }

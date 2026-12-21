@@ -35,6 +35,13 @@ use super::physics::{Spring, rubber_band as rubber, rubber_band_travel as unrubb
 use super::{Animated, AnimatedQuad, Ease, SHADED, ShaderProgram};
 use crate::theme::{KoanTheme, Motion};
 
+/// How long after a finger's step what it moves is still presented at every
+/// refresh. A write alone is shown by the window's next present, which a
+/// paced drift on the same screen (the wash) holds to its own slower rate;
+/// a finger's steps come closer together than this, so a drag keeps the
+/// display's rate, and one held still goes back to the drift's.
+const FOLLOWED: Duration = Duration::from_millis(100);
+
 /// Whether a settle moves, rather than landing at once.
 fn moves(cx: &App) -> bool {
     SHADED
@@ -78,6 +85,7 @@ impl Follow {
         let scale = window.scale_factor();
         self.0.hold(1, f32::from(by.x) * scale);
         self.0.hold(2, f32::from(by.y) * scale);
+        self.0.followed_for(FOLLOWED);
     }
 
     /// The offset easing from where it stands to `to`, on the quick-out over
@@ -1264,6 +1272,7 @@ impl Push {
     /// The progress standing where a finger has it.
     pub fn follow(&self, progress: f32) {
         self.0.hold(0, progress);
+        self.0.followed_for(FOLLOWED);
     }
 
     /// The progress carried from where it stands to `to` from rest; how long
@@ -1338,7 +1347,7 @@ mod tests {
 
     use gpui::{ScrollDelta, ScrollEvent, ScrollSource};
 
-    use super::{Animated, Duration, Elastic, HELD, PULL, Push, Refresh, rubber};
+    use super::{Animated, AnimatedQuad, Duration, Elastic, HELD, PULL, Push, Refresh, rubber};
 
     /// A release's curve starts at the finger's speed: its first slope over
     /// its average pace, which is `far` over its length.
@@ -1594,6 +1603,68 @@ mod tests {
         touch(TouchPhase::Started, 300., at, cx);
         drag(300., 200., 8, at, cx);
         assert!(give(&page, cx).0 < -30.);
+    }
+
+    /// What the window asks its display for once the frame's writes have been
+    /// shown: every refresh while a finger moves something, whatever slower
+    /// pace a drift beside it keeps, and that pace once the finger is still.
+    #[gpui::test]
+    fn a_page_under_a_finger_is_shown_at_every_refresh(cx: &mut TestAppContext) {
+        shown_at_every_refresh(false, cx);
+    }
+
+    /// Reduce Motion stills what moves by itself, not what a finger moves.
+    #[gpui::test]
+    fn a_page_under_a_finger_keeps_its_rate_under_reduce_motion(cx: &mut TestAppContext) {
+        shown_at_every_refresh(true, cx);
+    }
+
+    fn shown_at_every_refresh(reduce_motion: bool, cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_reduce_motion(reduce_motion));
+        const DRIFT: Duration = Duration::from_millis(33);
+        let drift = Animated::new();
+        drift.pace(DRIFT);
+        drift.run(true);
+        let push = Push::new();
+        let (_, cx) = cx.add_window_view(|_, _| Beside {
+            drift,
+            push: push.clone(),
+        });
+        cx.run_until_parked();
+        let cadence = |cx: &mut VisualTestContext| {
+            cx.update(|window, _| {
+                let (scene, now) = (window.rendered_scene(), Instant::now());
+                scene.take_shader_present(now);
+                scene.shader_cadence(now)
+            })
+        };
+        assert_eq!(groups(cx), 1, "the page is on screen");
+        assert_eq!(cadence(cx), Some(DRIFT));
+        for step in 1..=3 {
+            push.follow(step as f32 / 10.0);
+            assert_eq!(cadence(cx), Some(Duration::ZERO), "step {step}");
+        }
+        std::thread::sleep(super::FOLLOWED + FRAME);
+        // The present after it stops shows where it stands.
+        cadence(cx);
+        assert_eq!(cadence(cx), Some(DRIFT));
+    }
+
+    /// A page pushed over a stage with a drift behind it.
+    struct Beside {
+        drift: Animated,
+        push: Push,
+    }
+
+    impl Render for Beside {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let over = || div().absolute().inset_0();
+            div()
+                .relative()
+                .size_full()
+                .child(over().child(AnimatedQuad::new(&super::PULL_RING, &self.drift).size_full()))
+                .child(over().child(self.push.front(div().size_full().bg(gpui::black()))))
+        }
     }
 
     /// A sheet's body of `tall` points under a head, in a panel no taller

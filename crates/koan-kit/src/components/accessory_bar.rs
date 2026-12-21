@@ -120,24 +120,17 @@ impl RenderOnce for AccessoryBar {
                         return;
                     }
                     let dy = event.delta.pixel_delta(Pixels::from(16.)).y;
-                    let opened = lift.update(cx, |lift, _| match (event.touch_phase, *lift) {
-                        (TouchPhase::Started, _) => {
-                            *lift = Some(dy);
-                            false
-                        }
-                        (TouchPhase::Moved, Some(was)) if was + dy < -Pixels::from(LIFT) => {
-                            *lift = None;
-                            true
-                        }
-                        (TouchPhase::Moved, Some(was)) => {
-                            *lift = Some(was + dy);
-                            false
-                        }
-                        (TouchPhase::Moved, None) => false,
-                        _ => {
-                            *lift = None;
-                            false
-                        }
+                    // Every phase but a cancel carries movement: a flick
+                    // that lifts before a frame has all of it in its lift.
+                    let opened = lift.update(cx, |lift, _| {
+                        let pushed = match event.touch_phase {
+                            TouchPhase::Started => Some(dy),
+                            TouchPhase::Moved | TouchPhase::Ended => lift.map(|was| was + dy),
+                            TouchPhase::Cancelled => None,
+                        };
+                        let opens = pushed.is_some_and(|by| by < -Pixels::from(LIFT));
+                        *lift = pushed.filter(|_| !opens && event.touch_phase != TouchPhase::Ended);
+                        opens
                     });
                     if opened {
                         // The rest of the swipe and its fling are spent on
@@ -149,5 +142,63 @@ impl RenderOnce for AccessoryBar {
                 });
         }
         bar
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use gpui::{Context, Render, ScrollDelta, TestAppContext, point, px};
+
+    use super::*;
+
+    struct Foot(Rc<Cell<u32>>);
+
+    impl Render for Foot {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let opened = self.0.clone();
+            AccessoryBar::new("bar").on_open(move |_, _| opened.set(opened.get() + 1))
+        }
+    }
+
+    /// Pushed up past `LIFT` the bar opens once, whichever step of the
+    /// finger's carries it there; a touch the system takes away opens
+    /// nothing.
+    #[gpui::test]
+    fn a_push_up_opens_whichever_step_carries_it(cx: &mut TestAppContext) {
+        use TouchPhase::{Cancelled, Ended, Moved, Started};
+        cx.update(|cx| {
+            crate::theme::init(cx);
+            crate::theme::KoanTheme::set_touch(true, cx);
+        });
+        let opened = Rc::new(Cell::new(0));
+        let foot = Foot(opened.clone());
+        let (_, cx) = cx.add_window_view(|_, _| foot);
+        for (steps, opens) in [
+            (&[(Started, 0.), (Moved, -30.), (Ended, 0.)][..], 1),
+            (
+                &[(Started, 0.), (Moved, -30.), (Moved, -30.), (Ended, -9.)],
+                1,
+            ),
+            (&[(Started, 0.), (Ended, -30.)], 1),
+            (&[(Started, -30.), (Ended, 0.)], 1),
+            (&[(Started, 0.), (Moved, -20.), (Ended, -10.)], 1),
+            (&[(Started, 0.), (Moved, -10.), (Ended, -5.)], 0),
+            (&[(Started, 0.), (Moved, -20.), (Cancelled, -10.)], 0),
+            (&[(Started, 0.), (Ended, 30.)], 0),
+        ] {
+            opened.set(0);
+            for (touch_phase, dy) in steps {
+                cx.simulate_event(ScrollEvent {
+                    position: point(px(100.), px(20.)),
+                    delta: ScrollDelta::Pixels(point(px(0.), px(*dy))),
+                    touch_phase: *touch_phase,
+                    source: ScrollSource::Touch,
+                    ..Default::default()
+                });
+            }
+            assert_eq!(opened.get(), opens, "{steps:?}");
+        }
     }
 }
