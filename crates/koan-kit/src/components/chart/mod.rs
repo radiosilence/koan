@@ -32,7 +32,7 @@
 
 mod data;
 mod legend;
-mod program;
+pub(super) mod program;
 pub mod scale;
 
 use std::cell::RefCell;

@@ -61,6 +61,38 @@ impl ShaderProgram {
     }
 }
 
+/// Has gpui compile the kit's programs as a window opens, before a frame
+/// waits for them: a first pull past a page's end, swipe back or sheet would
+/// otherwise stand still while its program is compiled. What a launch draws
+/// first, then what a finger moves. The prism's are left to when it is on.
+pub(crate) fn compile_ahead() {
+    use super::chart::program::{AREA, DOT, GRID, LINE};
+    let programs: [&'static ShaderProgram; 21] = [
+        &crate::theme::wash::WASH,
+        &super::BARS,
+        &super::slider::GLIDE,
+        &super::layer::LAYER,
+        &super::follow::PUSH_FRONT,
+        &super::follow::PUSH_UNDER,
+        &super::insets::FROST,
+        &super::layer::ZOOM,
+        &super::follow::PULL_RING,
+        &super::follow::SWIPE_ACTION,
+        &super::ring::RING,
+        &super::arrive::ARRIVE,
+        &super::ANSWER,
+        &super::GLYPH,
+        &super::gesture::GESTURE,
+        &super::meter::METER,
+        &super::lyrics::LYRICS,
+        &LINE,
+        &AREA,
+        &GRID,
+        &DOT,
+    ];
+    gpui::compile_shaders_ahead(programs.map(ShaderProgram::gpui));
+}
+
 /// How often `time` starts again from a whole hour.
 const BASE: f64 = 3600.0;
 

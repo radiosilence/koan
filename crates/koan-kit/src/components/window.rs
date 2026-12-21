@@ -8,6 +8,12 @@ use gpui::*;
 use super::ToolbarButton;
 use crate::theme::{Icon, Look, Space};
 
+/// No frame limit in Low Power Mode, where gpui's own is thirty a second: a
+/// drag at that rate reads as a fault, and an idle window draws nothing
+/// whatever the limit. Decorative motion stands still there instead
+/// (`KoanTheme::motion_allowed`).
+const LOW_POWER_LIMIT: Option<std::time::Duration> = None;
+
 /// What a window's content sits in (`Root`): Tab and Shift-Tab kept inside
 /// an open sheet or menu. Every window and offscreen render goes through
 /// here.
@@ -149,6 +155,7 @@ impl SecondaryWindow {
             }),
             is_resizable: self.resizable,
             app_id: Some(self.app_id.to_string()),
+            low_power_frame_interval: LOW_POWER_LIMIT,
             ..Default::default()
         }
     }
@@ -227,6 +234,7 @@ impl MainWindow {
             }),
             app_owns_titlebar_drag: mac,
             app_id: Some(self.app_id.to_string()),
+            low_power_frame_interval: LOW_POWER_LIMIT,
             ..Default::default()
         };
         let opening = open_hosted(options, cx, build);

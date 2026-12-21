@@ -143,6 +143,7 @@ pub use disclosure::Disclosure;
 pub use drag::{DragChip, DropTarget, INSERTION, landed};
 pub use gesture::{GESTURE, Gesture, Heading, raster as gesture_raster};
 pub use list_keys::{LIST_CONTEXT, ListCursor, Moved};
+pub(crate) use program::compile_ahead as compile_shaders_ahead;
 pub use slot::{ColorSlot, install as install_color_slots, present_now};
 pub use track::{TrackCurve, spring_length, track_at};
 /// The list keys' actions, by name: `list_actions::Down`.
