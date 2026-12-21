@@ -299,7 +299,16 @@ pub fn sync_changes(
             .iter()
             .flat_map(|a| a.song.iter().map(|s| s.id.clone())),
     );
-    write_albums_within(db, client, &changes.album, &mut result, &mut live);
+    write_albums_within(db, client, &changes.album, &mut result, &mut live)?;
+    // Before anything is removed: a song that was not written under its new id
+    // has not taken its old row over, and removing the old id would delete it.
+    if result.tracks_failed > 0 {
+        log::warn!(
+            "{} changed songs were not written; walking the library instead",
+            result.tracks_failed
+        );
+        return Ok(None);
+    }
     result.albums_synced = changes.album.len();
     progress(SyncProgress {
         phase: SyncPhase::Tracks,
@@ -309,31 +318,34 @@ pub fn sync_changes(
     let downloads = if gone.is_empty() {
         Vec::new()
     } else {
+        still_open(db)?;
         queries::remove_named_remote(&db.conn, &gone, &live)?
     };
-    result.artists_synced = enrich_artists(db, &changes.artist);
+    result.artists_synced = enrich_artists(db, &changes.artist)?;
     if !changes.album.is_empty() {
+        still_open(db)?;
         queries::fill_album_dates(&db.conn).map_err(DbError::from)?;
     }
 
     let holds = queries::remote_entry_ids(&db.conn)
         .map_err(DbError::from)?
         .len() as u64;
-    if result.tracks_failed > 0 || holds != changes.songs {
+    if holds != changes.songs {
         log::warn!(
-            "this copy would hold {holds} songs to the server's {}, {} not written; \
-             walking the library instead",
+            "this copy would hold {holds} songs to the server's {}; walking the library instead",
             changes.songs,
-            result.tracks_failed,
         );
         return Ok(None);
     }
     check(cancel)?;
+    still_open(db)?;
     set_library_cursor(db, server_url, &changes.version).map_err(DbError::from)?;
     // The date this copy is now as of, for a sync that has only that to go by.
     if let Some(modified) = changes.last_modified {
+        still_open(db)?;
         set_library_version(db, server_url, username, modified)?;
     }
+    still_open(db)?;
     update_last_sync(db, server_url, username, started)?;
     tx.commit().map_err(DbError::from)?;
 
@@ -937,17 +949,19 @@ fn sync_by_album(
 /// Best-effort: a library that synced its tracks fine should not fail because
 /// one artist row could not be updated.
 fn write_artists(db: &Database, artists: &[SubsonicArtist], result: &mut SyncResult) {
-    // Immediate: a transaction that reads before it writes cannot take the
-    // write lock later if another connection wrote in between, and fails at
-    // once instead of waiting for it.
-    if db.conn.execute_batch("BEGIN IMMEDIATE").is_err() {
-        return;
-    }
-    let enriched = enrich_artists(db, artists);
-    if db.conn.execute_batch("COMMIT").is_err() {
-        let _ = db.conn.execute_batch("ROLLBACK");
-        return;
-    }
+    let written = || -> Result<usize, crate::db::connection::DbError> {
+        let tx = queries::write_transaction(&db.conn)?;
+        let enriched = enrich_artists(db, artists)?;
+        tx.commit()?;
+        Ok(enriched)
+    };
+    let enriched = match written() {
+        Ok(enriched) => enriched,
+        Err(e) => {
+            log::warn!("failed to record artist metadata: {e}");
+            return;
+        }
+    };
     if enriched > 0 {
         queries::library_written();
     }
@@ -955,10 +969,26 @@ fn write_artists(db: &Database, artists: &[SubsonicArtist], result: &mut SyncRes
     log::info!("recorded metadata for {enriched} artists");
 }
 
+/// That the transaction the caller began is still open. An error SQLite
+/// cannot undo a statement for, a full disk or a failed read among them, ends
+/// the whole of it, and whatever is written next lands on its own: so asked
+/// before each write that follows one whose error was not returned.
+fn still_open(db: &Database) -> Result<(), crate::db::connection::DbError> {
+    if db.conn.is_autocommit() {
+        return Err(crate::db::connection::DbError::TransactionLost);
+    }
+    Ok(())
+}
+
 /// [`write_artists`], in the caller's transaction. How many were recorded.
-fn enrich_artists(db: &Database, artists: &[SubsonicArtist]) -> usize {
+/// Fails only when the transaction is lost.
+fn enrich_artists(
+    db: &Database,
+    artists: &[SubsonicArtist],
+) -> Result<usize, crate::db::connection::DbError> {
     let mut enriched = 0;
     for artist in artists {
+        still_open(db)?;
         match queries::enrich_remote_artist(
             &db.conn,
             &artist.id,
@@ -973,7 +1003,8 @@ fn enrich_artists(db: &Database, artists: &[SubsonicArtist]) -> usize {
             ),
         }
     }
-    enriched
+    still_open(db)?;
+    Ok(enriched)
 }
 
 /// Write one batch of fetched albums in a single transaction.
@@ -984,29 +1015,25 @@ fn write_albums(
     result: &mut SyncResult,
     song_ids: &mut HashSet<String>,
 ) -> Result<(), SyncError> {
-    // Immediate, for the reason `write_artists` gives: deferred, a page that
-    // met another writer failed every insert in it, logging each.
-    db.conn
-        .execute_batch("BEGIN IMMEDIATE")
-        .map_err(crate::db::connection::DbError::from)?;
-    write_albums_within(db, client, albums, result, song_ids);
-    db.conn
-        .execute_batch("COMMIT")
-        .map_err(crate::db::connection::DbError::from)?;
+    use crate::db::connection::DbError;
+    let tx = queries::write_transaction(&db.conn).map_err(DbError::from)?;
+    write_albums_within(db, client, albums, result, song_ids)?;
+    tx.commit().map_err(DbError::from)?;
     queries::library_written();
 
     Ok(())
 }
 
 /// [`write_albums`], in the caller's transaction. A song that could not be
-/// written is counted in `result`.
+/// written is counted in `result`; fails only when the transaction is lost,
+/// with nothing written after it.
 fn write_albums_within(
     db: &Database,
     client: &SubsonicClient,
     albums: &[SubsonicAlbumFull],
     result: &mut SyncResult,
     song_ids: &mut HashSet<String>,
-) {
+) -> Result<(), crate::db::connection::DbError> {
     for album in albums {
         let artist_name = album.artist.as_deref().unwrap_or("Unknown Artist");
         let release_types =
@@ -1014,6 +1041,7 @@ fn write_albums_within(
         let original_date = album.original_release_date.as_ref().and_then(|d| d.text());
 
         for song in &album.song {
+            still_open(db)?;
             song_ids.insert(song.id.clone());
             let meta = TrackMeta {
                 title: song.title.clone(),
@@ -1070,6 +1098,7 @@ fn write_albums_within(
         // The album row is created through its tracks, so it only ever sees
         // what a file's tags say. Track totals, the label and the MusicBrainz
         // id belong to the release, and came back in the same response.
+        still_open(db)?;
         if let Err(e) = queries::enrich_remote_album(
             &db.conn,
             &album.id,
@@ -1085,6 +1114,7 @@ fn write_albums_within(
             log::warn!("failed to record album metadata for {}: {}", album.name, e);
         }
     }
+    still_open(db)
 }
 
 /// Treat a non-positive figure as absent. None of sample rate, bit depth or
@@ -2716,6 +2746,119 @@ mod tests {
         assert_eq!(told.held().len(), 3);
     }
 
+    /// Out of disk part way through, SQLite may end the transaction itself,
+    /// and what is written after that lands on its own. Run out at each point
+    /// in turn: a renumbered song keeps its row and all that hangs off it,
+    /// and the version stays the one the library is at.
+    #[test]
+    fn running_out_of_disk_part_way_loses_nothing() {
+        let fat = "x".repeat(60_000);
+        // Ends the path, and credits the song to as many artists as fill
+        // pages of their own.
+        let artists: Vec<String> = (0..400)
+            .map(|i| format!(r#"{{"id":"c{i}","name":"Credited {i}"}}"#))
+            .collect();
+        let credited = format!(r#"p","artists":[{}],"x":""#, artists.join(","));
+        let song = |path: &str, sort_name: &str, artist_sort: &str| {
+            format!(
+                r#","album":[{{"id":"a0001","name":"Album 0001","artist":"Stub Artist","artistId":"ar1","sortName":"{sort_name}","song":[{{"id":"new","title":"Song a0001","track":1,"suffix":"flac","path":"{path}"}}]}}],"artist":[{{"id":"ar1","name":"Stub Artist","sortName":"{artist_sort}"}}],"removed":[{{"id":"sa0001"}}]"#
+            )
+        };
+        let (mut stopped, mut applied, mut lost) = (0, 0, 0);
+        for (what, delta) in [
+            ("song", song(&fat, "", "")),
+            ("album", song("", &fat, "")),
+            ("artist", song("", "", &fat)),
+            ("credits", song(&credited, "", "")),
+        ] {
+            let rooms = if what == "credits" { 0..60 } else { 0..12 };
+            for room in rooms.chain([2_000]) {
+                let told = Told::synced(StubState::default());
+                let conn = &told.db.conn;
+                let track = told.track("sa0001");
+                let files = tempfile::tempdir().unwrap();
+                let file = files.path().join("a");
+                std::fs::write(&file, b"x").unwrap();
+                queries::set_cached_path(conn, track, file.to_str().unwrap()).unwrap();
+                queries::add_favourite(conn, queries::LOCAL_USER, track).unwrap();
+                queries::record_play(conn, queries::LOCAL_USER, track, None).unwrap();
+                let list =
+                    queries::create_playlist(conn, queries::LOCAL_USER, "Mix", None).unwrap();
+                queries::add_tracks(conn, list, &[track]).unwrap();
+
+                conn.execute_batch("VACUUM").unwrap();
+                let pages: i64 = conn
+                    .query_row("PRAGMA page_count", [], |r| r.get(0))
+                    .unwrap();
+                conn.query_row(
+                    &format!("PRAGMA max_page_count = {}", pages + room),
+                    [],
+                    |_| Ok(()),
+                )
+                .unwrap();
+                told.moves("v2", Some(&delta));
+                let done = sync_changes(
+                    &told.db,
+                    &told.client,
+                    &told.server.url(),
+                    "u",
+                    &|_| {},
+                    &AtomicBool::new(false),
+                );
+
+                lost += usize::from(matches!(
+                    done,
+                    Err(SyncError::Db(
+                        crate::db::connection::DbError::TransactionLost
+                    ))
+                ));
+                let at = format!("{what}, {room} pages of room: {done:?}");
+                let id = if matches!(done, Ok(Some(_))) {
+                    applied += 1;
+                    assert_eq!(told.cursor().as_deref(), Some("v2"), "{at}");
+                    "new"
+                } else {
+                    stopped += 1;
+                    assert_eq!(told.cursor().as_deref(), Some("v1"), "{at}");
+                    "sa0001"
+                };
+                assert_eq!(
+                    told.held(),
+                    {
+                        let mut ids = [id, "sa0000", "sa0002"];
+                        ids.sort();
+                        ids
+                    },
+                    "{at}"
+                );
+                assert_eq!(told.track(id), track, "{at}");
+                assert_eq!(
+                    queries::load_favourites(conn, queries::LOCAL_USER).unwrap(),
+                    HashSet::from([track]),
+                    "{at}"
+                );
+                assert_eq!(
+                    queries::play_count(conn, queries::LOCAL_USER, track).unwrap(),
+                    1,
+                    "{at}"
+                );
+                let entries: i64 = conn
+                    .query_row(
+                        "SELECT COUNT(*) FROM playlist_tracks WHERE track_id = ?1",
+                        [track],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(entries, 1, "{at}");
+                assert!(file.exists(), "{at}");
+            }
+        }
+        assert!(
+            stopped > 0 && applied > 0 && lost > 0,
+            "{stopped} stopped, {lost} of them with the transaction gone, {applied} applied"
+        );
+    }
+
     /// An answer says the sign-in is good, as any other does.
     #[test]
     fn an_answer_clears_a_refused_sign_in() {
@@ -2743,6 +2886,32 @@ mod tests {
             .execute("UPDATE remote_servers SET library_version = NULL", [])
             .unwrap();
         assert_eq!(told.cursor(), None);
+    }
+
+    /// A listing pulled to refresh it walks a server that cannot say what
+    /// changed, whatever date it gives, and asks one that can.
+    #[test]
+    fn a_pull_walks_only_where_the_server_cannot_say() {
+        use crate::helpers::{Walk, sync_remote};
+        for tells in [false, true] {
+            let (db, _dir) = test_db();
+            let state = Arc::new(StubState {
+                albums: Mutex::new(stub_albums(3)),
+                library_modified: Mutex::new(Some(1_000)),
+                lists_songs: true,
+                tells,
+                version: Mutex::new("v1".into()),
+                ..Default::default()
+            });
+            let server = StubServer::start(state.clone());
+            let client = SubsonicClient::new(&server.url(), "u", "p");
+            let walks = || state.list_types.lock().unwrap().len();
+            let sync = |walk| sync_remote(&db, &client, walk, &server.url(), "u", &|_| {}).unwrap();
+            sync(Walk::Always);
+            let first = walks();
+            sync(Walk::Refresh);
+            assert_eq!(walks() > first, !tells, "offers koanChanges: {tells}");
+        }
     }
 
     /// A server that gives no version is walked every time.

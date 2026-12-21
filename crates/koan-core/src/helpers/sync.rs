@@ -34,11 +34,14 @@ pub enum Walk {
     /// Somebody asked: walk it, whatever the server says.
     Always,
     /// On koan's own account — a server saying something changed, a timer, a
-    /// favourite on another device, or a listing pulled to refresh it: fetch
-    /// what changed where the server can say (`koanChanges`), and elsewhere
-    /// walk it only if the server's library has moved since the last complete
-    /// walk.
+    /// favourite on another device: fetch what changed where the server can
+    /// say (`koanChanges`), and elsewhere walk it only if the server's library
+    /// has moved since the last complete walk.
     IfChanged,
+    /// A listing pulled to refresh it: as `IfChanged` where the server can say
+    /// what changed, and as `Always` elsewhere, since somebody asked and the
+    /// date a server gives may not move with its library.
+    Refresh,
 }
 
 /// Held by a sync for as long as it runs. One at a time: an automatic sync
@@ -122,7 +125,11 @@ pub fn sync_remote(
         .is_some_and(|p| p.offers(crate::remote::profile::CHANGES));
     // Whether to go by the version `getIndexes` gives: not once the server
     // has been asked what changed and only a walk will do.
-    let mut by_version = walk == Walk::IfChanged;
+    let mut by_version = match walk {
+        Walk::Always => false,
+        Walk::IfChanged => true,
+        Walk::Refresh => tells,
+    };
     let changed = if by_version && tells && sync::library_cursor(db, url).is_some() {
         match sync::sync_changes(db, client, url, username, progress, &running.cancel) {
             Ok(changed) => {

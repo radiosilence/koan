@@ -277,7 +277,8 @@ impl Activity {
         .detach();
     }
 
-    /// Sync with the server: `whole` walks its library whatever it says.
+    /// Sync with the server: `whole` walks its library even where the server
+    /// can say what changed.
     fn sync(&mut self, whole: bool, cx: &mut Context<Self>) {
         if self.syncing > 0 || cx.global::<Mirror>().tasks.read(cx).0.syncing {
             return;
@@ -289,7 +290,7 @@ impl Activity {
             let result = if whole {
                 engine.sync_remote().await
             } else {
-                engine.load_remote_library().await
+                engine.refresh_remote_library().await
             };
             this.update(cx, |this, cx| {
                 this.sync_ended(cx);

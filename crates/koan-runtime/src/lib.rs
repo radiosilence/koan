@@ -5654,12 +5654,18 @@ impl KoanEngine {
         offload::offload(move || self.sync_blocking(koan_core::helpers::Walk::Always)).await
     }
 
-    /// Bring the library up to date with the server's, for a listing pulled to
-    /// refresh it and for a server just signed in to: what changed since the
-    /// last sync where the server can say, and otherwise a walk, made only if
-    /// the server's library has moved since the last complete one. Signing in
-    /// also starts koan's own sync, and when that one has walked the library
-    /// first, this one waits for it and does not walk it again.
+    /// Sync for a listing pulled to refresh it: what changed since the last
+    /// sync from a server that can say, and the whole library, as
+    /// `sync_remote` walks it, from any other.
+    pub async fn refresh_remote_library(self: Arc<Self>) -> Result<SyncSummary, KoanError> {
+        offload::offload(move || self.sync_blocking(koan_core::helpers::Walk::Refresh)).await
+    }
+
+    /// The library of a server just signed in to. Walked only if the server's
+    /// has moved since the last complete walk, which on a first sign-in it
+    /// has: signing in also starts koan's own sync, and when that one has
+    /// walked it first and recorded the server's version, this one waits for
+    /// it and does not walk it again.
     pub async fn load_remote_library(self: Arc<Self>) -> Result<SyncSummary, KoanError> {
         offload::offload(move || self.sync_blocking(koan_core::helpers::Walk::IfChanged)).await
     }

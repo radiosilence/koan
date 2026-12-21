@@ -120,7 +120,7 @@ A playlist's page is laid out as the queue is, grouped by record or flat (the al
 
 ## Syncing from the trackpad
 
-Signed in to a server, scrolling a library listing past its top with two fingers on a Mac's trackpad and letting go syncs with it, fetching what changed; the gap above the page shows how far to pull and then a spinner until the sync ends. A mouse wheel does not pull. The listings' ends give under the trackpad as a Mac's own lists do.
+Signed in to a server, scrolling a library listing past its top with two fingers on a Mac's trackpad and letting go syncs with it, fetching only what changed from a kōan server and walking the whole library from any other; the gap above the page shows how far to pull and then a spinner until the sync ends. A mouse wheel does not pull. The listings' ends give under the trackpad as a Mac's own lists do.
 
 ## Favourites, Recently played and Downloaded
 

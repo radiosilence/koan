@@ -41,7 +41,7 @@ fun SyncOnPull(content: @Composable () -> Unit) {
                 onRefresh = {
                     if (!syncing) {
                         app.mirror.launch {
-                            app.activity.run(ActivityModel.SYNCING, followsSync = true) { loadRemoteLibrary() }
+                            app.activity.run(ActivityModel.SYNCING, followsSync = true) { refreshRemoteLibrary() }
                         }
                     }
                 },

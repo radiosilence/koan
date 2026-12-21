@@ -47,7 +47,7 @@ The first sync walks the whole library, and so does one you ask for with a Sync 
 koan remote sync          # sync now
 ```
 
-To sync now from an app, pull a library listing (the library's sections, Albums, Artists, Tracks, Favourites, Recently played, Downloaded) down past its top and let go: on a phone or tablet with a finger, and in the kōan app on a Mac with two fingers on the trackpad. The gap shows how far to pull, then a spinner until the sync ends. The pull is offered only while the device is signed in to a server; a mouse wheel does not pull. A pull fetches what changed, as the automatic syncs do. Settings → Server → Sync and the Library menu's Sync walk the whole library, which is the one to use if something looks out of step.
+To sync now from an app, pull a library listing (the library's sections, Albums, Artists, Tracks, Favourites, Recently played, Downloaded) down past its top and let go: on a phone or tablet with a finger, and in the kōan app on a Mac with two fingers on the trackpad. The gap shows how far to pull, then a spinner until the sync ends. The pull is offered only while the device is signed in to a server; a mouse wheel does not pull. From a kōan server a pull fetches what changed, as the automatic syncs do; from any other it walks the whole library. Settings → Server → Sync and the Library menu's Sync walk the whole library, which is the one to use if something looks out of step.
 
 Signing out stops a sync from that server where it is, including one waiting for another to finish, and any that starts before this device signs in to it again. What it wrote stays, and nothing is recorded as synced, so the next sync from that server walks the library again.
 
