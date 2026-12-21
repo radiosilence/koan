@@ -1101,6 +1101,8 @@ impl Wash {
                 wash.update(cx, |_, cx| cx.notify()).ok();
             })
         });
+        // Only without layers: under them the ground would be a layer of its
+        // own, the window's size, copied at every present and never seen.
         let blank = quads.is_empty();
         div()
             .size_full()

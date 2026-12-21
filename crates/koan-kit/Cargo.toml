@@ -43,6 +43,8 @@ gpui = { workspace = true, features = ["test-support", "bench-support"] }
 # The headless renderer the storybook and frame-timing examples draw with.
 gpui_platform = { workspace = true, features = ["test-support"] }
 serde_json = "1"
+# wgpu's WGSL front end, to parse the programs' shared WGSL as Linux does.
+naga = { version = "31", features = ["wgsl-in"] }
 
 # Reduce Motion, Increase Contrast, Reduce Transparency and Low Power Mode,
 # which GPUI does not read, and the notifications that say when one changes;
