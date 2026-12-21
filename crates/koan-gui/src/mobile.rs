@@ -448,7 +448,7 @@ impl TouchShell {
                     Icon::RecentlyPlayed,
                     Route::RecentlyPlayed,
                 ))
-                .child(self.opens("lib-saved", "saved", Icon::Saved, Route::Saved))
+                .child(self.opens("lib-saved", "offlined", Icon::Saved, Route::Saved))
                 .child(self.opens(
                     "lib-downloaded",
                     "downloaded",

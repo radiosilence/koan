@@ -54,11 +54,11 @@ impl Availability {
             Availability::Failed => Some("couldn't be fetched"),
             Availability::NotHere => Some("not on this device"),
             Availability::Transferring(_) => Some("downloading"),
-            Availability::Saved { on_disk: true, .. } => Some("saved, on this device"),
+            Availability::Saved { on_disk: true, .. } => Some("offlined, on this device"),
             Availability::Saved {
                 reachable: true, ..
-            } => Some("saved, not downloaded yet"),
-            Availability::Saved { .. } => Some("saved, waiting for the server"),
+            } => Some("offlined, not downloaded yet"),
+            Availability::Saved { .. } => Some("offlined, waiting for the server"),
             Availability::Stored { on_server, on_disk } => match (on_server, on_disk) {
                 (true, true) => Some("on your server, downloaded"),
                 (true, false) => Some("on your server, downloads on play"),

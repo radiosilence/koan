@@ -34,7 +34,7 @@ const LIBRARY: [(Route, &str, Icon); 9] = [
         "recently played",
         Icon::RecentlyPlayed,
     ),
-    (Route::Saved, "saved", Icon::Saved),
+    (Route::Saved, "offlined", Icon::Saved),
     (Route::OnDevice, "downloaded", Icon::OnDevice),
     (Route::History, "history", Icon::History),
     (Route::Downloads, "downloads", Icon::Downloads),
