@@ -13,7 +13,8 @@
 //! An artist synced from a koan server offering `koanArtistInfo` is asked of
 //! the server, which resolves its whole library ahead of time; the device
 //! resolves it itself only when the server cannot be reached. Everything else
-//! is resolved here, ahead of time too: the walk (`start`) goes through the
+//! is resolved here, by metamuse where `[metamuse]` names one and otherwise, or
+//! when it fails, at MusicBrainz and Wikimedia. Ahead of time too: the walk (`start`) goes through the
 //! library's artists that have a MusicBrainz id, newest first, at a pace
 //! MusicBrainz and Wikimedia allow, and keeps each photograph on disk.
 
@@ -30,6 +31,7 @@ use crate::db::connection::DbError;
 use crate::db::pool::Pool;
 use crate::db::queries::{library_written, prune_stranded_artists};
 use crate::remote::client::{SubsonicClient, SubsonicError};
+use crate::remote::metamuse;
 use crate::remote::musicbrainz::{self, MusicBrainzError};
 use crate::remote::wikimedia::{self, WikimediaError};
 
@@ -180,7 +182,15 @@ fn fetch_since(
         return Ok(held);
     };
 
-    let found = look_up(&subject, now, asker == Asker::Page);
+    // Looked up again because the address held is dead, which metamuse may
+    // hold as well.
+    let patience = (!again).then_some(match asker {
+        // Somebody is waiting, an app with its own time limit among them, and
+        // the lookup from here is still to come.
+        Asker::Page | Asker::Client => Duration::from_secs(6),
+        Asker::Walk => Duration::from_secs(30),
+    });
+    let found = look_up(&subject, now, asker == Asker::Page, patience);
     if let Ok((_, Some(mbid))) = &found
         && subject.mbid.is_none()
     {
@@ -426,6 +436,17 @@ fn sweep_photos(conn: &Connection) {
 }
 
 // --- The walk ----------------------------------------------------------------
+
+/// Has the walk look again for the artists nothing was found for: there is
+/// somewhere new to ask.
+pub fn ask_misses_again(pool: &Pool) -> Result<(), ArtistInfoError> {
+    pool.get()?.conn.execute(
+        "UPDATE artist_info SET fetched_at = 0 WHERE bio IS NULL AND image_url IS NULL",
+        [],
+    )?;
+    wake();
+    Ok(())
+}
 
 /// How far the walk has got through the artists it found to look up, while
 /// it runs.
@@ -741,11 +762,13 @@ fn subject(conn: &Connection, artist_id: i64) -> rusqlite::Result<Option<Subject
 }
 
 /// The network half: what was found, with every field empty when nothing
-/// was, and the MusicBrainz id it resolved.
+/// was, and the MusicBrainz id it resolved. `patience` is how long metamuse is
+/// waited for, or `None` not to ask it.
 fn look_up(
     subject: &Subject,
     now: i64,
     by_name: bool,
+    patience: Option<Duration>,
 ) -> Result<(ArtistInfo, Option<String>), ArtistInfoError> {
     let mb = musicbrainz::default_client();
     let mbid = match &subject.mbid {
@@ -760,6 +783,20 @@ fn look_up(
     let Some(mbid) = mbid else {
         return Ok((info, None));
     };
+    let service = &crate::config::Config::cached().metamuse;
+    if let Some(patience) = patience.filter(|_| service.is_set()) {
+        match metamuse::artist(service, &mbid, patience) {
+            Ok(Some(found)) => {
+                info.bio = Some(found.bio);
+                info.bio_url = Some(found.bio_url).filter(|url| !url.is_empty());
+                info.image_url = Some(found.image_url);
+                info.image_credit = found.image_credit;
+                return Ok((info, Some(mbid)));
+            }
+            Ok(None) => log::debug!("metamuse lacks something of {mbid}; looking it up from here"),
+            Err(e) => log::info!("metamuse, for {mbid}: {e}; looking it up from here"),
+        }
+    }
     throttle();
     let Some(qid) = when_busy(|| musicbrainz::wikidata_id(&mb, &mbid))? else {
         return Ok((info, Some(mbid)));

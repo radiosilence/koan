@@ -39,6 +39,7 @@ pub struct Config {
     pub mcp: McpConfig,
     pub push: PushConfig,
     pub lastfm: LastfmConfig,
+    pub metamuse: MetamuseConfig,
     pub devices: DevicesConfig,
     pub dsp: DspConfig,
     pub appearance: AppearanceConfig,
@@ -233,6 +234,27 @@ impl LastfmConfig {
     /// Both are set, so connecting and sending can work.
     pub fn is_set(&self) -> bool {
         !self.api_key.trim().is_empty() && !self.secret.trim().is_empty()
+    }
+}
+
+/// The metamuse service artists' biographies and photographs are asked of, in
+/// place of looking them up at MusicBrainz and Wikimedia from here. Unused
+/// without an address.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MetamuseConfig {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub url: String,
+    /// Wanted by a metamuse published on the internet; one on a private
+    /// network needs none. Secret: `config.local.toml`, or
+    /// `KOAN_METAMUSE__KEY`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
+}
+
+impl MetamuseConfig {
+    pub fn is_set(&self) -> bool {
+        !self.url.trim().is_empty()
     }
 }
 
@@ -1563,7 +1585,7 @@ pub enum Layer {
 /// The settings that are secrets: kept in `config.local.toml`, and left out
 /// of the copy a reset keeps of a `config.toml` written by hand or by an
 /// older version.
-const SECRETS: [&str; 7] = [
+const SECRETS: [&str; 8] = [
     "remote.password",
     "remote.api_key",
     "remote.device_key",
@@ -1571,6 +1593,7 @@ const SECRETS: [&str; 7] = [
     "auth.refresh_token",
     "lastfm.api_key",
     "lastfm.secret",
+    "metamuse.key",
 ];
 
 /// Where the setting at a dotted path belongs.
@@ -1635,6 +1658,8 @@ pub fn layer_of(path: &str) -> Layer {
         | "share.funnel"
         // Which koan server this machine signs in to.
         | "auth.server"
+        // Where this machine reaches metamuse.
+        | "metamuse.url"
         // Volatile: UI state behind a keybind or a mouse drag.
         | "playback.art_size"
         | "playback.art_graphics"
@@ -2620,9 +2645,34 @@ fn check_secrets_in_git() {
     ONCE.call_once(scan_for_tracked_secrets);
 }
 
-fn scan_for_tracked_secrets() {
+/// Whether a config file sets any credential.
+fn holds_credentials(contents: &str) -> bool {
     let sensitive_fields = ["password", "api_key", "refresh_token", "secret"];
+    let named = sensitive_fields.iter().any(|field| {
+        contents.lines().any(|line| {
+            let line = line.trim();
+            if let Some(rest) = line.strip_prefix(field) {
+                let rest = rest.trim_start();
+                if let Some(value) = rest.strip_prefix('=') {
+                    let value = value.trim().trim_matches('"').trim_matches('\'');
+                    return !value.is_empty();
+                }
+            }
+            false
+        })
+    });
+    // `key` alone is too common a name to look for by line.
+    named
+        || contents.parse::<toml::Table>().is_ok_and(|config| {
+            config
+                .get("metamuse")
+                .and_then(|m| m.get("key"))
+                .and_then(toml::Value::as_str)
+                .is_some_and(|key| !key.trim().is_empty())
+        })
+}
 
+fn scan_for_tracked_secrets() {
     for (label, path) in [
         ("config.toml", config_file_path()),
         ("config.local.toml", config_local_file_path()),
@@ -2631,22 +2681,7 @@ fn scan_for_tracked_secrets() {
             continue;
         };
 
-        // Check if this file contains any sensitive fields with non-empty values.
-        let has_secrets = sensitive_fields.iter().any(|field| {
-            contents.lines().any(|line| {
-                let line = line.trim();
-                if let Some(rest) = line.strip_prefix(field) {
-                    let rest = rest.trim_start();
-                    if let Some(value) = rest.strip_prefix('=') {
-                        let value = value.trim().trim_matches('"').trim_matches('\'');
-                        return !value.is_empty();
-                    }
-                }
-                false
-            })
-        });
-
-        if !has_secrets {
+        if !holds_credentials(&contents) {
             continue;
         }
 
@@ -3657,9 +3692,20 @@ fps = 30
     }
 
     #[test]
+    fn credentials_in_a_file_are_noticed() {
+        assert!(holds_credentials("[remote]\npassword = \"x\""));
+        assert!(holds_credentials("[metamuse]\nkey = \"x\""));
+        assert!(holds_credentials("metamuse = { url = \"u\", key = \"x\" }"));
+        assert!(!holds_credentials("[metamuse]\nurl = \"u\"\nkey = \"\""));
+        assert!(!holds_credentials("[playback]\nkey = \"x\""));
+    }
+
+    #[test]
     fn lastfm_credentials_are_secrets_and_need_both_halves() {
         assert!(matches!(layer_of("lastfm.api_key"), Layer::Machine));
         assert!(matches!(layer_of("lastfm.secret"), Layer::Machine));
+        assert!(matches!(layer_of("metamuse.key"), Layer::Machine));
+        assert!(matches!(layer_of("metamuse.url"), Layer::Machine));
         let mut cfg = LastfmConfig::default();
         assert!(!cfg.is_set());
         cfg.api_key = "key".into();

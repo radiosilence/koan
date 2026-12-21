@@ -2618,6 +2618,15 @@ pub struct Settings {
     pub server_url: String,
 }
 
+/// The metamuse service this device looks artists up at.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Metamuse {
+    /// Empty when there is none.
+    pub url: String,
+    /// A key is stored for it. Not the key.
+    pub has_key: bool,
+}
+
 /// A scanned folder, and what it contributed.
 #[derive(Debug, Clone)]
 pub struct LibraryFolder {

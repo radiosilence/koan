@@ -2232,6 +2232,51 @@ impl KoanEngine {
         .await
     }
 
+    /// The metamuse service artists are looked up at, if any.
+    pub fn metamuse(&self) -> Metamuse {
+        let held = &Config::cached().metamuse;
+        Metamuse {
+            url: held.url.trim().to_owned(),
+            has_key: !held.key.trim().is_empty(),
+        }
+    }
+
+    /// Looks artists up at the metamuse service at `url`, once it has
+    /// answered; an empty `url` stops. `key` is what it asks for, if anything.
+    /// A refusal is a `BadArgument` whose message can be shown as it is.
+    pub async fn set_metamuse(self: Arc<Self>, url: String, key: String) -> Result<(), KoanError> {
+        offload::offload(move || {
+            let mut wanted = config::MetamuseConfig {
+                url: url.trim().trim_end_matches('/').to_owned(),
+                key: key.trim().to_owned(),
+            };
+            if wanted.is_set() {
+                if !wanted.url.contains("://") {
+                    wanted.url = format!("https://{}", wanted.url);
+                }
+                koan_core::remote::metamuse::check(&wanted).map_err(|e| {
+                    KoanError::BadArgument {
+                        message: format!("Could not use metamuse at {}: {e}.", wanted.url),
+                    }
+                })?;
+            } else {
+                wanted.key.clear();
+            }
+            let set = wanted.is_set();
+            Config::persist(|cfg| cfg.metamuse = wanted).map_err(|e| KoanError::BadArgument {
+                message: e.to_string(),
+            })?;
+            if set
+                && let Err(e) =
+                    koan_core::artist_info::ask_misses_again(koan_core::db::pool::shared())
+            {
+                log::warn!("asking metamuse for the artists not found: {e}");
+            }
+            Ok(())
+        })
+        .await
+    }
+
     /// The artist's photograph. Hits the network; the caller caches it.
     /// `None` when the artist has no photograph, or has not been looked up yet
     /// (`fetch_artist_info`): a download that failed is an error, worth asking

@@ -1,0 +1,1 @@
+- **Artists can be looked up at a [metamuse](https://github.com/radiosilence/metamuse) service.** With its address in Settings → General, or in `[metamuse]` for a server, biographies and photographs come from there, by MusicBrainz id, and are looked up at MusicBrainz and Wikimedia as before when it lacks either.
