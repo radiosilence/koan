@@ -79,6 +79,7 @@ tags! {
     RecordLabels = "recordLabels",
     ReleaseDate = "releaseDate",
     ReleaseTypes = "releaseTypes",
+    Removed = "removed",
     ScanStatus = "scanStatus",
     SearchResult3 = "searchResult3",
     Service = "service",

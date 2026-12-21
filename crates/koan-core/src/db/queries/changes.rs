@@ -238,7 +238,8 @@ pub fn published_songs(conn: &Connection) -> Result<i64, DbError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::queries::{self, Forget, UidKind, sample_meta, uids_for, upsert_track};
+    use crate::db::queries::sources::Forget;
+    use crate::db::queries::{self, UidKind, sample_meta, uids_for, upsert_track};
 
     fn test_db() -> Connection {
         let conn = Connection::open_in_memory().unwrap();

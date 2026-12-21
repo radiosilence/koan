@@ -310,6 +310,9 @@ pub fn sync_changes(
         queries::remove_named_remote(&db.conn, &gone, &live)?
     };
     result.artists_synced = enrich_artists(db, &changes.artist);
+    if !changes.album.is_empty() {
+        queries::fill_album_dates(&db.conn).map_err(DbError::from)?;
+    }
 
     let holds = queries::remote_entry_ids(&db.conn)
         .map_err(DbError::from)?
