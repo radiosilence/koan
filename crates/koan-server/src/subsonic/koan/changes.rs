@@ -2,16 +2,32 @@
 
 use super::*;
 
-/// A version as clients hold it: this release, then the change it was at.
-/// The release is in it because another may publish of every song what this
-/// one does not, which no change to the library says.
-fn version(at: &queries::ChangePoint) -> String {
-    format!("{SERVER_VERSION}:{}:{}", at.seq, at.mark)
+/// Tells this build's answers from those of one that publishes something else
+/// of the same songs, which no change to the library says: the release, and
+/// the code that writes them out, since builds of main share a release.
+const PUBLISHING: u64 = {
+    let code = include_bytes!("../convert.rs");
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    let mut i = 0;
+    while i < code.len() {
+        hash = (hash ^ code[i] as u64).wrapping_mul(0x0100_0000_01b3);
+        i += 1;
+    }
+    hash
+};
+
+fn build() -> String {
+    format!("{SERVER_VERSION}-{PUBLISHING:x}")
 }
 
-/// The change a version names; `None` for one this release did not give.
+/// A version as clients hold it: this build, then the change it was at.
+fn version(at: &queries::ChangePoint) -> String {
+    format!("{}:{}:{}", build(), at.seq, at.mark)
+}
+
+/// The change a version names; `None` for one this build did not give.
 fn change_point(version: &str) -> Option<queries::ChangePoint> {
-    let at = version.strip_prefix(SERVER_VERSION)?.strip_prefix(':')?;
+    let at = version.strip_prefix(&build())?.strip_prefix(':')?;
     let (seq, mark) = at.split_once(':')?;
     Some(queries::ChangePoint {
         seq: seq.parse().ok()?,
@@ -32,6 +48,8 @@ pub(in crate::subsonic) async fn koan_changes(
         respond_db_caller(&state, &auth, Role::Readonly, |db, caller, b| {
             let failed =
                 |e: koan_core::db::connection::DbError| SubsonicError::internal(e.to_string());
+            // Read first, so it is never newer than what is answered.
+            let last_modified = state.last_modified(db)?;
             let _snapshot = db
                 .conn
                 .unchecked_transaction()
@@ -43,6 +61,7 @@ pub(in crate::subsonic) async fn koan_changes(
             };
             let node = XmlNode::new(Tag::KoanChanges)
                 .attr("version", &version(&now))
+                .attr_int("lastModified", last_modified)
                 .attr_bool("full", changes.is_none())
                 .attr_int("songs", queries::published_songs(&db.conn).map_err(failed)?);
             let Some(changes) = changes else {
@@ -158,7 +177,12 @@ mod tests {
         assert_eq!(added["songs"], 4);
 
         let (_, change) = version.split_once(':').unwrap();
-        for unknown in [format!("0.0.1:{change}"), format!("{version}0"), "x".into()] {
+        for unknown in [
+            format!("0.0.1:{change}"),
+            format!("{SERVER_VERSION}:{change}"),
+            format!("{version}0"),
+            "x".into(),
+        ] {
             let told = changes(&state, &unknown).await;
             assert_eq!(told["full"], true, "{unknown}");
         }

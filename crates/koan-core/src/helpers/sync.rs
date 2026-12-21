@@ -135,7 +135,13 @@ pub fn sync_remote(
                 log::warn!("could not read what changed in the library: {e}");
                 None
             }
-            Err(e) => return Err(e),
+            // Rolled back, and kept from stopping every later sync there too.
+            Err(sync::SyncError::Db(e)) => {
+                log::warn!("could not apply what changed in the library: {e}");
+                by_version = false;
+                None
+            }
+            Err(e @ sync::SyncError::Cancelled) => return Err(e),
         }
     } else {
         None

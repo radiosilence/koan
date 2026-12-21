@@ -1857,6 +1857,9 @@ pub struct KoanChanges {
     pub full: bool,
     /// How many songs the server has.
     pub songs: u64,
+    /// The library's date as `getIndexes` gives it, no newer than this answer.
+    #[serde(rename = "lastModified")]
+    pub last_modified: Option<i64>,
     /// Every album something changed on, with all its songs.
     #[serde(default)]
     pub album: Vec<SubsonicAlbumFull>,

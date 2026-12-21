@@ -193,7 +193,8 @@ What changed in the library since a version, so a client brings its copy up to d
 
 - `version`: the library as of this answer, to send as `since` next time. It is opaque.
 - `songs`: how many songs the library holds, counting those on an album.
-- `full`: the server cannot say what changed, and the answer names nothing. The client has to list the library. It is so when `since` is left out, is not a version this server gave, or is too far back; after the server is updated, since another release may publish more of each song; after its database is restored from a backup; and when more than 5,000 songs would be named.
+- `lastModified`: the library's date as `getIndexes` gives it, no newer than the answer, for a client that later has only that to go by.
+- `full`: the server cannot say what changed, and the answer names nothing. The client has to list the library. It is so when `since` is left out, is not a version this server gave, or is too far back; after the server is updated, since another build may publish more of each song; after its database is restored from a backup; and when more than 5,000 songs would be named.
 - an `album` per album something changed on, as `getAlbum` answers it, with **all** its songs. A song moved to another album is on the album it is on now.
 - an `artist` per artist changed, and per artist of the albums sent, as `getArtists` lists them.
 - a `removed` per song no longer in the library, with its `id`. Albums and artists are not named: one with no songs left is gone.

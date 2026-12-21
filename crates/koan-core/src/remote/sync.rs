@@ -267,7 +267,9 @@ pub fn sync_changes(
         return Ok(None);
     };
     let started = crate::clock::unix_secs();
-    let changes = client.koan_changes(Some(&since))?;
+    let changes = client.koan_changes(Some(&since));
+    crate::remote::refusal::observe(client.auth(), &changes);
+    let changes = changes?;
     check(cancel)?;
     if changes.full {
         log::info!("the server cannot say what changed since the last sync; walking its library");
@@ -328,6 +330,10 @@ pub fn sync_changes(
     }
     check(cancel)?;
     set_library_cursor(db, server_url, &changes.version).map_err(DbError::from)?;
+    // The date this copy is now as of, for a sync that has only that to go by.
+    if let Some(modified) = changes.last_modified {
+        set_library_version(db, server_url, username, modified)?;
+    }
     update_last_sync(db, server_url, username, started)?;
     tx.commit().map_err(DbError::from)?;
 
@@ -1658,6 +1664,8 @@ mod tests {
         songs: Mutex<Option<usize>>,
         /// The version moves on with every album listing.
         busy: bool,
+        /// `koanChanges` answers with a 503.
+        changes_down: AtomicBool,
     }
 
     impl StubServer {
@@ -1856,7 +1864,11 @@ mod tests {
                     }
                 ),
             ),
+            "koanChanges" if state.changes_down.load(Ordering::Relaxed) => {
+                (503, "{}".to_string())
+            }
             "koanChanges" if state.tells => {
+                let modified = state.library_modified.lock().unwrap().unwrap_or(0);
                 let version = state.version.lock().unwrap().clone();
                 let songs = state
                     .songs
@@ -1875,7 +1887,7 @@ mod tests {
                 (
                     200,
                     format!(
-                        r#"{{"subsonic-response":{{"status":"ok","koanChanges":{{"version":"{version}","full":{full},"songs":{songs}{rest}}}}}}}"#
+                        r#"{{"subsonic-response":{{"status":"ok","koanChanges":{{"version":"{version}","full":{full},"lastModified":{modified},"songs":{songs}{rest}}}}}}}"#
                     ),
                 )
             }
@@ -2662,6 +2674,63 @@ mod tests {
             told.sync().unwrap();
             assert!(told.walks() > walks, "moved, so walked");
         }
+    }
+
+    /// With `koanChanges` out of reach, a copy brought up to date by it is not
+    /// walked for a library that has not moved since.
+    #[test]
+    fn a_copy_up_to_date_is_not_walked_while_changes_are_out_of_reach() {
+        let told = Told::synced(StubState::default());
+        told.state.albums.lock().unwrap().push((
+            "a0003".into(),
+            "Album 0003".into(),
+            "2024-01-15T10:30:00Z".into(),
+        ));
+        told.moves("v2", Some(&album_delta("a0003", "Album 0003", &["sa0003"])));
+        told.sync().unwrap();
+        let walks = told.walks();
+
+        told.state.changes_down.store(true, Ordering::Relaxed);
+        told.sync().unwrap();
+        assert_eq!(told.walks(), walks);
+        assert_eq!(told.cursor().as_deref(), Some("v2"));
+    }
+
+    /// An answer this library will not take is left to a walk, so what
+    /// follows the library in a sync still runs.
+    #[test]
+    fn an_answer_the_database_refuses_is_left_to_a_walk() {
+        let told = Told::synced(StubState::default());
+        told.db
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER refuses BEFORE DELETE ON remote_entries
+                 BEGIN SELECT RAISE(ABORT, 'no'); END;",
+            )
+            .unwrap();
+        told.state.albums.lock().unwrap().remove(1);
+        told.moves("v2", Some(r#","removed":[{"id":"sa0001"}]"#));
+        let walks = told.walks();
+        told.sync().unwrap();
+        assert!(told.walks() > walks);
+        assert_eq!(told.held().len(), 3);
+    }
+
+    /// An answer says the sign-in is good, as any other does.
+    #[test]
+    fn an_answer_clears_a_refused_sign_in() {
+        let told = Told::synced(StubState::default());
+        let auth = told.client.auth();
+        crate::remote::refusal::observe_error(
+            auth,
+            &crate::remote::client::SubsonicError::Api {
+                code: 40,
+                message: "wrong password".into(),
+            },
+        );
+        assert!(crate::remote::refusal::refused(auth));
+        told.sync().unwrap();
+        assert!(!crate::remote::refusal::refused(auth));
     }
 
     /// Whatever asks for a walk by clearing the library's date also drops the
