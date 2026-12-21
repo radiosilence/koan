@@ -200,10 +200,8 @@ jobs:
             if [ "$rust" = false ]; then
               touches '^Dockerfile$'"$github" || docker=false
             fi
-            if [ "$EVENT" = "pull_request" ]; then
-              # A new advisory can land on any day; main audits every push.
-              touches '^Cargo\.lock$|Cargo\.toml$|^\.cargo/'"$github" || deps=false
-            fi
+            # A pull request runs no audit: an advisory can land on any day, so main
+            # audits every push, and a release waits for it.
 
             # The Apple jobs run when a push touches what the Linux jobs
             # cannot see: the apps and the FFI they link, Rust compiled for
@@ -650,7 +648,7 @@ jobs:
     name: Security Audit
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.deps == 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.deps == 'true'
     timeout-minutes: 15
     # Blocking. The advisories already in the lockfile are acknowledged in
     # .cargo/audit.toml so this fails on anything new.
@@ -666,6 +664,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo install cargo-audit --locked --version 0.23.0
       - run: cargo audit
+      - run: cargo audit --file site/Cargo.lock
 
   pulumi-package:
     name: Pulumi package
