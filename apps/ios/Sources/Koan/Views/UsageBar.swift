@@ -13,7 +13,7 @@ struct UsageBar: View {
         let limit = usage.limit.flatMap { $0 > 0 ? $0 : nil }
         let whole = max(max(limit ?? used, used), 1)
         let parts: [(AnyShapeStyle, UInt64, String)] = [
-            (KoanTheme.style(.ink, system: .primary), usage.pinned, "saved"),
+            (KoanTheme.style(.ink, system: .primary), usage.pinned, "offlined"),
             (KoanTheme.style(.muted, system: .secondary), usage.fetched, "cached to play"),
             (KoanTheme.style(.accent, system: .tint), usage.artwork, "covers"),
         ]

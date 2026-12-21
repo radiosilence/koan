@@ -44,15 +44,15 @@ struct SourceBadges: View {
                 if onDisk {
                     KoanIcon(Icon.saved)
                         .foregroundStyle(KoanTheme.style(.ink, system: .primary))
-                        .help("Saved to this device")
+                        .help("Offlined to this device")
                 } else if mirror.connection?.outOfReach == true {
                     KoanIcon(Icon.savedAway)
                         .foregroundStyle(KoanTheme.style(.muted, system: .tertiary))
-                        .help("Saved, waiting for the server")
+                        .help("Offlined, waiting for the server")
                 } else {
                     KoanIcon(Icon.savedPending)
                         .foregroundStyle(KoanTheme.style(.muted, system: .secondary))
-                        .help("Saved, on its way")
+                        .help("Offlined, on its way")
                 }
             } else if onServer {
                 // Visible enough to be read at a glance down a list.

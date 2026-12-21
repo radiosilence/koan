@@ -42,13 +42,13 @@ fun DownloadMenuItems(
 ) {
     val mirror = koanApp().mirror
     if (choices.save) {
-        KoanMenuItem(if (onDisk == null) "Save All" else "Save", KoanIcons.saved) {
+        KoanMenuItem(if (onDisk == null) "Offline All" else "Offline", KoanIcons.saved) {
             dismiss()
             Downloads.save(mirror, trackIds)
         }
     }
     if (choices.unsave) {
-        KoanMenuItem("Unsave", KoanIcons.savedPending) {
+        KoanMenuItem("Unoffline", KoanIcons.savedPending) {
             dismiss()
             Downloads.unsave(mirror, trackIds)
         }

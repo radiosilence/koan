@@ -43,7 +43,7 @@ sealed interface Shelf {
             Favourites -> "Favourites"
             Recent -> "Recently Played"
             Downloaded -> "Downloaded"
-            Saved -> "Saved"
+            Saved -> "Offlined"
             is Search -> query
         }
 }

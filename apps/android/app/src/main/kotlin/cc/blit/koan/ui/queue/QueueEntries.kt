@@ -706,10 +706,10 @@ private fun TrackItems(row: QueueRow, trackIds: List<Long>, act: (() -> Unit) ->
     val ids = trackId?.let { listOf(it) } ?: trackIds
     val choices = SaveChoices.of(ids, marks.tracks)
     if (choices.save) {
-        KoanMenuItem(if (trackId != null) "Save" else "Save All", KoanIcons.saved) { act { app.mirror.launch { downloadToCache(ids) } } }
+        KoanMenuItem(if (trackId != null) "Offline" else "Offline All", KoanIcons.saved) { act { app.mirror.launch { downloadToCache(ids) } } }
     }
     if (choices.unsave) {
-        KoanMenuItem("Unsave", KoanIcons.savedPending) { act { app.mirror.launch { unpinDownloads(ids) } } }
+        KoanMenuItem("Unoffline", KoanIcons.savedPending) { act { app.mirror.launch { unpinDownloads(ids) } } }
     }
     if (trackId == null || first.onDisk) {
         KoanMenuItem(if (trackId != null) "Remove Cached File" else "Remove Cached Files", KoanIcons.clear) {

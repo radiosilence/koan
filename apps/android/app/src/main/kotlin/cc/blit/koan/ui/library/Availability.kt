@@ -103,9 +103,9 @@ fun availability(
 fun SavedMark(availability: Availability, size: androidx.compose.ui.unit.TextUnit = 12.sp) {
     val muted = KoanTheme.color(KoanTone.Muted)
     when (availability) {
-        Availability.Saved -> KoanIcon(KoanIcons.saved, "Saved to this device", size = size, color = KoanTheme.color(KoanTone.Ink))
-        Availability.SavedPending -> KoanIcon(KoanIcons.savedPending, "Saved, on its way", size = size, color = muted)
-        Availability.SavedAway -> KoanIcon(KoanIcons.savedAway, "Saved, waiting for the server", size = size, color = KoanTheme.color(KoanTone.Rule))
+        Availability.Saved -> KoanIcon(KoanIcons.saved, "Offlined to this device", size = size, color = KoanTheme.color(KoanTone.Ink))
+        Availability.SavedPending -> KoanIcon(KoanIcons.savedPending, "Offlined, on its way", size = size, color = muted)
+        Availability.SavedAway -> KoanIcon(KoanIcons.savedAway, "Offlined, waiting for the server", size = size, color = KoanTheme.color(KoanTone.Rule))
         Availability.Kept -> KoanIcon(KoanIcons.cloudKept, "Cached to play", size = size, color = muted)
         Availability.ServerOnly -> KoanIcon(KoanIcons.cloud, "On your server, downloads on play", size = size, color = muted)
         Availability.Local -> KoanIcon(KoanIcons.onDevice, "Local file", size = size, color = muted)

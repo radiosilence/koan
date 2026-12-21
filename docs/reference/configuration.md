@@ -263,7 +263,7 @@ username = "admin"
 # password is prompted by `koan remote login` and saved here
 
 # config.local.toml -- this machine's disk
-cache_limit = "50GB"             # max cache size, LRU eviction at startup and as downloads land, never of saved downloads; "0" keeps only what plays next (default: unlimited)
+cache_limit = "50GB"             # max cache size, LRU eviction at startup and as downloads land, never of offlined downloads; "0" keeps only what plays next (default: unlimited)
 download_ahead = 3               # tracks past the playing one to fetch; 0 gives up gapless (default: 250; 4294967295 is the whole queue)
 cache_dir = "/custom/path"       # explicit cache dir (default: ~/.config/koan/cache)
 play_queue = false               # keep this device's queue on the server (default: false)
@@ -277,7 +277,7 @@ auto_sync_interval_mins = 60     # minutes between checks; 0 checks once at star
 
 A server that links (a kōan server) tells the app when its library changes, so the interval applies only to other Subsonic servers. Auto-sync runs again as soon as its settings change, in the apps or in the file.
 
-`cache_limit` takes a size such as `"500MB"` or `"50GB"`; unset or empty is unlimited. `"0"` keeps only what the queue is about to play and what was saved, deleting each track once it has played. `download_ahead` counts tracks past the playing one: `1` is the least that keeps playback gapless, and `0` fetches each track only when it starts. Both are Settings → Storage in the apps; see [Cache management](../recipes/cache-management.md).
+`cache_limit` takes a size such as `"500MB"` or `"50GB"`; unset or empty is unlimited. `"0"` keeps only what the queue is about to play and what was offlined, deleting each track once it has played. `download_ahead` counts tracks past the playing one: `1` is the least that keeps playback gapless, and `0` fetches each track only when it starts. Both are Settings → Storage in the apps; see [Cache management](../recipes/cache-management.md).
 
 Signing in also writes `api_key` (the key an invite or pairing stores, used instead of a password), `device_key` (the keypair this device proves itself with to the account's other devices on the local network) and `server_url` (the address the server says it is reached at, which devices compare to tell whether they share a server). All three are kept in `config.local.toml` and dropped at sign-out.
 
