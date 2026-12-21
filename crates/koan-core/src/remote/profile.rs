@@ -103,6 +103,10 @@ pub const COVERS: &str = "koanCovers";
 /// `/rest/koanArtistImage` for the photograph it keeps. What
 /// `crate::artist_info` asks before resolving an artist itself.
 pub const ARTIST_INFO: &str = "koanArtistInfo";
+/// What changed in the library since a version: `/rest/koanChanges`, so a
+/// sync fetches that rather than walking every album and song. See
+/// `remote::sync::sync_changes`.
+pub const CHANGES: &str = "koanChanges";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerProfile {

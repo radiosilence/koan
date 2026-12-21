@@ -4,6 +4,7 @@
 use super::*;
 
 mod accounts;
+mod changes;
 mod dsp;
 mod history;
 mod link;
@@ -12,6 +13,7 @@ mod scrobbling;
 mod sharing;
 
 pub(super) use accounts::*;
+pub(super) use changes::*;
 pub(super) use dsp::*;
 pub(super) use history::*;
 pub(super) use link::*;

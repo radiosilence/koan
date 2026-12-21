@@ -121,17 +121,7 @@ pub fn remove_vanished_remote(
     live_albums: Option<&HashSet<String>>,
 ) -> Result<usize, DbError> {
     let removed = super::atomically(conn, || {
-        conn.execute_batch(
-            "CREATE TEMP TABLE IF NOT EXISTS live_ids (kind TEXT, id TEXT, PRIMARY KEY (kind, id));
-             DELETE FROM temp.live_ids;",
-        )?;
-        let mut insert =
-            conn.prepare("INSERT OR IGNORE INTO temp.live_ids (kind, id) VALUES (?1, ?2)")?;
-        for (kind, ids) in [("track", live_tracks), ("album", live_albums)] {
-            for id in ids.into_iter().flatten() {
-                insert.execute(params![kind, id])?;
-            }
-        }
+        fill_live_ids(conn, live_tracks, live_albums)?;
         let track_gone = if live_tracks.is_some() {
             "remote_id NOT IN (SELECT id FROM temp.live_ids WHERE kind = 'track')"
         } else {
@@ -168,19 +158,63 @@ pub fn remove_vanished_remote(
         Ok::<_, DbError>((gone.len(), downloads))
     })?;
     let (n, downloads) = removed;
-    // A downloaded copy goes with its track; nothing would ever play or clean
-    // it up otherwise.
+    delete_downloads(&downloads);
+    Ok(n)
+}
+
+/// The ids a server has, for the statements that ask whether one is live.
+fn fill_live_ids(
+    conn: &Connection,
+    tracks: Option<&HashSet<String>>,
+    albums: Option<&HashSet<String>>,
+) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TEMP TABLE IF NOT EXISTS live_ids (kind TEXT, id TEXT, PRIMARY KEY (kind, id));
+         DELETE FROM temp.live_ids;",
+    )?;
+    let mut insert =
+        conn.prepare("INSERT OR IGNORE INTO temp.live_ids (kind, id) VALUES (?1, ?2)")?;
+    for (kind, ids) in [("track", tracks), ("album", albums)] {
+        for id in ids.into_iter().flatten() {
+            insert.execute(params![kind, id])?;
+        }
+    }
+    Ok(())
+}
+
+/// Drop the entries a server named as removed, `live` being every id it still
+/// has, as [`remove_vanished_remote`] drops what a walk found gone. For a
+/// caller's transaction: returns the downloaded copies of the tracks deleted,
+/// for [`delete_downloads`] once it is committed.
+pub(crate) fn remove_named_remote(
+    conn: &Connection,
+    gone: &[String],
+    live: &HashSet<String>,
+) -> Result<Vec<String>, DbError> {
+    fill_live_ids(conn, Some(live), None)?;
+    sources::remove_vanished(conn, gone, true)
+}
+
+/// Every id this library holds an entry of the server's under.
+pub(crate) fn remote_entry_ids(conn: &Connection) -> rusqlite::Result<HashSet<String>> {
+    conn.prepare("SELECT remote_id FROM remote_entries")?
+        .query_map([], |r| r.get(0))?
+        .collect()
+}
+
+/// Delete the downloaded copies of tracks that are gone: nothing would ever
+/// play or clean them up otherwise.
+pub(crate) fn delete_downloads(downloads: &[String]) {
     let mut freed = 0;
     for path in downloads {
-        let size = std::fs::metadata(&path).map_or(0, |m| m.len());
-        if std::fs::remove_file(&path).is_ok() {
+        let size = std::fs::metadata(path).map_or(0, |m| m.len());
+        if std::fs::remove_file(path).is_ok() {
             freed += size;
         }
     }
     if freed > 0 {
         crate::helpers::cache_shrank(freed);
     }
-    Ok(n)
 }
 
 /// Fold together the rows one file got by being spelled two ways.

@@ -38,16 +38,16 @@ proxy's 503, is still reachable, and tracks still wait for their downloads.
 
 ## Staying in sync
 
-Every sync walks the whole library, which is what lets it notice a track the server deleted or gave a new id. The apps sync on their own, and only when the server's library has changed:
+The first sync walks the whole library, and so does one you ask for with a Sync button or `koan remote sync`. The apps also sync on their own, and only when the server's library has changed:
 
-- A **koan server** tells every linked app when its library or a playlist changes, and queues the sync for an app that is away.
+- A **koan server** tells every linked app when its library or a playlist changes, and queues the sync for an app that is away. The app then fetches only what was added, changed or removed since its last sync. It walks the library instead when the server cannot say, as after the server is updated or its database restored, or after thousands of changes at once, and when the result would not hold as many tracks as the server.
 - **Navidrome and other Subsonic servers** are checked on a timer (`auto_sync_interval_mins`). Each check asks `getIndexes` for the library's `lastModified` and syncs only if it moved since the last sync.
 
 ```bash
 koan remote sync          # sync now
 ```
 
-To sync now from an app, pull a library listing (the library's sections, Albums, Artists, Tracks, Favourites, Recently played, Downloaded) down past its top and let go: on a phone or tablet with a finger, and in the kōan app on a Mac with two fingers on the trackpad. The gap shows how far to pull, then a spinner until the sync ends. The pull is offered only while the device is signed in to a server; a mouse wheel does not pull. Settings → Server → Sync and the Library menu's Sync do the same.
+To sync now from an app, pull a library listing (the library's sections, Albums, Artists, Tracks, Favourites, Recently played, Downloaded) down past its top and let go: on a phone or tablet with a finger, and in the kōan app on a Mac with two fingers on the trackpad. The gap shows how far to pull, then a spinner until the sync ends. The pull is offered only while the device is signed in to a server; a mouse wheel does not pull. From a kōan server a pull fetches what changed, as the automatic syncs do; from any other it walks the whole library. Settings → Server → Sync and the Library menu's Sync walk the whole library, which is the one to use if something looks out of step.
 
 Signing out stops a sync from that server where it is, including one waiting for another to finish, and any that starts before this device signs in to it again. What it wrote stays, and nothing is recorded as synced, so the next sync from that server walks the library again.
 

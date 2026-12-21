@@ -185,6 +185,29 @@ An artist nothing was found for is an `artistInfo2` with `koanImage` false and n
 
 kōan's apps ask these for an artist synced from a server listing the extension, and keep the answer for a week. Where the server cannot be reached, or does not list it, they resolve the artist themselves, and a device with a library of its own walks it as the server does. Other Subsonic clients read `getArtistInfo2` as Navidrome's, without koan's fields.
 
+### `koanChanges`
+
+What changed in the library since a version, so a client brings its copy up to date without listing every album and song. The library is the same for every account, and so are the versions and what an answer names.
+
+`/rest/koanChanges?since=<version>` (any role) answers `koanChanges`:
+
+- `version`: the library as of this answer, to send as `since` next time. It is opaque.
+- `songs`: how many songs the library holds, counting those on an album.
+- `lastModified`: the library's date as `getIndexes` gives it, no newer than the answer, for a client that later has only that to go by.
+- `full`: the server cannot say what changed, and the answer names nothing. The client has to list the library. It is so when `since` is left out, is not a version this server gave, or is too far back; after the server is updated, since another build may publish more of each song; after its database is restored from a backup; and when more than 5,000 songs would be named.
+- an `album` per album something changed on, as `getAlbum` answers it, with **all** its songs. A song moved to another album is on the album it is on now.
+- an `artist` per artist changed, and per artist of the albums sent, as `getArtists` lists them.
+- a `removed` per song no longer in the library, with its `id`. Albums and artists are not named: one with no songs left is gone.
+
+Everything in one answer is read from the library at one moment. A client:
+
+- applies an answer and keeps its `version` together, in one transaction, so an answer half applied is never built on. Applying the same answer again changes nothing.
+- writes the songs named before it removes any, so that one the server gave a new id can be recognised.
+- compares `songs` with what it then holds, and lists the library when they differ.
+- asks for the version before listing the library, and keeps it only if the library is still at that version afterwards. Listing is paged by offset, and a song removed during it hides another from the pages.
+
+A cover replaced without any other change is not named. Covers are fetched and kept by id, apart from the library.
+
 ### `koanCovers`
 
 Many records' covers in one request, for a client keeping a library's covers on the device ahead of time. A cover fetched with `getCoverArt` costs a round trip each; this one costs a round trip per two hundred, and the server answers from the covers it has already made, reading files and decoding nothing.

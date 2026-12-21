@@ -24,6 +24,10 @@ pub enum DbError {
     /// play it from, and nothing to know it by again.
     #[error("a track needs a path or a server id")]
     NoSource,
+    /// SQLite ended a transaction part way through, as it does when it runs
+    /// out of disk. None of it was kept, and nothing more was written.
+    #[error("the database gave up a change part way through, and none of it was kept")]
+    TransactionLost,
     /// Smart playlist rules that do not compile; the message says why.
     #[error("invalid rules: {0}")]
     InvalidRules(String),

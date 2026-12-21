@@ -933,6 +933,15 @@ impl SubsonicClient {
         Ok(resp.indexes.and_then(|i| i.last_modified))
     }
 
+    /// What changed in a koan server's library after `since`, a version an
+    /// earlier answer gave; without one, only the version it is at now.
+    pub fn koan_changes(&self, since: Option<&str>) -> Result<KoanChanges, SubsonicError> {
+        let params: Vec<(&str, &str)> = since.map(|v| ("since", v)).into_iter().collect();
+        self.get_with_params("koanChanges", &params)?
+            .koan_changes
+            .ok_or(SubsonicError::BadResponse)
+    }
+
     /// Search for tracks/albums/artists.
     pub fn search(&self, query: &str) -> Result<SubsonicSearchResult, SubsonicError> {
         let resp = self.get_with_params("search3", &[("query", query)])?;
@@ -1694,6 +1703,7 @@ struct SubsonicResponse {
     join: Option<KoanJoined>,
     pair: Option<KoanPair>,
     koan_history: Option<KoanHistoryPage>,
+    koan_changes: Option<KoanChanges>,
     play_queue: Option<SavedPlayQueue>,
     play_queue_by_index: Option<SavedPlayQueue>,
     koan_command: Option<crate::remote::acks::AckOutcome>,
@@ -1835,6 +1845,34 @@ pub struct KoanScrobbleService {
     pub pending: i64,
     /// Why the service stopped accepting the token, while it does.
     pub error: Option<String>,
+}
+
+/// What changed in a koan server's library (`koanChanges`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct KoanChanges {
+    /// The library as of this answer, to ask again since.
+    pub version: String,
+    /// The server cannot say what changed since the version asked about, and
+    /// names nothing: the library has to be walked.
+    pub full: bool,
+    /// How many songs the server has.
+    pub songs: u64,
+    /// The library's date as `getIndexes` gives it, no newer than this answer.
+    #[serde(rename = "lastModified")]
+    pub last_modified: Option<i64>,
+    /// Every album something changed on, with all its songs.
+    #[serde(default)]
+    pub album: Vec<SubsonicAlbumFull>,
+    #[serde(default)]
+    pub artist: Vec<SubsonicArtist>,
+    #[serde(default)]
+    pub removed: Vec<KoanRemoved>,
+}
+
+/// A song no longer in the library.
+#[derive(Debug, Clone, Deserialize)]
+pub struct KoanRemoved {
+    pub id: String,
 }
 
 /// A page of a koan server's play history (`koanHistory`).
