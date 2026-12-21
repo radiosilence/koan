@@ -3307,7 +3307,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -3377,7 +3377,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-apple"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "anyhow",
  "async-task",
@@ -3414,7 +3414,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-d3d11"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "anyhow",
  "etagere",
@@ -3430,7 +3430,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-ios"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -3453,7 +3453,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-linux"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -3495,7 +3495,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-macos"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -3534,7 +3534,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-macros"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "heck",
  "proc-macro2",
@@ -3545,7 +3545,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-platform"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -3561,7 +3561,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-shared-string"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "schemars",
  "serde",
@@ -3571,7 +3571,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-util"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "anyhow",
  "log",
@@ -3582,7 +3582,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-web"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3612,7 +3612,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-wgpu"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -3639,7 +3639,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-windows"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -3668,7 +3668,7 @@ dependencies = [
 [[package]]
 name = "gpui_bench_metrics"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "anyhow",
  "criterion",
@@ -3680,7 +3680,7 @@ dependencies = [
 [[package]]
 name = "gpui_derive_refineable"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3690,7 +3690,7 @@ dependencies = [
 [[package]]
 name = "gpui_http_client"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "anyhow",
  "bytes",
@@ -3708,7 +3708,7 @@ dependencies = [
 [[package]]
 name = "gpui_refineable"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "gpui_derive_refineable",
 ]
@@ -3716,7 +3716,7 @@ dependencies = [
 [[package]]
 name = "gpui_scheduler"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "async-task",
  "backtrace",
@@ -3731,7 +3731,7 @@ dependencies = [
 [[package]]
 name = "gpui_sum_tree"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d#9d06cc3ff7f127691c7aabc64a0e987bbcd8b44d"
+source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
 dependencies = [
  "heapless 0.9.4",
  "rayon",
