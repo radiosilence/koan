@@ -1651,6 +1651,15 @@ mod tests {
         shutdown: Arc<std::sync::atomic::AtomicBool>,
     }
 
+    type Hook = Mutex<Option<Box<dyn FnOnce() + Send>>>;
+
+    fn run(hook: &Hook) {
+        let hook = hook.lock().unwrap().take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
     #[derive(Default)]
     struct StubState {
         /// Album (id, name, created) in the order the server lists them.
@@ -1696,6 +1705,13 @@ mod tests {
         busy: bool,
         /// `koanChanges` answers with a 503.
         changes_down: AtomicBool,
+        /// What `getOpenSubsonicExtensions` answers with instead of a list.
+        extensions_status: Mutex<Option<u16>>,
+        /// Run once each, with the answer made and not yet sent: what another
+        /// process does while this one waits.
+        on_changes: Hook,
+        on_songs: Hook,
+        on_artists: Hook,
     }
 
     impl StubServer {
@@ -1791,21 +1807,30 @@ mod tests {
         params: &std::collections::HashMap<&str, &str>,
     ) -> (u16, String) {
         match path.rsplit('/').next().unwrap_or("") {
-            "getArtists" => (
-                200,
-                r#"{"subsonic-response":{"status":"ok","artists":{"index":[{"artist":[{"id":"ar1","name":"Stub Artist"}]}]}}}"#.to_string(),
-            ),
+            "getArtists" => {
+                run(&state.on_artists);
+                (
+                    200,
+                    r#"{"subsonic-response":{"status":"ok","artists":{"index":[{"artist":[{"id":"ar1","name":"Stub Artist"}]}]}}}"#.to_string(),
+                )
+            }
             "getAlbumList2" => {
                 state
                     .list_types
                     .lock()
                     .unwrap()
                     .push(params.get("type").copied().unwrap_or("").to_string());
-                let offset: usize = params.get("offset").and_then(|o| o.parse().ok()).unwrap_or(0);
+                let offset: usize = params
+                    .get("offset")
+                    .and_then(|o| o.parse().ok())
+                    .unwrap_or(0);
                 if state.busy {
                     state.version.lock().unwrap().push('+');
                 }
-                let size: usize = params.get("size").and_then(|s| s.parse().ok()).unwrap_or(500);
+                let size: usize = params
+                    .get("size")
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(500);
 
                 let albums = state.albums.lock().unwrap();
                 let unlisted = state.unlisted.lock().unwrap();
@@ -1848,8 +1873,14 @@ mod tests {
                 None => (200, r#"{"subsonic-response":{"status":"ok"}}"#.to_string()),
             },
             "search3" => {
-                let offset: usize = params.get("songOffset").and_then(|o| o.parse().ok()).unwrap_or(0);
-                let size: usize = params.get("songCount").and_then(|s| s.parse().ok()).unwrap_or(20);
+                let offset: usize = params
+                    .get("songOffset")
+                    .and_then(|o| o.parse().ok())
+                    .unwrap_or(0);
+                let size: usize = params
+                    .get("songCount")
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(20);
                 state.song_pages.lock().unwrap().push(offset);
                 if state.failing_song_pages.lock().unwrap().contains(&offset) {
                     return (500, r#"{"error":"boom"}"#.to_string());
@@ -1871,6 +1902,7 @@ mod tests {
                 } else {
                     Vec::new()
                 };
+                run(&state.on_songs);
                 (
                     200,
                     format!(
@@ -1881,7 +1913,12 @@ mod tests {
             }
             "ping" if state.koan || state.tells => (
                 200,
-                r#"{"subsonic-response":{"status":"ok","type":"koan","openSubsonic":true}}"#.to_string(),
+                r#"{"subsonic-response":{"status":"ok","type":"koan","openSubsonic":true}}"#
+                    .to_string(),
+            ),
+            "getOpenSubsonicExtensions" if state.extensions_status.lock().unwrap().is_some() => (
+                state.extensions_status.lock().unwrap().unwrap(),
+                "{}".to_string(),
             ),
             "getOpenSubsonicExtensions" if state.koan || state.tells => (
                 200,
@@ -1894,9 +1931,7 @@ mod tests {
                     }
                 ),
             ),
-            "koanChanges" if state.changes_down.load(Ordering::Relaxed) => {
-                (503, "{}".to_string())
-            }
+            "koanChanges" if state.changes_down.load(Ordering::Relaxed) => (503, "{}".to_string()),
             "koanChanges" if state.tells => {
                 let modified = state.library_modified.lock().unwrap().unwrap_or(0);
                 let version = state.version.lock().unwrap().clone();
@@ -1914,6 +1949,9 @@ mod tests {
                     Some(rest) => (false, rest),
                     None => (true, String::new()),
                 };
+                if params.contains_key("since") {
+                    run(&state.on_changes);
+                }
                 (
                     200,
                     format!(
@@ -1964,7 +2002,10 @@ mod tests {
             "koanHistory" if state.koan => {
                 let since = params.get("since").copied().unwrap_or("0.0");
                 let after: usize = since.split('.').next().unwrap_or("0").parse().unwrap_or(0);
-                let count: usize = params.get("count").and_then(|c| c.parse().ok()).unwrap_or(500);
+                let count: usize = params
+                    .get("count")
+                    .and_then(|c| c.parse().ok())
+                    .unwrap_or(500);
                 let end = (after + count).min(state.plays);
                 let albums = state.albums.lock().unwrap();
                 let plays: Vec<String> = (after + 1..=end)
@@ -2421,10 +2462,19 @@ mod tests {
         }
 
         fn sync(&self) -> Result<crate::helpers::Synced, SyncError> {
+            self.sync_as(crate::helpers::Walk::IfChanged)
+        }
+
+        /// The same database as another process opens it.
+        fn elsewhere(&self) -> Database {
+            Database::open(std::path::Path::new(self.db.conn.path().unwrap())).unwrap()
+        }
+
+        fn sync_as(&self, walk: crate::helpers::Walk) -> Result<crate::helpers::Synced, SyncError> {
             crate::helpers::sync_remote(
                 &self.db,
                 &self.client,
-                crate::helpers::Walk::IfChanged,
+                walk,
                 &self.server.url(),
                 "u",
                 &|_| {},
@@ -2857,6 +2907,250 @@ mod tests {
             stopped > 0 && applied > 0 && lost > 0,
             "{stopped} stopped, {lost} of them with the transaction gone, {applied} applied"
         );
+    }
+
+    /// What an album or an artist is beyond its songs, not written, is not
+    /// lost behind a version that says it was: a walk is left to fetch it.
+    #[test]
+    fn metadata_not_written_leaves_the_version_behind() {
+        for (table, delta) in [
+            (
+                "albums",
+                r#","album":[{"id":"a0001","name":"Album 0001","artist":"Stub Artist","sortName":"bad","song":[{"id":"sa0001","title":"Song a0001","track":1,"suffix":"flac"}]}]"#,
+            ),
+            (
+                "artists",
+                r#","artist":[{"id":"ar1","name":"Stub Artist","sortName":"bad"}]"#,
+            ),
+        ] {
+            let told = Told::synced(StubState::default());
+            told.db
+                .conn
+                .execute_batch(&format!(
+                    "UPDATE artists SET remote_id = 'ar1' WHERE name = 'Stub Artist';
+                     CREATE TRIGGER refuses BEFORE UPDATE ON {table} WHEN NEW.sort_name = 'bad'
+                     BEGIN SELECT RAISE(ABORT, 'no'); END;"
+                ))
+                .unwrap();
+            told.moves("v2", Some(delta));
+            let applied = sync_changes(
+                &told.db,
+                &told.client,
+                &told.server.url(),
+                "u",
+                &|_| {},
+                &AtomicBool::new(false),
+            )
+            .unwrap();
+            assert!(applied.is_none(), "{table}: left to a walk");
+            assert_eq!(told.cursor().as_deref(), Some("v1"), "{table}");
+        }
+    }
+
+    /// Nor does a walk that could not write it leave a version. The library's
+    /// date it does, so one that cannot be written is not walked for ever.
+    #[test]
+    fn a_walk_that_could_not_write_an_artist_leaves_no_version() {
+        let told = Told::synced(StubState::default());
+        told.db
+            .conn
+            .execute_batch(
+                "UPDATE artists SET remote_id = 'ar1' WHERE name = 'Stub Artist';
+                 CREATE TRIGGER refuses BEFORE UPDATE OF sort_name ON artists
+                 BEGIN SELECT RAISE(ABORT, 'no'); END;",
+            )
+            .unwrap();
+        told.moves("v2", None);
+        let synced = told.sync().unwrap();
+        assert_eq!(synced.library.artists_synced, 0);
+        assert_eq!(told.cursor(), None);
+
+        let walks = told.walks();
+        told.sync().unwrap();
+        assert_eq!(told.walks(), walks);
+    }
+
+    /// A pull goes by the library's date for nothing: with no version to ask
+    /// since, or no answer, it walks.
+    #[test]
+    fn a_pull_that_learns_nothing_walks() {
+        use crate::helpers::Walk;
+        let told = Told::synced(StubState {
+            songs: Mutex::new(Some(7)),
+            ..Default::default()
+        });
+        assert_eq!(told.cursor(), None);
+        let walks = told.walks();
+        told.sync().unwrap();
+        assert_eq!(told.walks(), walks, "koan's own goes by the date");
+        told.sync_as(Walk::Refresh).unwrap();
+        assert!(told.walks() > walks, "no version to ask since");
+
+        let told = Told::synced(StubState::default());
+        told.state.changes_down.store(true, Ordering::Relaxed);
+        let walks = told.walks();
+        told.sync().unwrap();
+        assert_eq!(told.walks(), walks, "koan's own goes by the date");
+        told.sync_as(Walk::Refresh).unwrap();
+        assert!(told.walks() > walks, "no answer");
+    }
+
+    /// A server that did not say which extensions it offers is asked again,
+    /// and meanwhile asked what changed since a version it gave.
+    #[test]
+    fn a_server_whose_extensions_are_unknown_is_asked_since_its_version() {
+        use crate::helpers::{Walk, sync_remote};
+        use crate::remote::profile::{CHANGES, for_auth};
+        let told = Told::synced(StubState::default());
+        *told.state.extensions_status.lock().unwrap() = Some(503);
+        let walks = told.walks();
+        // Credentials not probed yet.
+        let client = SubsonicClient::new(&told.server.url(), "u", "another");
+        sync_remote(
+            &told.db,
+            &client,
+            Walk::Refresh,
+            &told.server.url(),
+            "u",
+            &|_| {},
+        )
+        .unwrap();
+        assert_eq!(told.walks(), walks);
+        assert_eq!(told.cursor().as_deref(), Some("v1"));
+
+        assert_eq!(for_auth(client.auth()), None, "not known, so not kept");
+        *told.state.extensions_status.lock().unwrap() = None;
+        assert!(for_auth(client.auth()).unwrap().offers(CHANGES));
+
+        // One that has no such endpoint has answered: it offers none.
+        *told.state.extensions_status.lock().unwrap() = Some(404);
+        let client = SubsonicClient::new(&told.server.url(), "u", "a third");
+        assert_eq!(for_auth(client.auth()).unwrap().extensions, []);
+    }
+
+    /// Another process starts a walk while this one waits to hear what
+    /// changed: what it hears is not applied over the walk's rows.
+    #[test]
+    fn a_walk_started_elsewhere_stops_what_changed_being_applied() {
+        let told = Told::synced(StubState::default());
+        told.state.albums.lock().unwrap().push((
+            "a0003".into(),
+            "Album 0003".into(),
+            "2024-01-15T10:30:00Z".into(),
+        ));
+        told.moves("v2", Some(&album_delta("a0003", "Album 0003", &["sa0003"])));
+        let other = told.elsewhere();
+        *told.state.on_changes.lock().unwrap() = Some(Box::new(move || {
+            other
+                .conn
+                .execute(
+                    "UPDATE remote_servers SET library_version = NULL, library_cursor = NULL",
+                    [],
+                )
+                .unwrap();
+        }));
+        let applied = sync_changes(
+            &told.db,
+            &told.client,
+            &told.server.url(),
+            "u",
+            &|_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert!(applied.is_none());
+        assert_eq!(told.held().len(), 3);
+        assert_eq!(told.cursor(), None);
+    }
+
+    /// A walk fetches a page, and before it is written another process walks
+    /// a library that has since moved and records its version. The page is
+    /// then written over it, so the version goes.
+    #[test]
+    fn a_stale_page_written_over_another_walk_takes_its_version() {
+        let told = Told::synced(StubState::default());
+        let (other, state) = (told.elsewhere(), told.state.clone());
+        let (url, auth) = (told.server.url(), told.client.auth().clone());
+        *told.state.on_songs.lock().unwrap() = Some(Box::new(move || {
+            state.albums.lock().unwrap()[1].1 = "Renamed".into();
+            *state.version.lock().unwrap() = "v2".into();
+            *state.library_modified.lock().unwrap() = Some(2_000);
+            crate::helpers::sync_remote(
+                &other,
+                &SubsonicClient::from_auth(auth),
+                crate::helpers::Walk::Always,
+                &url,
+                "u",
+                &|_| {},
+            )
+            .unwrap();
+            assert_eq!(library_cursor(&other, &url).as_deref(), Some("v2"));
+        }));
+        sync_library(
+            &told.db,
+            &told.client,
+            &told.server.url(),
+            "u",
+            &|_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(told.cursor(), None);
+        assert_eq!(library_version(&told.db, &told.server.url()), None);
+
+        told.sync().unwrap();
+        assert_eq!(told.cursor().as_deref(), Some("v2"), "walked again, alone");
+    }
+
+    /// The other way about: another process writes what it fetched earlier
+    /// while this one walks, which then does not call the copy exact.
+    #[test]
+    fn a_walk_another_wrote_into_leaves_no_version() {
+        let told = Told::synced(StubState::default());
+        let before = StubServer::start(Arc::new(StubState {
+            albums: Mutex::new(stub_albums(3)),
+            lists_songs: true,
+            ..Default::default()
+        }));
+        told.state.albums.lock().unwrap()[1].1 = "Renamed".into();
+        told.moves("v2", None);
+        let (other, url) = (told.elsewhere(), told.server.url());
+        *told.state.on_artists.lock().unwrap() = Some(Box::new(move || {
+            sync_library(
+                &other,
+                &SubsonicClient::new(&before.url(), "u", "p"),
+                &url,
+                "u",
+                &|_| {},
+                &AtomicBool::new(false),
+            )
+            .unwrap();
+        }));
+        told.sync().unwrap();
+        assert_eq!(told.cursor(), None);
+
+        told.sync().unwrap();
+        assert_eq!(told.cursor().as_deref(), Some("v2"), "walked again, alone");
+    }
+
+    /// What changed is not applied between two pages of another process's
+    /// walk.
+    #[test]
+    fn nothing_is_applied_between_the_pages_of_another_walk() {
+        let told = Told::synced(StubState::default());
+        told.moves("v2", Some(""));
+        let (other, url) = (told.elsewhere(), told.server.url());
+        let client = SubsonicClient::from_auth(told.client.auth().clone());
+        let applied = Arc::new(Mutex::new(None));
+        let seen = applied.clone();
+        *told.state.on_songs.lock().unwrap() = Some(Box::new(move || {
+            let changes =
+                sync_changes(&other, &client, &url, "u", &|_| {}, &AtomicBool::new(false)).unwrap();
+            *seen.lock().unwrap() = Some(changes.is_some());
+        }));
+        told.sync_as(crate::helpers::Walk::Always).unwrap();
+        assert_eq!(*applied.lock().unwrap(), Some(false));
+        assert_eq!(told.cursor().as_deref(), Some("v2"));
     }
 
     /// An answer says the sign-in is good, as any other does.
