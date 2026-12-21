@@ -13,7 +13,7 @@
 //! `muted`, and the caret a shader quad whose blink draws nothing.
 
 mod actions;
-mod element;
+pub(super) mod element;
 mod state;
 #[cfg(test)]
 mod tests;
