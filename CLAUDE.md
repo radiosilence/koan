@@ -38,6 +38,12 @@ Also `apps/ios` (the tvOS app and the iOS wrapper), `apps/android` (its README h
 - **Uids leave the database, row ids do not.** Row ids are reused once a row is deleted, so anything held under one is dropped on eviction.
 - **Credits, record runs and shelves are core's** (`helpers/credits.rs`, `helpers/runs.rs`, `shelves.rs`). Clients draw the results and compare no names.
 - **Remote bytes bound for disk go through `remote/download.rs`,** and every cover lookup through `cover_art`.
+- **Front ends never enqueue downloads.** They add tracks to the player, and the download queue follows the playlist. `downloads::settle` is the only way a transfer's end is told.
+- **Library reads go through `db/pool.rs`,** not a `Database::open` per query, which checks the schema and checkpoints the WAL each time.
+- **One scan at a time:** every scan entry point takes the lane in `index/lane.rs`. An import of dropped files does not wait for it.
+- **Background work nobody asked for waits on `quiet.rs`,** so that a backgrounded phone app runs none of it.
+- **A device on the network that is not the account's gets playback and the queue only.** `LinkCommand::allowed_nearby` decides for each command; a new one stays closed unless it is meant for strangers.
+- **Read-only playlists are never pushed to a server.**
 - **Gate koan server features on the OpenSubsonic extension,** never on the server's name.
 - **Config writes go through `Config::persist()`,** which routes each key: secrets, this machine's paths and volatile state to `config.local.toml`, taste to `config.toml`.
 - **Format strings and tagging are sift's** (`sift-music`); change them there.
@@ -53,6 +59,7 @@ New to the code: read `player/state.rs`, `player/mod.rs`, `audio/buffer.rs`, `db
 **Test on main.** A PR is for review and runs the basic checks on Linux alone; main runs every check and build, and uploads an iOS build to internal TestFlight when the Apple apps change.
 
 - Once a change is reviewed (`/code-review` with its findings fixed, or the user's go-ahead), squash-merge it with the admin bypass without waiting for the PR's CI: `gh api -X PUT repos/radiosilence/koan/pulls/N/merge -f merge_method=squash -f sha=<head>`. Mark a draft ready first (`gh api -X POST repos/radiosilence/koan/pulls/N/ccr/ready_for_review`). Then cancel the PR's run.
+- PR CI is advice: read a failure it reports, but do not wait on it or re-run it.
 - Watch main's run. If it goes red, fix forward with a PR merged the same way.
 
 ## Changelog
@@ -96,4 +103,4 @@ If you are told you are the foreman, supervisor, manager, boss or guvnor of the 
 
 ## Roadmap
 
-The GUI app's next work is in the pinned issue #1697. `.claude/plans/` holds research for unbuilt features; trust the code over it.
+Work is tracked in GitHub issues; the GUI app's carry the `gpui` label. `.claude/plans/` holds research for unbuilt features; trust the code over it.

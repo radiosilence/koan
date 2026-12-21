@@ -1,0 +1,1 @@
+- **`CLAUDE.md` states again the rules its shortening left out.** They cover downloads, scans, database reads, background work, devices on the network, read-only playlists and pull request CI. Its roadmap no longer points at a closed issue.
