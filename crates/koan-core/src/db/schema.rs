@@ -49,6 +49,7 @@ pub fn create_tables(conn: &Connection) -> rusqlite::Result<()> {
 /// Everything [`create_tables`] does to bring a database from version
 /// `found` to [`SCHEMA_VERSION`], inside its transaction.
 fn upgrade(conn: &Connection, found: i64) -> rusqlite::Result<()> {
+    crate::db::queries::changes::stop_change_log(conn)?;
     conn.execute_batch(
         "
         CREATE TABLE IF NOT EXISTS artists (
@@ -2877,6 +2878,7 @@ mod tests {
         let path = dir.path().join("koan.db");
         {
             let db = Database::open(&path).unwrap();
+            crate::db::queries::changes::stop_change_log(&db.conn).unwrap();
             db.conn
                 .execute_batch(
                     "DROP TRIGGER artists_uid; DROP TRIGGER albums_uid; DROP TRIGGER tracks_uid;

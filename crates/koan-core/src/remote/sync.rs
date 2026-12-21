@@ -2624,10 +2624,12 @@ mod tests {
         let told = Told::synced(StubState::default());
         told.moves("v2", None);
         told.state.failing_song_pages.lock().unwrap().insert(0);
+        told.state.failing.lock().unwrap().insert("a0001".into());
         assert!(!told.sync().unwrap().library.is_complete());
         assert_eq!(told.cursor(), None);
 
         told.state.failing_song_pages.lock().unwrap().clear();
+        told.state.failing.lock().unwrap().clear();
         let walks = told.walks();
         told.sync().unwrap();
         assert!(told.walks() > walks);

@@ -68,10 +68,33 @@ const PUBLISHED: [(&str, &str, &[&str]); 3] = [
     ("artists", "artist", &["uid", "name", "mbid", "sort_name"]),
 ];
 
+/// Drop the log's triggers, ahead of an upgrade's migrations: a column one of
+/// them names could not be dropped, and what a migration rewrites is not news
+/// to log a row at a time.
+pub(crate) fn stop_change_log(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        &[
+            "library_changes_kept",
+            "tracks_added",
+            "tracks_changed",
+            "albums_added",
+            "albums_changed",
+            "artists_added",
+            "artists_changed",
+            "tracks_renamed_uid",
+            "tracks_left_album",
+            "tracks_removed",
+        ]
+        .map(|name| format!("DROP TRIGGER IF EXISTS {name};"))
+        .concat(),
+    )
+}
+
 /// Make the log and its triggers, and start it afresh. Run by every upgrade,
-/// after its migrations: they rebuild tables, which drops their triggers, and
-/// change rows with none in place, so no version from before one holds.
+/// after its migrations: they change rows with no trigger in place, so no
+/// version from before one holds.
 pub(crate) fn restart_change_log(conn: &Connection) -> rusqlite::Result<()> {
+    stop_change_log(conn)?;
     conn.execute_batch(&format!(
         "CREATE TABLE IF NOT EXISTS library_changes (
              seq   INTEGER PRIMARY KEY,
@@ -79,7 +102,6 @@ pub(crate) fn restart_change_log(conn: &Connection) -> rusqlite::Result<()> {
              uid   TEXT NOT NULL,
              mark  TEXT NOT NULL DEFAULT (lower(hex(randomblob(8))))
          );
-         DROP TRIGGER IF EXISTS library_changes_kept;
          CREATE TRIGGER library_changes_kept AFTER INSERT ON library_changes
              WHEN NEW.seq % 1000 = 0
              BEGIN DELETE FROM library_changes WHERE seq <= NEW.seq - {KEPT}; END;"
@@ -90,10 +112,8 @@ pub(crate) fn restart_change_log(conn: &Connection) -> rusqlite::Result<()> {
             .map(|c| format!("OLD.{c} IS NOT NEW.{c}"))
             .collect();
         conn.execute_batch(&format!(
-            "DROP TRIGGER IF EXISTS {table}_added;
-             CREATE TRIGGER {table}_added AFTER INSERT ON {table} WHEN NEW.uid IS NOT NULL
+            "CREATE TRIGGER {table}_added AFTER INSERT ON {table} WHEN NEW.uid IS NOT NULL
                  BEGIN INSERT INTO library_changes (kind, uid) VALUES ('{kind}', NEW.uid); END;
-             DROP TRIGGER IF EXISTS {table}_changed;
              CREATE TRIGGER {table}_changed AFTER UPDATE OF {columns} ON {table}
                  WHEN NEW.uid IS NOT NULL AND ({moved})
                  BEGIN INSERT INTO library_changes (kind, uid) VALUES ('{kind}', NEW.uid); END;",
@@ -104,16 +124,13 @@ pub(crate) fn restart_change_log(conn: &Connection) -> rusqlite::Result<()> {
     // The album a track leaves is published differently without it: its
     // genres, and the credits its other songs carry.
     conn.execute_batch(
-        "DROP TRIGGER IF EXISTS tracks_renamed_uid;
-         CREATE TRIGGER tracks_renamed_uid AFTER UPDATE OF uid ON tracks
+        "CREATE TRIGGER tracks_renamed_uid AFTER UPDATE OF uid ON tracks
              WHEN OLD.uid IS NOT NULL AND OLD.uid IS NOT NEW.uid
              BEGIN INSERT INTO library_changes (kind, uid) VALUES ('track', OLD.uid); END;
-         DROP TRIGGER IF EXISTS tracks_left_album;
          CREATE TRIGGER tracks_left_album AFTER UPDATE OF album_id ON tracks
              WHEN OLD.album_id IS NOT NEW.album_id
              BEGIN INSERT INTO library_changes (kind, uid)
                    SELECT 'album', uid FROM albums WHERE id = OLD.album_id AND uid IS NOT NULL; END;
-         DROP TRIGGER IF EXISTS tracks_removed;
          CREATE TRIGGER tracks_removed AFTER DELETE ON tracks
              BEGIN INSERT INTO library_changes (kind, uid)
                    SELECT 'track', OLD.uid WHERE OLD.uid IS NOT NULL
@@ -347,6 +364,23 @@ mod tests {
             ..at
         };
         assert_eq!(library_changes(&conn, &ahead).unwrap(), None);
+    }
+
+    /// An upgrade keeps every row and leaves no version from before it good.
+    #[test]
+    fn an_upgrade_starts_the_log_afresh() {
+        let conn = test_db();
+        let track = add(&conn, "Archangel", "Untrue");
+        let at = latest_change(&conn).unwrap();
+        conn.pragma_update(None, "user_version", 33).unwrap();
+        crate::db::schema::create_tables(&conn).unwrap();
+        assert_eq!(library_changes(&conn, &at).unwrap(), None);
+        assert_eq!(published_songs(&conn).unwrap(), 1);
+
+        let at = latest_change(&conn).unwrap();
+        conn.execute("UPDATE tracks SET title = 'Other' WHERE id = ?1", [track])
+            .unwrap();
+        assert_eq!(since(&conn, &at).albums, [album_of(&conn, track)]);
     }
 
     #[test]

@@ -143,7 +143,9 @@ mod tests {
         let same = changes(&state, version).await;
         assert_eq!(same["full"], false);
         assert_eq!(same["version"], version);
-        assert!(same.get("album").is_none() && same.get("removed").is_none());
+        for list in ["album", "artist", "removed"] {
+            assert_eq!(same[list], serde_json::json!([]), "{list}");
+        }
 
         seed_data(&state);
         let added = changes(&state, version).await;
