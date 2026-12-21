@@ -10,18 +10,13 @@ permissions:
 
 on:
   # Every push to main, not only site changes: the deployment deploys the image tagged with main's head, so every head
-  # needs one. The app's build is cached, so most runs only render and crawl.
+  # needs one. The app's build is cached, so most runs only render and crawl. A pull request lints and tests the app
+  # when it changes, and prerenders nothing (STANDARD §16).
   push:
     branches: [main]
   pull_request:
     paths:
       - "site/**"
-      - "koan-kit-web/**"
-      - "crates/koan-kit/**"
-      - "docs/**"
-      - "CHANGELOG.md"
-      - "changelog.d/**"
-      - "mise.toml"
       - ".github/workflows/site.yml"
 
 env:
@@ -53,14 +48,17 @@ jobs:
         run: rustup component add clippy && cargo clippy --all-targets -- -D warnings && cargo test
 
       - name: Prerender the site
+        if: github.event_name != 'pull_request'
         working-directory: site
         run: mise run build
 
       # A placeholder left in the pages would be published as-is. Text files only: an image's bytes can match.
       - name: No placeholders
+        if: github.event_name != 'pull_request'
         run: "! grep -rnI '__[A-Z]*__' site/dist"
 
       - name: Set up Docker Buildx
+        if: github.event_name != 'pull_request'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Login to GitHub Container Registry
@@ -73,6 +71,7 @@ jobs:
 
       # Both architectures from one build: nothing in the image is architecture-specific.
       - name: Build and push
+        if: github.event_name != 'pull_request'
         env:
           PUSH: ${{ github.ref == 'refs/heads/main' }}
         run: |

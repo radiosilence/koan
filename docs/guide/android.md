@@ -17,7 +17,7 @@ the playing record's accent in place of the wallpaper's.
 
 Until kōan is on Google Play, the app is installed from an APK. Each release
 on GitHub carries one, `koan-android-arm64.apk`, signed with kōan's release key.
-Each CI run on the main branch or on a pull request builds one too, attached to
+Each CI run on the main branch builds one too, attached to
 the run as `koan-android-<commit>`, for trying a change before it is released.
 To install it:
 
