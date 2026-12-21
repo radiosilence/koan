@@ -13,17 +13,15 @@ use thiserror::Error;
 
 use crate::config::MetamuseConfig;
 
-/// How long metamuse holds a request while its own sources answer.
-const HOLD_MS: u32 = 8_000;
-/// How long an artist it has never met is waited for in all.
-const PATIENCE: Duration = Duration::from_secs(25);
+/// The longest metamuse is asked to hold a request while its sources answer.
+const HOLD: Duration = Duration::from_secs(8);
 
 const ARTIST: &str = "query($mbid: ID!, $wait: Int!) {
   artists(refs: [{ mbid: $mbid }], waitMs: $wait) {
-    status
+    retryAfterMs
     artist {
       biographies { text source url }
-      images { url thumbnailUrl kind credit licence }
+      images { url thumbnailUrl kind source credit licence }
     }
   }
 }";
@@ -36,15 +34,13 @@ pub enum MetamuseError {
     Key,
     #[error("it refused the question: {0}")]
     Refused(String),
-    #[error("it is still looking")]
-    Looking,
 }
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct Artist {
-    pub bio: Option<String>,
-    pub bio_url: Option<String>,
-    pub image_url: Option<String>,
+    pub bio: String,
+    pub bio_url: String,
+    pub image_url: String,
     pub image_credit: Option<String>,
 }
 
@@ -66,18 +62,11 @@ struct Artists {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Lookup {
-    status: Status,
+    /// Absent once metamuse has nothing further to find.
+    retry_after_ms: Option<u64>,
     artist: Option<Found>,
-}
-
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-enum Status {
-    Pending,
-    Partial,
-    #[serde(other)]
-    Settled,
 }
 
 #[derive(Deserialize)]
@@ -99,31 +88,46 @@ struct Image {
     url: String,
     thumbnail_url: Option<String>,
     kind: String,
+    source: String,
     credit: Option<String>,
     licence: Option<String>,
 }
 
-/// What metamuse holds about the artist: empty when it knows of nothing.
-/// `Looking` when it had neither a biography nor all its answers in time.
-pub fn artist(service: &MetamuseConfig, mbid: &str) -> Result<Artist, MetamuseError> {
-    let started = Instant::now();
+/// The artist's biography and photograph, waited for up to `patience` while
+/// metamuse is still finding them.
+///
+/// `None` unless it has both: a gap may be a source of its own that failed,
+/// which its answer does not say, and only looking elsewhere tells that from an
+/// artist nobody has written about.
+pub fn artist(
+    service: &MetamuseConfig,
+    mbid: &str,
+    patience: Duration,
+) -> Result<Option<Artist>, MetamuseError> {
+    let until = Instant::now() + patience;
     loop {
+        let left = until.saturating_duration_since(Instant::now());
         let answer: Artists = ask(
             service,
-            &json!({ "query": ARTIST, "variables": { "mbid": mbid, "wait": HOLD_MS } }),
+            &json!({ "query": ARTIST, "variables": {
+                "mbid": mbid,
+                "wait": u64::try_from(left.min(HOLD).as_millis()).unwrap_or(0),
+            } }),
         )?;
         let Some(lookup) = answer.artists.into_iter().next() else {
-            return Ok(Artist::default());
+            return Ok(None);
         };
-        let settled = lookup.status == Status::Settled;
-        let artist = lookup.artist.map(read).unwrap_or_default();
-        if settled || (artist.bio.is_some() && artist.image_url.is_some()) {
-            return Ok(artist);
+        if let Some(artist) = lookup.artist.and_then(read) {
+            return Ok(Some(artist));
         }
-        if started.elapsed() > PATIENCE {
-            return Err(MetamuseError::Looking);
+        let Some(pause) = lookup.retry_after_ms.map(Duration::from_millis) else {
+            return Ok(None);
+        };
+        let pause = pause.max(Duration::from_secs(1));
+        if Instant::now() + pause >= until {
+            return Ok(None);
         }
-        std::thread::sleep(Duration::from_secs(1));
+        std::thread::sleep(pause);
     }
 }
 
@@ -187,30 +191,27 @@ fn client() -> reqwest::blocking::Client {
     CLIENT.clone()
 }
 
-/// The Wikipedia opening, which the pages credit as such, and the first
-/// photograph: metamuse lists the one Wikidata names for the artist first.
-fn read(found: Found) -> Artist {
+/// The opening of the Wikipedia article and the first photograph from Commons,
+/// which is the one Wikidata names for the artist: what the pages say they
+/// show, each with the credit its licence asks for.
+fn read(found: Found) -> Option<Artist> {
     let bio = found
         .biographies
         .into_iter()
-        .find(|t| t.source == "Wikipedia" && !t.text.trim().is_empty());
-    let photo = found.images.into_iter().find(|i| i.kind == "PHOTO");
-    let (bio, bio_url) = bio.map(|t| (t.text, t.url)).unzip();
-    let (image_url, image_credit) = photo
-        .map(|i| {
-            let credit = match (i.credit, i.licence) {
-                (Some(author), Some(licence)) => Some(format!("{author} · {licence}")),
-                (author, licence) => author.or(licence),
-            };
-            (i.thumbnail_url.unwrap_or(i.url), credit)
-        })
-        .unzip();
-    Artist {
-        bio,
-        bio_url: bio_url.filter(|u| !u.is_empty()),
-        image_url,
-        image_credit: image_credit.flatten(),
-    }
+        .find(|t| t.source == "Wikipedia" && !t.text.trim().is_empty())?;
+    let photo = found
+        .images
+        .into_iter()
+        .find(|i| i.kind == "PHOTO" && i.source == "Wikimedia Commons")?;
+    Some(Artist {
+        bio: bio.text,
+        bio_url: bio.url,
+        image_url: photo.thumbnail_url.unwrap_or(photo.url),
+        image_credit: match (photo.credit, photo.licence) {
+            (Some(author), Some(licence)) => Some(format!("{author} · {licence}")),
+            (author, licence) => author.or(licence),
+        },
+    })
 }
 
 #[cfg(test)]
@@ -258,38 +259,46 @@ mod tests {
         (address, served)
     }
 
-    fn lookup(status: &str, biographies: &str, images: &str) -> String {
+    fn lookup(retry: &str, biographies: &str, images: &str) -> String {
         format!(
-            r#"{{"data":{{"artists":[{{"status":"{status}","artist":{{"biographies":[{biographies}],"images":[{images}]}}}}]}}}}"#
+            r#"{{"data":{{"artists":[{{"retryAfterMs":{retry},"artist":{{"biographies":[{biographies}],"images":[{images}]}}}}]}}}}"#
+        )
+    }
+
+    fn image(url: &str, kind: &str, source: &str) -> String {
+        format!(
+            r#"{{"url":"{url}","thumbnailUrl":"{url}?small","kind":"{kind}","source":"{source}","credit":"Ann","licence":"CC BY 3.0"}}"#
         )
     }
 
     const BIO: &str =
         r#"{"text":"A band.","source":"Wikipedia","url":"https://en.wikipedia.org/wiki/X"}"#;
-    const PHOTO: &str = r#"{"url":"https://i/x.jpg","thumbnailUrl":"https://i/960px-x.jpg","kind":"PHOTO","credit":"Ann","licence":"CC BY 3.0"}"#;
-    const LOGO: &str = r#"{"url":"https://i/logo.svg","thumbnailUrl":null,"kind":"LOGO","credit":null,"licence":null}"#;
+    const PENDING: &str = r#"{"data":{"artists":[{"retryAfterMs":10,"artist":null}]}}"#;
 
     #[test]
     fn an_artist_still_being_looked_up_is_asked_for_again_with_the_key() {
+        let images = [
+            image("https://i/logo", "LOGO", "Wikimedia Commons"),
+            image("https://i/uncredited", "PHOTO", "Deezer"),
+            image("https://i/photo", "PHOTO", "Wikimedia Commons"),
+        ]
+        .join(",");
         let (url, served) = serve(vec![
-            (
-                200,
-                r#"{"data":{"artists":[{"status":"PENDING","artist":null}]}}"#.into(),
-            ),
-            (200, lookup("PARTIAL", BIO, &format!("{LOGO},{PHOTO}"))),
+            (200, PENDING.into()),
+            (200, lookup("2000", BIO, &images)),
         ]);
         let service = MetamuseConfig {
             url: format!("{url}/"),
             key: "a-key".into(),
         };
         assert_eq!(
-            artist(&service, "some-mbid").unwrap(),
-            Artist {
-                bio: Some("A band.".into()),
-                bio_url: Some("https://en.wikipedia.org/wiki/X".into()),
-                image_url: Some("https://i/960px-x.jpg".into()),
+            artist(&service, "some-mbid", Duration::from_secs(20)).unwrap(),
+            Some(Artist {
+                bio: "A band.".into(),
+                bio_url: "https://en.wikipedia.org/wiki/X".into(),
+                image_url: "https://i/photo?small".into(),
                 image_credit: Some("Ann · CC BY 3.0".into()),
-            }
+            })
         );
         let sent = served.join().unwrap();
         assert!(sent[1].starts_with("post /graphql "));
@@ -298,16 +307,29 @@ mod tests {
     }
 
     #[test]
-    fn one_it_knows_nothing_of_is_empty_rather_than_a_failure() {
-        let (url, _served) = serve(vec![(
-            200,
-            r#"{"data":{"artists":[{"status":"NOT_FOUND","artist":null}]}}"#.into(),
-        )]);
-        let service = MetamuseConfig {
-            url,
-            key: String::new(),
-        };
-        assert_eq!(artist(&service, "x").unwrap(), Artist::default());
+    fn an_answer_with_a_gap_is_no_answer() {
+        let deezer = image("https://i/x", "PHOTO", "Deezer");
+        for reply in [
+            r#"{"data":{"artists":[{"retryAfterMs":null,"artist":null}]}}"#.into(),
+            lookup("null", BIO, ""),
+            lookup("null", BIO, &deezer),
+            lookup(
+                "null",
+                "",
+                &image("https://i/x", "PHOTO", "Wikimedia Commons"),
+            ),
+            // Longer than there is to wait.
+            lookup("60000", BIO, ""),
+        ] {
+            let (url, served) = serve(vec![(200, reply)]);
+            let service = MetamuseConfig {
+                url,
+                key: String::new(),
+            };
+            let found = artist(&service, "x", Duration::from_secs(5)).unwrap();
+            assert_eq!(found, None);
+            served.join().unwrap();
+        }
     }
 
     #[test]

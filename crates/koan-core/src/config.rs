@@ -2645,9 +2645,34 @@ fn check_secrets_in_git() {
     ONCE.call_once(scan_for_tracked_secrets);
 }
 
-fn scan_for_tracked_secrets() {
+/// Whether a config file sets any credential.
+fn holds_credentials(contents: &str) -> bool {
     let sensitive_fields = ["password", "api_key", "refresh_token", "secret"];
+    let named = sensitive_fields.iter().any(|field| {
+        contents.lines().any(|line| {
+            let line = line.trim();
+            if let Some(rest) = line.strip_prefix(field) {
+                let rest = rest.trim_start();
+                if let Some(value) = rest.strip_prefix('=') {
+                    let value = value.trim().trim_matches('"').trim_matches('\'');
+                    return !value.is_empty();
+                }
+            }
+            false
+        })
+    });
+    // `key` alone is too common a name to look for by line.
+    named
+        || contents.parse::<toml::Table>().is_ok_and(|config| {
+            config
+                .get("metamuse")
+                .and_then(|m| m.get("key"))
+                .and_then(toml::Value::as_str)
+                .is_some_and(|key| !key.trim().is_empty())
+        })
+}
 
+fn scan_for_tracked_secrets() {
     for (label, path) in [
         ("config.toml", config_file_path()),
         ("config.local.toml", config_local_file_path()),
@@ -2656,22 +2681,7 @@ fn scan_for_tracked_secrets() {
             continue;
         };
 
-        // Check if this file contains any sensitive fields with non-empty values.
-        let has_secrets = sensitive_fields.iter().any(|field| {
-            contents.lines().any(|line| {
-                let line = line.trim();
-                if let Some(rest) = line.strip_prefix(field) {
-                    let rest = rest.trim_start();
-                    if let Some(value) = rest.strip_prefix('=') {
-                        let value = value.trim().trim_matches('"').trim_matches('\'');
-                        return !value.is_empty();
-                    }
-                }
-                false
-            })
-        });
-
-        if !has_secrets {
+        if !holds_credentials(&contents) {
             continue;
         }
 
@@ -3679,6 +3689,15 @@ fps = 30
              otherwise be silently ignored: {}",
             fs::read_to_string(&local).unwrap()
         );
+    }
+
+    #[test]
+    fn credentials_in_a_file_are_noticed() {
+        assert!(holds_credentials("[remote]\npassword = \"x\""));
+        assert!(holds_credentials("[metamuse]\nkey = \"x\""));
+        assert!(holds_credentials("metamuse = { url = \"u\", key = \"x\" }"));
+        assert!(!holds_credentials("[metamuse]\nurl = \"u\"\nkey = \"\""));
+        assert!(!holds_credentials("[playback]\nkey = \"x\""));
     }
 
     #[test]

@@ -505,7 +505,7 @@ url = "https://metamuse.example.com"
 key = "..."   # a secret; leave it out where metamuse asks for none
 ```
 
-A [metamuse](https://github.com/radiosilence/metamuse) service to look artists up at, as `KOAN_METAMUSE__URL` and `KOAN_METAMUSE__KEY` too. Biographies and photographs then come from it, always by MusicBrainz id, and MusicBrainz and Wikimedia are asked directly only where it cannot be reached, has not found the artist in time, or the artist's id has still to be found. Without `url`, they are always asked directly.
+A [metamuse](https://github.com/radiosilence/metamuse) service to look artists up at, as `KOAN_METAMUSE__URL` and `KOAN_METAMUSE__KEY` too. Biographies and photographs then come from it, always by MusicBrainz id, and MusicBrainz and Wikimedia are asked directly only where it cannot be reached or does not have both in time, and to find an artist's id. Without `url`, they are always asked directly.
 
 It is each device's own setting. An app signed in to a kōan server takes that server's answers for the server's artists, so a server set up with metamuse needs nothing on the apps; the app's own setting is for music on the device itself, for other servers, and for when the kōan server cannot be reached.
 

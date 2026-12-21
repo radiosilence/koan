@@ -182,7 +182,15 @@ fn fetch_since(
         return Ok(held);
     };
 
-    let found = look_up(&subject, now, asker == Asker::Page);
+    // Looked up again because the address held is dead, which metamuse may
+    // hold as well.
+    let patience = (!again).then_some(match asker {
+        // Somebody is waiting, an app with its own time limit among them, and
+        // the lookup from here is still to come.
+        Asker::Page | Asker::Client => Duration::from_secs(6),
+        Asker::Walk => Duration::from_secs(30),
+    });
+    let found = look_up(&subject, now, asker == Asker::Page, patience);
     if let Ok((_, Some(mbid))) = &found
         && subject.mbid.is_none()
     {
@@ -754,11 +762,13 @@ fn subject(conn: &Connection, artist_id: i64) -> rusqlite::Result<Option<Subject
 }
 
 /// The network half: what was found, with every field empty when nothing
-/// was, and the MusicBrainz id it resolved.
+/// was, and the MusicBrainz id it resolved. `patience` is how long metamuse is
+/// waited for, or `None` not to ask it.
 fn look_up(
     subject: &Subject,
     now: i64,
     by_name: bool,
+    patience: Option<Duration>,
 ) -> Result<(ArtistInfo, Option<String>), ArtistInfoError> {
     let mb = musicbrainz::default_client();
     let mbid = match &subject.mbid {
@@ -774,15 +784,16 @@ fn look_up(
         return Ok((info, None));
     };
     let service = &crate::config::Config::cached().metamuse;
-    if service.is_set() {
-        match metamuse::artist(service, &mbid) {
-            Ok(found) => {
-                info.bio = found.bio;
-                info.bio_url = found.bio_url;
-                info.image_url = found.image_url;
+    if let Some(patience) = patience.filter(|_| service.is_set()) {
+        match metamuse::artist(service, &mbid, patience) {
+            Ok(Some(found)) => {
+                info.bio = Some(found.bio);
+                info.bio_url = Some(found.bio_url).filter(|url| !url.is_empty());
+                info.image_url = Some(found.image_url);
                 info.image_credit = found.image_credit;
                 return Ok((info, Some(mbid)));
             }
+            Ok(None) => log::debug!("metamuse lacks something of {mbid}; looking it up from here"),
             Err(e) => log::info!("metamuse, for {mbid}: {e}; looking it up from here"),
         }
     }
