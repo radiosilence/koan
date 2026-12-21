@@ -1,1 +1,1 @@
-- **Dependencies are updated.** Every crate moves to its newest compatible release that is at least three days old.
+- **Dependencies are updated.** Every crate moves to its newest compatible release that is at least three days old. The audit also reads the site's lockfile.
