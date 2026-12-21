@@ -27,8 +27,8 @@ Three kinds of setting are machine-scoped and always land in
 
 | Kind | Settings |
 |------|----------|
-| Secrets | `remote.password/api_key/device_key`, `subsonic.password`, `auth.refresh_token`, `lastfm.api_key`, `lastfm.secret` |
-| This machine's paths, disk, hardware and account | `library.folders`, `remote.enabled/url/username/server_url`, `remote.cache_dir`, `remote.cache_limit`, `remote.download_ahead`, `remote.play_queue`, `server.url`, `auth.server`, `playback.output_device/renderer/renderer_name/renderers/muted/rate_switch_lead_in_ms`, `subsonic.enabled/port/username/transcode/ffmpeg`, `devices.nearby/discoverable/port/addresses/nearby_control/refused/keep_running`, `updates.auto/channel`, `appearance.text_size`, everything under `dsp` |
+| Secrets | `remote.password/api_key/device_key`, `subsonic.password`, `auth.refresh_token`, `lastfm.api_key`, `lastfm.secret`, `metamuse.key` |
+| This machine's paths, disk, hardware and account | `library.folders`, `remote.enabled/url/username/server_url`, `remote.cache_dir`, `remote.cache_limit`, `remote.download_ahead`, `remote.play_queue`, `server.url`, `auth.server`, `metamuse.url`, `playback.output_device/renderer/renderer_name/renderers/muted/rate_switch_lead_in_ms`, `subsonic.enabled/port/username/transcode/ffmpeg`, `devices.nearby/discoverable/port/addresses/nearby_control/refused/keep_running`, `updates.auto/channel`, `appearance.text_size`, everything under `dsp` |
 | Volatile UI state -- flipped by a keypress or a mouse drag | `playback.art_size/art_graphics/tui_theme/queue_grouped`, `visualizer.enabled`, `visualizer.mode`, `visualizer.matrix_overlay`, `visualizer.bass_shake`, `appearance.rainbow` |
 
 Everything else is taste, travels between machines, and goes in `config.toml`.
@@ -493,6 +493,21 @@ secret  = "..."
 The API account the server scrobbles to Last.fm through. Last.fm gives one key and shared secret to each application, so the server's admin registers kōan at <https://www.last.fm/api/account/create> and sets both here, or as `KOAN_LASTFM__API_KEY` and `KOAN_LASTFM__SECRET`. Every account on the server then connects its own Last.fm. Without both, Last.fm is not offered.
 
 Connecting also needs `server.url` (above), since Last.fm sends the person back to `<server.url>/scrobbling/lastfm/return/...`. See [Scrobbling](../guide/headless-server.md#scrobbling).
+
+---
+
+## `[metamuse]`
+
+```toml
+# config.local.toml
+[metamuse]
+url = "https://metamuse.example.com"
+key = "..."   # a secret; leave it out where metamuse asks for none
+```
+
+A [metamuse](https://github.com/radiosilence/metamuse) service to look artists up at, as `KOAN_METAMUSE__URL` and `KOAN_METAMUSE__KEY` too. Biographies and photographs then come from it, always by MusicBrainz id, and MusicBrainz and Wikimedia are asked directly only where it cannot be reached, has not found the artist in time, or the artist's id has still to be found. Without `url`, they are always asked directly.
+
+It is each device's own setting. An app signed in to a kōan server takes that server's answers for the server's artists, so a server set up with metamuse needs nothing on the apps; the app's own setting is for music on the device itself, for other servers, and for when the kōan server cannot be reached.
 
 ---
 

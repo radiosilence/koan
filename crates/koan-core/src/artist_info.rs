@@ -13,7 +13,8 @@
 //! An artist synced from a koan server offering `koanArtistInfo` is asked of
 //! the server, which resolves its whole library ahead of time; the device
 //! resolves it itself only when the server cannot be reached. Everything else
-//! is resolved here, ahead of time too: the walk (`start`) goes through the
+//! is resolved here, by metamuse where `[metamuse]` names one and otherwise, or
+//! when it fails, at MusicBrainz and Wikimedia. Ahead of time too: the walk (`start`) goes through the
 //! library's artists that have a MusicBrainz id, newest first, at a pace
 //! MusicBrainz and Wikimedia allow, and keeps each photograph on disk.
 
@@ -30,6 +31,7 @@ use crate::db::connection::DbError;
 use crate::db::pool::Pool;
 use crate::db::queries::{library_written, prune_stranded_artists};
 use crate::remote::client::{SubsonicClient, SubsonicError};
+use crate::remote::metamuse;
 use crate::remote::musicbrainz::{self, MusicBrainzError};
 use crate::remote::wikimedia::{self, WikimediaError};
 
@@ -427,6 +429,17 @@ fn sweep_photos(conn: &Connection) {
 
 // --- The walk ----------------------------------------------------------------
 
+/// Has the walk look again for the artists nothing was found for: there is
+/// somewhere new to ask.
+pub fn ask_misses_again(pool: &Pool) -> Result<(), ArtistInfoError> {
+    pool.get()?.conn.execute(
+        "UPDATE artist_info SET fetched_at = 0 WHERE bio IS NULL AND image_url IS NULL",
+        [],
+    )?;
+    wake();
+    Ok(())
+}
+
 /// How far the walk has got through the artists it found to look up, while
 /// it runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -760,6 +773,19 @@ fn look_up(
     let Some(mbid) = mbid else {
         return Ok((info, None));
     };
+    let service = &crate::config::Config::cached().metamuse;
+    if service.is_set() {
+        match metamuse::artist(service, &mbid) {
+            Ok(found) => {
+                info.bio = found.bio;
+                info.bio_url = found.bio_url;
+                info.image_url = found.image_url;
+                info.image_credit = found.image_credit;
+                return Ok((info, Some(mbid)));
+            }
+            Err(e) => log::info!("metamuse, for {mbid}: {e}; looking it up from here"),
+        }
+    }
     throttle();
     let Some(qid) = when_busy(|| musicbrainz::wikidata_id(&mb, &mbid))? else {
         return Ok((info, Some(mbid)));

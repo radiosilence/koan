@@ -36,6 +36,15 @@ describe("KoanConfSchema", () => {
     expect(() => KoanConfSchema.parse({ ...base, push: { existingSecret: "koan-apns" } })).toThrow();
   });
 
+  it("asks no metamuse unless told of one", () => {
+    expect(KoanConfSchema.parse(base).metamuse).toBeUndefined();
+    expect(KoanConfSchema.parse({ ...base, metamuse: {} }).metamuse).toEqual({
+      service: "metamuse-service",
+      podLabels: { app: "metamuse" },
+      port: 8080,
+    });
+  });
+
   it("refuses invalid resource quantities and unknown keys", () => {
     expect(() =>
       KoanConfSchema.parse({ ...base, resources: { requests: { cpu: "lots", memory: "256Mi" } } }),

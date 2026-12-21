@@ -1,24 +1,149 @@
 //! General: what kōan does as an app, before any library or device. Keeping
-//! running with the window closed and opening at login, and keeping this
-//! copy up to date.
+//! running with the window closed and opening at login, keeping this copy up
+//! to date, and where artists are looked up.
 
-use crate::components::Toggle;
+use crate::components::{Button, ButtonKind, FieldWidth, TextField, Toggle};
 use crate::theme::{Icon, Look, Tone};
+use koan_kit::app::input::{InputEvent, InputState};
 use koan_kit::app::*;
 
 use crate::settings::Ctx;
-use crate::settings::form::{note, page, section};
+use crate::settings::form::{Row, buttons, note, page, section};
+use crate::settings::model::describe;
 
 pub struct GeneralPane {
     ctx: Ctx,
+    /// Where metamuse is, and the key it asks for.
+    address: Entity<InputState>,
+    key: Entity<InputState>,
+    error: Option<String>,
+    /// The address is being tried, or forgotten.
+    saving: Option<Task<()>>,
     _fetch: Option<Subscription>,
+    _fields: [Subscription; 2],
 }
 
 impl GeneralPane {
-    pub fn new(ctx: Ctx, cx: &mut Context<Self>) -> Self {
+    pub fn new(ctx: Ctx, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let address = cx.new(|cx| InputState::new(window, cx).placeholder("https://"));
+        let key = cx.new(|cx| InputState::new(window, cx).masked(true));
+        let fields = [&address, &key].map(|field| {
+            cx.subscribe_in(
+                field,
+                window,
+                |pane, _, event: &InputEvent, window, cx| match event {
+                    InputEvent::PressEnter { .. } => pane.use_metamuse(window, cx),
+                    InputEvent::Change => cx.notify(),
+                    _ => {}
+                },
+            )
+        });
         let fetch =
             koan_kit::update::fetch(cx).map(|fetch| cx.observe(&fetch, |_, _, cx| cx.notify()));
-        Self { ctx, _fetch: fetch }
+        Self {
+            ctx,
+            address,
+            key,
+            error: None,
+            saving: None,
+            _fetch: fetch,
+            _fields: fields,
+        }
+    }
+
+    fn use_metamuse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let url = self.address.read(cx).value().trim().to_owned();
+        let key = self.key.read(cx).value().trim().to_owned();
+        if !url.is_empty() {
+            self.set_metamuse(url, key, window, cx);
+        }
+    }
+
+    /// Asks the engine to use the address given, or none for an empty one.
+    fn set_metamuse(
+        &mut self,
+        url: String,
+        key: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.saving.is_some() {
+            return;
+        }
+        let engine = self.ctx.model.read(cx).engine().clone();
+        self.error = None;
+        self.saving = Some(cx.spawn_in(window, async move |this, cx| {
+            let set = engine.set_metamuse(url, key).await;
+            this.update_in(cx, |pane, window, cx| {
+                pane.saving = None;
+                match set {
+                    Ok(()) => {
+                        for field in [&pane.address, &pane.key] {
+                            field.update(cx, |s, cx| s.set_value("", window, cx));
+                        }
+                    }
+                    Err(e) => pane.error = Some(describe(&e)),
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    fn artists(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let held = self.ctx.model.read(cx).engine().metamuse();
+        let entity = cx.entity();
+        let busy = self.saving.is_some();
+        let mut rows = Vec::new();
+        if held.url.is_empty() {
+            let ready = !busy && !self.address.read(cx).value().trim().is_empty();
+            for (title, field) in [("Address", &self.address), ("Key", &self.key)] {
+                rows.push(
+                    Row::new(title)
+                        .stacked()
+                        .control(TextField::new(field).width(FieldWidth::Fill))
+                        .into_any_element(),
+                );
+            }
+            rows.push(buttons(
+                vec![
+                    Button::new("use-metamuse", ButtonKind::Prominent)
+                        .label("Connect")
+                        .disabled(!ready)
+                        .on_click(move |_, window, cx| {
+                            entity.update(cx, |pane, cx| pane.use_metamuse(window, cx))
+                        })
+                        .into_any_element(),
+                ],
+                look,
+            ));
+        } else {
+            rows.push(note(held.url, Icon::Check, Tone::Ink, look));
+            rows.push(buttons(
+                vec![
+                    Button::new("forget-metamuse", ButtonKind::Bordered)
+                        .label("Disconnect")
+                        .disabled(busy)
+                        .on_click(move |_, window, cx| {
+                            entity.update(cx, |pane, cx| {
+                                pane.set_metamuse(String::new(), String::new(), window, cx)
+                            })
+                        })
+                        .into_any_element(),
+                ],
+                look,
+            ));
+        }
+        if let Some(error) = &self.error {
+            rows.push(note(error.clone(), Icon::Warning, Tone::Bad, look));
+        }
+        section(
+            Some("Metamuse"),
+            rows,
+            Some("Artists' biographies and photographs come from your metamuse service rather than from MusicBrainz and Wikipedia directly. An artist in your kōan server's library is looked up by the server. The key is only for a metamuse that asks for one.".into()),
+            look,
+        )
     }
 }
 
@@ -31,6 +156,7 @@ impl Render for GeneralPane {
         let model = self.ctx.model.clone();
         let mut sections = vec![background(&settings, &model, &look, cx)];
         sections.extend(updates(&settings, &model, &look, cx));
+        sections.push(self.artists(&look, cx));
         page("general", &look, sections)
     }
 }

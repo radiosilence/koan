@@ -39,6 +39,7 @@ pub struct Config {
     pub mcp: McpConfig,
     pub push: PushConfig,
     pub lastfm: LastfmConfig,
+    pub metamuse: MetamuseConfig,
     pub devices: DevicesConfig,
     pub dsp: DspConfig,
     pub appearance: AppearanceConfig,
@@ -233,6 +234,27 @@ impl LastfmConfig {
     /// Both are set, so connecting and sending can work.
     pub fn is_set(&self) -> bool {
         !self.api_key.trim().is_empty() && !self.secret.trim().is_empty()
+    }
+}
+
+/// The metamuse service artists' biographies and photographs are asked of, in
+/// place of looking them up at MusicBrainz and Wikimedia from here. Unused
+/// without an address.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MetamuseConfig {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub url: String,
+    /// Wanted by a metamuse published on the internet; one on a private
+    /// network needs none. Secret: `config.local.toml`, or
+    /// `KOAN_METAMUSE__KEY`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
+}
+
+impl MetamuseConfig {
+    pub fn is_set(&self) -> bool {
+        !self.url.trim().is_empty()
     }
 }
 
@@ -1563,7 +1585,7 @@ pub enum Layer {
 /// The settings that are secrets: kept in `config.local.toml`, and left out
 /// of the copy a reset keeps of a `config.toml` written by hand or by an
 /// older version.
-const SECRETS: [&str; 7] = [
+const SECRETS: [&str; 8] = [
     "remote.password",
     "remote.api_key",
     "remote.device_key",
@@ -1571,6 +1593,7 @@ const SECRETS: [&str; 7] = [
     "auth.refresh_token",
     "lastfm.api_key",
     "lastfm.secret",
+    "metamuse.key",
 ];
 
 /// Where the setting at a dotted path belongs.
@@ -1635,6 +1658,8 @@ pub fn layer_of(path: &str) -> Layer {
         | "share.funnel"
         // Which koan server this machine signs in to.
         | "auth.server"
+        // Where this machine reaches metamuse.
+        | "metamuse.url"
         // Volatile: UI state behind a keybind or a mouse drag.
         | "playback.art_size"
         | "playback.art_graphics"
@@ -3660,6 +3685,8 @@ fps = 30
     fn lastfm_credentials_are_secrets_and_need_both_halves() {
         assert!(matches!(layer_of("lastfm.api_key"), Layer::Machine));
         assert!(matches!(layer_of("lastfm.secret"), Layer::Machine));
+        assert!(matches!(layer_of("metamuse.key"), Layer::Machine));
+        assert!(matches!(layer_of("metamuse.url"), Layer::Machine));
         let mut cfg = LastfmConfig::default();
         assert!(!cfg.is_set());
         cfg.api_key = "key".into();

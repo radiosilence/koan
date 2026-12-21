@@ -79,6 +79,18 @@ export const KoanConfSchema = z.strictObject({
     })
     .prefault({}),
   /**
+   * A metamuse service in the same namespace to look artists up at: its
+   * Service, and the pods and port the network policy then lets koan reach.
+   * One elsewhere needs no opening, being public.
+   */
+  metamuse: z
+    .strictObject({
+      service: z.string().default("metamuse-service"),
+      podLabels: z.record(z.string(), z.string()).default({ app: "metamuse" }),
+      port: z.number().int().positive().default(8080),
+    })
+    .optional(),
+  /**
    * Pin the pod to one node when state or library use a hostPath: the
    * Deployment uses the Recreate strategy, and a hostPath is only ever the
    * node's own disk.
