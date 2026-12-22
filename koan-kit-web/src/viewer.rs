@@ -26,6 +26,7 @@ pub(crate) const KEYS: &str = "!(evt.altKey || evt.ctrlKey || evt.metaKey || evt
 el.querySelector(evt.key == 'ArrowLeft' ? ':scope > .back' : ':scope > .on')?.click())";
 
 /// A picture in a [`Viewer`]: its address, and what is said under it.
+#[must_use = "a slide shows nothing until a viewer has it"]
 #[derive(Clone, Debug)]
 pub struct Slide<'a> {
     src: Text<'a>,
@@ -117,7 +118,7 @@ impl<'a> Viewer<'a> {
     }
 
     /// Counted from the slide a turn under way is going to, so a quick second press goes one further.
-    fn step(&self, on: bool) -> String {
+    fn step(on: bool) -> String {
         let by = if on { "+ 1" } else { "- 1" };
         format!(
             "(r => (r._kitto = Math.min(r.children.length - 1, Math.max(0, \

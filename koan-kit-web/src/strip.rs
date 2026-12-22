@@ -60,7 +60,7 @@ impl<'a> Strip<'a> {
     }
 
     /// A page is what is seen inside the gutters and the gap after it, which is a whole number of tiles.
-    fn turn(&self, on: bool) -> String {
+    fn turn(on: bool) -> String {
         let sign = if on { "" } else { "-" };
         format!(
             "(r => r.scrollBy({{left: {sign}(r.clientWidth - 2 * parseFloat(getComputedStyle(r).paddingLeft) + 18), \

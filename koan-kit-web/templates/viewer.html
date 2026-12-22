@@ -8,8 +8,8 @@
     {%- endfor %}
   </ul>
   {%- if slides.len() > 1 %}
-  <button type="button" class="icon-button back" aria-label="{{ back }}" data-on:click="{{ self.step(false) }}">{{ crate::icon::CHEVRON_LEFT.svg(24) }}</button>
-  <button type="button" class="icon-button on" aria-label="{{ on }}" data-on:click="{{ self.step(true) }}">{{ crate::icon::CHEVRON_RIGHT.svg(24) }}</button>
+  <button type="button" class="icon-button back" aria-label="{{ back }}" data-on:click="{{ Self::step(false) }}">{{ crate::icon::CHEVRON_LEFT.svg(24) }}</button>
+  <button type="button" class="icon-button on" aria-label="{{ on }}" data-on:click="{{ Self::step(true) }}">{{ crate::icon::CHEVRON_RIGHT.svg(24) }}</button>
   {%- endif %}
   <button type="button" class="icon-button close" aria-label="{{ close }}" commandfor="{{ attrs.id() }}" command="close" autofocus>{{ crate::icon::CLOSE.svg(24) }}</button>
   <p class="said" aria-live="polite" data-ignore-morph></p>
