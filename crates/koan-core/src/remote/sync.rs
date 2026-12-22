@@ -3274,6 +3274,74 @@ mod tests {
         assert_eq!(told.cursor().as_deref(), Some("v2"), "walked again, alone");
     }
 
+    /// A sync asked for in another process while this one walks waits for it,
+    /// and then asks what changed since the version it recorded.
+    #[test]
+    fn two_processes_told_to_sync_walk_once_between_them() {
+        let told = Told::synced(StubState::default());
+        told.moves("v2", None);
+        let walks = told.walks();
+        let ready = told._dir.path().join("ready");
+        let child = child_process("sync_child", &told, &ready);
+        let started = Arc::new(Mutex::new(None));
+        let kept = started.clone();
+        *told.state.on_songs.lock().unwrap() = Some(Box::new(move || {
+            *kept.lock().unwrap() = Some(spawn_until(child, &ready));
+            // From saying so to asking is a few statements.
+            std::thread::sleep(Duration::from_secs(2));
+        }));
+        told.sync_as(crate::helpers::Walk::Always).unwrap();
+        let mut child = started.lock().unwrap().take().unwrap();
+        assert!(child.wait().unwrap().success());
+        assert_eq!(told.walks(), walks + 1);
+        assert_eq!(told.cursor().as_deref(), Some("v2"));
+    }
+
+    #[test]
+    #[ignore = "run by two_processes_told_to_sync_walk_once_between_them"]
+    fn sync_child() {
+        let var = |name| std::env::var(name).unwrap();
+        let db = Database::open(std::path::Path::new(&var("SYNC_DB"))).unwrap();
+        let url = var("SYNC_URL");
+        let client = SubsonicClient::new(&url, "u", "p");
+        std::fs::write(var("SYNC_READY"), "").unwrap();
+        crate::helpers::sync_remote(
+            &db,
+            &client,
+            crate::helpers::Walk::Always,
+            &url,
+            "u",
+            &|_| {},
+        )
+        .unwrap();
+        assert_eq!(library_cursor(&db, &url).as_deref(), Some("v2"));
+    }
+
+    /// This test binary, to run one ignored test over `told`'s library.
+    fn child_process(test: &str, told: &Told, ready: &std::path::Path) -> std::process::Command {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args(["--exact", "--ignored", "--quiet"])
+            .arg(format!("remote::sync::tests::{test}"))
+            .env("KOAN_CONFIG_DIR", told._dir.path())
+            .env("SYNC_DB", told.db.conn.path().unwrap())
+            .env("SYNC_URL", told.server.url())
+            .env("SYNC_READY", ready);
+        child
+    }
+
+    fn spawn_until(
+        mut child: std::process::Command,
+        ready: &std::path::Path,
+    ) -> std::process::Child {
+        let mut child = child.spawn().unwrap();
+        while !ready.exists() {
+            assert!(child.try_wait().unwrap().is_none(), "ended early");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        child
+    }
+
     /// What changed is not applied between two pages of another process's
     /// walk.
     #[test]
