@@ -534,7 +534,7 @@ mod tests {
         };
         touch(TouchPhase::Started, position);
         for _ in 0..8 {
-            position = position + point(size.width * across / 8., size.height * down / 8.);
+            position += point(size.width * across / 8., size.height * down / 8.);
             touch(TouchPhase::Moved, position);
         }
         touch(TouchPhase::Ended, position);
