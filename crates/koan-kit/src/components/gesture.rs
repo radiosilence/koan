@@ -67,7 +67,8 @@ impl Heading {
 
 impl Gesture {
     /// The motion `icon` answers with, or `None` for a glyph answered some
-    /// other way: the showpieces drawn in `GLYPH` and the heart. Matched
+    /// other way: the showpieces drawn in `GLYPH` and the heart; and for a
+    /// score's stars, which nobody presses. Matched
     /// without a wildcard, so a new icon is given its motion here.
     pub fn of(icon: Icon) -> Option<Gesture> {
         use Gesture::*;
@@ -82,7 +83,10 @@ impl Gesture {
             | Icon::Copy
             | Icon::Check
             | Icon::Favourite
-            | Icon::Favourited => return None,
+            | Icon::Favourited
+            | Icon::Star
+            | Icon::StarFilled
+            | Icon::StarHalf => return None,
             Icon::PlayNext => PlayNext,
             Icon::Queue
             | Icon::QueueSection

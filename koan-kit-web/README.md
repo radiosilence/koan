@@ -121,6 +121,7 @@ Text is escaped wherever it lands. Markup is a separate type, built from a compo
 | `Sheet`, `Confirm` | A dialog opened through `commandfor`, kept above an on-screen keyboard, whose buttons stay in its head as the body scrolls beneath, and whose body can load as it opens; the page's one sheet for asking before a change |
 | `Menu` | Actions in a popover, opened by `Button::opens_menu`, with headings and separators; `manual` for one the page's script fills and places |
 | `Pill`, `Badge`, `Artwork` | A name in a collection, linked; a small fact set apart, or laid `over` a picture; a square picture over the ensō, which shows until it has loaded and where there is none |
+| `Stars` | A score out of a few, in halves, read out as the score |
 | `Choices` | A scrolling list of rows to choose from, each a button, a link or a ticked choice across the whole row, keeping its case |
 | `Pairs`, `List`, `Disclosure`, `CopyField` | Labels and values, optional or from a template's loops, and `stacked` for long labels; values someone else chose, each behind a marker; a summary, words or markup, that opens or loads; a value to copy, with a word or a glyph and what it is for, and `grows` to take its row's or column's room |
 | `Card` | One thing on a panel of its own, such as a download or a peer: its title, a status or a count at the far end, a line about it, and a mark along its edge when it wants a person or is the one in use; `heading` makes the title one of the page's headings |

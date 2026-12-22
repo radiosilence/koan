@@ -887,6 +887,15 @@ fn content() -> Vec<Component> {
             ],
         },
         Component {
+            name: "Stars",
+            needs: vec![],
+            asks: vec![],
+            entries: vec![
+                entry!(kit::Stars::new(7, 5)),
+                entry!(kit::Stars::new(8, 4)),
+            ],
+        },
+        Component {
             name: "Artwork",
             needs: vec![need(Piece::Datastar, &["new"])],
             asks: vec![],

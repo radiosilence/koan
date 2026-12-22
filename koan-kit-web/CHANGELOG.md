@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0
+
+### Added
+
+- **`Stars`:** a score out of a few stars, in halves, drawn from the icon set and read out as the score.
+
 ## 0.24.2
 
 ### Fixed

@@ -533,6 +533,32 @@ fn content() -> Vec<Specimen> {
         specimen!("Cover", _, |look, _, _| {
             Cover::new(CoverArt::Missing, look.spaced(96.0))
         }),
+        specimen!("Masthead", _, |look, _, _| {
+            let room = size(look.spaced(360.0), look.spaced(130.0));
+            Masthead::new(
+                "masthead",
+                room,
+                "show the picture",
+                "A. N. Other",
+                |_, _, _| {},
+            )
+            .art(CoverArt::Colour(hsla(0.05, 0.6, 0.45, 1.0)))
+        }),
+        specimen!("Strip", _, |look, _, _| {
+            let (side, gap) = (look.spaced(96.0), look.spaced(12.0));
+            let state = StripState::default();
+            Strip::new(
+                "strip",
+                "pictures",
+                &state,
+                (side, gap, 3),
+                7,
+                move |ix, _, _, _| {
+                    let hue = hsla(ix as f32 / 7.0, 0.4, 0.45, 1.0);
+                    Cover::new(CoverArt::Colour(hue), side).into_any_element()
+                },
+            )
+        }),
         specimen!("TileArt", _, |look, _, _| {
             TileArt::new(
                 "record",
@@ -543,6 +569,7 @@ fn content() -> Vec<Specimen> {
             .heart(true, false, true)
         }),
         specimen!("Heart", _, |_, _, _| Heart::new("heart", true)),
+        specimen!("Stars", _, |_, _, _| Stars::new("stars", 7, 5)),
         specimen!("PlayingBars", _, |look, _, _| {
             let levels = BarLevels::new();
             levels.hold([0.7, 0.45, 0.25]);

@@ -1445,6 +1445,11 @@
     @apply bg-bg;
   }
 
+  /* A score in stars, level with the words beside it. */
+  .stars {
+    @apply inline-flex flex-none items-center align-middle text-strong;
+  }
+
   /* A cover, a photo or a playlist's face: square, the ensō faded back on `surface` behind the picture, so it is what
    * shows while the picture is on its way and where there is none. */
   .artwork {

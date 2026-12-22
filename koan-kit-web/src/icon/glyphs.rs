@@ -590,6 +590,24 @@ pub const SPEAKER: Glyph = Glyph {
     strokes: "M6 3L18 3L18 21L6 21ZM8.5 14.5C8.5 12.567 10.067 11 12 11C13.933 11 15.5 12.567 15.5 14.5C15.5 16.433 13.933 18 12 18C10.067 18 8.5 16.433 8.5 14.5ZM10.75 7.5C10.75 6.81 11.31 6.25 12 6.25C12.69 6.25 13.25 6.81 13.25 7.5C13.25 8.19 12.69 8.75 12 8.75C11.31 8.75 10.75 8.19 10.75 7.5Z",
     fills: "",
 };
+/// `star`.
+pub const STAR: Glyph = Glyph {
+    name: "star",
+    strokes: "M12 4.8L14 10.05L19.61 10.33L15.23 13.85L16.7 19.27L12 16.2L7.3 19.27L8.77 13.85L4.39 10.33L10 10.05Z",
+    fills: "",
+};
+/// `star-filled`.
+pub const STAR_FILLED: Glyph = Glyph {
+    name: "star-filled",
+    strokes: "M12 4.8L14 10.05L19.61 10.33L15.23 13.85L16.7 19.27L12 16.2L7.3 19.27L8.77 13.85L4.39 10.33L10 10.05Z",
+    fills: "M12 4.8L14 10.05L19.61 10.33L15.23 13.85L16.7 19.27L12 16.2L7.3 19.27L8.77 13.85L4.39 10.33L10 10.05Z",
+};
+/// `star-half`.
+pub const STAR_HALF: Glyph = Glyph {
+    name: "star-half",
+    strokes: "M12 4.8L14 10.05L19.61 10.33L15.23 13.85L16.7 19.27L12 16.2L7.3 19.27L8.77 13.85L4.39 10.33L10 10.05Z",
+    fills: "M12 4.8L12 16.2L7.3 19.27L8.77 13.85L4.39 10.33L10 10.05Z",
+};
 /// `sync`.
 pub const SYNC: Glyph = Glyph {
     name: "sync",
@@ -775,6 +793,9 @@ pub const ALL: &[Glyph] = &[
     SLEEP_SET,
     SORT,
     SPEAKER,
+    STAR,
+    STAR_FILLED,
+    STAR_HALF,
     SYNC,
     TELEVISION,
     TRACK,

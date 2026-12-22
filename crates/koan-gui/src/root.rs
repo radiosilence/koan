@@ -13,6 +13,7 @@
 //! edges and the mirror ball over it, and the confetti and the sweep between
 //! records over everything. None of it is mounted otherwise.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::theme::wash::{Sleeve, Wash, WindowWash};
@@ -106,50 +107,48 @@ pub struct ShownRecord {
     /// Moved each time an artist's photo is found, so a window fetches
     /// again even when it was already asking for that artist.
     photos: u64,
+    /// The picture across the top of an artist's page, by the artist: what
+    /// their page's colours come from where there is one.
+    banners: HashMap<i64, i64>,
 }
 
 impl ShownRecord {
     /// The page showing is `page`, from the route.
     pub fn show(page: Option<Shown>, cx: &mut App) {
-        let now = cx.try_global::<Self>();
-        if now.map(|s| s.page) != Some(page) {
-            let now_playing = now.is_some_and(|s| s.now_playing);
-            let photos = now.map_or(0, |s| s.photos);
-            cx.set_global(Self {
-                page,
-                now_playing,
-                photos,
-            });
+        if cx.try_global::<Self>().map(|s| s.page) != Some(page) {
+            cx.default_global::<Self>().page = page;
         }
     }
 
     /// Now Playing came over the page, or went.
     pub fn now_playing(open: bool, cx: &mut App) {
-        let now = cx.try_global::<Self>();
-        if now.map(|s| s.now_playing) != Some(open) {
-            let page = now.and_then(|s| s.page);
-            let photos = now.map_or(0, |s| s.photos);
-            cx.set_global(Self {
-                page,
-                now_playing: open,
-                photos,
-            });
+        if cx.try_global::<Self>().map(|s| s.now_playing) != Some(open) {
+            cx.default_global::<Self>().now_playing = open;
         }
     }
 
     /// The artist's photo became known while their page shows: the windows
     /// ask for it again, having taken the playing record's colours meanwhile.
     pub fn photo_found(artist: i64, cx: &mut App) {
-        if let Some(now) = cx.try_global::<Self>()
-            && now.page == Some(Shown::Artist(artist))
-        {
-            let again = Self {
-                page: now.page,
-                now_playing: now.now_playing,
-                photos: now.photos + 1,
-            };
-            cx.set_global(again);
+        if cx.try_global::<Self>().and_then(|s| s.page) == Some(Shown::Artist(artist)) {
+            cx.default_global::<Self>().photos += 1;
         }
+    }
+
+    /// The artist's page has `picture` across its top, or none.
+    pub fn banner(artist: i64, picture: Option<i64>, cx: &mut App) {
+        let was = cx
+            .try_global::<Self>()
+            .and_then(|s| s.banners.get(&artist).copied());
+        if was == picture {
+            return;
+        }
+        let shown = cx.default_global::<Self>();
+        match picture {
+            Some(picture) => shown.banners.insert(artist, picture),
+            None => shown.banners.remove(&artist),
+        };
+        Self::photo_found(artist, cx);
     }
 }
 
@@ -441,6 +440,12 @@ impl WindowRoot {
             return;
         };
         let engine = engine(cx);
+        let banner = match source {
+            Shown::Artist(id) => cx
+                .try_global::<ShownRecord>()
+                .and_then(|s| s.banners.get(&id).copied()),
+            Shown::Record(_) => None,
+        };
         let background = cx.background_executor().clone();
         self.fetching = Some(cx.spawn(async move |this, cx| {
             let decoded: Result<Option<(Option<Sleeve>, Accent)>, ()> = background
@@ -449,7 +454,16 @@ impl WindowRoot {
                     // again; no art, or art that will not decode, is `Ok(None)`.
                     let fetched = match source {
                         Shown::Record(id) => engine.album_cover_art(id, Some(SAMPLE)).await,
-                        Shown::Artist(id) => engine.artist_image(id).await,
+                        Shown::Artist(id) => {
+                            let across = match banner {
+                                Some(picture) => engine.clone().picture(picture, false).await,
+                                None => Ok(None),
+                            };
+                            match across {
+                                Ok(Some(art)) => Ok(Some(art)),
+                                _ => engine.artist_image(id).await,
+                            }
+                        }
                     };
                     let Some(art) = fetched.map_err(|_| ())? else {
                         return Ok(None);
@@ -572,7 +586,7 @@ mod tests {
         ShownRecord {
             page,
             now_playing,
-            photos: 0,
+            ..Default::default()
         }
     }
 

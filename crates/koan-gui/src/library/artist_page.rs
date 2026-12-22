@@ -1,7 +1,7 @@
-//! An artist's page: the photograph from their Wikipedia article beside
-//! their name, play as the one prominent action, their records under a
+//! An artist's page: a picture of them across its top, or where there is
+//! none wide enough a photograph beside their name, play as the one prominent action, their records under a
 //! heading per kind of release, the records they feature on, then the
-//! article's opening under "about", as the Mac's page has it. An artist with
+//! article's opening under "about" and their pictures. An artist with
 //! no records of their own shows the tracks they appear on instead.
 //!
 //! The photograph and biography usually arrive after the page: the photo's
@@ -17,6 +17,7 @@ use std::cell::Cell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use futures::channel::oneshot;
 use koan_kit::app::*;
 use koan_runtime::{
     Album, AlbumSort, Artist, ArtistInfo, BrowseFilter, Gathered, Picture, ReleaseSection, Track,
@@ -33,13 +34,18 @@ use super::selection::Selection;
 use super::tile::{Grid, Part, Record as TileRecord, TileHost, TileState, Tiles};
 use super::tokens::{Paint, Type, Typeset};
 use super::{Dismiss, Lib, SelectAll, actions, chrome};
-use crate::components::{Cover, CoverArt, FadeIn, Reveal, RowMetrics, SectionHeading, Spinner};
+use crate::components::{
+    Cover, CoverArt, FadeIn, Masthead, Reveal, RowMetrics, SectionHeading, Spinner, StripState,
+};
 use crate::components::{Inset, Stack, Text};
 use crate::theme::Tone;
 use crate::theme::{Motion, Space, TypeRole};
 
 /// A biography longer than this opens clamped, with "more" under it.
 const BIO_CLAMP: usize = 300;
+/// How long the page waits, before it is first drawn, for what is held of the
+/// artist: long enough for this device's own copy, and no more.
+const GRACE: std::time::Duration = std::time::Duration::from_millis(150);
 /// Until the header has been laid out once.
 const HEADER_GUESS: f32 = 320.0;
 
@@ -54,8 +60,6 @@ struct Record {
 #[derive(Clone)]
 enum Item {
     Header,
-    /// The band of pictures, or nothing while there are none.
-    Pictures,
     Heading(SharedString, Heading),
     FeaturesHeading,
     /// A row of tiles: `albums[range]` of the records or the features.
@@ -64,7 +68,8 @@ enum Item {
         range: std::ops::Range<usize>,
     },
     Track(usize),
-    /// The biography, or a spinner while it is looked up: always last.
+    /// The biography, or a spinner while it is looked up, then the pictures
+    /// and controversies: always last.
     About,
 }
 
@@ -91,8 +96,17 @@ pub struct ArtistPage {
     _enrich: Option<Task<()>>,
     extras: Extras,
     pictures: Rc<[Picture]>,
-    /// As `photo_arriving`, for the band.
-    pictures_arriving: bool,
+    /// The one across the top of the page, by its place among them.
+    across: Option<usize>,
+    /// As `photo_arriving`, for that one.
+    across_arriving: bool,
+    along: StripState,
+    /// Moves the row of pictures along by itself.
+    _drift: Task<()>,
+    /// Sent once what is held of the artist has been read, or was not there
+    /// to read: the page is first drawn with it.
+    read: Option<oneshot::Sender<()>>,
+    reading: Option<oneshot::Receiver<()>>,
     _banded: Option<Task<()>>,
     _gather: Option<Task<()>>,
     width: Rc<Cell<Option<Pixels>>>,
@@ -123,7 +137,17 @@ pub struct ArtistPage {
 }
 
 impl ArtistPage {
-    pub fn new(lib: Lib, artist_id: i64, _: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(lib: Lib, artist_id: i64, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let (read, reading) = oneshot::channel();
+        let drift = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(StripState::RESTS).await;
+                let drifted = this.update_in(cx, |this, window, cx| this.drift(window, cx));
+                if drifted.is_err() {
+                    return;
+                }
+            }
+        });
         let id = cx.entity_id();
         let pictures = crate::pictures::pictures(cx);
         let subscriptions = vec![
@@ -134,7 +158,10 @@ impl ArtistPage {
                 cx.notify();
             }),
             cx.observe(&lib.covers, |_, _, cx| cx.notify()),
-            cx.observe(&pictures, |_, _, cx| cx.notify()),
+            cx.observe(&pictures, |this, _, cx| {
+                this.lead(cx);
+                cx.notify();
+            }),
             cx.subscribe(&lib.covers, |this, _, gone: &super::covers::Evicted, cx| {
                 let albums: HashSet<i64> = gone.albums.iter().copied().collect();
                 let tracks: HashSet<i64> = gone.tracks.iter().copied().collect();
@@ -173,7 +200,12 @@ impl ArtistPage {
             _enrich: None,
             extras: Extras::default(),
             pictures: Rc::new([]),
-            pictures_arriving: false,
+            across: None,
+            across_arriving: false,
+            along: StripState::default(),
+            _drift: drift,
+            read: Some(read),
+            reading: Some(reading),
             _banded: None,
             _gather: None,
             width: Rc::new(Cell::new(None)),
@@ -210,6 +242,8 @@ impl ArtistPage {
         self.request += 1;
         let request = self.request;
         let (engine, id) = (self.lib.engine.clone(), self.artist_id);
+        let reading = self.reading.take();
+        let grace = cx.background_executor().timer(GRACE);
         self._load = Some(cx.spawn(async move |this, cx| {
             // Read together: each is its own query, and the page waits for all.
             let (artist, albums, features, info) = futures::join!(
@@ -229,6 +263,9 @@ impl ArtistPage {
             } else {
                 Vec::new()
             };
+            if let Some(reading) = reading {
+                futures::future::select(reading, std::pin::pin!(grace)).await;
+            }
             this.update(cx, |this, cx| {
                 if this.request != request {
                     return;
@@ -306,6 +343,7 @@ impl ArtistPage {
                     Ok(found) => found,
                     Err(e) => {
                         log::info!("what is gathered of artist {id}: {e}");
+                        this.update(cx, |this, _| this.read.take()).ok();
                         return;
                     }
                 };
@@ -337,25 +375,65 @@ impl ArtistPage {
     fn gathered(&mut self, mut found: Gathered, cx: &mut Context<Self>) {
         let pictures = std::mem::take(&mut found.pictures);
         self.extras.found = found;
-        if self.pictures.is_empty() && !pictures.is_empty() && self.record.is_some() {
-            self.pictures_arriving = true;
-            let timer = cx.background_executor().timer(Motion::NORMAL);
-            self._banded = Some(cx.spawn(async move |this, cx| {
-                timer.await;
-                this.update(cx, |this, _| this.pictures_arriving = false)
-                    .ok();
-            }));
-        }
         self.pictures = pictures.into();
-        if self.items.len() > 1 {
-            self.list.remeasure_items(1..2);
-        }
+        self.lead(cx);
+        self.read.take();
         self.about_changed(cx);
     }
 
-    /// The last item: the biography, then any controversies.
-    fn ending(&mut self, p: &Paint, cx: &mut Context<Self>) -> AnyElement {
+    /// Chooses the picture across the top of the page, passing by one that
+    /// could not be fetched, and gives the window its colours.
+    fn lead(&mut self, cx: &mut Context<Self>) {
+        let across =
+            gathered::across(&self.pictures).filter(|at| gathered::stands(&self.pictures, *at, cx));
+        if self.across.is_some() == across.is_some() {
+            self.across = across;
+        } else {
+            self.across_arriving = across.is_some() && self.record.is_some();
+            self.across = across;
+            let timer = cx.background_executor().timer(Motion::NORMAL);
+            self._banded = Some(cx.spawn(async move |this, cx| {
+                timer.await;
+                this.update(cx, |this, _| this.across_arriving = false).ok();
+            }));
+            if !self.items.is_empty() {
+                self.list.remeasure_items(0..1);
+            }
+        }
+        let picture = across.and_then(|at| self.pictures.get(at)).map(|p| p.id);
+        crate::root::ShownRecord::banner(self.artist_id, picture, cx);
+    }
+
+    /// Moves the row of pictures along, while it is on screen in the window
+    /// in front.
+    fn drift(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shown = self
+            .list
+            .bounds_for_item(self.items.len().saturating_sub(1))
+            .is_some_and(|b| b.intersects(&self.list.viewport_bounds()));
+        if shown && window.is_window_active() {
+            self.along.drift(window, cx);
+        }
+    }
+
+    /// The last item: the biography, then any pictures and controversies.
+    fn ending(
+        &mut self,
+        p: &Paint,
+        record: &Record,
+        grid: Grid,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let about = self.about(p, cx);
+        let name = record.artist.as_ref().map(|a| a.name.clone());
+        let pictures = gathered::pictures(
+            &self.pictures,
+            self.across
+                .or_else(|| self.pictures.iter().position(|p| p.heading)),
+            name.unwrap_or_default().into(),
+            grid,
+            &self.along,
+        );
         let controversies = gathered::controversies(
             &self.extras,
             p,
@@ -364,40 +442,13 @@ impl ArtistPage {
                 this.about_changed(cx);
             }),
         );
-        let more = controversies.is_some();
+        let more = pictures.is_some() || controversies.is_some();
         div()
             .w_full()
             .child(about)
+            .children(pictures)
             .children(controversies)
             .when(more, |d| d.pb(RowMetrics::page_top(&p.look)))
-            .into_any_element()
-    }
-
-    fn band(
-        &mut self,
-        record: &Record,
-        grid: Grid,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let name = record.artist.as_ref().map(|a| a.name.clone());
-        let band = gathered::pictures(
-            &self.pictures,
-            name.unwrap_or_default().into(),
-            grid,
-            window,
-            cx,
-        );
-        let Some((band, size)) = band else {
-            return div().into_any_element();
-        };
-        let look = crate::theme::Look::of(window, cx);
-        div()
-            .pt(look.space(Space::S))
-            .child(
-                Reveal::new(("artist-band", self.artist_id as u64), size, band)
-                    .arriving(self.pictures_arriving),
-            )
             .into_any_element()
     }
 
@@ -444,7 +495,7 @@ impl ArtistPage {
 
     /// The items for `record` cut into rows of `grid`.
     fn cut(record: &Record, grid: Grid) -> Vec<Item> {
-        let mut items = vec![Item::Header, Item::Pictures];
+        let mut items = vec![Item::Header];
         let rows = |items: &mut Vec<Item>, features: bool, from: usize, len: usize| {
             let mut start = from;
             while start < from + len {
@@ -490,10 +541,6 @@ impl ArtistPage {
                 .list
                 .bounds_for_item(0)
                 .map_or(Pixels::from(HEADER_GUESS), |b| b.size.height),
-            Item::Pictures => self
-                .list
-                .bounds_for_item(1)
-                .map_or(Pixels::ZERO, |b| b.size.height),
             Item::Heading(..) | Item::FeaturesHeading => Self::heading_height(p),
             Item::Tiles { .. } => grid.row,
             Item::Track(_) => rows::art_height(p),
@@ -511,7 +558,6 @@ impl ArtistPage {
         let item = self.items.get(top.item_ix)?;
         let at = match item {
             Item::Header => Anchored::Header,
-            Item::Pictures => Anchored::Pictures,
             Item::Heading(_, heading) => Anchored::Heading(*heading),
             Item::FeaturesHeading => Anchored::Heading(Heading::Features),
             Item::Tiles { features, range } => {
@@ -539,7 +585,6 @@ impl ArtistPage {
     fn find(&self, record: &Record, anchor: Anchor) -> ListOffset {
         let item_ix = self.items.iter().position(|item| match (item, anchor.at) {
             (Item::Header, Anchored::Header) => true,
-            (Item::Pictures, Anchored::Pictures) => true,
             (Item::Heading(_, heading), Anchored::Heading(h)) => *heading == h,
             (Item::FeaturesHeading, Anchored::Heading(Heading::Features)) => true,
             (Item::Tiles { features, range }, Anchored::Album { id, features: f })
@@ -710,13 +755,22 @@ impl ArtistPage {
         };
         let scale = window.scale_factor();
         match item {
-            // Below the bar, which the page scrolls under.
-            Item::Header => div()
-                .pt(crate::components::bar_inset(window, cx))
-                .child(self.header(p, &record, grid, scale, window, cx))
-                .into_any_element(),
-            Item::Pictures => self.band(&record, grid, window, cx),
-            Item::About => self.ending(p, cx),
+            // Below the bar, which the page scrolls under; a picture across
+            // the page starts at the very top, beneath the bar.
+            Item::Header => {
+                let banner = self.banner(p, &record, window, cx);
+                let clear = if banner.is_some() {
+                    Pixels::ZERO
+                } else {
+                    crate::components::bar_inset(window, cx)
+                };
+                div()
+                    .pt(clear)
+                    .children(banner)
+                    .child(self.header(p, &record, grid, scale, window, cx))
+                    .into_any_element()
+            }
+            Item::About => self.ending(p, &record, grid, cx),
             Item::Heading(title, _) => SectionHeading::new(title).into_any_element(),
             Item::FeaturesHeading => {
                 let items: Vec<Playable> = record
@@ -876,6 +930,24 @@ impl ArtistPage {
         div().flex().gap(grid.gap).h(grid.row).children(tiles)
     }
 
+    /// The picture across the top of the page, out to its edges.
+    fn banner(
+        &self,
+        p: &Paint,
+        record: &Record,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let name = record.artist.as_ref().map(|a| a.name.clone());
+        let margin = RowMetrics::page_margin(&p.look);
+        let room = Masthead::room(self.width.get()? + margin * 2.0, window, cx);
+        let name = name.unwrap_or_default().into();
+        let banner = gathered::banner(&self.pictures, self.across?, name, room, cx)?;
+        let banner = Reveal::new(("artist-banner", self.artist_id as u64), room, banner)
+            .arriving(self.across_arriving);
+        Some(div().mx(-margin).child(banner).into_any_element())
+    }
+
     fn header(
         &mut self,
         p: &Paint,
@@ -909,7 +981,7 @@ impl ArtistPage {
         let photo = self
             .info
             .as_ref()
-            .is_some_and(|i| i.has_image && !no_photo)
+            .is_some_and(|i| i.has_image && !no_photo && self.across.is_none())
             .then(|| {
                 let art = self.photo(side, scale, cx).unwrap_or(CoverArt::Missing);
                 Reveal::new(
@@ -1020,7 +1092,7 @@ impl ArtistPage {
                         .on_click(move |_, _, cx| cx.open_url(&url)),
                 )
             })
-            .when_some(info.and_then(|i| i.image_credit.clone()), |d, credit| {
+            .when_some(self.photo_credit(), |d, credit| {
                 d.child(format!("photo: {credit}"))
             })
             .child(again);
@@ -1041,6 +1113,14 @@ impl ArtistPage {
                 }
             })
             .into_any_element()
+    }
+
+    /// Whose the picture at the head of the page is.
+    fn photo_credit(&self) -> Option<String> {
+        match self.across.and_then(|at| self.pictures.get(at)) {
+            Some(picture) => Some(picture.credit.clone()),
+            None => self.info.as_ref()?.image_credit.clone(),
+        }
     }
 
     /// The artist's photo, once it has been found and decoded.
@@ -1524,7 +1604,6 @@ mod tests {
             .iter()
             .map(|i| match i {
                 Item::Header => "header".into(),
-                Item::Pictures => "pictures".into(),
                 Item::Heading(t, _) => format!("[{t}]"),
                 Item::FeaturesHeading => "[features]".into(),
                 Item::Tiles { range, .. } => format!("{}..{}", range.start, range.end),
@@ -1536,7 +1615,6 @@ mod tests {
             shape,
             [
                 "header",
-                "pictures",
                 "[Albums / Live Albums]",
                 "0..3",
                 "3..4",
@@ -1555,6 +1633,6 @@ mod tests {
             appearances: Vec::new(),
         };
         let items = ArtistPage::cut(&alone, grid);
-        assert!(matches!(&items[2], Item::Heading(t, _) if t.as_ref() == "Albums / Live Albums"));
+        assert!(matches!(&items[1], Item::Heading(t, _) if t.as_ref() == "Albums / Live Albums"));
     }
 }

@@ -1,5 +1,5 @@
 //! Further pictures of an artist, whole and at whatever shape they are, for
-//! the band on their page and the gallery it opens (`artwork`). Kept for the
+//! the row on their page and the gallery it opens (`artwork`). Kept for the
 //! session and never on disk: they are listed afresh each time a page opens.
 //!
 //! A view that draws one observes `Pictures` and is redrawn as they land.
@@ -21,7 +21,7 @@ use crate::engine::engine;
 const IN_FLIGHT: usize = 4;
 /// What decoded pictures may hold. Past it the one drawn longest ago goes.
 const KEPT_BYTES: usize = 160 << 20;
-/// The longest side a picture is decoded at, whole and in a page's band. One
+/// The longest side a picture is decoded at, whole and in a page's row. One
 /// size each, whatever the window's, so resizing it fetches nothing again;
 /// three whole ones, the most the viewer wants at once, fit `KEPT_BYTES`.
 const WHOLE: u32 = 3072;
@@ -32,7 +32,7 @@ const RETRY: Duration = Duration::from_secs(30);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Key {
     id: i64,
-    /// The original, rather than the small rendition the band is made of.
+    /// The original, rather than the small rendition the row is made of.
     whole: bool,
 }
 

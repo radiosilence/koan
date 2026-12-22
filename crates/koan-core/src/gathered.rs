@@ -491,22 +491,26 @@ fn read_what_is_ahead() {
     }
 }
 
+/// A score printed as stars, in halves of one: three and a half out of four.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stars {
+    pub halves: u8,
+    pub of: u8,
+}
+
 /// A score as stars where it is out of four or five, as those are printed;
 /// any other, a grade or marks out of ten or a hundred, stays as it was given.
-pub fn stars(rating: &str) -> Option<String> {
+pub fn stars(rating: &str) -> Option<Stars> {
     let (score, best) = rating.split_once('/')?;
     let (score, best): (f32, f32) = (score.trim().parse().ok()?, best.trim().parse().ok()?);
     let halves = score * 2.0;
     if !(best == 4.0 || best == 5.0) || !(0.0..=best).contains(&score) || halves.fract() != 0.0 {
         return None;
     }
-    let (full, half) = (score as usize, halves as usize % 2);
-    Some(format!(
-        "{}{}{}",
-        "★".repeat(full),
-        "½".repeat(half),
-        "☆".repeat(best as usize - full - half)
-    ))
+    Some(Stars {
+        halves: halves as u8,
+        of: best as u8,
+    })
 }
 
 /// In quotation marks of its own, whatever it came with. One too long for a
@@ -765,9 +769,9 @@ mod tests {
 
     #[test]
     fn stars_are_for_scores_printed_as_stars() {
-        assert_eq!(stars("4/5").as_deref(), Some("★★★★☆"));
-        assert_eq!(stars("3.5/4").as_deref(), Some("★★★½"));
-        assert_eq!(stars("0/5").as_deref(), Some("☆☆☆☆☆"));
+        assert_eq!(stars("4/5"), Some(Stars { halves: 8, of: 5 }));
+        assert_eq!(stars("3.5/4"), Some(Stars { halves: 7, of: 4 }));
+        assert_eq!(stars("0/5"), Some(Stars { halves: 0, of: 5 }));
         for as_given in ["8.1/10", "B+", "6/5", "4.2/5", "85/100", "NaN/5"] {
             assert_eq!(stars(as_given), None, "{as_given}");
         }

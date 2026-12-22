@@ -61,6 +61,7 @@ mod link_text;
 mod list_keys;
 mod lists;
 mod lyrics;
+mod masthead;
 mod menu;
 mod meter;
 mod metrics;
@@ -90,8 +91,10 @@ mod sparkline;
 mod spinner;
 mod split;
 mod stack;
+mod stars;
 mod status;
 mod stepper;
+mod strip;
 mod suggestions;
 mod table;
 mod tabs;
@@ -191,6 +194,7 @@ pub use lists::{
     rows_under_foot, scrolls_away, spoken_list, uniform_list, width_probe,
 };
 pub use lyrics::{Cue, LYRICS, SyncedLines};
+pub use masthead::Masthead;
 pub use menu::{KoanContextMenu, Menu, MenuEntry, MenuSlot, on_menu_focus_lost};
 pub use meter::Meter;
 pub use metrics::{
@@ -222,8 +226,10 @@ pub use sparkline::Sparkline;
 pub use spinner::Spinner;
 pub use split::SplitView;
 pub use stack::{PageStack, Stacked};
+pub use stars::Stars;
 pub use status::{Status, StatusBlock};
 pub use stepper::Stepper;
+pub use strip::{Strip, StripState};
 pub use suggestions::{SuggestionHeading, SuggestionPanel, SuggestionRow};
 pub use table::{ROW_GROUP, RowNumber, TableRow, table_list};
 pub use tabs::{StatusLine, TabStrip};

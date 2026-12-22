@@ -205,10 +205,10 @@ impl About {
         quotation(words)
     }
 
-    /// A review's verdict: stars where it was printed as stars.
-    fn verdict(&self, review: &Review) -> Option<String> {
-        let rating = review.rating.as_deref()?;
-        Some(stars(rating).unwrap_or_else(|| rating.to_owned()))
+    /// A review's score as stars, where it was printed as stars.
+    fn stars(&self, review: &Review) -> Option<kit::Stars<'static>> {
+        let score = stars(review.rating.as_deref()?)?;
+        Some(kit::Stars::new(score.halves, score.of))
     }
 
     /// The critic and the year, or whichever is known.
@@ -351,7 +351,10 @@ mod tests {
             .expect("more");
         assert_eq!(first.matches("“Well good”").count(), QUOTES, "{html}");
         assert_eq!(rest.matches("“Well good”").count(), 2, "{html}");
-        assert!(first.contains("★★★★☆") && first.contains("B+"), "{html}");
+        assert!(
+            first.contains("aria-label=\"4 out of 5\"") && first.contains("B+"),
+            "{html}"
+        );
         assert!(first.contains("A. Critic, 1997"), "{html}");
     }
 
