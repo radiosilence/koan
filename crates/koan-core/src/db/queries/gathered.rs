@@ -523,19 +523,18 @@ mod tests {
     /// kept until then.
     #[test]
     fn an_upgrade_asks_again_and_drops_nothing() {
-        let db = crate::db::connection::Database::open_in_memory().unwrap();
-        crate::db::schema::create_tables(&db.conn).unwrap();
-        db.conn
-            .execute("INSERT INTO artists (name, uid) VALUES ('Low', 'low')", [])
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::create_tables(&conn).unwrap();
+        conn.execute("INSERT INTO artists (name, uid) VALUES ('Low', 'low')", [])
             .unwrap();
         let held = saying("x", true);
-        store_gathered(&db.conn, GatheredKind::Artist, "low", &held, 1000).unwrap();
-        let due = || gathered_due(&db.conn, GatheredKind::Artist, 500, 500, 9).unwrap();
+        store_gathered(&conn, GatheredKind::Artist, "low", &held, 1000).unwrap();
+        let due = || gathered_due(&conn, GatheredKind::Artist, 500, 500, 9).unwrap();
         assert_eq!(due(), [""; 0]);
-        db.conn.pragma_update(None, "user_version", 38).unwrap();
-        crate::db::schema::create_tables(&db.conn).unwrap();
+        conn.pragma_update(None, "user_version", 38).unwrap();
+        crate::db::schema::create_tables(&conn).unwrap();
         assert_eq!(due(), ["low"]);
-        let now = gathered_of(&db.conn, GatheredKind::Artist, "low").unwrap();
+        let now = gathered_of(&conn, GatheredKind::Artist, "low").unwrap();
         assert_eq!(now, Some(held));
     }
 
