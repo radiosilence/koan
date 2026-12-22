@@ -192,6 +192,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("sheet", include_str!("../sheet.rs")),
     ("slider", include_str!("../slider.rs")),
     ("spinner", include_str!("../spinner.rs")),
+    ("stars", include_str!("../stars.rs")),
     ("status", include_str!("../status.rs")),
     ("stepper", include_str!("../stepper.rs")),
     ("tabs", include_str!("../tabs.rs")),

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use gpui::prelude::*;
 use gpui::*;
 
-use super::{CoverArt, FadeIn, Tooltip, accessible};
+use super::{CoverArt, FadeIn, Tooltip, accessible, bar_inset};
 use crate::theme::Look;
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -65,21 +65,25 @@ impl Masthead {
     }
 }
 
-/// How a picture of `aspect` covers `room`: its size, and its place in it.
-/// What is cut goes from the foot more than the head, where the faces are.
-fn covering(aspect: f32, room: Size<Pixels>) -> Bounds<Pixels> {
+/// How a picture of `aspect` covers `room`, the top `bar` of which is under
+/// the page's bar: its size, and its place in it. What is cut goes from the
+/// foot more than the head, where the faces are, and less again from the head
+/// by what the bar hides of it.
+fn covering(aspect: f32, room: Size<Pixels>, bar: Pixels) -> Bounds<Pixels> {
     let width = room.width.max(room.height * aspect);
     let height = width / aspect;
+    let hidden = (height - (room.height - bar)) * 0.2;
+    let cut = (hidden - bar).max(Pixels::ZERO);
     Bounds {
-        origin: point((room.width - width) / 2.0, (room.height - height) * 0.3),
+        origin: point((room.width - width) / 2.0, -cut),
         size: size(width, height),
     }
 }
 
-fn laid(image: Arc<RenderImage>, room: Size<Pixels>) -> Div {
+fn laid(image: Arc<RenderImage>, room: Size<Pixels>, bar: Pixels) -> Div {
     let pixels = image.size(0);
     let aspect = pixels.width.0.max(1) as f32 / pixels.height.0.max(1) as f32;
-    let place = covering(aspect, room);
+    let place = covering(aspect, room, bar);
     div().size_full().relative().child(
         img(ImageSource::Render(image))
             .absolute()
@@ -93,13 +97,14 @@ fn laid(image: Arc<RenderImage>, room: Size<Pixels>) -> Div {
 impl RenderOnce for Masthead {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (room, tip) = (self.room, self.tip);
+        let bar = bar_inset(window, cx);
         let ground = Look::of(window, cx).palette.surface.hsla();
         let layers = self.layers.into_iter().enumerate().filter_map(|(ix, art)| {
             Some(match art {
                 CoverArt::Image(image) => div()
                     .absolute()
                     .inset_0()
-                    .child(FadeIn::new(("masthead", ix), laid(image, room)).fill()),
+                    .child(FadeIn::new(("masthead", ix), laid(image, room, bar)).fill()),
                 CoverArt::Colour(colour) => div().absolute().inset_0().bg(colour),
                 CoverArt::Loading | CoverArt::Missing => return None,
             })
@@ -125,10 +130,12 @@ mod tests {
     #[test]
     fn a_picture_covers_its_room_and_keeps_its_head() {
         let room = size(px(900.0), px(300.0));
-        let tall = covering(1.5, room);
+        let tall = covering(1.5, room, px(0.0));
         assert_eq!(tall.size, size(px(900.0), px(600.0)));
-        assert_eq!(tall.origin, point(px(0.0), px(-90.0)));
-        let wide = covering(6.0, room);
+        assert_eq!(tall.origin, point(px(0.0), px(-60.0)));
+        assert_eq!(covering(1.5, room, px(50.0)).origin.y, px(-20.0));
+        assert_eq!(covering(3.0, room, px(50.0)).origin.y, px(0.0));
+        let wide = covering(6.0, room, px(0.0));
         assert_eq!(wide.size, size(px(1800.0), px(300.0)));
         assert_eq!(wide.origin.x, px(-450.0));
     }

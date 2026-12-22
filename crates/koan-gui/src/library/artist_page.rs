@@ -940,7 +940,7 @@ impl ArtistPage {
     ) -> Option<AnyElement> {
         let name = record.artist.as_ref().map(|a| a.name.clone());
         let margin = RowMetrics::page_margin(&p.look);
-        let room = Masthead::room(self.width.get()? + margin * 2.0, window, cx);
+        let room = Masthead::room(self.width.get()?, window, cx);
         let name = name.unwrap_or_default().into();
         let banner = gathered::banner(&self.pictures, self.across?, name, room, cx)?;
         let banner = Reveal::new(("artist-banner", self.artist_id as u64), room, banner)
@@ -1472,12 +1472,14 @@ impl Render for ArtistPage {
             window.request_animation_frame();
         }
         let view = cx.weak_entity();
-        // The page's margin is the list's parent's: a list lays its items out
-        // across its own bounds and ignores padding of its own.
-        let body = Stack::block().page_margins().size_full().child(
+        // The page's margin is each item's: the list runs to the page's edges,
+        // since it cuts off what its items draw past its own bounds.
+        let body = Stack::block().size_full().child(
             list(self.list.clone(), move |ix, window, cx| {
-                view.update(cx, |this, cx| this.item(ix, window, cx))
-                    .unwrap_or_else(|_| div().into_any_element())
+                let item = view
+                    .update(cx, |this, cx| this.item(ix, window, cx))
+                    .unwrap_or_else(|_| div().into_any_element());
+                Stack::block().page_margins().child(item).into_any_element()
             })
             .size_full()
             // Rows are laid out over the bottom padding as the list

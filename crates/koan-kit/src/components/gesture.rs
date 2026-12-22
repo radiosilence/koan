@@ -365,8 +365,8 @@ fn shade(position: vec2<f32>, size: vec2<f32>, time: f32, u: array<vec4<f32>, 20
 mod tests {
     use super::*;
 
-    /// Every icon but the hand-drawn showpieces and the heart answers with
-    /// a gesture, each a code the program knows.
+    /// Every icon but the hand-drawn showpieces, the heart and a score's stars
+    /// answers with a gesture, each a code the program knows.
     #[test]
     fn every_icon_moves_somehow() {
         let mut moving = 0;
@@ -378,7 +378,15 @@ mod tests {
                 }
                 None => assert!(
                     super::super::answer::morphs(*icon)
-                        || matches!(icon, Icon::PlayPause | Icon::Favourite | Icon::Favourited),
+                        || matches!(
+                            icon,
+                            Icon::PlayPause
+                                | Icon::Favourite
+                                | Icon::Favourited
+                                | Icon::Star
+                                | Icon::StarFilled
+                                | Icon::StarHalf
+                        ),
                     "{icon:?} answers with nothing"
                 ),
             }
