@@ -400,6 +400,16 @@
     "code": "{ Cover::new(CoverArt::Missing, look.spaced(96.0)) }"
   },
   {
+    "of": "Masthead",
+    "image": "Masthead-1",
+    "code": "{\n    let room = size(look.spaced(360.0), look.spaced(130.0));\n    Masthead::new(\"masthead\", room, \"show the picture\", \"A. N. Other\", |_, _,\n    _| {},).art(CoverArt::Colour(hsla(0.05, 0.6, 0.45, 1.0)))\n}"
+  },
+  {
+    "of": "Strip",
+    "image": "Strip-1",
+    "code": "{\n    let (side, gap) = (look.spaced(96.0), look.spaced(12.0)); let state =\n    StripState::default();\n    Strip::new(\"strip\", \"pictures\", &state, (side, gap, 3), 7, move |ix, _, _,\n    _|\n    {\n        let hue = hsla(ix as f32 / 7.0, 0.4, 0.45, 1.0);\n        Cover::new(CoverArt::Colour(hue), side).into_any_element()\n    },)\n}"
+  },
+  {
     "of": "TileArt",
     "image": "TileArt-1",
     "code": "{\n    TileArt::new(\"record\", look.spaced(140.0),\n    TileSleeve::Colour(hsla(0.55, 0.5, 0.45,\n    1.0)),).codec(Some(\"FLAC\".into())).heart(true, false, true)\n}"
@@ -408,6 +418,11 @@
     "of": "Heart",
     "image": "Heart-1",
     "code": "Heart::new(\"heart\", true)"
+  },
+  {
+    "of": "Stars",
+    "image": "Stars-1",
+    "code": "Stars::new(\"stars\", 7, 5)"
   },
   {
     "of": "PlayingBars",

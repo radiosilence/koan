@@ -185,8 +185,9 @@ pub fn pages(first_window: &str) -> Vec<Arranged> {
                 ),
                 ("Nothing to show", "[`EmptyState`]."),
                 ("A word about one thing", "[`Badge`]."),
+                ("A score out of a few", "[`Stars`]."),
             ],
-            &["Status", "StatusLine", "Banner", "EmptyState", "Badge"],
+            &["Status", "StatusLine", "Banner", "EmptyState", "Badge", "Stars"],
             "",
         ),
         page(
@@ -264,7 +265,7 @@ pub fn pages(first_window: &str) -> Vec<Arranged> {
             ("content", "covers", "covers and tiles"),
             "Pictures of records and what is drawn over them.",
             &[],
-            &["Cover", "TileArt", "Heart", "PlayingBars"],
+            &["Cover", "TileArt", "Masthead", "Strip", "Heart", "PlayingBars"],
             "",
         ),
         page(

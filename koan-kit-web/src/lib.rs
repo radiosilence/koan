@@ -94,6 +94,7 @@ mod sheet;
 mod slider;
 mod slot;
 mod spinner;
+mod stars;
 mod status;
 mod stepper;
 #[cfg(any(test, feature = "storybook"))]
@@ -130,6 +131,7 @@ pub use sheet::{CONFIRMED, Confirm, Sheet};
 pub use slider::Slider;
 pub use slot::{Wrap, wrap};
 pub use spinner::Spinner;
+pub use stars::Stars;
 pub use status::{Meter, Status, Tone};
 pub use stepper::Stepper;
 pub use tabs::{Tab, Tabs};

@@ -29,6 +29,9 @@ object KoanIcons {
     val nowPlaying = R.drawable.koan_play_mark
     val favourite = R.drawable.koan_heart
     val favourited = R.drawable.koan_heart_filled
+    val star = R.drawable.koan_star
+    val starFilled = R.drawable.koan_star_filled
+    val starHalf = R.drawable.koan_star_half
     val share = R.drawable.koan_link
     val organize = R.drawable.koan_organize
     val remove = R.drawable.koan_remove
@@ -223,6 +226,9 @@ object KoanIcons {
         "sleep" to R.drawable.koan_sleep,
         "sort" to R.drawable.koan_sort,
         "speaker" to R.drawable.koan_speaker,
+        "star-filled" to R.drawable.koan_star_filled,
+        "star-half" to R.drawable.koan_star_half,
+        "star" to R.drawable.koan_star,
         "sync" to R.drawable.koan_sync,
         "television" to R.drawable.koan_television,
         "track" to R.drawable.koan_track,

@@ -4329,7 +4329,8 @@ pub enum Gesture {
 - `pub fn of(icon: Icon) -> Option<Gesture>`
 
   The motion `icon` answers with, or `None` for a glyph answered some
-  other way: the showpieces drawn in `GLYPH` and the heart. Matched
+  other way: the showpieces drawn in `GLYPH` and the heart; and for a
+  score's stars, which nobody presses. Matched
   without a wildcard, so a new icon is given its motion here.
 
 - `pub fn code(self) -> f32`
@@ -5623,6 +5624,40 @@ pub struct Cue {
     pub next_in: Option<std::time::Duration>,
 }
 ```
+
+### components::masthead
+
+A picture across the top of a page, out to its edges and up under the
+bar: whose page it is, before anything on it is read. It has no words of
+its own and none are drawn over it; the page's header follows it.
+
+#### `Masthead`
+
+*struct* · A page's picture, `Masthead::room` large. Pressing it is the page's to
+answer.
+
+```rust
+#[derive(IntoElement)]
+pub struct Masthead { /* private fields */ }
+```
+
+- `pub fn room(width: Pixels, window: &Window, cx: &App) -> Size<Pixels>`
+
+  The room it takes on a page `width` wide in `window`: a share of the
+  width, and never so much of the height that the page under it is out
+  of sight.
+
+- `pub fn new(id: impl Into<ElementId>, room: Size<Pixels>, label: impl Into<SharedString>, tip: impl Into<SharedString>, on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self`
+
+  `label` is what a press does, and `tip` whose picture it is.
+
+- `pub fn art(self, art: CoverArt) -> Self`
+
+  The picture, over any given before it: the small rendition first, so
+  it shows while the original is on its way. Nothing is drawn for one
+  that has not landed.
+
+Implements `RenderOnce`.
 
 ### components::menu
 
@@ -8464,6 +8499,36 @@ pub struct PageStack { /* private fields */ }
   uncovered strip alone, so the two never overlap and neither needs a
   ground of its own.
 
+### components::stars
+
+A score out of a few stars, as a review prints it: full ones, a half, then
+empty outlines to make up the number. Drawn from the icon set, and read
+out as the score ("3.5 out of 5"). It is a fact, not a control.
+
+#### `Stars`
+
+*struct* · A score in stars, counted in halves.
+
+```rust
+#[derive(IntoElement)]
+pub struct Stars { /* private fields */ }
+```
+
+- `pub fn new(id: impl Into<ElementId>, halves: u8, of: u8) -> Self`
+
+  `halves` half stars out of `of` whole ones: 7 of 5 is three and a half
+  stars out of five.
+
+- `pub fn role(self, role: TypeRole) -> Self`
+
+  The type the stars are sized to.
+
+- `pub fn tone(self, tone: Tone) -> Self`
+
+  In `tone` rather than `strong`.
+
+Implements `RenderOnce`.
+
 ### components::status
 
 A state as a word with its mark (`Status`), and the foot of a navigation
@@ -8555,6 +8620,48 @@ pub struct Stepper { /* private fields */ }
 - `pub fn on_change(self, handler: impl Fn(&i64, &mut Window, &mut App) + 'static) -> Self`
 
   What a step does, given the new value.
+
+Implements `RenderOnce`.
+
+### components::strip
+
+Pictures in one row that scrolls sideways, under a heading whose arrows
+turn it a page at a time: more of them than a page has room for, none of
+them needed to read it. The row runs out to the page's edges, so a tile
+leaves by them. Up and down stay the page's.
+
+Its owner may have it move along by itself (`StripState::drift`), one
+tile at a time with a rest between, so nothing is drawn while it stands.
+
+#### `StripState`
+
+*struct* · Where a strip stands, kept by the page that draws it.
+
+```rust
+#[derive(Clone, Default)]
+pub struct StripState(_);
+```
+
+- `pub fn drift(&self, window: &mut Window, cx: &mut App)`
+
+  Moves one tile along, turning round at the ends. Does nothing while
+  the pointer is over the row, once it has been moved by hand, or under
+  Reduce Motion. Called every `RESTS` while the row is on screen.
+
+#### `Strip`
+
+*struct* · The row and its heading, inside a page's margins.
+
+```rust
+#[derive(IntoElement)]
+pub struct Strip { /* private fields */ }
+```
+
+- `pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>, state: &StripState, (side, gap, columns): (Pixels, Pixels, usize), count: usize, tile: impl Fn(usize, bool, &mut Window, &mut App) -> AnyElement + 'static) -> Self`
+
+  `columns` tiles `side` wide and `gap` apart fill the page inside its
+  margins, as its grid's do. `tile` draws one of `count`, told whether it
+  is within a page of being seen: one that is not need fetch nothing.
 
 Implements `RenderOnce`.
 
@@ -11980,6 +12087,9 @@ pub enum Icon {
     NowPlaying,
     Favourite,
     Favourited,
+    Star,
+    StarFilled,
+    StarHalf,
     Share,
     Organize,
     Remove,

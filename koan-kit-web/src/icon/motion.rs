@@ -1,6 +1,7 @@
 //! How each glyph answers a press (`motion.css`), as koan-kit's `Gesture::of` gives them.
 
-/// The motion of the glyph `name`, as `motion.css` names it. `None` for the ensō, which is drawn turning already, and for a
+/// The motion of the glyph `name`, as `motion.css` names it. `None` for the ensō, which is drawn turning already, for a
+/// score's stars, which nobody presses, and for a
 /// name with no motion given, which a test refuses.
 pub(super) fn of(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -42,7 +43,11 @@ mod tests {
         let css = include_str!("../../motion.css");
         for glyph in crate::icon::ALL {
             match of(glyph.name) {
-                None => assert_eq!(glyph.name, "enso", "{} has no motion", glyph.name),
+                None => assert!(
+                    glyph.name == "enso" || glyph.name.starts_with("star"),
+                    "{} has no motion",
+                    glyph.name
+                ),
                 Some(motion) => assert!(
                     css.contains(&format!("[data-motion=\"{motion}\"]")),
                     "motion.css has no {motion}"

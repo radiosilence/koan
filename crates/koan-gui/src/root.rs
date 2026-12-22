@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use crate::theme::wash::{Sleeve, Wash, WindowWash};
 use crate::theme::{self, Accent, KoanTheme, Look};
+use koan_kit::app::image::RenderImage;
 use koan_kit::app::*;
 use koan_kit::components::{Burst, Prism, Prisms, SHADED};
 use koan_runtime::PlayState;
@@ -106,50 +107,47 @@ pub struct ShownRecord {
     /// Moved each time an artist's photo is found, so a window fetches
     /// again even when it was already asking for that artist.
     photos: u64,
+    /// The picture across the top of the artist's page last opened with one,
+    /// and whose page it is: what its colours come from.
+    banner: Option<(i64, Arc<RenderImage>)>,
 }
 
 impl ShownRecord {
     /// The page showing is `page`, from the route.
     pub fn show(page: Option<Shown>, cx: &mut App) {
-        let now = cx.try_global::<Self>();
-        if now.map(|s| s.page) != Some(page) {
-            let now_playing = now.is_some_and(|s| s.now_playing);
-            let photos = now.map_or(0, |s| s.photos);
-            cx.set_global(Self {
-                page,
-                now_playing,
-                photos,
-            });
+        if cx.try_global::<Self>().map(|s| s.page) != Some(page) {
+            cx.default_global::<Self>().page = page;
         }
     }
 
     /// Now Playing came over the page, or went.
     pub fn now_playing(open: bool, cx: &mut App) {
-        let now = cx.try_global::<Self>();
-        if now.map(|s| s.now_playing) != Some(open) {
-            let page = now.and_then(|s| s.page);
-            let photos = now.map_or(0, |s| s.photos);
-            cx.set_global(Self {
-                page,
-                now_playing: open,
-                photos,
-            });
+        if cx.try_global::<Self>().map(|s| s.now_playing) != Some(open) {
+            cx.default_global::<Self>().now_playing = open;
         }
     }
 
     /// The artist's photo became known while their page shows: the windows
     /// ask for it again, having taken the playing record's colours meanwhile.
     pub fn photo_found(artist: i64, cx: &mut App) {
-        if let Some(now) = cx.try_global::<Self>()
-            && now.page == Some(Shown::Artist(artist))
-        {
-            let again = Self {
-                page: now.page,
-                now_playing: now.now_playing,
-                photos: now.photos + 1,
-            };
-            cx.set_global(again);
+        if cx.try_global::<Self>().and_then(|s| s.page) == Some(Shown::Artist(artist)) {
+            cx.default_global::<Self>().photos += 1;
         }
+    }
+
+    /// The artist's page has `picture` across its top, or none yet.
+    pub fn banner(artist: i64, picture: Option<Arc<RenderImage>>, cx: &mut App) {
+        let was = cx.try_global::<Self>().and_then(|s| s.across(artist));
+        if was.as_ref().map(Arc::as_ptr) == picture.as_ref().map(Arc::as_ptr) {
+            return;
+        }
+        cx.default_global::<Self>().banner = picture.map(|picture| (artist, picture));
+        Self::photo_found(artist, cx);
+    }
+
+    fn across(&self, artist: i64) -> Option<Arc<RenderImage>> {
+        let (of, picture) = self.banner.as_ref()?;
+        (*of == artist).then(|| picture.clone())
     }
 }
 
@@ -441,10 +439,17 @@ impl WindowRoot {
             return;
         };
         let engine = engine(cx);
+        let banner = match source {
+            Shown::Artist(id) => cx.try_global::<ShownRecord>().and_then(|s| s.across(id)),
+            Shown::Record(_) => None,
+        };
         let background = cx.background_executor().clone();
         self.fetching = Some(cx.spawn(async move |this, cx| {
             let decoded: Result<Option<(Option<Sleeve>, Accent)>, ()> = background
                 .spawn(async move {
+                    if let Some(picture) = banner {
+                        return Ok(unpacked(&picture).map(|image| sampled(&image)));
+                    }
                     // `Err` only when the fetch failed, which is worth asking
                     // again; no art, or art that will not decode, is `Ok(None)`.
                     let fetched = match source {
@@ -457,19 +462,7 @@ impl WindowRoot {
                     let Ok(image) = ::image::load_from_memory(&art.data) else {
                         return Ok(None);
                     };
-                    let image = image.to_rgba8();
-                    let small = ::image::imageops::resize(
-                        &image,
-                        SAMPLE,
-                        SAMPLE,
-                        ::image::imageops::FilterType::Triangle,
-                    );
-                    let pixels = small.into_raw();
-                    let accent = Accent::of_sleeve(&pixels, SAMPLE, SAMPLE);
-                    Ok(Some((
-                        Sleeve::new(Arc::from(pixels), SAMPLE, SAMPLE),
-                        accent,
-                    )))
+                    Ok(Some(sampled(&image.to_rgba8())))
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -498,6 +491,25 @@ impl WindowRoot {
             .ok();
         }));
     }
+}
+
+/// A picture's colours: what the wash blurs, and the accent.
+fn sampled(image: &::image::RgbaImage) -> (Option<Sleeve>, Accent) {
+    let filter = ::image::imageops::FilterType::Triangle;
+    let pixels = ::image::imageops::resize(image, SAMPLE, SAMPLE, filter).into_raw();
+    let accent = Accent::of_sleeve(&pixels, SAMPLE, SAMPLE);
+    (Sleeve::new(Arc::from(pixels), SAMPLE, SAMPLE), accent)
+}
+
+/// A picture as the renderer holds it, blue first, back in the order an image
+/// has.
+fn unpacked(picture: &RenderImage) -> Option<::image::RgbaImage> {
+    let size = picture.size(0);
+    let mut bytes = picture.as_bytes(0)?.to_vec();
+    for pixel in bytes.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    ::image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bytes)
 }
 
 impl Render for WindowRoot {
@@ -572,7 +584,7 @@ mod tests {
         ShownRecord {
             page,
             now_playing,
-            photos: 0,
+            ..Default::default()
         }
     }
 

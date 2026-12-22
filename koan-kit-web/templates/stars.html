@@ -1,0 +1,4 @@
+{#- A score in stars, each drawn from the set, named once as the score. -#}
+<span class="stars{{ attrs.classes() }}" role="img" aria-label="{{ self.said() }}"{{ attrs }}>
+{%- for glyph in self.glyphs() %}{{ glyph.svg(16) }}{% endfor -%}
+</span>

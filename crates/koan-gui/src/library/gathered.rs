@@ -1,10 +1,10 @@
-//! What else has been gathered about an artist or record: a band of pictures
-//! under the artist's header, reviews and controversies after the text on the
-//! page. Each is there only once there is something in it, opens with a few,
+//! What else has been gathered about an artist or record: pictures, reviews
+//! and controversies, after the text on the page, and the picture across its
+//! top. Each is there only once there is something in it, opens with a few,
 //! and leads to where every item is from.
 
-use std::ops::Range;
 use std::rc::Rc;
+use std::time::Duration;
 
 use koan_core::gathered::{quotation, stars};
 use koan_kit::app::*;
@@ -12,9 +12,10 @@ use koan_runtime::{Controversy, Gathered, Picture, Review};
 
 use super::tile::Grid;
 use super::tokens::{Paint, Type};
-use crate::components::{Cover, FadeIn, SectionHeading};
-use crate::components::{Stack, Text};
-use crate::theme::{Look, Space, Tone};
+use crate::components::{
+    Cover, CoverArt, FadeIn, Masthead, SectionHeading, Stack, Stars, Strip, StripState, Text,
+};
+use crate::theme::{Space, Tone};
 
 /// What the reviews open with: those quoted, and those that are a score.
 const QUOTES: usize = 4;
@@ -27,8 +28,8 @@ const CLAMP: usize = 160;
 /// A page whose answer was not complete asks again as more is gathered of its
 /// own, and this often where nothing says that it was, for as long as a server
 /// looks for it.
-pub const PATIENCE: std::time::Duration = std::time::Duration::from_secs(2 * 60);
-pub const PAUSE: std::time::Duration = std::time::Duration::from_secs(5);
+pub const PATIENCE: Duration = Duration::from_secs(2 * 60);
+pub const PAUSE: Duration = Duration::from_secs(5);
 
 /// What a page holds of it, and which sections are shown whole.
 #[derive(Default)]
@@ -127,7 +128,7 @@ pub fn reviews(
             Stack::column()
                 .space(Space::S)
                 .w(across)
-                .children(verdict(review, Type::Title, Type::TitleSmall))
+                .children(verdict(review, Type::TitleSmall))
                 .children(
                     review
                         .excerpt
@@ -146,7 +147,7 @@ pub fn reviews(
                 .items_baseline()
                 .justify_between()
                 .child(credit(*i, review))
-                .children(verdict(review, Type::Body, Type::Control))
+                .children(verdict(review, Type::Control))
         })
         .collect();
     let body = Stack::column()
@@ -163,21 +164,22 @@ pub fn reviews(
     Some(section("reviews", "reviews", body))
 }
 
-/// `starred` is the larger role: a star fills less of its line than a figure.
-fn verdict(review: &Review, starred: Type, printed: Type) -> Option<Stateful<Div>> {
+/// The score: in stars where it was printed so, else as it was printed.
+fn verdict(review: &Review, role: Type) -> Option<AnyElement> {
     let rating = review.rating.as_deref()?;
-    let (shown, role) = match stars(rating) {
-        Some(stars) => (stars, starred),
-        None => (rating.to_owned(), printed),
-    };
-    Some(
-        div()
-            .id(SharedString::from(format!("verdict-{}", review.url)))
-            .role(a11y::Role::Label)
-            .aria_label(rating.to_owned())
+    Some(match stars(rating) {
+        Some(score) => {
+            let id = SharedString::from(format!("verdict-{}", review.url));
+            Stars::new(id, score.halves, score.of)
+                .role(role)
+                .into_any_element()
+        }
+        None => Text::new(role)
+            .tone(Tone::Strong)
             .flex_none()
-            .child(Text::new(role).tone(Tone::Strong).child(shown)),
-    )
+            .child(rating.to_owned())
+            .into_any_element(),
+    })
 }
 
 /// Who said it: the publication, leading to the review, then the critic and
@@ -197,95 +199,85 @@ fn credit(i: usize, review: &Review) -> Stack {
         .children(byline(review).map(|by| Text::new(Type::Fine).tone(Tone::Muted).child(by)))
 }
 
-/// How a band sets pictures of `aspects` across `width`: rows filled edge to
-/// edge at one height each, near `target` and never above it, at most `most`
-/// of them. A row short of pictures keeps `target` and ends where they do.
-fn rows(
-    aspects: &[f32],
-    width: f32,
-    target: f32,
-    gap: f32,
-    most: usize,
-) -> Vec<(Range<usize>, f32)> {
-    let mut rows = Vec::new();
-    let mut start = 0;
-    while start < aspects.len() && rows.len() < most {
-        let (mut end, mut across) = (start, 0.0);
-        let room = |end: usize| (width - gap * (end - start).saturating_sub(1) as f32).max(1.0);
-        while end < aspects.len() && across * target < room(end) {
-            across += aspects[end];
-            end += 1;
-        }
-        rows.push((start..end, (room(end) / across).min(target)));
-        start = end;
-    }
-    rows
+/// The picture that goes across the top of an artist's page, by its place in
+/// `all`: wider than it is tall and large enough to fill a window, the one
+/// that heads the page before any other. A portrait would lose all but a
+/// slice of itself there.
+pub fn across(all: &[Picture]) -> Option<usize> {
+    all.iter().position(|p| {
+        p.aspect.is_some_and(|aspect| aspect >= 1.3) && p.width.is_none_or(|w| w >= 1000)
+    })
 }
 
-/// A picture's shape in the band: a panorama or a pillar is cut to its
-/// middle, and is whole in the viewer.
-fn banded(picture: &Picture) -> f32 {
-    picture.aspect.unwrap_or(1.0).clamp(0.67, 2.2)
+/// The picture at `at` across a page, `room` large. Opens the viewer.
+pub fn banner(
+    all: &Rc<[Picture]>,
+    at: usize,
+    name: SharedString,
+    room: Size<Pixels>,
+    cx: &mut App,
+) -> Option<Masthead> {
+    let picture = all.get(at)?;
+    let (all, credit) = (all.clone(), picture.credit.clone());
+    let label = format!("show pictures, {credit}");
+    let banner = Masthead::new(
+        "artist-banner",
+        room,
+        label,
+        credit,
+        move |_, window, cx| {
+            crate::artwork::show_pictures(all.clone(), at, name.clone(), window, cx)
+        },
+    );
+    Some(
+        banner
+            .art(crate::pictures::art(picture.id, false, cx))
+            .art(crate::pictures::art(picture.id, true, cx)),
+    )
 }
 
-/// The band of pictures under an artist's header, each opening the viewer on
-/// itself, and its height. The one already in the header is left to it.
+/// An artist's pictures in one row that scrolls sideways, each cut square to
+/// the album grid's tiles; a press opens the viewer there, where it is whole.
+/// The one at `apart`, already at the head of the page, is left to it.
 pub fn pictures(
     all: &Rc<[Picture]>,
+    apart: Option<usize>,
     name: SharedString,
     grid: Grid,
-    window: &mut Window,
-    cx: &mut App,
-) -> Option<(AnyElement, Size<Pixels>)> {
-    let look = Look::of(window, cx);
-    let shown: Vec<(usize, &Picture)> =
-        all.iter().enumerate().filter(|(_, p)| !p.heading).collect();
+    along: &StripState,
+) -> Option<AnyElement> {
+    let shown: Vec<usize> = (0..all.len()).filter(|at| Some(*at) != apart).collect();
     if shown.is_empty() {
         return None;
     }
-    let columns = grid.columns as f32;
-    let width = f32::from(grid.side) * columns + f32::from(grid.gap) * (columns - 1.0);
-    let gap = f32::from(look.space(Space::S));
-    let (target, most) = if look.compact { (130.0, 2) } else { (210.0, 1) };
-    let target = target * look.scale.size;
-    let aspects: Vec<f32> = shown.iter().map(|(_, p)| banded(p)).collect();
-    let rows = rows(&aspects, width, target, gap, most);
-    let height = rows.iter().map(|(_, h)| h).sum::<f32>() + gap * (rows.len() - 1) as f32;
-    let count = all.len();
-    let band = Stack::column()
-        .space(Space::S)
-        .children(rows.into_iter().map(|(range, high)| {
-            Stack::row()
-                .space(Space::S)
-                .children(shown[range].iter().map(|&(at, picture)| {
-                    let art = crate::pictures::art(picture.id, false, cx);
-                    let frame = Size {
-                        width: Pixels::from(banded(picture) * high),
-                        height: Pixels::from(high),
-                    };
-                    let (all, name) = (all.clone(), name.clone());
-                    let credit = SharedString::from(picture.credit.clone());
-                    div()
-                        .id(("picture", picture.id as u64))
-                        .role(a11y::Role::Button)
-                        .aria_label(format!("picture {} of {count}, {credit}", at + 1))
-                        .cursor_pointer()
-                        .tooltip(move |window, cx| {
-                            crate::components::Tooltip::view(credit.clone(), window, cx)
-                        })
-                        .child(Cover::sized(art, frame).id(("picture-cover", picture.id as u64)))
-                        .on_click(move |_, window, cx| {
-                            crate::artwork::show_pictures(all.clone(), at, name.clone(), window, cx)
-                        })
-                }))
-        }));
-    Some((
-        band.into_any_element(),
-        Size {
-            width: Pixels::from(width),
-            height: Pixels::from(height),
-        },
-    ))
+    let (all, count, side) = (all.clone(), shown.len(), grid.side);
+    let tile = move |ix: usize, near: bool, _: &mut Window, cx: &mut App| {
+        let at = shown[ix];
+        let picture = &all[at];
+        let id = picture.id;
+        let art = if near {
+            crate::pictures::art(id, false, cx)
+        } else {
+            CoverArt::Loading
+        };
+        let credit = SharedString::from(picture.credit.clone());
+        let label = format!("picture {} of {}, {credit}", at + 1, all.len());
+        let (all, name) = (all.clone(), name.clone());
+        div()
+            .id(("picture", id as u64))
+            .role(a11y::Role::Button)
+            .aria_label(label)
+            .cursor_pointer()
+            .tooltip(move |window, cx| crate::components::Tooltip::view(credit.clone(), window, cx))
+            .child(Cover::new(art, side).id(("picture-cover", id as u64)))
+            .on_click(move |_, window, cx| {
+                crate::artwork::show_pictures(all.clone(), at, name.clone(), window, cx)
+            })
+            .into_any_element()
+    };
+    let columns = (grid.side, grid.gap, grid.columns);
+    let strip = Strip::new("pictures-section", "pictures", along, columns, count, tile);
+    Some(FadeIn::new("pictures", strip).fill().into_any_element())
 }
 
 pub fn controversies(
@@ -345,16 +337,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_band_fills_its_rows_and_never_grows_past_its_height() {
-        let set = rows(&[1.5, 1.0, 1.5, 1.0, 2.0], 600.0, 200.0, 10.0, 1);
-        let [(range, high)] = &set[..] else {
-            panic!("{set:?}")
+    fn a_wide_and_large_picture_goes_across_the_page() {
+        let picture = |aspect: Option<f32>, width: Option<u32>| Picture {
+            id: 1,
+            width,
+            aspect,
+            heading: false,
+            url: "https://p".into(),
+            credit: String::new(),
         };
-        assert_eq!(*range, 0..3);
-        assert!((high * 4.0 + 20.0 - 600.0).abs() < 0.01 && *high <= 200.0);
-        assert_eq!(rows(&[1.0], 600.0, 200.0, 10.0, 2), [(0..1, 200.0)]);
-        assert_eq!(rows(&[1.0; 9], 300.0, 150.0, 0.0, 2).len(), 2);
-        assert!(rows(&[], 600.0, 200.0, 10.0, 2).is_empty());
+        let tall = picture(Some(0.7), Some(4000));
+        let small = picture(Some(1.5), Some(640));
+        let unknown = picture(None, Some(4000));
+        let none = [tall.clone(), small.clone(), unknown.clone()];
+        assert_eq!(across(&none), None);
+        assert_eq!(across(&[tall, picture(Some(1.8), None)]), Some(1));
     }
 
     #[test]

@@ -2350,6 +2350,13 @@
   .badge.over.accent {
     background-color: var(--bg);
   }
+  .stars {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    vertical-align: middle;
+    color: var(--strong);
+  }
   .artwork {
     position: relative;
     display: block;

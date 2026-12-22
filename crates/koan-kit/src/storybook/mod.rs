@@ -24,12 +24,13 @@ use gpui::*;
 use crate::components::{
     AccessoryBar, Availability, AvailabilityMark, Badge, Banner, Button, ButtonKind, Chip, Clear,
     ControlGroup, CopyButton, CopyField, Cover, CoverArt, Disclosure, DragChip, EmptyState,
-    FormRow, INSERTION, IconToggle, KoanContextMenu, KoanInsets, Level, ListRow, Menu, MenuEntry,
-    MenuPanel, MenuRow, Meter, NavRow, PageHeader, Picker, Placeholder, ProgressBar, ProgressRing,
-    ProgressRow, RowKind, RowMetrics, ScrollArea, SectionHeader, SectionHeading, Segmented,
-    SelectionBar, Slider, Sparkline, Spinner, Status, StatusBlock, StatusLine, Stepper, TabStrip,
-    TableRow, TextArea, TextField, TileArt, TileMark, TileSleeve, Toggle, Toolbar, ToolbarButton,
-    ToolbarTitle, Tooltip, TwoLines, UsageBar, form_note, form_text,
+    FormRow, INSERTION, IconToggle, KoanContextMenu, KoanInsets, Level, ListRow, Masthead, Menu,
+    MenuEntry, MenuPanel, MenuRow, Meter, NavRow, PageHeader, Picker, Placeholder, ProgressBar,
+    ProgressRing, ProgressRow, RowKind, RowMetrics, ScrollArea, SectionHeader, SectionHeading,
+    Segmented, SelectionBar, Slider, Sparkline, Spinner, Stars, Status, StatusBlock, StatusLine,
+    Stepper, Strip, StripState, TabStrip, TableRow, TextArea, TextField, TileArt, TileMark,
+    TileSleeve, Toggle, Toolbar, ToolbarButton, ToolbarTitle, Tooltip, TwoLines, UsageBar,
+    form_note, form_text,
 };
 use crate::theme::{
     self, Accent, HAIRLINE, Icon, KoanIcon, KoanStyled, KoanTheme, Look, Space, Tone, TypeRole,
@@ -1037,6 +1038,12 @@ impl StoryContent {
                     .child(Badge::new("FLAC 24/96"))
                     .child(Badge::new("Bit-perfect").accent(true))
                     .into_any_element(),
+                SectionHeader::new("Stars").into_any_element(),
+                row()
+                    .child(Stars::new("stars-half", 7, 5))
+                    .child(Stars::new("stars-full", 8, 4))
+                    .child(Stars::new("stars-title", 5, 5).role(TypeRole::TitleSmall))
+                    .into_any_element(),
                 SectionHeader::new("Chips").into_any_element(),
                 row()
                     .child(Chip::new("chip-dac", "Topping E30"))
@@ -1083,6 +1090,31 @@ impl StoryContent {
                         .child(Cover::new(CoverArt::Colour(warm), side))
                         .child(Cover::new(CoverArt::Loading, side))
                         .child(Cover::new(CoverArt::Missing, side))
+                        .into_any_element(),
+                    SectionHeader::new("Across the page").into_any_element(),
+                    Masthead::new(
+                        "story-masthead",
+                        gpui::size(look.spaced(520.0), look.spaced(180.0)),
+                        "show the picture",
+                        "photo: A. N. Other",
+                        |_, _, _| {},
+                    )
+                    .art(CoverArt::Colour(warm))
+                    .into_any_element(),
+                    div()
+                        .w(look.spaced(520.0))
+                        .overflow_hidden()
+                        .child(Strip::new(
+                            "story-strip",
+                            "a strip",
+                            &StripState::default(),
+                            (look.spaced(96.0), look.spaced(12.0), 4),
+                            9,
+                            move |ix, _, _, _| {
+                                let hue = gpui::hsla(ix as f32 / 9.0, 0.4, 0.45, 1.0);
+                                Cover::new(CoverArt::Colour(hue), side).into_any_element()
+                            },
+                        ))
                         .into_any_element(),
                     SectionHeader::new("Placeholder and spinner").into_any_element(),
                     row()
