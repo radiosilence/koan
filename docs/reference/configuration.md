@@ -507,7 +507,7 @@ key = "..."   # a secret; leave it out where metamuse asks for none
 
 A [metamuse](https://github.com/radiosilence/metamuse) service to look artists up at, as `KOAN_METAMUSE__URL` and `KOAN_METAMUSE__KEY` too. Biographies and photographs then come from it, and MusicBrainz and Wikimedia are asked directly only where it cannot be reached or does not have both in time. An artist is asked about by MusicBrainz id where their tags or records carry one. Without one, a page asks by name with the titles of up to three of their records, which tell apart artists who share a name. Without `url`, MusicBrainz and Wikimedia are always asked directly.
 
-On a server it serves every device signed in to it: an admin can set it from the desktop app, in Settings → Integrations, and the server asks for the devices, so the key stays on the server and `url` need only be reachable from there. A `[metamuse]` in an app's own configuration is asked instead of the server's for music the server does not hold. Set through the environment, it can be changed only there.
+On a server it serves every device signed in to it: an admin can set it from the desktop app, in Settings → Integrations, and the server asks for the devices, so the key stays on the server and `url` need only be reachable from there. A `[metamuse]` in an app's own configuration is not used while it is signed in to a server that keeps one. Set through the environment, it can be changed only there.
 
 ---
 

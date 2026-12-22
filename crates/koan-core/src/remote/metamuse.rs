@@ -37,11 +37,18 @@ const ARTIST: &str = "query($who: [ArtistRef!]!, $wait: Int!) {
 #[derive(Debug, Error)]
 pub enum MetamuseError {
     #[error("{0}")]
-    Http(#[from] reqwest::Error),
+    Http(reqwest::Error),
     #[error("it needs a key, or the key is wrong")]
     Key,
     #[error("it refused the question: {0}")]
     Refused(String),
+}
+
+/// Without the address, which a server's accounts may not all see.
+impl From<reqwest::Error> for MetamuseError {
+    fn from(e: reqwest::Error) -> Self {
+        Self::Http(e.without_url())
+    }
 }
 
 /// Who is asked about.
@@ -141,13 +148,22 @@ pub fn artist(
     let until = Instant::now() + patience;
     loop {
         let left = until.saturating_duration_since(Instant::now());
-        let answer: Artists = ask(
+        let answer = ask::<Artists>(
             service,
             &json!({ "query": ARTIST, "variables": {
                 "who": [who],
                 "wait": u64::try_from(left.min(HOLD).as_millis()).unwrap_or(0),
             } }),
-        )?;
+        );
+        let answer = match answer {
+            Ok(answer) => answer,
+            // Who it is was the harder half, and does not change.
+            Err(e) if known.mbid.is_some() => {
+                log::info!("metamuse, asked again: {e}");
+                return Ok(known);
+            }
+            Err(e) => return Err(e),
+        };
         let Some(lookup) = answer.artists.into_iter().next() else {
             return Ok(known);
         };
@@ -185,7 +201,9 @@ pub struct Setting {
 pub enum SetError {
     #[error("Could not use metamuse at {url}: {why}.")]
     Unusable { url: String, why: MetamuseError },
-    #[error("metamuse's address is set in this machine's environment, which only it can change.")]
+    #[error(
+        "metamuse's address or key is set in the machine's environment, and can only be changed there."
+    )]
     Environment,
     #[error(transparent)]
     Config(#[from] ConfigError),
@@ -193,7 +211,9 @@ pub enum SetError {
     Server(#[from] SubsonicError),
 }
 
-/// The signed-in server, where it keeps metamuse for its devices.
+/// The signed-in server, where it keeps metamuse for its devices. It is then
+/// the only one asked, whatever this device's own configuration says, so what
+/// is shown and changed is what is used.
 pub fn keeper() -> Option<std::sync::Arc<SubsonicClient>> {
     let cfg = Config::cached();
     if !cfg.remote.enabled {
@@ -235,33 +255,46 @@ pub fn set(url: &str, key: &str) -> Result<(), SetError> {
     } else {
         server.koan_metamuse_connect(url, key)?;
     }
-    // One of this device's own would be asked before the server's.
-    Config::persist(|cfg| cfg.metamuse = MetamuseConfig::default())?;
     Ok(())
 }
 
 /// Keeps `url` and `key` on this machine, once metamuse has answered there.
 pub fn set_here(url: &str, key: &str) -> Result<(), SetError> {
-    let mut wanted = MetamuseConfig {
-        url: url.trim().trim_end_matches('/').to_owned(),
-        key: key.trim().to_owned(),
-    };
+    if std::env::var_os("KOAN_METAMUSE__URL").is_some() {
+        return Err(SetError::Environment);
+    }
+    let held = std::env::var("KOAN_METAMUSE__KEY").ok();
+    let mut wanted = wanted(url, key, held.as_deref())?;
     if wanted.is_set() {
-        if !wanted.url.contains("://") {
-            wanted.url = format!("https://{}", wanted.url);
-        }
         check(&wanted).map_err(|why| SetError::Unusable {
             url: wanted.url.clone(),
             why,
         })?;
-    } else {
-        wanted.key.clear();
     }
-    if std::env::var_os("KOAN_METAMUSE__URL").is_some() {
-        return Err(SetError::Environment);
+    if held.is_some() {
+        wanted.key.clear();
     }
     Config::persist(|cfg| cfg.metamuse = wanted)?;
     Ok(())
+}
+
+/// What lookups would use, given `url` and `key`. `held` is a key from the
+/// environment, which is used over any saved one.
+fn wanted(url: &str, key: &str, held: Option<&str>) -> Result<MetamuseConfig, SetError> {
+    let (url, key) = (url.trim().trim_end_matches('/'), key.trim());
+    if url.is_empty() {
+        return Ok(MetamuseConfig::default());
+    }
+    let key = match held.map(str::trim) {
+        Some(held) if !key.is_empty() && key != held => return Err(SetError::Environment),
+        Some(held) => held,
+        None => key,
+    };
+    let scheme = if url.contains("://") { "" } else { "https://" };
+    Ok(MetamuseConfig {
+        url: format!("{scheme}{url}"),
+        key: key.to_owned(),
+    })
 }
 
 /// Whether metamuse is at this address and takes this key.
@@ -488,6 +521,48 @@ mod tests {
             sent.contains("Ones and Sixes") && !sent.contains("C'mon"),
             "{sent}"
         );
+    }
+
+    #[test]
+    fn who_an_artist_is_outlasts_a_failure_to_say_more() {
+        let (url, _served) = serve(vec![(200, lookup("10", "", "")), (502, "{}".into())]);
+        let service = MetamuseConfig {
+            url,
+            key: String::new(),
+        };
+        let answer = artist(&service, Who::Id("x"), Duration::from_secs(20)).unwrap();
+        assert_eq!(answer.mbid.as_deref(), Some("an-id"));
+        assert_eq!(answer.artist, None);
+    }
+
+    #[test]
+    fn a_failure_does_not_say_where_metamuse_is() {
+        let (url, _served) = serve(vec![(500, "{}".into())]);
+        let address = url.trim_start_matches("http://").to_owned();
+        for url in [url, "http://127.0.0.1:1".into()] {
+            let service = MetamuseConfig {
+                url,
+                key: String::new(),
+            };
+            let said = check(&service).unwrap_err().to_string();
+            assert!(
+                !said.contains(&address) && !said.contains("127.0.0.1"),
+                "{said}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_key_from_the_environment_is_the_one_tried() {
+        let key = |typed, held| wanted("host/", typed, held).map(|w| (w.url, w.key));
+        let with = |key: &str| ("https://host".to_owned(), key.to_owned());
+        assert_eq!(key("typed", None).unwrap(), with("typed"));
+        assert_eq!(key("", Some("held")).unwrap(), with("held"));
+        assert_eq!(key("held", Some("held")).unwrap(), with("held"));
+        assert!(matches!(
+            key("typed", Some("held")),
+            Err(SetError::Environment)
+        ));
     }
 
     #[test]

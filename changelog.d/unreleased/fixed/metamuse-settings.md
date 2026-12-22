@@ -1,0 +1,1 @@
+- **Metamuse in Settings is always the one in use.** An app signed in to a kōan server that keeps metamuse uses only the server's, and Integrations follows a change of account, or one made elsewhere. A failed lookup no longer tells other accounts the service's address.
