@@ -258,7 +258,7 @@ pub(super) fn album_info_node(
         (Tag::KoanNotesSource, info.source),
     ] {
         if let Some(value) = value {
-            node = node.child(XmlNode::scalar(tag, AttrValue::Str(value.into())));
+            node = node.child(XmlNode::scalar(tag, AttrValue::Str(value)));
         }
     }
     node
