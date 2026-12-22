@@ -1,0 +1,11 @@
+{#- A row that scrolls sideways under its heading, whose arrows turn it a page at a time. They are hidden where a finger does it and
+    where all of it is in sight, and one that has nowhere to go is disabled. -#}
+<div class="strip{{ attrs.classes() }}"{{ attrs }}>
+  <header><h2 class="section-title">{{ title }}</h2>
+    <div class="turns" hidden>
+      <button type="button" class="icon-button" aria-label="{{ back }}" data-on:click="{{ self.turn(false) }}">{{ crate::icon::CHEVRON_LEFT.svg(20) }}</button>
+      <button type="button" class="icon-button" aria-label="{{ on }}" data-on:click="{{ self.turn(true) }}">{{ crate::icon::CHEVRON_RIGHT.svg(20) }}</button>
+    </div>
+  </header>
+  <ul data-init="{{ crate::strip::WATCH }}" data-on:scroll="el._kitturns?.()">{{ content }}</ul>
+</div>

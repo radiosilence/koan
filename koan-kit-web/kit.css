@@ -1411,6 +1411,139 @@
     @apply gap-1 text-meta;
   }
 
+  /* A row that scrolls sideways out to both edges of the page. Its tiles are as wide as those of a grid of
+   * `minmax(160px, 1fr)` columns 18px apart, which has a column more for every 178px. */
+  .strip {
+    container-type: inline-size;
+  }
+
+  .strip > header {
+    @apply flex items-center justify-between gap-3;
+  }
+
+  .strip > header > .turns {
+    @apply flex flex-none gap-1 [&[hidden]]:hidden;
+
+    @media (pointer: coarse) {
+      @apply hidden;
+    }
+  }
+
+  .strip > ul {
+    --strip-tile: 100cqw;
+    @apply flex list-none gap-[18px] overflow-x-auto overscroll-x-contain;
+    margin: 0 calc(-1 * var(--strip-gutter, 16px));
+    padding: 0 var(--strip-gutter, 16px);
+    scroll-padding-inline: var(--strip-gutter, 16px);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+
+    @container (width >= 338px) {
+      --strip-tile: calc((100cqw - 18px) / 2);
+    }
+
+    @container (width >= 516px) {
+      --strip-tile: calc((100cqw - 36px) / 3);
+    }
+
+    @container (width >= 694px) {
+      --strip-tile: calc((100cqw - 54px) / 4);
+    }
+
+    @container (width >= 872px) {
+      --strip-tile: calc((100cqw - 72px) / 5);
+    }
+
+    @container (width >= 1050px) {
+      --strip-tile: calc((100cqw - 90px) / 6);
+    }
+
+    @container (width >= 1228px) {
+      --strip-tile: calc((100cqw - 108px) / 7);
+    }
+
+    @container (width >= 1406px) {
+      --strip-tile: calc((100cqw - 126px) / 8);
+    }
+
+    @container (width >= 1584px) {
+      --strip-tile: calc((100cqw - 144px) / 9);
+    }
+
+    @container (width >= 1762px) {
+      --strip-tile: calc((100cqw - 162px) / 10);
+    }
+
+    @container (width >= 1940px) {
+      --strip-tile: calc((100cqw - 180px) / 11);
+    }
+
+    @container (width >= 2118px) {
+      --strip-tile: calc((100cqw - 198px) / 12);
+    }
+  }
+
+  .strip > ul > li {
+    flex: none;
+    width: var(--strip-tile);
+    scroll-snap-align: start;
+  }
+
+  /* Pictures whole over the page, one to a window. */
+  dialog.viewer {
+    @apply fixed inset-0 m-0 size-full max-h-none max-w-none overflow-hidden border-0 bg-bg/95 p-0;
+  }
+
+  dialog.viewer > ul {
+    @apply m-0 flex size-full list-none overflow-x-auto overscroll-contain p-0;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  dialog.viewer > ul > li {
+    @apply grid size-full flex-none place-items-center;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  dialog.viewer figure {
+    @apply m-0 grid max-w-full justify-items-center gap-3 px-12 max-[40rem]:px-0;
+  }
+
+  dialog.viewer img {
+    @apply h-auto w-auto max-w-full object-contain;
+    max-height: calc(100dvh - 9rem);
+  }
+
+  dialog.viewer figcaption {
+    @apply max-w-full px-4 text-center text-meta text-muted wrap-anywhere;
+  }
+
+  dialog.viewer > button {
+    @apply absolute;
+  }
+
+  dialog.viewer > .close {
+    top: max(0.5rem, env(safe-area-inset-top));
+    right: 0.5rem;
+  }
+
+  dialog.viewer > :is(.back, .on) {
+    @apply top-1/2 -translate-y-1/2;
+
+    @media (pointer: coarse) {
+      @apply hidden;
+    }
+  }
+
+  dialog.viewer > .back {
+    left: 0.25rem;
+  }
+
+  dialog.viewer > .on {
+    right: 0.25rem;
+  }
+
   /* The heading of a section of a page: the body's size, set apart by its colour and the room over it. */
   .section-title {
     @apply mt-4 mb-3 text-body font-normal text-strong lowercase;
