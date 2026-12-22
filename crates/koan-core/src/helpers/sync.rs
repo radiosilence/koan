@@ -248,7 +248,9 @@ fn walk_library(
         && let Some(version) = version
     {
         sync::set_library_version(db, url, username, version)?;
-        if let Some(before) = before {
+        if library.metadata_failed == 0
+            && let Some(before) = before
+        {
             sync::record_exact_walk(db, client, url, &before.version);
         }
     }

@@ -134,6 +134,11 @@ pub struct SyncResult {
     /// Tracks the server listed that could not be written. Counts against
     /// completeness the same way.
     pub tracks_failed: usize,
+    /// Albums and artists whose own details could not be written. The walk
+    /// is still complete, but its copy is not an exact one, so no version is
+    /// recorded for `koanChanges` to be asked since: the server would never
+    /// send them again.
+    pub metadata_failed: usize,
     /// Tracks removed because the server no longer has them.
     pub tracks_removed: usize,
     /// How long the finishing steps took, for the log and for measuring.
@@ -321,7 +326,17 @@ pub fn sync_changes(
         still_open(db)?;
         queries::remove_named_remote(&db.conn, &gone, &live)?
     };
-    result.artists_synced = enrich_artists(db, &changes.artist)?;
+    let (enriched, failed) = enrich_artists(db, &changes.artist)?;
+    result.artists_synced = enriched;
+    result.metadata_failed += failed;
+    if result.metadata_failed > 0 {
+        log::warn!(
+            "details of {} changed albums and artists were not written; \
+             walking the library instead",
+            result.metadata_failed
+        );
+        return Ok(None);
+    }
     if !changes.album.is_empty() {
         still_open(db)?;
         queries::fill_album_dates(&db.conn).map_err(DbError::from)?;
@@ -949,16 +964,18 @@ fn sync_by_album(
 /// Best-effort: a library that synced its tracks fine should not fail because
 /// one artist row could not be updated.
 fn write_artists(db: &Database, artists: &[SubsonicArtist], result: &mut SyncResult) {
-    let written = || -> Result<usize, crate::db::connection::DbError> {
+    let written = || -> Result<(usize, usize), crate::db::connection::DbError> {
         let tx = queries::write_transaction(&db.conn)?;
         let enriched = enrich_artists(db, artists)?;
         tx.commit()?;
         Ok(enriched)
     };
-    let enriched = match written() {
-        Ok(enriched) => enriched,
+    let (enriched, failed) = match written() {
+        Ok(written) => written,
         Err(e) => {
             log::warn!("failed to record artist metadata: {e}");
+            result.artists_synced = 0;
+            result.metadata_failed += artists.len();
             return;
         }
     };
@@ -966,6 +983,7 @@ fn write_artists(db: &Database, artists: &[SubsonicArtist], result: &mut SyncRes
         queries::library_written();
     }
     result.artists_synced = enriched;
+    result.metadata_failed += failed;
     log::info!("recorded metadata for {enriched} artists");
 }
 
@@ -980,12 +998,12 @@ fn still_open(db: &Database) -> Result<(), crate::db::connection::DbError> {
     Ok(())
 }
 
-/// [`write_artists`], in the caller's transaction. How many were recorded.
-/// Fails only when the transaction is lost.
+/// [`write_artists`], in the caller's transaction. How many were recorded,
+/// and how many could not be. Fails only when the transaction is lost.
 fn enrich_artists(
     db: &Database,
     artists: &[SubsonicArtist],
-) -> Result<usize, crate::db::connection::DbError> {
+) -> Result<(usize, usize), crate::db::connection::DbError> {
     let mut enriched = 0;
     for artist in artists {
         still_open(db)?;
@@ -1004,7 +1022,7 @@ fn enrich_artists(
         }
     }
     still_open(db)?;
-    Ok(enriched)
+    Ok((enriched, artists.len() - enriched))
 }
 
 /// Write one batch of fetched albums in a single transaction.
@@ -1024,7 +1042,7 @@ fn write_albums(
     Ok(())
 }
 
-/// [`write_albums`], in the caller's transaction. A song that could not be
+/// [`write_albums`], in the caller's transaction. What could not be
 /// written is counted in `result`; fails only when the transaction is lost,
 /// with nothing written after it.
 fn write_albums_within(
@@ -1111,6 +1129,7 @@ fn write_albums_within(
                 .map(|l| l.name.as_str())
                 .find(|l| !l.is_empty()),
         ) {
+            result.metadata_failed += 1;
             log::warn!("failed to record album metadata for {}: {}", album.name, e);
         }
     }
