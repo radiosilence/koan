@@ -1276,7 +1276,7 @@ mod tests {
     fn a_slow_lookup_does_not_undo_what_was_gathered_meanwhile() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("koan.db");
-        let db = Database::open(&path).unwrap();
+        let db = crate::db::connection::Database::open(&path).unwrap();
         crate::db::schema::create_tables(&db.conn).unwrap();
         db.conn
             .execute("INSERT INTO artists (id, name) VALUES (1, 'Low')", [])
