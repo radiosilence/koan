@@ -1881,6 +1881,9 @@ pub struct SubsonicArtistInfo {
     /// Whether `koanArtistImage` has a photograph for the artist.
     #[serde(default)]
     pub koan_image: bool,
+    /// False where the server has no metamuse, so that nothing here says
+    /// nothing of the artist. `None` from a server that does not say.
+    pub koan_asked: Option<bool>,
 }
 
 /// The play queue the account saved on the server: `getPlayQueue` names the

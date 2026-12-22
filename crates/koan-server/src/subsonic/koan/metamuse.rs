@@ -294,6 +294,7 @@ mod tests {
         let (_, body) = get_response(app.clone(), &ask).await;
         assert!(body.contains("\"status\":\"ok\""), "{body}");
         assert!(!body.contains("biography"), "{body}");
+        assert!(body.contains("\"koanAsked\":false"), "{body}");
         let (_, body) = get_response(app, &format!("/rest/koanMetamuseArtist?{MATE}")).await;
         assert!(body.contains("\"status\":\"failed\""), "{body}");
     }

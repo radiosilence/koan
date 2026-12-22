@@ -123,6 +123,24 @@ impl ArtistInfo {
         now - self.fetched_at > self.holds(served)
     }
 
+    /// What to store of this, found in place of `held` by a lookup of kind
+    /// `when`. Only a refresh, which is refused where it would lose something,
+    /// stands by itself.
+    fn settled(self, held: Option<&Self>, when: Look) -> Self {
+        match when {
+            Look::Stale => self.or(held),
+            // All but the photograph, whose address is dead.
+            Look::Replace => self.or(held
+                .map(|held| Self {
+                    image_url: None,
+                    image_credit: None,
+                    ..held.clone()
+                })
+                .as_ref()),
+            Look::Afresh => self,
+        }
+    }
+
     /// With what this lacks taken from `held`: a source that did not answer
     /// looks the same as one with nothing.
     fn or(mut self, held: Option<&Self>) -> Self {
@@ -246,17 +264,17 @@ fn look(
     if let Some((client, id)) = &served {
         match from_server(client, id, now, when == Look::Afresh) {
             Ok(info) => {
-                // One without a metamuse has nothing for anybody.
-                let info = if when == Look::Stale {
-                    info.or(held.as_ref())
-                } else {
-                    info
-                };
+                let info = info.settled(held.as_ref(), when);
                 if when == Look::Afresh && info.lacks(held.as_ref()) {
                     return Err(ArtistInfoError::Nothing);
                 }
                 keep_found(pool, artist_id, held.as_ref(), &info)?;
                 return Ok(Some(info));
+            }
+            Err(ArtistInfoError::Nowhere)
+                if metamuse::keeper().is_some() && asker != Asker::Walk =>
+            {
+                return Ok(held);
             }
             // Its metamuse is the one that would be asked from here.
             Err(e) if metamuse::keeper().is_some() => {
@@ -279,9 +297,9 @@ fn look(
     };
 
     let found = match look_up(&subject, now, asker, when != Look::Stale) {
-        Ok((info, mbid)) if when == Look::Stale => Ok((info.or(held.as_ref()), mbid)),
+        Ok((info, mbid)) => Ok((info.settled(held.as_ref(), when), mbid)),
         Err(ArtistInfoError::Nowhere) if asker != Asker::Walk => return Ok(held),
-        found => found,
+        Err(e) => Err(e),
     };
     if let Ok((_, Some(mbid))) = &found
         && subject.mbid.is_none()
@@ -327,8 +345,9 @@ fn from_server(
     refresh: bool,
 ) -> Result<ArtistInfo, ArtistInfoError> {
     let answer = patiently(refresh, || client.get_artist_info2(id, refresh))?;
+    let asked = answer.koan_asked != Some(false);
     let bio = answer.biography.filter(|b| !b.trim().is_empty());
-    Ok(ArtistInfo {
+    let info = ArtistInfo {
         bio_url: answer.koan_bio_url.filter(|_| bio.is_some()),
         bio,
         // Where the photograph came from, standing for it: it is fetched
@@ -338,7 +357,11 @@ fn from_server(
             .filter(|u| answer.koan_image && !u.is_empty()),
         image_credit: answer.koan_image_credit.filter(|_| answer.koan_image),
         fetched_at: now,
-    })
+    };
+    if !asked && info.is_empty() {
+        return Err(ArtistInfoError::Nowhere);
+    }
+    Ok(info)
 }
 
 fn still_looking(e: &SubsonicError) -> bool {
@@ -766,8 +789,7 @@ fn walk(pool: &Pool) -> Ended {
         if let Ok(db) = pool.get() {
             sweep_photos(&db.conn);
         }
-        // A server signed in to may be yet to say that it keeps one.
-        return if nowhere && crate::config::Config::cached().remote.enabled {
+        return if nowhere && unheard() {
             Ended::Later
         } else {
             Ended::Through
@@ -793,6 +815,8 @@ fn walk(pool: &Pool) -> Ended {
         }
         match look_up_ahead(pool, artist_id) {
             Ok(()) => failures = 0,
+            // The server has no metamuse, for this artist or any other.
+            Err(ArtistInfoError::Nowhere) => break,
             Err(ArtistInfoError::Unfinished) => {
                 failures = 0;
                 unfinished = true;
@@ -826,6 +850,15 @@ fn walk(pool: &Pool) -> Ended {
         return Ended::Later;
     }
     ended
+}
+
+/// Whether there is a server signed in to that is yet to say what it offers.
+fn unheard() -> bool {
+    let cfg = crate::config::Config::cached();
+    cfg.remote.enabled
+        && crate::helpers::subsonic_client(&cfg).is_some_and(|client| {
+            crate::remote::profile::probed(client.auth()).is_none_or(|p| p.extensions_unread)
+        })
 }
 
 fn in_library(pool: &Pool, artist_id: i64) -> Result<bool, ArtistInfoError> {
@@ -975,6 +1008,9 @@ fn look_up(
     }
     let known = if let Some(server) = metamuse::keeper() {
         match patiently(refresh, || server.koan_metamuse_artist(who, refresh)) {
+            Ok(answer) if answer.koan_asked == Some(false) => {
+                return Err(ArtistInfoError::Nowhere);
+            }
             Ok(answer) => from_keeper(answer),
             Err(e) if still_looking(&e) => return Err(ArtistInfoError::Unfinished),
             Err(e) => return Err(e.into()),
@@ -1013,9 +1049,11 @@ fn from_keeper(answer: crate::remote::client::SubsonicArtistInfo) -> metamuse::A
         mbid: filled(answer.music_brainz_id),
         bio_url: filled(answer.koan_bio_url).filter(|_| bio.is_some()),
         image_credit: answer.koan_image_credit.filter(|_| image_url.is_some()),
+        // A server too old to say who was asked gives nothing where metamuse
+        // is still looking, or has only one of the two.
+        unfinished: answer.koan_asked.is_none() && bio.is_none() && image_url.is_none(),
         bio,
         image_url,
-        unfinished: false,
     }
 }
 
@@ -1177,6 +1215,30 @@ mod tests {
         assert_eq!(found.bio_url, held.bio_url);
         assert_eq!(found.image_url.as_deref(), Some("https://new"));
         assert_eq!(found.fetched_at, 9);
+    }
+
+    #[test]
+    fn a_dead_photograph_goes_and_the_biography_stays() {
+        let held = ArtistInfo {
+            bio: Some("A band.".into()),
+            image_url: Some("https://dead".into()),
+            image_credit: Some("Ann".into()),
+            ..Default::default()
+        };
+        let info = ArtistInfo::default().settled(Some(&held), Look::Replace);
+        assert_eq!(info.bio, held.bio);
+        assert_eq!((info.image_url, info.image_credit), (None, None));
+    }
+
+    #[test]
+    fn an_old_servers_empty_answer_is_not_taken_for_a_miss() {
+        let answer = crate::remote::client::SubsonicArtistInfo::default();
+        assert!(from_keeper(answer.clone()).unfinished);
+        let asked = crate::remote::client::SubsonicArtistInfo {
+            koan_asked: Some(true),
+            ..answer
+        };
+        assert!(!from_keeper(asked).unfinished);
     }
 
     #[test]
