@@ -179,6 +179,10 @@ mod tests {
         assert!(html.contains("data-preserve-attr=\"open\""), "{html}");
         assert_eq!(html.matches("data-whole=\"/1\"").count(), 1, "{html}");
         assert!(html.contains("<img src=\"/1s\""), "small first: {html}");
+        assert!(
+            html.contains("data-on:load=\"el.hidden = false, "),
+            "the whole picture shows where the small one failed: {html}"
+        );
         for script in [OPEN, KEYS, SHOWN, FETCH, SETTLED] {
             assert!(!script.contains('"'), "{script}");
         }
