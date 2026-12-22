@@ -1631,8 +1631,11 @@ impl SubsonicClient {
         picture: i64,
         whole: bool,
     ) -> Result<Option<Vec<u8>>, SubsonicError> {
-        let (picture, whole) = (picture.to_string(), whole.to_string());
-        let asked = [("id", artist), ("picture", &picture), ("whole", &whole)];
+        let asked = [
+            ("id", artist),
+            ("picture", &picture.to_string()),
+            ("whole", &whole.to_string()),
+        ];
         // The server may have to fetch it first, and a full-size one is large.
         let patience = if whole {
             std::time::Duration::from_secs(150)

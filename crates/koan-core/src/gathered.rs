@@ -842,6 +842,7 @@ mod tests {
 
     #[test]
     fn a_picture_nobody_was_given_is_not_fetched() {
-        assert!(picture(1, true).unwrap().is_none());
+        let pool = Pool::new("/nonexistent/koan.db".into());
+        assert!(picture(&pool, 1, true).unwrap().is_none());
     }
 }
