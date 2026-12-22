@@ -30,7 +30,7 @@ use crate::db::pool::Pool;
 use crate::db::queries::gathered::{self as store, GatheredKind};
 use crate::remote::client::{SubsonicClient, SubsonicError};
 use crate::remote::metamuse::{self, About, Controversy, Gathered, MetamuseError, Review};
-use crate::remote::wikimedia;
+use crate::remote::photo;
 use crate::{album_info, artist_info};
 
 /// How long one question waits for sources that have not answered.
@@ -572,7 +572,7 @@ fn picture_id(url: &str) -> i64 {
 /// a slow line.
 static CLIENT: LazyLock<reqwest::blocking::Client> = LazyLock::new(|| {
     reqwest::blocking::Client::builder()
-        .user_agent(wikimedia::USER_AGENT)
+        .user_agent(photo::USER_AGENT)
         .https_only(true)
         .timeout(Duration::from_secs(60))
         .build()

@@ -208,7 +208,7 @@ pub(super) async fn get_artist_info2(
                     .ok_or_else(|| SubsonicError::not_found("Artist"))?;
                 (artist_id, mbid)
             };
-            // No connection is held while MusicBrainz and Wikimedia answer.
+            // No connection is held while metamuse answers.
             let look = if params.refreshes() {
                 koan_core::artist_info::refresh_by_id
             } else {
@@ -258,10 +258,12 @@ pub(super) fn artist_info_node(
     if let Some(credit) = image.and(info.image_credit.as_deref()) {
         node = node.child(text(Tag::KoanImageCredit, credit));
     }
+    let asked = koan_core::config::Config::cached().metamuse.is_set();
     node.child(XmlNode::scalar(
         Tag::KoanImage,
         AttrValue::Bool(kept && image.is_some()),
     ))
+    .child(XmlNode::scalar(Tag::KoanAsked, AttrValue::Bool(asked)))
 }
 
 pub(super) fn album_info_node(

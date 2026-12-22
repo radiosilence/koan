@@ -1079,7 +1079,7 @@ impl KoanEngine {
         self.0.clone().artist_info(artist_id).await
     }
 
-    /// The cache while fresh, otherwise MusicBrainz, Wikidata and Wikipedia.
+    /// The cache while fresh, otherwise the server or metamuse.
     /// Seconds on a miss; an artist nothing can be found for is the normal
     /// case, not an error.
     pub async fn fetch_artist_info(
@@ -1100,12 +1100,6 @@ impl KoanEngine {
     /// what it asks for, if anything. A refusal is a `BadArgument` whose message can be shown as it is.
     pub async fn set_metamuse(self: Arc<Self>, url: String, key: String) -> Result<(), KoanError> {
         self.0.clone().set_metamuse(url, key).await
-    }
-
-    /// Has artists looked up nowhere but at metamuse, or no longer. Kept where
-    /// `metamuse` says.
-    pub async fn set_metamuse_only(self: Arc<Self>, only: bool) -> Result<(), KoanError> {
-        self.0.clone().set_metamuse_only(only).await
     }
 
     /// Cached only, as `artist_info`.
@@ -4124,7 +4118,7 @@ mod types {
         pub errors: Vec<String>,
     }
 
-    /// An artist beyond the library: the opening of their Wikipedia article and
+    /// An artist beyond the library: what has been written about them and
     /// whether there is a photograph to ask for.
     #[uniffi::remote(Record)]
     pub struct ArtistInfo {
@@ -4932,9 +4926,6 @@ mod types {
         pub on_server: bool,
         /// Whether this account may change it.
         pub may_change: bool,
-        /// Whether nothing else is asked about artists. `None` where the server
-        /// is too old to have the choice.
-        pub only: Option<bool>,
     }
 
     /// A scanned folder, and what it contributed.

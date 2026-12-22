@@ -35,12 +35,10 @@
       <p>The relay sees the push token, the kind of push and the IP address of whoever is calling it. It does not see what you listen to, your account or which server you use. It keeps no request log. It keeps a one-way hash of a token only when the app signs out or is removed from the device, for up to a year, so that an old handle for that device stops working, and it keeps rate-limit counters, keyed by hashed tokens and by IP address, in memory only until each limit refills. Apple delivers the push and sees the token, as it does for every app. A server whose owner turns push off never uses the relay, and the app then asks for no notification permission. <a href="/docs/push/">Push and the relay</a> describes all of this in detail.</p>
 
       <h2>Public music databases</h2>
-      <p>To show lyrics and artist biographies and photos, kōan looks up the artist, album or track you are viewing in these public services. The request contains the names or MusicBrainz identifiers of that music and nothing that identifies you, though each service will see your IP address, as any website does.</p>
+      <p>To show lyrics, kōan looks up the track you are viewing at LRCLIB. What is written about artists and records, and their pictures, are looked up only where a metamuse service is set up on the device or its server, at the address you or the server's owner gave. A request contains the names or MusicBrainz identifiers of that music and nothing that identifies you, though each service will see the IP address of whoever asks, as any website does.</p>
       <ul>
         <li><a href="https://lrclib.net">LRCLIB</a>: lyrics</li>
-        <li><a href="https://musicbrainz.org">MusicBrainz</a>: artist and release identifiers (<a href="https://metabrainz.org/privacy">privacy policy</a>)</li>
-        <li><a href="https://www.wikidata.org">Wikidata</a>, <a href="https://en.wikipedia.org">Wikipedia</a> and <a href="https://commons.wikimedia.org">Wikimedia Commons</a>: artist biographies and photos (<a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy">privacy policy</a>)</li>
-        <li><a href="https://www.theaudiodb.com">TheAudioDB</a> and <a href="https://www.deezer.com">Deezer</a>: more pictures of an artist, where a metamuse service is set up on the device or its server (<a href="https://www.deezer.com/legal/personal-datas">Deezer's privacy policy</a>)</li>
+        <li>With a metamuse service, the pictures it names are loaded from where they are kept: <a href="https://commons.wikimedia.org">Wikimedia Commons</a> (<a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy">privacy policy</a>), <a href="https://www.theaudiodb.com">TheAudioDB</a>, <a href="https://www.discogs.com">Discogs</a> and <a href="https://www.deezer.com">Deezer</a> (<a href="https://www.deezer.com/legal/personal-datas">privacy policy</a>)</li>
       </ul>
 
       <h2>Contact</h2>

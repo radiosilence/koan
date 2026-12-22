@@ -3,9 +3,7 @@
 //! artists up at metamuse, which the server keeps for its devices and a device
 //! with no such server keeps for itself.
 
-use crate::components::{
-    Button, ButtonKind, CopyButton, CopyText, FieldWidth, Spinner, TextField, Toggle,
-};
+use crate::components::{Button, ButtonKind, CopyButton, CopyText, FieldWidth, Spinner, TextField};
 use crate::theme::{Icon, Look, Tone, TypeRole};
 use koan_kit::app::input::{InputEvent, InputState};
 use koan_kit::app::*;
@@ -208,31 +206,6 @@ impl IntegrationsPane {
                             field.update(cx, |s, cx| s.set_value("", window, cx));
                         }
                         pane.load_metamuse(cx);
-                    }
-                    Err(e) => pane.metamuse_error = Some(describe(&e)),
-                }
-                cx.notify();
-            })
-            .ok();
-        }));
-        cx.notify();
-    }
-
-    fn set_metamuse_only(&mut self, only: bool, cx: &mut Context<Self>) {
-        if self.metamuse_saving.is_some() {
-            return;
-        }
-        let engine = self.ctx.model.read(cx).engine().clone();
-        self.metamuse_error = None;
-        self.metamuse_saving = Some(cx.spawn(async move |this, cx| {
-            let set = engine.set_metamuse_only(only).await;
-            this.update(cx, |pane, cx| {
-                pane.metamuse_saving = None;
-                match set {
-                    Ok(()) => {
-                        if let Some(Ok(held)) = &mut pane.metamuse {
-                            held.only = Some(only);
-                        }
                     }
                     Err(e) => pane.metamuse_error = Some(describe(&e)),
                 }
@@ -476,18 +449,6 @@ impl IntegrationsPane {
                     held.url.clone()
                 };
                 rows.push(note(connected, Icon::Check, Tone::Ink, look));
-                if let Some(only) = held.only {
-                    let entity = entity.clone();
-                    rows.push(
-                        Toggle::new("only-metamuse", "Only use metamuse", only)
-                            .disabled(busy || !held.may_change)
-                            .on_change(move |on, _, cx| {
-                                let on = *on;
-                                entity.update(cx, |pane, cx| pane.set_metamuse_only(on, cx));
-                            })
-                            .into_any_element(),
-                    );
-                }
                 if held.may_change {
                     rows.push(buttons(
                         vec![
@@ -557,7 +518,7 @@ impl IntegrationsPane {
         section(
             Some("Metamuse"),
             rows,
-            Some(format!("Artists' biographies and photographs come from your metamuse service. MusicBrainz and Wikipedia are asked directly only where it falls short, and not at all while only metamuse is used. {kept} The key is only for a metamuse that asks for one.").into()),
+            Some(format!("What is written about artists and records, and their pictures, come from a metamuse service. Without one, kōan looks nothing up about them. {kept} The key is only for a metamuse that asks for one.").into()),
             look,
         )
     }
