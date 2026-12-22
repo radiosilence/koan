@@ -382,6 +382,9 @@
   .w-full {
     width: 100%;
   }
+  .max-w-1\/2 {
+    max-width: calc(1 / 2 * 100%);
+  }
   .max-w-4xl {
     max-width: var(--container-4xl);
   }
@@ -587,6 +590,9 @@
   }
   .pb-\[env\(safe-area-inset-bottom\)\] {
     padding-bottom: env(safe-area-inset-bottom);
+  }
+  .text-right {
+    text-align: right;
   }
   .text-body {
     font-size: var(--text-body);
