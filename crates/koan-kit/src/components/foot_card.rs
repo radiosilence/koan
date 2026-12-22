@@ -107,7 +107,7 @@ impl RenderOnce for ShellFoot {
             .bottom_0()
             .left_0()
             .right_0()
-            .occlude()
+            .map(|foot| super::over_pages(foot, cx))
             .pb(insets.bottom)
             .map(|foot| {
                 if phone {

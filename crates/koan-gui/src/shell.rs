@@ -673,14 +673,14 @@ impl Render for Shell {
         // under it, its height the room they leave at their end.
         let transport = {
             let transport = self.transport.clone();
-            move || {
+            move |cx: &App| {
                 div()
                     .id("desktop-foot")
                     .absolute()
                     .bottom_0()
                     .left_0()
                     .right_0()
-                    .occlude()
+                    .map(|foot| crate::components::over_pages(foot, cx))
                     .child(crate::components::Frost::foot())
                     .child(crate::components::foot_probe())
                     .child(
@@ -922,14 +922,14 @@ impl Render for Shell {
                                     .right_0()
                                     .flex()
                                     .flex_col()
-                                    .occlude()
+                                    .map(|bar| crate::components::over_pages(bar, cx))
                                     .child(crate::components::Frost::bar())
                                     .child(crate::components::bar_probe())
                                     .child(self.toolbar(window, cx))
                                     .child(self.banner.clone())
                                     .child(self.output_wait.clone()),
                             )
-                            .when(!washed, |d| d.child(transport())),
+                            .when(!washed, |d| d.child(transport(cx))),
                     )
                     .on_resize(cx.listener(|this, width: &Pixels, _, cx| {
                         this.sidebar_width = *width;
@@ -940,7 +940,7 @@ impl Render for Shell {
                     }),
                 ),
             )
-            .when(washed, |d| d.child(transport()))
+            .when(washed, |d| d.child(transport(cx)))
             .children(ask::presented(window, cx).map(|s| ask::layered(Layer::Sheet, s)))
             .children(ask::overlay(window, cx).map(|q| ask::layered(Layer::Question, q)))
             .children(crate::artwork::overlay(window, cx).map(|v| ask::layered(Layer::Sheet, v)))

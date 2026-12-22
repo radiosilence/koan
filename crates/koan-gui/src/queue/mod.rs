@@ -2395,6 +2395,7 @@ impl QueueView {
         let view = cx.weak_entity();
         self.list.scroll_under_drag(
             at,
+            page,
             move |at, _, cx| {
                 view.update(cx, |this, cx| {
                     // Carried off by hand, as by a scroll.
@@ -2555,6 +2556,8 @@ impl Render for QueueView {
                             })
                         })
                     })
+                    // The selection bar stands below the rows.
+                    .when(p.look.touch && self.picking, RowList::clear_of_foot)
                     .follow(&self.spot)
                     .named("queue")
                     .into_any_element()

@@ -1252,6 +1252,7 @@ impl PlaylistPage {
         let view = cx.weak_entity();
         self.list.scroll_under_drag(
             at,
+            page,
             move |at, _, cx| {
                 view.update(cx, |this, cx| this.aim(Some(at.y), cx)).ok();
             },

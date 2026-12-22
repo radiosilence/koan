@@ -41,14 +41,17 @@ const FASTEST: f32 = 1000.;
 /// The drag held over a list, and the list's scroll under it.
 #[derive(Default)]
 struct Held {
-    /// Where the drag stands.
+    /// Where the drag stands, and the page it scrolls the list from.
     at: Point<Pixels>,
+    page: Bounds<Pixels>,
     /// Whether the drag under way has been heard of, and the height it was
     /// lifted at, while it has not left the edge it was lifted in.
     heard: bool,
     lifted: Option<Pixels>,
     /// A step of the scroll is waiting on the next frame.
     stepping: bool,
+    /// The list has been drawn since the last step.
+    drawn: bool,
     /// What the bar and the foot cover of the list, and the view it is in,
     /// as last drawn.
     covered: (Pixels, Pixels),
@@ -57,9 +60,10 @@ struct Held {
 
 impl Held {
     /// How fast the list `area` scrolls under the drag, in points a second
-    /// down the rows; zero away from its edges.
+    /// down the rows; zero away from its edges, and outside the page. What
+    /// stands above or below the list on its page is past its edge.
     fn speed(&self, area: Bounds<Pixels>) -> f32 {
-        if !area.contains(&self.at) {
+        if !self.page.contains(&self.at) {
             return 0.0;
         }
         let y = self.at.y;
@@ -84,11 +88,11 @@ impl Held {
         (area.top() + self.covered.0, area.bottom() - self.covered.1)
     }
 
-    /// The drag moved to `at`.
-    fn moved(&mut self, at: Point<Pixels>, area: Bounds<Pixels>) {
-        self.at = at;
+    /// The drag moved to `at`, over or outside `page`.
+    fn moved(&mut self, at: Point<Pixels>, page: Bounds<Pixels>, area: Bounds<Pixels>) {
+        (self.at, self.page) = (at, page);
         if !std::mem::replace(&mut self.heard, true) {
-            self.lifted = area.contains(&at).then_some(at.y);
+            self.lifted = page.contains(&at).then_some(at.y);
         }
         let (top, foot) = self.shows(area);
         let edge = EDGE.min((foot - top) / 4.);
@@ -262,10 +266,14 @@ impl RowListState {
 
     /// The gap between `rows` rows that something let go at height `y` in
     /// the window lands in: before the row there in its upper half, after it
-    /// in its lower, the first above them all and the last below. `None`
-    /// while no row there is laid out.
+    /// in its lower, the first above them all and the last below. A height
+    /// past what shows of the list, over the bar, the foot or what stands
+    /// above or below it, is the nearest that shows. `None` while no row
+    /// there is laid out.
     pub fn gap_at(&self, y: Pixels, rows: usize) -> Option<usize> {
         let last = rows.checked_sub(1)?;
+        let (top, foot) = self.5.borrow().shows(self.0.viewport_bounds());
+        let y = y.min(foot).max(top);
         if self.row_bounds(0).is_some_and(|b| y < b.top()) {
             return Some(0);
         }
@@ -278,22 +286,23 @@ impl RowListState {
         })
     }
 
-    /// Hears that a drag the list takes has moved to `at`. While it is held
-    /// near the list's top or foot the list scrolls under it, a step a
-    /// frame and faster the nearer the edge, until the drag moves away or
-    /// ends, or the rows run out. `scrolled` is told where the drag stands
-    /// after each step: a finger held still sends no moves, and the rows
-    /// under it have changed.
+    /// Hears that a drag the list takes has moved to `at`, over or outside
+    /// the list's `page`. While it is held near the list's top or foot, or
+    /// past them on the page, the list scrolls under it, a step a frame and
+    /// faster the nearer the edge, until the drag moves away or ends, or the
+    /// rows run out. `scrolled` is told where the drag stands each time the
+    /// rows under it have moved: a finger held still sends no moves.
     pub fn scroll_under_drag(
         &self,
         at: Point<Pixels>,
+        page: Bounds<Pixels>,
         scrolled: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
         window: &Window,
         cx: &App,
     ) {
         let area = self.0.viewport_bounds();
         let mut held = self.5.borrow_mut();
-        held.moved(at, area);
+        held.moved(at, page, area);
         if held.stepping || held.speed(area) == 0.0 {
             return;
         }
@@ -319,12 +328,19 @@ impl RowListState {
                 return;
             }
             let stands = this.0.logical_scroll_top();
-            let at = this.5.borrow().at;
-            if from.is_some() {
+            let (at, speed, drawn) = {
+                let held = this.5.borrow();
+                (held.at, held.speed(this.0.viewport_bounds()), held.drawn)
+            };
+            // At its end, or off screen, where no layout holds it to its end.
+            if from.is_some() && (from == Some(stands) || !drawn) {
+                return;
+            }
+            // Moved off the page, a drag has no place in it to be told.
+            if from.is_some() && this.5.borrow().page.contains(&at) {
                 scrolled(at, window, cx);
             }
-            let speed = this.5.borrow().speed(this.0.viewport_bounds());
-            if speed == 0.0 || from == Some(stands) {
+            if speed == 0.0 {
                 return;
             }
             let now = cx.background_executor().now();
@@ -334,7 +350,7 @@ impl RowListState {
             this.0.scroll_by(px(speed * length.as_secs_f32()));
             let view = {
                 let mut held = this.5.borrow_mut();
-                held.stepping = true;
+                (held.stepping, held.drawn) = (true, false);
                 held.view
             };
             if let Some(view) = view {
@@ -427,6 +443,14 @@ impl RowList {
         self
     }
 
+    /// A list with something below it on its page that takes the foot's room
+    /// itself, a `SelectionBar`: nothing is drawn over its last rows, so it
+    /// leaves no room for the foot at its end.
+    pub fn clear_of_foot(mut self) -> Self {
+        self.under_foot = false;
+        self
+    }
+
     /// Holds the keyboard cursor at `spot` clear of the bar and the foot the
     /// rows pass under as the keys move it (`keep_clear`).
     pub fn follow(mut self, spot: &super::CursorSpot) -> Self {
@@ -458,6 +482,7 @@ impl RenderOnce for RowList {
             let mut held = self.state.5.borrow_mut();
             held.covered = (under_bar, under_foot);
             held.view = Some(window.current_view());
+            held.drawn = true;
             if !cx.has_active_drag() {
                 (held.heard, held.lifted) = (false, None);
             }
@@ -598,30 +623,53 @@ mod tests {
         }
     }
 
-    /// A list whose rows are dragged within it.
+    /// A page whose list's rows are dragged within it, a shell's foot over
+    /// its end, beside something that is not the page.
     struct Reordered {
         list: RowListState,
+        rows: usize,
         gap: Option<usize>,
         dropped: Option<usize>,
+        /// How many times the rows were told to have moved under the drag.
+        told: usize,
+        /// The page is off screen, another in its place.
+        away: bool,
+        /// Something stands below the list on its page, above the foot.
+        picking: bool,
     }
 
     const ROWS: usize = 200;
     const TALL: f32 = 20.;
+    /// The foot's height, and that of what stands above it while picking.
+    const FOOT: f32 = 100.;
+    const PICKS: f32 = 60.;
+    /// The page's width.
+    const WIDE: f32 = 300.;
 
     impl Render for Reordered {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            div()
-                .size_full()
+            let page = div()
+                .w(px(WIDE))
+                .h_full()
+                .flex()
+                .flex_col()
                 .on_drag_move::<Lifted>(cx.listener(
                     |this, e: &DragMoveEvent<Lifted>, window, cx| {
                         let at = e.event.position;
-                        this.gap = this.list.gap_at(at.y, ROWS);
+                        let rows = this.rows;
+                        this.gap = e
+                            .bounds
+                            .contains(&at)
+                            .then(|| this.list.gap_at(at.y, rows))
+                            .flatten();
                         let view = cx.weak_entity();
                         this.list.scroll_under_drag(
                             at,
+                            e.bounds,
                             move |at, _, cx| {
                                 view.update(cx, |this, _| {
-                                    this.gap = this.list.gap_at(at.y, ROWS);
+                                    this.told += 1;
+                                    this.gap = this.list.gap_at(at.y, rows);
                                 })
                                 .ok();
                             },
@@ -631,38 +679,83 @@ mod tests {
                     },
                 ))
                 .on_drop(cx.listener(|this, _: &Lifted, _, _| this.dropped = this.gap))
-                .child(RowList::new(&self.list, |ix, _, _| {
+                .child(
+                    div().flex_1().min_h_0().child(
+                        RowList::new(&self.list, |ix, _, _| {
+                            div()
+                                .id(ix)
+                                .h(px(TALL))
+                                .w_full()
+                                .on_drag(Lifted, |_, _, _, cx| cx.new(|_| Lifted))
+                                .into_any_element()
+                        })
+                        .under_foot()
+                        .when(self.picking, RowList::clear_of_foot),
+                    ),
+                )
+                .when(self.picking, |d| d.child(div().h(px(PICKS + FOOT))));
+            div()
+                .size_full()
+                .when(!self.away, |d| d.child(page))
+                .child(super::super::over_pages(
                     div()
-                        .id(ix)
-                        .h(px(TALL))
-                        .w_full()
-                        .on_drag(Lifted, |_, _, _, cx| cx.new(|_| Lifted))
-                        .into_any_element()
-                }))
+                        .absolute()
+                        .bottom_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(FOOT))
+                        .child(super::super::foot_probe()),
+                    cx,
+                ))
         }
     }
 
-    fn reordered(cx: &mut TestAppContext) -> (Entity<Reordered>, &mut VisualTestContext) {
+    fn reordered(
+        rows: usize,
+        cx: &mut TestAppContext,
+    ) -> (Entity<Reordered>, &mut VisualTestContext) {
         cx.update(crate::theme::init);
         let list = RowListState::new();
-        list.reset(ROWS, RowKind::Line);
+        list.reset(rows, RowKind::Line);
         let (page, cx) = cx.add_window_view(|_, _| Reordered {
             list,
+            rows,
             gap: None,
             dropped: None,
+            told: 0,
+            away: false,
+            picking: false,
         });
         cx.run_until_parked();
+        // The foot's height reaches the page by the next frame.
+        frames(2, cx);
         (page, cx)
     }
 
+    /// The height the foot starts at.
+    fn foot(cx: &mut VisualTestContext) -> Pixels {
+        cx.update(|window, _| window.viewport_size().height) - px(FOOT)
+    }
+
     fn touch(phase: TouchPhase, y: Pixels, cx: &mut VisualTestContext) {
+        touch_at(phase, point(px(100.), y), cx);
+    }
+
+    fn touch_at(phase: TouchPhase, position: Point<Pixels>, cx: &mut VisualTestContext) {
         cx.simulate_event(TouchEvent {
             id: TouchId(1),
-            position: point(px(100.), y),
+            position,
             phase,
             ..Default::default()
         });
         cx.run_until_parked();
+    }
+
+    /// A row lifted from the middle of the screen, clear of both ends.
+    fn lift(cx: &mut VisualTestContext) {
+        hold(px(110.), cx);
+        touch(TouchPhase::Moved, px(200.), cx);
+        assert!(cx.update(|_, cx| cx.has_active_drag()), "the row lifted");
     }
 
     /// A finger resting on the row at `y` until the row can lift.
@@ -695,11 +788,9 @@ mod tests {
     /// in the gap then under the finger.
     #[gpui::test]
     fn a_row_held_at_the_foot_scrolls_the_list(cx: &mut TestAppContext) {
-        let (page, cx) = reordered(cx);
-        let foot = cx.update(|window, _| window.viewport_size().height);
-        hold(px(110.), cx);
-        touch(TouchPhase::Moved, px(200.), cx);
-        assert!(cx.update(|_, cx| cx.has_active_drag()), "the row lifted");
+        let (page, cx) = reordered(ROWS, cx);
+        let foot = foot(cx);
+        lift(cx);
         frames(3, cx);
         assert_eq!(frames(3, cx), 0, "nothing scrolls away from the ends");
         assert_eq!(top(&page, cx), 0);
@@ -733,10 +824,9 @@ mod tests {
     /// no frames, and lands after the last row; the way up is the same.
     #[gpui::test]
     fn a_row_held_past_the_last_row_stops_there(cx: &mut TestAppContext) {
-        let (page, cx) = reordered(cx);
-        let foot = cx.update(|window, _| window.viewport_size().height);
-        hold(px(110.), cx);
-        touch(TouchPhase::Moved, px(200.), cx);
+        let (page, cx) = reordered(ROWS, cx);
+        let foot = foot(cx);
+        lift(cx);
         touch(TouchPhase::Moved, foot - px(1.), cx);
         frames(600, cx);
         assert_eq!(frames(5, cx), 0, "still asking for frames at the end");
@@ -754,8 +844,8 @@ mod tests {
     /// carried on toward the foot.
     #[gpui::test]
     fn a_row_lifted_at_the_foot_waits_to_be_carried_on(cx: &mut TestAppContext) {
-        let (page, cx) = reordered(cx);
-        let foot = cx.update(|window, _| window.viewport_size().height);
+        let (page, cx) = reordered(ROWS, cx);
+        let foot = foot(cx);
         hold(foot - px(50.), cx);
         touch(TouchPhase::Moved, foot - px(62.), cx);
         assert!(cx.update(|_, cx| cx.has_active_drag()), "the row lifted");
@@ -766,11 +856,117 @@ mod tests {
         assert!(top(&page, cx) > 0);
     }
 
+    /// Held over the foot, where a thumb at the end of a page is, a row goes
+    /// on scrolling the list, its gap among the rows that show, and lands
+    /// there when it is let go.
+    #[gpui::test]
+    fn a_row_let_go_over_the_foot_lands_at_its_gap(cx: &mut TestAppContext) {
+        let (page, cx) = reordered(ROWS, cx);
+        let foot = foot(cx);
+        lift(cx);
+        touch(TouchPhase::Moved, foot + px(FOOT / 2.), cx);
+        frames(30, cx);
+        assert!(top(&page, cx) > 10, "{}", top(&page, cx));
+        let gap = page.read_with(cx, |p, _| p.gap).expect("a gap");
+        let before = page.read_with(cx, |p, _| p.list.row_bounds(gap - 1));
+        assert!(before.is_some_and(|row| row.top() < foot), "{before:?}");
+        touch(TouchPhase::Ended, foot + px(FOOT / 2.), cx);
+        assert_eq!(page.read_with(cx, |p, _| p.dropped), Some(gap));
+    }
+
+    /// The foot takes the pointer from the page again once nothing is
+    /// dragged.
+    #[gpui::test]
+    fn the_foot_blocks_a_press_with_nothing_dragged(cx: &mut TestAppContext) {
+        let (_, cx) = reordered(ROWS, cx);
+        let foot = foot(cx);
+        hold(foot + px(FOOT / 2.), cx);
+        touch(TouchPhase::Moved, px(200.), cx);
+        assert!(!cx.update(|_, cx| cx.has_active_drag()));
+    }
+
+    /// With the selection bar below the list, its rows down to the bar take
+    /// a drop without running away, and over the bar the drag keeps a gap.
+    #[gpui::test]
+    fn a_row_over_what_stands_below_the_list_keeps_its_gap(cx: &mut TestAppContext) {
+        let (page, cx) = reordered(ROWS, cx);
+        page.update(cx, |p, cx| {
+            p.picking = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let end = foot(cx) - px(PICKS);
+        lift(cx);
+        touch(TouchPhase::Moved, end - EDGE - px(4.), cx);
+        frames(10, cx);
+        assert_eq!(top(&page, cx), 0, "scrolled away from its end");
+
+        touch(TouchPhase::Moved, end + px(PICKS / 2.), cx);
+        frames(30, cx);
+        assert!(top(&page, cx) > 10, "{}", top(&page, cx));
+        let gap = page.read_with(cx, |p, _| p.gap).expect("a gap");
+        assert!(gap < ROWS / 2, "{gap}: the end of the list");
+        touch(TouchPhase::Ended, end + px(PICKS / 2.), cx);
+        assert_eq!(page.read_with(cx, |p, _| p.dropped), Some(gap));
+    }
+
+    /// Carried off its page while the list scrolls, a drag leaves no gap
+    /// behind, and the list stops.
+    #[gpui::test]
+    fn a_row_carried_off_its_page_has_no_gap(cx: &mut TestAppContext) {
+        let (page, cx) = reordered(ROWS, cx);
+        let foot = foot(cx);
+        lift(cx);
+        touch(TouchPhase::Moved, foot - px(5.), cx);
+        frames(10, cx);
+        assert!(top(&page, cx) > 0);
+        touch_at(TouchPhase::Moved, point(px(WIDE + 50.), foot - px(5.)), cx);
+        frames(2, cx);
+        let stopped = top(&page, cx);
+        assert_eq!(frames(5, cx), 0);
+        assert_eq!(top(&page, cx), stopped);
+        assert_eq!(page.read_with(cx, |p, _| p.gap), None);
+    }
+
+    /// A list with nowhere to scroll tells of no move: the queue stops
+    /// following what plays only when its rows are carried off.
+    #[gpui::test]
+    fn a_list_that_fits_tells_of_no_move(cx: &mut TestAppContext) {
+        let (page, cx) = reordered(12, cx);
+        let foot = foot(cx);
+        lift(cx);
+        touch(TouchPhase::Moved, foot - px(5.), cx);
+        frames(10, cx);
+        assert_eq!(frames(5, cx), 0);
+        assert_eq!(page.read_with(cx, |p, _| p.told), 0);
+        assert_eq!(page.read_with(cx, |p, _| p.gap), Some(12));
+    }
+
+    /// A list whose page is put away with a drag held at its foot stays
+    /// where it was.
+    #[gpui::test]
+    fn a_list_off_screen_stops_scrolling(cx: &mut TestAppContext) {
+        let (page, cx) = reordered(ROWS, cx);
+        let foot = foot(cx);
+        lift(cx);
+        touch(TouchPhase::Moved, foot - px(5.), cx);
+        frames(10, cx);
+        page.update(cx, |p, cx| {
+            p.away = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let left = top(&page, cx);
+        frames(60, cx);
+        assert_eq!(frames(5, cx), 0, "still asking for frames off screen");
+        assert!(top(&page, cx) <= left + 1, "{left} to {}", top(&page, cx));
+    }
+
     /// The blank above the first row is the start and below the last the
     /// end; over a row, its upper half is before it and its lower after.
     #[gpui::test]
     fn a_gap_is_told_by_height(cx: &mut TestAppContext) {
-        let (page, cx) = reordered(cx);
+        let (page, cx) = reordered(ROWS, cx);
         let gap = |y: f32, rows: usize, cx: &mut VisualTestContext| {
             page.read_with(cx, |p, _| p.list.gap_at(px(y), rows))
         };

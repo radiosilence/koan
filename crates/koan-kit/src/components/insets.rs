@@ -12,8 +12,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, Global, IntoElement, ParentElement, Pixels, RenderOnce, Styled, Window, WindowId, canvas,
-    div, px,
+    App, Global, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Styled,
+    Window, WindowId, canvas, div, px,
 };
 
 use super::{Animated, AnimatedQuad, CursorSpot, Ease, SHADED, ScrollSource, ShaderProgram};
@@ -178,6 +178,18 @@ fn set_page_insets(insets: PageInsets, window: &mut Window, cx: &mut App) {
     edges_mut(window, cx).insets = insets;
     // Usually called while the window draws, when a refresh is not taken.
     window.on_next_frame(|window, _| window.refresh());
+}
+
+/// `bar`, something a shell draws over its pages, taking the pointer from
+/// the page under it. Not while something is dragged: a drag held at the end
+/// of a page's list is over the bar or the foot, and lands in the page when
+/// it is let go there.
+pub fn over_pages<E: InteractiveElement>(bar: E, cx: &App) -> E {
+    if cx.has_active_drag() {
+        bar
+    } else {
+        bar.occlude()
+    }
 }
 
 /// An element filling its parent that keeps `bar_inset` at the parent's

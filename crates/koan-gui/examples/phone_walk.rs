@@ -79,10 +79,14 @@ enum Step {
     /// Queue rows swiped by touches as iOS delivers them, failing if one let
     /// go stays or one the system took away goes.
     SwipeRows,
-    /// A song lifted, carried to the foot of its list and held still there:
+    /// A song lifted, held still over the shell's foot and let go there:
     /// pictured on the way, and failing if the list does not scroll under it
-    /// or it does not land that far down.
-    CarryRow(Route),
+    /// or it does not land that far down. With the selection bar below the
+    /// list when `picking`.
+    CarryRow {
+        route: Route,
+        picking: bool,
+    },
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -163,7 +167,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             swipe_rows(&mut cx, window, &shell)?;
             continue;
         }
-        if let Step::CarryRow(route) = step {
+        if let Step::CarryRow { route, picking } = step {
+            if picking {
+                cx.update(|cx| shell.update(cx, |s, cx| s.walk_queue_pick(cx)));
+            }
             carry_row(&mut cx, window, &shell, &engine, route, &name, &out)?;
             continue;
         }
@@ -213,7 +220,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             | Step::SwipeClose
             | Step::Pull(_)
             | Step::SwipeRows
-            | Step::CarryRow(_) => {
+            | Step::CarryRow { .. } => {
                 unreachable!()
             }
         }
@@ -324,10 +331,19 @@ fn prepare(engine: &std::sync::Arc<KoanEngine>) -> Result<Vec<(String, Step)>, B
         block_on(engine.clone().pause())?;
         let playlist = block_on(engine.clone().create_playlist("Walk".into(), ids.clone()))?;
         steps.push(page("playlist", Route::Playlist(playlist.id)));
-        steps.push(("carry-queue".into(), Step::CarryRow(Route::Queue)));
+        steps.push((
+            "carry-queue".into(),
+            Step::CarryRow {
+                route: Route::Queue,
+                picking: false,
+            },
+        ));
         steps.push((
             "carry-playlist".into(),
-            Step::CarryRow(Route::Playlist(playlist.id)),
+            Step::CarryRow {
+                route: Route::Playlist(playlist.id),
+                picking: false,
+            },
         ));
     }
     if let Some(album) = tracks.iter().find_map(|t| t.album_id) {
@@ -356,6 +372,13 @@ fn prepare(engine: &std::sync::Arc<KoanEngine>) -> Result<Vec<(String, Step)>, B
     if !ids.is_empty() {
         steps.push(("swipe-rows".into(), Step::SwipeRows));
         steps.push(("queue-pick".into(), Step::QueuePick));
+        steps.push((
+            "carry-queue-pick".into(),
+            Step::CarryRow {
+                route: Route::Queue,
+                picking: true,
+            },
+        ));
         steps.push(("playlist-sheet".into(), Step::PlaylistSheet(ids)));
     }
     Ok(steps)
@@ -598,8 +621,8 @@ fn carry_row(
         cx.run_until_parked();
     }
     koan_kit::rgba(cx.capture_screenshot(window)?).save(out.join(format!("phone-{name}.png")))?;
-    touch(cx, TouchPhase::Moved, middle)?;
-    touch(cx, TouchPhase::Ended, middle)?;
+    // Let go where it is held, over the shell's foot.
+    touch(cx, TouchPhase::Ended, height() - 40.0)?;
     settle(cx, window)?;
     let after = order(cx)?;
     // How far the first song out of place went: it is the one carried, and
