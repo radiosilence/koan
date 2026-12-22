@@ -1,0 +1,1 @@
+- **The `main` image follows the server's own checks.** It waited for every check, the Apple apps' included, so a server following main stayed behind whenever a macOS runner was missing.
