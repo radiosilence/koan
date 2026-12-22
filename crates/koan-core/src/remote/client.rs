@@ -1616,10 +1616,46 @@ impl SubsonicClient {
     /// The artist's photograph as the server keeps it (`koanArtistImage`);
     /// `None` when the artist has none.
     pub fn koan_artist_image(&self, id: &str) -> Result<Option<Vec<u8>>, SubsonicError> {
-        let url = format!("{}/rest/koanArtistImage", self.auth.base_url);
+        self.image(
+            "koanArtistImage",
+            &[("id", id)],
+            super::download::API_TIMEOUT,
+        )
+    }
+
+    /// One of the pictures of the artist with this id of the server's own
+    /// (`koanPicture`); `None` where the server lists no such one.
+    pub fn koan_picture(
+        &self,
+        artist: &str,
+        picture: i64,
+        whole: bool,
+    ) -> Result<Option<Vec<u8>>, SubsonicError> {
+        let asked = [
+            ("id", artist),
+            ("picture", &picture.to_string()),
+            ("whole", &whole.to_string()),
+        ];
+        // The server may have to fetch it first, and a full-size one is large.
+        let patience = if whole {
+            std::time::Duration::from_secs(150)
+        } else {
+            super::download::API_TIMEOUT
+        };
+        self.image("koanPicture", &asked, patience)
+    }
+
+    fn image(
+        &self,
+        endpoint: &str,
+        asked: &[(&str, &str)],
+        patience: std::time::Duration,
+    ) -> Result<Option<Vec<u8>>, SubsonicError> {
+        let url = format!("{}/rest/{endpoint}", self.auth.base_url);
         let mut params = self.auth_params()?;
-        params.insert("id".into(), id.into());
-        let resp = self.http().get(&url).query(&params).send()?;
+        params.extend(asked.iter().map(|(k, v)| ((*k).into(), (*v).into())));
+        let ask = self.http().get(&url).query(&params);
+        let resp = ask.timeout(patience).send()?;
         let status = resp.status();
         if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
             return Err(SubsonicError::Unavailable(status.as_u16()));

@@ -236,6 +236,20 @@ An artist nothing was found for is an `artistInfo2` with `koanImage` false and n
 
 kōan's apps ask these for an artist synced from a server listing the extension, and keep the answer for a week, or for a day where it lacks the text or the photograph. Where the server cannot be reached, or does not list it, they resolve the artist themselves, and a device with a library of its own walks it as the server does. Other Subsonic clients read `getArtistInfo2` as Navidrome's, without koan's fields. Where the server's metamuse is the only one to be asked, error `46` means that it is still looking, and an app asks the server again rather than anybody else.
 
+### `koanPictures`
+
+The pictures [`koanGatheredFeed`](#koangatheredfeed) lists for an artist, from the server's own copies, so that a device asks none of the sites they are from.
+
+`/rest/koanPicture`, for any signed-in account, answers an image, of the type its bytes say. A picture nobody has looked at yet is fetched from its source first. Not found (`70`) is a picture not listed for the artist, or one that is no image.
+
+| Parameter | |
+|-------|---|
+| `id` | the artist |
+| `picture` | which one: the first 8 bytes of the SHA-256 of its `thumbnailUrl`, or of its `url` where it has none, as a signed big-endian integer in decimal |
+| `whole` | `true` for the full size. Otherwise the small rendition |
+
+The same number is always the same picture, so a client may keep it for good.
+
 ### `koanChanges`
 
 What changed in the library since a version, so a client brings its copy up to date without listing every album and song. The library is the same for every account, and so are the versions and what an answer names.

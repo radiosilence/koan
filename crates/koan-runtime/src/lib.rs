@@ -2397,7 +2397,8 @@ impl KoanEngine {
         whole: bool,
     ) -> Result<Option<CoverArt>, KoanError> {
         offload::offload(move || {
-            let data = koan_core::gathered::picture(id, whole).map_err(gathered_error)?;
+            let data = koan_core::gathered::picture(koan_core::db::pool::shared(), id, whole)
+                .map_err(gathered_error)?;
             Ok(data.map(|data| CoverArt {
                 mime: sniff_mime(&data).to_string(),
                 data,

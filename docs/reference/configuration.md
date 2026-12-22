@@ -511,6 +511,25 @@ On a server it serves every device signed in to it: an admin can set it from the
 
 ---
 
+## `[pictures]`
+
+```toml
+# config.local.toml
+[pictures]
+endpoint = "https://<account>.r2.cloudflarestorage.com"
+region = "auto"
+bucket = "koan-pictures"
+key_id = "..."
+secret = "..."
+max_bytes = 5000000000
+```
+
+Where the pictures on artists' pages are kept once somebody has looked at them. Without a `bucket` that is a folder of the cache, on a server and on a device alike. A headless server may name an S3 bucket instead, as `KOAN_PICTURES__BUCKET` and so on too. What was kept before in the folder, or in another bucket, is not moved or removed. It needs no public access: devices and browsers get the pictures from the server, signed in, and are never given an address of the bucket's.
+
+`max_bytes` is 5 GB on a headless server and 500 MB on a device. Past it the pictures seen longest ago are dropped, and fetched again if they are looked at.
+
+---
+
 ## `[mcp]`
 
 ```toml

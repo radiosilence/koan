@@ -14,6 +14,7 @@
 //! of this device's own.
 
 pub mod fill;
+pub mod pictures;
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -60,6 +61,9 @@ pub enum GatheredError {
     Constrained,
     #[error("a picture of more than {MAX_BYTES} bytes")]
     TooLarge,
+    /// As whoever asked for it first was told.
+    #[error("{0}")]
+    Picture(String),
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -94,7 +98,14 @@ pub fn artist(pool: &Pool, artist_id: i64) -> Result<Found, GatheredError> {
         keep_text_unread(pool, GatheredKind::Artist, artist_id, &gathered)?;
         let held = artist_info::cached(&pool.get()?.conn, artist_id)?;
         let heading = held.and_then(|held| held.image_url);
-        return Ok(found(gathered, heading.as_deref()));
+        let of = match server() {
+            // Whether it has them is asked once one is wanted.
+            Server::Keeps(_) | Server::Unknown => {
+                store::gathered_uid(&pool.get()?.conn, GatheredKind::Artist, artist_id, true)?
+            }
+            Server::None => None,
+        };
+        return Ok(found(gathered, heading.as_deref(), of.as_deref()));
     }
     let subject = artist_info::subject(&pool.get()?.conn, artist_id)?;
     let Some(subject) = subject else {
@@ -105,14 +116,14 @@ pub fn artist(pool: &Pool, artist_id: i64) -> Result<Found, GatheredError> {
     // this waits.
     let held = artist_info::cached(&pool.get()?.conn, artist_id)?;
     let heading = held.and_then(|held| held.image_url);
-    Ok(found(gathered, heading.as_deref()))
+    Ok(found(gathered, heading.as_deref(), None))
 }
 
 /// Reviews of the album. Its cover is the library's own, so no pictures.
 pub fn album(pool: &Pool, album_id: i64) -> Result<Found, GatheredError> {
     if let Some(gathered) = kept(pool, GatheredKind::Album, album_id)? {
         keep_text_unread(pool, GatheredKind::Album, album_id, &gathered)?;
-        let mut found = found(gathered, None);
+        let mut found = found(gathered, None, None);
         found.pictures.clear();
         return Ok(found);
     }
@@ -120,7 +131,7 @@ pub fn album(pool: &Pool, album_id: i64) -> Result<Found, GatheredError> {
     let Some(subject) = subject else {
         return Ok(nothing());
     };
-    let mut found = found(ask(&About::Album(&subject.identified()))?, None);
+    let mut found = found(ask(&About::Album(&subject.identified()))?, None, None);
     found.pictures.clear();
     Ok(found)
 }
@@ -269,7 +280,7 @@ pub fn held(pool: &Pool, kind: GatheredKind, id: i64) -> Result<Found, GatheredE
         GatheredKind::Artist => artist_info::cached(&db.conn, id)?.and_then(|info| info.image_url),
         GatheredKind::Album => None,
     };
-    let mut found = found(gathered, heading.as_deref());
+    let mut found = found(gathered, heading.as_deref(), None);
     if kind == GatheredKind::Album {
         found.pictures.clear();
     }
@@ -579,8 +590,9 @@ fn identity(url: &str) -> &str {
     }
 }
 
-/// `gathered` as a page shows it, `heading` being where its own picture is.
-fn found(gathered: Gathered, heading: Option<&str>) -> Found {
+/// `gathered` as a page shows it, `heading` being where its own picture is, and
+/// `of` the artist's id at the server that keeps it, if one does.
+fn found(gathered: Gathered, heading: Option<&str>, of: Option<&str>) -> Found {
     let mut seen = HashSet::new();
     let mut known = PICTURES.lock().unwrap_or_else(|e| e.into_inner());
     let mut pictures: Vec<Picture> = gathered
@@ -591,7 +603,12 @@ fn found(gathered: Gathered, heading: Option<&str>) -> Found {
         .take(MAX_PICTURES)
         .map(|p| {
             let id = picture_id(p.small());
-            known.insert(id, (p.small().to_owned(), p.large()));
+            let at = Address {
+                small: p.small().to_owned(),
+                large: p.large(),
+                of: of.map(str::to_owned),
+            };
+            known.insert(id, at);
             Picture {
                 id,
                 // A background's are its proportions alone.
@@ -627,9 +644,18 @@ fn found(gathered: Gathered, heading: Option<&str>) -> Found {
     }
 }
 
-/// Where each picture given out is, small and large, by its id: an app asks
-/// by number and never for an address of its own.
-static PICTURES: LazyLock<Mutex<HashMap<i64, (String, String)>>> = LazyLock::new(Mutex::default);
+/// Where a picture is.
+#[derive(Debug, Clone)]
+struct Address {
+    small: String,
+    large: String,
+    /// The artist it was listed for, by the id of the server to have it from.
+    of: Option<String>,
+}
+
+/// Where each picture given out is, by its id: an app asks by number and never
+/// for an address of its own.
+static PICTURES: LazyLock<Mutex<HashMap<i64, Address>>> = LazyLock::new(Mutex::default);
 
 fn picture_id(url: &str) -> i64 {
     let digest = Sha256::digest(url.as_bytes());
@@ -650,19 +676,46 @@ static CLIENT: LazyLock<reqwest::blocking::Client> = LazyLock::new(|| {
         .expect("a client with no certificates of its own")
 });
 
-/// The picture's bytes from its source, `whole` or as the small rendition.
-/// `None` for one not given out since
-/// the process started. Hits the network; the caller caches it.
-pub fn picture(id: i64, whole: bool) -> Result<Option<Vec<u8>>, GatheredError> {
-    let url = PICTURES
+/// The picture's bytes, `whole` or as the small rendition: as they were kept,
+/// else from the server that keeps them, else from its source. `None` for one
+/// not given out since the process started, and for what is no picture. May hit
+/// the network.
+pub fn picture(pool: &Pool, id: i64, whole: bool) -> Result<Option<Vec<u8>>, GatheredError> {
+    let at = PICTURES
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .get(&id)
         .cloned();
-    let Some((small, large)) = url else {
+    let Some(at) = at else {
         return Ok(None);
     };
-    let url = if whole { large } else { small };
+    let url = if whole { &at.large } else { &at.small };
+    let fetch = || -> Result<Option<Vec<u8>>, GatheredError> {
+        let kept = match (metamuse::keeper(), &at.of) {
+            (Some(server), Some(of))
+                if crate::remote::profile::probed(server.auth())
+                    .is_some_and(|p| p.offers(crate::remote::profile::PICTURES)) =>
+            {
+                match server.koan_picture(of, id, whole) {
+                    // It lists this one no longer, or could not have it itself.
+                    Err(SubsonicError::Api { .. } | SubsonicError::Unavailable(_)) => None,
+                    answer => answer?,
+                }
+            }
+            _ => None,
+        };
+        let bytes = match kept {
+            Some(bytes) => Some(bytes),
+            None => Some(from_source(url, whole)?),
+        };
+        // A source could send anything.
+        Ok(bytes.filter(|bytes| crate::index::folder_art::image_mime(bytes).is_some()))
+    };
+    pictures::picture(pool, url, || fetch().map_err(|e| e.to_string()))
+        .map_err(GatheredError::Picture)
+}
+
+fn from_source(url: &str, whole: bool) -> Result<Vec<u8>, GatheredError> {
     // A page waits on the small one, which is small.
     let patience = Duration::from_secs(if whole { 60 } else { 15 });
     let answer = CLIENT
@@ -675,7 +728,7 @@ pub fn picture(id: i64, whole: bool) -> Result<Option<Vec<u8>>, GatheredError> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err(GatheredError::TooLarge);
     }
-    Ok(Some(bytes))
+    Ok(bytes)
 }
 
 #[cfg(test)]
@@ -707,7 +760,7 @@ mod tests {
             ],
             ..Gathered::finished()
         };
-        let found = found(gathered, Some("https://i/head-small.jpg"));
+        let found = found(gathered, Some("https://i/head-small.jpg"), Some("low"));
         let [head, picture] = &found.pictures[..] else {
             panic!("{:?}", found.pictures);
         };
@@ -717,7 +770,8 @@ mod tests {
         assert_eq!(picture.credit, "A. Person · CC BY 2.0");
         assert_eq!(picture.id, picture_id("https://i/960px-a.jpg"));
         let known = PICTURES.lock().unwrap();
-        assert_eq!(known[&picture.id].1, "https://i/3840px-a.jpg");
+        assert_eq!(known[&picture.id].large, "https://i/3840px-a.jpg");
+        assert_eq!(known[&picture.id].of.as_deref(), Some("low"));
     }
 
     #[test]
@@ -796,6 +850,7 @@ mod tests {
 
     #[test]
     fn a_picture_nobody_was_given_is_not_fetched() {
-        assert!(picture(1, true).unwrap().is_none());
+        let pool = Pool::new("/nonexistent/koan.db".into());
+        assert!(picture(&pool, 1, true).unwrap().is_none());
     }
 }

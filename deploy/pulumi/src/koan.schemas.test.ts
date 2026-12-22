@@ -45,6 +45,13 @@ describe("KoanConfSchema", () => {
     });
   });
 
+  it("keeps pictures in a bucket only with the key to it", () => {
+    expect(KoanConfSchema.parse(base).pictures).toBeUndefined();
+    const pictures = { endpoint: "https://s3.example.com", bucket: "pictures", keyId: "id", secret: "secret" };
+    expect(KoanConfSchema.parse({ ...base, pictures }).pictures).toEqual({ ...pictures, region: "auto" });
+    expect(() => KoanConfSchema.parse({ ...base, pictures: { ...pictures, secret: undefined } })).toThrow();
+  });
+
   it("refuses invalid resource quantities and unknown keys", () => {
     expect(() =>
       KoanConfSchema.parse({ ...base, resources: { requests: { cpu: "lots", memory: "256Mi" } } }),

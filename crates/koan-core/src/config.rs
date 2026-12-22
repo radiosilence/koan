@@ -40,6 +40,7 @@ pub struct Config {
     pub push: PushConfig,
     pub lastfm: LastfmConfig,
     pub metamuse: MetamuseConfig,
+    pub pictures: PicturesConfig,
     pub devices: DevicesConfig,
     pub dsp: DspConfig,
     pub appearance: AppearanceConfig,
@@ -235,6 +236,29 @@ impl LastfmConfig {
     pub fn is_set(&self) -> bool {
         !self.api_key.trim().is_empty() && !self.secret.trim().is_empty()
     }
+}
+
+/// Where pictures of artists are kept once they have been looked at: an S3
+/// bucket on a server that names one, and a folder of the cache otherwise.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PicturesConfig {
+    /// The bucket's service, as `https://<account>.r2.cloudflarestorage.com`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub endpoint: String,
+    /// `auto` where it is not said.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub region: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub bucket: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key_id: String,
+    /// Secret: `config.local.toml`, or `KOAN_PICTURES__SECRET`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub secret: String,
+    /// The most they may take, in bytes. Past it those seen longest ago go.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_bytes: Option<u64>,
 }
 
 /// The metamuse service that is asked about artists and albums. Without an
@@ -1584,7 +1608,7 @@ pub enum Layer {
 /// The settings that are secrets: kept in `config.local.toml`, and left out
 /// of the copy a reset keeps of a `config.toml` written by hand or by an
 /// older version.
-const SECRETS: [&str; 8] = [
+pub const SECRETS: [&str; 10] = [
     "remote.password",
     "remote.api_key",
     "remote.device_key",
@@ -1593,6 +1617,8 @@ const SECRETS: [&str; 8] = [
     "lastfm.api_key",
     "lastfm.secret",
     "metamuse.key",
+    "pictures.key_id",
+    "pictures.secret",
 ];
 
 /// Where the setting at a dotted path belongs.
@@ -1659,6 +1685,11 @@ pub fn layer_of(path: &str) -> Layer {
         | "auth.server"
         // Where this machine reaches metamuse, and what it is asked for.
         | "metamuse.url"
+        // Where it keeps pictures, and how much room it has.
+        | "pictures.endpoint"
+        | "pictures.region"
+        | "pictures.bucket"
+        | "pictures.max_bytes"
         // Volatile: UI state behind a keybind or a mouse drag.
         | "playback.art_size"
         | "playback.art_graphics"

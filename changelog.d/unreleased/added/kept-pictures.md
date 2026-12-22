@@ -1,0 +1,1 @@
+- **Pictures of artists are kept.** The server keeps each gallery picture once somebody has looked at it, in a folder or an S3 bucket (`[pictures]`), and passes it on to devices and the web UI. They no longer ask the sites the pictures are from. A device keeps those it has shown too, full size included, so a gallery seen once opens at once and offline.
