@@ -3,9 +3,7 @@
 //! artists up at metamuse, which the server keeps for its devices and a device
 //! with no such server keeps for itself.
 
-use crate::components::{
-    Button, ButtonKind, CopyButton, CopyText, FieldWidth, Spinner, TextField, Toggle,
-};
+use crate::components::{Button, ButtonKind, CopyButton, CopyText, FieldWidth, Spinner, TextField};
 use crate::theme::{Icon, Look, Tone, TypeRole};
 use koan_kit::app::input::{InputEvent, InputState};
 use koan_kit::app::*;
