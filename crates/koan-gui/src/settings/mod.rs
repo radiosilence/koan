@@ -694,7 +694,15 @@ impl SettingsWindow {
     /// the page left goes with its fields.
     fn show(&mut self, tab: Tab, window: &mut Window, cx: &mut koan_kit::app::Context<Self>) {
         let pane = match self.kept.remove(&tab) {
-            Some(pane) => pane,
+            Some(pane) => {
+                if let Ok(pane) = pane
+                    .view()
+                    .downcast::<panes::integrations::IntegrationsPane>()
+                {
+                    pane.update(cx, |pane, cx| pane.load_metamuse(cx));
+                }
+                pane
+            }
             None => Pane::new(tab, &self.ctx, self.people.clone(), window, cx),
         };
         let left = std::mem::replace(&mut self.pane, pane);

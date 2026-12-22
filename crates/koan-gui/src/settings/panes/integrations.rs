@@ -32,8 +32,9 @@ pub struct IntegrationsPane {
     connecting: Option<Task<()>>,
     /// `None` until it has been read.
     metamuse: Option<Result<Metamuse, String>>,
-    /// Whether the server keeps it, as when it was last read.
-    metamuse_kept: Option<bool>,
+    /// Whose it was when last read: whether the server keeps it, and the
+    /// account and server signed in as.
+    metamuse_of: Option<(bool, Option<(String, String)>)>,
     metamuse_error: Option<String>,
     metamuse_address: Entity<InputState>,
     metamuse_key: Entity<InputState>,
@@ -66,6 +67,12 @@ impl IntegrationsPane {
         let mut pane = Self {
             _subscriptions: vec![
                 cx.observe(&ctx.connection, |pane, _, cx| pane.follow(cx)),
+                cx.observe(&ctx.model, |pane, _, cx| pane.follow(cx)),
+                cx.observe_window_activation(window, |pane, window, cx| {
+                    if window.is_window_active() {
+                        pane.load_metamuse(cx);
+                    }
+                }),
                 cx.observe(&token, |_, _, cx| cx.notify()),
                 cx.subscribe_in(&token, window, |pane, _, event: &InputEvent, window, cx| {
                     if matches!(event, InputEvent::PressEnter { .. }) {
@@ -88,7 +95,7 @@ impl IntegrationsPane {
             status_task: None,
             connecting: None,
             metamuse: None,
-            metamuse_kept: None,
+            metamuse_of: None,
             metamuse_error: None,
             metamuse_address,
             metamuse_key,
@@ -115,9 +122,19 @@ impl IntegrationsPane {
                 .ok();
             }));
         }
-        let kept = offers(&connection, METAMUSE);
-        if self.metamuse_kept != Some(kept) {
-            self.metamuse_kept = Some(kept);
+        let account = self
+            .ctx
+            .model
+            .read(cx)
+            .settings()
+            .filter(|s| s.remote_signed_in)
+            .map(|s| (s.remote_username.clone(), s.remote_url.clone()));
+        let of = Some((offers(&connection, METAMUSE), account));
+        if self.metamuse_of != of {
+            self.metamuse_of = of;
+            // Not another account's to show, or to disconnect.
+            self.metamuse = None;
+            self.metamuse_error = None;
             self.load_metamuse(cx);
         }
         let on = connection.as_ref().map(|c| c.scrobbling);
@@ -144,12 +161,13 @@ impl IntegrationsPane {
         }));
     }
 
-    fn load_metamuse(&mut self, cx: &mut Context<Self>) {
+    /// Reads it again, showing what is held until the answer: it may have been
+    /// changed in a file, or by another admin.
+    pub fn load_metamuse(&mut self, cx: &mut Context<Self>) {
         let engine = self.ctx.model.read(cx).engine().clone();
         self.metamuse_task = Some(cx.spawn(async move |this, cx| {
             let held = engine.metamuse().await.map_err(|e| describe(&e));
             this.update(cx, |pane, cx| {
-                pane.metamuse_error = held.as_ref().err().cloned();
                 pane.metamuse = Some(held);
                 cx.notify();
             })
@@ -488,7 +506,8 @@ impl IntegrationsPane {
                 );
             }
         }
-        if let Some(error) = &self.metamuse_error {
+        let unread = self.metamuse.as_ref().and_then(|held| held.as_ref().err());
+        if let Some(error) = self.metamuse_error.as_ref().or(unread) {
             rows.push(note(error.clone(), Icon::Warning, Tone::Bad, look));
         }
         let kept = if on_server {

@@ -725,8 +725,8 @@ struct Subject {
     mbid: Option<String>,
     /// One of the artist's releases, for finding their id through its credits.
     release: Option<String>,
-    /// Titles of their records, the most telling first, where there is no id
-    /// of any kind to go by.
+    /// Titles of their records, the most telling first, where they have no id
+    /// of their own. A release's may lead nowhere.
     albums: Vec<String>,
 }
 
@@ -759,7 +759,7 @@ fn subject(conn: &Connection, artist_id: i64) -> rusqlite::Result<Option<Subject
     };
     // A title in brackets is often one MusicBrainz lists without them, and a
     // long title is shared with fewer other artists.
-    let albums = if mbid.is_some() || release.is_some() {
+    let albums = if mbid.is_some() {
         Vec::new()
     } else {
         conn.prepare_cached(
@@ -849,17 +849,17 @@ fn look_up(
     Ok((info, Some(mbid)))
 }
 
-/// This device's metamuse, or its server's. Nothing where neither has one, or
-/// it failed: the artist is then looked up from here.
+/// The server's metamuse, or this device's where no server keeps one. Nothing
+/// where there is none, or it failed: the artist is then looked up from here.
 fn ask_metamuse(who: metamuse::Who, patience: Duration) -> metamuse::Answer {
     let own = &crate::config::Config::cached().metamuse;
-    let answer = if own.is_set() {
-        metamuse::artist(own, who, patience).map_err(|e| e.to_string())
-    } else if let Some(server) = metamuse::keeper() {
+    let answer = if let Some(server) = metamuse::keeper() {
         server
             .koan_metamuse_artist(who)
             .map(from_keeper)
             .map_err(|e| e.to_string())
+    } else if own.is_set() {
+        metamuse::artist(own, who, patience).map_err(|e| e.to_string())
     } else {
         return metamuse::Answer::default();
     };
