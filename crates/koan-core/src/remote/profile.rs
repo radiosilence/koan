@@ -234,8 +234,73 @@ pub fn is_koan(auth: &SubsonicAuth) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A server of `kind` whose extension list answers with `status` and no
+    /// list. Its address, and how many requests it has had.
+    pub(crate) fn unread_list(kind: &'static str, status: u16) -> (String, Arc<AtomicUsize>) {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counted = asked.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let mut head = BufReader::new(stream.try_clone().unwrap()).lines();
+                let request = head.next().unwrap().unwrap();
+                while head.next().is_some_and(|l| l.is_ok_and(|l| !l.is_empty())) {}
+                counted.fetch_add(1, Ordering::SeqCst);
+                let (status, body) = if request.contains("getOpenSubsonicExtensions") {
+                    (status, "{}".to_owned())
+                } else {
+                    (
+                        200,
+                        format!(
+                            r#"{{"subsonic-response":{{"status":"ok","type":"{kind}","openSubsonic":true}}}}"#
+                        ),
+                    )
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        (url, asked)
+    }
+
+    fn auth(url: &str) -> SubsonicAuth {
+        crate::remote::client::SubsonicClient::new(url, "u", "p")
+            .auth()
+            .clone()
+    }
+
+    #[test]
+    fn a_koan_server_whose_list_failed_still_links() {
+        let (url, _) = unread_list("koan", 503);
+        assert!(for_auth(&auth(&url)).unwrap().links());
+    }
+
+    /// The profile is process-wide, and another test may take its place
+    /// between two asks, so what is counted is the asks of this one server.
+    #[test]
+    fn a_list_that_keeps_failing_is_not_asked_for_on_every_call() {
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let (url, asked) = unread_list("navidrome", 503);
+        let auth = auth(&url);
+        for _ in 0..20 {
+            assert!(for_auth(&auth).is_some());
+        }
+        let asked = asked.load(Ordering::SeqCst);
+        assert!(asked < 20, "{asked} requests for twenty calls");
+    }
 
     #[test]
     fn an_older_koan_server_still_links() {

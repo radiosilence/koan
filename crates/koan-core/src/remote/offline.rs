@@ -132,3 +132,36 @@ pub fn link_lost() -> bool {
         .unwrap_or_else(|e| e.into_inner())
         .is_some_and(|at| at.elapsed() >= GRACE)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+
+    /// A server that is not koan keeps no link, so having none is no sign of
+    /// losing it, whether or not it could say what it offers.
+    #[test]
+    fn a_server_that_keeps_no_link_has_not_lost_it() {
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
+        let (url, _) = crate::remote::profile::tests::unread_list("navidrome", 503);
+        Config::persist(|c| {
+            c.remote.enabled = true;
+            c.remote.url = url;
+            c.remote.username = "mate".into();
+            c.remote.api_key = "key".into();
+        })
+        .unwrap();
+        let auth = crate::helpers::subsonic_auth(&Config::cached()).unwrap();
+        *down_since().lock().unwrap() = Instant::now().checked_sub(GRACE);
+        // Another test may put its own server's profile in the one slot.
+        let lost = (0..5).all(|_| {
+            crate::remote::profile::for_auth(&auth);
+            link_lost()
+        });
+        assert!(!lost);
+    }
+}
