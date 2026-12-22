@@ -285,7 +285,7 @@
   <header class="frost">
     <h2 id="story-sheet-title">add a server</h2>
     <div class="actions">
-      <button type="button" class="compact" commandfor="story-sheet" command="close" autofocus>cancel</button>
+      <button type="button" commandfor="story-sheet" command="close" autofocus>cancel</button>
       <button type="button" class="primary" commandfor="story-sheet" command="close">add</button>
     </div>
   </header>
@@ -304,7 +304,7 @@
   &#60;header class=&#34;frost&#34;&#62;
     &#60;h2 id=&#34;story-sheet-title&#34;&#62;add a server&#60;/h2&#62;
     &#60;div class=&#34;actions&#34;&#62;
-      &#60;button type=&#34;button&#34; class=&#34;compact&#34; commandfor=&#34;story-sheet&#34; command=&#34;close&#34; autofocus&#62;cancel&#60;/button&#62;
+      &#60;button type=&#34;button&#34; commandfor=&#34;story-sheet&#34; command=&#34;close&#34; autofocus&#62;cancel&#60;/button&#62;
       &#60;button type=&#34;button&#34; class=&#34;primary&#34; commandfor=&#34;story-sheet&#34; command=&#34;close&#34;&#62;add&#60;/button&#62;
     &#60;/div&#62;
   &#60;/header&#62;
@@ -332,7 +332,7 @@
   <header class="frost">
     <h2 id="story-loads-title">move to</h2>
     <div class="actions">
-      <button type="button" class="compact" commandfor="story-loads" command="close" autofocus>close</button>
+      <button type="button" commandfor="story-loads" command="close" autofocus>close</button>
     </div>
   </header>
   <section></section>
@@ -345,7 +345,7 @@
   &#60;header class=&#34;frost&#34;&#62;
     &#60;h2 id=&#34;story-loads-title&#34;&#62;move to&#60;/h2&#62;
     &#60;div class=&#34;actions&#34;&#62;
-      &#60;button type=&#34;button&#34; class=&#34;compact&#34; commandfor=&#34;story-loads&#34; command=&#34;close&#34; autofocus&#62;close&#60;/button&#62;
+      &#60;button type=&#34;button&#34; commandfor=&#34;story-loads&#34; command=&#34;close&#34; autofocus&#62;close&#60;/button&#62;
     &#60;/div&#62;
   &#60;/header&#62;
   &#60;section&#62;&#60;/section&#62;
@@ -372,7 +372,7 @@
   <header class="frost">
     <h2 id="story-wrapped-title">rename</h2>
     <div class="actions">
-      <button type="button" class="compact" commandfor="story-wrapped" command="close" autofocus>close</button>
+      <button type="button" commandfor="story-wrapped" command="close" autofocus>close</button>
     </div>
   </header>
   <section>
@@ -389,7 +389,7 @@
   &#60;header class=&#34;frost&#34;&#62;
     &#60;h2 id=&#34;story-wrapped-title&#34;&#62;rename&#60;/h2&#62;
     &#60;div class=&#34;actions&#34;&#62;
-      &#60;button type=&#34;button&#34; class=&#34;compact&#34; commandfor=&#34;story-wrapped&#34; command=&#34;close&#34; autofocus&#62;close&#60;/button&#62;
+      &#60;button type=&#34;button&#34; commandfor=&#34;story-wrapped&#34; command=&#34;close&#34; autofocus&#62;close&#60;/button&#62;
     &#60;/div&#62;
   &#60;/header&#62;
   &#60;section&#62;
@@ -448,7 +448,7 @@
   <div id="Sheet.close" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">close(label: Text)</dt>
     <dd class="m-0 grid gap-2 text-ink">
-      <span>A compact button in its head that closes it, saying <code class="text-strong">label</code>, before its actions: <code class="text-strong">&#34;cancel&#34;</code> on one with a verb, <code class="text-strong">&#34;close&#34;</code> on one without. Without one it closes from its actions, a press outside it, or Escape.</span>
+      <span>A button in its head that closes it, saying <code class="text-strong">label</code>, before its actions: <code class="text-strong">&#34;cancel&#34;</code> on one with a verb, <code class="text-strong">&#34;close&#34;</code> on one without. Without one it closes from its actions, a press outside it, or Escape.</span>
     </dd>
   </div>
   <div id="Sheet.body" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -460,7 +460,7 @@
   <div id="Sheet.action" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">action(button: Button)</dt>
     <dd class="m-0 grid gap-2 text-ink">
-      <span>An action at the end of its head, after any already given: <code class="text-strong">kit::Button::primary(&#34;add&#34;).post(&#34;/add&#34;)</code>, or <code class="text-strong">kit::Button::bordered(&#34;delete&#34;).bad().compact()</code> where it destroys.</span>
+      <span>An action at the end of its head, after any already given: <code class="text-strong">kit::Button::primary(&#34;add&#34;).post(&#34;/add&#34;)</code>, or <code class="text-strong">kit::Button::bordered(&#34;delete&#34;).bad()</code> where it destroys.</span>
       <span>The head comes before the body, so of the actions that <a href="../buttons/#Button">sends</a> a form in it, the first is the one Enter in a field presses, ahead of the form&#39;s own submit. Where that is not what Enter should do, leave the form&#39;s actions in the form.</span>
     </dd>
   </div>
@@ -663,8 +663,8 @@ kit::<span class="text-strong">Confirm</span>::new(<span class="text-brand">&#34
   <header class="frost" data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
     <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
     <div class="actions">
-      <button type="button" class="compact" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
-      <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad" data-class:compact="$_kitconfirm.bad"
+      <button type="button" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
+      <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad"
         data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
         data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form)}) : @post($_kitconfirm.url)"></button>
     </div>

@@ -93,7 +93,7 @@ impl<'a> Sheet<'a> {
         self
     }
 
-    /// A compact button in its head that closes it, saying `label`, before its actions: `"cancel"` on one with a verb,
+    /// A button in its head that closes it, saying `label`, before its actions: `"cancel"` on one with a verb,
     /// `"close"` on one without. Without one it closes from its actions, a press outside it, or Escape.
     pub fn close(mut self, label: impl Into<Text<'a>>) -> Self {
         self.close = label.into();
@@ -107,7 +107,7 @@ impl<'a> Sheet<'a> {
     }
 
     /// An action at the end of its head, after any already given: `kit::Button::primary("add").post("/add")`, or
-    /// `kit::Button::bordered("delete").bad().compact()` where it destroys.
+    /// `kit::Button::bordered("delete").bad()` where it destroys.
     ///
     /// The head comes before the body, so of the actions that [`sends`](crate::Button::sends) a form in it, the first
     /// is the one Enter in a field presses, ahead of the form's own submit. Where that is not what Enter should do,
@@ -309,6 +309,10 @@ mod tests {
             Confirm::new("cancel").to_string(),
         ] {
             let (head, rest) = sheet.split_once("</header>").expect("a sheet has a head");
+            assert!(
+                !head.contains("compact"),
+                "a head's buttons are one size: {head}"
+            );
             assert!(head.contains("<header class=\"frost\""), "{head}");
             assert_eq!(head.matches("<button").count(), 2, "{head}");
             let cancel = head.find(">cancel<").expect("the head has its cancel");

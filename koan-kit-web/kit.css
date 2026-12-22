@@ -293,7 +293,7 @@
     @apply bg-bad text-bg hover:bg-bad hover:opacity-90 active:opacity-80;
   }
 
-  /* Destructive: compact or bordered, in `bad`. */
+  /* Destructive: in `bad`, at the size of any other button, so it is level with whatever stands beside it. */
   .bad {
     @apply border-bad text-bad;
   }
