@@ -8418,6 +8418,8 @@ mod tests {
         assert_eq!(called(&player).as_deref(), Some("V shape"));
         player.process_command(PlayerCommand::Stop);
 
+        let (mut player, ids, _dir) = opening_player(&backend, 1);
+        rename(&mut player, "Bass");
         player.process_command(PlayerCommand::Play(ids[0]));
         player.process_command(PlayerCommand::CancelOutput);
         take_opened(&mut player);
