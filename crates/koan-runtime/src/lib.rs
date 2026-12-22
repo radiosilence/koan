@@ -2241,8 +2241,9 @@ impl KoanEngine {
     ) -> Result<Option<ArtistInfo>, KoanError> {
         offload::offload(move || {
             let pool = koan_core::db::pool::shared();
-            koan_core::artist_info::refresh(pool, artist_id)
-                .inspect(|_| look_again(pool, GatheredKind::Artist, artist_id))
+            let looked = koan_core::artist_info::refresh(pool, artist_id);
+            look_again(pool, GatheredKind::Artist, artist_id);
+            looked
                 .map(|info| info.map(ArtistInfo::from))
                 .map_err(|e| KoanError::Remote {
                     message: e.to_string(),
@@ -2258,8 +2259,9 @@ impl KoanEngine {
     ) -> Result<Option<AlbumInfo>, KoanError> {
         offload::offload(move || {
             let pool = koan_core::db::pool::shared();
-            koan_core::album_info::refresh(pool, album_id)
-                .inspect(|_| look_again(pool, GatheredKind::Album, album_id))
+            let looked = koan_core::album_info::refresh(pool, album_id);
+            look_again(pool, GatheredKind::Album, album_id);
+            looked
                 .map(|info| info.map(AlbumInfo::from))
                 .map_err(|e| KoanError::Remote {
                     message: e.to_string(),

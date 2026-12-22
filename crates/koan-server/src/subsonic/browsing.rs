@@ -213,13 +213,15 @@ pub(super) async fn get_artist_info2(
             } else {
                 koan_core::artist_info::fetch_by_id
             };
-            let info = look(&state.pool, artist_id)
-                .map_err(|e| SubsonicError::internal(e.to_string()))?
-                .unwrap_or_default();
+            let looked = look(&state.pool, artist_id);
+            // Whatever came of the biography.
             if params.refreshes() {
                 koan_core::gathered::look_again(&state.pool, GatheredKind::Artist, artist_id)
                     .map_err(|e| SubsonicError::internal(e.to_string()))?;
             }
+            let info = looked
+                .map_err(|e| SubsonicError::internal(e.to_string()))?
+                .unwrap_or_default();
             Ok(b.child(artist_info_node(&info, mbid.as_deref(), true)))
         })
     })
