@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.83.0
+
+### Added
+
+- **What has been written about a record.** With a metamuse service set, a record's page in the desktop, iOS and Android apps ends with the opening of its Wikipedia article, or else what another of metamuse's sources says, linked to where it came from. A record with nothing written about it looks as it did. A server asks about its library ahead of time and answers kōan's apps and other Subsonic clients through `getAlbumInfo2`.
+- **Biographies, pictures and reviews in the web UI.** Artist and album pages show what the apps' do: the biography or description, pictures, reviews and controversies, each with its credit and a link to its source. They come from what the server holds, and pictures, reviews and controversies appear on an open page as it gathers more. Pictures are passed on by the server, so a browser asks no other site.
+- **Reviews and pictures are there when a page opens.** A kōan server asks metamuse about its whole library ahead of time and each device keeps a copy of the answers, brought up to date as they improve. A page opened before its answer is known fills in when it arrives.
+- **Pictures of artists are kept.** The server keeps each gallery picture once somebody has looked at it, in a folder or an S3 bucket (`[pictures]`), and passes it on to devices and the web UI. They no longer ask the sites the pictures are from. A device keeps those it has shown too, full size included, so a gallery seen once opens at once and offline.
+- **Look again.** An artist's or record's page on the desktop and in the iOS app has a link under its text, or where nothing was found, that asks the server, metamuse and its sources afresh. Servers take `refresh=true` for it (`koanInfoRefresh`). It needs metamuse 0.4 to reach past what metamuse holds.
+- **Galleries fill before they are opened.** A server with a metamuse fetches the small rendition of every picture of its artists, and the full size of the one that heads each page, at one a second for each site and up to four fifths of `pictures.max_bytes`. Pictures that no artist has listed for a week are removed.
+- **Pictures, reviews and controversies.** With metamuse set up, an artist's page on the desktop and in the iOS app ends with a row of pictures that open full size, one after another by arrow key or swipe, and any controversies written up; a record's page lists reviews with their scores. Each credits and links to its source. Servers pass them on to their devices (`koanGathered`).
+- **Biographies and album descriptions arrive by themselves.** They and an artist's photograph now come with what the server gathers ahead of time, so a page opens with them already there, and one that is open takes them in as they are found. With metamuse 0.9.0 or later, a wrong biography or photograph is also dropped once every source has been asked and none has one.
+
+### Changed
+
+- **An artist's page says who else each record is by.** A tile there names the record's other artists after its year, so recordings of one work by different orchestras can be told apart on their composer's page.
+- **An artist named in two scripts is listed under the Latin one.** An artist first scanned as "Пётр Ильич Чайковский" takes the name "Pyotr Ilyich Tchaikovsky" from the first file that credits them by it, instead of keeping the other for good.
+- **Artists are looked up at metamuse and nowhere else.** kōan no longer asks MusicBrainz, Wikidata and Wikipedia itself, which left little-known artists blank where only another source had written about them. Biographies and photographs now come from whichever of metamuse's sources has them. Without a metamuse service, set in Settings → Integrations, those already held are kept and no more are looked up.
+- **An artist's picture runs clear under the bar.** The buttons over it are drawn light or dark to suit the picture, and the bar is frosted again once the picture has scrolled past.
+- **The server follows metamuse's changes.** With metamuse 0.9 or later it reads the list of what has changed every minute and asks about that, where it asked about its whole library every week and whatever was unfinished every 15 minutes. Biographies and descriptions come with everything else it gathers, 100 artists at a time, so filling a new library no longer waits up to 30 seconds for each artist.
+- **An artist's pictures in the web UI are a row that scrolls sideways.** Pressing one opens it full size over the page, where a swipe, the arrow keys or its buttons go on to the next. Before, pressing one left for the site it came from; that link is now under the picture. An album's cover on its page opens the same way.
+
+### Fixed
+
+- **What plays is called by its preset.** A preset of several filters was named after the first of them in the output menu's note, the format details and the TUI. An output's EQ is also shown first in its row, where a long make and model cut it off, and renaming an EQ no longer restarts playback.
+- **An amplifier no longer goes missing from the output list.** The one playing is always listed, and one found before is asked at its own address as well as searched for, so it is found on Wi-Fi that drops UPnP's announcements, with a VPN on, and at launch. Opening the output menu of another device searches from that device, rather than showing what it found up to half an hour ago.
+- **A correction on the server reaches apps that already had the old value.** An artist's sort name or an album's label, once an app held one, was never replaced by a corrected one. It now is, unless the app has files of its own for that artist or album.
+- **A linked app no longer misses a change to the library.** The server tells an app where its library is each time the app connects, and again within seconds of any change, so one made while the app was connecting, or while its connection was lost, is caught up on at once. An edit to one song now sends that song rather than its whole album.
+- **Sheet buttons are one size.** A sheet's close button and a confirm's cancel and destructive yes are full size, level with the action beside them; a button is compact only where it is asked to be.
+- **The About panel reads correctly on macOS.** The dot between its two links no longer has a stray `Â` in front of it.
+- **The links under a biography stay on the screen.** They and the photograph's credit wrap onto further lines when they do not fit across the page.
+- **A publication's name leads only to its review.** One that was only printed led to the album's Wikipedia article, and is now plain text. A long verdict wraps instead of running over the review beside it.
+- **A swipe turns an artist's pictures on a phone.** The picture follows the finger and the next one comes in after it. Before, a swipe changed the picture without the screen being drawn again, and the full-size picture could fail to replace the small one.
+
+### Internal
+
+- **The `main` image follows the server's own checks.** It waited for every check, the Apple apps' included, so a server following main stayed behind whenever a macOS runner was missing.
+- **Reading widths from the kit.** Biographies, album descriptions and controversies take their width from `Measure::Prose`, and the style check no longer counts reading a picture's pixel size or a line height as styling.
+
 ## 0.82.0
 
 ### Added
