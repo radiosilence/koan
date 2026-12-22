@@ -94,7 +94,7 @@ fn show(_cx: &mut App) {
     use objc2::{class, msg_send};
     use objc2_foundation::NSString;
     let credits = format!(
-        "<div style=\"font: 11px -apple-system; text-align: center; color: gray\"><a href=\"{SITE}\">koan.rocks</a> · <a href=\"{SOURCE}\">Source</a></div>"
+        "<meta charset=\"utf-8\"><div style=\"font: 11px -apple-system; text-align: center; color: gray\"><a href=\"{SITE}\">koan.rocks</a> · <a href=\"{SOURCE}\">Source</a></div>"
     );
     // SAFETY: AppKit's own panel, on the main thread, from an action.
     unsafe {
