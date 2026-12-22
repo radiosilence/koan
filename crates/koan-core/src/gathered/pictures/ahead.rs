@@ -2,6 +2,7 @@
 //! the first time it is opened. For a server that gathers (`super::fill`): the
 //! small rendition of each, and the one that heads the page full size.
 //!
+//! Each is written before the next is fetched, at half of what the line can take.
 //! They count as never seen, so they are the first to go where room is needed,
 //! and they stop well short of the limit. One that no answer names any more is
 //! let go here too.
@@ -12,6 +13,7 @@ use std::time::{Duration, Instant};
 use super::super::{GatheredError, MAX_BYTES, from_source, held_addresses};
 use super::{KeepError, Store, keep_ahead, key, keys, let_go, limit, store, total};
 use crate::db::pool::Pool;
+use crate::index::folder_art::image_mime;
 
 /// Between one request to a site and the next.
 const PACE: Duration = Duration::from_secs(1);
@@ -30,7 +32,7 @@ struct Sites {
     empty: HashSet<String>,
 }
 
-pub(in crate::gathered) fn start() {
+pub(super) fn start() {
     let spawned = std::thread::Builder::new()
         .name("koan-pictures".into())
         .spawn(|| {
@@ -47,7 +49,9 @@ fn run(pool: &Pool) {
     std::thread::sleep(AFTER_START);
     loop {
         if may_go_on() {
-            let fetch = |url: &str| from_source(url, true).map(Some);
+            // A source could send anything.
+            let picture = |bytes: &Vec<u8>| image_mime(bytes).is_some();
+            let fetch = |url: &str| Ok(Some(from_source(url, true)?).filter(picture));
             match pass(pool, &*store(), limit(), PACE, &mut sites, fetch) {
                 Ok(0) => {}
                 Ok(new) => {
@@ -128,8 +132,15 @@ fn pass(
             queues.remove(&site);
             continue;
         };
-        *at = Instant::now() + pace;
-        match keep_ahead(pool, store, limit, &url, || fetch(&url))? {
+        let began = Instant::now();
+        let kept = keep_ahead(pool, store, limit, &url, || fetch(&url))?;
+        // A server may be on a home's line: half of it at most.
+        let took = began.elapsed();
+        *at = Instant::now() + pace.max(took);
+        for (other, _) in queues.values_mut() {
+            *other = (*other).max(Instant::now() + took);
+        }
+        match kept {
             Ok(true) => new += 1,
             Ok(false) => {
                 sites.empty.insert(url);

@@ -722,14 +722,22 @@ pub fn picture(pool: &Pool, id: i64, whole: bool) -> Result<Option<Vec<u8>>, Gat
     };
     let url = if whole { &at.large } else { &at.small };
     let fetch = || -> Result<Option<Vec<u8>>, GatheredError> {
-        let bytes = match (metamuse::keeper(), &at.of) {
+        let kept = match (metamuse::keeper(), &at.of) {
             (Some(server), Some(of))
                 if crate::remote::profile::probed(server.auth())
                     .is_some_and(|p| p.offers(crate::remote::profile::PICTURES)) =>
             {
-                server.koan_picture(of, id, whole)?
+                match server.koan_picture(of, id, whole) {
+                    // It lists this one no longer, or could not have it itself.
+                    Err(SubsonicError::Api { .. } | SubsonicError::Unavailable(_)) => None,
+                    answer => answer?,
+                }
             }
-            _ => Some(from_source(url, whole)?),
+            _ => None,
+        };
+        let bytes = match kept {
+            Some(bytes) => Some(bytes),
+            None => Some(from_source(url, whole)?),
         };
         // A source could send anything.
         Ok(bytes.filter(|bytes| crate::index::folder_art::image_mime(bytes).is_some()))

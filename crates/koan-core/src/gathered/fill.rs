@@ -129,7 +129,6 @@ pub fn start() {
     if let Err(e) = spawned {
         log::warn!("could not start gathering from metamuse: {e}");
     }
-    super::pictures::ahead::start();
 }
 
 fn run(pool: &Pool) {
