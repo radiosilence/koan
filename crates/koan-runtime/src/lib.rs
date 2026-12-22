@@ -3642,6 +3642,12 @@ impl KoanEngine {
         koan_core::upnp::discovery::search();
     }
 
+    /// The app's window came to the front: search again if what is known of
+    /// the renderers has gone stale, once something has searched at all.
+    pub fn renew_renderers(&self) {
+        koan_core::upnp::discovery::returned();
+    }
+
     /// The app is quitting: stop the renderer playing, if one is, waiting at
     /// most a second and a half for it. Blocks, on purpose: termination does
     /// not wait for a task. Call it after the last save, which records the
@@ -4541,8 +4547,11 @@ impl KoanEngine {
         name: String,
     ) -> impl Future<Output = Result<String, KoanError>> + Send + 'static {
         offload::sequenced(move || {
-            koan_core::audio::dsp::profiles::save_preset(&device, &name)
-                .map_err(|message| KoanError::BadArgument { message })
+            let saved = koan_core::audio::dsp::profiles::save_preset(&device, &name)
+                .map_err(|message| KoanError::BadArgument { message })?;
+            // What plays is called by its new name.
+            self.send_local(PlayerCommand::ReloadDsp)?;
+            Ok(saved)
         })
     }
 

@@ -2738,21 +2738,20 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 /// The preset `device` was last set from, and whether its correction or
 /// tuning has been changed since.
 pub fn preset_for(device: &str) -> Option<(String, bool)> {
-    let cfg = Config::cached();
-    let name = cfg
-        .dsp
+    preset_in(&Config::cached().dsp, device)
+}
+
+/// [`preset_for`], in `dsp`.
+pub(super) fn preset_in(dsp: &crate::config::DspConfig, device: &str) -> Option<(String, bool)> {
+    let name = dsp
         .presets
         .iter()
         .find(|p| p.device == device)?
         .preset
         .clone();
-    let preset = cfg
-        .dsp
-        .profiles
-        .iter()
-        .find(|p| p.name == name && p.preset)?;
-    let now = chain_of(&cfg.dsp, device);
-    let only = cfg.dsp.filters_only.iter().any(|d| d == device);
+    let preset = dsp.profiles.iter().find(|p| p.name == name && p.preset)?;
+    let now = chain_of(dsp, device);
+    let only = dsp.filters_only.iter().any(|d| d == device);
     Some((name, now != preset.layers || only != preset.filters_only))
 }
 
@@ -6347,8 +6346,15 @@ mod tests {
 
         // A preset saves the correction and the tuning, on and off.
         set_tunings(dac, &list(&[("Warm", true), ("Spare", false)])).unwrap();
+        let called = |device: &str| {
+            super::super::output_chain(&Config::cached().dsp, device)
+                .unwrap()
+                .name
+        };
+        assert_eq!(called(dac), "HD 600", "its correction, unsaved");
         save_preset(dac, "Late night").unwrap();
         assert_eq!(preset_for(dac), Some(("Late night".into(), false)));
+        assert_eq!(called(dac), "Late night", "not its first layer");
         let other = "Speakers";
         apply_preset(other, Some("Late night")).unwrap();
         assert_eq!(
@@ -6366,6 +6372,7 @@ mod tests {
             Some(("Late night".into(), true)),
             "edited"
         );
+        assert_eq!(called(other), "Late night, edited");
         // Reverting is setting it from the preset again: the tuning, on and
         // off, as saved.
         apply_preset(other, Some("Late night")).unwrap();

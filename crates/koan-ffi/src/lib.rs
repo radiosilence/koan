@@ -1659,6 +1659,12 @@ impl KoanEngine {
         self.0.search_renderers()
     }
 
+    /// The app's window came to the front: search again if what is known of
+    /// the renderers has gone stale, once something has searched at all.
+    pub fn renew_renderers(&self) {
+        self.0.renew_renderers()
+    }
+
     /// The app is quitting: stop the renderer playing, if one is, waiting at
     /// most a second and a half for it. Blocks, on purpose: termination does
     /// not wait for a task. Call it after the last save, which records the

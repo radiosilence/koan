@@ -1,0 +1,1 @@
+- **What plays is called by its preset.** A preset of several filters was named after the first of them in the output menu's note, the format details and the TUI. An output's EQ is also shown first in its row, where a long make and model cut it off, and renaming an EQ no longer restarts playback.

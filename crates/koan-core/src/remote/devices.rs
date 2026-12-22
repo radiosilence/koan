@@ -838,6 +838,17 @@ pub fn lan_address() -> Option<std::net::IpAddr> {
         })
 }
 
+/// This device's address on each local network it is on: every interface that
+/// is up and is neither a tunnel nor the loopback. Empty where the platform
+/// does not say.
+pub(crate) fn lan_interfaces() -> Vec<std::net::Ipv4Addr> {
+    interfaces()
+        .into_iter()
+        .filter(|i| !i.point_to_point && !i.addr.is_loopback())
+        .map(|i| i.addr)
+        .collect()
+}
+
 /// This device's IPv4 interfaces that are up.
 #[cfg(target_vendor = "apple")]
 fn interfaces() -> Vec<Interface> {

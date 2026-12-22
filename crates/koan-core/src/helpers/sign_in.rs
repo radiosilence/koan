@@ -515,13 +515,18 @@ pub fn server_unreachable() -> Option<String> {
 /// The device moved to another network, or lost or regained one: what was
 /// learnt about reaching the server belongs to the last one. Connections are
 /// made afresh, a server that was not answering is tried now, and the other
-/// devices are looked for again where `quiet` and `devices.nearby` allow it.
+/// devices are looked for again where `quiet` and `devices.nearby` allow it,
+/// as renderers are if they have been asked for.
 pub fn network_changed() {
     let client = SUBSONIC_CLIENT.lock().as_ref().map(|(_, c)| c.clone());
     if let Some(client) = client {
         client.renew();
     }
     crate::remote::devices::resume();
+    // Asleep, waking searches from whatever network it is then on.
+    if crate::quiet::awake() {
+        crate::upnp::discovery::search_again();
+    }
 }
 
 type CachedClient = Option<(SubsonicAuth, Arc<SubsonicClient>)>;

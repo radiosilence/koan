@@ -108,6 +108,32 @@ impl FakeRenderer {
         }
     }
 
+    /// `renderer`, as the device describes itself.
+    fn description(&self) -> String {
+        let r = self.renderer();
+        let services: String = [
+            Some(&r.av_transport),
+            r.rendering_control.as_ref(),
+            r.connection_manager.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|s| {
+            format!(
+                "<service><serviceType>{}</serviceType><controlURL>{}</controlURL><eventSubURL>{}</eventSubURL><SCPDURL>{}</SCPDURL></service>",
+                s.service_type,
+                s.control.path(),
+                s.events.path(),
+                s.scpd.path()
+            )
+        })
+        .collect();
+        format!(
+            "<root><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>{}</friendlyName><manufacturer>{}</manufacturer><modelName>{}</modelName><UDN>{}</UDN><serviceList>{services}</serviceList></device></root>",
+            r.name, r.manufacturer, r.model, r.udn
+        )
+    }
+
     pub fn actions(&self) -> Vec<String> {
         self.state
             .lock()
@@ -281,6 +307,14 @@ impl FakeRenderer {
                     stream,
                     "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
                     reply.len()
+                );
+            }
+            "GET" if req.path == "/desc.xml" => {
+                let doc = self.description();
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{doc}",
+                    doc.len()
                 );
             }
             _ => {

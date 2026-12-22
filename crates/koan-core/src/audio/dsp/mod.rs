@@ -100,8 +100,9 @@ pub fn response_on(filters: &[DspFilter], freqs: &[f64], rate: u32, channel: usi
 pub struct OutputChain {
     pub profile: DspProfile,
     pub all: Vec<DspProfile>,
-    /// The correction's name, or the tuning's where there is none: never the
-    /// name the tuning is resolved under.
+    /// The preset the output was set from, as every menu calls it. Without
+    /// one, the correction's name, or the tuning's where there is none: never
+    /// the name the tuning is resolved under.
     pub name: String,
     /// What of the output's choices does not play, and why, to show where
     /// the EQ is: a tuning or a target difference left out.
@@ -139,6 +140,18 @@ pub struct OutputChain {
 /// against another target only where the tuning that asks still plays and
 /// nothing more is left out than without the refit.
 pub fn output_chain(dsp: &crate::config::DspConfig, device: &str) -> Option<OutputChain> {
+    let mut chain = output_chain_refit(dsp, device)?;
+    if let Some((preset, edited)) = profiles::preset_in(dsp, device) {
+        chain.name = if edited {
+            format!("{preset}, edited")
+        } else {
+            preset
+        };
+    }
+    Some(chain)
+}
+
+fn output_chain_refit(dsp: &crate::config::DspConfig, device: &str) -> Option<OutputChain> {
     let refitted = output_chain_with(dsp, device, true)?;
     let Some((_, by)) = &refitted.refit else {
         return Some(refitted);
@@ -692,6 +705,14 @@ impl Setup {
             filters,
             impulses,
         }))
+    }
+
+    /// Whether this does to the audio what `other` does, whatever either is
+    /// called.
+    pub fn sounds_as(&self, other: &Self) -> bool {
+        self.preamp_db == other.preamp_db
+            && self.filters == other.filters
+            && self.impulses == other.impulses
     }
 
     /// The flat gain among the filters on `channel`: a gain the profile's
