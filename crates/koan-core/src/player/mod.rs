@@ -697,7 +697,7 @@ impl Player {
         let key = self.open_key(info);
         self.shared_state.clear_output_sample_rate();
         let mut opened = open_output(&self.open_context(0), &key, consumer)?;
-        self.keep_dsp(&opened);
+        self.keep_dsp(&mut opened);
         self.apply_lead_in(&opened);
         let watch = self.publish_output(&mut opened);
         Ok((opened.engine, watch))
@@ -756,8 +756,16 @@ impl Player {
     }
 
     /// The DSP setup an output was opened with, kept as the one in use for
-    /// its device, as `dsp_for` keeps what it loads.
-    fn keep_dsp(&mut self, opened: &OpenedOutput) {
+    /// its device, as `dsp_for` keeps what it loads. An EQ renamed since the
+    /// open began has its new name in the one kept already.
+    fn keep_dsp(&mut self, opened: &mut OpenedOutput) {
+        if let Some(cache) = &self.dsp
+            && cache.device == opened.device.name
+            && let (Some(named), Some(setup)) = (&cache.setup, &opened.dsp)
+            && named.sounds_as(setup)
+        {
+            opened.dsp = Some(named.clone());
+        }
         self.dsp = Some(DspCache {
             config: crate::config::Config::cached(),
             device: opened.device.name.clone(),
@@ -1541,7 +1549,7 @@ impl Player {
             mut parts,
             ..
         } = *output;
-        self.keep_dsp(&parts);
+        self.keep_dsp(&mut parts);
         self.apply_lead_in(&parts);
         let rate_watch = self.publish_output(&mut parts);
         let OpenedOutput {
@@ -8378,6 +8386,46 @@ mod tests {
         open_gate(&backend.gate);
         drain_opens(&mut player);
         assert!(player.session().is_some());
+        player.process_command(PlayerCommand::Stop);
+    }
+
+    /// The session waiting for its output, and one played later on an output
+    /// kept, are called by the name the EQ has by then.
+    #[test]
+    fn an_eq_renamed_while_the_output_opens_is_called_by_its_new_name() {
+        let named = |name: &str| {
+            let mut setup = crate::audio::dsp::Setup::new(vec![], vec![]).with_preamp(-6.0);
+            setup.name = name.into();
+            Some(Arc::new(setup))
+        };
+        let rename = |player: &mut Player, name: &str| {
+            player.dsp_override = named(name);
+            player.apply_dsp(Some("Built-in".into()), None);
+        };
+        let called = |player: &Player| player.shared_state.dsp().map(|d| d.profile);
+
+        let backend = GatedBackend::new(&["Built-in"]);
+        let (mut player, ids, _dir) = opening_player(&backend, 1);
+        rename(&mut player, "Bass");
+        player.process_command(PlayerCommand::Play(ids[0]));
+        backend.held(1);
+        let ticket = player.open_ticket;
+        rename(&mut player, "V shape");
+        assert_eq!(player.open_ticket, ticket, "not opened again");
+        open_gate(&backend.gate);
+        take_opened(&mut player);
+        assert!(player.session().is_some());
+        assert_eq!(called(&player).as_deref(), Some("V shape"));
+        player.process_command(PlayerCommand::Stop);
+
+        player.process_command(PlayerCommand::Play(ids[0]));
+        player.process_command(PlayerCommand::CancelOutput);
+        take_opened(&mut player);
+        assert!(player.prepared.is_some(), "kept for a play soon after");
+        rename(&mut player, "Late night");
+        player.process_command(PlayerCommand::Play(ids[0]));
+        assert!(player.session().is_some(), "plays on the one kept");
+        assert_eq!(called(&player).as_deref(), Some("Late night"));
         player.process_command(PlayerCommand::Stop);
     }
 

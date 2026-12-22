@@ -523,8 +523,9 @@ pub fn network_changed() {
         client.renew();
     }
     crate::remote::devices::resume();
+    // Asleep, waking searches from whatever network it is then on.
     if crate::quiet::awake() {
-        crate::upnp::discovery::network_changed();
+        crate::upnp::discovery::search_again();
     }
 }
 

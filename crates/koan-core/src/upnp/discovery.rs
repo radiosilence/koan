@@ -97,6 +97,20 @@ impl Store {
             .is_some_and(|u| u.location == *location && now < u.until)
     }
 
+    /// Whether the list as of the search at `searched` still holds. Renderers
+    /// announce themselves and their departures while the listener runs, so
+    /// it does until one of them has outlived its `max-age`, or nothing has
+    /// been searched for in `DEFAULT_MAX_AGE`. One gone without saying
+    /// goodbye is searched for once after it expires, not at every return.
+    fn stands(&self, searched: Instant, listening: bool, now: Instant) -> bool {
+        listening
+            && now.saturating_duration_since(searched) < DEFAULT_MAX_AGE
+            && self
+                .renderers
+                .values()
+                .all(|k| k.expires > now || searched > k.expires)
+    }
+
     /// A description at `location` could not be read: wait before the next
     /// try, twice as long as the last wait there, up to `LAST_RETRY`.
     fn describe_failed(&mut self, udn: &str, location: &Url, now: Instant) {
@@ -452,6 +466,11 @@ pub fn search() {
         .spawn(move || {
             for wait in REPEATS {
                 thread::sleep(wait);
+                // A socket the system closed under a suspended app may fail
+                // only once the search has begun.
+                if NOTIFY.lock().is_none() {
+                    listen(&interfaces);
+                }
                 send_search(&interfaces);
             }
         });
@@ -524,37 +543,32 @@ fn send_search(interfaces: &[Ipv4Addr]) -> Sent {
     sent
 }
 
-/// This device moved to another network, or a VPN came or went: search from
-/// the interfaces it has now. Nothing until something has asked for renderers.
-pub fn network_changed() {
+/// What the network said may have been missed: this device moved to another
+/// one, a VPN came or went, or the app was suspended. Search from the
+/// interfaces it has now. Nothing until something has asked for renderers.
+pub fn search_again() {
     if SEARCHED.lock().is_some() {
         search();
     }
 }
 
-/// The app is in front again: search if what is known may be out of date, so
-/// the list is right before a picker opens. Renderers announce themselves and
-/// their departures while the listener runs, so it stands until one of them
-/// has outlived its `max-age`, or nothing has been searched for in
-/// `DEFAULT_MAX_AGE`. Nothing until something has asked for renderers.
+/// The app's window is in front again: search if what is known may be out of
+/// date, so the list is right before a picker opens. Nothing until something
+/// has asked for renderers.
 pub fn returned() {
     let Some(searched) = *SEARCHED.lock() else {
         return;
     };
     let now = Instant::now();
+    let listening = NOTIFY.lock().is_some();
     let open = with_sessions();
-    let fresh = now.duration_since(searched) < DEFAULT_MAX_AGE
-        && with(|s| {
-            s.renderers.retain(|udn, k| {
-                open.contains(udn) || now.saturating_duration_since(k.expires) < FORGET_AFTER
-            });
-            // A renderer gone without saying goodbye is searched for once
-            // after it expires, not at every return after.
-            s.renderers
-                .values()
-                .all(|k| k.expires > now || searched > k.expires)
+    let stands = with(|s| {
+        s.renderers.retain(|udn, k| {
+            open.contains(udn) || now.saturating_duration_since(k.expires) < FORGET_AFTER
         });
-    if !fresh {
+        s.stands(searched, listening, now)
+    });
+    if !stands {
         search();
     }
 }
@@ -884,6 +898,35 @@ mod tests {
         assert!(!known.renew(now + Duration::from_secs(59)));
         assert!(!known.renew(now + Duration::from_secs(118)));
         assert!(known.renew(now + Duration::from_secs(178)));
+    }
+
+    #[test]
+    fn a_list_stands_while_it_is_listened_for_and_nothing_has_lapsed() {
+        let searched = Instant::now();
+        let after = |secs| searched + Duration::from_secs(secs);
+        let mut store = Store::default();
+        assert!(store.stands(searched, true, after(60)));
+        assert!(
+            !store.stands(searched, false, after(60)),
+            "announcements since were missed"
+        );
+        assert!(!store.stands(searched, true, searched + DEFAULT_MAX_AGE));
+
+        store.renderers.insert(
+            "uuid:x".into(),
+            Known {
+                renderer: away("uuid:x"),
+                max_age: Duration::from_secs(100),
+                expires: after(100),
+                busy: false,
+            },
+        );
+        assert!(store.stands(searched, true, after(99)));
+        assert!(!store.stands(searched, true, after(100)));
+        assert!(
+            store.stands(after(101), true, after(102)),
+            "searched for since it lapsed"
+        );
     }
 
     #[test]
