@@ -1529,13 +1529,6 @@ impl SubsonicClient {
         Ok(())
     }
 
-    /// Has the server and its devices ask nothing but metamuse, or no longer.
-    pub fn koan_metamuse_only(&self, only: bool) -> Result<(), SubsonicError> {
-        let on = if only { "true" } else { "false" };
-        self.post_with_params("koanMetamuseOnly", &[("on", on)])?;
-        Ok(())
-    }
-
     /// What the server's metamuse says of an artist the server need not hold.
     pub fn koan_metamuse_artist(
         &self,
@@ -1914,6 +1907,9 @@ pub struct SubsonicArtistInfo {
     /// Whether `koanArtistImage` has a photograph for the artist.
     #[serde(default)]
     pub koan_image: bool,
+    /// False where the server has no metamuse, so that nothing here says
+    /// nothing of the artist. `None` from a server that does not say.
+    pub koan_asked: Option<bool>,
 }
 
 /// The play queue the account saved on the server: `getPlayQueue` names the
@@ -2019,8 +2015,6 @@ pub struct KoanMetamuse {
     #[serde(default)]
     pub may_change: bool,
     pub url: Option<String>,
-    /// Absent on a server without `koanMetamuseOnly`.
-    pub only: Option<bool>,
 }
 
 /// The services a koan server forwards the account's plays to

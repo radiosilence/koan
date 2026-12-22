@@ -102,7 +102,7 @@ pub const COVERS: &str = "koanCovers";
 /// Artist biographies and photographs the server resolves for its library
 /// ahead of time, by MusicBrainz id: `getArtistInfo2` with koan's fields, and
 /// `/rest/koanArtistImage` for the photograph it keeps. What
-/// `crate::artist_info` asks before resolving an artist itself.
+/// `crate::artist_info` asks before metamuse.
 pub const ARTIST_INFO: &str = "koanArtistInfo";
 /// What has been written about the server's albums, looked up ahead of time:
 /// `getAlbumInfo2` with koan's fields. What `crate::album_info` asks before
