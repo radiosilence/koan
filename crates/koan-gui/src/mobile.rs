@@ -1172,7 +1172,7 @@ impl Render for TouchShell {
         let under = behind.map(|(behind, behind_root)| {
             let bar = self.bar(behind, behind_root, false, window, cx);
             let page = self.under(behind, window, cx);
-            under_bar(bar, page, None, false, insets.top, cx).into_any_element()
+            under_bar(bar, page, None, false, insets.top, window, cx).into_any_element()
         });
         let stage = {
             let pull = crate::library::activity::pull_to_sync(
@@ -1195,6 +1195,7 @@ impl Render for TouchShell {
                 Some(notices),
                 true,
                 insets.top,
+                window,
                 cx,
             )
         };
@@ -1325,27 +1326,33 @@ fn under_bar(
     notices: Option<Div>,
     live: bool,
     status: Pixels,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
+    let over = div()
+        .id("phone-bar")
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .flex()
+        .flex_col()
+        .map(|bar| crate::components::over_pages(bar, cx))
+        .pt(status)
+        .child(crate::components::Frost::bar())
+        .when(live, |d| d.child(crate::components::bar_probe()))
+        .child(bar)
+        .children(notices.map(crate::components::BarNotices::new));
+    // What lies under the bar is told of the page in front alone.
+    let over = if live {
+        crate::components::OnPicture::bar(over, window, cx).into_any_element()
+    } else {
+        over.into_any_element()
+    };
     div()
         .relative()
         .size_full()
         .child(page)
-        .child(
-            div()
-                .id("phone-bar")
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .flex()
-                .flex_col()
-                .map(|bar| crate::components::over_pages(bar, cx))
-                .pt(status)
-                .child(crate::components::Frost::bar())
-                .when(live, |d| d.child(crate::components::bar_probe()))
-                .child(bar)
-                .children(notices),
-        )
+        .child(over)
         .into_any_element()
 }

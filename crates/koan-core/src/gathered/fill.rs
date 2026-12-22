@@ -4,31 +4,48 @@
 //! What somebody is waiting for is asked about first, a few at a time and
 //! again every few seconds until it is whole. The rest is asked about in the
 //! largest questions metamuse takes, which it answers after those of people.
+//!
+//! From 0.8 metamuse lists what has changed, and that is asked about again as
+//! it is listed. The list leaves some things out, so everything has a time to be
+//! asked about again as well (`again_after`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
+use unicode_normalization::UnicodeNormalization;
 
 use super::GatheredError;
 use crate::config::{Config, MetamuseConfig};
 use crate::db::connection::DbError;
 use crate::db::pool::Pool;
 use crate::db::queries::gathered::{self as store, GatheredKind};
-use crate::remote::metamuse::{self, Gathered, MetamuseError, Who};
+use crate::remote::metamuse::{self, Changed, Gathered, MetamuseError, Standing, Who};
 use crate::signal::Wake;
 use crate::{album_info, artist_info};
 
-/// What metamuse had not finished with is asked about again after this. It
-/// takes the best part of a day over a library new to it.
+/// What metamuse had not finished with is asked about again after this, unless
+/// it lists its changes and has begun to answer. It takes the best part of a day
+/// over a library new to it.
 const UNFINISHED_AGAIN: Duration = Duration::from_secs(15 * 60);
-/// It does not say when a finished answer has since been bettered.
+/// The same of a finished answer, where it does not list what was bettered.
 const FINISHED_AGAIN: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// Nor does it renew before this an answer that some source is missing from.
 const UNCERTAIN_AGAIN: Duration = Duration::from_secs(6 * 60 * 60);
+/// Where metamuse lists its changes: a source it could not reach may not be
+/// tried until somebody asks,
+const PARTIAL_AGAIN: Duration = Duration::from_secs(24 * 60 * 60);
+/// nor a name it did not know,
+const UNKNOWN_AGAIN: Duration = Duration::from_secs(14 * 24 * 60 * 60);
+/// and it stops renewing what nobody has asked about for three months.
+const LISTED_AGAIN: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// How often the list is read, and how often a metamuse without one is asked
+/// whether it has one yet.
+const FOLLOW: Duration = Duration::from_secs(60);
+const NO_LIST: Duration = Duration::from_secs(60 * 60);
 /// Between one large question and the next.
 const PACE: Duration = Duration::from_secs(1);
 /// After metamuse failed to answer.
@@ -92,6 +109,12 @@ enum Rung {
     Config,
 }
 
+/// Whether this process keeps the text and photographs of its library up to
+/// date from here, so that nothing else need look them up ahead of time.
+pub(crate) fn gathers() -> bool {
+    STARTED.load(Ordering::Relaxed) && asks()
+}
+
 /// Start asking, once for each process.
 pub fn start() {
     if STARTED.swap(true, Ordering::Relaxed) {
@@ -124,11 +147,18 @@ fn run(pool: &Pool) {
     // `None` with nothing more to ask until it is woken.
     let mut next = Some(Instant::now());
     let mut failures = 0;
+    let mut follow_at = Instant::now();
     loop {
         let wait = if asks() {
             ask_for_pages(pool, &Config::cached().metamuse);
             if next.is_some_and(|at| at <= Instant::now()) {
-                let asked = ask_the_next(pool, &Config::cached().metamuse);
+                let service = &Config::cached().metamuse;
+                let followed = if follow_at <= Instant::now() {
+                    follow(pool, service).map(|rest| follow_at = Instant::now() + rest)
+                } else {
+                    Ok(())
+                };
+                let asked = followed.and_then(|()| ask_the_next(pool, service));
                 failures = if asked.is_err() { failures + 1 } else { 0 };
                 let rest = asked.unwrap_or_else(|e| {
                     log::info!("gathering from metamuse: {e}");
@@ -138,6 +168,9 @@ fn run(pool: &Pool) {
                         .copied()
                 });
                 next = rest.map(|rest| Instant::now() + rest);
+                if failures == 0 {
+                    next = next.map(|at| at.min(follow_at));
+                }
             }
             let rest = next.map(|at| at.saturating_duration_since(Instant::now()));
             if WANTED.lock().0.is_empty() {
@@ -170,9 +203,121 @@ fn run(pool: &Pool) {
                     let settled = Instant::now() + SETTLE;
                     next = Some(next.map_or(settled, |at| at.min(settled)));
                 }
-                Rung::Config => next = Some(Instant::now()),
+                Rung::Config => {
+                    next = Some(Instant::now());
+                    follow_at = Instant::now();
+                }
             }
         }
+    }
+}
+
+/// Read what metamuse lists as changed, and have it asked about again. Gives
+/// how long to leave the list.
+///
+/// A position is good at one address. Without one everything is asked about
+/// again after it is taken, so that nothing changes unseen between the two.
+fn follow(pool: &Pool, service: &MetamuseConfig) -> Result<Duration, GatheredError> {
+    let mut after = store::metamuse_position(&pool.get()?.conn, &service.url)?;
+    loop {
+        let page = match metamuse::changes(service, after.as_deref()) {
+            Ok(page) => page,
+            Err(MetamuseError::PositionUnknown) if after.is_some() => {
+                after = None;
+                continue;
+            }
+            Err(MetamuseError::Refused(why)) if why.contains("Unknown field") => {
+                log::debug!("metamuse lists no changes: {why}");
+                // Went back to one without: what was left to the list is due.
+                in_transaction(pool, |conn| {
+                    if store::forget_metamuse_position(conn)? {
+                        store::ask_all_again(conn)?;
+                    }
+                    Ok(())
+                })?;
+                return Ok(NO_LIST);
+            }
+            Err(e) => return Err(e.into()),
+        };
+        in_transaction(pool, |conn| {
+            if after.is_none() {
+                store::ask_all_again(conn)?;
+            }
+            for (kind, uid) in listed(conn, &page.changed)? {
+                store::ask_again(conn, kind, &uid)?;
+            }
+            store::set_metamuse_position(conn, &service.url, &page.position)
+        })?;
+        if !page.more {
+            return Ok(FOLLOW);
+        }
+        after = Some(page.position);
+    }
+}
+
+fn in_transaction(
+    pool: &Pool,
+    work: impl FnOnce(&rusqlite::Connection) -> Result<(), DbError>,
+) -> Result<(), GatheredError> {
+    let db = pool.get()?;
+    let tx = crate::db::queries::write_transaction(&db.conn)?;
+    work(&tx)?;
+    tx.commit().map_err(DbError::from)?;
+    Ok(())
+}
+
+/// Those held that `changed` may be about.
+fn listed(conn: &rusqlite::Connection, changed: &[Changed]) -> Result<Vec<Subject>, DbError> {
+    // As metamuse compares them.
+    let folded = |s: &str| {
+        let words: Vec<&str> = s.split_whitespace().collect();
+        words.join(" ").nfc().collect::<String>().to_lowercase()
+    };
+    let mut found = Vec::new();
+    for kind in [GatheredKind::Artist, GatheredKind::Album] {
+        let (mut ids, mut words) = (HashSet::new(), HashSet::new());
+        for changed in changed {
+            if !changed.kind.eq_ignore_ascii_case(kind.as_str()) {
+                continue;
+            }
+            let asked = changed.asked.clone().unwrap_or_default();
+            ids.extend(
+                [&changed.mbid, &asked.release_mbid]
+                    .into_iter()
+                    .flatten()
+                    .map(|id| id.to_lowercase()),
+            );
+            if let Some(name) = asked.name.or(asked.artist) {
+                words.insert((folded(&name), asked.title.as_deref().map(folded)));
+            }
+        }
+        if ids.is_empty() && words.is_empty() {
+            continue;
+        }
+        for held in store::gathered_names(conn, kind)? {
+            let known = held.ids.iter().flatten();
+            if known
+                .map(|id| id.to_lowercase())
+                .any(|id| ids.contains(&id))
+                || words.contains(&(folded(&held.artist), held.title.as_deref().map(folded)))
+            {
+                found.push((kind, held.uid));
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// How long an answer stands before it is asked about again unprompted.
+fn again_after(gathered: &Gathered, follows: bool) -> Duration {
+    match gathered.standing {
+        Standing::Partial if follows && !gathered.complete => PARTIAL_AGAIN,
+        _ if !gathered.complete => UNFINISHED_AGAIN,
+        Standing::Unknown if follows => UNKNOWN_AGAIN,
+        Standing::Unknown => FINISHED_AGAIN,
+        _ if !gathered.certain => UNCERTAIN_AGAIN,
+        _ if follows => LISTED_AGAIN,
+        _ => FINISHED_AGAIN,
     }
 }
 
@@ -238,7 +383,8 @@ fn ask_the_next(pool: &Pool, service: &MetamuseConfig) -> Result<Option<Duration
         return Ok(Some(PACE));
     }
     let db = pool.get()?;
-    store::prune_gathered(&db.conn, now)?;
+    // `asked_at` may be put in the future: see `ask`.
+    store::prune_gathered(&db.conn, now + LISTED_AGAIN.as_secs() as i64)?;
     let next = store::gathered_next_due(&db.conn, unfinished, finished)?;
     Ok(next.map(|at| Duration::from_secs((at - now).max(1) as u64)))
 }
@@ -301,6 +447,14 @@ fn ask(
             }
             if !albums.is_empty() {
                 let found = metamuse::gathered_albums(service, &albums)?;
+                let found = found
+                    .into_iter()
+                    .zip(albums)
+                    .map(|(found, album)| Gathered {
+                        // Listed under what it was asked by until it is known.
+                        mbid: found.mbid.or(album.release_group),
+                        ..found
+                    });
                 answers.extend(asked.into_iter().zip(found));
             }
         }
@@ -309,18 +463,26 @@ fn ask(
     let db = pool.get()?;
     let tx =
         rusqlite::Transaction::new_unchecked(&db.conn, rusqlite::TransactionBehavior::Immediate)?;
+    let follows = store::metamuse_position(&tx, &service.url)?.is_some();
     let (mut news, mut awaited, mut replaced) = (false, false, false);
+    let mut portraits = false;
     for (uid, gathered) in answers {
-        // As though asked long enough ago to fall due with the finished ones.
-        let asked_at = if gathered.complete && !gathered.certain {
-            now - (FINISHED_AGAIN - UNCERTAIN_AGAIN).as_secs() as i64
+        // Dated so as to fall due with others as finished as it is.
+        let usual = if gathered.complete {
+            FINISHED_AGAIN
         } else {
-            now
+            UNFINISHED_AGAIN
         };
+        let asked_at =
+            now + again_after(&gathered, follows).as_secs() as i64 - usual.as_secs() as i64;
         if store::store_gathered(&tx, kind, &uid, &gathered, asked_at)? {
             news = true;
+            portraits |= gathered.portrait.is_some();
             replaced |= super::keep_text(&tx, kind, &uid, &gathered, now)?;
             awaited |= WANTED.lock().0.contains_key(&(kind, uid.clone()));
+        } else if gathered.complete {
+            // Heard again, so a page need not ask for itself.
+            replaced |= super::keep_text(&tx, kind, &uid, &gathered, now)?;
         }
         if gathered.complete {
             whole.push(uid);
@@ -335,6 +497,9 @@ fn ask(
     }
     if replaced {
         artist_info::photo_replaced();
+    }
+    if portraits {
+        artist_info::wake();
     }
     Ok(whole)
 }
@@ -595,5 +760,144 @@ mod tests {
             wanted.add((GatheredKind::Artist, n.to_string()), now);
         }
         assert_eq!(wanted.current(now).len(), MOST_WANTED);
+    }
+
+    fn page(changed: serde_json::Value, position: &str, more: bool) -> serde_json::Value {
+        serde_json::json!({ "data": { "changes": {
+            "changed": changed, "position": position, "more": more,
+        } } })
+    }
+
+    fn due(pool: &Pool, kind: GatheredKind) -> Vec<String> {
+        let now = crate::clock::unix_secs();
+        let ago = |d: Duration| now - d.as_secs() as i64;
+        let conn = &pool.get().unwrap().conn;
+        store::gathered_due(conn, kind, ago(UNFINISHED_AGAIN), ago(FINISHED_AGAIN), 9).unwrap()
+    }
+
+    /// Everything is asked about once the position is taken, and from then on
+    /// what is listed, by whichever of its names.
+    #[test]
+    fn what_is_listed_is_asked_about_again() {
+        let (_dir, pool) = library();
+        let certain = |id: &str| serde_json::json!({ "mbid": id, "unavailable": [] });
+        let (service, asked) = metamuse(vec![
+            page(serde_json::json!([]), "p1", false),
+            found(certain("MBID-low"), None),
+            found(certain("rg-trust"), None),
+            page(
+                serde_json::json!([
+                    { "kind": "ARTIST", "mbid": "somebody-else" },
+                    { "kind": "ALBUM", "mbid": "rg-trust" },
+                ]),
+                "p2",
+                true,
+            ),
+            page(
+                serde_json::json!([{ "kind": "ARTIST", "asked": { "name": " LOW " } }]),
+                "p3",
+                false,
+            ),
+        ]);
+        assert_eq!(follow(&pool, &service).unwrap(), FOLLOW);
+        ask_the_next(&pool, &service).unwrap();
+        assert!(due(&pool, GatheredKind::Artist).is_empty());
+        assert!(due(&pool, GatheredKind::Album).is_empty());
+
+        follow(&pool, &service).unwrap();
+        let asked = asked.join().unwrap();
+        assert_eq!(asked[0]["variables"]["after"], serde_json::Value::Null);
+        assert_eq!(asked[3]["variables"]["after"], "p1");
+        assert_eq!(asked[4]["variables"]["after"], "p2");
+        assert_eq!(due(&pool, GatheredKind::Album), ["trust"]);
+        assert_eq!(due(&pool, GatheredKind::Artist), ["low"]);
+        let at = store::metamuse_position(&pool.get().unwrap().conn, &service.url).unwrap();
+        assert_eq!(at.as_deref(), Some("p3"));
+    }
+
+    #[test]
+    fn an_unknown_position_begins_again_and_no_list_is_done_without() {
+        let (_dir, pool) = library();
+        let entity = serde_json::json!({ "unavailable": [] });
+        let refusal = |why: &str, code: Option<&str>| {
+            serde_json::json!({ "data": null, "errors": [
+                { "message": why, "extensions": { "code": code } },
+            ] })
+        };
+        let (service, asked) = metamuse(vec![
+            page(serde_json::json!([]), "p1", false),
+            found(entity.clone(), None),
+            refusal("no", Some("POSITION_UNKNOWN")),
+            page(serde_json::json!([]), "q1", false),
+            found(entity, None),
+            refusal("listing changes failed; try again", None),
+            refusal("Unknown field \"changes\" on type \"Query\".", None),
+        ]);
+        let low = || ask(&pool, &service, GatheredKind::Artist, &["low".to_owned()]).unwrap();
+        follow(&pool, &service).unwrap();
+        low();
+        assert!(!due(&pool, GatheredKind::Artist).contains(&"low".to_owned()));
+        follow(&pool, &service).unwrap();
+        assert!(due(&pool, GatheredKind::Artist).contains(&"low".to_owned()));
+        low();
+        // A fault of its own costs neither the position nor another pass.
+        assert!(follow(&pool, &service).is_err());
+        assert!(!due(&pool, GatheredKind::Artist).contains(&"low".to_owned()));
+        let at = store::metamuse_position(&pool.get().unwrap().conn, &service.url).unwrap();
+        assert_eq!(at.as_deref(), Some("q1"));
+        // An older metamuse in its place, which will not say what changed.
+        assert_eq!(follow(&pool, &service).unwrap(), NO_LIST);
+        assert!(due(&pool, GatheredKind::Artist).contains(&"low".to_owned()));
+        let at = store::metamuse_position(&pool.get().unwrap().conn, &service.url).unwrap();
+        assert_eq!(at, None);
+        assert_eq!(
+            asked.join().unwrap()[3]["variables"]["after"],
+            serde_json::Value::Null
+        );
+    }
+
+    #[test]
+    fn what_the_list_leaves_out_is_asked_about_in_time() {
+        let answer = |standing, complete, certain| Gathered {
+            standing,
+            complete,
+            certain,
+            ..Default::default()
+        };
+        for (standing, complete, certain, listed, unlisted) in [
+            (
+                Standing::Pending,
+                false,
+                false,
+                UNFINISHED_AGAIN,
+                UNFINISHED_AGAIN,
+            ),
+            (
+                Standing::Partial,
+                false,
+                false,
+                PARTIAL_AGAIN,
+                UNFINISHED_AGAIN,
+            ),
+            (
+                Standing::Ready,
+                true,
+                false,
+                UNCERTAIN_AGAIN,
+                UNCERTAIN_AGAIN,
+            ),
+            (
+                Standing::Unknown,
+                true,
+                false,
+                UNKNOWN_AGAIN,
+                FINISHED_AGAIN,
+            ),
+            (Standing::Ready, true, true, LISTED_AGAIN, FINISHED_AGAIN),
+        ] {
+            let answer = answer(standing, complete, certain);
+            assert_eq!(again_after(&answer, true), listed, "{standing:?}");
+            assert_eq!(again_after(&answer, false), unlisted, "{standing:?}");
+        }
     }
 }

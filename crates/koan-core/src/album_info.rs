@@ -387,10 +387,10 @@ fn due(conn: &Connection, now: i64, skip_remote: bool) -> rusqlite::Result<Vec<i
 
 /// Looks up every album due one, where this machine has a metamuse of its own.
 /// One kept by a server is asked as pages are opened: the server walks what it
-/// holds itself.
+/// holds itself, or has them come with all else it gathers.
 pub(crate) fn walk(pool: &Pool) -> Ended {
     let service = &Config::cached().metamuse;
-    if !service.is_set() || keeper().is_some() {
+    if !service.is_set() || keeper().is_some() || crate::gathered::fill::gathers() {
         return Ended::Through;
     }
     let skip_remote = artist_info::leaves_remote(crate::remote::profile::ALBUM_INFO);

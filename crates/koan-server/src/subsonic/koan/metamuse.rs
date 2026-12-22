@@ -474,6 +474,7 @@ mod tests {
                 credit: "A. Person".into(),
             }),
             certain: true,
+            standing: Default::default(),
             mbid: None,
             complete: false,
         };
