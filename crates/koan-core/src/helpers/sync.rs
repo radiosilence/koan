@@ -124,7 +124,7 @@ pub fn sync_remote(
     // A server that has not said is asked as if it had: only one that can
     // tell gives a version to ask since.
     let tells = crate::remote::profile::for_auth(client.auth())
-        .is_none_or(|p| p.offers(crate::remote::profile::CHANGES));
+        .is_none_or(|p| p.may_offer(crate::remote::profile::CHANGES));
     // Whether to go by the version `getIndexes` gives: not once the server
     // has been asked what changed and only a walk will do, and never for a
     // pull, which walks unless it learns what changed.

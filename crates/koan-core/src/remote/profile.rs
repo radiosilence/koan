@@ -4,7 +4,10 @@
 //! a client decides what to offer from that list rather than from the server
 //! calling itself koan: a koan server older than an extension does not list it,
 //! and a server that is not koan can list one (the hub puts devices in front of
-//! Navidrome). Probed once per sign-in and kept.
+//! Navidrome). Probed once per sign-in and kept; one whose extension list could
+//! not be read is asked again after a minute.
+
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -117,6 +120,10 @@ pub struct ServerProfile {
     pub open_subsonic: bool,
     /// Each extension's name and the versions offered.
     pub extensions: Vec<(String, Vec<i64>)>,
+    /// The list could not be read, so `extensions` being empty says nothing.
+    /// It is asked for again after `REREAD`.
+    #[serde(default)]
+    pub extensions_unread: bool,
     /// The address the server says it is reached at, its `server.url`, from
     /// `ping`'s `serverUrl`. `None` from a server that does not say.
     pub url: Option<String>,
@@ -127,6 +134,11 @@ impl ServerProfile {
         self.extensions.iter().any(|(name, _)| name == extension)
     }
 
+    /// Whether `extension` is worth trying: offered, or not known not to be.
+    pub fn may_offer(&self, extension: &str) -> bool {
+        self.extensions_unread || self.offers(extension)
+    }
+
     /// Whether a client should link. koan servers linked before the link was
     /// listed as an extension, so the name still counts.
     pub fn links(&self) -> bool {
@@ -134,15 +146,21 @@ impl ServerProfile {
     }
 }
 
-/// The last profile probed, whose credentials it was for, and whether it is
-/// still to be trusted without asking again.
-static PROFILE: Mutex<Option<(SubsonicAuth, ServerProfile, bool)>> = Mutex::new(None);
+/// How long a profile without its extension list is kept before the server is
+/// asked again. Not on every call: a probe can take as long as a request is
+/// given, with a sync or a person waiting on it.
+const REREAD: Duration = Duration::from_secs(60);
+
+/// The last profile probed, whose credentials it was for, and until when it is
+/// to be trusted without asking again: `None` for good.
+static PROFILE: Mutex<Option<(SubsonicAuth, ServerProfile, Option<Instant>)>> = Mutex::new(None);
 
 /// The profile of the server `auth` signs in to, probing it on first ask.
 /// `None` while it cannot be reached; asked again next time.
 pub fn for_auth(auth: &SubsonicAuth) -> Option<ServerProfile> {
-    if let Some((held, profile, true)) = PROFILE.lock().as_ref()
+    if let Some((held, profile, until)) = PROFILE.lock().as_ref()
         && held == auth
+        && until.is_none_or(|until| Instant::now() < until)
     {
         return Some(profile.clone());
     }
@@ -163,7 +181,8 @@ pub fn for_auth(auth: &SubsonicAuth) -> Option<ServerProfile> {
         profile.version.as_deref().unwrap_or(""),
         profile.extensions.len()
     );
-    *PROFILE.lock() = Some((auth.clone(), profile.clone(), true));
+    let until = profile.extensions_unread.then(|| Instant::now() + REREAD);
+    *PROFILE.lock() = Some((auth.clone(), profile.clone(), until));
     adopt_url(auth, profile.url.as_deref());
     crate::remote::devices::touch();
     Some(profile)
@@ -188,7 +207,7 @@ fn adopt_url(auth: &SubsonicAuth, url: Option<&str>) {
 /// What was found stays on show until then.
 pub fn forget() {
     if let Some(held) = PROFILE.lock().as_mut() {
-        held.2 = false;
+        held.2 = Some(Instant::now());
     }
 }
 

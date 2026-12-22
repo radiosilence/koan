@@ -750,19 +750,39 @@ impl SubsonicClient {
 
     /// What this server says it is and which OpenSubsonic extensions it
     /// offers: `ping`, then `getOpenSubsonicExtensions` when it speaks
-    /// OpenSubsonic. A server that does not has no extensions to list, and
-    /// neither has one that answers with no list. One that could not answer
-    /// has not said, which is an error: taken for "none", it would turn every
-    /// koan feature off until the next probe.
+    /// OpenSubsonic. A server that does not has no extensions to list. A list
+    /// that could not be read is marked so, and what `ping` said stands.
     pub fn profile(&self) -> Result<crate::remote::profile::ServerProfile, SubsonicError> {
         let ping = self.get("ping")?;
         let extensions = if ping.open_subsonic {
-            let url = format!("{}/rest/getOpenSubsonicExtensions", self.auth.base_url);
-            let resp = self.http().get(&url).query(&self.auth_params()?).send()?;
-            let status = resp.status();
-            if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-                return Err(SubsonicError::Unavailable(status.as_u16()));
-            }
+            self.extensions()
+                .inspect_err(|e| log::info!("the server's extensions could not be read: {e}"))
+                .ok()
+        } else {
+            Some(Vec::new())
+        };
+        Ok(crate::remote::profile::ServerProfile {
+            kind: ping.server_type,
+            version: ping.server_version,
+            open_subsonic: ping.open_subsonic,
+            extensions_unread: extensions.is_none(),
+            extensions: extensions.unwrap_or_default(),
+            url: ping.server_url,
+        })
+    }
+
+    /// The extensions the server lists: none, from one that answers with no
+    /// list. An error only where it could not answer now.
+    fn extensions(&self) -> Result<Vec<(String, Vec<i64>)>, SubsonicError> {
+        let url = format!("{}/rest/getOpenSubsonicExtensions", self.auth.base_url);
+        let resp = self.http().get(&url).query(&self.auth_params()?).send()?;
+        let status = resp.status();
+        let unavailable =
+            status.is_server_error() && status != reqwest::StatusCode::NOT_IMPLEMENTED;
+        if unavailable || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Err(SubsonicError::Unavailable(status.as_u16()));
+        }
+        Ok(
             serde_json::from_slice::<SubsonicResponseWrapper>(&resp.bytes()?)
                 .ok()
                 .and_then(|r| r.subsonic_response.ok().ok())
@@ -770,17 +790,8 @@ impl SubsonicClient {
                 .unwrap_or_default()
                 .into_iter()
                 .map(|e| (e.name, e.versions))
-                .collect()
-        } else {
-            Vec::new()
-        };
-        Ok(crate::remote::profile::ServerProfile {
-            kind: ping.server_type,
-            version: ping.server_version,
-            open_subsonic: ping.open_subsonic,
-            extensions,
-            url: ping.server_url,
-        })
+                .collect(),
+        )
     }
 
     /// Get all artists (indexed).

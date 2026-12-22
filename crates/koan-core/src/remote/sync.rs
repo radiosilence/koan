@@ -3137,12 +3137,12 @@ mod tests {
         assert!(told.walks() > walks, "no answer");
     }
 
-    /// A server that did not say which extensions it offers is asked again,
-    /// and meanwhile asked what changed since a version it gave.
+    /// A server that did not say which extensions it offers is asked what
+    /// changed since a version it gave.
     #[test]
     fn a_server_whose_extensions_are_unknown_is_asked_since_its_version() {
         use crate::helpers::{Walk, sync_remote};
-        use crate::remote::profile::{CHANGES, for_auth};
+        use crate::remote::profile::CHANGES;
         let told = Told::synced(StubState::default());
         *told.state.extensions_status.lock().unwrap() = Some(503);
         let walks = told.walks();
@@ -3160,14 +3160,13 @@ mod tests {
         assert_eq!(told.walks(), walks);
         assert_eq!(told.cursor().as_deref(), Some("v1"));
 
-        assert_eq!(for_auth(client.auth()), None, "not known, so not kept");
-        *told.state.extensions_status.lock().unwrap() = None;
-        assert!(for_auth(client.auth()).unwrap().offers(CHANGES));
+        assert!(client.profile().unwrap().may_offer(CHANGES));
 
         // One that has no such endpoint has answered: it offers none.
-        *told.state.extensions_status.lock().unwrap() = Some(404);
-        let client = SubsonicClient::new(&told.server.url(), "u", "a third");
-        assert_eq!(for_auth(client.auth()).unwrap().extensions, []);
+        for status in [404, 501] {
+            *told.state.extensions_status.lock().unwrap() = Some(status);
+            assert!(!client.profile().unwrap().may_offer(CHANGES), "{status}");
+        }
     }
 
     /// Another process starts a walk while this one waits to hear what
