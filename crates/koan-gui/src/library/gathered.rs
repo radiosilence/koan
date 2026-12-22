@@ -15,13 +15,11 @@ use super::tokens::{Paint, Type};
 use crate::components::{
     Cover, CoverArt, FadeIn, Masthead, SectionHeading, Stack, Stars, Strip, StripState, Text,
 };
-use crate::theme::{Space, Tone};
+use crate::theme::{Measure, Space, Tone};
 
 /// What the reviews open with: those quoted, and those that are a score.
 const QUOTES: usize = 4;
 const SCORES: usize = 6;
-/// The widest text runs, as the page's own text.
-const MEASURE: f32 = 680.0;
 /// Text longer than this opens clamped.
 const CLAMP: usize = 160;
 
@@ -90,9 +88,9 @@ pub fn reviews(
     // Short of half by a hair, so rounding never wraps the second.
     let half = (room - gap) / 2.0 - Pixels::from(1.0);
     let across = if half >= p.look.spaced(340.0) {
-        half.min(p.look.spaced(MEASURE))
+        half.min(p.look.measure(Measure::Prose))
     } else {
-        room.min(p.look.spaced(MEASURE))
+        room.min(p.look.measure(Measure::Prose))
     };
     let all = &extras.found.reviews;
     if all.is_empty() {
@@ -282,7 +280,6 @@ pub fn pictures(
 
 pub fn controversies(
     extras: &Extras,
-    p: &Paint,
     on_more: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Option<AnyElement> {
     let all: &[Controversy] = &extras.found.controversies;
@@ -297,8 +294,7 @@ pub fn controversies(
         let url = account.url.clone();
         let mut text = Text::new(Type::Control)
             .tone(Tone::Muted)
-            .w_full()
-            .min_w_0()
+            .measure(Measure::Prose)
             .child(account.text.replace('\n', "\n\n"));
         if !whole && long(account) {
             text = text.line_clamp(4).text_ellipsis();
@@ -324,7 +320,6 @@ pub fn controversies(
     });
     let body = Stack::column()
         .space(Space::M)
-        .max_w(p.look.spaced(MEASURE))
         .children(accounts)
         .when(cut, |d| {
             d.child(more("controversies-more", "more".to_owned(), on_more))

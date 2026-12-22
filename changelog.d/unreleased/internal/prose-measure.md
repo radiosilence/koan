@@ -1,0 +1,1 @@
+- **Reading widths from the kit.** Biographies, album descriptions and controversies take their width from `Measure::Prose`, and the style check no longer counts reading a picture's pixel size or a line height as styling.

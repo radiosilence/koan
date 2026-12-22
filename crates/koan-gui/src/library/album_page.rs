@@ -22,8 +22,8 @@ use super::tokens::{Paint, Type, Typeset};
 use super::{Dismiss, Lib, SelectAll, actions, chrome};
 use crate::components::{Cover, CoverArt, FadeIn, RowKind, RowMetrics, SectionHeading};
 use crate::components::{Inset, Stack, Text};
-use crate::theme::Space;
 use crate::theme::Tone;
+use crate::theme::{Measure, Space};
 
 /// A line of the list: a disc's heading, or a track and the number it shows.
 enum Line {
@@ -364,9 +364,7 @@ impl AlbumPage {
         let clamped = about.len() > ABOUT_CLAMP && !self.expanded;
         let mut text = Text::new(Type::Control)
             .tone(Tone::Muted)
-            .w_full()
-            .min_w_0()
-            .max_w(p.look.spaced(680.0))
+            .measure(Measure::Prose)
             .child(about.replace('\n', "\n\n"));
         if clamped {
             text = text.line_clamp(4).text_ellipsis();
@@ -736,7 +734,6 @@ impl Render for AlbumPage {
                 );
                 let controversies = gathered::controversies(
                     &self.extras,
-                    p,
                     cx.listener(|this, _, _, cx| {
                         this.extras.all_controversies = true;
                         cx.notify();
