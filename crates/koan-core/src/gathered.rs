@@ -596,7 +596,7 @@ fn identity(url: &str) -> &str {
 /// `of` the artist's id at the server that keeps it, if one does.
 fn found(gathered: Gathered, heading: Option<&str>, of: Option<&str>) -> Found {
     let mut known = PICTURES.lock().unwrap_or_else(|e| e.into_inner());
-    let mut pictures: Vec<Picture> = shown(gathered.pictures)
+    let mut pictures: Vec<Picture> = listed(gathered.pictures)
         .map(|p| {
             let id = picture_id(p.small());
             let at = Address {
@@ -637,7 +637,7 @@ fn found(gathered: Gathered, heading: Option<&str>, of: Option<&str>) -> Found {
     }
 }
 
-fn shown(pictures: Vec<GatheredPicture>) -> impl Iterator<Item = GatheredPicture> {
+fn listed(pictures: Vec<GatheredPicture>) -> impl Iterator<Item = GatheredPicture> {
     let mut seen = HashSet::new();
     pictures
         .into_iter()
@@ -664,7 +664,7 @@ struct Held {
 fn held_addresses(conn: &rusqlite::Connection) -> Result<Held, DbError> {
     let mut held = Held::default();
     store::each_artist(conn, |gathered, heading| {
-        for p in shown(gathered.pictures) {
+        for p in listed(gathered.pictures) {
             if heading.as_deref().is_some_and(|heading| heads(&p, heading)) {
                 held.ahead.push(p.large());
             }
