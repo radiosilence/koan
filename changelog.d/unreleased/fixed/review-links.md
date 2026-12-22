@@ -1,0 +1,1 @@
+- **A publication's name leads only to its review.** One that was only printed led to the album's Wikipedia article, and is now plain text. A long verdict wraps instead of running over the review beside it.

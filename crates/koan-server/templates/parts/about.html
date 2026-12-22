@@ -1,9 +1,9 @@
 {#- What has been written about an artist or album. Always there, if empty, for the live stream to fill. -#}
 {%- macro from(text) %}{% if let Some((source, url)) = text.from %}<p class="m-0 text-fine text-muted">from <a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ source }}</a></p>{% endif %}{% endmacro -%}
-{%- macro credit(r) %}<p class="m-0 text-control"><a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.publication }}</a>{% if let Some(by) = self.byline(r) %} <span class="text-fine text-muted">{{ by }}</span>{% endif %}</p>{% endmacro -%}
+{%- macro credit(r) %}<p class="m-0 text-control">{% if let Some(url) = self.address(r) %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ r.publication }}</a>{% else %}{{ r.publication }}{% endif %}{% if let Some(by) = self.byline(r) %} <span class="text-fine text-muted">{{ by }}</span>{% endif %}</p>{% endmacro -%}
 {%- macro verdict(r) %}{% if let Some(stars) = self.stars(r) %}{{ stars }}{% else if let Some(printed) = r.rating.as_deref() %}{{ printed }}{% endif %}{% endmacro -%}
 {%- macro quotes(list) %}{% for r in list %}<li class="grid content-start gap-1">{% if r.rating.is_some() %}<p class="m-0 text-strong">{% call verdict(r) %}{% endcall %}</p>{% endif %}{% if let Some(words) = r.excerpt %}<p class="m-0">{{ self.quotation(words) }}</p>{% endif %}{% call credit(r) %}{% endcall %}</li>{% endfor %}{% endmacro -%}
-{%- macro scores(list) %}{% for r in list %}<li class="flex items-baseline justify-between gap-3">{% call credit(r) %}{% endcall %}{% if r.rating.is_some() %}<span class="flex-none text-strong">{% call verdict(r) %}{% endcall %}</span>{% endif %}</li>{% endfor %}{% endmacro -%}
+{%- macro scores(list) %}{% for r in list %}<li class="flex items-baseline justify-between gap-3">{% call credit(r) %}{% endcall %}{% if r.rating.is_some() %}<span class="max-w-1/2 flex-none text-right text-strong">{% call verdict(r) %}{% endcall %}</span>{% endif %}</li>{% endfor %}{% endmacro -%}
 <div id="about">
 {%- if let Some(text) = text %}
 <section><h2 class="section-title">About</h2>

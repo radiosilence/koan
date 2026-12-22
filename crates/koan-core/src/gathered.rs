@@ -511,6 +511,13 @@ pub struct Stars {
     pub of: u8,
 }
 
+/// Where a review can be read, if anywhere: metamuse gives the Wikipedia
+/// article that names it where it was only printed.
+pub fn review_url(url: &str) -> Option<&str> {
+    let host = url.split_once("://")?.1.split('/').next()?;
+    (host != "wikipedia.org" && !host.ends_with(".wikipedia.org")).then_some(url)
+}
+
 /// A score as stars where it is out of four or five, as those are printed;
 /// any other, a grade or marks out of ten or a hundred, stays as it was given.
 pub fn stars(rating: &str) -> Option<Stars> {
@@ -868,6 +875,16 @@ mod tests {
             ["low"]
         );
         assert!(store::store_gathered(&db.conn, kind, "low", &answer, now).unwrap());
+    }
+
+    #[test]
+    fn a_review_leads_to_itself_and_not_to_the_article_naming_it() {
+        let zine = "https://zine.example/r?from=en.wikipedia.org";
+        assert_eq!(review_url(zine), Some(zine));
+        let archived = "https://web.archive.org/web/2004/http://zine.example/";
+        assert_eq!(review_url(archived), Some(archived));
+        assert_eq!(review_url("https://en.wikipedia.org/wiki/Low"), None);
+        assert_eq!(review_url(""), None);
     }
 
     #[test]

@@ -9,7 +9,7 @@ use askama::Template;
 use axum::extract::{Path, Query};
 use axum::response::Response;
 use koan_core::db::queries::gathered::GatheredKind;
-use koan_core::gathered::{self, Found, Picture, quotation, stars};
+use koan_core::gathered::{self, Found, Picture, quotation, review_url, stars};
 use koan_core::remote::metamuse::Review;
 use koan_core::{album_info, artist_info};
 use koan_kit_web as kit;
@@ -218,6 +218,11 @@ impl About {
     fn stars(&self, review: &Review) -> Option<kit::Stars<'static>> {
         let score = stars(review.rating.as_deref()?)?;
         Some(kit::Stars::new(score.halves, score.of))
+    }
+
+    /// Where the review can be read, if it is online.
+    fn address<'a>(&self, review: &'a Review) -> Option<&'a str> {
+        review_url(&review.url)
     }
 
     /// The critic and the year, or whichever is known.

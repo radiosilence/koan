@@ -6,7 +6,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use koan_core::gathered::{quotation, stars};
+use koan_core::gathered::{quotation, review_url, stars};
 use koan_kit::app::*;
 use koan_runtime::{Controversy, Gathered, Picture, Review};
 
@@ -175,25 +175,30 @@ fn verdict(review: &Review, role: Type) -> Option<AnyElement> {
         None => Text::new(role)
             .tone(Tone::Strong)
             .flex_none()
+            .max_w_1_2()
             .child(rating.to_owned())
             .into_any_element(),
     })
 }
 
-/// Who said it: the publication, leading to the review, then the critic and
-/// the year.
+/// Who said it: the publication, leading to the review where it is online,
+/// then the critic and the year.
 fn credit(i: usize, review: &Review) -> Stack {
-    let url = review.url.clone();
+    let publication = review.publication.clone();
     Stack::row()
         .space(Space::S)
         .min_w_0()
         .flex_wrap()
         .items_baseline()
         .type_role(Type::Control)
-        .child(
-            link(("review", i), review.publication.clone())
-                .on_click(move |_, _, cx| cx.open_url(&url)),
-        )
+        .child(match review_url(&review.url).map(str::to_owned) {
+            Some(url) => link(("review", i), publication)
+                .on_click(move |_, _, cx| cx.open_url(&url))
+                .into_any_element(),
+            None => Text::new(Type::Control)
+                .child(publication)
+                .into_any_element(),
+        })
         .children(byline(review).map(|by| Text::new(Type::Fine).tone(Tone::Muted).child(by)))
 }
 
