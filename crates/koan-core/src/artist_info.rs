@@ -56,6 +56,10 @@ pub enum ArtistInfoError {
     Wikimedia(#[from] WikimediaError),
     #[error("server: {0}")]
     Server(#[from] SubsonicError),
+    /// A refresh that found nothing where something is held: more likely a
+    /// source that did not answer than an artist nobody writes about any more.
+    #[error("nothing found in place of what is held")]
+    Nothing,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -73,6 +77,13 @@ impl ArtistInfo {
     /// Whether the lookup found nothing to show.
     pub fn is_empty(&self) -> bool {
         self.bio.is_none() && self.image_url.is_none()
+    }
+
+    /// Whether this would take away the text `held` has, or all of it.
+    fn lacks(&self, held: Option<&Self>) -> bool {
+        held.is_some_and(|held| {
+            (held.bio.is_some() && self.bio.is_none()) || (self.is_empty() && !held.is_empty())
+        })
     }
 
     fn is_stale(&self, now: i64, served: bool) -> bool {
@@ -192,7 +203,7 @@ fn look(
     if let Some((client, id)) = &served {
         match from_server(client, id, now, when == Look::Afresh) {
             Ok(info) => {
-                store(&pool.get()?.conn, artist_id, &info)?;
+                keep_found(pool, artist_id, held.as_ref(), &info)?;
                 return Ok(Some(info));
             }
             // Resolved here instead, as a device on its own would.
@@ -226,14 +237,17 @@ fn look(
         )?;
     }
     match found {
+        Ok((info, _)) if when == Look::Afresh && info.lacks(held.as_ref()) => {
+            Err(ArtistInfoError::Nothing)
+        }
         Ok((info, _)) => {
-            store(&pool.get()?.conn, artist_id, &info)?;
+            keep_found(pool, artist_id, held.as_ref(), &info)?;
             Ok(Some(info))
         }
         Err(e) => {
             log::warn!("artist info for {artist_id}: {e}");
             match held {
-                Some(held) if asker != Asker::Walk => Ok(Some(held)),
+                Some(held) if asker != Asker::Walk && when != Look::Afresh => Ok(Some(held)),
                 _ => Err(e),
             }
         }
@@ -1001,6 +1015,28 @@ fn is_placeholder_name(name: &str) -> bool {
         .any(|p| name.eq_ignore_ascii_case(p))
 }
 
+/// `store`, having every window let go of the photograph it holds for the
+/// artist where this names another.
+fn keep_found(
+    pool: &Pool,
+    artist_id: i64,
+    held: Option<&ArtistInfo>,
+    info: &ArtistInfo,
+) -> Result<(), ArtistInfoError> {
+    let db = pool.get()?;
+    store(&db.conn, artist_id, info)?;
+    let before = held.and_then(|h| h.image_url.as_ref());
+    if before.is_some() && before != info.image_url.as_ref() {
+        db.conn.execute(
+            "INSERT INTO art_evictions (kind, id) VALUES ('artist', ?1)",
+            params![artist_id],
+        )?;
+        library_written();
+        crate::signal::engine_changed().bump();
+    }
+    Ok(())
+}
+
 fn store(conn: &Connection, artist_id: i64, info: &ArtistInfo) -> rusqlite::Result<()> {
     conn.execute(
         "INSERT INTO artist_info (artist_id, bio, bio_url, image_url, image_credit, fetched_at)
@@ -1087,6 +1123,46 @@ mod tests {
 
         // No network in a test: a fresh row must be answered without one.
         assert_eq!(fetch(&pool, id).unwrap(), Some(info));
+    }
+
+    #[test]
+    fn another_photograph_has_the_one_held_let_go() {
+        let (_dir, pool) = test_pool();
+        let id = get_or_create_artist(&pool.get().unwrap().conn, "Glass Candy", None).unwrap();
+        let with = |url: &str| ArtistInfo {
+            image_url: Some(url.into()),
+            ..Default::default()
+        };
+        let let_go = || {
+            crate::db::queries::art_evictions_since(&pool.get().unwrap().conn, 0)
+                .unwrap()
+                .named
+        };
+        let first = with("https://example.org/a.jpg");
+        keep_found(&pool, id, None, &first).unwrap();
+        keep_found(&pool, id, Some(&first), &first).unwrap();
+        assert!(let_go().is_empty());
+        keep_found(&pool, id, Some(&first), &with("https://example.org/b.jpg")).unwrap();
+        assert_eq!(let_go(), [("artist".to_string(), id)]);
+    }
+
+    #[test]
+    fn a_refresh_does_not_take_away_what_is_held() {
+        let text = ArtistInfo {
+            bio: Some("A duo.".into()),
+            ..Default::default()
+        };
+        let photo = ArtistInfo {
+            image_url: Some("https://example.org/a.jpg".into()),
+            ..Default::default()
+        };
+        let nothing = ArtistInfo::default();
+        assert!(nothing.lacks(Some(&text)));
+        assert!(nothing.lacks(Some(&photo)));
+        assert!(photo.lacks(Some(&text)));
+        assert!(!text.lacks(Some(&photo)));
+        assert!(!nothing.lacks(Some(&nothing)));
+        assert!(!nothing.lacks(None));
     }
 
     #[test]

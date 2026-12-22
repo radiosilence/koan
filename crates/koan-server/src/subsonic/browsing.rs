@@ -295,13 +295,13 @@ pub(super) async fn get_album_info(
             } else {
                 koan_core::album_info::fetch
             };
-            let info = look(&state.pool, album_id)
-                .map_err(|e| match e {
-                    AlbumInfoError::Unfinished => SubsonicError::generic(e.to_string()),
-                    e => SubsonicError::internal(e),
-                })?
-                .unwrap_or_default();
-            Ok(b.child(album_info_node(info, mbid.filter(|m| !m.is_empty()))))
+            let info = look(&state.pool, album_id).map_err(|e| match e {
+                AlbumInfoError::Unfinished => SubsonicError::still_looking(),
+                e => SubsonicError::internal(e),
+            })?;
+            let asked = AttrValue::Bool(info.is_some());
+            let node = album_info_node(info.unwrap_or_default(), mbid.filter(|m| !m.is_empty()));
+            Ok(b.child(node.child(XmlNode::scalar(Tag::KoanAsked, asked))))
         })
     })
     .await
@@ -919,6 +919,7 @@ mod tests {
         let v = get(format!("getAlbumInfo2?id={missed}")).await;
         assert_eq!(v["status"], "ok", "{v}");
         assert!(v["albumInfo"]["notes"].is_null(), "{v}");
+        assert_eq!(v["albumInfo"]["koanAsked"], true, "{v}");
     }
 
     /// Folder-browse clients read artists from `getIndexes` and albums from

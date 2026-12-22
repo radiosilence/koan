@@ -107,6 +107,9 @@ pub enum SubsonicError {
     Unavailable(u16),
 }
 
+/// The error of koan's own that says a server's metamuse is still looking.
+pub const STILL_LOOKING: i32 = 46;
+
 /// Has a server look an artist or album up again.
 const REFRESH: (&str, &str) = ("refresh", "true");
 
@@ -1841,6 +1844,8 @@ pub struct SubsonicAlbumInfo {
     /// The page the notes are from, and whose it is.
     pub koan_notes_url: Option<String>,
     pub koan_notes_source: Option<String>,
+    /// False where the server has nobody to ask, so that no notes says nothing.
+    pub koan_asked: Option<bool>,
 }
 
 /// `getArtistInfo2`'s answer. The `koan` fields come only from a server

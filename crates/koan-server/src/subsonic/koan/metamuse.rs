@@ -171,8 +171,8 @@ pub(in crate::subsonic) async fn koan_metamuse_album(
             let refresh = params.get("refresh") == Some("true");
             let written = metamuse::album(service, album, PATIENCE, refresh)
                 .map_err(|e| SubsonicError::generic(format!("metamuse: {e}")))?;
-            let info = AlbumInfo::from_metamuse(written, 0)
-                .ok_or_else(|| SubsonicError::generic("metamuse is still looking"))?;
+            let info =
+                AlbumInfo::from_metamuse(written, 0).ok_or_else(SubsonicError::still_looking)?;
             Ok(b.child(album_info_node(info, None)))
         })
     })

@@ -232,14 +232,15 @@ What has been written about the server's albums, asked of its [metamuse](../conf
 |-------|---|
 | `koanNotesUrl` | the page the notes are from, to be linked wherever they are shown, as their licences ask |
 | `koanNotesSource` | whose page it is, as `Wikipedia` |
+| `koanAsked` | `false` where the server has no metamuse, so that no `notes` says nothing of the album |
 
-An album nothing was found for, or any album where the server has no metamuse, is an `albumInfo` without `notes`. A lookup that failed or has not finished, with nothing held, is an error (`0`), so a client does not remember it as nothing found.
+An album nothing was found for, or any album where the server has no metamuse, is an `albumInfo` without `notes`. With nothing held, a lookup that failed is an error (`0`), and so is one that metamuse has not finished (`46`, koan's own), so a client does not remember either as nothing found.
 
 kōan's apps ask this for an album synced from a server listing the extension, and keep Wikipedia's text for a week and any other answer, or none, for a day. For an album only on the device they ask `koanMetamuseAlbum`, where the server lists `koanMetamuse` as well.
 
 ### `koanInfoRefresh`
 
-`refresh=true` on `getArtistInfo2`, `getAlbumInfo2`, `getAlbumInfo`, `koanMetamuseArtist` and `koanMetamuseAlbum` has the artist or album looked up again, whatever the server holds, and has its metamuse ask its sources again for what they were not asked in the last ten minutes. For an album, error `0` means that metamuse is still looking: asking again waits for the rest and starts nothing over. What the server held stays until there is a new answer.
+`refresh=true` on `getArtistInfo2`, `getAlbumInfo2`, `getAlbumInfo`, `koanMetamuseArtist` and `koanMetamuseAlbum` has the artist or album looked up again, whatever the server holds, and has its metamuse ask its sources again for what they were not asked in the last ten minutes. For an album, error `46` means that metamuse is still looking: asking again waits for the rest and starts nothing over. What the server held stays until there is a new answer.
 
 A server without the extension ignores the parameter.
 

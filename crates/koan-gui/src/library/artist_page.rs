@@ -240,8 +240,8 @@ impl ArtistPage {
     fn enrich(&mut self, cx: &mut Context<Self>) {
         let (engine, id) = (self.lib.engine.clone(), self.artist_id);
         self._enrich = Some(cx.spawn(async move |this, cx| {
-            let fetched = engine.fetch_artist_info(id).await.ok().flatten();
-            this.update(cx, |this, cx| this.enriched(fetched, cx)).ok();
+            let found = engine.fetch_artist_info(id).await;
+            this.update(cx, |this, cx| this.answered(found, cx)).ok();
         }));
     }
 
@@ -251,18 +251,23 @@ impl ArtistPage {
         let (engine, id) = (self.lib.engine.clone(), self.artist_id);
         self._enrich = Some(cx.spawn(async move |this, cx| {
             let found = engine.refresh_artist_info(id).await;
-            this.update(cx, |this, cx| {
-                this.look_again = match &found {
-                    Ok(_) => chrome::LookAgain::Idle,
-                    Err(e) => {
-                        log::info!("looking artist {id} up again: {e}");
-                        chrome::LookAgain::Failed
-                    }
-                };
-                this.enriched(found.ok().flatten(), cx);
-            })
-            .ok();
+            this.update(cx, |this, cx| this.answered(found, cx)).ok();
         }));
+    }
+
+    fn answered(
+        &mut self,
+        found: Result<Option<ArtistInfo>, koan_runtime::KoanError>,
+        cx: &mut Context<Self>,
+    ) {
+        self.look_again = match &found {
+            Ok(_) => chrome::LookAgain::Idle,
+            Err(e) => {
+                log::info!("looking artist {} up: {e}", self.artist_id);
+                chrome::LookAgain::Failed
+            }
+        };
+        self.enriched(found.ok().flatten(), cx);
     }
 
     /// The last item's height may have changed.
@@ -798,13 +803,20 @@ impl ArtistPage {
             cx.listener(|this, _, _, cx| this.look_again(cx)),
         );
         let Some(bio) = self.info.as_ref().and_then(|i| i.bio.clone()) else {
+            // Nobody was asked, as for "Various Artists".
+            if !self.looking_up && self.info.is_none() && self.look_again == chrome::LookAgain::Idle
+            {
+                return div().into_any_element();
+            }
             if !self.looking_up {
                 return Stack::row()
                     .inset_top(Space::L)
                     .space(Space::M)
                     .type_role(Type::Fine)
                     .tone(Tone::Muted)
-                    .child("nothing found about this artist")
+                    .when(self.info.is_some(), |d| {
+                        d.child("nothing found about this artist")
+                    })
                     .child(again)
                     .into_any_element();
             }

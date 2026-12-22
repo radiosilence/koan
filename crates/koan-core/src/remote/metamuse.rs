@@ -234,8 +234,9 @@ pub fn artist(
             return Ok(known);
         };
         if let Some(found) = lookup.artist {
-            known.mbid = Some(found.mbid.clone());
+            // Who a name was taken for is asked again too.
             if !refresh || lookup.retry_after_ms.is_none() {
+                known.mbid = Some(found.mbid.clone());
                 known.artist = read(found);
             }
         }
@@ -775,6 +776,23 @@ mod tests {
             sent.contains("Ones and Sixes") && !sent.contains("C'mon"),
             "{sent}"
         );
+    }
+
+    #[test]
+    fn a_refresh_does_not_take_who_was_held_for_a_name() {
+        // Longer than there is to wait, so the held match is all there is.
+        let (url, served) = serve(vec![(200, lookup("60000", BIO, ""))]);
+        let service = MetamuseConfig {
+            url,
+            key: String::new(),
+        };
+        let who = Who::Named {
+            name: "Low",
+            albums: &[],
+        };
+        let answer = artist(&service, who, Duration::from_secs(5), true).unwrap();
+        assert_eq!((answer.mbid, answer.artist), (None, None));
+        served.join().unwrap();
     }
 
     #[test]

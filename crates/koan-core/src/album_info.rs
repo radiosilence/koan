@@ -23,7 +23,7 @@ use crate::artist_info::{self, Ended};
 use crate::config::Config;
 use crate::db::connection::DbError;
 use crate::db::pool::Pool;
-use crate::remote::client::{SubsonicAlbumInfo, SubsonicClient, SubsonicError};
+use crate::remote::client::{STILL_LOOKING, SubsonicAlbumInfo, SubsonicClient, SubsonicError};
 use crate::remote::metamuse::{self, MetamuseError, Written};
 
 /// How long the best answer there is holds. metamuse keeps its own and
@@ -147,7 +147,10 @@ pub fn refresh(pool: &Pool, album_id: i64) -> Result<Option<AlbumInfo>, AlbumInf
             // again only waits for the rest.
             Err(
                 AlbumInfoError::Unfinished
-                | AlbumInfoError::Server(SubsonicError::Api { code: 0, .. }),
+                | AlbumInfoError::Server(SubsonicError::Api {
+                    code: STILL_LOOKING,
+                    ..
+                }),
             ) if std::time::Instant::now() < until => std::thread::sleep(Duration::from_secs(1)),
             answer => return answer,
         }
@@ -181,6 +184,7 @@ fn look(pool: &Pool, album_id: i64, refresh: bool) -> Result<Option<AlbumInfo>, 
     };
     if let Some((client, id)) = &served {
         match client.get_album_info2(id, refresh) {
+            Ok(answer) if answer.koan_asked == Some(false) => return Ok(held),
             Ok(answer) => {
                 let info = AlbumInfo::from_server(answer, now);
                 store(&pool.get()?.conn, album_id, &info)?;
