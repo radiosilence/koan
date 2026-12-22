@@ -110,6 +110,25 @@ pub(crate) fn restore_left(left: Vec<Account>) {
 struct Watch<'a> {
     progress: &'a (dyn Fn(SyncProgress) + Sync),
     cancel: &'a AtomicBool,
+    shared: Shared<'a>,
+}
+
+/// The server and account of a walk another process's sync may overlap.
+type Shared<'a> = Option<(&'a str, &'a str)>;
+
+/// Say that a walk another sync may overlap wrote here: an empty
+/// `library_cursor`, which is no version. In the transaction of each write,
+/// so neither a version recorded before it nor one recorded after covers it.
+/// A walk that starts later clears it, having every row still to write.
+fn mark_shared(db: &Database, shared: Shared) -> rusqlite::Result<()> {
+    if let Some((url, username)) = shared {
+        db.conn.execute(
+            "INSERT INTO remote_servers (url, username, library_cursor) VALUES (?1, ?2, '')
+             ON CONFLICT(url) DO UPDATE SET library_cursor = ''",
+            params![url, username],
+        )?;
+    }
+    Ok(())
 }
 
 fn check(cancel: &AtomicBool) -> Result<(), SyncError> {
@@ -134,6 +153,11 @@ pub struct SyncResult {
     /// Tracks the server listed that could not be written. Counts against
     /// completeness the same way.
     pub tracks_failed: usize,
+    /// Albums and artists whose own details could not be written. The walk
+    /// is still complete, but its copy is not an exact one, so no version is
+    /// recorded for `koanChanges` to be asked since: the server would never
+    /// send them again.
+    pub metadata_failed: usize,
     /// Tracks removed because the server no longer has them.
     pub tracks_removed: usize,
     /// How long the finishing steps took, for the log and for measuring.
@@ -209,7 +233,7 @@ pub fn library_cursor(db: &Database, url: &str) -> Option<String> {
     db.conn
         .query_row(
             "SELECT library_cursor FROM remote_servers
-              WHERE url = ?1 AND library_version IS NOT NULL",
+              WHERE url = ?1 AND library_version IS NOT NULL AND library_cursor <> ''",
             params![url],
             |row| row.get::<_, Option<String>>(0),
         )
@@ -284,6 +308,12 @@ pub fn sync_changes(
 
     let mut result = SyncResult::default();
     let tx = queries::write_transaction(&db.conn).map_err(DbError::from)?;
+    // Something else cleared the version since the question was asked, an
+    // index rebuilt among them: what changed is not what this copy lacks.
+    if library_cursor(db, server_url).as_ref() != Some(&since) {
+        log::info!("the library here changed meanwhile; walking the server's instead");
+        return Ok(None);
+    }
     let gone: Vec<String> = changes.removed.into_iter().map(|r| r.id).collect();
     let mut live = queries::remote_entry_ids(&db.conn).map_err(DbError::from)?;
     let held: HashSet<&String> = gone.iter().filter(|id| live.contains(*id)).collect();
@@ -321,7 +351,17 @@ pub fn sync_changes(
         still_open(db)?;
         queries::remove_named_remote(&db.conn, &gone, &live)?
     };
-    result.artists_synced = enrich_artists(db, &changes.artist)?;
+    let (enriched, failed) = enrich_artists(db, &changes.artist)?;
+    result.artists_synced = enriched;
+    result.metadata_failed += failed;
+    if result.metadata_failed > 0 {
+        log::warn!(
+            "details of {} changed albums and artists were not written; \
+             walking the library instead",
+            result.metadata_failed
+        );
+        return Ok(None);
+    }
     if !changes.album.is_empty() {
         still_open(db)?;
         queries::fill_album_dates(&db.conn).map_err(DbError::from)?;
@@ -394,7 +434,12 @@ pub fn record_exact_walk(db: &Database, client: &SubsonicClient, url: &str, befo
         );
         return;
     }
-    if let Err(e) = set_library_cursor(db, url, before) {
+    // Not over the mark of a sync this one overlapped (`mark_shared`).
+    if let Err(e) = db.conn.execute(
+        "UPDATE remote_servers SET library_cursor = ?2
+          WHERE url = ?1 AND library_cursor IS NULL",
+        params![url, before],
+    ) {
         log::warn!("could not record the version walked: {e}");
     }
 }
@@ -465,6 +510,21 @@ pub fn sync_library(
     progress: &(dyn Fn(SyncProgress) + Sync),
     cancel: &AtomicBool,
 ) -> Result<SyncResult, SyncError> {
+    walk(db, client, server_url, username, progress, cancel, true)
+}
+
+/// [`sync_library`]. `sole` is whether no other process can be syncing this
+/// database: see [`mark_shared`].
+pub(crate) fn walk(
+    db: &Database,
+    client: &SubsonicClient,
+    server_url: &str,
+    username: &str,
+    progress: &(dyn Fn(SyncProgress) + Sync),
+    cancel: &AtomicBool,
+    sole: bool,
+) -> Result<SyncResult, SyncError> {
+    let shared = (!sole).then_some((server_url, username));
     let mut result = SyncResult::default();
     log::info!("syncing the library from {server_url}");
 
@@ -503,7 +563,11 @@ pub fn sync_library(
             total,
             &mut result,
             &mut song_ids,
-            &Watch { progress, cancel },
+            &Watch {
+                progress,
+                cancel,
+                shared,
+            },
         )?;
     if !walked {
         let all: Vec<&SubsonicAlbum> = albums.iter().collect();
@@ -514,7 +578,11 @@ pub fn sync_library(
             total,
             &mut result,
             &mut song_ids,
-            &Watch { progress, cancel },
+            &Watch {
+                progress,
+                cancel,
+                shared,
+            },
         )?;
     }
 
@@ -529,7 +597,7 @@ pub fn sync_library(
         done: 0,
         total: Some(artists.len() as u64),
     });
-    write_artists(db, &artists, &mut result);
+    write_artists(db, shared, &artists, &mut result);
 
     check(cancel)?;
     progress(SyncProgress {
@@ -583,6 +651,8 @@ pub fn sync_library(
         Ok(n) => log::info!("{n} undated albums dated from their tracks"),
         Err(e) => log::warn!("failed to date undated albums: {e}"),
     }
+    // For the removals and dates above.
+    mark_shared(db, shared).map_err(crate::db::connection::DbError::from)?;
 
     if result.is_complete() {
         update_last_sync(db, server_url, username, sync_start)?;
@@ -720,7 +790,11 @@ fn sync_all_songs(
     song_ids: &mut HashSet<String>,
     watch: &Watch,
 ) -> Result<bool, SyncError> {
-    let Watch { progress, cancel } = *watch;
+    let Watch {
+        progress,
+        cancel,
+        shared,
+    } = *watch;
     check(cancel)?;
     let first = match client.all_songs_page(PAGE_SIZE, 0) {
         Ok(songs) if !songs.is_empty() => songs,
@@ -743,7 +817,7 @@ fn sync_all_songs(
         check(cancel)?;
         let batch = group_by_album(songs, &by_id);
         albums_seen.extend(batch.iter().map(|a| a.id.clone()));
-        write_albums(db, client, &batch, result, song_ids)?;
+        write_albums(db, client, shared, &batch, result, song_ids)?;
         progress(SyncProgress {
             phase: SyncPhase::Tracks,
             done: song_ids.len() as u64,
@@ -907,7 +981,11 @@ fn sync_by_album(
     song_ids: &mut HashSet<String>,
     watch: &Watch,
 ) -> Result<(), SyncError> {
-    let Watch { progress, cancel } = *watch;
+    let Watch {
+        progress,
+        cancel,
+        shared,
+    } = *watch;
     for batch in albums.chunks(ALBUM_BATCH) {
         check(cancel)?;
         let failures = AtomicUsize::new(0);
@@ -929,7 +1007,7 @@ fn sync_by_album(
         result.albums_failed += failures.into_inner();
         result.albums_synced += fetched.len();
 
-        write_albums(db, client, &fetched, result, song_ids)?;
+        write_albums(db, client, shared, &fetched, result, song_ids)?;
         progress(SyncProgress {
             phase: SyncPhase::Tracks,
             done: song_ids.len() as u64,
@@ -948,17 +1026,25 @@ fn sync_by_album(
 ///
 /// Best-effort: a library that synced its tracks fine should not fail because
 /// one artist row could not be updated.
-fn write_artists(db: &Database, artists: &[SubsonicArtist], result: &mut SyncResult) {
-    let written = || -> Result<usize, crate::db::connection::DbError> {
+fn write_artists(
+    db: &Database,
+    shared: Shared,
+    artists: &[SubsonicArtist],
+    result: &mut SyncResult,
+) {
+    let written = || -> Result<(usize, usize), crate::db::connection::DbError> {
         let tx = queries::write_transaction(&db.conn)?;
+        mark_shared(db, shared)?;
         let enriched = enrich_artists(db, artists)?;
         tx.commit()?;
         Ok(enriched)
     };
-    let enriched = match written() {
-        Ok(enriched) => enriched,
+    let (enriched, failed) = match written() {
+        Ok(written) => written,
         Err(e) => {
             log::warn!("failed to record artist metadata: {e}");
+            result.artists_synced = 0;
+            result.metadata_failed += artists.len();
             return;
         }
     };
@@ -966,6 +1052,7 @@ fn write_artists(db: &Database, artists: &[SubsonicArtist], result: &mut SyncRes
         queries::library_written();
     }
     result.artists_synced = enriched;
+    result.metadata_failed += failed;
     log::info!("recorded metadata for {enriched} artists");
 }
 
@@ -980,12 +1067,12 @@ fn still_open(db: &Database) -> Result<(), crate::db::connection::DbError> {
     Ok(())
 }
 
-/// [`write_artists`], in the caller's transaction. How many were recorded.
-/// Fails only when the transaction is lost.
+/// [`write_artists`], in the caller's transaction. How many were recorded,
+/// and how many could not be. Fails only when the transaction is lost.
 fn enrich_artists(
     db: &Database,
     artists: &[SubsonicArtist],
-) -> Result<usize, crate::db::connection::DbError> {
+) -> Result<(usize, usize), crate::db::connection::DbError> {
     let mut enriched = 0;
     for artist in artists {
         still_open(db)?;
@@ -1004,19 +1091,21 @@ fn enrich_artists(
         }
     }
     still_open(db)?;
-    Ok(enriched)
+    Ok((enriched, artists.len() - enriched))
 }
 
 /// Write one batch of fetched albums in a single transaction.
 fn write_albums(
     db: &Database,
     client: &SubsonicClient,
+    shared: Shared,
     albums: &[SubsonicAlbumFull],
     result: &mut SyncResult,
     song_ids: &mut HashSet<String>,
 ) -> Result<(), SyncError> {
     use crate::db::connection::DbError;
     let tx = queries::write_transaction(&db.conn).map_err(DbError::from)?;
+    mark_shared(db, shared).map_err(DbError::from)?;
     write_albums_within(db, client, albums, result, song_ids)?;
     tx.commit().map_err(DbError::from)?;
     queries::library_written();
@@ -1024,7 +1113,7 @@ fn write_albums(
     Ok(())
 }
 
-/// [`write_albums`], in the caller's transaction. A song that could not be
+/// [`write_albums`], in the caller's transaction. What could not be
 /// written is counted in `result`; fails only when the transaction is lost,
 /// with nothing written after it.
 fn write_albums_within(
@@ -1111,6 +1200,7 @@ fn write_albums_within(
                 .map(|l| l.name.as_str())
                 .find(|l| !l.is_empty()),
         ) {
+            result.metadata_failed += 1;
             log::warn!("failed to record album metadata for {}: {}", album.name, e);
         }
     }
@@ -1245,7 +1335,7 @@ mod tests {
             .map(|a| serde_json::from_value(a.clone()).unwrap())
             .collect();
         let mut result = SyncResult::default();
-        write_albums(db, &client, &albums, &mut result, &mut HashSet::new()).unwrap();
+        write_albums(db, &client, None, &albums, &mut result, &mut HashSet::new()).unwrap();
         assert_eq!(result.tracks_failed, 0);
     }
 
@@ -1651,6 +1741,15 @@ mod tests {
         shutdown: Arc<std::sync::atomic::AtomicBool>,
     }
 
+    type Hook = Mutex<Option<Box<dyn FnOnce() + Send>>>;
+
+    fn run(hook: &Hook) {
+        let hook = hook.lock().unwrap().take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
     #[derive(Default)]
     struct StubState {
         /// Album (id, name, created) in the order the server lists them.
@@ -1696,6 +1795,12 @@ mod tests {
         busy: bool,
         /// `koanChanges` answers with a 503.
         changes_down: AtomicBool,
+        /// What `getOpenSubsonicExtensions` answers with instead of a list.
+        extensions_status: Mutex<Option<u16>>,
+        /// Run once each, with the answer made and not yet sent: what another
+        /// process does while this one waits.
+        on_changes: Hook,
+        on_songs: Hook,
     }
 
     impl StubServer {
@@ -1791,21 +1896,29 @@ mod tests {
         params: &std::collections::HashMap<&str, &str>,
     ) -> (u16, String) {
         match path.rsplit('/').next().unwrap_or("") {
-            "getArtists" => (
-                200,
-                r#"{"subsonic-response":{"status":"ok","artists":{"index":[{"artist":[{"id":"ar1","name":"Stub Artist"}]}]}}}"#.to_string(),
-            ),
+            "getArtists" => {
+                (
+                    200,
+                    r#"{"subsonic-response":{"status":"ok","artists":{"index":[{"artist":[{"id":"ar1","name":"Stub Artist"}]}]}}}"#.to_string(),
+                )
+            }
             "getAlbumList2" => {
                 state
                     .list_types
                     .lock()
                     .unwrap()
                     .push(params.get("type").copied().unwrap_or("").to_string());
-                let offset: usize = params.get("offset").and_then(|o| o.parse().ok()).unwrap_or(0);
+                let offset: usize = params
+                    .get("offset")
+                    .and_then(|o| o.parse().ok())
+                    .unwrap_or(0);
                 if state.busy {
                     state.version.lock().unwrap().push('+');
                 }
-                let size: usize = params.get("size").and_then(|s| s.parse().ok()).unwrap_or(500);
+                let size: usize = params
+                    .get("size")
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(500);
 
                 let albums = state.albums.lock().unwrap();
                 let unlisted = state.unlisted.lock().unwrap();
@@ -1848,8 +1961,14 @@ mod tests {
                 None => (200, r#"{"subsonic-response":{"status":"ok"}}"#.to_string()),
             },
             "search3" => {
-                let offset: usize = params.get("songOffset").and_then(|o| o.parse().ok()).unwrap_or(0);
-                let size: usize = params.get("songCount").and_then(|s| s.parse().ok()).unwrap_or(20);
+                let offset: usize = params
+                    .get("songOffset")
+                    .and_then(|o| o.parse().ok())
+                    .unwrap_or(0);
+                let size: usize = params
+                    .get("songCount")
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(20);
                 state.song_pages.lock().unwrap().push(offset);
                 if state.failing_song_pages.lock().unwrap().contains(&offset) {
                     return (500, r#"{"error":"boom"}"#.to_string());
@@ -1871,6 +1990,7 @@ mod tests {
                 } else {
                     Vec::new()
                 };
+                run(&state.on_songs);
                 (
                     200,
                     format!(
@@ -1881,7 +2001,12 @@ mod tests {
             }
             "ping" if state.koan || state.tells => (
                 200,
-                r#"{"subsonic-response":{"status":"ok","type":"koan","openSubsonic":true}}"#.to_string(),
+                r#"{"subsonic-response":{"status":"ok","type":"koan","openSubsonic":true}}"#
+                    .to_string(),
+            ),
+            "getOpenSubsonicExtensions" if state.extensions_status.lock().unwrap().is_some() => (
+                state.extensions_status.lock().unwrap().unwrap(),
+                "{}".to_string(),
             ),
             "getOpenSubsonicExtensions" if state.koan || state.tells => (
                 200,
@@ -1894,9 +2019,7 @@ mod tests {
                     }
                 ),
             ),
-            "koanChanges" if state.changes_down.load(Ordering::Relaxed) => {
-                (503, "{}".to_string())
-            }
+            "koanChanges" if state.changes_down.load(Ordering::Relaxed) => (503, "{}".to_string()),
             "koanChanges" if state.tells => {
                 let modified = state.library_modified.lock().unwrap().unwrap_or(0);
                 let version = state.version.lock().unwrap().clone();
@@ -1914,6 +2037,9 @@ mod tests {
                     Some(rest) => (false, rest),
                     None => (true, String::new()),
                 };
+                if params.contains_key("since") {
+                    run(&state.on_changes);
+                }
                 (
                     200,
                     format!(
@@ -1964,7 +2090,10 @@ mod tests {
             "koanHistory" if state.koan => {
                 let since = params.get("since").copied().unwrap_or("0.0");
                 let after: usize = since.split('.').next().unwrap_or("0").parse().unwrap_or(0);
-                let count: usize = params.get("count").and_then(|c| c.parse().ok()).unwrap_or(500);
+                let count: usize = params
+                    .get("count")
+                    .and_then(|c| c.parse().ok())
+                    .unwrap_or(500);
                 let end = (after + count).min(state.plays);
                 let albums = state.albums.lock().unwrap();
                 let plays: Vec<String> = (after + 1..=end)
@@ -2421,10 +2550,19 @@ mod tests {
         }
 
         fn sync(&self) -> Result<crate::helpers::Synced, SyncError> {
+            self.sync_as(crate::helpers::Walk::IfChanged)
+        }
+
+        /// The same database as another process opens it.
+        fn elsewhere(&self) -> Database {
+            Database::open(std::path::Path::new(self.db.conn.path().unwrap())).unwrap()
+        }
+
+        fn sync_as(&self, walk: crate::helpers::Walk) -> Result<crate::helpers::Synced, SyncError> {
             crate::helpers::sync_remote(
                 &self.db,
                 &self.client,
-                crate::helpers::Walk::IfChanged,
+                walk,
                 &self.server.url(),
                 "u",
                 &|_| {},
@@ -2857,6 +2995,294 @@ mod tests {
             stopped > 0 && applied > 0 && lost > 0,
             "{stopped} stopped, {lost} of them with the transaction gone, {applied} applied"
         );
+    }
+
+    /// What an album or an artist is beyond its songs, not written, is not
+    /// lost behind a version that says it was: a walk is left to fetch it.
+    #[test]
+    fn metadata_not_written_leaves_the_version_behind() {
+        for (table, delta) in [
+            (
+                "albums",
+                r#","album":[{"id":"a0001","name":"Album 0001","artist":"Stub Artist","sortName":"bad","song":[{"id":"sa0001","title":"Song a0001","track":1,"suffix":"flac"}]}]"#,
+            ),
+            (
+                "artists",
+                r#","artist":[{"id":"ar1","name":"Stub Artist","sortName":"bad"}]"#,
+            ),
+        ] {
+            let told = Told::synced(StubState::default());
+            told.db
+                .conn
+                .execute_batch(&format!(
+                    "UPDATE artists SET remote_id = 'ar1' WHERE name = 'Stub Artist';
+                     CREATE TRIGGER refuses BEFORE UPDATE ON {table} WHEN NEW.sort_name = 'bad'
+                     BEGIN SELECT RAISE(ABORT, 'no'); END;"
+                ))
+                .unwrap();
+            told.moves("v2", Some(delta));
+            let applied = sync_changes(
+                &told.db,
+                &told.client,
+                &told.server.url(),
+                "u",
+                &|_| {},
+                &AtomicBool::new(false),
+            )
+            .unwrap();
+            assert!(applied.is_none(), "{table}: left to a walk");
+            assert_eq!(told.cursor().as_deref(), Some("v1"), "{table}");
+        }
+    }
+
+    /// Nor does a walk that could not write it leave a version. The library's
+    /// date it does, so one that cannot be written is not walked for ever.
+    #[test]
+    fn a_walk_that_could_not_write_an_artist_leaves_no_version() {
+        let told = Told::synced(StubState::default());
+        told.db
+            .conn
+            .execute_batch(
+                "UPDATE artists SET remote_id = 'ar1' WHERE name = 'Stub Artist';
+                 CREATE TRIGGER refuses BEFORE UPDATE OF sort_name ON artists
+                 BEGIN SELECT RAISE(ABORT, 'no'); END;",
+            )
+            .unwrap();
+        told.moves("v2", None);
+        let synced = told.sync().unwrap();
+        assert_eq!(synced.library.artists_synced, 0);
+        assert_eq!(told.cursor(), None);
+
+        let walks = told.walks();
+        told.sync().unwrap();
+        assert_eq!(told.walks(), walks);
+    }
+
+    /// A pull goes by the library's date for nothing: with no version to ask
+    /// since, or no answer, it walks.
+    #[test]
+    fn a_pull_that_learns_nothing_walks() {
+        use crate::helpers::Walk;
+        let told = Told::synced(StubState {
+            songs: Mutex::new(Some(7)),
+            ..Default::default()
+        });
+        assert_eq!(told.cursor(), None);
+        let walks = told.walks();
+        told.sync().unwrap();
+        assert_eq!(told.walks(), walks, "koan's own goes by the date");
+        told.sync_as(Walk::Refresh).unwrap();
+        assert!(told.walks() > walks, "no version to ask since");
+
+        let told = Told::synced(StubState::default());
+        told.state.changes_down.store(true, Ordering::Relaxed);
+        let walks = told.walks();
+        told.sync().unwrap();
+        assert_eq!(told.walks(), walks, "koan's own goes by the date");
+        told.sync_as(Walk::Refresh).unwrap();
+        assert!(told.walks() > walks, "no answer");
+    }
+
+    /// A server that did not say which extensions it offers is asked what
+    /// changed since a version it gave.
+    #[test]
+    fn a_server_whose_extensions_are_unknown_is_asked_since_its_version() {
+        use crate::helpers::{Walk, sync_remote};
+        use crate::remote::profile::CHANGES;
+        let told = Told::synced(StubState::default());
+        *told.state.extensions_status.lock().unwrap() = Some(503);
+        let walks = told.walks();
+        // Credentials not probed yet.
+        let client = SubsonicClient::new(&told.server.url(), "u", "another");
+        sync_remote(
+            &told.db,
+            &client,
+            Walk::Refresh,
+            &told.server.url(),
+            "u",
+            &|_| {},
+        )
+        .unwrap();
+        assert_eq!(told.walks(), walks);
+        assert_eq!(told.cursor().as_deref(), Some("v1"));
+
+        assert!(client.profile().unwrap().may_offer(CHANGES));
+
+        // One that has no such endpoint has answered: it offers none.
+        for status in [404, 501] {
+            *told.state.extensions_status.lock().unwrap() = Some(status);
+            assert!(!client.profile().unwrap().may_offer(CHANGES), "{status}");
+        }
+    }
+
+    /// Another process starts a walk while this one waits to hear what
+    /// changed: what it hears is not applied over the walk's rows.
+    #[test]
+    fn a_walk_started_elsewhere_stops_what_changed_being_applied() {
+        let told = Told::synced(StubState::default());
+        told.state.albums.lock().unwrap().push((
+            "a0003".into(),
+            "Album 0003".into(),
+            "2024-01-15T10:30:00Z".into(),
+        ));
+        told.moves("v2", Some(&album_delta("a0003", "Album 0003", &["sa0003"])));
+        let other = told.elsewhere();
+        *told.state.on_changes.lock().unwrap() = Some(Box::new(move || {
+            other
+                .conn
+                .execute(
+                    "UPDATE remote_servers SET library_version = NULL, library_cursor = NULL",
+                    [],
+                )
+                .unwrap();
+        }));
+        let applied = sync_changes(
+            &told.db,
+            &told.client,
+            &told.server.url(),
+            "u",
+            &|_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert!(applied.is_none());
+        assert_eq!(told.held().len(), 3);
+        assert_eq!(told.cursor(), None);
+    }
+
+    /// With no lock to be had, a library is synced as from a server that
+    /// cannot say what changed: by its date, and claiming no version.
+    #[test]
+    fn a_library_that_cannot_be_locked_records_no_version() {
+        let told = Told::synced(StubState::default());
+        let lock = told._dir.path().join("sync.lock");
+        std::fs::remove_file(&lock).unwrap();
+        std::fs::create_dir(&lock).unwrap();
+        told.moves("v2", Some(""));
+        let walks = told.walks();
+        told.sync().unwrap();
+        assert_eq!(told.walks(), walks + 1);
+        assert_eq!(told.cursor(), None);
+        told.sync().unwrap();
+        assert_eq!(told.walks(), walks + 1);
+    }
+
+    /// A sync while another process walks does not wait for it, and finds what
+    /// it was for. It ends first, and the walk that had the lock records the
+    /// library's date and no version, so the next sync has nothing to do.
+    #[test]
+    fn a_sync_during_another_process_s_walk_leaves_it_no_version() {
+        let told = Told::synced(StubState::default());
+        told.moves("v2", None);
+        let mut child = child_process(&told);
+        *told.state.on_songs.lock().unwrap() = Some(Box::new(move || {
+            assert!(child.status().unwrap().success());
+        }));
+        told.sync_as(crate::helpers::Walk::Always).unwrap();
+        assert_eq!(told.cursor(), None);
+        assert_eq!(library_version(&told.db, &told.server.url()), Some(2_000));
+
+        let walks = told.walks();
+        told.sync().unwrap();
+        assert_eq!(told.walks(), walks);
+    }
+
+    /// The other order: a page it fetched is written after another process
+    /// has walked a library that moved, and takes the version recorded.
+    #[test]
+    fn a_page_written_after_another_process_s_walk_takes_its_version() {
+        let told = Told::synced(StubState::default());
+        told.moves("v2", None);
+        let db_path = std::path::PathBuf::from(told.db.conn.path().unwrap());
+        let held = crate::helpers::try_lock_beside(&db_path, "sync.lock").unwrap();
+        assert!(held.is_some());
+        let (other, state) = (told.elsewhere(), told.state.clone());
+        let (url, auth) = (told.server.url(), told.client.auth().clone());
+        *told.state.on_songs.lock().unwrap() = Some(Box::new(move || {
+            drop(held);
+            state.albums.lock().unwrap()[1].1 = "Renamed".into();
+            *state.version.lock().unwrap() = "v3".into();
+            *state.library_modified.lock().unwrap() = Some(3_000);
+            crate::helpers::sync_remote(
+                &other,
+                &SubsonicClient::from_auth(auth),
+                crate::helpers::Walk::Always,
+                &url,
+                "u",
+                &|_| {},
+            )
+            .unwrap();
+            assert_eq!(library_cursor(&other, &url).as_deref(), Some("v3"));
+        }));
+        assert!(child_process(&told).status().unwrap().success());
+        assert_eq!(told.cursor(), None);
+
+        told.sync().unwrap();
+        assert_eq!(told.cursor().as_deref(), Some("v3"), "walked again, alone");
+    }
+
+    #[test]
+    #[ignore = "run in a process of its own by the tests above"]
+    fn sync_child() {
+        let var = |name| std::env::var(name).unwrap();
+        let db = Database::open(std::path::Path::new(&var("SYNC_DB"))).unwrap();
+        let url = var("SYNC_URL");
+        let client = SubsonicClient::new(&url, "u", "p");
+        let walk = crate::helpers::Walk::IfChanged;
+        let synced = crate::helpers::sync_remote(&db, &client, walk, &url, "u", &|_| {}).unwrap();
+        assert_eq!(synced.library.tracks_synced, 3);
+    }
+
+    /// This test binary, to run `sync_child` over `told`'s library.
+    fn child_process(told: &Told) -> std::process::Command {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args(["--exact", "--ignored", "remote::sync::tests::sync_child"])
+            .env("KOAN_CONFIG_DIR", told._dir.path())
+            .env("SYNC_DB", told.db.conn.path().unwrap())
+            .env("SYNC_URL", told.server.url());
+        child
+    }
+
+    /// The list that could not be read is read by the next sync.
+    #[test]
+    fn a_sync_reads_the_extensions_left_unread() {
+        use crate::remote::profile::{CHANGES, for_auth};
+        let told = Told::synced(StubState::default());
+        let client = SubsonicClient::new(&told.server.url(), "u", "a fourth");
+        *told.state.extensions_status.lock().unwrap() = Some(503);
+        assert!(!for_auth(client.auth()).unwrap().offers(CHANGES));
+        *told.state.extensions_status.lock().unwrap() = None;
+        crate::helpers::sync_remote(
+            &told.db,
+            &client,
+            crate::helpers::Walk::IfChanged,
+            &told.server.url(),
+            "u",
+            &|_| {},
+        )
+        .unwrap();
+        assert!(for_auth(client.auth()).unwrap().offers(CHANGES));
+    }
+
+    /// What changed is not applied between two pages of another process's
+    /// walk.
+    #[test]
+    fn nothing_is_applied_between_the_pages_of_another_walk() {
+        let told = Told::synced(StubState::default());
+        told.moves("v2", Some(""));
+        let (other, url) = (told.elsewhere(), told.server.url());
+        let client = SubsonicClient::from_auth(told.client.auth().clone());
+        let applied = Arc::new(Mutex::new(None));
+        let seen = applied.clone();
+        *told.state.on_songs.lock().unwrap() = Some(Box::new(move || {
+            let changes =
+                sync_changes(&other, &client, &url, "u", &|_| {}, &AtomicBool::new(false)).unwrap();
+            *seen.lock().unwrap() = Some(changes.is_some());
+        }));
+        told.sync_as(crate::helpers::Walk::Always).unwrap();
+        assert_eq!(*applied.lock().unwrap(), Some(false));
+        assert_eq!(told.cursor().as_deref(), Some("v2"));
     }
 
     /// An answer says the sign-in is good, as any other does.
