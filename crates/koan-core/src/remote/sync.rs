@@ -110,6 +110,70 @@ pub(crate) fn restore_left(left: Vec<Account>) {
 struct Watch<'a> {
     progress: &'a (dyn Fn(SyncProgress) + Sync),
     cancel: &'a AtomicBool,
+    claim: &'a Claim,
+}
+
+/// A walk's hold on its server's row, kept in `library_cursor` while
+/// `library_version` is empty, where nothing reads it as a version.
+///
+/// `SYNCING` keeps one process to a sync at a time, and the CLI and the app
+/// can each run one over the same database. Two walks written into each other
+/// may leave the rows one fetched before the library moved over the rows the
+/// other fetched after, so neither may say the copy is of any version. Each
+/// takes the claim when it starts and checks it with every write: finding
+/// another's there, or a version another recorded, it leaves the row with
+/// neither, which the other finds in its turn.
+#[derive(Debug, Clone)]
+pub struct Claim {
+    url: String,
+    token: String,
+}
+
+impl Claim {
+    fn take(
+        db: &Database,
+        url: &str,
+        username: &str,
+    ) -> Result<Self, crate::db::connection::DbError> {
+        let claim = Self {
+            url: url.to_owned(),
+            token: format!("walk:{}", uuid::Uuid::now_v7()),
+        };
+        db.conn.execute(
+            "INSERT INTO remote_servers (url, username, library_cursor)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(url) DO UPDATE SET library_version = NULL, library_cursor = ?3",
+            params![url, username, claim.token],
+        )?;
+        Ok(claim)
+    }
+
+    /// Before a write, in its transaction: if another sync has been here,
+    /// the copy is of no version, whichever of them ends last.
+    fn check(&self, db: &Database) -> Result<(), crate::db::connection::DbError> {
+        db.conn.execute(
+            "UPDATE remote_servers SET library_version = NULL, library_cursor = NULL
+              WHERE url = ?1 AND library_cursor IS NOT ?2",
+            params![self.url, self.token],
+        )?;
+        Ok(())
+    }
+
+    /// Give the claim up for what the walk left: the library as of `version`,
+    /// and exactly as of `cursor` if there is one. Whether it was still held.
+    fn settle(
+        &self,
+        db: &Database,
+        version: i64,
+        cursor: Option<&str>,
+    ) -> Result<bool, crate::db::connection::DbError> {
+        let settled = db.conn.execute(
+            "UPDATE remote_servers SET library_version = ?3, library_cursor = ?4
+              WHERE url = ?1 AND library_cursor = ?2",
+            params![self.url, self.token, version, cursor],
+        )?;
+        Ok(settled > 0)
+    }
 }
 
 fn check(cancel: &AtomicBool) -> Result<(), SyncError> {
@@ -141,6 +205,8 @@ pub struct SyncResult {
     pub metadata_failed: usize,
     /// Tracks removed because the server no longer has them.
     pub tracks_removed: usize,
+    /// The walk's hold on the server's row, for [`record_walk`].
+    pub claim: Option<Claim>,
     /// How long the finishing steps took, for the log and for measuring.
     pub finishing: Finishing,
 }
@@ -289,6 +355,13 @@ pub fn sync_changes(
 
     let mut result = SyncResult::default();
     let tx = queries::write_transaction(&db.conn).map_err(DbError::from)?;
+    // Another process may have started a walk, or finished a sync, since the
+    // question was asked. What changed since then is not what changed since
+    // the copy now here.
+    if library_cursor(db, server_url).as_ref() != Some(&since) {
+        log::info!("the library was synced elsewhere meanwhile; walking it instead");
+        return Ok(None);
+    }
     let gone: Vec<String> = changes.removed.into_iter().map(|r| r.id).collect();
     let mut live = queries::remote_entry_ids(&db.conn).map_err(DbError::from)?;
     let held: HashSet<&String> = gone.iter().filter(|id| live.contains(*id)).collect();
@@ -378,40 +451,58 @@ pub fn sync_changes(
     Ok(Some(result))
 }
 
-/// Record that the walk just finished left an exact copy of the library as
-/// the server had it at `before`, the version asked for ahead of the walk, so
-/// the next sync can ask what changed since.
+/// Record what the complete walk just finished left: the library as of
+/// `version`, the date `getIndexes` gave ahead of it, and, if it is an exact
+/// copy of what the server had at `before`, asked for ahead of it too, that
+/// version, so the next sync can ask what changed since. Nothing if another
+/// sync wrote into this one: see [`Claim`].
+pub fn record_walk(
+    db: &Database,
+    client: &SubsonicClient,
+    walked: &SyncResult,
+    version: i64,
+    before: Option<&str>,
+) -> Result<(), crate::db::connection::DbError> {
+    let Some(claim) = &walked.claim else {
+        return Ok(());
+    };
+    let exact = before.filter(|before| walked.metadata_failed == 0 && is_exact(db, client, before));
+    if !claim.settle(db, version, exact)? {
+        log::info!("another sync ran during the walk; the next one walks the library again");
+    }
+    Ok(())
+}
+
+/// Whether this copy holds the library as the server had it at `before`.
 ///
-/// Only when it did. A walk pages by offset, so a song deleted under it hides
-/// another that nothing will name again, and is caught by the server having
-/// moved; any other shortfall, by this copy not holding as many songs. The
-/// next sync then walks again, or goes by `getIndexes`.
-pub fn record_exact_walk(db: &Database, client: &SubsonicClient, url: &str, before: &str) {
+/// A walk pages by offset, so a song deleted under it hides another that
+/// nothing will name again, and is caught by the server having moved; any
+/// other shortfall, by this copy not holding as many songs. The next sync
+/// then walks again, or goes by `getIndexes`.
+fn is_exact(db: &Database, client: &SubsonicClient, before: &str) -> bool {
     let now = match client.koan_changes(Some(before)) {
         Ok(now) => now,
         Err(e) => {
             log::debug!("could not check the walk against the server: {e}");
-            return;
+            return false;
         }
     };
     let holds = match queries::remote_entry_ids(&db.conn) {
         Ok(ids) => ids.len() as u64,
         Err(e) => {
             log::warn!("could not count what the walk left: {e}");
-            return;
+            return false;
         }
     };
-    if now.full || now.version != before || holds != now.songs {
+    let exact = !now.full && now.version == before && holds == now.songs;
+    if !exact {
         log::info!(
             "the library moved during the walk, or came out at {holds} songs to the server's {}; \
              the next sync goes by its date",
             now.songs
         );
-        return;
     }
-    if let Err(e) = set_library_cursor(db, url, before) {
-        log::warn!("could not record the version walked: {e}");
-    }
+    exact
 }
 
 /// Which part of a sync is running.
@@ -491,13 +582,7 @@ pub fn sync_library(
     // library: one entry can hold another's row until the other is reached.
     // Nothing is to be built on it, so what it was a copy of is forgotten
     // before the first page is written.
-    db.conn
-        .execute(
-            "UPDATE remote_servers SET library_version = NULL, library_cursor = NULL
-              WHERE url = ?1",
-            params![server_url],
-        )
-        .map_err(crate::db::connection::DbError::from)?;
+    let claim = Claim::take(db, server_url, username)?;
 
     let expected: u64 = albums
         .iter()
@@ -518,7 +603,11 @@ pub fn sync_library(
             total,
             &mut result,
             &mut song_ids,
-            &Watch { progress, cancel },
+            &Watch {
+                progress,
+                cancel,
+                claim: &claim,
+            },
         )?;
     if !walked {
         let all: Vec<&SubsonicAlbum> = albums.iter().collect();
@@ -529,7 +618,11 @@ pub fn sync_library(
             total,
             &mut result,
             &mut song_ids,
-            &Watch { progress, cancel },
+            &Watch {
+                progress,
+                cancel,
+                claim: &claim,
+            },
         )?;
     }
 
@@ -544,7 +637,7 @@ pub fn sync_library(
         done: 0,
         total: Some(artists.len() as u64),
     });
-    write_artists(db, &artists, &mut result);
+    write_artists(db, &claim, &artists, &mut result);
 
     check(cancel)?;
     progress(SyncProgress {
@@ -578,6 +671,7 @@ pub fn sync_library(
         (result.is_complete() && !song_ids.is_empty() && listed_everything).then_some(&song_ids);
     let step = std::time::Instant::now();
     if result.is_complete() && !live_albums.is_empty() {
+        claim.check(db)?;
         match queries::remove_vanished_remote(&db.conn, live_tracks, Some(&live_albums)) {
             Ok(0) => {}
             Ok(n) => {
@@ -586,6 +680,9 @@ pub fn sync_library(
             }
             Err(e) => log::warn!("failed to remove tracks the server deleted: {e}"),
         }
+        // Again after: a sync that ended between the two may have recorded a
+        // version this listing is older than.
+        claim.check(db)?;
     }
 
     result.finishing.vanished = step.elapsed();
@@ -621,6 +718,7 @@ pub fn sync_library(
 
     let step = std::time::Instant::now();
     db.optimize();
+    result.claim = Some(claim);
     result.finishing.optimize = step.elapsed();
     log::info!(
         "sync finishing: missing albums confirmed in {:?}, deletions in {:?}, statistics in {:?}",
@@ -735,7 +833,11 @@ fn sync_all_songs(
     song_ids: &mut HashSet<String>,
     watch: &Watch,
 ) -> Result<bool, SyncError> {
-    let Watch { progress, cancel } = *watch;
+    let Watch {
+        progress,
+        cancel,
+        claim,
+    } = *watch;
     check(cancel)?;
     let first = match client.all_songs_page(PAGE_SIZE, 0) {
         Ok(songs) if !songs.is_empty() => songs,
@@ -758,7 +860,7 @@ fn sync_all_songs(
         check(cancel)?;
         let batch = group_by_album(songs, &by_id);
         albums_seen.extend(batch.iter().map(|a| a.id.clone()));
-        write_albums(db, client, &batch, result, song_ids)?;
+        write_albums(db, client, claim, &batch, result, song_ids)?;
         progress(SyncProgress {
             phase: SyncPhase::Tracks,
             done: song_ids.len() as u64,
@@ -922,7 +1024,11 @@ fn sync_by_album(
     song_ids: &mut HashSet<String>,
     watch: &Watch,
 ) -> Result<(), SyncError> {
-    let Watch { progress, cancel } = *watch;
+    let Watch {
+        progress,
+        cancel,
+        claim,
+    } = *watch;
     for batch in albums.chunks(ALBUM_BATCH) {
         check(cancel)?;
         let failures = AtomicUsize::new(0);
@@ -944,7 +1050,7 @@ fn sync_by_album(
         result.albums_failed += failures.into_inner();
         result.albums_synced += fetched.len();
 
-        write_albums(db, client, &fetched, result, song_ids)?;
+        write_albums(db, client, claim, &fetched, result, song_ids)?;
         progress(SyncProgress {
             phase: SyncPhase::Tracks,
             done: song_ids.len() as u64,
@@ -963,9 +1069,15 @@ fn sync_by_album(
 ///
 /// Best-effort: a library that synced its tracks fine should not fail because
 /// one artist row could not be updated.
-fn write_artists(db: &Database, artists: &[SubsonicArtist], result: &mut SyncResult) {
+fn write_artists(
+    db: &Database,
+    claim: &Claim,
+    artists: &[SubsonicArtist],
+    result: &mut SyncResult,
+) {
     let written = || -> Result<(usize, usize), crate::db::connection::DbError> {
         let tx = queries::write_transaction(&db.conn)?;
+        claim.check(db)?;
         let enriched = enrich_artists(db, artists)?;
         tx.commit()?;
         Ok(enriched)
@@ -1029,12 +1141,14 @@ fn enrich_artists(
 fn write_albums(
     db: &Database,
     client: &SubsonicClient,
+    claim: &Claim,
     albums: &[SubsonicAlbumFull],
     result: &mut SyncResult,
     song_ids: &mut HashSet<String>,
 ) -> Result<(), SyncError> {
     use crate::db::connection::DbError;
     let tx = queries::write_transaction(&db.conn).map_err(DbError::from)?;
+    claim.check(db)?;
     write_albums_within(db, client, albums, result, song_ids)?;
     tx.commit().map_err(DbError::from)?;
     queries::library_written();
@@ -1264,7 +1378,16 @@ mod tests {
             .map(|a| serde_json::from_value(a.clone()).unwrap())
             .collect();
         let mut result = SyncResult::default();
-        write_albums(db, &client, &albums, &mut result, &mut HashSet::new()).unwrap();
+        let claim = Claim::take(db, "http://localhost", "u").unwrap();
+        write_albums(
+            db,
+            &client,
+            &claim,
+            &albums,
+            &mut result,
+            &mut HashSet::new(),
+        )
+        .unwrap();
         assert_eq!(result.tracks_failed, 0);
     }
 

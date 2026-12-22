@@ -43,7 +43,7 @@ pub fn rebuild_index(db: &Database) -> Result<RebuildSummary, crate::db::connect
          DELETE FROM local_files;
          DELETE FROM remote_entries;
          DELETE FROM scan_cache;
-         UPDATE remote_servers SET library_version = NULL;
+         UPDATE remote_servers SET library_version = NULL, library_cursor = NULL;
          COMMIT;",
     )?;
     Ok(summary)
