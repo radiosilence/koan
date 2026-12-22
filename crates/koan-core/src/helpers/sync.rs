@@ -276,7 +276,7 @@ pub fn sync_remote(
                 by_version = false;
                 None
             }
-            Err(e @ sync::SyncError::Cancelled) => return Err(e),
+            Err(e @ (SyncError::Cancelled | SyncError::Busy)) => return Err(e),
         }
     } else {
         None
