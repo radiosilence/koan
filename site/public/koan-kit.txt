@@ -1685,10 +1685,15 @@ Implements `RenderOnce`.
 reaching half `TransportMetrics::trailing_gap` either side, and a glyph
 alone further, to `HIT`. A glyph's reach can pass its neighbour's at
 small gaps: each item blocks the ones drawn before it, so a press in the
-overlap goes to one item, never two.
+overlap goes to one item, never two (`over_pages`).
 
 ```rust
-pub fn bar_item(base: Stateful<Div>, glyph_only: bool, look: &Look) -> Stateful<Div>
+pub fn bar_item(
+    base: Stateful<Div>,
+    glyph_only: bool,
+    look: &Look,
+    cx: &App,
+) -> Stateful<Div>
 ```
 
 ### components::bars
@@ -3538,7 +3543,7 @@ rest or leaving at its pace (`Follow::release`, `Follow::fling`,
 rest.
 
 Under Reduce Motion a finger is still followed, and a release lands at
-once: the settle returns no wait.
+once: the settle returns no wait. Low Power Mode changes neither.
 
 #### `settle_length`
 
@@ -4739,6 +4744,17 @@ pub fn set_bar_inset(inset: Pixels, window: &mut Window, cx: &mut App)
 pub fn set_foot_inset(inset: Pixels, window: &mut Window, cx: &mut App)
 ```
 
+#### `over_pages`
+
+*function* · `bar`, something a shell draws over its pages, taking the pointer from
+the page under it. Not while something is dragged: a drag held at the end
+of a page's list is over the bar or the foot, and lands in the page when
+it is let go there.
+
+```rust
+pub fn over_pages<E: InteractiveElement>(bar: E, cx: &App) -> E
+```
+
 #### `bar_probe`
 
 *function* · An element filling its parent that keeps `bar_inset` at the parent's
@@ -4989,8 +5005,9 @@ pub struct AnimatedLayer { /* private fields */ }
 
 - `pub fn informative(self) -> Self`
 
-  Its motion says something (which line is sung): under Reduce Motion
-  its tracks still move, as their owner sets them.
+  Its motion says something (which line is sung) or is a finger's:
+  under Reduce Motion and in Low Power Mode its tracks still move, as
+  their owner sets them.
 
 - `pub fn placed(self, placed: impl Fn(Bounds<Pixels>, f32) + 'static) -> Self`
 
@@ -7361,7 +7378,7 @@ scrolls with them (`RowList::lead`); row indices count the rows alone.
 
 ```rust
 #[derive(Clone)]
-pub struct RowListState(_, _, _, _, _);
+pub struct RowListState(_, _, _, _, _, _);
 ```
 
 - `pub fn new() -> Self`
@@ -7439,6 +7456,24 @@ pub struct RowListState(_, _, _, _, _);
   past the viewport's edge, outside it. `None` for a row the list has
   not laid out.
 
+- `pub fn gap_at(&self, y: Pixels, rows: usize) -> Option<usize>`
+
+  The gap between `rows` rows that something let go at height `y` in
+  the window lands in: before the row there in its upper half, after it
+  in its lower, the first above them all and the last below. A height
+  past what shows of the list, over the bar, the foot or what stands
+  above or below it, is the nearest that shows. `None` while no row
+  there is laid out.
+
+- `pub fn scroll_under_drag(&self, at: Point<Pixels>, page: Bounds<Pixels>, scrolled: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static, window: &Window, cx: &App)`
+
+  Hears that a drag the list takes has moved to `at`, over or outside
+  the list's `page`. While it is held near the list's top or foot, or
+  past them on the page, the list scrolls under it, a step a frame and
+  faster the nearer the edge, until the drag moves away or ends, or the
+  rows run out. `scrolled` is told where the drag stands each time the
+  rows under it have moved: a finger held still sends no moves.
+
 - `pub fn on_shown(&self, f: impl Fn(std::ops::Range<usize>, &mut Window, &mut App) + 'static)`
 
   Told the rows on screen each time the list is laid out, however
@@ -7483,6 +7518,12 @@ pub struct RowList { /* private fields */ }
 
   A list under a header that holds it clear of the bar: its rows pass
   under the phone's foot alone (`foot_inset`).
+
+- `pub fn clear_of_foot(self) -> Self`
+
+  A list with something below it on its page that takes the foot's room
+  itself, a `SelectionBar`: nothing is drawn over its last rows, so it
+  leaves no room for the foot at its end.
 
 - `pub fn follow(self, spot: &super::CursorSpot) -> Self`
 
