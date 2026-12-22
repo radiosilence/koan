@@ -124,10 +124,12 @@ impl ArtistInfo {
     }
 
     /// What to store of this, found in place of `held` by a lookup of kind
-    /// `when`. Only a refresh, which is refused where it would lose something,
-    /// stands by itself.
-    fn settled(self, held: Option<&Self>, when: Look) -> Self {
+    /// `when`. A refresh, which is refused where it would lose something, stands
+    /// by itself, and so does the answer of a server that `asked` its metamuse:
+    /// what is held may be of somebody else by the same name.
+    fn settled(self, held: Option<&Self>, when: Look, asked: bool) -> Self {
         match when {
+            _ if asked => self,
             Look::Stale => self.or(held),
             // All but the photograph, whose address is dead.
             Look::Replace => self.or(held
@@ -263,9 +265,9 @@ fn look(
 
     if let Some((client, id)) = &served {
         match from_server(client, id, now, when == Look::Afresh) {
-            Ok(info) => {
-                let info = info.settled(held.as_ref(), when);
-                if when == Look::Afresh && info.lacks(held.as_ref()) {
+            Ok((info, asked)) => {
+                let info = info.settled(held.as_ref(), when, asked);
+                if when == Look::Afresh && !asked && info.lacks(held.as_ref()) {
                     return Err(ArtistInfoError::Nothing);
                 }
                 keep_found(pool, artist_id, held.as_ref(), &info)?;
@@ -275,6 +277,11 @@ fn look(
                 if metamuse::keeper().is_some() && asker != Asker::Walk =>
             {
                 return Ok(held);
+            }
+            // The server has dropped the artist since the last sync, and its
+            // metamuse answers for those it does not have.
+            Err(e @ ArtistInfoError::Server(SubsonicError::Api { code: 70, .. })) => {
+                log::info!("artist info for {artist_id} from the server: {e}");
             }
             // Its metamuse is the one that would be asked from here.
             Err(e) if metamuse::keeper().is_some() => {
@@ -297,7 +304,7 @@ fn look(
     };
 
     let found = match look_up(&subject, now, asker, when != Look::Stale) {
-        Ok((info, mbid)) => Ok((info.settled(held.as_ref(), when), mbid)),
+        Ok((info, mbid)) => Ok((info.settled(held.as_ref(), when, false), mbid)),
         Err(ArtistInfoError::Nowhere) if asker != Asker::Walk => return Ok(held),
         Err(e) => Err(e),
     };
@@ -338,14 +345,15 @@ fn look(
 }
 
 /// The server's answer for the artist it calls `id`, as this device stores it.
+/// True beside it where the server says that it asked its metamuse.
 fn from_server(
     client: &SubsonicClient,
     id: &str,
     now: i64,
     refresh: bool,
-) -> Result<ArtistInfo, ArtistInfoError> {
+) -> Result<(ArtistInfo, bool), ArtistInfoError> {
     let answer = patiently(refresh, || client.get_artist_info2(id, refresh))?;
-    let asked = answer.koan_asked != Some(false);
+    let asked = answer.koan_asked;
     let bio = answer.biography.filter(|b| !b.trim().is_empty());
     let info = ArtistInfo {
         bio_url: answer.koan_bio_url.filter(|_| bio.is_some()),
@@ -358,10 +366,10 @@ fn from_server(
         image_credit: answer.koan_image_credit.filter(|_| answer.koan_image),
         fetched_at: now,
     };
-    if !asked && info.is_empty() {
+    if asked == Some(false) && info.is_empty() {
         return Err(ArtistInfoError::Nowhere);
     }
-    Ok(info)
+    Ok((info, asked == Some(true)))
 }
 
 fn still_looking(e: &SubsonicError) -> bool {
@@ -1011,7 +1019,15 @@ fn look_up(
             Ok(answer) if answer.koan_asked == Some(false) => {
                 return Err(ArtistInfoError::Nowhere);
             }
-            Ok(answer) => from_keeper(answer),
+            Ok(answer) => {
+                // A server too old to say whether it asked gives nothing where
+                // metamuse is still looking, or has only one of the two, so
+                // the walk asks again in a day and not a week.
+                if answer.koan_asked.is_none() {
+                    info.fetched_at = now - ASK_AGAIN_AFTER_SECS + SERVED_GAP_SECS;
+                }
+                from_keeper(answer)
+            }
             Err(e) if still_looking(&e) => return Err(ArtistInfoError::Unfinished),
             Err(e) => return Err(e.into()),
         }
@@ -1049,11 +1065,9 @@ fn from_keeper(answer: crate::remote::client::SubsonicArtistInfo) -> metamuse::A
         mbid: filled(answer.music_brainz_id),
         bio_url: filled(answer.koan_bio_url).filter(|_| bio.is_some()),
         image_credit: answer.koan_image_credit.filter(|_| image_url.is_some()),
-        // A server too old to say who was asked gives nothing where metamuse
-        // is still looking, or has only one of the two.
-        unfinished: answer.koan_asked.is_none() && bio.is_none() && image_url.is_none(),
         bio,
         image_url,
+        unfinished: false,
     }
 }
 
@@ -1271,20 +1285,25 @@ mod tests {
             image_credit: Some("Ann".into()),
             ..Default::default()
         };
-        let info = ArtistInfo::default().settled(Some(&held), Look::Replace);
+        let info = ArtistInfo::default().settled(Some(&held), Look::Replace, false);
         assert_eq!(info.bio, held.bio);
         assert_eq!((info.image_url, info.image_credit), (None, None));
     }
 
     #[test]
-    fn an_old_servers_empty_answer_is_not_taken_for_a_miss() {
-        let answer = crate::remote::client::SubsonicArtistInfo::default();
-        assert!(from_keeper(answer.clone()).unfinished);
-        let asked = crate::remote::client::SubsonicArtistInfo {
-            koan_asked: Some(true),
-            ..answer
+    fn a_server_that_asked_is_believed_over_what_is_held() {
+        let namesake = ArtistInfo {
+            bio: Some("Another band.".into()),
+            image_url: Some("https://another".into()),
+            ..Default::default()
         };
-        assert!(!from_keeper(asked).unfinished);
+        let answer = ArtistInfo {
+            bio: Some("A band.".into()),
+            ..Default::default()
+        };
+        let settled = |asked| answer.clone().settled(Some(&namesake), Look::Stale, asked);
+        assert_eq!(settled(true), answer);
+        assert_eq!(settled(false).image_url, namesake.image_url);
     }
 
     #[test]

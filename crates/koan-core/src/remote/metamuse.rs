@@ -438,8 +438,8 @@ struct Image {
 
 /// Everything metamuse has of the artist, waited for up to `patience` while
 /// its sources have yet to answer and it lacks what it prefers to any other.
-/// With `refresh`
-/// they are asked again, and nothing is given before they have all answered.
+/// With `refresh` they are asked again, and nothing is given before they have
+/// all answered. A failure to say more does not lose what was already said.
 pub fn artist(
     service: &MetamuseConfig,
     who: Who,
@@ -453,6 +453,7 @@ pub fn artist(
         ARTIST.to_owned()
     };
     let until = Instant::now() + patience;
+    let mut said = None;
     loop {
         let left = until.saturating_duration_since(Instant::now());
         let answer = ask::<Artists>(
@@ -461,7 +462,17 @@ pub fn artist(
                 "who": [who],
                 "wait": u64::try_from(left.min(HOLD).as_millis()).unwrap_or(0),
             } }),
-        )?;
+        );
+        let answer = match (answer, said.take()) {
+            (Ok(answer), _) => answer,
+            (Err(_), Some(known)) => {
+                return Ok(Artist {
+                    unfinished: true,
+                    ..known
+                });
+            }
+            (Err(e), None) => return Err(e),
+        };
         ARTIST.clone_into(&mut query);
         let Some(lookup) = answer.artists.into_iter().next() else {
             return Ok(Artist::default());
@@ -482,6 +493,7 @@ pub fn artist(
                 ..known
             });
         }
+        said = Some(known).filter(|known| known.mbid.is_some() && !refresh);
         std::thread::sleep(pause);
     }
 }
@@ -1016,6 +1028,21 @@ mod tests {
         assert_eq!(found.bio.as_deref(), Some("A duo."));
         assert!(found.unfinished, "a better one may come");
         assert_eq!(ask(), Artist::default(), "nobody has heard of them");
+        served.join().unwrap();
+    }
+
+    #[test]
+    fn what_an_artist_has_outlasts_a_failure_to_say_more() {
+        let bio =
+            r#"{"text":"A duo.","source":"Discogs","url":"https://www.discogs.com/artist/1"}"#;
+        let (url, served) = serve(vec![(200, lookup("10", bio, "")), (502, "{}".into())]);
+        let service = MetamuseConfig {
+            url,
+            ..Default::default()
+        };
+        let found = artist(&service, Who::Id("x"), Duration::from_secs(20), false).unwrap();
+        assert_eq!(found.bio.as_deref(), Some("A duo."));
+        assert!(found.unfinished);
         served.join().unwrap();
     }
 
