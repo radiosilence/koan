@@ -1,0 +1,1 @@
+- **Look again.** An artist's or record's page on the desktop has a link under its text, or where nothing was found, that asks the server, metamuse and its sources afresh. Servers take `refresh=true` for it (`koanInfoRefresh`). It needs metamuse 0.4 to reach past what metamuse holds.

@@ -1,6 +1,8 @@
 //! Browsing the library by ID3 tags and by folder: artists, albums, songs,
 //! album lists, random songs, artist info and lyrics.
 
+use koan_core::album_info::AlbumInfoError;
+
 use super::*;
 
 pub(super) async fn get_artists(
@@ -193,7 +195,7 @@ pub(super) async fn get_artist(
 /// empty answer.
 pub(super) async fn get_artist_info2(
     State(state): State<Arc<AppState>>,
-    Query(params): Query<IdParam>,
+    Query(params): Query<InfoParams>,
 ) -> Response {
     offload_response(move || {
         respond(&state, &params.auth, |_, b| {
@@ -205,7 +207,12 @@ pub(super) async fn get_artist_info2(
                 (artist_id, mbid)
             };
             // No connection is held while MusicBrainz and Wikimedia answer.
-            let info = koan_core::artist_info::fetch_by_id(&state.pool, artist_id)
+            let look = if params.refreshes() {
+                koan_core::artist_info::refresh_by_id
+            } else {
+                koan_core::artist_info::fetch_by_id
+            };
+            let info = look(&state.pool, artist_id)
                 .map_err(|e| SubsonicError::internal(e.to_string()))?
                 .unwrap_or_default();
             Ok(b.child(artist_info_node(&info, mbid.as_deref(), true)))
@@ -270,7 +277,7 @@ pub(super) fn album_info_node(
 /// failed is an error and one that found nothing an empty answer.
 pub(super) async fn get_album_info(
     State(state): State<Arc<AppState>>,
-    Query(params): Query<IdParam>,
+    Query(params): Query<InfoParams>,
 ) -> Response {
     offload_response(move || {
         respond(&state, &params.auth, |_, b| {
@@ -283,8 +290,16 @@ pub(super) async fn get_album_info(
                 (album_id, mbid)
             };
             // No connection is held while metamuse answers.
-            let info = koan_core::album_info::fetch(&state.pool, album_id)
-                .map_err(|e| SubsonicError::internal(e.to_string()))?
+            let look = if params.refreshes() {
+                koan_core::album_info::refresh_once
+            } else {
+                koan_core::album_info::fetch
+            };
+            let info = look(&state.pool, album_id)
+                .map_err(|e| match e {
+                    AlbumInfoError::Unfinished => SubsonicError::generic(e.to_string()),
+                    e => SubsonicError::internal(e),
+                })?
                 .unwrap_or_default();
             Ok(b.child(album_info_node(info, mbid.filter(|m| !m.is_empty()))))
         })

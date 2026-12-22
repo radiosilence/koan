@@ -15,9 +15,49 @@ use super::{Lib, actions};
 use crate::components::Stack;
 use crate::components::{
     Button, ButtonKind, EmptyState, FormRow, MenuPanel, MenuRow, MenuSeparator, SelectionBar,
-    TextField, Toggle, ToolbarButton, ToolbarMenu,
+    Spinner, TextField, Toggle, ToolbarButton, ToolbarMenu,
 };
-use crate::theme::{Icon, Space};
+use crate::theme::{Icon, Space, TypeRole};
+
+/// Where a page is with looking its text up again.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LookAgain {
+    #[default]
+    Idle,
+    Looking,
+    Failed,
+}
+
+/// The link under a page's text, or under word that there is none, that has it
+/// looked up again.
+pub fn look_again(
+    state: LookAgain,
+    p: &Paint,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    if state == LookAgain::Looking {
+        return Stack::row()
+            .space(Space::S)
+            .items_center()
+            .child(Spinner::new(p.look.font_size(TypeRole::Fine)))
+            .child("looking again…")
+            .into_any_element();
+    }
+    Stack::row()
+        .space(Space::S)
+        .when(state == LookAgain::Failed, |d| d.child("no answer yet"))
+        .child(
+            div()
+                .id("look-again")
+                .role(a11y::Role::Button)
+                .aria_label("look again")
+                .cursor_pointer()
+                .underline()
+                .child("look again")
+                .on_click(on_click),
+        )
+        .into_any_element()
+}
 
 /// "1 album", "5,123 albums".
 pub fn count(n: u64, one: &str, many: &str) -> String {

@@ -2232,6 +2232,36 @@ impl KoanEngine {
         .await
     }
 
+    /// Looks the artist up again whatever is held. Seconds, or a minute.
+    pub async fn refresh_artist_info(
+        self: Arc<Self>,
+        artist_id: i64,
+    ) -> Result<Option<ArtistInfo>, KoanError> {
+        offload::offload(move || {
+            koan_core::artist_info::refresh(koan_core::db::pool::shared(), artist_id)
+                .map(|info| info.map(ArtistInfo::from))
+                .map_err(|e| KoanError::Remote {
+                    message: e.to_string(),
+                })
+        })
+        .await
+    }
+
+    /// As `refresh_artist_info`, for what is written about an album.
+    pub async fn refresh_album_info(
+        self: Arc<Self>,
+        album_id: i64,
+    ) -> Result<Option<AlbumInfo>, KoanError> {
+        offload::offload(move || {
+            koan_core::album_info::refresh(koan_core::db::pool::shared(), album_id)
+                .map(|info| info.map(AlbumInfo::from))
+                .map_err(|e| KoanError::Remote {
+                    message: e.to_string(),
+                })
+        })
+        .await
+    }
+
     /// The metamuse service artists are looked up at: the signed-in server's,
     /// where it keeps one for its devices, and otherwise this device's own.
     pub async fn metamuse(self: Arc<Self>) -> Result<Metamuse, KoanError> {

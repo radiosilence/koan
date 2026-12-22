@@ -107,6 +107,17 @@ pub enum SubsonicError {
     Unavailable(u16),
 }
 
+/// Has a server look an artist or album up again.
+const REFRESH: (&str, &str) = ("refresh", "true");
+
+/// `params`, without the `REFRESH` they end in unless `refresh`.
+fn refreshing<'a>(params: &'a [(&'a str, &'a str)], refresh: bool) -> &'a [(&'a str, &'a str)] {
+    match params {
+        [params @ .., REFRESH] if !refresh => params,
+        params => params,
+    }
+}
+
 /// What a `getCoverArt` answer says before its body is read. An error
 /// document, or a refusal such as a 404, is the server saying it has no art
 /// (`BadResponse`); a 5xx or 429 is the server unable to say now
@@ -1466,18 +1477,32 @@ impl SubsonicClient {
     /// An artist's biography and photograph as the server resolved them.
     /// From a server offering `koanArtistInfo`, resolved by MusicBrainz id
     /// only and carrying koan's fields beside Subsonic's.
-    pub fn get_artist_info2(&self, id: &str) -> Result<SubsonicArtistInfo, SubsonicError> {
+    ///
+    /// `refresh` has a server offering `koanInfoRefresh` look the artist up
+    /// again; another ignores it. So for the lookups below.
+    pub fn get_artist_info2(
+        &self,
+        id: &str,
+        refresh: bool,
+    ) -> Result<SubsonicArtistInfo, SubsonicError> {
         Ok(self
-            .get_with_params("getArtistInfo2", &[("id", id)])?
+            .get_with_params(
+                "getArtistInfo2",
+                refreshing(&[("id", id), REFRESH], refresh),
+            )?
             .artist_info2
             .unwrap_or_default())
     }
 
     /// What has been written about an album, from a server offering
     /// `koanAlbumInfo`.
-    pub fn get_album_info2(&self, id: &str) -> Result<SubsonicAlbumInfo, SubsonicError> {
+    pub fn get_album_info2(
+        &self,
+        id: &str,
+        refresh: bool,
+    ) -> Result<SubsonicAlbumInfo, SubsonicError> {
         Ok(self
-            .get_with_params("getAlbumInfo2", &[("id", id)])?
+            .get_with_params("getAlbumInfo2", refreshing(&[("id", id), REFRESH], refresh))?
             .album_info
             .unwrap_or_default())
     }
@@ -1505,14 +1530,16 @@ impl SubsonicClient {
     pub fn koan_metamuse_artist(
         &self,
         who: crate::remote::metamuse::Who,
+        refresh: bool,
     ) -> Result<SubsonicArtistInfo, SubsonicError> {
         use crate::remote::metamuse::Who;
-        let pairs = match who {
+        let mut pairs = match who {
             Who::Id(mbid) => vec![("mbid", mbid.to_owned())],
             Who::Named { name, albums } => std::iter::once(("name", name.to_owned()))
                 .chain(albums.iter().map(|a| ("album", a.clone())))
                 .collect(),
         };
+        pairs.extend(refresh.then(|| (REFRESH.0, REFRESH.1.to_owned())));
         Ok(self
             .get_with_pairs("koanMetamuseArtist", &pairs)?
             .artist_info2
@@ -1523,6 +1550,7 @@ impl SubsonicClient {
     pub fn koan_metamuse_album(
         &self,
         album: &crate::remote::metamuse::Album,
+        refresh: bool,
     ) -> Result<SubsonicAlbumInfo, SubsonicError> {
         let ids = [
             ("releaseGroup", &album.release_group),
@@ -1533,6 +1561,7 @@ impl SubsonicClient {
             ("title", album.title.clone()),
         ];
         pairs.extend(ids.into_iter().filter_map(|(k, id)| Some((k, id.clone()?))));
+        pairs.extend(refresh.then(|| (REFRESH.0, REFRESH.1.to_owned())));
         Ok(self
             .get_with_pairs("koanMetamuseAlbum", &pairs)?
             .album_info

@@ -132,6 +132,21 @@ impl RawParams {
 }
 
 #[derive(Debug, Deserialize)]
+pub(super) struct InfoParams {
+    pub(super) id: Option<String>,
+    /// koan's (`koanInfoRefresh`): looked up again when `true`.
+    pub(super) refresh: Option<String>,
+    #[serde(flatten)]
+    pub(super) auth: SubsonicParams,
+}
+
+impl InfoParams {
+    pub(super) fn refreshes(&self) -> bool {
+        self.refresh.as_deref() == Some("true")
+    }
+}
+
+#[derive(Debug, Deserialize)]
 pub(super) struct IdParam {
     pub(super) id: Option<String>,
     #[serde(flatten)]

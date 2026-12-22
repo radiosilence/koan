@@ -114,13 +114,24 @@ pub fn cached(conn: &Connection, artist_id: i64) -> rusqlite::Result<Option<Arti
 /// waiting on MusicBrainz's rate limit, and a connection held through them is
 /// one every other reader goes without.
 pub fn fetch(pool: &Pool, artist_id: i64) -> Result<Option<ArtistInfo>, ArtistInfoError> {
-    fetch_since(pool, artist_id, false, Asker::Page)
+    look(pool, artist_id, Look::Stale, Asker::Page)
+}
+
+/// Looks the artist up again whatever is held, for somebody who asked for it.
+/// What is held stays where that fails.
+pub fn refresh(pool: &Pool, artist_id: i64) -> Result<Option<ArtistInfo>, ArtistInfoError> {
+    look(pool, artist_id, Look::Afresh, Asker::Page)
+}
+
+/// `refresh` for a client of this server, as `fetch_by_id` is `fetch`.
+pub fn refresh_by_id(pool: &Pool, artist_id: i64) -> Result<Option<ArtistInfo>, ArtistInfoError> {
+    look(pool, artist_id, Look::Afresh, Asker::Client)
 }
 
 /// `fetch` for a client of this server (`getArtistInfo2`): by MusicBrainz id
 /// only, never a name search, since the answer goes out as resolved by id.
 pub fn fetch_by_id(pool: &Pool, artist_id: i64) -> Result<Option<ArtistInfo>, ArtistInfoError> {
-    fetch_since(pool, artist_id, false, Asker::Client)
+    look(pool, artist_id, Look::Stale, Asker::Client)
 }
 
 /// Who asks, which decides how far a lookup goes.
@@ -137,12 +148,23 @@ enum Asker {
     Walk,
 }
 
-/// `fetch`, looking the artist up again even while the cache is fresh when
-/// `again` is set, as far as `asker` allows.
-fn fetch_since(
+/// When an artist is looked up, and what is believed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Look {
+    /// Once what is held is stale.
+    Stale,
+    /// Now, and not at metamuse: the address held is dead, and it may hold the
+    /// same one.
+    PastMetamuse,
+    /// Now, with metamuse and the server asking again too.
+    Afresh,
+}
+
+/// `fetch`, as `when` says and as far as `asker` allows.
+fn look(
     pool: &Pool,
     artist_id: i64,
-    again: bool,
+    when: Look,
     asker: Asker,
 ) -> Result<Option<ArtistInfo>, ArtistInfoError> {
     let now = crate::clock::unix_secs();
@@ -160,7 +182,7 @@ fn fetch_since(
         && held.as_ref().is_some_and(ArtistInfo::is_empty)
         && subject.as_ref().is_some_and(|s| s.mbid.is_none());
     if let Some(held) = &held
-        && !again
+        && when == Look::Stale
         && !searchable
         && !held.is_stale(now, served.is_some())
     {
@@ -168,7 +190,7 @@ fn fetch_since(
     }
 
     if let Some((client, id)) = &served {
-        match from_server(client, id, now) {
+        match from_server(client, id, now, when == Look::Afresh) {
             Ok(info) => {
                 store(&pool.get()?.conn, artist_id, &info)?;
                 return Ok(Some(info));
@@ -182,15 +204,19 @@ fn fetch_since(
         return Ok(held);
     };
 
-    // Looked up again because the address held is dead, which metamuse may
-    // hold as well.
-    let patience = (!again).then_some(match asker {
+    let patience = (when != Look::PastMetamuse).then_some(match asker {
         // Somebody is waiting, an app with its own time limit among them, and
         // the lookup from here is still to come.
         Asker::Page | Asker::Client => Duration::from_secs(6),
         Asker::Walk => Duration::from_secs(30),
     });
-    let found = look_up(&subject, now, asker == Asker::Page, patience);
+    let found = look_up(
+        &subject,
+        now,
+        asker == Asker::Page,
+        patience,
+        when == Look::Afresh,
+    );
     if let Ok((_, Some(mbid))) = &found
         && subject.mbid.is_none()
     {
@@ -215,8 +241,13 @@ fn fetch_since(
 }
 
 /// The server's answer for the artist it calls `id`, as this device stores it.
-fn from_server(client: &SubsonicClient, id: &str, now: i64) -> Result<ArtistInfo, ArtistInfoError> {
-    let answer = client.get_artist_info2(id)?;
+fn from_server(
+    client: &SubsonicClient,
+    id: &str,
+    now: i64,
+    refresh: bool,
+) -> Result<ArtistInfo, ArtistInfoError> {
+    let answer = client.get_artist_info2(id, refresh)?;
     let bio = answer.biography.filter(|b| !b.trim().is_empty());
     Ok(ArtistInfo {
         bio_url: answer.koan_bio_url.filter(|_| bio.is_some()),
@@ -345,7 +376,7 @@ pub fn image(pool: &Pool, artist_id: i64) -> Result<Option<Vec<u8>>, ArtistInfoE
         }
         Err(e) if e.refused() => {
             log::info!("artist {artist_id}'s photo was refused ({e}); looking it up again");
-            let fresh = fetch_since(pool, artist_id, true, Asker::Page);
+            let fresh = look(pool, artist_id, Look::PastMetamuse, Asker::Page);
             // Marked as looked up whatever the lookup did (throttled, offline,
             // nothing found, which store nothing), so the daily bound holds.
             touch(pool, artist_id);
@@ -675,7 +706,7 @@ fn in_library(pool: &Pool, artist_id: i64) -> Result<bool, ArtistInfoError> {
 /// and a miss stored even where the artist is not one to look up, so the next
 /// walk passes them by.
 fn look_up_ahead(pool: &Pool, artist_id: i64) -> Result<(), ArtistInfoError> {
-    let info = fetch_since(pool, artist_id, false, Asker::Walk)?;
+    let info = look(pool, artist_id, Look::Stale, Asker::Walk)?;
     let Some(info) = info else {
         store(
             &pool.get()?.conn,
@@ -801,6 +832,7 @@ fn look_up(
     now: i64,
     by_name: bool,
     patience: Option<Duration>,
+    refresh: bool,
 ) -> Result<(ArtistInfo, Option<String>), ArtistInfoError> {
     let mb = musicbrainz::default_client();
     let mut mbid = match &subject.mbid {
@@ -820,7 +852,7 @@ fn look_up(
         }),
     };
     if let Some((who, patience)) = who.zip(patience) {
-        let answer = ask_metamuse(who, patience);
+        let answer = ask_metamuse(who, patience, refresh);
         mbid = mbid.or(answer.mbid);
         if let (Some(found), Some(_)) = (answer.artist, &mbid) {
             info.bio = Some(found.bio);
@@ -864,15 +896,15 @@ fn look_up(
 
 /// The server's metamuse, or this device's where no server keeps one. Nothing
 /// where there is none, or it failed: the artist is then looked up from here.
-fn ask_metamuse(who: metamuse::Who, patience: Duration) -> metamuse::Answer {
+fn ask_metamuse(who: metamuse::Who, patience: Duration, refresh: bool) -> metamuse::Answer {
     let own = &crate::config::Config::cached().metamuse;
     let answer = if let Some(server) = metamuse::keeper() {
         server
-            .koan_metamuse_artist(who)
+            .koan_metamuse_artist(who, refresh)
             .map(from_keeper)
             .map_err(|e| e.to_string())
     } else if own.is_set() {
-        metamuse::artist(own, who, patience).map_err(|e| e.to_string())
+        metamuse::artist(own, who, patience, refresh).map_err(|e| e.to_string())
     } else {
         return metamuse::Answer::default();
     };

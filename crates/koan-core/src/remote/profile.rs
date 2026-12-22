@@ -109,6 +109,10 @@ pub const ARTIST_INFO: &str = "koanArtistInfo";
 /// looking an album up itself. A server that also offers `METAMUSE` asks it
 /// about albums it does not hold, at `/rest/koanMetamuseAlbum`.
 pub const ALBUM_INFO: &str = "koanAlbumInfo";
+/// `refresh=true` on `getArtistInfo2`, `getAlbumInfo2`, `/rest/koanMetamuseArtist`
+/// and `/rest/koanMetamuseAlbum` looks the artist or album up again, past what
+/// the server and its metamuse hold.
+pub const INFO_REFRESH: &str = "koanInfoRefresh";
 /// The server keeps a metamuse service's address and key for its devices:
 /// `/rest/koanMetamuse` says whether it has one, `/rest/koanMetamuseConnect`
 /// and `/rest/koanMetamuseDisconnect` set it (admins), and
