@@ -2,6 +2,9 @@
 # mise-tasks/gui/theme-leaks. Counts only fall: a file moved onto
 # koan-kit's components drops its entry. See docs/design/koan-kit.md.
 
+["artwork.rs"]
+raw = 4
+
 ["dsp/flows.rs"]
 size = 1
 

@@ -1,0 +1,1 @@
+- **A swipe turns an artist's pictures on a phone.** The picture follows the finger and the next one comes in after it. Before, a swipe changed the picture without the screen being drawn again, and the full-size picture could fail to replace the small one.

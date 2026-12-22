@@ -68,6 +68,18 @@ pub fn pictures(cx: &mut App) -> Entity<Pictures> {
     entity
 }
 
+/// Has it that there is nothing at `ids`, so that nothing is fetched.
+#[cfg(test)]
+pub fn none_there(ids: impl IntoIterator<Item = i64>, cx: &mut App) {
+    pictures(cx).update(cx, |pictures, _| {
+        for id in ids {
+            for whole in [false, true] {
+                pictures.held.insert(Key { id, whole }, Held::Missing);
+            }
+        }
+    });
+}
+
 /// The picture `id`, asked for if it is not here.
 pub fn art(id: i64, whole: bool, cx: &mut App) -> CoverArt {
     let key = Key { id, whole };

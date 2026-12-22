@@ -1057,7 +1057,7 @@ impl ArtistPage {
         if long && !self.expanded {
             text = text.line_clamp(4).text_ellipsis();
         }
-        let links = Stack::row()
+        let links = Stack::wrapping()
             .space(Space::M)
             .type_role(Type::Fine)
             .tone(Tone::Muted)
@@ -1090,7 +1090,7 @@ impl ArtistPage {
                 )
             })
             .when_some(self.photo_credit(), |d, credit| {
-                d.child(format!("photo: {credit}"))
+                d.child(div().max_w_full().child(format!("photo: {credit}")))
             })
             .child(again);
         div()

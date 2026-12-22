@@ -6,6 +6,7 @@
 //!
 //! Among an artist's pictures the arrow keys, the controls at the window's
 //! edges and a swipe move to the one before or after, and a swipe down closes.
+//! Under a finger the picture goes where the finger does, the next one after it.
 //!
 //! A cover is decoded at the size it is drawn at, rounded up to a step of
 //! 256 points, off the main thread,
@@ -19,7 +20,7 @@ use koan_kit::app::platform::TouchPhase;
 use koan_kit::app::*;
 use koan_runtime::Picture;
 
-use crate::components::{BarControl, Button, ButtonKind, CoverArt, Viewer};
+use crate::components::{BarControl, Button, ButtonKind, CoverArt, Speed, Turning, Viewer};
 use crate::covers::{self, CoversHandle};
 use crate::pictures;
 use crate::theme::{Icon, Look};
@@ -38,6 +39,11 @@ enum What {
 /// How far a swipe goes before it turns to the next picture, or closes.
 const TURN: f32 = 48.0;
 const CLOSE: f32 = 90.0;
+/// How much of the window's width a finger pulls a picture across for letting
+/// go there to turn it.
+const ACROSS: f32 = 0.3;
+/// How fast one that lets go sooner turns it all the same, in points a second.
+const FLICK: f32 = 300.0;
 
 struct Showing {
     what: What,
@@ -55,9 +61,21 @@ pub struct Artwork {
     /// closing.
     before: Option<FocusHandle>,
     swipe: Option<Swipe>,
+    finger: Option<Finger>,
+    turning: Turning,
+    /// A picture let go: how many places on it is going, and what ends it.
+    landing: Option<(isize, Task<()>)>,
 }
 
-/// The swipe under way.
+/// A finger on the picture.
+#[derive(Default)]
+struct Finger {
+    gone: Point<Pixels>,
+    along: Speed,
+    down: Speed,
+}
+
+/// The swipe of a trackpad under way.
 struct Swipe {
     gone: Point<Pixels>,
     /// When it last moved. Linux says neither when a swipe starts nor when it
@@ -118,6 +136,7 @@ fn open(what: What, title: SharedString, window: &mut Window, cx: &mut App) {
         a.showing = Some(Showing { what, title, from });
         a.focus = Some(focus);
         a.swipe = None;
+        a.still();
         // Opened again over itself, it keeps what it first took over.
         if a.before.is_none() {
             a.before = before;
@@ -129,6 +148,8 @@ fn open(what: What, title: SharedString, window: &mut Window, cx: &mut App) {
 fn hide(window: &mut Window, cx: &mut App) {
     let before = artwork(cx).update(cx, |a, cx| {
         a.showing.take()?;
+        a.swipe = None;
+        a.still();
         a.focus = None;
         cx.notify();
         a.before.take()
@@ -138,9 +159,41 @@ fn hide(window: &mut Window, cx: &mut App) {
     }
 }
 
-/// To the picture `by` places on, round from the last to the first.
+impl Artwork {
+    /// Nothing holds or moves the picture. The tracks are new ones: the old
+    /// stand where the last picture went until the next frame.
+    fn still(&mut self) {
+        self.finger = None;
+        self.turning = Turning::default();
+        self.landing = None;
+    }
+
+    fn count(&self) -> usize {
+        match &self.showing {
+            Some(Showing {
+                what: What::Pictures { all, .. },
+                ..
+            }) => all.len(),
+            _ => 0,
+        }
+    }
+
+    /// Whether the pictures to either side are to be drawn.
+    fn moves(&self) -> bool {
+        self.landing.is_some()
+            || self
+                .finger
+                .as_ref()
+                .is_some_and(|f| f.gone.x != Pixels::ZERO)
+    }
+}
+
+/// To the picture `by` places on, round from the last to the first, and past
+/// any that one let go is still going to.
 fn turn(by: isize, cx: &mut App) {
     artwork(cx).update(cx, |a, cx| {
+        let by = by + a.landing.take().map_or(0, |(by, _)| by);
+        a.still();
         let Some(Showing {
             what: What::Pictures { all, at },
             ..
@@ -157,7 +210,80 @@ fn beside(at: usize, by: isize, len: usize) -> usize {
     (at as isize + by).rem_euclid(len.max(1) as isize) as usize
 }
 
+/// How many places on a finger that let go turns the pictures: it went `across`
+/// widths of the window and `speed` points a second, to the right.
+fn turned(across: f32, speed: f32) -> isize {
+    if across.abs() < ACROSS && (speed.abs() < FLICK || speed * across <= 0.0) {
+        0
+    } else if across < 0.0 {
+        1
+    } else {
+        -1
+    }
+}
+
+/// The picture follows the finger, and goes on to the next or back into place
+/// as it lets go.
+fn fingered(e: &ScrollEvent, window: &mut Window, cx: &mut App) {
+    if e.touch_phase == TouchPhase::Started {
+        // A finger landing on one still moving puts it where it was going.
+        turn(0, cx);
+    }
+    let width = f32::from(window.viewport_size().width).max(1.0);
+    let step = e.delta.pixel_delta(window.line_height());
+    let closes = artwork(cx).update(cx, |a, cx| {
+        if e.touch_phase == TouchPhase::Started {
+            a.finger = Some(Finger::default());
+        }
+        let moved = a.moves();
+        let turns = a.count() > 1;
+        let finger = a.finger.as_mut()?;
+        finger.gone.y += step.y;
+        finger.down.step(step.y.into());
+        if turns {
+            finger.gone.x += step.x;
+            finger.along.step(step.x.into());
+        }
+        let across = f32::from(finger.gone.x) / width;
+        let down = f32::from(finger.gone.y);
+        let (speed, falling) = (finger.along.get(), finger.down.get());
+        let by = match e.touch_phase {
+            TouchPhase::Started | TouchPhase::Moved => {
+                a.turning.follow(across);
+                if !moved && a.moves() {
+                    cx.notify();
+                }
+                return None;
+            }
+            TouchPhase::Ended => turned(across, speed),
+            TouchPhase::Cancelled => 0,
+        };
+        a.finger = None;
+        if across != 0.0 {
+            let length = a.turning.release(-by as f32, speed / width, cx);
+            let lands = cx.spawn(async move |_, cx| {
+                cx.background_executor().timer(length).await;
+                cx.update(|cx| turn(0, cx));
+            });
+            a.landing = Some((by, lands));
+            cx.notify();
+        }
+        let flicked = down > 0.0 && falling > FLICK;
+        (e.touch_phase == TouchPhase::Ended && (down > CLOSE || flicked)).then_some(())
+    });
+    if matches!(e.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+        // No fling: the picture lands by itself.
+        window.end_touch_scroll();
+    }
+    if closes.is_some() {
+        hide(window, cx);
+    }
+}
+
 fn swiped(e: &ScrollEvent, window: &mut Window, cx: &mut App) {
+    if e.source == ScrollSource::Touch {
+        return fingered(e, window, cx);
+    }
     // A wheel's notches are no swipe.
     if !e.delta.precise() {
         return;
@@ -203,7 +329,7 @@ pub fn sleeves(cx: &App) -> Entity<covers::Covers> {
 /// The viewer, for the shell to draw over the window while it shows.
 pub fn overlay(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let entity = artwork(cx);
-    let (what, title, from, focus) = {
+    let (what, title, from, focus, turning) = {
         let a = entity.read(cx);
         let s = a.showing.as_ref()?;
         let what = match &s.what {
@@ -216,7 +342,8 @@ pub fn overlay(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
                 at: *at,
             },
         };
-        (what, s.title.clone(), s.from, a.focus.clone())
+        let turning = a.moves().then(|| a.turning.clone());
+        (what, s.title.clone(), s.from, a.focus.clone(), turning)
     };
     let look = Look::of(window, cx);
     let viewer = match what {
@@ -233,7 +360,7 @@ pub fn overlay(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
                 None => viewer,
             }
         }
-        What::Pictures { all, at } => pictured(&all, at, title, &look, cx)?,
+        What::Pictures { all, at } => pictured(&all, at, title, turning, &look, cx)?,
     };
     let viewer = viewer
         .from_point(from)
@@ -262,11 +389,13 @@ fn pictured(
     all: &[Picture],
     at: usize,
     title: SharedString,
+    turning: Option<Turning>,
     look: &Look,
     cx: &mut App,
 ) -> Option<Viewer> {
-    let picture = all.get(at)?;
-    let small = |id, cx: &mut App| pictures::art(id, false, cx);
+    if at >= all.len() {
+        return None;
+    }
     // Either side is fetched ahead, so turning shows it at once. Before the
     // one shown, which the cache then lets go last.
     let turns: &[isize] = if all.len() > 1 { &[-1, 1] } else { &[] };
@@ -275,6 +404,35 @@ fn pictured(
             pictures::art(next.id, true, cx);
         }
     }
+    let viewer = one(all, at, title.clone(), cx);
+    let viewer = match turning {
+        Some(turning) => {
+            let mut beside = |by| one(all, beside(at, by, all.len()), title.clone(), cx);
+            let (before, after) = (beside(-1), beside(1));
+            viewer.turning(&turning, before, after)
+        }
+        None => viewer,
+    };
+    // A phone turns with a swipe, and has no room beside the picture.
+    if all.len() < 2 || look.compact {
+        return Some(viewer);
+    }
+    let control = |id: &'static str, icon, word: &'static str, by| {
+        BarControl::new(id, icon, word, format!("{word} picture")).on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            turn(by, cx);
+        })
+    };
+    Some(viewer.sides(
+        control("picture-previous", Icon::Back, "previous", -1),
+        control("picture-next", Icon::Forward, "next", 1),
+    ))
+}
+
+/// The picture at `at`, with what is said and can be done under it.
+fn one(all: &[Picture], at: usize, title: SharedString, cx: &mut App) -> Viewer {
+    let picture = &all[at];
+    let small = |id, cx: &mut App| pictures::art(id, false, cx);
     // The small one, already here from the page, stands in for the whole.
     let whole = pictures::art(picture.id, true, cx);
     // Without a width from the source, the picture itself says.
@@ -299,7 +457,7 @@ fn pictured(
     if all.len() > 1 {
         detail = format!("{} of {} · {detail}", at + 1, all.len());
     }
-    let viewer = Viewer::new("picture-viewer", art, title)
+    Viewer::new("picture-viewer", art, title)
         .aspect(aspect)
         // A point to a pixel at most: small old photographs stay small.
         .when_some(widest, |d, widest| d.widest(Pixels::from(widest)))
@@ -312,26 +470,145 @@ fn pictured(
                     cx.stop_propagation();
                     cx.open_url(&url);
                 }),
-        );
-    // A phone turns with a swipe, and has no room beside the picture.
-    if all.len() < 2 || look.compact {
-        return Some(viewer);
-    }
-    let control = |id: &'static str, icon, word: &'static str, by| {
-        BarControl::new(id, icon, word, format!("{word} picture")).on_click(move |_, _, cx| {
-            cx.stop_propagation();
-            turn(by, cx);
-        })
-    };
-    Some(viewer.sides(
-        control("picture-previous", Icon::Back, "previous", -1),
-        control("picture-next", Icon::Forward, "next", 1),
-    ))
+        )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::beside;
+    use koan_kit::app::test::{TestAppContext, VisualTestContext};
+    // A finger and a trackpad to try it with, which no component makes.
+    use koan_kit::raw::{ScrollDelta, TouchEvent, TouchId, point};
+
+    use super::*;
+
+    struct Over;
+
+    impl Render for Over {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().children(overlay(window, cx))
+        }
+    }
+
+    fn picture(id: i64) -> Picture {
+        Picture {
+            id,
+            url: format!("https://pictures.invalid/{id}"),
+            width: Some(800),
+            aspect: Some(1.5),
+            heading: false,
+            credit: "A. Person".into(),
+        }
+    }
+
+    fn opened(cx: &mut TestAppContext) -> &mut VisualTestContext {
+        cx.update(|cx| {
+            koan_kit::theme::init(cx);
+            crate::pictures::none_there([1, 2, 3], cx);
+        });
+        let (_, cx) = cx.add_window_view(|_, _| Over);
+        cx.update(|window, cx| {
+            show_pictures([1, 2, 3].map(picture).into(), 0, "Low", window, cx);
+            window.refresh();
+        });
+        cx.run_until_parked();
+        cx
+    }
+
+    fn at(cx: &mut VisualTestContext) -> Option<usize> {
+        cx.update(|_, cx| match &artwork(cx).read(cx).showing.as_ref()?.what {
+            What::Pictures { at, .. } => Some(*at),
+            What::Cover { .. } => None,
+        })
+    }
+
+    /// A finger from the middle of the window, across it and down it by those
+    /// parts of its size.
+    fn swipe(across: f32, down: f32, cx: &mut VisualTestContext) {
+        let size = cx.update(|window, _| window.viewport_size());
+        let mut position = point(size.width / 2., size.height / 2.);
+        let mut touch = |phase, position| {
+            cx.simulate_event(TouchEvent {
+                id: TouchId(1),
+                phase,
+                position,
+                ..Default::default()
+            });
+        };
+        touch(TouchPhase::Started, position);
+        for _ in 0..8 {
+            position += point(size.width * across / 8., size.height * down / 8.);
+            touch(TouchPhase::Moved, position);
+        }
+        touch(TouchPhase::Ended, position);
+    }
+
+    fn land(cx: &mut VisualTestContext) {
+        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.run_until_parked();
+    }
+
+    #[koan_kit::app::test::test]
+    fn a_finger_turns_the_pictures(cx: &mut TestAppContext) {
+        let cx = opened(cx);
+        swipe(-0.45, 0.0, cx);
+        land(cx);
+        assert_eq!(at(cx), Some(1), "to the left is on");
+        swipe(0.45, 0.0, cx);
+        land(cx);
+        assert_eq!(at(cx), Some(0), "to the right is back");
+        assert!(cx.update(|_, cx| !artwork(cx).read(cx).moves()), "at rest");
+    }
+
+    /// A second swipe before the first has landed goes on from where that was
+    /// going.
+    #[koan_kit::app::test::test]
+    fn two_quick_swipes_turn_two(cx: &mut TestAppContext) {
+        let cx = opened(cx);
+        swipe(-0.45, 0.0, cx);
+        swipe(-0.45, 0.0, cx);
+        land(cx);
+        assert_eq!(at(cx), Some(2));
+    }
+
+    /// A trackpad sends one swipe as many steps, and it turns one picture
+    /// however far it goes.
+    #[koan_kit::app::test::test]
+    fn a_long_trackpad_swipe_turns_one(cx: &mut TestAppContext) {
+        let cx = opened(cx);
+        let size = cx.update(|window, _| window.viewport_size());
+        let position = point(size.width / 2., size.height / 2.);
+        for step in 0..10 {
+            cx.simulate_event(ScrollEvent {
+                position,
+                delta: ScrollDelta::Pixels(point(Pixels::from(-25.0), Pixels::ZERO)),
+                touch_phase: if step == 0 {
+                    TouchPhase::Started
+                } else {
+                    TouchPhase::Moved
+                },
+                source: ScrollSource::Pointer,
+                ..Default::default()
+            });
+        }
+        assert_eq!(at(cx), Some(1));
+    }
+
+    #[koan_kit::app::test::test]
+    fn a_swipe_down_closes(cx: &mut TestAppContext) {
+        let cx = opened(cx);
+        swipe(0.0, 0.4, cx);
+        land(cx);
+        assert_eq!(at(cx), None);
+    }
+
+    #[test]
+    fn a_finger_that_let_go_turns_far_or_fast() {
+        assert_eq!(turned(-0.4, 0.0), 1);
+        assert_eq!(turned(0.4, 0.0), -1);
+        assert_eq!(turned(-0.1, 0.0), 0, "neither");
+        assert_eq!(turned(-0.1, -400.0), 1, "a flick");
+        assert_eq!(turned(-0.1, 400.0), 0, "flicked back into place");
+    }
 
     #[test]
     fn pictures_go_round() {

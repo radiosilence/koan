@@ -9756,6 +9756,30 @@ artwork viewer. The cover square, a caption under it (the title in
 dimmed. There is no close button on a picture: the owner closes it on a
 click anywhere and on Escape, which it listens for on the viewer.
 
+Where there are more, a finger pulls the picture aside and the next one in
+after it (`Turning`): the GPU moves them, and no frame is drawn while the
+finger does.
+
+#### `Turning`
+
+*struct* · How far a finger has pulled a viewer's picture aside, in widths of the
+window: 1 with the one before in its place, -1 with the one after. Clones
+share it.
+
+```rust
+#[derive(Clone, Default)]
+pub struct Turning { /* private fields */ }
+```
+
+- `pub fn follow(&self, widths: f32)`
+
+  Standing where the finger has it.
+
+- `pub fn release(&self, to: f32, velocity: f32, cx: &App) -> Duration`
+
+  Carried on to `to` by a finger that let go at `velocity`, in widths a
+  second. How long that takes; nothing under Reduce Motion.
+
 #### `Viewer`
 
 *struct* · A picture as large as the window allows, over everything, with a
@@ -9796,6 +9820,11 @@ pub struct Viewer { /* private fields */ }
 
   At the window's edges, beside the picture: the ways to the one before
   and the one after.
+
+- `pub fn turning(self, turning: &Turning, before: Viewer, after: Viewer) -> Self`
+
+  While a finger turns it: the pictures `before` and `after` this one, to
+  either side of it, all three where `turning` has them.
 
 - `pub fn frame(size: Size<Pixels>, aspect: f32, look: &Look) -> Size<Pixels>`
 
