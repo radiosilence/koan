@@ -511,7 +511,10 @@ impl ApiServer {
                 let stop = serving;
                 rt.block_on(async {
                     let links = tokio_util::task::TaskTracker::new();
-                    tokio::spawn(crate::clients::follow_library(feed, stop.clone()));
+                    tokio::spawn(crate::clients::follow_library(feed.clone(), stop.clone()));
+                    tokio::spawn(crate::clients::follow_gathered(feed, stop.clone()));
+                    // Wherever devices are offered what it keeps.
+                    koan_core::gathered::fill::start();
                     if !embedded {
                         let stop = stop.clone();
                         tokio::spawn(async move {

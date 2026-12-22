@@ -1,0 +1,1 @@
+- **Reviews and pictures are there when a page opens.** A kōan server asks metamuse about its whole library ahead of time and each device keeps a copy of the answers, brought up to date as they improve. A page opened before its answer is known fills in when it arrives.

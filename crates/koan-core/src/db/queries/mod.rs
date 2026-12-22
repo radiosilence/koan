@@ -9,6 +9,7 @@ pub(crate) mod changes;
 pub mod dsp;
 mod extras;
 mod favourites;
+pub mod gathered;
 pub mod history;
 pub mod link;
 pub mod lyrics;

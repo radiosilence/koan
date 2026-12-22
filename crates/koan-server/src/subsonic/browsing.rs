@@ -3,6 +3,7 @@
 
 use koan_core::album_info::AlbumInfoError;
 use koan_core::artist_info::ArtistInfoError;
+use koan_core::db::queries::gathered::GatheredKind;
 
 use super::*;
 
@@ -213,7 +214,13 @@ pub(super) async fn get_artist_info2(
             } else {
                 koan_core::artist_info::fetch_by_id
             };
-            let info = look(&state.pool, artist_id)
+            let looked = look(&state.pool, artist_id);
+            // Whatever came of the biography.
+            if params.refreshes() {
+                koan_core::gathered::look_again(&state.pool, GatheredKind::Artist, artist_id)
+                    .map_err(|e| SubsonicError::internal(e.to_string()))?;
+            }
+            let info = looked
                 .map_err(|e| match e {
                     ArtistInfoError::Unfinished => SubsonicError::still_looking(),
                     e => SubsonicError::internal(e.to_string()),
@@ -301,7 +308,13 @@ pub(super) async fn get_album_info(
             } else {
                 koan_core::album_info::fetch
             };
-            let info = look(&state.pool, album_id).map_err(|e| match e {
+            let looked = look(&state.pool, album_id);
+            // Though its description is still being looked for.
+            if params.refreshes() {
+                koan_core::gathered::look_again(&state.pool, GatheredKind::Album, album_id)
+                    .map_err(|e| SubsonicError::internal(e.to_string()))?;
+            }
+            let info = looked.map_err(|e| match e {
                 AlbumInfoError::Unfinished => SubsonicError::still_looking(),
                 e => SubsonicError::internal(e),
             })?;

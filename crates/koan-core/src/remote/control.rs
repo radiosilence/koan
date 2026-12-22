@@ -448,6 +448,12 @@ pub fn apply(
             }
             Ok(())
         }
+        // On a thread of its own: the first is the whole of it, and what is
+        // sent after it is not to wait.
+        LinkCommand::GatheredVersion { version } => {
+            crate::gathered::follow_in_background(version);
+            Ok(())
+        }
         LinkCommand::Sync { full } => {
             let walk = if full {
                 crate::helpers::Walk::Always

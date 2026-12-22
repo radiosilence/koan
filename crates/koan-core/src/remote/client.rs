@@ -1588,6 +1588,31 @@ impl SubsonicClient {
             .ok_or(SubsonicError::BadResponse)
     }
 
+    /// What the server gathered about its artists and albums after `since`, a
+    /// position an earlier answer gave, or all of it, a page at a time
+    /// (`koanGatheredChanges`).
+    pub fn koan_gathered_changes(
+        &self,
+        since: Option<&str>,
+    ) -> Result<KoanGatheredChanges, SubsonicError> {
+        let params: Vec<(&str, &str)> = since.map(|v| ("since", v)).into_iter().collect();
+        self.get_with_params("koanGatheredChanges", &params)?
+            .koan_gathered_changes
+            .ok_or(SubsonicError::BadResponse)
+    }
+
+    /// What the server holds about the artist or album with this id of its own,
+    /// at once; where that is not whole it asks for the rest ahead of others
+    /// (`koanGatheredOf`).
+    pub fn koan_gathered_of(
+        &self,
+        id: &str,
+    ) -> Result<crate::remote::metamuse::Gathered, SubsonicError> {
+        self.get_with_params("koanGatheredOf", &[("id", id)])?
+            .koan_gathered
+            .ok_or(SubsonicError::BadResponse)
+    }
+
     /// The artist's photograph as the server keeps it (`koanArtistImage`);
     /// `None` when the artist has none.
     pub fn koan_artist_image(&self, id: &str) -> Result<Option<Vec<u8>>, SubsonicError> {
@@ -1845,6 +1870,7 @@ struct SubsonicResponse {
     koan_command: Option<crate::remote::acks::AckOutcome>,
     koan_scrobbling: Option<KoanScrobbling>,
     koan_gathered: Option<crate::remote::metamuse::Gathered>,
+    koan_gathered_changes: Option<KoanGatheredChanges>,
     koan_metamuse: Option<KoanMetamuse>,
     koan_dsp_profiles: Option<KoanDspProfiles>,
     koan_dsp_saved: Option<KoanDspSaved>,
@@ -2034,6 +2060,28 @@ pub struct KoanChanges {
     pub artist: Vec<SubsonicArtist>,
     #[serde(default)]
     pub removed: Vec<KoanRemoved>,
+}
+
+/// A page of what a koan server gathered about its artists and albums
+/// (`koanGatheredChanges`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct KoanGatheredChanges {
+    /// Where this page ends, to ask again since. Absent before anything is.
+    pub version: Option<String>,
+    /// There is another page.
+    pub more: bool,
+    #[serde(default)]
+    pub entry: Vec<KoanGatheredEntry>,
+}
+
+/// All that is gathered about one artist or album.
+#[derive(Debug, Clone, Deserialize)]
+pub struct KoanGatheredEntry {
+    pub id: String,
+    /// `artist` or `album`.
+    pub kind: String,
+    #[serde(flatten)]
+    pub gathered: crate::remote::metamuse::Gathered,
 }
 
 /// A song no longer in the library.

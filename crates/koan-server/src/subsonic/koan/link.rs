@@ -40,6 +40,7 @@ pub(in crate::subsonic) async fn koan_link(
     // It answers commands sent with an id: see `koan_core::remote::acks`.
     let acks = params.get("acks") == Some("1");
     let follows_library = params.get("library") == Some("1");
+    let follows_gathered = params.get("gathered") == Some("1");
     // The public key the device proves itself with on the local network,
     // kept on the API key that signed it in, so revoking the key drops it.
     // A link signed with a password or the shared secret has no key row to
@@ -85,6 +86,7 @@ pub(in crate::subsonic) async fn koan_link(
                 wants_devices,
                 acks,
                 follows_library,
+                follows_gathered,
                 wants_keys: device_key.is_some(),
                 addr,
                 remembered,
@@ -103,6 +105,8 @@ pub(in crate::subsonic) struct LinkPeer {
     acks: bool,
     /// It asked to be told where the library is (`LinkCommand::LibraryVersion`).
     follows_library: bool,
+    /// The same of `LinkCommand::GatheredVersion`.
+    follows_gathered: bool,
     /// It sent a device key, so it understands `LinkCommand::DeviceKeys`.
     wants_keys: bool,
     /// The client's address, through a trusted proxy if there is one.
@@ -286,6 +290,7 @@ pub(in crate::subsonic) async fn link_session(
         wants_devices,
         acks,
         follows_library,
+        follows_gathered,
         wants_keys,
         addr,
         remembered,
@@ -333,6 +338,9 @@ pub(in crate::subsonic) async fn link_session(
                     let now = queries::latest_change(&db.conn).ok()?;
                     Some(library_version(&now))
                 });
+            }
+            if follows_gathered {
+                registry.follow_gathered(&id, || crate::clients::gathered_version(&pool));
             }
             // Its key may be new: the account hears it, and so does every
             // account this device is shared with.

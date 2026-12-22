@@ -15,6 +15,7 @@ use outbox::Absent;
 use parking_lot::Mutex;
 
 mod activity;
+mod gathered;
 mod library;
 mod notify;
 mod orders;
@@ -28,6 +29,8 @@ use activity::*;
 use notify::wake_when_quiet;
 use relay::*;
 
+pub use gathered::follow_gathered;
+pub(crate) use gathered::gathered_version;
 pub use library::follow_library;
 pub use notify::{changed, smart_activity};
 pub use orders::{Order, fulfil_from};
@@ -91,6 +94,9 @@ struct Entry {
     /// Sent `LinkCommand::LibraryVersion` when the library moves, in place of
     /// a `Sync`. Asked for by the client.
     follows_library: bool,
+    /// Sent `LinkCommand::GatheredVersion` as more is gathered. Asked for by
+    /// the client.
+    follows_gathered: bool,
 }
 
 /// How many envelopes a link holds for its socket. Far more than a device

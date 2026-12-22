@@ -398,6 +398,7 @@ pub fn set_constrained(constrained: bool) {
     if CONSTRAINED.swap(constrained, Ordering::Relaxed) != constrained {
         crate::remote::client::wake_cover_waiters();
         crate::artist_info::wake();
+        crate::gathered::catch_up();
         crate::signal::engine_changed().bump();
     }
 }

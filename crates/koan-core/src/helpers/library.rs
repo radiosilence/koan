@@ -209,7 +209,8 @@ pub fn libraries_replaced() -> u64 {
 /// Forget everything this device holds for the server it was signed in to,
 /// so it is as a new install: what `forget_remote` forgets, and the
 /// account's favourites, ratings, play history, playlists and saved queue,
-/// which the server keeps and the next sign-in pulls again; what was
+/// which the server keeps and the next sign-in pulls again; what it
+/// gathered about its artists and albums; what was
 /// recorded about syncing it; and every download, since the cache holds that
 /// server's files and no others. Local files and their tracks stay, as do
 /// playlists read from files in the library folders, EQ profiles and this
@@ -237,6 +238,8 @@ pub fn forget_server(
         user = crate::db::queries::LOCAL_USER
     ))?;
     tx.commit()?;
+    // That of the library that stays is of this machine's own metamuse.
+    crate::db::queries::gathered::prune_gathered(&db.conn, i64::MAX)?;
     super::clear_download_cache(db, cfg);
     crate::player::history::changed();
     REPLACED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
