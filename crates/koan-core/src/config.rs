@@ -1608,7 +1608,7 @@ pub enum Layer {
 /// The settings that are secrets: kept in `config.local.toml`, and left out
 /// of the copy a reset keeps of a `config.toml` written by hand or by an
 /// older version.
-const SECRETS: [&str; 10] = [
+pub const SECRETS: [&str; 10] = [
     "remote.password",
     "remote.api_key",
     "remote.device_key",

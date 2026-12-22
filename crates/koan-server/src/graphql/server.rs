@@ -513,7 +513,9 @@ impl ApiServer {
                     let links = tokio_util::task::TaskTracker::new();
                     tokio::spawn(crate::clients::follow_library(feed.clone(), stop.clone()));
                     tokio::spawn(crate::clients::follow_gathered(feed, stop.clone()));
-                    crate::pictures::set_up();
+                    if !embedded {
+                        crate::pictures::set_up();
+                    }
                     // Wherever devices are offered what it keeps.
                     koan_core::gathered::fill::start();
                     if !embedded {

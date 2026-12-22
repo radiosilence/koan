@@ -4,6 +4,7 @@
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 use koan_core::config::{Config, PicturesConfig};
@@ -11,9 +12,12 @@ use koan_core::gathered::pictures::{Store, keep_in};
 use lru::LruCache;
 use object_store::aws::AmazonS3Builder;
 use object_store::path::Path;
-use object_store::{ObjectStore, ObjectStoreExt};
+use object_store::{ClientOptions, ObjectStore, ObjectStoreExt, RetryConfig};
 use tokio::runtime::Handle;
 
+/// How long a bucket that failed is left alone. Pictures come from their sources
+/// meanwhile, and nobody waits to find that it is still down.
+const REST: Duration = Duration::from_secs(60);
 /// What memory holds.
 const NEAR_BYTES: usize = 64 << 20;
 /// The largest of them: a full-size one would put out a page of the small.
@@ -22,6 +26,8 @@ const NEAR_LARGEST: usize = 2 << 20;
 struct Bucket {
     bucket: Box<dyn ObjectStore>,
     near: Mutex<Near>,
+    /// Until when it is not asked, having failed.
+    resting: Mutex<Option<Instant>>,
     runtime: Handle,
 }
 
@@ -79,7 +85,17 @@ fn open(config: &PicturesConfig) -> object_store::Result<Box<dyn ObjectStore>> {
         .with_region(region)
         .with_access_key_id(config.key_id.trim())
         .with_secret_access_key(config.secret.trim())
-        .with_allow_http(endpoint.starts_with("http://"));
+        .with_retry(RetryConfig {
+            max_retries: 1,
+            retry_timeout: Duration::from_secs(5),
+            ..Default::default()
+        })
+        .with_client_options(
+            ClientOptions::new()
+                .with_connect_timeout(Duration::from_secs(3))
+                .with_timeout(Duration::from_secs(20))
+                .with_allow_http(endpoint.starts_with("http://")),
+        );
     if !endpoint.is_empty() {
         bucket = bucket.with_endpoint(endpoint);
     }
@@ -94,7 +110,27 @@ impl Bucket {
                 held: LruCache::unbounded(),
                 bytes: 0,
             }),
+            resting: Mutex::new(None),
             runtime: Handle::current(),
+        }
+    }
+
+    /// `None` where there is no such picture.
+    fn ask<T>(
+        &self,
+        asked: impl Future<Output = object_store::Result<T>>,
+    ) -> io::Result<Option<T>> {
+        let resting = || self.resting.lock().unwrap_or_else(PoisonError::into_inner);
+        if resting().is_some_and(|until| Instant::now() < until) {
+            return Err(io::Error::other("the bucket failed a moment ago"));
+        }
+        match self.runtime.block_on(asked) {
+            Ok(answer) => Ok(Some(answer)),
+            Err(object_store::Error::NotFound { .. }) => Ok(None),
+            Err(e) => {
+                *resting() = Some(Instant::now() + REST);
+                Err(io::Error::other(e))
+            }
         }
     }
 
@@ -113,30 +149,24 @@ impl Store for Bucket {
             return Ok(Some(bytes.to_vec()));
         }
         let read = async { self.bucket.get(&path(key)).await?.bytes().await };
-        match self.runtime.block_on(read) {
-            Ok(bytes) => {
-                self.near().put(key, &bytes);
-                Ok(Some(bytes.into()))
-            }
-            Err(object_store::Error::NotFound { .. }) => Ok(None),
-            Err(e) => Err(io::Error::other(e)),
-        }
+        let Some(bytes) = self.ask(read)? else {
+            return Ok(None);
+        };
+        self.near().put(key, &bytes);
+        Ok(Some(bytes.into()))
     }
 
     fn write(&self, key: &str, bytes: &[u8]) -> io::Result<()> {
         let path = path(key);
-        let put = self.bucket.put(&path, bytes.to_vec().into());
-        self.runtime.block_on(put).map_err(io::Error::other)?;
+        self.ask(self.bucket.put(&path, bytes.to_vec().into()))?;
         self.near().put(key, bytes);
         Ok(())
     }
 
     fn remove(&self, key: &str) -> io::Result<()> {
         self.near().remove(key);
-        match self.runtime.block_on(self.bucket.delete(&path(key))) {
-            Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
-            Err(e) => Err(io::Error::other(e)),
-        }
+        self.ask(self.bucket.delete(&path(key)))?;
+        Ok(())
     }
 }
 
@@ -159,6 +189,27 @@ mod tests {
             bucket.remove("abc").unwrap();
             assert_eq!(bucket.read("abc").unwrap(), None);
             assert_eq!(bucket.near().bytes, 0);
+        })
+        .await
+        .unwrap();
+    }
+
+    /// Nobody waits for one that is down more than once a minute.
+    #[tokio::test]
+    async fn a_bucket_that_failed_is_left_alone() {
+        let config = PicturesConfig {
+            // Nothing listens there.
+            endpoint: "http://127.0.0.1:1".into(),
+            bucket: "pictures".into(),
+            key_id: "id".into(),
+            secret: "secret".into(),
+            ..Default::default()
+        };
+        let bucket = Bucket::new(open(&config).unwrap());
+        tokio::task::spawn_blocking(move || {
+            assert!(bucket.read("abc").is_err());
+            let again = bucket.write("abc", b"a").unwrap_err();
+            assert_eq!(again.to_string(), "the bucket failed a moment ago");
         })
         .await
         .unwrap();

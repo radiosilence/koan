@@ -46,19 +46,20 @@ pub fn cmd_config() {
     println!();
 
     println!("{}", "resolved".bold());
-    let mut cfg = config::Config::load_or_default();
-    for secret in [
-        &mut cfg.remote.password,
-        &mut cfg.remote.api_key,
-        &mut cfg.remote.device_key,
-        &mut cfg.subsonic.password,
-        &mut cfg.auth.refresh_token,
-    ] {
-        if !secret.is_empty() {
-            *secret = "••••".into();
+    match toml::Table::try_from(config::Config::load_or_default()).and_then(|mut resolved| {
+        for secret in config::SECRETS {
+            let Some((section, name)) = secret.split_once('.') else {
+                continue;
+            };
+            if let Some(toml::Value::String(value)) =
+                resolved.get_mut(section).and_then(|s| s.get_mut(name))
+                && !value.is_empty()
+            {
+                *value = "••••".into();
+            }
         }
-    }
-    match toml::to_string_pretty(&cfg) {
+        toml::to_string_pretty(&resolved)
+    }) {
         Ok(s) => print!("{}", s),
         Err(e) => eprintln!("{} {}", "error:".red().bold(), e),
     }

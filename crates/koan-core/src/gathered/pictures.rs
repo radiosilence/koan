@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, RwLock};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
@@ -108,47 +108,69 @@ fn key(url: &str) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Those being fetched, so that everyone who asks for one waits on the first.
-static FETCHING: LazyLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = LazyLock::new(Mutex::default);
+/// What came of asking for one: the picture, that it is none, or why it could
+/// not be had.
+type Outcome = Result<Option<Vec<u8>>, String>;
+
+/// Those being asked for, so that everyone who wants one shares one answer, a
+/// failure included.
+static ASKED: LazyLock<Mutex<HashMap<String, Arc<OnceLock<Outcome>>>>> =
+    LazyLock::new(Mutex::default);
+
+/// Held while the store is written to or cleared, so that what is counted is
+/// what is there.
+static ROOM: Mutex<()> = Mutex::new(());
 
 /// The picture at `url`, by `fetch` where it is not kept.
-pub(super) fn picture<E>(
-    pool: &Pool,
-    url: &str,
-    fetch: impl FnOnce() -> Result<Option<Vec<u8>>, E>,
-) -> Result<Option<Vec<u8>>, E> {
+pub(super) fn picture(pool: &Pool, url: &str, fetch: impl FnOnce() -> Outcome) -> Outcome {
     picture_in(pool, &*store(), limit(), url, fetch)
 }
 
-fn picture_in<E>(
+fn picture_in(
     pool: &Pool,
     store: &dyn Store,
     limit: u64,
     url: &str,
-    fetch: impl FnOnce() -> Result<Option<Vec<u8>>, E>,
-) -> Result<Option<Vec<u8>>, E> {
+    fetch: impl FnOnce() -> Outcome,
+) -> Outcome {
     let key = key(url);
-    let fetching = || FETCHING.lock().unwrap_or_else(PoisonError::into_inner);
-    let turn = fetching().entry(key.clone()).or_default().clone();
-    let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
-    // Not keeping one costs a fetch the next time, and nothing now.
-    let found = match kept(pool, store, &key) {
+    let asked = || ASKED.lock().unwrap_or_else(PoisonError::into_inner);
+    let mine = asked().entry(key.clone()).or_default().clone();
+    let outcome = mine
+        .get_or_init(|| look(pool, store, limit, &key, fetch))
+        .clone();
+    let mut asked = asked();
+    if asked.get(&key).is_some_and(|now| Arc::ptr_eq(now, &mine)) {
+        asked.remove(&key);
+    }
+    outcome
+}
+
+/// Not keeping one costs a fetch the next time, and nothing now.
+fn look(
+    pool: &Pool,
+    store: &dyn Store,
+    limit: u64,
+    key: &str,
+    fetch: impl FnOnce() -> Outcome,
+) -> Outcome {
+    match kept(pool, store, key) {
         Ok(Some(bytes)) => Ok(Some(bytes)),
-        other => {
-            if let Err(e) = other {
-                log::warn!("a kept picture: {e}");
-            }
+        Ok(None) => {
             let fetched = fetch();
             if let Ok(Some(bytes)) = &fetched
-                && let Err(e) = keep(pool, store, limit, &key, bytes)
+                && let Err(e) = keep(pool, store, limit, key, bytes)
             {
                 log::warn!("keeping a picture: {e}");
             }
             fetched
         }
-    };
-    fetching().remove(&key);
-    found
+        // It may well be there, so it is not written again.
+        Err(e) => {
+            log::warn!("a kept picture: {e}");
+            fetch()
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -163,28 +185,36 @@ enum KeepError {
 
 fn kept(pool: &Pool, store: &dyn Store, key: &str) -> Result<Option<Vec<u8>>, KeepError> {
     let now = crate::clock::unix_secs();
-    let seen: Option<i64> = {
+    let row: Option<(i64, i64)> = {
         let db = pool.get()?;
         db.conn.execute_batch(TABLE)?;
         db.conn
-            .prepare_cached("SELECT seen_at FROM kept_pictures WHERE key = ?1")?
-            .query_row([key], |r| r.get(0))
+            .prepare_cached("SELECT size, seen_at FROM kept_pictures WHERE key = ?1")?
+            .query_row([key], |r| Ok((r.get(0)?, r.get(1)?)))
             .optional()?
     };
-    let Some(seen) = seen else { return Ok(None) };
-    // With no connection held: a bucket is a round trip away.
-    let bytes = store.read(key)?;
-    let db = pool.get()?;
+    let Some((size, seen)) = row else {
+        return Ok(None);
+    };
+    // With no connection held: a bucket is a round trip away. One cut short, as
+    // by a power cut, is none.
+    let bytes = store.read(key)?.filter(|b| b.len() as i64 == size);
     if bytes.is_none() {
-        db.conn
-            .execute("DELETE FROM kept_pictures WHERE key = ?1", [key])?;
+        forget(pool, key)?;
     } else if now - seen > SEEN_EVERY {
-        db.conn.execute(
+        pool.get()?.conn.execute(
             "UPDATE kept_pictures SET seen_at = ?2 WHERE key = ?1",
             params![key, now],
         )?;
     }
     Ok(bytes)
+}
+
+fn forget(pool: &Pool, key: &str) -> Result<(), KeepError> {
+    pool.get()?
+        .conn
+        .execute("DELETE FROM kept_pictures WHERE key = ?1", [key])?;
+    Ok(())
 }
 
 fn keep(
@@ -197,6 +227,7 @@ fn keep(
     if bytes.len() as u64 > limit {
         return Ok(());
     }
+    let _room = ROOM.lock().unwrap_or_else(PoisonError::into_inner);
     // Recorded first, so that nothing is ever stored that is not counted.
     let too_many = {
         let db = pool.get()?;
@@ -207,12 +238,16 @@ fn keep(
         )?;
         over(&db.conn, limit, key)?
     };
-    store.write(key, bytes)?;
+    if let Err(e) = store.write(key, bytes) {
+        // Some of it may be there. Where that cannot be cleared it stays counted.
+        if store.remove(key).is_ok() {
+            forget(pool, key)?;
+        }
+        return Err(e.into());
+    }
     for key in too_many {
         store.remove(&key)?;
-        pool.get()?
-            .conn
-            .execute("DELETE FROM kept_pictures WHERE key = ?1", [key])?;
+        forget(pool, &key)?;
     }
     Ok(())
 }
@@ -245,6 +280,10 @@ fn over(conn: &Connection, limit: u64, newest: &str) -> rusqlite::Result<Vec<Str
 mod tests {
     use super::*;
 
+    fn down() -> String {
+        "down".into()
+    }
+
     struct Kept {
         dir: tempfile::TempDir,
         pool: Pool,
@@ -265,9 +304,9 @@ mod tests {
         }
 
         /// `None` from the closure stands for a site that is not to be asked.
-        fn ask(&self, limit: u64, url: &str, site: Option<&[u8]>) -> Result<Option<Vec<u8>>, ()> {
+        fn ask(&self, limit: u64, url: &str, site: Option<&[u8]>) -> Outcome {
             picture_in(&self.pool, &self.store, limit, url, || {
-                site.map(|bytes| Some(bytes.to_vec())).ok_or(())
+                site.map(|bytes| Some(bytes.to_vec())).ok_or_else(down)
             })
         }
 
@@ -284,7 +323,7 @@ mod tests {
     #[test]
     fn one_looked_at_is_kept_and_one_that_failed_is_asked_for_again() {
         let kept = Kept::new();
-        assert_eq!(kept.ask(99, "https://a", None), Err(()));
+        assert_eq!(kept.ask(99, "https://a", None), Err(down()));
         assert_eq!(
             kept.ask(99, "https://a", Some(b"a")),
             Ok(Some(b"a".to_vec()))
@@ -292,12 +331,12 @@ mod tests {
         assert_eq!(kept.ask(99, "https://a", None), Ok(Some(b"a".to_vec())));
         // The folder may be cleared at any time.
         std::fs::remove_dir_all(kept.dir.path().join("pictures")).unwrap();
-        assert_eq!(kept.ask(99, "https://a", None), Err(()));
+        assert_eq!(kept.ask(99, "https://a", None), Err(down()));
         assert_eq!(
             kept.ask(99, "https://a", Some(b"b")),
             Ok(Some(b"b".to_vec()))
         );
-        assert!(FETCHING.lock().unwrap().get(&key("https://a")).is_none());
+        assert!(!ASKED.lock().unwrap().contains_key(&key("https://a")));
     }
 
     #[test]
@@ -311,12 +350,70 @@ mod tests {
         // Looked at again, it is no longer the oldest.
         kept.ask(10, "https://b", None).unwrap();
         kept.ask(10, "https://c", Some(b"123")).unwrap();
-        assert_eq!(kept.ask(10, "https://a", None), Err(()));
+        assert_eq!(kept.ask(10, "https://a", None), Err(down()));
         assert!(kept.ask(10, "https://b", None).is_ok());
         assert!(kept.ask(10, "https://c", None).is_ok());
         // One larger than all of the room is shown and not kept.
         assert!(kept.ask(10, "https://d", Some(&[0; 11])).is_ok());
-        assert_eq!(kept.ask(10, "https://d", None), Err(()));
+        assert_eq!(kept.ask(10, "https://d", None), Err(down()));
         assert!(kept.ask(10, "https://b", None).is_ok());
+    }
+
+    #[test]
+    fn one_cut_short_is_fetched_again() {
+        let kept = Kept::new();
+        kept.ask(99, "https://a", Some(b"abc")).unwrap();
+        std::fs::write(kept.store.path(&key("https://a")), b"a").unwrap();
+        assert_eq!(kept.ask(99, "https://a", None), Err(down()));
+        kept.ask(99, "https://a", Some(b"abc")).unwrap();
+        assert_eq!(kept.ask(99, "https://a", None), Ok(Some(b"abc".to_vec())));
+    }
+
+    /// One that cannot be written is shown, and takes no room from the others.
+    #[test]
+    fn a_store_that_is_full_counts_nothing() {
+        struct Full;
+        impl Store for Full {
+            fn read(&self, _: &str) -> io::Result<Option<Vec<u8>>> {
+                Ok(None)
+            }
+            fn write(&self, _: &str, _: &[u8]) -> io::Result<()> {
+                Err(ErrorKind::StorageFull.into())
+            }
+            fn remove(&self, _: &str) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let kept = Kept::new();
+        let shown = picture_in(&kept.pool, &Full, 99, "https://a", || Ok(Some(vec![1])));
+        assert_eq!(shown, Ok(Some(vec![1])));
+        let rows = kept.pool.get().unwrap().conn.query_row(
+            "SELECT COUNT(*) FROM kept_pictures",
+            [],
+            |r| r.get::<_, i64>(0),
+        );
+        assert_eq!(rows.unwrap(), 0);
+    }
+
+    #[test]
+    fn everyone_who_asks_at_once_shares_one_failure() {
+        let kept = Kept::new();
+        let fetches = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    let asked = picture_in(&kept.pool, &kept.store, 99, "https://slow", || {
+                        fetches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        // Until the others are waiting, this one among them.
+                        while Arc::strong_count(&ASKED.lock().unwrap()[&key("https://slow")]) < 5 {
+                            std::thread::yield_now();
+                        }
+                        Err(down())
+                    });
+                    assert_eq!(asked, Err(down()));
+                });
+            }
+        });
+        assert_eq!(fetches.into_inner(), 1);
     }
 }

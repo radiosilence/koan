@@ -61,6 +61,9 @@ pub enum GatheredError {
     Constrained,
     #[error("a picture of more than {MAX_BYTES} bytes")]
     TooLarge,
+    /// As whoever asked for it first was told.
+    #[error("{0}")]
+    Picture(String),
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -96,10 +99,11 @@ pub fn artist(pool: &Pool, artist_id: i64) -> Result<Found, GatheredError> {
         let held = artist_info::cached(&pool.get()?.conn, artist_id)?;
         let heading = held.and_then(|held| held.image_url);
         let of = match server() {
-            Server::Keeps(_) => {
+            // Whether it has them is asked once one is wanted.
+            Server::Keeps(_) | Server::Unknown => {
                 store::gathered_uid(&pool.get()?.conn, GatheredKind::Artist, artist_id, true)?
             }
-            _ => None,
+            Server::None => None,
         };
         return Ok(found(gathered, heading.as_deref(), of.as_deref()));
     }
@@ -686,7 +690,7 @@ pub fn picture(pool: &Pool, id: i64, whole: bool) -> Result<Option<Vec<u8>>, Gat
         return Ok(None);
     };
     let url = if whole { &at.large } else { &at.small };
-    pictures::picture(pool, url, || {
+    let fetch = || -> Result<Option<Vec<u8>>, GatheredError> {
         let bytes = match (metamuse::keeper(), &at.of) {
             (Some(server), Some(of))
                 if crate::remote::profile::probed(server.auth())
@@ -698,7 +702,9 @@ pub fn picture(pool: &Pool, id: i64, whole: bool) -> Result<Option<Vec<u8>>, Gat
         };
         // A source could send anything.
         Ok(bytes.filter(|bytes| crate::index::folder_art::image_mime(bytes).is_some()))
-    })
+    };
+    pictures::picture(pool, url, || fetch().map_err(|e| e.to_string()))
+        .map_err(GatheredError::Picture)
 }
 
 fn from_source(url: &str, whole: bool) -> Result<Vec<u8>, GatheredError> {
