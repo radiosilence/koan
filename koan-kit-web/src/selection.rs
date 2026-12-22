@@ -16,7 +16,8 @@ use crate::slot::Wrap;
 /// Its own boxes are its form's `elements` sent under its `data-name`: never those of a selection nested inside it,
 /// and including those outside that name it with `form=`. Names are compared rather than written into a selector, so
 /// none has to be escaped. Its counts, bars and conditional actions are those whose nearest selection it is. Ticking
-/// "all" stands for `data-total` rows, when more match than are drawn. A count writes `data-one` or `data-many`, `{}`
+/// "all" stands for `data-total` rows, when more match than are drawn, and a row that arrives while it is ticked is
+/// ticked too, as one a morph resets is again. A count writes `data-one` or `data-many`, `{}`
 /// replaced by the count, as text. A conditional action (`data-kit-when`) shows while a ticked box's row carries its
 /// tag in `data-kit-tags`, or while "all" is ticked and `data-all-tags` holds it. While none is ticked, the bars are
 /// hidden and the first box says `data-none`, which a request sending the form reports instead of sending. Patches and
@@ -31,7 +32,7 @@ const COUNT: &str = concat!(
     "(g => (a?.checked ? b : t).some(c => (c.closest('[data-kit-tags]')?.dataset.kitTags || '').split(' ').includes(g))",
     " || !!a?.checked && (el.dataset.allTags || '').split(' ').includes(g)))",
     "(a?.checked ? +(el.dataset.total || b.length) : t.length))",
-    "(b.filter(c => c.checked)))",
+    "(b.filter(c => a?.checked ? c.checked = true : c.checked)))",
     "(e.find(c => c.name == 'all')))",
     "(e.filter(c => c.name == el.dataset.name)))",
     "([...el.elements]),",
@@ -63,7 +64,7 @@ const ENTER: &str = "evt.key == 'Enter' && evt.target.form == el && ['checkbox',
 /// It is a form, so an action that sends it ([`Button::sends`]) sends the rows ticked. Its rows are the markup of a
 /// `{% filter kit::wrap(selection) %}` block: the boxes, a [`select_all`](Self::select_all) box if it has one, and any
 /// [`SelectionCount`] and [`SelectionBar`], which it keeps up to date as boxes change, as rows arrive and as patches
-/// morph them. With [`none`](Self::none), a request sending it with nothing ticked says so rather than sending.
+/// morph them; a row that arrives while "all" is ticked arrives ticked. With [`none`](Self::none), a request sending it with nothing ticked says so rather than sending.
 ///
 /// It counts and acts on its own boxes only. A selection inside another, such as a preview's own list drawn into a
 /// row, is counted by itself; since an HTML parser drops a form inside a form, the inner one is drawn into the outer
