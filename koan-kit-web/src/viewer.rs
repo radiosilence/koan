@@ -48,7 +48,8 @@ impl<'a> Slide<'a> {
 /// Pictures shown whole over the page, one at a time: `kit::Viewer::new("seen", "Pictures of Low").slides(slides)`.
 ///
 /// A button opens it at a slide with no script: `<button commandfor="seen" command="show-modal" data-slide="3">`. A
-/// swipe, the arrow keys and its buttons go from one to the next; Escape and its close button leave. It may sit in a
+/// swipe, the arrow keys and its buttons go from one to the next; Escape, a press beside the picture and its
+/// close button leave. It may sit in a
 /// region the server patches, since a patch leaves it open where it stands.
 #[must_use = "a viewer draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]

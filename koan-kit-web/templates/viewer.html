@@ -1,6 +1,6 @@
 {#- Pictures over the page, one at a time: a row each of whose slides fills the window, so a swipe is the browser's own scroll. The
     button that opens it names the slide in `data-slide`. A page patched beneath it leaves it open. -#}
-<dialog class="viewer{{ attrs.classes() }}" closedby="any" aria-label="{{ label }}"{{ attrs }} data-preserve-attr="open" data-on:command="{{ crate::viewer::OPEN }}" data-on:keydown="{{ crate::viewer::KEYS }}">
+<dialog class="viewer{{ attrs.classes() }}" closedby="any" aria-label="{{ label }}"{{ attrs }} data-preserve-attr="open" data-on:command="{{ crate::viewer::OPEN }}" data-on:keydown="{{ crate::viewer::KEYS }}" data-on:click="evt.target.matches('li, figure') &amp;&amp; el.close()">
   <ul>
     {%- for slide in slides %}
     <li><figure><img src="{{ slide.src }}" alt="{{ slide.alt }}" loading="lazy" decoding="async"><figcaption>{{ slide.caption }}</figcaption></figure></li>
