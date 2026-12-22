@@ -358,7 +358,7 @@ impl ArtistHeader {
             if let Some(url) = self.info.as_ref().and_then(|i| i.bio_url.as_deref())
                 && let Some(at) = credit(
                     buf,
-                    &format!("from {}", koan_core::artist_info::site(url)),
+                    &format!("from {}", koan_core::artist_info::site(url).to_lowercase()),
                     link(hover == Some(HeaderHit::Wikipedia)),
                 )
             {

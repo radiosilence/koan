@@ -175,7 +175,7 @@ private fun Header(artistId: Long, artist: Artist, counts: String, info: ArtistI
         below = {
             val bio = info?.bio
             when {
-                bio != null -> Bio(bio, info.bioUrl, info.imageCredit)
+                bio != null -> Bio(bio, info.bioUrl, info.imageCredit, info.bioSite.orEmpty())
                 looking -> KoanText("Looking up biography…", Modifier.padding(bottom = KoanSpace.m), role = KoanType.Meta, tone = KoanTone.Muted, appText = true)
             }
         },
@@ -200,7 +200,7 @@ private fun FeaturesOn(albums: List<Album>, modifier: Modifier) {
 
 /** What has been written about an artist or a record: a few lines, a tap for the rest, credited as its licence asks. */
 @Composable
-fun Bio(bio: String, source: String?, imageCredit: String?, sourceName: String = "Wikipedia") {
+fun Bio(bio: String, source: String?, imageCredit: String?, sourceName: String) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     Column(

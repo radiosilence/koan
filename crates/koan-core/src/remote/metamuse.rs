@@ -134,6 +134,8 @@ pub struct Known {
     pub bio_url: Option<String>,
     pub image_url: Option<String>,
     pub image_credit: Option<String>,
+    /// Sources have yet to answer, and one may better this.
+    pub unfinished: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -459,15 +461,15 @@ pub fn artist(
     }
 }
 
-/// Everything metamuse has of the artist, or `None` while its sources have yet
-/// to answer and it lacks what it prefers to any other. Waited for up to
-/// `patience`; `refresh` as for `artist`.
+/// Everything metamuse has of the artist, waited for up to `patience` while
+/// its sources have yet to answer and it lacks what it prefers to any other.
+/// `refresh` as for `artist`: nothing is given before they have all answered.
 pub fn known(
     service: &MetamuseConfig,
     who: Who,
     patience: Duration,
     refresh: bool,
-) -> Result<Option<Known>, MetamuseError> {
+) -> Result<Known, MetamuseError> {
     let who = who.asked();
     let mut query = if refresh {
         afresh(ARTIST)
@@ -486,19 +488,23 @@ pub fn known(
         )?;
         ARTIST.clone_into(&mut query);
         let Some(lookup) = answer.artists.into_iter().next() else {
-            return Ok(Some(Known::default()));
+            return Ok(Known::default());
         };
         let retry = lookup.retry_after_ms.map(Duration::from_millis);
         let (known, best) = lookup.artist.map(read_known).unwrap_or_default();
         let Some(retry) = retry else {
-            return Ok(Some(known));
+            return Ok(known);
         };
         if best && !refresh {
-            return Ok(Some(known));
+            return Ok(known);
         }
         let pause = retry.max(Duration::from_secs(1));
         if Instant::now() + pause >= until {
-            return Ok(None);
+            let known = if refresh { Known::default() } else { known };
+            return Ok(Known {
+                unfinished: true,
+                ..known
+            });
         }
         std::thread::sleep(pause);
     }
@@ -749,7 +755,8 @@ pub fn setting() -> Result<Setting, SetError> {
     })
 }
 
-/// The server last asked whether it keeps to metamuse, its answer, and when.
+/// The server last asked whether it keeps to metamuse, what it is taken to
+/// have said, and when it was asked.
 static KEEPS_TO_IT: parking_lot::Mutex<Option<(SubsonicAuth, bool, Instant)>> =
     parking_lot::Mutex::new(None);
 /// How long that answer is gone by.
@@ -761,6 +768,11 @@ const SAID_FOR: Duration = Duration::from_secs(60);
 /// True as well while the server has not been heard from, since what it wants
 /// is then unknown. Asks the server at most once a minute.
 pub fn only() -> bool {
+    only_since(SAID_FOR)
+}
+
+/// `only`, going by an answer the server gave no longer ago than `within`.
+pub fn only_since(within: Duration) -> bool {
     let cfg = Config::cached();
     let own = cfg.metamuse.is_only();
     if !cfg.remote.enabled {
@@ -771,6 +783,7 @@ pub fn only() -> bool {
     };
     match crate::remote::profile::probed(server.auth()) {
         None => return true,
+        Some(profile) if profile.extensions_unread => return true,
         Some(profile) if !profile.offers(crate::remote::profile::METAMUSE) => return own,
         Some(_) => {}
     }
@@ -779,21 +792,20 @@ pub fn only() -> bool {
         .clone()
         .filter(|(of, _, _)| of == server.auth());
     if let Some((_, only, at)) = &last
-        && at.elapsed() < SAID_FOR
+        && at.elapsed() < within
     {
         return *only;
     }
-    match server.koan_metamuse() {
-        Ok(held) => {
-            let only = held.connected && held.only.unwrap_or(false);
-            *KEEPS_TO_IT.lock() = Some((server.auth().clone(), only, Instant::now()));
-            only
-        }
+    let only = match server.koan_metamuse() {
+        Ok(held) => held.connected && held.only.unwrap_or(false),
         Err(e) => {
             log::info!("asking the server about metamuse: {e}");
             last.is_none_or(|(_, only, _)| only)
         }
-    }
+    };
+    // A failure too: a server out of reach would be waited for every time.
+    *KEEPS_TO_IT.lock() = Some((server.auth().clone(), only, Instant::now()));
+    only
 }
 
 /// Has nothing but metamuse asked, or no longer: by the server and its devices
@@ -1083,11 +1095,14 @@ mod tests {
             ..Default::default()
         };
         let ask = || known(&service, Who::Id("x"), Duration::from_secs(20), false).unwrap();
-        let found = ask().unwrap();
+        let found = ask();
         assert_eq!(found.bio.as_deref(), Some("A duo."));
         assert_eq!(found.image_url.as_deref(), Some("https://i/deezer?small"));
-        assert_eq!(ask(), None, "a better one may come");
-        assert_eq!(ask(), Some(Known::default()), "nobody has heard of them");
+        assert!(!found.unfinished);
+        let found = ask();
+        assert_eq!(found.bio.as_deref(), Some("A duo."));
+        assert!(found.unfinished, "a better one may come");
+        assert_eq!(ask(), Known::default(), "nobody has heard of them");
         served.join().unwrap();
     }
 
@@ -1103,9 +1118,7 @@ mod tests {
             url,
             ..Default::default()
         };
-        let found = known(&service, Who::Id("x"), Duration::from_secs(20), false)
-            .unwrap()
-            .unwrap();
+        let found = known(&service, Who::Id("x"), Duration::from_secs(20), false).unwrap();
         assert_eq!(found.image_url.as_deref(), Some("https://i/commons?small"));
         served.join().unwrap();
     }

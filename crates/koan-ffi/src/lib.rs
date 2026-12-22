@@ -4131,6 +4131,8 @@ mod types {
         pub bio: Option<String>,
         /// The article the biography opens, for reading on and for credit.
         pub bio_url: Option<String>,
+        /// The site it is on, for the credit to name.
+        pub bio_site: Option<String>,
         pub has_image: bool,
         /// Photographer and licence.
         pub image_credit: Option<String>,

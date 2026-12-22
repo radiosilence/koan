@@ -177,8 +177,10 @@ pub(in crate::subsonic) async fn koan_metamuse_artist(
             let refresh = params.get("refresh") == Some("true");
             if service.is_only() {
                 let known = metamuse::known(service, who, PATIENCE, refresh)
-                    .map_err(|e| SubsonicError::generic(format!("metamuse: {e}")))?
-                    .ok_or_else(SubsonicError::still_looking)?;
+                    .map_err(|e| SubsonicError::generic(format!("metamuse: {e}")))?;
+                if known.unfinished && known.bio.is_none() && known.image_url.is_none() {
+                    return Err(SubsonicError::still_looking());
+                }
                 let info = ArtistInfo {
                     bio: known.bio,
                     bio_url: known.bio_url,

@@ -38,8 +38,8 @@ use crate::remote::musicbrainz::{self, MusicBrainzError};
 use crate::remote::wikimedia::{self, WikimediaError};
 
 const REFRESH_AFTER_SECS: i64 = 30 * 24 * 60 * 60;
-/// How long a lookup that found nothing, or a server's answer, holds before
-/// it is asked again.
+/// How long a lookup that lacks the text or the photograph, or a server's
+/// answer, holds before it is asked again.
 const ASK_AGAIN_AFTER_SECS: i64 = 7 * 24 * 60 * 60;
 
 /// Wide enough for a header at 2×, and one of Commons' standard thumbnail
@@ -48,6 +48,14 @@ const IMAGE_WIDTH: u32 = 960;
 
 /// How long a page waits for metamuse where there is nobody else to ask.
 const ALONE_PATIENCE: Duration = Duration::from_secs(15);
+/// As long, for somebody who had every source asked again, some of them one
+/// after another.
+const REFRESH_PATIENCE: Duration = Duration::from_secs(60);
+/// How long what a server gave holds where it lacks something: the server may
+/// have had more since, and is cheap to ask.
+const SERVED_GAP_SECS: i64 = 24 * 60 * 60;
+/// How soon what metamuse was still adding to is asked for again.
+const UNFINISHED_SECS: i64 = 60 * 60;
 
 #[derive(Debug, Error)]
 pub enum ArtistInfoError {
@@ -83,15 +91,17 @@ pub struct ArtistInfo {
     pub fetched_at: i64,
 }
 
-/// The site a biography is from, as its link names it: `wikipedia`,
-/// `discogs.com`.
+/// The site a biography is from, for its credit to name.
 pub fn site(url: &str) -> &str {
     let host = url.split_once("://").map_or(url, |(_, rest)| rest);
     let host = host.split('/').next().unwrap_or(host);
-    if host.ends_with("wikipedia.org") {
-        return "wikipedia";
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    match host {
+        "discogs.com" => "Discogs",
+        "theaudiodb.com" => "TheAudioDB",
+        _ if host.ends_with("wikipedia.org") => "Wikipedia",
+        _ => host,
     }
-    host.strip_prefix("www.").unwrap_or(host)
 }
 
 impl ArtistInfo {
@@ -107,13 +117,36 @@ impl ArtistInfo {
         })
     }
 
+    fn is_whole(&self) -> bool {
+        self.bio.is_some() && self.image_url.is_some()
+    }
+
+    /// `served` is whether a server is who would be asked.
+    fn holds(&self, served: bool) -> i64 {
+        match (self.is_whole(), served) {
+            (true, false) => REFRESH_AFTER_SECS,
+            (true, true) | (false, false) => ASK_AGAIN_AFTER_SECS,
+            (false, true) => SERVED_GAP_SECS,
+        }
+    }
+
     fn is_stale(&self, now: i64, served: bool) -> bool {
-        let holds = if served || self.is_empty() {
-            ASK_AGAIN_AFTER_SECS
-        } else {
-            REFRESH_AFTER_SECS
-        };
-        now - self.fetched_at > holds
+        now - self.fetched_at > self.holds(served)
+    }
+
+    /// With what this lacks taken from `held`: a source that did not answer
+    /// looks the same as one with nothing.
+    fn or(mut self, held: Option<&Self>) -> Self {
+        let Some(held) = held else { return self };
+        if self.bio.is_none() {
+            self.bio.clone_from(&held.bio);
+            self.bio_url.clone_from(&held.bio_url);
+        }
+        if self.image_url.is_none() {
+            self.image_url.clone_from(&held.image_url);
+            self.image_credit.clone_from(&held.image_credit);
+        }
+        self
     }
 }
 
@@ -216,7 +249,7 @@ fn look(
     if let Some(held) = &held
         && when == Look::Stale
         && !searchable
-        && !held.is_stale(now, served.is_some())
+        && !held.is_stale(now, served.is_some() || metamuse::keeper().is_some())
     {
         return Ok(Some(held.clone()));
     }
@@ -229,7 +262,7 @@ fn look(
             }
             Err(ArtistInfoError::Server(e)) if still_looking(&e) && metamuse::only() => {
                 return match held {
-                    Some(held) if asker != Asker::Walk && when != Look::Afresh => Ok(Some(held)),
+                    Some(held) if asker != Asker::Walk && when == Look::Stale => Ok(Some(held)),
                     _ => Err(ArtistInfoError::Unfinished),
                 };
             }
@@ -244,7 +277,19 @@ fn look(
 
     let found = if metamuse::only() {
         // An address that is dead is one metamuse's sources may have replaced.
-        look_up_alone(&subject, now, asker, when != Look::Stale)
+        match look_up_alone(&subject, now, asker, when != Look::Stale) {
+            // A server that no longer keeps to metamuse leaves gaps for others
+            // to fill.
+            Ok((info, _))
+                if !info.is_whole()
+                    && metamuse::keeper().is_some()
+                    && !metamuse::only_since(Duration::ZERO) =>
+            {
+                look_up_anywhere(&subject, now, asker, when)
+            }
+            Ok((info, mbid)) if when == Look::Stale => Ok((info.or(held.as_ref()), mbid)),
+            found => found,
+        }
     } else {
         look_up_anywhere(&subject, now, asker, when)
     };
@@ -271,7 +316,14 @@ fn look(
                 log::warn!("artist info for {artist_id}: {e}");
             }
             match held {
-                Some(held) if asker != Asker::Walk && when != Look::Afresh => Ok(Some(held)),
+                Some(held)
+                    if asker != Asker::Walk
+                        && when != Look::Afresh
+                        && !(when == Look::PastMetamuse
+                            && matches!(e, ArtistInfoError::Unfinished)) =>
+                {
+                    Ok(Some(held))
+                }
                 _ => Err(e),
             }
         }
@@ -285,7 +337,7 @@ fn from_server(
     now: i64,
     refresh: bool,
 ) -> Result<ArtistInfo, ArtistInfoError> {
-    let answer = patiently(|| client.get_artist_info2(id, refresh))?;
+    let answer = patiently(refresh, || client.get_artist_info2(id, refresh))?;
     let bio = answer.biography.filter(|b| !b.trim().is_empty());
     Ok(ArtistInfo {
         bio_url: answer.koan_bio_url.filter(|_| bio.is_some()),
@@ -312,8 +364,16 @@ fn still_looking(e: &SubsonicError) -> bool {
 
 /// The server's answer, asked for again while its metamuse is still looking.
 /// Each time the server waits a few seconds for it before saying so.
-fn patiently<T>(ask: impl Fn() -> Result<T, SubsonicError>) -> Result<T, SubsonicError> {
-    let until = Instant::now() + ALONE_PATIENCE;
+fn patiently<T>(
+    refresh: bool,
+    ask: impl Fn() -> Result<T, SubsonicError>,
+) -> Result<T, SubsonicError> {
+    let until = Instant::now()
+        + if refresh {
+            REFRESH_PATIENCE
+        } else {
+            ALONE_PATIENCE
+        };
     loop {
         match ask() {
             Err(e) if still_looking(&e) && Instant::now() < until => {
@@ -439,9 +499,19 @@ pub fn image(pool: &Pool, artist_id: i64) -> Result<Option<Vec<u8>>, ArtistInfoE
         Err(e) if e.refused() => {
             log::info!("artist {artist_id}'s photo was refused ({e}); looking it up again");
             let fresh = look(pool, artist_id, Look::PastMetamuse, Asker::Page);
+            let now = crate::clock::unix_secs();
+            if matches!(fresh, Err(ArtistInfoError::Unfinished)) {
+                // metamuse will have the answer before the day is out.
+                touch(
+                    pool,
+                    artist_id,
+                    now - RELOOK_AFTER_REFUSAL_SECS + UNFINISHED_SECS,
+                );
+                return Ok(None);
+            }
             // Marked as looked up whatever the lookup did (throttled, offline,
             // nothing found, which store nothing), so the daily bound holds.
-            touch(pool, artist_id);
+            touch(pool, artist_id, now);
             match fresh?.and_then(|info| info.image_url) {
                 Some(fresh) if fresh != url => {
                     let bytes = wikimedia::download(&http, &fresh)?;
@@ -458,13 +528,12 @@ pub fn image(pool: &Pool, artist_id: i64) -> Result<Option<Vec<u8>>, ArtistInfoE
     Ok(Some(bytes))
 }
 
-/// Moves an artist's info's lookup time to now, where it has a row.
-fn touch(pool: &Pool, artist_id: i64) {
-    let now = crate::clock::unix_secs();
+/// Moves an artist's info's lookup time to `at`, where it has a row.
+fn touch(pool: &Pool, artist_id: i64, at: i64) {
     if let Ok(db) = pool.get()
         && let Err(e) = db.conn.execute(
             "UPDATE artist_info SET fetched_at = ?1 WHERE artist_id = ?2",
-            params![now, artist_id],
+            params![at, artist_id],
         )
     {
         log::warn!("artist {artist_id}'s info: {e}");
@@ -540,11 +609,11 @@ fn sweep_photos(conn: &Connection) {
 
 // --- The walk ----------------------------------------------------------------
 
-/// Has the walk look again for the artists and albums nothing was found for:
-/// there is somewhere new to ask.
+/// Has the walk look again for the albums nothing was found for and the
+/// artists something is missing of: there is somewhere new to ask.
 pub fn ask_misses_again(pool: &Pool) -> Result<(), ArtistInfoError> {
     pool.get()?.conn.execute_batch(
-        "UPDATE artist_info SET fetched_at = 0 WHERE bio IS NULL AND image_url IS NULL;
+        "UPDATE artist_info SET fetched_at = 0 WHERE bio IS NULL OR image_url IS NULL;
          UPDATE album_info SET fetched_at = 0 WHERE about IS NULL;",
     )?;
     wake();
@@ -626,6 +695,9 @@ pub(crate) enum Ended {
     NotNow,
     /// Lookups kept failing.
     Failed,
+    /// metamuse was still looking, or could not be asked and nobody else may
+    /// be. Asked about again in an hour, or once what it is asked with changes.
+    Later,
 }
 
 fn run() {
@@ -634,15 +706,18 @@ fn run() {
         let generation = WAKE.generation();
         let mut again = INTERVAL;
         let ended = match walk(crate::db::pool::shared()) {
-            Ended::Through => match crate::album_info::walk(crate::db::pool::shared()) {
-                // Artists are looked up without metamuse, so new ones still
-                // ring, as does a change to where metamuse is.
-                Ended::Failed => {
+            artists @ (Ended::Through | Ended::Later) => {
+                let albums = crate::album_info::walk(crate::db::pool::shared());
+                // Something new in the library still rings, as does a change to
+                // where metamuse is.
+                if artists == Ended::Later || albums == Ended::Failed {
                     again = AFTER_FAILURE;
-                    Ended::Through
                 }
-                ended => ended,
-            },
+                match albums {
+                    Ended::Failed => Ended::Through,
+                    ended => ended,
+                }
+            }
             ended => ended,
         };
         match ended {
@@ -654,7 +729,7 @@ fn run() {
             }
             // Quiet: back to waiting for the app to wake.
             Ended::NotNow if !crate::remote::covers::constrained() => continue,
-            Ended::NotNow | Ended::Through => {}
+            Ended::NotNow | Ended::Through | Ended::Later => {}
         }
         let mut seen = WAKE.wait_until(generation, again);
         // Rung: wait for the library to rest.
@@ -714,6 +789,7 @@ fn walk(pool: &Pool) -> Ended {
     log::info!("artist info: {total} artists to look up");
     set_progress(Some(Walk { done: 0, total }));
     let mut failures = 0;
+    let mut unfinished = false;
     let mut ended = Ended::Through;
     for (done, artist_id) in due.into_iter().enumerate() {
         if !may_walk() {
@@ -727,13 +803,20 @@ fn walk(pool: &Pool) -> Ended {
             Err(e) => log::warn!("artist info for {artist_id}: {e}"),
         }
         match look_up_ahead(pool, artist_id) {
-            // Stored nowhere, so the next walk asks again.
-            Ok(()) | Err(ArtistInfoError::Unfinished) => failures = 0,
+            Ok(()) => failures = 0,
+            Err(ArtistInfoError::Unfinished) => {
+                failures = 0;
+                unfinished = true;
+            }
             Err(e) => {
                 log::info!("artist info for {artist_id}: {e}");
                 failures += 1;
                 if failures >= FAILURES {
-                    ended = Ended::Failed;
+                    ended = if metamuse::only() {
+                        Ended::Later
+                    } else {
+                        Ended::Failed
+                    };
                     break;
                 }
             }
@@ -754,6 +837,9 @@ fn walk(pool: &Pool) -> Ended {
         sweep_photos(&db.conn);
     }
     set_progress(None);
+    if ended == Ended::Through && unfinished {
+        return Ended::Later;
+    }
     ended
 }
 
@@ -809,7 +895,7 @@ fn due(conn: &Connection, now: i64, skip_remote: bool) -> rusqlite::Result<Vec<i
            LEFT JOIN artist_info i ON i.artist_id = a.id
           WHERE (?1 = 0 OR a.remote_id IS NULL)
             AND (i.artist_id IS NULL
-                 OR i.fetched_at < CASE WHEN i.bio IS NULL AND i.image_url IS NULL
+                 OR i.fetched_at < CASE WHEN i.bio IS NULL OR i.image_url IS NULL
                                         THEN ?2 ELSE ?3 END)
           GROUP BY a.id
          HAVING COALESCE(a.mbid, '') <> '' OR MAX(al.mbid) IS NOT NULL
@@ -1012,7 +1098,7 @@ fn look_up_alone(
         return Ok((info, None));
     }
     let known = if let Some(server) = metamuse::keeper() {
-        match patiently(|| server.koan_metamuse_artist(who, refresh)) {
+        match patiently(refresh, || server.koan_metamuse_artist(who, refresh)) {
             Ok(answer) => known_to_keeper(answer),
             Err(e) if still_looking(&e) => return Err(ArtistInfoError::Unfinished),
             Err(e) => return Err(e.into()),
@@ -1024,16 +1110,23 @@ fn look_up_alone(
             return Err(ArtistInfoError::Unfinished);
         }
         let patience = match asker {
+            Asker::Page if refresh => REFRESH_PATIENCE,
             Asker::Page => ALONE_PATIENCE,
             Asker::Client => Duration::from_secs(6),
             Asker::Walk => Duration::from_secs(30),
         };
-        metamuse::known(own, who, patience, refresh)?.ok_or(ArtistInfoError::Unfinished)?
+        metamuse::known(own, who, patience, refresh)?
     };
     info.bio = known.bio;
     info.bio_url = known.bio_url;
     info.image_url = known.image_url;
     info.image_credit = known.image_credit;
+    if known.unfinished {
+        if info.is_empty() {
+            return Err(ArtistInfoError::Unfinished);
+        }
+        info.fetched_at = now - info.holds(false) + UNFINISHED_SECS;
+    }
     Ok((info, known.mbid))
 }
 
@@ -1047,6 +1140,7 @@ fn known_to_keeper(answer: crate::remote::client::SubsonicArtistInfo) -> metamus
         image_credit: answer.koan_image_credit.filter(|_| image_url.is_some()),
         bio,
         image_url,
+        unfinished: false,
     }
 }
 
@@ -1311,10 +1405,10 @@ mod tests {
     fn a_biography_is_credited_to_the_site_it_is_from() {
         assert_eq!(
             site("https://en.wikipedia.org/wiki/Low_(band)"),
-            "wikipedia"
+            "Wikipedia"
         );
-        assert_eq!(site("https://www.discogs.com/artist/1"), "discogs.com");
-        assert_eq!(site("theaudiodb.com"), "theaudiodb.com");
+        assert_eq!(site("https://www.discogs.com/artist/1"), "Discogs");
+        assert_eq!(site("https://low.bandcamp.com/"), "low.bandcamp.com");
     }
 
     #[test]
@@ -1347,6 +1441,26 @@ mod tests {
     }
 
     #[test]
+    fn a_gap_is_filled_from_what_is_held() {
+        let held = ArtistInfo {
+            bio: Some("A band.".into()),
+            bio_url: Some("https://w".into()),
+            image_url: Some("https://old".into()),
+            ..Default::default()
+        };
+        let found = ArtistInfo {
+            image_url: Some("https://new".into()),
+            fetched_at: 9,
+            ..Default::default()
+        }
+        .or(Some(&held));
+        assert_eq!(found.bio, held.bio);
+        assert_eq!(found.bio_url, held.bio_url);
+        assert_eq!(found.image_url.as_deref(), Some("https://new"));
+        assert_eq!(found.fetched_at, 9);
+    }
+
+    #[test]
     fn staleness_is_a_month_for_a_find_and_a_week_otherwise() {
         let info = ArtistInfo {
             fetched_at: 0,
@@ -1355,9 +1469,15 @@ mod tests {
         assert!(info.is_empty());
         assert!(!info.is_stale(ASK_AGAIN_AFTER_SECS, false));
         assert!(info.is_stale(ASK_AGAIN_AFTER_SECS + 1, false));
-        let found = ArtistInfo {
+        let half = ArtistInfo {
             bio: Some("A band.".into()),
             ..info
+        };
+        assert!(half.is_stale(ASK_AGAIN_AFTER_SECS + 1, false));
+        assert!(half.is_stale(SERVED_GAP_SECS + 1, true));
+        let found = ArtistInfo {
+            image_url: Some("https://i".into()),
+            ..half
         };
         assert!(!found.is_stale(REFRESH_AFTER_SECS, false));
         assert!(found.is_stale(REFRESH_AFTER_SECS + 1, false));
@@ -1400,6 +1520,7 @@ mod tests {
             fresh,
             &ArtistInfo {
                 bio: Some("A side project.".into()),
+                image_url: Some("https://i".into()),
                 fetched_at: now,
                 ..Default::default()
             },
