@@ -150,7 +150,7 @@ The key is never sent back. Changing it takes an account's password or an API ke
 
 ### `koanGathered`
 
-What else the server's metamuse has gathered about any artist or album: reviews, pictures and controversies. The server need not hold the artist or album. For those it does, use [`koanGatheredFeed`](#koangatheredfeed), which it answers from what it keeps.
+What the server's metamuse has gathered about any artist or album: the biography or description, a photograph to head an artist's page, reviews, pictures and controversies. The server need not hold the artist or album. For those it does, use [`koanGatheredFeed`](#koangatheredfeed), which it answers from what it keeps.
 
 `/rest/koanGathered` takes an artist as `koanMetamuseArtist` does, or with `of=album` an album as `koanMetamuseAlbum` does. It waits a few seconds for sources that have not answered, and returns `koanGathered`:
 
@@ -160,8 +160,10 @@ What else the server's metamuse has gathered about any artist or album: reviews,
 | `review` | `publication`, `url`, and where known `rating` as printed, `author`, `publishedAt` (ISO 8601, as precise as is known) and `excerpt` |
 | `picture` | `url` (the original), `source`, and where known `thumbnailUrl`, `width` and `height` (the original's, or its proportions), `credit` and `licence`. Logos and banners are left out |
 | `controversy` | `heading`, `text`, `source` and `url` |
+| `text` | The biography, or the album's description: `text`, `source` and `url`. Absent where there is none, and from a server that does not send it, so a client keeps the one it has |
+| `portrait` | The photograph that heads an artist's page: `url` and `credit`. Absent as `text` is |
 
-All three lists are empty, and `complete` is true, on a server with no metamuse. The addresses are the sources' own, so a client fetches a picture from where it is published.
+The lists are empty, `text` and `portrait` absent, and `complete` true, on a server with no metamuse. The addresses are the sources' own, so a client fetches a picture from where it is published.
 
 ### `koanGatheredFeed`
 

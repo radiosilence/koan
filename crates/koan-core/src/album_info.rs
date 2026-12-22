@@ -267,6 +267,29 @@ fn store(conn: &Connection, album_id: i64, info: &AlbumInfo) -> rusqlite::Result
     Ok(())
 }
 
+/// Keep the description among what was gathered, where there is one. Until that
+/// is complete a better source may yet answer, so it replaces none that is held.
+pub(crate) fn keep_gathered(
+    conn: &Connection,
+    album_id: i64,
+    gathered: &metamuse::Gathered,
+    now: i64,
+) -> rusqlite::Result<()> {
+    let Some(text) = &gathered.text else {
+        return Ok(());
+    };
+    if !gathered.complete && cached(conn, album_id)?.is_some_and(|held| held.about.is_some()) {
+        return Ok(());
+    }
+    let info = AlbumInfo {
+        about: Some(text.text.clone()),
+        url: Some(text.url.clone()),
+        source: Some(text.source.clone()),
+        fetched_at: now,
+    };
+    store(conn, album_id, &info)
+}
+
 // --- Looking up ------------------------------------------------------------
 
 /// What a lookup needs from the database, read before it goes to the network.

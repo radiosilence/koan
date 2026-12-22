@@ -313,6 +313,29 @@ pub fn gathered_subject(
         .optional()?)
 }
 
+/// Those `uid` names here: the row of its own, and the copies of it where it is
+/// a server's.
+pub fn gathered_subjects(
+    conn: &Connection,
+    kind: GatheredKind,
+    uid: &str,
+) -> Result<Vec<i64>, DbError> {
+    let sql = match kind {
+        GatheredKind::Artist => {
+            "SELECT id FROM artists WHERE uid = ?1
+             UNION SELECT id FROM artists WHERE remote_id = ?1"
+        }
+        GatheredKind::Album => {
+            "SELECT id FROM albums WHERE uid = ?1
+             UNION SELECT id FROM albums WHERE remote_id = ?1"
+        }
+    };
+    Ok(conn
+        .prepare_cached(sql)?
+        .query_map([uid], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
 /// What `id` is kept under: with `remote`, the id its server gives it.
 pub fn gathered_uid(
     conn: &Connection,

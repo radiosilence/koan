@@ -1,0 +1,1 @@
+- **Biographies and album descriptions arrive by themselves.** They and an artist's photograph now come with what the server gathers ahead of time, so a page opens with them already there, and one that is open takes them in as they are found.

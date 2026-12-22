@@ -309,8 +309,16 @@ impl ArtistPage {
                     }
                 };
                 let complete = found.complete;
+                // The text and photograph come with the rest.
+                let info = engine.clone().artist_info(id).await.ok().flatten();
                 let shown = this.update(cx, |this, cx| {
                     this.gathered(found, cx);
+                    let says = info
+                        .as_ref()
+                        .is_some_and(|i| i.bio.is_some() || i.has_image);
+                    if says && this.info != info {
+                        this.enriched(info, cx);
+                    }
                 });
                 if complete || shown.is_err() || std::time::Instant::now() >= until {
                     return;

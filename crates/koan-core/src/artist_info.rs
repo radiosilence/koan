@@ -1071,18 +1071,64 @@ fn keep_found(
     held: Option<&ArtistInfo>,
     info: &ArtistInfo,
 ) -> Result<(), ArtistInfoError> {
-    let db = pool.get()?;
-    store(&db.conn, artist_id, info)?;
+    if replace(&pool.get()?.conn, artist_id, held, info)? {
+        photo_replaced();
+    }
+    Ok(())
+}
+
+/// Store `info` in place of `held`. True where another photograph was, whose
+/// copies are then to be let go: see `photo_replaced`.
+fn replace(
+    conn: &Connection,
+    artist_id: i64,
+    held: Option<&ArtistInfo>,
+    info: &ArtistInfo,
+) -> rusqlite::Result<bool> {
+    store(conn, artist_id, info)?;
     let before = held.and_then(|h| h.image_url.as_ref());
-    if before.is_some() && before != info.image_url.as_ref() {
-        db.conn.execute(
+    let replaced = before.is_some() && before != info.image_url.as_ref();
+    if replaced {
+        conn.execute(
             "INSERT INTO art_evictions (kind, id) VALUES ('artist', ?1)",
             params![artist_id],
         )?;
-        library_written();
-        crate::signal::engine_changed().bump();
     }
-    Ok(())
+    Ok(replaced)
+}
+
+/// Said once what `replace` wrote is committed.
+pub(crate) fn photo_replaced() {
+    library_written();
+    crate::signal::engine_changed().bump();
+}
+
+/// Keep the biography and photograph among what was gathered. What it lacks is
+/// left as held, and until it is complete so is all that is held: a better
+/// source may yet answer. True as for `replace`.
+pub(crate) fn keep_gathered(
+    conn: &Connection,
+    artist_id: i64,
+    gathered: &metamuse::Gathered,
+    now: i64,
+) -> rusqlite::Result<bool> {
+    if gathered.text.is_none() && gathered.portrait.is_none() {
+        return Ok(false);
+    }
+    let (text, portrait) = (gathered.text.as_ref(), gathered.portrait.as_ref());
+    let held = cached(conn, artist_id)?;
+    let found = ArtistInfo {
+        bio: text.map(|t| t.text.clone()),
+        bio_url: text.map(|t| t.url.clone()).filter(|url| !url.is_empty()),
+        image_url: portrait.map(|p| p.url.clone()),
+        image_credit: portrait.map(|p| p.credit.clone()),
+        fetched_at: now,
+    };
+    let info = match &held {
+        Some(held) if !gathered.complete => held.clone().or(Some(&found)),
+        held => found.or(held.as_ref()),
+    };
+    replace(conn, artist_id, held.as_ref(), &info)
 }
 
 fn store(conn: &Connection, artist_id: i64, info: &ArtistInfo) -> rusqlite::Result<()> {

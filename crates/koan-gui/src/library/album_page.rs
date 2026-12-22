@@ -294,9 +294,14 @@ impl AlbumPage {
                     }
                 };
                 let complete = found.complete;
+                // The text comes with the rest.
+                let info = engine.clone().album_info(id).await.ok().flatten();
                 let shown = this.update(cx, |this, cx| {
                     if this.album_id == id {
                         this.extras.found = found;
+                        if info.as_ref().is_some_and(|i| i.about.is_some()) {
+                            this.info = info;
+                        }
                         cx.notify();
                     }
                 });

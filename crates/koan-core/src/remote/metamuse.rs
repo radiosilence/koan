@@ -53,6 +53,7 @@ const GATHERED_ARTIST: &str = "query($about: [ArtistRef!]!, $wait: Int!) {
   found: artists(refs: $about, waitMs: $wait) {
     retryAfterMs
     entity: artist {
+      biographies { text source url }
       images { url thumbnailUrl width height kind source credit licence }
       controversies { heading text source url }
     }
@@ -63,6 +64,7 @@ const GATHERED_ALBUM: &str = "query($about: [AlbumRef!]!, $wait: Int!) {
   found: albums(refs: $about, waitMs: $wait) {
     retryAfterMs
     entity: album {
+      descriptions { text source url }
       reviews { publication url rating author publishedAt excerpt text }
       controversies { heading text source url }
     }
@@ -197,8 +199,8 @@ pub enum About<'a> {
     Album(&'a Album),
 }
 
-/// Everything beside the text a page opens with. Read alike from metamuse and
-/// from a server passing it on.
+/// Everything a page shows of an artist or album that is not the library's own.
+/// Read alike from metamuse and from a server passing it on.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Gathered {
@@ -208,8 +210,21 @@ pub struct Gathered {
     pub pictures: Vec<GatheredPicture>,
     #[serde(rename = "controversy")]
     pub controversies: Vec<Controversy>,
+    /// The biography, or the album's description. Absent too from a server
+    /// that does not say, so its absence takes nothing away.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<Text>,
+    /// The photograph that heads an artist's page. Absent as `text` is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub portrait: Option<Portrait>,
     /// False while sources have yet to answer.
     pub complete: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Portrait {
+    pub url: String,
+    pub credit: String,
 }
 
 impl Gathered {
@@ -221,7 +236,11 @@ impl Gathered {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.reviews.is_empty() && self.pictures.is_empty() && self.controversies.is_empty()
+        self.reviews.is_empty()
+            && self.pictures.is_empty()
+            && self.controversies.is_empty()
+            && self.text.is_none()
+            && self.portrait.is_none()
     }
 
     /// Whether `other` holds the same, complete or not.
@@ -229,6 +248,8 @@ impl Gathered {
         self.reviews == other.reviews
             && self.pictures == other.pictures
             && self.controversies == other.controversies
+            && self.text == other.text
+            && self.portrait == other.portrait
     }
 }
 
@@ -326,6 +347,10 @@ struct GatheredLookup {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct GatheredEntity {
+    /// Of an artist.
+    biographies: Vec<Text>,
+    /// Of an album.
+    descriptions: Vec<Text>,
     reviews: Vec<WholeReview>,
     images: Vec<Image>,
     controversies: Vec<Controversy>,
@@ -371,7 +396,7 @@ struct Found {
 }
 
 /// Something written, and the page it is from.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Text {
     pub text: String,
     pub source: String,
@@ -465,19 +490,11 @@ pub fn artist(
 /// the one Wikidata names for the artist before any other. True where neither
 /// can be bettered.
 fn read(found: Found) -> (Artist, bool) {
-    let bio = found
-        .biographies
-        .into_iter()
-        .find(|t| !t.text.trim().is_empty());
-    let mut photos: Vec<Image> = found
-        .images
-        .into_iter()
-        .filter(|i| i.kind == "PHOTO")
-        .collect();
-    photos.sort_by_key(|i| i.source != COMMONS);
-    let photo = photos.into_iter().next();
+    let bio = first_written(found.biographies);
+    let photo = portrait(&found.images);
     let best = bio.as_ref().is_some_and(|t| t.source == BEST_SOURCE)
-        && photo.as_ref().is_some_and(|i| i.source == COMMONS);
+        && photo.is_some_and(|i| i.source == COMMONS);
+    let photo = photo.map(portrayed);
     let mut known = Artist {
         mbid: Some(found.mbid),
         ..Default::default()
@@ -487,13 +504,34 @@ fn read(found: Found) -> (Artist, bool) {
         known.bio_url = Some(bio.url).filter(|url| !url.is_empty());
     }
     if let Some(photo) = photo {
-        known.image_credit = credit(photo.credit, photo.licence).or(Some(photo.source));
-        known.image_url = Some(photo.thumbnail_url.unwrap_or(photo.url));
+        known.image_credit = Some(photo.credit);
+        known.image_url = Some(photo.url);
     }
     (known, best)
 }
 
-/// What metamuse has gathered beside the text, asked once and held for up to
+/// The first with anything in it, by metamuse's order of preference.
+fn first_written(texts: Vec<Text>) -> Option<Text> {
+    texts.into_iter().find(|t| !t.text.trim().is_empty())
+}
+
+/// The photograph Wikidata names for the artist, before any other.
+fn portrait(images: &[Image]) -> Option<&Image> {
+    images
+        .iter()
+        .filter(|i| i.kind == "PHOTO")
+        .min_by_key(|i| i.source != COMMONS)
+}
+
+fn portrayed(photo: &Image) -> Portrait {
+    Portrait {
+        url: photo.thumbnail_url.as_ref().unwrap_or(&photo.url).clone(),
+        credit: credit(photo.credit.clone(), photo.licence.clone())
+            .unwrap_or_else(|| photo.source.clone()),
+    }
+}
+
+/// What metamuse has gathered, asked once and held for up to
 /// `wait` while its sources answer.
 pub fn gathered(
     service: &MetamuseConfig,
@@ -548,6 +586,8 @@ fn gathered_page(
 fn read_gathered(lookup: GatheredLookup) -> Gathered {
     let entity = lookup.entity.unwrap_or_default();
     Gathered {
+        text: first_written(entity.biographies).or(first_written(entity.descriptions)),
+        portrait: portrait(&entity.images).map(portrayed),
         reviews: entity
             .reviews
             .into_iter()
@@ -660,11 +700,7 @@ pub fn albums(
 /// every source a better one may come, though none is put before Wikipedia, and
 /// with `refresh` even that may be what it held before.
 fn read_album(lookup: AlbumLookup, refresh: bool) -> Written {
-    let text = lookup.album.and_then(|a| {
-        a.descriptions
-            .into_iter()
-            .find(|t| !t.text.trim().is_empty())
-    });
+    let text = lookup.album.and_then(|a| first_written(a.descriptions));
     match text {
         Some(text)
             if lookup.retry_after_ms.is_none() || (text.source == BEST_SOURCE && !refresh) =>

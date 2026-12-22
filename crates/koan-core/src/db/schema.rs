@@ -2,7 +2,7 @@ use rusqlite::Connection;
 
 /// Bumped whenever the schema changes. Stored in `PRAGMA user_version` so an
 /// older build refuses a database it does not understand rather than writing to it.
-pub const SCHEMA_VERSION: i64 = 38;
+pub const SCHEMA_VERSION: i64 = 39;
 
 /// Create all tables. Idempotent — safe to call on every startup.
 pub fn create_tables(conn: &Connection) -> rusqlite::Result<()> {
@@ -652,6 +652,11 @@ fn upgrade(conn: &Connection, found: i64) -> rusqlite::Result<()> {
     refuse_dangling_references(conn)?;
     crate::db::queries::changes::restart_change_log(conn)?;
     crate::db::queries::gathered::watch_gathered(conn)?;
+    if found == 38 {
+        // Answers without the text and photograph: asked for again in turn,
+        // and shown meanwhile.
+        conn.execute("UPDATE gathered SET asked_at = 0", [])?;
+    }
     // The account tables are `koan-auth`'s, versioned apart: made above as
     // they were before they moved, which its first version adopts as they
     // are, and changed only by its own migrations since.
