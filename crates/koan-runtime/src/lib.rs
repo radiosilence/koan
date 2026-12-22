@@ -2279,8 +2279,8 @@ impl KoanEngine {
         .await
     }
 
-    /// The cache while fresh, otherwise the server or the network. Most
-    /// albums have nothing written about them.
+    /// The cache while fresh, otherwise the server or metamuse. Most albums
+    /// have nothing written about them.
     pub async fn fetch_album_info(
         self: Arc<Self>,
         album_id: i64,

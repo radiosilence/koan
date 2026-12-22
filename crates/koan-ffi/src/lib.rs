@@ -34,42 +34,17 @@ use koan_runtime::{
     DspOutputState, DspOverview, DspPoint, DspProfileDetail, DspProfileSummary, DspResponse,
     DspRole, DspSavedCopy, DspStarter, DspTargetName, DspTargetOption, DspTargets, DspTuningEntry,
     EntryStatus, FuzzyMatch, HeldInfo, ImportSummary, InfoField, Invite, InviteTo, KoanError,
-    LibraryFolder, LyricLine, Lyrics, MixerEncoding, MixerFormat, MoveResult, NearbyServer,
-    NewApiKey, NewAppPassword, NowPlaying, OrganizeEntry, OrganizePattern, OrganizePlan,
-    OutputChoice, OutputInfo, OutputWait, OutputsInfo, OwedDownloads, PairingCode, PairingInfo,
-    PairingLink, Placement, PlanOutcome, PlayHistoryEntry, PlayState, Playlist, PlaylistEntry,
-    PlaylistExport, QrCode, QueueItem, QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection,
-    RendererInfo, RendererOutput, RepeatMode, RunRole, SavedMarks, SavedShare, ScanSummary,
-    ScrobblingConnection, SearchKind, ServerAccount, ServerExtension, ServerQueue, ServerStanding,
-    Settings, Share, ShareStatus, Sharing, ShelfKind, ShelfSummary, SleepState, SleepTimer,
-    SquigHit, StateSlice, Stats, StreamFormat, SyncPhase, SyncProgress, SyncSummary,
+    LibraryFolder, LyricLine, Lyrics, Metamuse, MixerEncoding, MixerFormat, MoveResult,
+    NearbyServer, NewApiKey, NewAppPassword, NowPlaying, OrganizeEntry, OrganizePattern,
+    OrganizePlan, OutputChoice, OutputInfo, OutputWait, OutputsInfo, OwedDownloads, PairingCode,
+    PairingInfo, PairingLink, Placement, PlanOutcome, PlayHistoryEntry, PlayState, Playlist,
+    PlaylistEntry, PlaylistExport, QrCode, QueueItem, QueueLock, RebuildSummary, RecentlyPlayed,
+    ReleaseSection, RendererInfo, RendererOutput, RepeatMode, RunRole, SavedMarks, SavedShare,
+    ScanSummary, ScrobblingConnection, SearchKind, ServerAccount, ServerExtension, ServerQueue,
+    ServerStanding, Settings, Share, ShareStatus, Sharing, ShelfKind, ShelfSummary, SleepState,
+    SleepTimer, SquigHit, StateSlice, Stats, StreamFormat, SyncPhase, SyncProgress, SyncSummary,
     TailscaleStatus, TopShelf, TopShelfRecord, Track, TrackBrowseSort, TrackDetails, TrackListing,
     TrackSet, TrackSource, Transfer, TransferFigure, TransferState, TxtEntry, VizLevels,
-};
-#[allow(unused_imports)]
-use koan_runtime::{
-    AccountRole, Album, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo, AppPasswordInfo,
-    Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk, Assistants, AttestedKey,
-    AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices, BrowseFilter, CacheCleared, CacheUsage,
-    CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt, CoverPreload, CreditPart, DeletedDsp,
-    Device, DeviceInfo, DeviceReach, DspBand, DspBandBounds, DspBandKind, DspBrush,
-    DspChannelLayout, DspCurve, DspDeviceAction, DspEarKind, DspEdited, DspEqJoin, DspImportPlan,
-    DspImportRefusal, DspImportSummary, DspImpulse, DspInfo, DspJoin, DspLayerCurve, DspLayerInfo,
-    DspMadeAgainstPreview, DspMeasurementReading, DspMixOutput, DspMixSource, DspOutputState,
-    DspOverview, DspPoint, DspProfileDetail, DspProfileSummary, DspResponse, DspRole, DspSavedCopy,
-    DspStarter, DspTargetName, DspTargetOption, DspTargets, DspTuningEntry, EntryStatus,
-    FuzzyMatch, HeldInfo, ImportSummary, InfoField, Invite, InviteTo, KoanError, LibraryFolder,
-    LyricLine, Lyrics, Metamuse, MixerEncoding, MixerFormat, MoveResult, NearbyServer, NewApiKey,
-    NewAppPassword, NowPlaying, OrganizeEntry, OrganizePattern, OrganizePlan, OutputChoice,
-    OutputInfo, OutputWait, OutputsInfo, OwedDownloads, PairingCode, PairingInfo, PairingLink,
-    Placement, PlanOutcome, PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport,
-    QrCode, QueueItem, QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo,
-    RendererOutput, RepeatMode, RunRole, SavedMarks, SavedShare, ScanSummary, ScrobblingConnection,
-    SearchKind, ServerAccount, ServerExtension, ServerQueue, ServerStanding, Settings, Share,
-    ShareStatus, Sharing, ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice,
-    Stats, StreamFormat, SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf,
-    TopShelfRecord, Track, TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource,
-    Transfer, TransferFigure, TransferState, TxtEntry, VizLevels,
 };
 
 uniffi::setup_scaffolding!();
@@ -1114,23 +1089,6 @@ impl KoanEngine {
         self.0.clone().fetch_artist_info(artist_id).await
     }
 
-    /// Cached only, as `artist_info`.
-    pub async fn album_info(
-        self: Arc<Self>,
-        album_id: i64,
-    ) -> Result<Option<AlbumInfo>, KoanError> {
-        self.0.clone().album_info(album_id).await
-    }
-
-    /// The cache while fresh, otherwise the server or the network. Most
-    /// albums have nothing written about them.
-    pub async fn fetch_album_info(
-        self: Arc<Self>,
-        album_id: i64,
-    ) -> Result<Option<AlbumInfo>, KoanError> {
-        self.0.clone().fetch_album_info(album_id).await
-    }
-
     /// The metamuse service artists are looked up at: the signed-in server's,
     /// where it keeps one for its devices, and otherwise this device's own.
     pub async fn metamuse(self: Arc<Self>) -> Result<Metamuse, KoanError> {
@@ -1142,6 +1100,23 @@ impl KoanEngine {
     /// what it asks for, if anything. A refusal is a `BadArgument` whose message can be shown as it is.
     pub async fn set_metamuse(self: Arc<Self>, url: String, key: String) -> Result<(), KoanError> {
         self.0.clone().set_metamuse(url, key).await
+    }
+
+    /// Cached only, as `artist_info`.
+    pub async fn album_info(
+        self: Arc<Self>,
+        album_id: i64,
+    ) -> Result<Option<AlbumInfo>, KoanError> {
+        self.0.clone().album_info(album_id).await
+    }
+
+    /// The cache while fresh, otherwise the server or metamuse. Most albums
+    /// have nothing written about them.
+    pub async fn fetch_album_info(
+        self: Arc<Self>,
+        album_id: i64,
+    ) -> Result<Option<AlbumInfo>, KoanError> {
+        self.0.clone().fetch_album_info(album_id).await
     }
 
     /// The artist's photograph. Hits the network; the caller caches it.
