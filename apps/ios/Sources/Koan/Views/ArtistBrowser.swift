@@ -299,7 +299,7 @@ struct ArtistDetailView: View {
     @ViewBuilder private func bio(collapsible: Bool) -> some View {
         if let info, let bio = info.bio {
             if !collapsible { Divider() }
-            ArtistBio(bio: bio, source: info.bioUrl, imageCredit: info.imageCredit, collapsible: collapsible)
+            ArtistBio(bio: bio, source: info.bioUrl, site: info.bioSite, imageCredit: info.imageCredit, collapsible: collapsible)
                 .transition(.opacity)
         } else if record?.infoLoading == true {
             if !collapsible { Divider() }
@@ -345,10 +345,11 @@ private struct FeaturesOn: View {
     }
 }
 
-/// The opening of the artist's Wikipedia article, credited as its licence asks.
+/// What has been written about the artist, credited as its licence asks.
 private struct ArtistBio: View {
     let bio: String
     let source: String?
+    let site: String?
     let imageCredit: String?
     /// Opens on its first few lines, and a tap gives the rest.
     var collapsible = false
@@ -382,7 +383,7 @@ private struct ArtistBio: View {
         HStack(spacing: 12) {
             if let url = source.flatMap(URL.init(string:)) {
                 // A television opens no web pages; the credit stands as text.
-                Text("From Wikipedia")
+                Text("From \(site ?? "the web")")
                     .foregroundStyle(KoanTheme.style(.muted, system: .tertiary))
                     .accessibilityHint(url.absoluteString)
             }

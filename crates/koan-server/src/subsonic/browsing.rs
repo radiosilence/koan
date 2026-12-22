@@ -2,6 +2,7 @@
 //! album lists, random songs, artist info and lyrics.
 
 use koan_core::album_info::AlbumInfoError;
+use koan_core::artist_info::ArtistInfoError;
 use koan_core::db::queries::gathered::GatheredKind;
 
 use super::*;
@@ -220,7 +221,10 @@ pub(super) async fn get_artist_info2(
                     .map_err(|e| SubsonicError::internal(e.to_string()))?;
             }
             let info = looked
-                .map_err(|e| SubsonicError::internal(e.to_string()))?
+                .map_err(|e| match e {
+                    ArtistInfoError::Unfinished => SubsonicError::still_looking(),
+                    e => SubsonicError::internal(e.to_string()),
+                })?
                 .unwrap_or_default();
             Ok(b.child(artist_info_node(&info, mbid.as_deref(), true)))
         })
