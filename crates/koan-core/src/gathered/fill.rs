@@ -372,7 +372,6 @@ mod tests {
             MetamuseConfig {
                 url,
                 key: String::new(),
-                ..Default::default()
             },
             asked,
         )
