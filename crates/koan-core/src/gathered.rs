@@ -36,6 +36,8 @@ use crate::{album_info, artist_info};
 /// How long one question waits for sources that have not answered.
 pub const PATIENCE: Duration = Duration::from_secs(6);
 const MAX_PICTURES: usize = 24;
+/// The most characters of a quotation.
+const QUOTED: usize = 200;
 /// The most a picture may be. Smaller renditions are asked for where a source
 /// has them.
 const MAX_BYTES: u64 = 16 << 20;
@@ -255,6 +257,36 @@ fn kept(pool: &Pool, kind: GatheredKind, id: i64) -> Result<Option<Gathered>, Ga
     }
 }
 
+/// What this machine's own database holds about one of its own, for a server's
+/// pages: at once, and asking nobody.
+pub fn held(pool: &Pool, kind: GatheredKind, id: i64) -> Result<Found, GatheredError> {
+    let db = pool.get()?;
+    let Some(uid) = store::gathered_uid(&db.conn, kind, id, false)? else {
+        return Ok(nothing());
+    };
+    let gathered = store::gathered_of(&db.conn, kind, &uid)?.unwrap_or_default();
+    let heading = match kind {
+        GatheredKind::Artist => artist_info::cached(&db.conn, id)?.and_then(|info| info.image_url),
+        GatheredKind::Album => None,
+    };
+    let mut found = found(gathered, heading.as_deref());
+    if kind == GatheredKind::Album {
+        found.pictures.clear();
+    }
+    Ok(found)
+}
+
+/// Have this one asked about ahead of the rest where its answer is not whole:
+/// somebody has its page open on this server.
+pub fn want(pool: &Pool, kind: GatheredKind, id: i64) -> Result<(), GatheredError> {
+    if fill::asks()
+        && let Some(uid) = store::gathered_uid(&pool.get()?.conn, kind, id, false)?
+    {
+        fill::want(kind, &uid);
+    }
+    Ok(())
+}
+
 /// Have what is gathered about this one asked for again, for somebody who has
 /// just had it looked up afresh. What is held is shown meanwhile.
 pub fn look_again(pool: &Pool, kind: GatheredKind, id: i64) -> Result<(), GatheredError> {
@@ -459,6 +491,50 @@ fn read_what_is_ahead() {
     }
 }
 
+/// A score as stars where it is out of four or five, as those are printed;
+/// any other, a grade or marks out of ten or a hundred, stays as it was given.
+pub fn stars(rating: &str) -> Option<String> {
+    let (score, best) = rating.split_once('/')?;
+    let (score, best): (f32, f32) = (score.trim().parse().ok()?, best.trim().parse().ok()?);
+    let halves = score * 2.0;
+    if !(best == 4.0 || best == 5.0) || !(0.0..=best).contains(&score) || halves.fract() != 0.0 {
+        return None;
+    }
+    let (full, half) = (score as usize, halves as usize % 2);
+    Some(format!(
+        "{}{}{}",
+        "★".repeat(full),
+        "½".repeat(half),
+        "☆".repeat(best as usize - full - half)
+    ))
+}
+
+/// In quotation marks of its own, whatever it came with. One too long for a
+/// poster ends at a sentence, or failing that at a word. One taken from the
+/// middle of a sentence says so.
+pub fn quotation(words: &str) -> String {
+    let bare = words.trim().trim_matches(['"', '“', '”']);
+    let open = if bare.starts_with(char::is_lowercase) {
+        "“…"
+    } else {
+        "“"
+    };
+    let Some((most, _)) = bare.char_indices().nth(QUOTED) else {
+        return format!("{open}{bare}”");
+    };
+    let opening = &bare[..most];
+    let sentence = opening
+        .rmatch_indices(['.', '!', '?'])
+        .map(|(at, _)| at + 1)
+        .find(|end| bare[*end..].starts_with(char::is_whitespace));
+    if let Some(end) = sentence.filter(|end| *end > most / 4) {
+        return format!("{open}{}”", &bare[..end]);
+    }
+    let word = opening.rfind(char::is_whitespace).unwrap_or(most);
+    let cut = opening[..word].trim_end_matches(|c: char| !c.is_alphanumeric());
+    format!("{open}{cut}…”")
+}
+
 fn nothing() -> Found {
     Found {
         complete: true,
@@ -583,7 +659,13 @@ pub fn picture(id: i64, whole: bool) -> Result<Option<Vec<u8>>, GatheredError> {
         return Ok(None);
     };
     let url = if whole { large } else { small };
-    let answer = CLIENT.get(url).send()?.error_for_status()?;
+    // A page waits on the small one, which is small.
+    let patience = Duration::from_secs(if whole { 60 } else { 15 });
+    let answer = CLIENT
+        .get(url)
+        .timeout(patience)
+        .send()?
+        .error_for_status()?;
     let mut bytes = Vec::new();
     answer.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_BYTES {
@@ -679,6 +761,33 @@ mod tests {
             ["low"]
         );
         assert!(store::store_gathered(&db.conn, kind, "low", &answer, now).unwrap());
+    }
+
+    #[test]
+    fn stars_are_for_scores_printed_as_stars() {
+        assert_eq!(stars("4/5").as_deref(), Some("★★★★☆"));
+        assert_eq!(stars("3.5/4").as_deref(), Some("★★★½"));
+        assert_eq!(stars("0/5").as_deref(), Some("☆☆☆☆☆"));
+        for as_given in ["8.1/10", "B+", "6/5", "4.2/5", "85/100", "NaN/5"] {
+            assert_eq!(stars(as_given), None, "{as_given}");
+        }
+    }
+
+    #[test]
+    fn a_quotation_is_marked_once() {
+        assert_eq!(quotation(" \"Well good\" "), "“Well good”");
+        assert_eq!(quotation("Well good"), "“Well good”");
+        assert_eq!(quotation("is well good"), "“…is well good”");
+    }
+
+    #[test]
+    fn a_long_quotation_ends_at_a_sentence_or_a_word() {
+        let sentence = "It is brimming with genuine emotion, and with rather more words than that.";
+        let long = format!("{sentence} {}", "é and ".repeat(60));
+        assert_eq!(quotation(&long), format!("“{sentence}”"));
+        let run_on = quotation(&"énorme, ".repeat(60));
+        assert!(run_on.ends_with("énorme…”"), "{run_on}");
+        assert!(run_on.chars().count() <= QUOTED + 4);
     }
 
     #[test]

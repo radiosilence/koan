@@ -12,6 +12,7 @@ use super::{Body, Page, Refusal, Section};
 use crate::auth::AuthUser;
 use crate::html::Html;
 use crate::share::blocking;
+use crate::ui::parts::about::Subject;
 use crate::ui::parts::count;
 use crate::ui::parts::covers::Versions;
 use crate::ui::parts::credit::Credits;
@@ -32,6 +33,7 @@ struct ArtistPage<'a> {
     share: Option<Html>,
     tiles: Option<Html>,
     features: Option<Html>,
+    about: Html,
 }
 
 impl ArtistPage<'_> {
@@ -54,7 +56,7 @@ impl Page for Artist {
 
     async fn body(s: &UiState, user: &AuthUser, Path(id): Path<i64>) -> Result<Body, Refusal> {
         let (st, who) = (s.clone(), user.clone());
-        let (artist, heart, tiles, features) = blocking(move || {
+        let (artist, heart, tiles, features, about) = blocking(move || {
             let db = open(&st.pool)?;
             let Some(artist) = queries::get_artist(&db.conn, id).logged()? else {
                 return Some(Err(Refusal::NotFound));
@@ -81,6 +83,7 @@ impl Page for Artist {
                 hearts.as_ref().map(|h| h.artist(artist.id)),
                 draw(&albums),
                 draw(&features),
+                Subject::Artist(id).opened(&st),
             )))
         })
         .await
@@ -91,6 +94,7 @@ impl Page for Artist {
             heart,
             tiles,
             features,
+            about,
         };
         Ok(Body::of(artist.name.clone(), &view))
     }

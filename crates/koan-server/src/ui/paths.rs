@@ -68,6 +68,7 @@ pub(crate) const USER_TWO_STEP_REMOVE: &str = "/users/{id}/two-step/remove";
 // The player's audio and covers, and the UI's assets
 pub(crate) const AUDIO: &str = "/ui/stream/{id}";
 pub(crate) const COVER: &str = "/ui/cover/{id}";
+pub(crate) const PICTURE: &str = "/ui/picture/{id}";
 pub(crate) const ASSETS: &str = "/ui/assets/{name}";
 pub(crate) const FAVICON: &str = "/favicon.ico";
 pub(crate) const TOUCH_ICON: &str = "/apple-touch-icon.png";
@@ -158,6 +159,9 @@ pub(crate) fn artists() -> &'static str {
 }
 pub(crate) fn artist(id: i64) -> String {
     fill(ARTIST, id)
+}
+pub(crate) fn picture(id: i64) -> String {
+    fill(PICTURE, id)
 }
 pub(crate) fn tracks() -> &'static str {
     rel(TRACKS)
