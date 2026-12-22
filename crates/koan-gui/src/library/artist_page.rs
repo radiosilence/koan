@@ -965,7 +965,7 @@ impl ArtistPage {
             .max_w(p.look.spaced(680.0))
             .child(bio.replace('\n', "\n\n"));
         if long && !self.expanded {
-            text = text.line_clamp(4);
+            text = text.line_clamp(4).text_ellipsis();
         }
         let links = Stack::row()
             .space(Space::M)

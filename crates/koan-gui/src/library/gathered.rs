@@ -18,6 +18,8 @@ use crate::theme::{Look, Space, Tone};
 /// What the reviews open with: those quoted, and those that are a score.
 const QUOTES: usize = 4;
 const SCORES: usize = 6;
+/// The most characters of a quotation.
+const QUOTED: usize = 200;
 /// The widest text runs, as the page's own text.
 const MEASURE: f32 = 680.0;
 /// Text longer than this opens clamped.
@@ -125,13 +127,13 @@ pub fn reviews(
             Stack::column()
                 .space(Space::S)
                 .w(across)
-                .children(verdict(review, Type::TitleSmall))
-                .children(review.excerpt.as_deref().map(|words| {
-                    Text::new(Type::Body)
-                        .w_full()
-                        .line_clamp(4)
-                        .child(quotation(words))
-                }))
+                .children(verdict(review, Type::Title, Type::TitleSmall))
+                .children(
+                    review
+                        .excerpt
+                        .as_deref()
+                        .map(|words| Text::new(Type::Body).w_full().child(quotation(words))),
+                )
                 .child(credit(*i, review))
         })
         .collect();
@@ -144,7 +146,7 @@ pub fn reviews(
                 .items_baseline()
                 .justify_between()
                 .child(credit(*i, review))
-                .children(verdict(review, Type::Control))
+                .children(verdict(review, Type::Body, Type::Control))
         })
         .collect();
     let body = Stack::column()
@@ -179,9 +181,13 @@ fn stars(rating: &str) -> Option<String> {
     ))
 }
 
-fn verdict(review: &Review, role: Type) -> Option<Stateful<Div>> {
+/// `starred` is the larger role: a star fills less of its line than a figure.
+fn verdict(review: &Review, starred: Type, printed: Type) -> Option<Stateful<Div>> {
     let rating = review.rating.as_deref()?;
-    let shown = stars(rating).unwrap_or_else(|| rating.to_owned());
+    let (shown, role) = match stars(rating) {
+        Some(stars) => (stars, starred),
+        None => (rating.to_owned(), printed),
+    };
     Some(
         div()
             .id(SharedString::from(format!("verdict-{}", review.url)))
@@ -192,10 +198,24 @@ fn verdict(review: &Review, role: Type) -> Option<Stateful<Div>> {
     )
 }
 
-/// In quotation marks of its own, whatever it came with.
+/// In quotation marks of its own, whatever it came with. One too long for a
+/// poster ends at a sentence, or failing that at a word.
 fn quotation(words: &str) -> String {
     let bare = words.trim().trim_matches(['"', '“', '”']);
-    format!("“{bare}”")
+    let Some((most, _)) = bare.char_indices().nth(QUOTED) else {
+        return format!("“{bare}”");
+    };
+    let opening = &bare[..most];
+    let sentence = opening
+        .rmatch_indices(['.', '!', '?'])
+        .map(|(at, _)| at + 1)
+        .find(|end| bare[*end..].starts_with(char::is_whitespace));
+    if let Some(end) = sentence.filter(|end| *end > most / 4) {
+        return format!("“{}”", &bare[..end]);
+    }
+    let word = opening.rfind(char::is_whitespace).unwrap_or(most);
+    let cut = opening[..word].trim_end_matches(|c: char| !c.is_alphanumeric());
+    format!("“{cut}…”")
 }
 
 /// Who said it: the publication, leading to the review, then the critic and
@@ -327,7 +347,7 @@ pub fn controversies(
             .min_w_0()
             .child(account.text.replace('\n', "\n\n"));
         if !whole && long(account) {
-            text = text.line_clamp(4);
+            text = text.line_clamp(4).text_ellipsis();
         }
         // A heading that only repeats the section's says nothing.
         let named = !account.heading.to_lowercase().starts_with("controvers");
@@ -376,6 +396,16 @@ mod tests {
     fn a_quotation_is_marked_once() {
         assert_eq!(quotation(" \"well good\" "), "“well good”");
         assert_eq!(quotation("well good"), "“well good”");
+    }
+
+    #[test]
+    fn a_long_quotation_ends_at_a_sentence_or_a_word() {
+        let sentence = "It is brimming with genuine emotion, and with rather more words than that.";
+        let long = format!("{sentence} {}", "é and ".repeat(60));
+        assert_eq!(quotation(&long), format!("“{sentence}”"));
+        let run_on = quotation(&"énorme, ".repeat(60));
+        assert!(run_on.ends_with("énorme…”"), "{run_on}");
+        assert!(run_on.chars().count() <= QUOTED + 3);
     }
 
     #[test]

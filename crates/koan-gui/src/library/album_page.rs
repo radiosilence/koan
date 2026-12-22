@@ -359,7 +359,7 @@ impl AlbumPage {
             .max_w(p.look.spaced(680.0))
             .child(about.replace('\n', "\n\n"));
         if clamped {
-            text = text.line_clamp(4);
+            text = text.line_clamp(4).text_ellipsis();
         }
         let links = Stack::row()
             .space(Space::M)
