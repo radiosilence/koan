@@ -1,0 +1,1 @@
+- **Pages spring back in Low Power Mode.** A page pulled past its end, swiped back or let go part way moves back into place on iPhone and iPad in Low Power Mode, rather than jumping there.
