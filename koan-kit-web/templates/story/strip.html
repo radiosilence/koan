@@ -1,5 +1,5 @@
 {% filter kit::wrap(kit::Strip::new("story-strip", "Pictures")) %}
 {%- for n in 0..12 %}
-<li><button type="button" class="block w-full border-0 bg-transparent p-0" commandfor="story-viewer" command="show-modal" data-slide="{{ n }}" aria-label="Picture {{ n + 1 }}">{{ kit::Artwork::empty().class("aspect-square w-full") }}</button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="{{ n }}" aria-label="Picture {{ n + 1 }}">{{ kit::Artwork::empty() }}</button></li>
 {%- endfor %}
 {% endfilter %}

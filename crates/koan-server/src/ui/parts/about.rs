@@ -183,7 +183,8 @@ impl About {
                 url: &p.url,
                 credit: &p.credit,
             };
-            kit::Slide::new(format!("{}?whole=true", paths::picture(p.id))).caption(credit.html())
+            kit::Slide::new(format!("{}?whole=true", paths::picture(p.id)))
+                .caption(kit::Markup::render(&credit).logged().unwrap_or_default())
         });
         kit::Viewer::new(self.id("viewer"), "Pictures").slides(slides)
     }

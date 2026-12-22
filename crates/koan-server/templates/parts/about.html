@@ -31,7 +31,7 @@
 {%- if !pictures.is_empty() %}
 <section>{% filter kit::wrap(kit::Strip::new(self.id("pictures"), "Pictures")) %}
 {%- for p in pictures %}
-<li><button type="button" class="block w-full border-0 bg-transparent p-0" commandfor="{{ self.id("viewer") }}" command="show-modal" data-slide="{{ loop.index0 }}" aria-label="Picture {{ loop.index }}: {{ p.credit }}"><img class="aspect-square w-full object-cover" src="{{ self.picture(p) }}" alt="" loading="lazy" decoding="async"></button></li>
+<li><button type="button" commandfor="{{ self.id("viewer") }}" command="show-modal" data-slide="{{ loop.index0 }}" aria-label="Picture {{ loop.index }}: {{ p.credit }}"><img src="{{ self.picture(p) }}" alt="" loading="lazy" decoding="async"></button></li>
 {%- endfor %}{% endfilter %}
 {{ self.viewer() }}</section>
 {%- endif %}

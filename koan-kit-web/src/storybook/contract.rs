@@ -195,9 +195,11 @@ const SOURCES: &[(&str, &str)] = &[
     ("stars", include_str!("../stars.rs")),
     ("status", include_str!("../status.rs")),
     ("stepper", include_str!("../stepper.rs")),
+    ("strip", include_str!("../strip.rs")),
     ("tabs", include_str!("../tabs.rs")),
     ("time", include_str!("../time.rs")),
     ("transfer", include_str!("../transfer.rs")),
+    ("viewer", include_str!("../viewer.rs")),
     ("wash", include_str!("../wash.rs")),
 ];
 

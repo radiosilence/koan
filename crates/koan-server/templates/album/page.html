@@ -1,5 +1,5 @@
 {%- import "parts/macros.html" as m -%}
-<header class="hero">{{ kit::Artwork::new(cover.as_str()).size(self.size()).class("hero-cover") }}
+<header class="hero"><button type="button" class="hero-cover border-0 bg-transparent p-0" commandfor="cover-viewer" command="show-modal" aria-label="Show the cover">{{ kit::Artwork::new(cover.as_str()).size(self.size()).class("size-full") }}</button>{{ self.viewer() }}
 <div class="min-w-0 flex-1"><h1 class="mb-1 normal-case">{{ album.title }}</h1><p class="mt-0 mb-3.5 text-muted wrap-anywhere">{{ credit }}{% for part in sub %} · {{ part }}{% endfor %}</p>
 <div class="flex flex-wrap items-center gap-2">{% call m::play_buttons(true) %}{% endcall %}
 {%- if share.is_some() %}{{ self.share_button() }}{% endif %}{{ heart }}</div>{% if let Some(region) = share %}{{ region }}{% endif %}</div></header>

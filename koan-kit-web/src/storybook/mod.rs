@@ -939,7 +939,7 @@ mod tests {
         for (name, api) in read {
             // A component is a public type with a constructor. An import map is a value `Head` takes, and the rest are
             // the arguments of one.
-            let aside = ["Choice", "ImportMap", "Icon", "Glyph"];
+            let aside = ["Choice", "ImportMap", "Icon", "Glyph", "Slide"];
             if !api.makes.is_empty() && !aside.contains(&name.as_str()) {
                 assert!(shown.contains(&name), "the storybook does not show {name}");
             }

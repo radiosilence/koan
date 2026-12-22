@@ -1489,6 +1489,15 @@
     scroll-snap-align: start;
   }
 
+  /* A tile that opens something is the picture alone. */
+  .strip > ul > li > button {
+    @apply h-auto w-full border-0 bg-transparent p-0;
+  }
+
+  .strip > ul > li :is(img, .artwork) {
+    @apply aspect-square w-full object-cover;
+  }
+
   /* Pictures whole over the page, one to a window. */
   dialog.viewer {
     @apply fixed inset-0 m-0 size-full max-h-none max-w-none overflow-hidden border-0 bg-bg/95 p-0;
