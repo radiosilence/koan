@@ -1097,6 +1097,39 @@ fn resolve_credits(conn: &Connection, list: &[super::Credit]) -> Result<Vec<i64>
     Ok(ids)
 }
 
+/// Give the artist holding `mbid` the Latin-script name a credit spells them
+/// by, where the row has one in another script. A row that already has the
+/// name takes the id instead, unless it is someone else's. Only this way
+/// round, so files that disagree do not rename an artist back and forth.
+fn romanise(conn: &Connection, id: i64, mbid: &str, name: &str) -> Result<i64, DbError> {
+    let latin = |s: &str| s.chars().any(|c| c.is_ascii_alphabetic());
+    let stored: String = conn
+        .prepare_cached("SELECT name FROM artists WHERE id = ?1")?
+        .query_row([id], |r| r.get(0))?;
+    if latin(&stored) || !latin(name) {
+        return Ok(id);
+    }
+    let named: Option<(i64, Option<String>)> = conn
+        .prepare_cached("SELECT id, mbid FROM artists WHERE name_key = ?1")?
+        .query_row([fold(name)], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?;
+    match named {
+        None => {
+            conn.prepare_cached("UPDATE artists SET name = ?1 WHERE id = ?2")?
+                .execute(params![name, id])?;
+            Ok(id)
+        }
+        Some((named, None)) => {
+            conn.prepare_cached("UPDATE artists SET mbid = NULL WHERE id = ?1")?
+                .execute([id])?;
+            conn.prepare_cached("UPDATE artists SET mbid = ?1 WHERE id = ?2")?
+                .execute(params![mbid, named])?;
+            Ok(named)
+        }
+        Some(_) => Ok(id),
+    }
+}
+
 /// The artist row a credit names: the one holding its MusicBrainz id, then
 /// the one of its name, which learns the id. None when that name belongs to
 /// another MusicBrainz id and no row holds this one: artists are unique by
@@ -1110,6 +1143,7 @@ fn credited_artist(conn: &Connection, credit: &super::Credit) -> Result<Option<i
             .query_row(params![mbid], |r| r.get(0))
             .optional()?;
         if let Some(id) = by_id {
+            let id = romanise(conn, id, mbid, &credit.name)?;
             if let Some(rid) = credit.remote_id.as_deref() {
                 conn.prepare_cached(
                     "UPDATE artists SET remote_id = ?1 WHERE id = ?2 AND remote_id IS NOT ?1",
