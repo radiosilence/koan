@@ -110,6 +110,8 @@
           <li><a href="#Badge" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Badge</a></li>
           <li><a href="#Stars" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Stars</a></li>
           <li><a href="#Artwork" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Artwork</a></li>
+          <li><a href="#Strip" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Strip</a></li>
+          <li><a href="#Viewer" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Viewer</a></li>
           <li><a href="#List" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">List</a></li>
           <li><a href="#Disclosure" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Disclosure</a></li>
         </ul>
@@ -222,6 +224,8 @@
           <li><a href="#Badge" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Badge</a></li>
           <li><a href="#Stars" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Stars</a></li>
           <li><a href="#Artwork" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Artwork</a></li>
+          <li><a href="#Strip" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Strip</a></li>
+          <li><a href="#Viewer" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Viewer</a></li>
           <li><a href="#List" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">List</a></li>
           <li><a href="#Disclosure" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Disclosure</a></li>
         </ul>
@@ -277,6 +281,10 @@
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="text-muted">A score out of a few</dt>
     <dd class="m-0"><a href="../cards/#Stars">Stars</a>.</dd>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">More pictures than fit</dt>
+    <dd class="m-0"><a href="../cards/#Strip">Strip</a>, opening a <a href="../cards/#Viewer">Viewer</a>.</dd>
   </div>
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="text-muted">Values someone else chose</dt>
@@ -963,6 +971,215 @@
     <dt class="wrap-anywhere text-strong">lazy(on: Flag)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>Fetched only as it nears the screen: every picture of a long grid.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Strip" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Strip</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/covers/#Strip">Strip for GPUI</a><a href="#Strip-contract">contract</a></div></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">One row of square tiles under a heading, more of them than a page has room for, none of them needed to read it: <code class="text-strong">{% filter kit::wrap(kit::Strip::new(&#34;pictures&#34;, &#34;Pictures&#34;)) %}&#60;li&#62;…&#60;/li&#62;{% endfilter %}</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">At rest its first tile lines up with the page&#39;s content. It scrolls out to both edges of the page, so a tile leaves by them and is never cut off at the page&#39;s padding, which the page names as <code class="text-strong">--strip-gutter</code> where it is not 16px. A tile is as wide as one of a grid of <code class="text-strong">minmax(160px, 1fr)</code> columns 18px apart, so the row lines up with such a grid.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A finger or a trackpad moves it, and it settles on a tile. Under a pointer its heading has arrows that turn a page.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="strip" id="story-strip">
+  <header><h2 class="section-title">Pictures</h2>
+    <div class="turns" hidden>
+      <button type="button" class="icon-button" aria-label="back" data-on:click="(r =&#62; r.scrollBy({left: -(r.clientWidth - 2 * parseFloat(getComputedStyle(r).paddingLeft) + 18), behavior: matchMedia(&#39;(prefers-reduced-motion: reduce)&#39;).matches ? &#39;instant&#39; : &#39;smooth&#39;}))(el.closest(&#39;.strip&#39;).querySelector(&#39;ul&#39;))"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.52" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" data-motion="left"><path d="M15 4.5L7.5 12L15 19.5"/></svg></button>
+      <button type="button" class="icon-button" aria-label="more" data-on:click="(r =&#62; r.scrollBy({left: (r.clientWidth - 2 * parseFloat(getComputedStyle(r).paddingLeft) + 18), behavior: matchMedia(&#39;(prefers-reduced-motion: reduce)&#39;).matches ? &#39;instant&#39; : &#39;smooth&#39;}))(el.closest(&#39;.strip&#39;).querySelector(&#39;ul&#39;))"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.52" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" data-motion="right"><path d="M9 4.5L16.5 12L9 19.5"/></svg></button>
+    </div>
+  </header>
+  <ul data-init="el._kitturns = () =&#62; (t =&#62; (t.hidden = el.scrollWidth &#60;= el.clientWidth + 1, t.firstElementChild.disabled = el.scrollLeft &#60;= 1, t.lastElementChild.disabled = el.scrollLeft &#62;= el.scrollWidth - el.clientWidth - 1))(el.parentElement.querySelector(&#39;.turns&#39;)), new ResizeObserver(el._kitturns).observe(el), new MutationObserver(el._kitturns).observe(el, {childList: true})" data-on:scroll="el._kitturns?.()">
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="0" aria-label="Picture 1"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="1" aria-label="Picture 2"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="2" aria-label="Picture 3"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="3" aria-label="Picture 4"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="4" aria-label="Picture 5"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="5" aria-label="Picture 6"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="6" aria-label="Picture 7"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="7" aria-label="Picture 8"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="8" aria-label="Picture 9"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="9" aria-label="Picture 10"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="10" aria-label="Picture 11"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="11" aria-label="Picture 12"><span class="artwork"></span></button></li>
+</ul>
+</div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% filter kit::wrap(kit::<span class="text-strong">Strip</span>::new(<span class="text-brand">&#34;story-strip&#34;</span>, <span class="text-brand">&#34;Pictures&#34;</span>)) %}
+{%- for n in 0..12 %}
+&#60;li&#62;&#60;button type=<span class="text-brand">&#34;button&#34;</span> commandfor=<span class="text-brand">&#34;story-viewer&#34;</span> command=<span class="text-brand">&#34;show-modal&#34;</span> data-slide=<span class="text-brand">&#34;{{ n }}&#34;</span> aria-label=<span class="text-brand">&#34;Picture {{ n + 1 }}&#34;</span>&#62;{{ kit::<span class="text-strong">Artwork</span>::empty() }}&#60;/button&#62;&#60;/li&#62;
+{%- endfor %}
+{% endfilter %}</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;strip&#34; id=&#34;story-strip&#34;&#62;
+  &#60;header&#62;&#60;h2 class=&#34;section-title&#34;&#62;Pictures&#60;/h2&#62;
+    &#60;div class=&#34;turns&#34; hidden&#62;
+      &#60;button type=&#34;button&#34; class=&#34;icon-button&#34; aria-label=&#34;back&#34; data-on:click=&#34;(r =&#38;#62; r.scrollBy({left: -(r.clientWidth - 2 * parseFloat(getComputedStyle(r).paddingLeft) + 18), behavior: matchMedia(&#38;#39;(prefers-reduced-motion: reduce)&#38;#39;).matches ? &#38;#39;instant&#38;#39; : &#38;#39;smooth&#38;#39;}))(el.closest(&#38;#39;.strip&#38;#39;).querySelector(&#38;#39;ul&#38;#39;))&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;20&#34; height=&#34;20&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.52&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34; data-motion=&#34;left&#34;&#62;&#60;path d=&#34;M15 4.5L7.5 12L15 19.5&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;
+      &#60;button type=&#34;button&#34; class=&#34;icon-button&#34; aria-label=&#34;more&#34; data-on:click=&#34;(r =&#38;#62; r.scrollBy({left: (r.clientWidth - 2 * parseFloat(getComputedStyle(r).paddingLeft) + 18), behavior: matchMedia(&#38;#39;(prefers-reduced-motion: reduce)&#38;#39;).matches ? &#38;#39;instant&#38;#39; : &#38;#39;smooth&#38;#39;}))(el.closest(&#38;#39;.strip&#38;#39;).querySelector(&#38;#39;ul&#38;#39;))&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;20&#34; height=&#34;20&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.52&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34; data-motion=&#34;right&#34;&#62;&#60;path d=&#34;M9 4.5L16.5 12L9 19.5&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;
+    &#60;/div&#62;
+  &#60;/header&#62;
+  &#60;ul data-init=&#34;el._kitturns = () =&#38;#62; (t =&#38;#62; (t.hidden = el.scrollWidth &#38;#60;= el.clientWidth + 1, t.firstElementChild.disabled = el.scrollLeft &#38;#60;= 1, t.lastElementChild.disabled = el.scrollLeft &#38;#62;= el.scrollWidth - el.clientWidth - 1))(el.parentElement.querySelector(&#38;#39;.turns&#38;#39;)), new ResizeObserver(el._kitturns).observe(el), new MutationObserver(el._kitturns).observe(el, {childList: true})&#34; data-on:scroll=&#34;el._kitturns?.()&#34;&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;0&#34; aria-label=&#34;Picture 1&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;1&#34; aria-label=&#34;Picture 2&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;2&#34; aria-label=&#34;Picture 3&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;3&#34; aria-label=&#34;Picture 4&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;4&#34; aria-label=&#34;Picture 5&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;5&#34; aria-label=&#34;Picture 6&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;6&#34; aria-label=&#34;Picture 7&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;7&#34; aria-label=&#34;Picture 8&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;8&#34; aria-label=&#34;Picture 9&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;9&#34; aria-label=&#34;Picture 10&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;10&#34; aria-label=&#34;Picture 11&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;11&#34; aria-label=&#34;Picture 12&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;/ul&#62;
+&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Strip-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Strip</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a></li>
+  </ul>
+  <h3>holds</h3>
+  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Strip.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(id: Text, title: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A row with an id of its own, which keeps its place as the page is patched, headed <code class="text-strong">title</code>.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Strip.turns" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">turns(back: Text, on: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What its arrows are called, in the page&#39;s language.</span>
+    </dd>
+  </div>
+  <div id="Strip.content" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">content(content: Markup)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Its tiles, each an <code class="text-strong">&#60;li&#62;</code>, when they are not the markup of a <code class="text-strong">wrap</code> block.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Viewer" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Viewer</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="#Viewer-contract">contract</a></div></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Pictures shown whole over the page, one at a time: <code class="text-strong">kit::Viewer::new(&#34;seen&#34;, &#34;Pictures of Low&#34;).slides(slides)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A button opens it at a slide with no script: <code class="text-strong">&#60;button commandfor=&#34;seen&#34; command=&#34;show-modal&#34; data-slide=&#34;3&#34;&#62;</code>. A swipe, the arrow keys and its buttons go from one to the next; Escape and its close button leave. It may sit in a region the server patches, since a patch leaves it open where it stands.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="viewer" closedby="any" aria-label="Pictures" id="story-viewer" data-preserve-attr="open" data-on:command="evt.command == &#39;show-modal&#39; &#38;&#38; (n =&#62; requestAnimationFrame(() =&#62; el.firstElementChild.children[n]?.scrollIntoView({behavior: &#39;instant&#39;, inline: &#39;start&#39;, block: &#39;nearest&#39;})))(+(evt.source?.dataset.slide ?? 0))" data-on:keydown="[&#39;ArrowLeft&#39;, &#39;ArrowRight&#39;].includes(evt.key) &#38;&#38; (evt.preventDefault(), evt.stopPropagation(), el.querySelector(evt.key == &#39;ArrowLeft&#39; ? &#39;:scope &#62; .back&#39; : &#39;:scope &#62; .on&#39;)?.click())">
+  <ul>
+    <li><figure><img src="/stub/missing.jpg" alt="Picture 1" loading="lazy" decoding="async"><figcaption>A. Person, 1</figcaption></figure></li>
+    <li><figure><img src="/stub/missing.jpg" alt="Picture 2" loading="lazy" decoding="async"><figcaption>A. Person, 2</figcaption></figure></li>
+    <li><figure><img src="/stub/missing.jpg" alt="Picture 3" loading="lazy" decoding="async"><figcaption>A. Person, 3</figcaption></figure></li>
+    <li><figure><img src="/stub/missing.jpg" alt="Picture 4" loading="lazy" decoding="async"><figcaption>A. Person, 4</figcaption></figure></li>
+    <li><figure><img src="/stub/missing.jpg" alt="Picture 5" loading="lazy" decoding="async"><figcaption>A. Person, 5</figcaption></figure></li>
+    <li><figure><img src="/stub/missing.jpg" alt="Picture 6" loading="lazy" decoding="async"><figcaption>A. Person, 6</figcaption></figure></li>
+    <li><figure><img src="/stub/missing.jpg" alt="Picture 7" loading="lazy" decoding="async"><figcaption>A. Person, 7</figcaption></figure></li>
+    <li><figure><img src="/stub/missing.jpg" alt="Picture 8" loading="lazy" decoding="async"><figcaption>A. Person, 8</figcaption></figure></li>
+    <li><figure><img src="/stub/missing.jpg" alt="Picture 9" loading="lazy" decoding="async"><figcaption>A. Person, 9</figcaption></figure></li>
+    <li><figure><img src="/stub/missing.jpg" alt="Picture 10" loading="lazy" decoding="async"><figcaption>A. Person, 10</figcaption></figure></li>
+    <li><figure><img src="/stub/missing.jpg" alt="Picture 11" loading="lazy" decoding="async"><figcaption>A. Person, 11</figcaption></figure></li>
+    <li><figure><img src="/stub/missing.jpg" alt="Picture 12" loading="lazy" decoding="async"><figcaption>A. Person, 12</figcaption></figure></li>
+  </ul>
+  <button type="button" class="icon-button back" aria-label="back" data-on:click="(r =&#62; r.scrollBy({left: -r.clientWidth, behavior: matchMedia(&#39;(prefers-reduced-motion: reduce)&#39;).matches ? &#39;instant&#39; : &#39;smooth&#39;}))(el.closest(&#39;dialog&#39;).firstElementChild)"><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.40" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" data-motion="left"><path d="M15 4.5L7.5 12L15 19.5"/></svg></button>
+  <button type="button" class="icon-button on" aria-label="next" data-on:click="(r =&#62; r.scrollBy({left: r.clientWidth, behavior: matchMedia(&#39;(prefers-reduced-motion: reduce)&#39;).matches ? &#39;instant&#39; : &#39;smooth&#39;}))(el.closest(&#39;dialog&#39;).firstElementChild)"><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.40" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" data-motion="right"><path d="M9 4.5L16.5 12L9 19.5"/></svg></button>
+  <button type="button" class="icon-button close" aria-label="close" commandfor="story-viewer" command="close" autofocus><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.40" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" data-motion="wipe"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
+</dialog></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Viewer</span>::new(<span class="text-brand">&#34;story-viewer&#34;</span>, <span class="text-brand">&#34;Pictures&#34;</span>)
+    .slides(
+        (1..=12)
+            .map(|n| {
+                kit::<span class="text-strong">Slide</span>::new(<span class="text-brand">&#34;/stub/missing.jpg&#34;</span>)
+                    .alt(format!(<span class="text-brand">&#34;Picture {n}&#34;</span>))
+                    .caption(format!(<span class="text-brand">&#34;A. Person, {n}&#34;</span>))
+            }),
+    )</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;viewer&#34; closedby=&#34;any&#34; aria-label=&#34;Pictures&#34; id=&#34;story-viewer&#34; data-preserve-attr=&#34;open&#34; data-on:command=&#34;evt.command == &#38;#39;show-modal&#38;#39; &#38;#38;&#38;#38; (n =&#38;#62; requestAnimationFrame(() =&#38;#62; el.firstElementChild.children[n]?.scrollIntoView({behavior: &#38;#39;instant&#38;#39;, inline: &#38;#39;start&#38;#39;, block: &#38;#39;nearest&#38;#39;})))(+(evt.source?.dataset.slide ?? 0))&#34; data-on:keydown=&#34;[&#38;#39;ArrowLeft&#38;#39;, &#38;#39;ArrowRight&#38;#39;].includes(evt.key) &#38;#38;&#38;#38; (evt.preventDefault(), evt.stopPropagation(), el.querySelector(evt.key == &#38;#39;ArrowLeft&#38;#39; ? &#38;#39;:scope &#38;#62; .back&#38;#39; : &#38;#39;:scope &#38;#62; .on&#38;#39;)?.click())&#34;&#62;
+  &#60;ul&#62;
+    &#60;li&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 1&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34;&#62;&#60;figcaption&#62;A. Person, 1&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 2&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34;&#62;&#60;figcaption&#62;A. Person, 2&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 3&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34;&#62;&#60;figcaption&#62;A. Person, 3&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 4&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34;&#62;&#60;figcaption&#62;A. Person, 4&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 5&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34;&#62;&#60;figcaption&#62;A. Person, 5&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 6&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34;&#62;&#60;figcaption&#62;A. Person, 6&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 7&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34;&#62;&#60;figcaption&#62;A. Person, 7&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 8&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34;&#62;&#60;figcaption&#62;A. Person, 8&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 9&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34;&#62;&#60;figcaption&#62;A. Person, 9&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 10&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34;&#62;&#60;figcaption&#62;A. Person, 10&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 11&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34;&#62;&#60;figcaption&#62;A. Person, 11&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 12&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34;&#62;&#60;figcaption&#62;A. Person, 12&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+  &#60;/ul&#62;
+  &#60;button type=&#34;button&#34; class=&#34;icon-button back&#34; aria-label=&#34;back&#34; data-on:click=&#34;(r =&#38;#62; r.scrollBy({left: -r.clientWidth, behavior: matchMedia(&#38;#39;(prefers-reduced-motion: reduce)&#38;#39;).matches ? &#38;#39;instant&#38;#39; : &#38;#39;smooth&#38;#39;}))(el.closest(&#38;#39;dialog&#38;#39;).firstElementChild)&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;24&#34; height=&#34;24&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.40&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34; data-motion=&#34;left&#34;&#62;&#60;path d=&#34;M15 4.5L7.5 12L15 19.5&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;
+  &#60;button type=&#34;button&#34; class=&#34;icon-button on&#34; aria-label=&#34;next&#34; data-on:click=&#34;(r =&#38;#62; r.scrollBy({left: r.clientWidth, behavior: matchMedia(&#38;#39;(prefers-reduced-motion: reduce)&#38;#39;).matches ? &#38;#39;instant&#38;#39; : &#38;#39;smooth&#38;#39;}))(el.closest(&#38;#39;dialog&#38;#39;).firstElementChild)&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;24&#34; height=&#34;24&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.40&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34; data-motion=&#34;right&#34;&#62;&#60;path d=&#34;M9 4.5L16.5 12L9 19.5&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;
+  &#60;button type=&#34;button&#34; class=&#34;icon-button close&#34; aria-label=&#34;close&#34; commandfor=&#34;story-viewer&#34; command=&#34;close&#34; autofocus&#62;&#60;svg class=&#34;icon&#34; width=&#34;24&#34; height=&#34;24&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.40&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34; data-motion=&#34;wipe&#34;&#62;&#60;path d=&#34;M6 6L18 18M18 6L6 18&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;
+&#60;/dialog&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Viewer-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Viewer</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a></li>
+  </ul>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Viewer.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(id: Text, label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A viewer with the id its buttons name, called <code class="text-strong">label</code> by a screen reader.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Viewer.slides" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">slides(slides: iterator of Slide)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Its pictures, in order.</span>
+    </dd>
+  </div>
+  <div id="Viewer.labels" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">labels(back: Text, on: Text, close: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What its buttons are called, in the page&#39;s language.</span>
     </dd>
   </div>
 </dl>

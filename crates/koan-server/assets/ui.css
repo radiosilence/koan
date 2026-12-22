@@ -339,9 +339,6 @@
   .table {
     display: table;
   }
-  .aspect-square {
-    aspect-ratio: 1 / 1;
-  }
   .size-10 {
     width: calc(var(--spacing) * 10);
     height: calc(var(--spacing) * 10);
@@ -353,6 +350,10 @@
   .size-\[0\.8em\] {
     width: 0.8em;
     height: 0.8em;
+  }
+  .size-full {
+    width: 100%;
+    height: 100%;
   }
   .h-4 {
     height: calc(var(--spacing) * 4);
@@ -529,9 +530,6 @@
   }
   .bg-transparent {
     background-color: transparent;
-  }
-  .object-cover {
-    object-fit: cover;
   }
   .p-0 {
     padding: 0px;
@@ -2817,6 +2815,19 @@
     flex: none;
     width: var(--strip-tile);
     scroll-snap-align: start;
+  }
+  .strip > ul > li > button {
+    height: auto;
+    width: 100%;
+    border-style: var(--tw-border-style);
+    border-width: 0px;
+    background-color: transparent;
+    padding: 0px;
+  }
+  .strip > ul > li :is(img, .artwork) {
+    aspect-ratio: 1 / 1;
+    width: 100%;
+    object-fit: cover;
   }
   dialog.viewer {
     position: fixed;

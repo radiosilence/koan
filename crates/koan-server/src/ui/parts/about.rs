@@ -368,12 +368,14 @@ mod tests {
                 credit: Some("A. Person".into()),
                 licence: Some("CC BY 2.0".into()),
             }],
-            controversies: vec![Controversy {
-                heading: "The affair".into(),
-                text: "It happened.".into(),
-                source: "Wikipedia".into(),
-                url: "javascript:alert(1)".into(),
-            }],
+            controversies: ["javascript:alert(1)", "https://en.wikipedia.org/wiki/A"]
+                .map(|url| Controversy {
+                    heading: "The affair".into(),
+                    text: "It happened.".into(),
+                    source: "Wikipedia".into(),
+                    url: url.into(),
+                })
+                .into(),
             ..Gathered::finished()
         };
         store(&f, GatheredKind::Artist, id, &gathered);

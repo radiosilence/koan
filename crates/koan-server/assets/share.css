@@ -2349,6 +2349,19 @@
     width: var(--strip-tile);
     scroll-snap-align: start;
   }
+  .strip > ul > li > button {
+    height: auto;
+    width: 100%;
+    border-style: var(--tw-border-style);
+    border-width: 0px;
+    background-color: transparent;
+    padding: 0px;
+  }
+  .strip > ul > li :is(img, .artwork) {
+    aspect-ratio: 1 / 1;
+    width: 100%;
+    object-fit: cover;
+  }
   dialog.viewer {
     position: fixed;
     inset: 0px;
