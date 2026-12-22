@@ -577,6 +577,43 @@ mod tests {
         assert_eq!(identity(deezer), deezer);
     }
 
+    /// Looked up again, an answer that was finished is unfinished until the
+    /// next, which is then news even where it says the same.
+    #[test]
+    fn what_is_looked_at_again_is_asked_about_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("koan.db");
+        let db = crate::db::connection::Database::open(&path).unwrap();
+        crate::db::schema::create_tables(&db.conn).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO artists (id, name, uid) VALUES (1, 'Low', 'low')",
+                [],
+            )
+            .unwrap();
+        let pool = Pool::new(path);
+        let kind = GatheredKind::Artist;
+        let answer = Gathered {
+            pictures: vec![at("https://i/a.jpg", None)],
+            ..Gathered::finished()
+        };
+        let now = crate::clock::unix_secs();
+        store::store_gathered(&db.conn, kind, "low", &answer, now).unwrap();
+        assert_eq!(
+            store::gathered_due(&db.conn, kind, now - 9, now - 9, 9).unwrap(),
+            [""; 0]
+        );
+
+        look_again(&pool, kind, 1).unwrap();
+        let held = store::gathered_of(&db.conn, kind, "low").unwrap().unwrap();
+        assert!(held.says_the_same(&answer) && !held.complete);
+        assert_eq!(
+            store::gathered_due(&db.conn, kind, now - 9, now - 9, 9).unwrap(),
+            ["low"]
+        );
+        assert!(store::store_gathered(&db.conn, kind, "low", &answer, now).unwrap());
+    }
+
     #[test]
     fn a_picture_nobody_was_given_is_not_fetched() {
         assert!(picture(1, true).unwrap().is_none());
