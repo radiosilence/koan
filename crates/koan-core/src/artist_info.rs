@@ -539,8 +539,17 @@ fn run() {
     loop {
         crate::quiet::wait_until_awake();
         let generation = WAKE.generation();
+        let mut again = INTERVAL;
         let ended = match walk(crate::db::pool::shared()) {
-            Ended::Through => crate::album_info::walk(crate::db::pool::shared()),
+            Ended::Through => match crate::album_info::walk(crate::db::pool::shared()) {
+                // Artists are looked up without metamuse, so new ones still
+                // ring, as does a change to where metamuse is.
+                Ended::Failed => {
+                    again = AFTER_FAILURE;
+                    Ended::Through
+                }
+                ended => ended,
+            },
             ended => ended,
         };
         match ended {
@@ -554,7 +563,7 @@ fn run() {
             Ended::NotNow if !crate::remote::covers::constrained() => continue,
             Ended::NotNow | Ended::Through => {}
         }
-        let mut seen = WAKE.wait_until(generation, INTERVAL);
+        let mut seen = WAKE.wait_until(generation, again);
         // Rung: wait for the library to rest.
         while seen != generation {
             let rang = seen;

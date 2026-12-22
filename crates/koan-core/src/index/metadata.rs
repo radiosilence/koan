@@ -116,9 +116,11 @@ fn read_tagged_file(path: &Path) -> Result<lofty::file::TaggedFile, Box<dyn std:
 
 /// The MusicBrainz release group in a file's tags. Read when an album is looked
 /// up rather than kept by the scan, which would have to read every file again
-/// to learn it.
+/// to learn it. A damaged file can panic inside lofty, as the scan allows for.
 pub fn release_group(path: &Path) -> Option<String> {
-    let file = read_tagged_file(path)
+    let read = || read_tagged_file(path).map_err(|e| e.to_string());
+    let file = std::panic::catch_unwind(std::panic::AssertUnwindSafe(read))
+        .unwrap_or_else(|_| Err("panicked while reading tags".into()))
         .inspect_err(|e| log::debug!("release group in {}: {e}", path.display()))
         .ok()?;
     file.primary_tag()

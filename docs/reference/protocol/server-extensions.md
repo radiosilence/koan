@@ -144,7 +144,7 @@ The [metamuse](../configuration.md#metamuse) service the server looks artists an
 | `koanMetamuseConnect` (**POST**, admins) | `url` and `key`, in the body only | as `koanMetamuse`. The address and key are tried first |
 | `koanMetamuseDisconnect` (**POST**, admins) | | as `koanMetamuse` |
 | `koanMetamuseArtist` | `mbid`, or `name` with up to three `album` titles | as `getArtistInfo2`, for an artist the server need not hold. `musicBrainzId` is who the name was taken for, `largeImageUrl` is the photograph at its source, and `koanImage` is false. Empty where the server has no metamuse, or it has not both a biography and a photograph |
-| `koanMetamuseAlbum` | `releaseGroup`, `mbid` (a release's), or `artist` and `title` | as `getAlbumInfo2`, for an album the server need not hold. An error where the server has no metamuse, or it is still looking |
+| `koanMetamuseAlbum` | `releaseGroup`, `mbid` (a release's), or `artist` and `title` | as `getAlbumInfo2`, for an album the server need not hold. Only on a server that also lists `koanAlbumInfo`. An error where the server has no metamuse, or it is still looking |
 
 The key is never sent back. Changing it takes an account's password or an API key, not an app password.
 
@@ -235,7 +235,7 @@ What has been written about the server's albums, asked of its [metamuse](../conf
 
 An album nothing was found for, or any album where the server has no metamuse, is an `albumInfo` without `notes`. A lookup that failed or has not finished, with nothing held, is an error (`0`), so a client does not remember it as nothing found.
 
-kōan's apps ask this for an album synced from a server listing the extension, and keep the answer for a week, or a day where there was nothing. For an album only on the device they ask `koanMetamuseAlbum`.
+kōan's apps ask this for an album synced from a server listing the extension, and keep Wikipedia's text for a week and any other answer, or none, for a day. For an album only on the device they ask `koanMetamuseAlbum`, where the server lists `koanMetamuse` as well.
 
 ### `koanCovers`
 

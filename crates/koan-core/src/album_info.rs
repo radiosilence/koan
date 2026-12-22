@@ -26,12 +26,13 @@ use crate::db::pool::Pool;
 use crate::remote::client::{SubsonicAlbumInfo, SubsonicClient, SubsonicError};
 use crate::remote::metamuse::{self, MetamuseError, Written};
 
-/// How long an answer holds, found or not. metamuse keeps its own for longer
-/// and replaces them as its sources improve, so asking it again is cheap.
+/// How long the best answer there is holds. metamuse keeps its own and
+/// replaces them as its sources improve, so asking it again is cheap.
 const ASK_AGAIN_AFTER_SECS: i64 = 7 * DAY;
-/// How long a server's miss does. It may gain a metamuse, or reach the album
-/// in its own walk, at any time.
-const SERVED_MISS_AFTER_SECS: i64 = DAY;
+/// How long anything else does, a miss included. A source of metamuse's may
+/// have been down, which its answer does not say, and a server may gain a
+/// metamuse, or reach the album in its own walk, at any time.
+const ASK_FOR_BETTER_AFTER_SECS: i64 = DAY;
 const DAY: i64 = 24 * 60 * 60;
 
 /// How long metamuse is waited for with somebody at the page.
@@ -66,11 +67,11 @@ pub struct AlbumInfo {
 }
 
 impl AlbumInfo {
-    fn is_stale(&self, now: i64, served: bool) -> bool {
-        let holds = if served && self.about.is_none() {
-            SERVED_MISS_AFTER_SECS
-        } else {
+    fn is_stale(&self, now: i64) -> bool {
+        let holds = if self.source.as_deref() == Some(metamuse::BEST_SOURCE) {
             ASK_AGAIN_AFTER_SECS
+        } else {
+            ASK_FOR_BETTER_AFTER_SECS
         };
         now - self.fetched_at > holds
     }
@@ -140,7 +141,7 @@ pub fn fetch(pool: &Pool, album_id: i64) -> Result<Option<AlbumInfo>, AlbumInfoE
         )
     };
     if let Some(held) = &held
-        && !held.is_stale(now, served.is_some())
+        && !held.is_stale(now)
     {
         return Ok(Some(held.clone()));
     }
@@ -174,11 +175,17 @@ pub fn fetch(pool: &Pool, album_id: i64) -> Result<Option<AlbumInfo>, AlbumInfoE
     }
 }
 
+/// The signed-in server, where its metamuse can be asked about albums: one that
+/// keeps metamuse without `koanAlbumInfo` answers for artists alone.
+fn keeper() -> Option<Arc<SubsonicClient>> {
+    artist_info::serving_client(crate::remote::profile::ALBUM_INFO).and(metamuse::keeper())
+}
+
 /// From the server's metamuse, or this device's where no server keeps one.
 /// `None` where there is none.
 fn look_up(subject: Subject, now: i64) -> Result<Option<AlbumInfo>, AlbumInfoError> {
     let own = &Config::cached().metamuse;
-    if let Some(server) = metamuse::keeper() {
+    if let Some(server) = keeper() {
         let answer = server.koan_metamuse_album(&subject.identified())?;
         return Ok(Some(AlbumInfo::from_server(answer, now)));
     }
@@ -283,12 +290,19 @@ fn due(conn: &Connection, now: i64, skip_remote: bool) -> rusqlite::Result<Vec<i
            LEFT JOIN album_info i ON i.album_id = al.id
           WHERE (?1 = 0 OR al.remote_id IS NULL)
             AND (i.album_id IS NULL
-                 OR i.fetched_at < ?2)
+                 OR i.fetched_at < ?2
+                 OR (i.source IS NOT ?3 AND i.fetched_at < ?4))
           ORDER BY al.added_at DESC, al.id DESC",
     )?;
-    stmt.query_map(params![skip_remote, now - ASK_AGAIN_AFTER_SECS], |row| {
-        row.get(0)
-    })?
+    stmt.query_map(
+        params![
+            skip_remote,
+            now - ASK_AGAIN_AFTER_SECS,
+            metamuse::BEST_SOURCE,
+            now - ASK_FOR_BETTER_AFTER_SECS
+        ],
+        |row| row.get(0),
+    )?
     .collect()
 }
 
@@ -297,7 +311,7 @@ fn due(conn: &Connection, now: i64, skip_remote: bool) -> rusqlite::Result<Vec<i
 /// holds itself.
 pub(crate) fn walk(pool: &Pool) -> Ended {
     let service = &Config::cached().metamuse;
-    if !service.is_set() || metamuse::keeper().is_some() {
+    if !service.is_set() || keeper().is_some() {
         return Ended::Through;
     }
     let skip_remote = artist_info::leaves_remote(crate::remote::profile::ALBUM_INFO);
@@ -318,7 +332,12 @@ pub(crate) fn walk(pool: &Pool) -> Ended {
     log::info!("album info: {} albums to look up", due.len());
     let mut unfinished = 0;
     for batch in due.chunks(BATCH) {
-        match look_up_ahead(pool, service, batch) {
+        let looked_up = look_up_ahead(pool, service, batch);
+        // Cut short, which leaves albums unfinished without anything wrong.
+        if !artist_info::may_walk() {
+            return Ended::NotNow;
+        }
+        match looked_up {
             // None of them: metamuse, or what it asks, is having trouble.
             Ok(left) if left == batch.len() => return Ended::Failed,
             Ok(left) => unfinished += left,
@@ -326,9 +345,6 @@ pub(crate) fn walk(pool: &Pool) -> Ended {
                 log::info!("album info: {e}");
                 return Ended::Failed;
             }
-        }
-        if !artist_info::may_walk() {
-            return Ended::NotNow;
         }
     }
     log::info!(
@@ -424,11 +440,15 @@ mod tests {
     }
 
     #[test]
-    fn a_servers_miss_is_asked_about_again_the_next_day() {
-        let day = 24 * 60 * 60;
-        assert!(miss(0).is_stale(2 * day, true));
-        assert!(!miss(0).is_stale(2 * day, false));
-        assert!(!written(0).is_stale(2 * day, true));
+    fn anything_but_the_best_source_is_asked_about_again_the_next_day() {
+        let next_best = AlbumInfo {
+            source: Some("Bandcamp".into()),
+            ..written(0)
+        };
+        assert!(miss(0).is_stale(2 * DAY));
+        assert!(next_best.is_stale(2 * DAY));
+        assert!(!written(0).is_stale(2 * DAY));
+        assert!(written(0).is_stale(8 * DAY));
     }
 
     #[test]
@@ -451,9 +471,9 @@ mod tests {
         let stale = album(conn, "Found long ago", 4);
         store(conn, stale, &written(days(8))).unwrap();
         let missed = album(conn, "Missed lately", 3);
-        store(conn, missed, &miss(days(5))).unwrap();
+        store(conn, missed, &miss(now - 60)).unwrap();
         let again = album(conn, "Missed a while ago", 2);
-        store(conn, again, &miss(days(10))).unwrap();
+        store(conn, again, &miss(days(2))).unwrap();
         assert_eq!(due(conn, now, false).unwrap(), [new, stale, again, old]);
 
         conn.execute(

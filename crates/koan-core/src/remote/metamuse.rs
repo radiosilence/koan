@@ -23,6 +23,12 @@ const HOLD: Duration = Duration::from_secs(8);
 /// Records named with an artist: as many as metamuse reads.
 pub const MAX_ALBUMS: usize = 3;
 
+/// The source of descriptions metamuse puts before every other.
+pub const BEST_SOURCE: &str = "Wikipedia";
+/// The most characters metamuse takes in a name. It refuses the whole request
+/// over a longer one.
+const MAX_NAME: usize = 500;
+
 const ARTIST: &str = "query($who: [ArtistRef!]!, $wait: Int!) {
   artists(refs: $who, waitMs: $wait) {
     retryAfterMs
@@ -252,6 +258,7 @@ pub fn albums(
     let until = Instant::now() + patience;
     let mut answered = false;
     while !left.is_empty() && go_on() {
+        let name = |name: &str| (name.chars().count() <= MAX_NAME).then(|| name.to_owned());
         let which: Vec<_> = left
             .iter()
             .filter_map(|&i| albums.get(i))
@@ -259,8 +266,8 @@ pub fn albums(
                 json!({
                     "releaseGroupMbid": a.release_group,
                     "releaseMbid": a.release,
-                    "artist": a.artist,
-                    "title": a.title,
+                    "artist": name(&a.artist),
+                    "title": name(&a.title),
                 })
             })
             .collect();
@@ -317,7 +324,7 @@ fn read_album(lookup: AlbumLookup) -> Written {
             .find(|t| !t.text.trim().is_empty())
     });
     match text {
-        Some(text) if lookup.retry_after_ms.is_none() || text.source == "Wikipedia" => {
+        Some(text) if lookup.retry_after_ms.is_none() || text.source == BEST_SOURCE => {
             Written::Text(text)
         }
         None if lookup.retry_after_ms.is_none() => Written::Nothing,
@@ -640,7 +647,8 @@ mod tests {
             url,
             key: String::new(),
         };
-        let asked = ["One", "Two", "Three"].map(|title| Album {
+        let too_long = "9".repeat(MAX_NAME + 1);
+        let asked = ["One", "Two", &too_long].map(|title| Album {
             title: title.into(),
             ..Default::default()
         });
@@ -654,6 +662,7 @@ mod tests {
         };
         assert_eq!(written, [by("Wikipedia"), by("Discogs"), Written::Nothing]);
         let sent = served.join().unwrap();
+        assert!(!sent[0].contains(&too_long), "it would refuse them all");
         assert!(
             sent[1].contains("Two") && !sent[1].contains("One"),
             "{}",
