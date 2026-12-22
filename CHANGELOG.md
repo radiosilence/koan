@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.82.0
+
+### Added
+
+- **Artists can be looked up at a [metamuse](https://github.com/radiosilence/metamuse) service.** With its address in Settings → Integrations, or in `[metamuse]`, biographies and photographs come from there, and are looked up at MusicBrainz and Wikimedia as before when it lacks either. A kōan server keeps the address and key for every device signed in to it, and only an admin changes them. An artist whose tags carry no MusicBrainz id is asked about by name with the titles of their records, which tells apart artists who share a name.
+
+### Changed
+
+- **Syncing fetches only what changed.** From a kōan server, the apps' own syncs and a listing pulled to refresh it now fetch the albums added or changed and the songs removed since the last sync, through the new `koanChanges` extension, where one new record used to cost a walk of the whole library. The Sync buttons and `koan remote sync` still walk all of it, as does the first sync after the server is updated. Other Subsonic servers are synced as before, and a pull from one walks the whole library.
+- **Full frame rate in Low Power Mode.** Scrolling and dragging keep the display's rate there instead of dropping to 30 fps. Decorative motion still stands still.
+- **Save is now Offline.** Keeping music on a device is called offlining it: Offline, Offlined and Unoffline replace Save, Saved and Unsave in the menus, on the page that lists it and in Settings, in every app. The disk icons stay, and presets, playlists and patterns are still saved.
+
+### Fixed
+
+- **Remote downloads.** The downloads view follows the controlled player and returns to local transfers when control ends.
+- **Smooth drags and no stray taps on iPhone and iPad.** Pulling a page past its end no longer stutters in Low Power Mode or when the phone is hot, and swiping back follows the finger at the display's full rate while the wash drifts. A quick swipe home or to another app is no longer taken as a tap on the queue, which changed the song, and a queue row half swiped when the system takes the touch goes back rather than being removed.
+- **On Linux, the desktop app now draws the drifting background colours and animated controls.** A reserved word kept every shader from compiling, so the desktop showed through the window.
+- **No hitch on the first pull, swipe back or sheet.** On macOS and iOS the shaders are compiled in the background as kōan opens. The first use of each after a launch used to stand still while its shader was compiled.
+- **A synced library no longer falls behind without noticing.** Pulling a listing to refresh it walks the library whenever the server could not say what changed. A server that times out when asked what it supports is asked again at the next sync, where kōan's own features were turned off until the app next connected. Album and artist details that could not be saved are fetched again. The app and `koan remote sync` running at the same time no longer leave old details recorded as up to date.
+- **A dragged song scrolls its list.** Holding a song at the top or foot of the queue or a playlist scrolls the list under it, faster the nearer the edge, so it can be moved further than the rows on screen.
+- **Pages spring back in Low Power Mode.** A page pulled past its end, swiped back or let go part way moves back into place on iPhone and iPad in Low Power Mode, rather than jumping there.
+- **Metamuse in Settings is always the one in use.** An app signed in to a kōan server that keeps metamuse uses only the server's, and Integrations follows a change of account, or one made elsewhere. A failed lookup no longer tells other accounts the service's address.
+
+### Internal
+
+- **SQLite.** Preserve the missing-track response for scrobble batches with rusqlite 0.44.
+- **Dependencies are updated.** Every crate moves to its newest compatible release that is at least three days old. The audit also reads the site's lockfile.
+- **Pull requests skip the audit and builds.** Pull requests run formatting, lint and tests; the security audit and the koan.rocks prerender and image run on `main`.
+- **`CLAUDE.md` states again the rules its shortening left out.** They cover downloads, scans, database reads, background work, devices on the network, read-only playlists and pull request CI. Its roadmap no longer points at a closed issue.
+- **The phone walk drags a song in every list.** Its `carry` steps lift a song in the queue, in a playlist and with the selection bar up, and say when none was lifted.
+- **`CLAUDE.md` holds only what every session needs.** It had grown to 100 KB, most of it tables repeating the modules' own docs, and was loaded into every agent session. The tables are gone, and the rules for the GUI, the server, the Apple apps and the web kit are in a `CLAUDE.md` in each directory, read only when working there.
+
 ## 0.81.0
 
 ### Fixed
