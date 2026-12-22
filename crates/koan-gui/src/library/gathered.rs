@@ -195,7 +195,11 @@ fn credit(i: usize, review: &Review) -> Stack {
             Some(url) => link(("review", i), publication)
                 .on_click(move |_, _, cx| cx.open_url(&url))
                 .into_any_element(),
-            None => Text::new(Type::Control)
+            // Said aloud too: text alone is not.
+            None => div()
+                .id(("review", i))
+                .role(a11y::Role::Label)
+                .aria_label(publication.clone())
                 .child(publication)
                 .into_any_element(),
         })
