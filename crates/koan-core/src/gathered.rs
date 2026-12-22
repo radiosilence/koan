@@ -1,6 +1,6 @@
-//! What else metamuse has gathered about an artist or album beside the text
-//! their pages open with (`artist_info`, `album_info`): reviews, further
-//! pictures, controversies.
+//! What metamuse has gathered about an artist or album: reviews, pictures,
+//! controversies, and the text and photograph their pages open with, which are
+//! kept on as `artist_info` and `album_info`.
 //!
 //! A koan server asks metamuse about its whole library ahead of time (`fill`)
 //! and keeps the answers (`queries::gathered`). A device signed in to it holds
@@ -91,6 +91,7 @@ pub struct Picture {
 /// controversies are written up.
 pub fn artist(pool: &Pool, artist_id: i64) -> Result<Found, GatheredError> {
     if let Some(gathered) = kept(pool, GatheredKind::Artist, artist_id)? {
+        keep_text_unread(pool, GatheredKind::Artist, artist_id, &gathered)?;
         let held = artist_info::cached(&pool.get()?.conn, artist_id)?;
         let heading = held.and_then(|held| held.image_url);
         return Ok(found(gathered, heading.as_deref()));
@@ -110,6 +111,7 @@ pub fn artist(pool: &Pool, artist_id: i64) -> Result<Found, GatheredError> {
 /// Reviews of the album. Its cover is the library's own, so no pictures.
 pub fn album(pool: &Pool, album_id: i64) -> Result<Found, GatheredError> {
     if let Some(gathered) = kept(pool, GatheredKind::Album, album_id)? {
+        keep_text_unread(pool, GatheredKind::Album, album_id, &gathered)?;
         let mut found = found(gathered, None);
         found.pictures.clear();
         return Ok(found);
@@ -121,6 +123,61 @@ pub fn album(pool: &Pool, album_id: i64) -> Result<Found, GatheredError> {
     let mut found = found(ask(&About::Album(&subject.identified()))?, None);
     found.pictures.clear();
     Ok(found)
+}
+
+/// Keep what `gathered` has of the text and photograph where pages read them,
+/// for every artist or album `uid` names here. True where `photo_replaced` is
+/// to be said once this is committed.
+fn keep_text(
+    conn: &rusqlite::Connection,
+    kind: GatheredKind,
+    uid: &str,
+    gathered: &Gathered,
+    now: i64,
+) -> Result<bool, GatheredError> {
+    let mut replaced = false;
+    for id in store::gathered_subjects(conn, kind, uid)? {
+        match kind {
+            GatheredKind::Artist => {
+                replaced |= artist_info::keep_gathered(conn, id, gathered, now)?;
+            }
+            GatheredKind::Album => album_info::keep_gathered(conn, id, gathered, now)?,
+        }
+    }
+    Ok(replaced)
+}
+
+/// As `keep_text`, for a page with no text: the answer came before the library
+/// had the artist or album, or before a lookup that found nothing.
+fn keep_text_unread(
+    pool: &Pool,
+    kind: GatheredKind,
+    id: i64,
+    gathered: &Gathered,
+) -> Result<(), GatheredError> {
+    let db = pool.get()?;
+    let now = crate::clock::unix_secs();
+    let wants = |held: Option<bool>| match held {
+        None => true,
+        Some(has_text) => !has_text && gathered.text.is_some(),
+    };
+    match kind {
+        GatheredKind::Artist => {
+            let held = artist_info::cached(&db.conn, id)?;
+            if wants(held.map(|held| held.bio.is_some()))
+                && artist_info::keep_gathered(&db.conn, id, gathered, now)?
+            {
+                artist_info::photo_replaced();
+            }
+        }
+        GatheredKind::Album => {
+            let held = album_info::cached(&db.conn, id)?;
+            if wants(held.map(|held| held.about.is_some())) {
+                album_info::keep_gathered(&db.conn, id, gathered, now)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// How this device stands to the server it is signed in to.
@@ -187,8 +244,13 @@ fn kept(pool: &Pool, kind: GatheredKind, id: i64) -> Result<Option<Gathered>, Ga
             if now.complete {
                 let db = pool.get()?;
                 let tx = crate::db::queries::write_transaction(&db.conn)?;
-                store::store_gathered(&tx, kind, &uid, &now, crate::clock::unix_secs())?;
+                let at = crate::clock::unix_secs();
+                store::store_gathered(&tx, kind, &uid, &now, at)?;
+                let replaced = keep_text(&tx, kind, &uid, &now, at)?;
                 tx.commit()?;
+                if replaced {
+                    artist_info::photo_replaced();
+                }
             }
             Ok(Some(now))
         }
@@ -310,6 +372,7 @@ pub fn follow(
         }
         let page = client.koan_gathered_changes(since.as_deref())?;
         let now = crate::clock::unix_secs();
+        let mut replaced = false;
         {
             let db = pool.get()?;
             let tx = crate::db::queries::write_transaction(&db.conn)?;
@@ -317,6 +380,7 @@ pub fn follow(
                 // A kind from a later server is passed over.
                 if let Some(kind) = GatheredKind::parse(&entry.kind) {
                     any |= store::store_gathered(&tx, kind, &entry.id, &entry.gathered, now)?;
+                    replaced |= keep_text(&tx, kind, &entry.id, &entry.gathered, now)?;
                 }
             }
             store::set_gathered_cursor(&tx, url, username, page.version.as_deref())?;
@@ -324,6 +388,9 @@ pub fn follow(
         }
         if !page.entry.is_empty() {
             crate::signal::gathered_written().bump();
+        }
+        if replaced {
+            artist_info::photo_replaced();
         }
         if !page.more || page.version == since {
             return Ok(any);

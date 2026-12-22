@@ -53,6 +53,9 @@ const GATHERED_ARTIST: &str = "query($about: [ArtistRef!]!, $wait: Int!) {
   found: artists(refs: $about, waitMs: $wait) {
     retryAfterMs
     entity: artist {
+      mbid
+      unavailable
+      biographies { text source url }
       images { url thumbnailUrl width height kind source credit licence }
       controversies { heading text source url }
     }
@@ -63,6 +66,8 @@ const GATHERED_ALBUM: &str = "query($about: [AlbumRef!]!, $wait: Int!) {
   found: albums(refs: $about, waitMs: $wait) {
     retryAfterMs
     entity: album {
+      unavailable
+      descriptions { text source url }
       reviews { publication url rating author publishedAt excerpt text }
       controversies { heading text source url }
     }
@@ -197,8 +202,12 @@ pub enum About<'a> {
     Album(&'a Album),
 }
 
-/// Everything beside the text a page opens with. Read alike from metamuse and
-/// from a server passing it on.
+/// Which question `Gathered` is the answer to. Raised with each part added to
+/// it, so that what was answered before is asked about again.
+pub(crate) const ASKS: u32 = 2;
+
+/// Everything a page shows of an artist or album that is not the library's own.
+/// Read alike from metamuse and from a server passing it on.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Gathered {
@@ -208,8 +217,27 @@ pub struct Gathered {
     pub pictures: Vec<GatheredPicture>,
     #[serde(rename = "controversy")]
     pub controversies: Vec<Controversy>,
+    /// Whether what is missing is known not to exist: metamuse knew who or what
+    /// was meant, and heard from every source.
+    pub certain: bool,
+    /// The biography, or the album's description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<Text>,
+    /// The photograph that heads an artist's page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub portrait: Option<Portrait>,
+    /// Whom metamuse took the artist to be. Beside the answer and not in the
+    /// library, whose ids are those the music is tagged with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mbid: Option<String>,
     /// False while sources have yet to answer.
     pub complete: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Portrait {
+    pub url: String,
+    pub credit: String,
 }
 
 impl Gathered {
@@ -221,7 +249,16 @@ impl Gathered {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.reviews.is_empty() && self.pictures.is_empty() && self.controversies.is_empty()
+        self.reviews.is_empty()
+            && self.pictures.is_empty()
+            && self.controversies.is_empty()
+            && self.text.is_none()
+            && self.portrait.is_none()
+    }
+
+    /// Whether a missing text or photograph means that there is none.
+    pub fn is_the_last_word(&self) -> bool {
+        self.complete && self.certain
     }
 
     /// Whether `other` holds the same, complete or not.
@@ -229,6 +266,9 @@ impl Gathered {
         self.reviews == other.reviews
             && self.pictures == other.pictures
             && self.controversies == other.controversies
+            && self.certain == other.certain
+            && self.text == other.text
+            && self.portrait == other.portrait
     }
 }
 
@@ -326,6 +366,14 @@ struct GatheredLookup {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct GatheredEntity {
+    mbid: Option<String>,
+    /// The sources that could not be asked. Absent from a metamuse before 0.9,
+    /// which does not say.
+    unavailable: Option<Vec<String>>,
+    /// Of an artist.
+    biographies: Vec<Text>,
+    /// Of an album.
+    descriptions: Vec<Text>,
     reviews: Vec<WholeReview>,
     images: Vec<Image>,
     controversies: Vec<Controversy>,
@@ -371,7 +419,7 @@ struct Found {
 }
 
 /// Something written, and the page it is from.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Text {
     pub text: String,
     pub source: String,
@@ -477,19 +525,11 @@ pub fn artist(
 /// the one Wikidata names for the artist before any other. True where neither
 /// can be bettered.
 fn read(found: Found) -> (Artist, bool) {
-    let bio = found
-        .biographies
-        .into_iter()
-        .find(|t| !t.text.trim().is_empty());
-    let mut photos: Vec<Image> = found
-        .images
-        .into_iter()
-        .filter(|i| i.kind == "PHOTO")
-        .collect();
-    photos.sort_by_key(|i| i.source != COMMONS);
-    let photo = photos.into_iter().next();
+    let bio = first_written(found.biographies);
+    let photo = portrait(&found.images);
     let best = bio.as_ref().is_some_and(|t| t.source == BEST_SOURCE)
-        && photo.as_ref().is_some_and(|i| i.source == COMMONS);
+        && photo.is_some_and(|i| i.source == COMMONS);
+    let photo = photo.map(portrayed);
     let mut known = Artist {
         mbid: Some(found.mbid),
         ..Default::default()
@@ -499,13 +539,34 @@ fn read(found: Found) -> (Artist, bool) {
         known.bio_url = Some(bio.url).filter(|url| !url.is_empty());
     }
     if let Some(photo) = photo {
-        known.image_credit = credit(photo.credit, photo.licence).or(Some(photo.source));
-        known.image_url = Some(photo.thumbnail_url.unwrap_or(photo.url));
+        known.image_credit = Some(photo.credit);
+        known.image_url = Some(photo.url);
     }
     (known, best)
 }
 
-/// What metamuse has gathered beside the text, asked once and held for up to
+/// The first with anything in it, by metamuse's order of preference.
+fn first_written(texts: Vec<Text>) -> Option<Text> {
+    texts.into_iter().find(|t| !t.text.trim().is_empty())
+}
+
+/// The photograph Wikidata names for the artist, before any other.
+fn portrait(images: &[Image]) -> Option<&Image> {
+    images
+        .iter()
+        .filter(|i| i.kind == "PHOTO")
+        .min_by_key(|i| i.source != COMMONS)
+}
+
+fn portrayed(photo: &Image) -> Portrait {
+    Portrait {
+        url: photo.thumbnail_url.as_ref().unwrap_or(&photo.url).clone(),
+        credit: credit(photo.credit.clone(), photo.licence.clone())
+            .unwrap_or_else(|| photo.source.clone()),
+    }
+}
+
+/// What metamuse has gathered, asked once and held for up to
 /// `wait` while its sources answer.
 pub fn gathered(
     service: &MetamuseConfig,
@@ -547,19 +608,32 @@ fn gathered_page(
     about: &[serde_json::Value],
     wait: Duration,
 ) -> Result<Vec<Gathered>, MetamuseError> {
-    let answer = ask::<GatheredAnswer>(
-        service,
-        &json!({ "query": query, "variables": {
-            "about": about,
-            "wait": u64::try_from(wait.min(HOLD).as_millis()).unwrap_or(0),
-        } }),
-    )?;
+    let put = |query: &str| {
+        ask::<GatheredAnswer>(
+            service,
+            &json!({ "query": query, "variables": {
+                "about": about,
+                "wait": u64::try_from(wait.min(HOLD).as_millis()).unwrap_or(0),
+            } }),
+        )
+    };
+    let answer = match put(query) {
+        // One from before 0.9.
+        Err(MetamuseError::Refused(why)) if why.contains("unavailable") => {
+            put(&query.replace("      unavailable\n", ""))
+        }
+        answer => answer,
+    }?;
     Ok(answer.found.into_iter().map(read_gathered).collect())
 }
 
 fn read_gathered(lookup: GatheredLookup) -> Gathered {
     let entity = lookup.entity.unwrap_or_default();
     Gathered {
+        text: first_written(entity.biographies).or(first_written(entity.descriptions)),
+        portrait: portrait(&entity.images).map(portrayed),
+        mbid: entity.mbid,
+        certain: entity.unavailable.is_some_and(|u| u.is_empty()),
         reviews: entity
             .reviews
             .into_iter()
@@ -672,11 +746,7 @@ pub fn albums(
 /// every source a better one may come, though none is put before Wikipedia, and
 /// with `refresh` even that may be what it held before.
 fn read_album(lookup: AlbumLookup, refresh: bool) -> Written {
-    let text = lookup.album.and_then(|a| {
-        a.descriptions
-            .into_iter()
-            .find(|t| !t.text.trim().is_empty())
-    });
+    let text = lookup.album.and_then(|a| first_written(a.descriptions));
     match text {
         Some(text)
             if lookup.retry_after_ms.is_none() || (text.source == BEST_SOURCE && !refresh) =>
@@ -868,6 +938,22 @@ fn credit(author: Option<String>, licence: Option<String>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blank_is_certain_only_where_every_source_answered() {
+        let read = |lookup| read_gathered(serde_json::from_value(lookup).unwrap());
+        let of = |entity, retry: Option<u64>| {
+            read(serde_json::json!({ "retryAfterMs": retry, "entity": entity }))
+        };
+        let certain = serde_json::json!({ "unavailable": [] });
+        assert!(of(certain.clone(), None).is_the_last_word());
+        assert!(!of(certain, Some(1000)).is_the_last_word());
+        let down = serde_json::json!({ "unavailable": ["Deezer"] });
+        assert!(!of(down, None).is_the_last_word());
+        // One that does not say, and one that does not know who is meant.
+        assert!(!of(serde_json::json!({}), None).is_the_last_word());
+        assert!(!of(serde_json::Value::Null, None).is_the_last_word());
+    }
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
 

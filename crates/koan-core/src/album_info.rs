@@ -187,8 +187,7 @@ fn look(pool: &Pool, album_id: i64, refresh: bool) -> Result<Option<AlbumInfo>, 
             Ok(answer) if answer.koan_asked == Some(false) => return Ok(held),
             Ok(answer) => {
                 let info = AlbumInfo::from_server(answer, now);
-                store(&pool.get()?.conn, album_id, &info)?;
-                return Ok(Some(info));
+                return keep_found(pool, album_id, held.as_ref(), info).map(Some);
             }
             Err(e) if refresh => return Err(e.into()),
             // Asked of metamuse instead, as for an album only this device has.
@@ -196,10 +195,7 @@ fn look(pool: &Pool, album_id: i64, refresh: bool) -> Result<Option<AlbumInfo>, 
         }
     }
     match look_up(subject, now, refresh) {
-        Ok(Some(info)) => {
-            store(&pool.get()?.conn, album_id, &info)?;
-            Ok(Some(info))
-        }
+        Ok(Some(info)) => keep_found(pool, album_id, held.as_ref(), info).map(Some),
         Ok(None) => Ok(held),
         Err(e) => {
             log::info!("album info for {album_id}: {e}");
@@ -265,6 +261,53 @@ fn store(conn: &Connection, album_id: i64, info: &AlbumInfo) -> rusqlite::Result
         params![album_id, info.about, info.url, info.source, info.fetched_at],
     )?;
     Ok(())
+}
+
+/// Store `info`, found by a lookup that began with `held`, unless what was
+/// gathered was finished with meanwhile, which is the later word. Gives what is
+/// then held.
+fn keep_found(
+    pool: &Pool,
+    album_id: i64,
+    held: Option<&AlbumInfo>,
+    info: AlbumInfo,
+) -> Result<AlbumInfo, AlbumInfoError> {
+    let db = pool.get()?;
+    let tx = crate::db::queries::write_transaction(&db.conn)?;
+    if let Some(later) = cached(&tx, album_id)?
+        && Some(&later) != held
+        && later.fetched_at >= info.fetched_at
+    {
+        return Ok(later);
+    }
+    store(&tx, album_id, &info)?;
+    tx.commit()?;
+    Ok(info)
+}
+
+/// Keep the description among what was gathered. The last word stands as it is,
+/// none included. An unfinished answer replaces none that is held, since a
+/// better source may yet answer, and a lookup is still due.
+pub(crate) fn keep_gathered(
+    conn: &Connection,
+    album_id: i64,
+    gathered: &metamuse::Gathered,
+    now: i64,
+) -> rusqlite::Result<()> {
+    let last_word = gathered.is_the_last_word();
+    let may_replace =
+        gathered.complete || cached(conn, album_id)?.is_none_or(|held| held.about.is_none());
+    if !last_word && (gathered.text.is_none() || !may_replace) {
+        return Ok(());
+    }
+    let text = gathered.text.as_ref();
+    let info = AlbumInfo {
+        about: text.map(|t| t.text.clone()),
+        url: text.map(|t| t.url.clone()),
+        source: text.map(|t| t.source.clone()),
+        fetched_at: if gathered.complete { now } else { 0 },
+    };
+    store(conn, album_id, &info)
 }
 
 // --- Looking up ------------------------------------------------------------

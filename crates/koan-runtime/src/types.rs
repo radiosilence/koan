@@ -1334,7 +1334,7 @@ pub struct ImportSummary {
 
 /// An artist beyond the library: what has been written about them and
 /// whether there is a photograph to ask for.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ArtistInfo {
     pub bio: Option<String>,
     /// The article the biography opens, for reading on and for credit.
@@ -1363,7 +1363,7 @@ impl From<koan_core::artist_info::ArtistInfo> for ArtistInfo {
 
 /// What has been written about an album, and the page it is from, which is
 /// linked wherever the text is shown.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct AlbumInfo {
     pub about: Option<String>,
     pub url: Option<String>,

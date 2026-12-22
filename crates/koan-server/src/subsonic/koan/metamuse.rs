@@ -336,7 +336,20 @@ fn gathered_onto(node: XmlNode, gathered: &metamuse::Gathered) -> XmlNode {
             .attr("source", &c.source)
             .attr("url", &c.url)
     });
+    let text = gathered.text.iter().map(|t| {
+        XmlNode::new(Tag::Text)
+            .attr("text", &t.text)
+            .attr("source", &t.source)
+            .attr("url", &t.url)
+    });
+    let portrait = gathered.portrait.iter().map(|p| {
+        XmlNode::new(Tag::Portrait)
+            .attr("url", &p.url)
+            .attr("credit", &p.credit)
+    });
+    let node = text.chain(portrait).fold(node, XmlNode::child);
     node.attr_bool("complete", gathered.complete)
+        .attr_bool("certain", gathered.certain)
         .list(Tag::Review, reviews)
         .list(Tag::Picture, pictures)
         .list(Tag::Controversy, controversies)
@@ -344,7 +357,9 @@ fn gathered_onto(node: XmlNode, gathered: &metamuse::Gathered) -> XmlNode {
 
 #[cfg(test)]
 mod tests {
-    use koan_core::remote::metamuse::{Controversy, Gathered, GatheredPicture, Review};
+    use koan_core::remote::metamuse::{
+        Controversy, Gathered, GatheredPicture, Portrait, Review, Text,
+    };
 
     use crate::subsonic::testing::*;
 
@@ -406,6 +421,17 @@ mod tests {
                 source: "Wikipedia".into(),
                 url: "https://w".into(),
             }],
+            text: Some(Text {
+                text: "Low were a band.".into(),
+                source: "Discogs".into(),
+                url: "https://d".into(),
+            }),
+            portrait: Some(Portrait {
+                url: "https://p".into(),
+                credit: "A. Person".into(),
+            }),
+            certain: true,
+            mbid: None,
             complete: false,
         };
         let sent = super::gathered_node(&gathered).to_json_value();

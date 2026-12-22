@@ -27,10 +27,16 @@ use crate::{album_info, artist_info};
 const UNFINISHED_AGAIN: Duration = Duration::from_secs(15 * 60);
 /// It does not say when a finished answer has since been bettered.
 const FINISHED_AGAIN: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// Nor does it renew before this an answer that some source is missing from.
+const UNCERTAIN_AGAIN: Duration = Duration::from_secs(6 * 60 * 60);
 /// Between one large question and the next.
 const PACE: Duration = Duration::from_secs(1);
 /// After metamuse failed to answer.
-const AFTER_FAILURE: Duration = Duration::from_secs(10 * 60);
+const AFTER_FAILURE: [Duration; 3] = [
+    Duration::from_secs(30),
+    Duration::from_secs(2 * 60),
+    Duration::from_secs(10 * 60),
+];
 
 /// How often what somebody waits for is asked about, and for how long.
 const WANTED_AGAIN: Duration = Duration::from_secs(3);
@@ -117,16 +123,19 @@ fn run(pool: &Pool) {
     crate::signal::forward(crate::signal::config_changed(), tx, || Rung::Config);
     // `None` with nothing more to ask until it is woken.
     let mut next = Some(Instant::now());
-    let mut failed = false;
+    let mut failures = 0;
     loop {
         let wait = if asks() {
             ask_for_pages(pool, &Config::cached().metamuse);
             if next.is_some_and(|at| at <= Instant::now()) {
                 let asked = ask_the_next(pool, &Config::cached().metamuse);
-                failed = asked.is_err();
+                failures = if asked.is_err() { failures + 1 } else { 0 };
                 let rest = asked.unwrap_or_else(|e| {
                     log::info!("gathering from metamuse: {e}");
-                    Some(AFTER_FAILURE)
+                    AFTER_FAILURE
+                        .get(failures - 1)
+                        .or(AFTER_FAILURE.last())
+                        .copied()
                 });
                 next = rest.map(|rest| Instant::now() + rest);
             }
@@ -156,7 +165,7 @@ fn run(pool: &Pool) {
                 Rung::Wanted => {}
                 // Not while metamuse is failing, which the library says
                 // nothing about.
-                Rung::Library if failed => {}
+                Rung::Library if failures > 0 => {}
                 Rung::Library => {
                     let settled = Instant::now() + SETTLE;
                     next = Some(next.map_or(settled, |at| at.min(settled)));
@@ -300,10 +309,17 @@ fn ask(
     let db = pool.get()?;
     let tx =
         rusqlite::Transaction::new_unchecked(&db.conn, rusqlite::TransactionBehavior::Immediate)?;
-    let (mut news, mut awaited) = (false, false);
+    let (mut news, mut awaited, mut replaced) = (false, false, false);
     for (uid, gathered) in answers {
-        if store::store_gathered(&tx, kind, &uid, &gathered, now)? {
+        // As though asked long enough ago to fall due with the finished ones.
+        let asked_at = if gathered.complete && !gathered.certain {
+            now - (FINISHED_AGAIN - UNCERTAIN_AGAIN).as_secs() as i64
+        } else {
+            now
+        };
+        if store::store_gathered(&tx, kind, &uid, &gathered, asked_at)? {
             news = true;
+            replaced |= super::keep_text(&tx, kind, &uid, &gathered, now)?;
             awaited |= WANTED.lock().0.contains_key(&(kind, uid.clone()));
         }
         if gathered.complete {
@@ -316,6 +332,9 @@ fn ask(
     }
     if awaited {
         crate::signal::gathered_awaited().bump();
+    }
+    if replaced {
+        artist_info::photo_replaced();
     }
     Ok(whole)
 }
@@ -472,6 +491,96 @@ mod tests {
         assert_eq!(ask(&["trust"]), ["trust"]);
         asked.join().unwrap();
         assert_eq!(ask(&["gone"]), ["gone"], "no longer in the library");
+    }
+
+    /// The biography and photograph are kept where a page reads them, and an
+    /// unfinished answer that has neither leaves them there.
+    #[test]
+    fn the_text_and_photograph_are_kept_for_the_page() {
+        let (_dir, pool) = library();
+        let entity = serde_json::json!({
+            "biographies": [
+                { "text": " ", "source": "Wikipedia", "url": "https://w" },
+                { "text": "A trio.", "source": "Discogs", "url": "https://d" },
+            ],
+            "images": [
+                { "url": "https://a", "thumbnailUrl": null, "kind": "PHOTO",
+                  "source": "Deezer", "credit": null, "licence": null },
+                { "url": "https://b", "thumbnailUrl": "https://b/s", "kind": "PHOTO",
+                  "source": "Wikimedia Commons", "credit": "P", "licence": "CC0" },
+            ],
+            "controversies": [],
+        });
+        let (service, asked) = metamuse(vec![
+            found(entity, None),
+            found(serde_json::Value::Null, Some(1000)),
+        ]);
+        for _ in 0..2 {
+            ask(&pool, &service, GatheredKind::Artist, &["low".to_owned()]).unwrap();
+            let held = artist_info::cached(&pool.get().unwrap().conn, 1)
+                .unwrap()
+                .unwrap();
+            assert_eq!(held.bio.as_deref(), Some("A trio."));
+            assert_eq!(held.bio_url.as_deref(), Some("https://d"));
+            assert_eq!(held.image_url.as_deref(), Some("https://b/s"));
+            assert_eq!(held.image_credit.as_deref(), Some("P · CC0"));
+        }
+        asked.join().unwrap();
+    }
+
+    /// Whom an artist asked about by name was taken for is kept with the answer.
+    /// The library's own id is what the music is tagged with.
+    #[test]
+    fn a_match_by_name_gives_the_library_no_id() {
+        let (_dir, pool) = library();
+        let db = pool.get().unwrap();
+        db.conn
+            .execute("UPDATE artists SET mbid = NULL", [])
+            .unwrap();
+        let entity = serde_json::json!({ "mbid": "found", "controversies": [] });
+        let (service, asked) = metamuse(vec![found(entity, None)]);
+        ask(&pool, &service, GatheredKind::Artist, &["low".to_owned()]).unwrap();
+        asked.join().unwrap();
+        let mbid: Option<String> = db
+            .conn
+            .query_row("SELECT mbid FROM artists WHERE uid = 'low'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(mbid, None);
+        let held = store::gathered_of(&db.conn, GatheredKind::Artist, "low").unwrap();
+        assert_eq!(held.unwrap().mbid.as_deref(), Some("found"));
+    }
+
+    /// A lesser source that answers first does not displace what is held; it
+    /// does once the better ones are known to have nothing.
+    #[test]
+    fn an_unfinished_answer_displaces_no_text() {
+        let (_dir, pool) = library();
+        let of = |entity: &str, text: &str, retry| {
+            let texts = serde_json::json!([{ "text": text, "source": "S", "url": "https://s" }]);
+            found(serde_json::json!({ entity: texts }), retry)
+        };
+        for (kind, uid, entity) in [
+            (GatheredKind::Artist, "low", "biographies"),
+            (GatheredKind::Album, "trust", "descriptions"),
+        ] {
+            let (service, asked) = metamuse(vec![
+                of(entity, "held", None),
+                of(entity, "lesser", Some(1000)),
+                of(entity, "final", None),
+            ]);
+            for expected in ["held", "held", "final"] {
+                ask(&pool, &service, kind, &[uid.to_owned()]).unwrap();
+                let db = pool.get().unwrap();
+                let text = match kind {
+                    GatheredKind::Artist => artist_info::cached(&db.conn, 1).unwrap().unwrap().bio,
+                    GatheredKind::Album => album_info::cached(&db.conn, 1).unwrap().unwrap().about,
+                };
+                assert_eq!(text.as_deref(), Some(expected), "{kind:?}");
+            }
+            asked.join().unwrap();
+        }
     }
 
     #[test]

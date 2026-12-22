@@ -14,12 +14,13 @@
 //! (`start`) here, for the library's artists that have a MusicBrainz id, newest
 //! first, and it keeps each photograph on disk.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use parking_lot::Mutex;
+use parking_lot::{Mutex, MutexGuard};
 use rusqlite::{Connection, OptionalExtension, params};
 use thiserror::Error;
 
@@ -270,8 +271,7 @@ fn look(
                 if when == Look::Afresh && !asked && info.lacks(held.as_ref()) {
                     return Err(ArtistInfoError::Nothing);
                 }
-                keep_found(pool, artist_id, held.as_ref(), &info)?;
-                return Ok(Some(info));
+                return keep_found(pool, artist_id, held.as_ref(), info).map(Some);
             }
             Err(ArtistInfoError::Nowhere)
                 if metamuse::keeper().is_some() && asker != Asker::Walk =>
@@ -320,10 +320,7 @@ fn look(
         Ok((info, _)) if when == Look::Afresh && info.lacks(held.as_ref()) => {
             Err(ArtistInfoError::Nothing)
         }
-        Ok((info, _)) => {
-            keep_found(pool, artist_id, held.as_ref(), &info)?;
-            Ok(Some(info))
-        }
+        Ok((info, _)) => keep_found(pool, artist_id, held.as_ref(), info).map(Some),
         Err(e) => {
             if matches!(e, ArtistInfoError::Unfinished) {
                 log::debug!("artist info for {artist_id}: {e}");
@@ -778,7 +775,13 @@ fn walk(pool: &Pool) -> Ended {
                 }
                 Err(e) => log::warn!("dropping artists with nothing in the library: {e}"),
             }
-            match due(&db.conn, crate::clock::unix_secs(), skip_remote) {
+            let due = due(&db.conn, crate::clock::unix_secs(), skip_remote).and_then(|mut due| {
+                let unkept = unkept(&db.conn, skip_remote)?;
+                let listed: HashSet<i64> = due.iter().copied().collect();
+                due.extend(unkept.into_iter().filter(|id| !listed.contains(id)));
+                Ok(due)
+            });
+            match due {
                 Ok(due) => due,
                 Err(e) => {
                     log::warn!("artist info: {e}");
@@ -903,11 +906,43 @@ fn look_up_ahead(pool: &Pool, artist_id: i64) -> Result<(), ArtistInfoError> {
         match photo::download(&photo::client(), &url) {
             Ok(bytes) => keep(&uid, &url, &bytes),
             // Looked up again when a page asks for it (`image`).
-            Err(e) if e.refused() => log::debug!("artist {artist_id}'s photo was refused: {e}"),
+            Err(e) if e.refused() => {
+                log::debug!("artist {artist_id}'s photo was refused: {e}");
+                refused().insert(url);
+            }
             Err(e) => return Err(e.into()),
         }
     }
     Ok(())
+}
+
+/// Addresses that refused the walk since this process started.
+fn refused() -> MutexGuard<'static, HashSet<String>> {
+    static REFUSED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+    REFUSED.lock()
+}
+
+/// The artists whose photograph is known and not kept, as when it came with what
+/// was gathered. `skip_remote` as for `due`.
+fn unkept(conn: &Connection, skip_remote: bool) -> rusqlite::Result<Vec<i64>> {
+    let mut stmt = conn.prepare(
+        "SELECT a.id, a.uid, i.image_url FROM artists a
+           JOIN artist_info i ON i.artist_id = a.id
+          WHERE (?1 = 0 OR a.remote_id IS NULL)
+            AND a.uid IS NOT NULL AND COALESCE(i.image_url, '') <> ''
+          ORDER BY a.id DESC",
+    )?;
+    let known = stmt
+        .query_map(params![skip_remote], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })?
+        .collect::<rusqlite::Result<Vec<(i64, String, String)>>>()?;
+    let refused = refused();
+    Ok(known
+        .into_iter()
+        .filter(|(_, uid, url)| !refused.contains(url) && !photo_path(uid, url).exists())
+        .map(|(id, ..)| id)
+        .collect())
 }
 
 /// The artists due a lookup, the most recently added first: those with a
@@ -1077,26 +1112,91 @@ fn is_placeholder_name(name: &str) -> bool {
         .any(|p| name.eq_ignore_ascii_case(p))
 }
 
-/// `store`, having every window let go of the photograph it holds for the
-/// artist where this names another.
+/// Store `info`, found by a lookup that began with `held`, unless what was
+/// gathered was finished with meanwhile, which is the later word. Gives what is
+/// then held.
 fn keep_found(
     pool: &Pool,
     artist_id: i64,
     held: Option<&ArtistInfo>,
+    info: ArtistInfo,
+) -> Result<ArtistInfo, ArtistInfoError> {
+    let (info, replaced) = {
+        let db = pool.get()?;
+        let tx = crate::db::queries::write_transaction(&db.conn)?;
+        let now = cached(&tx, artist_id)?;
+        if let Some(later) = &now
+            && Some(later) != held
+            && later.fetched_at >= info.fetched_at
+        {
+            return Ok(later.clone());
+        }
+        let replaced = replace(&tx, artist_id, now.as_ref(), &info)?;
+        tx.commit()?;
+        (info, replaced)
+    };
+    if replaced {
+        photo_replaced();
+    }
+    Ok(info)
+}
+
+/// Store `info` in place of `held`. True where another photograph was, whose
+/// copies are then to be let go: see `photo_replaced`.
+fn replace(
+    conn: &Connection,
+    artist_id: i64,
+    held: Option<&ArtistInfo>,
     info: &ArtistInfo,
-) -> Result<(), ArtistInfoError> {
-    let db = pool.get()?;
-    store(&db.conn, artist_id, info)?;
+) -> rusqlite::Result<bool> {
+    store(conn, artist_id, info)?;
     let before = held.and_then(|h| h.image_url.as_ref());
-    if before.is_some() && before != info.image_url.as_ref() {
-        db.conn.execute(
+    let replaced = before.is_some() && before != info.image_url.as_ref();
+    if replaced {
+        conn.execute(
             "INSERT INTO art_evictions (kind, id) VALUES ('artist', ?1)",
             params![artist_id],
         )?;
-        library_written();
-        crate::signal::engine_changed().bump();
     }
-    Ok(())
+    Ok(replaced)
+}
+
+/// Said once what `replace` wrote is committed.
+pub(crate) fn photo_replaced() {
+    library_written();
+    crate::signal::engine_changed().bump();
+}
+
+/// Keep the biography and photograph among what was gathered. The last word
+/// stands as it is, blanks included: what is held may be of somebody else by
+/// the same name. A finished answer that is not takes nothing away. An
+/// unfinished one only fills gaps, since a better source may yet answer, and a
+/// lookup is still due. True as for `replace`.
+pub(crate) fn keep_gathered(
+    conn: &Connection,
+    artist_id: i64,
+    gathered: &metamuse::Gathered,
+    now: i64,
+) -> rusqlite::Result<bool> {
+    let last_word = gathered.is_the_last_word();
+    if !last_word && gathered.text.is_none() && gathered.portrait.is_none() {
+        return Ok(false);
+    }
+    let (text, portrait) = (gathered.text.as_ref(), gathered.portrait.as_ref());
+    let held = cached(conn, artist_id)?;
+    let found = ArtistInfo {
+        bio: text.map(|t| t.text.clone()),
+        bio_url: text.map(|t| t.url.clone()).filter(|url| !url.is_empty()),
+        image_url: portrait.map(|p| p.url.clone()),
+        image_credit: portrait.map(|p| p.credit.clone()),
+        fetched_at: if gathered.complete { now } else { 0 },
+    };
+    let info = match &held {
+        _ if last_word => found,
+        Some(held) if !gathered.complete => held.clone().or(Some(&found)),
+        held => found.or(held.as_ref()),
+    };
+    replace(conn, artist_id, held.as_ref(), &info)
 }
 
 fn store(conn: &Connection, artist_id: i64, info: &ArtistInfo) -> rusqlite::Result<()> {
@@ -1168,11 +1268,163 @@ mod tests {
                 .named
         };
         let first = with("https://example.org/a.jpg");
-        keep_found(&pool, id, None, &first).unwrap();
-        keep_found(&pool, id, Some(&first), &first).unwrap();
+        keep_found(&pool, id, None, first.clone()).unwrap();
+        keep_found(&pool, id, Some(&first), first.clone()).unwrap();
         assert!(let_go().is_empty());
-        keep_found(&pool, id, Some(&first), &with("https://example.org/b.jpg")).unwrap();
+        keep_found(&pool, id, Some(&first), with("https://example.org/b.jpg")).unwrap();
         assert_eq!(let_go(), [("artist".to_string(), id)]);
+    }
+
+    /// What is held may be of a namesake, so the right biography is not shown
+    /// beside the wrong photograph.
+    #[test]
+    fn a_finished_answer_stands_as_it_is() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::create_tables(&conn).unwrap();
+        conn.execute("INSERT INTO artists (id, name) VALUES (1, 'Low')", [])
+            .unwrap();
+        let held = ArtistInfo {
+            bio: Some("A namesake.".into()),
+            bio_url: Some("https://n".into()),
+            image_url: Some("https://n/photo".into()),
+            image_credit: Some("N".into()),
+            fetched_at: 1,
+        };
+        store(&conn, 1, &held).unwrap();
+        let mut gathered = metamuse::Gathered {
+            text: Some(metamuse::Text {
+                text: "A trio.".into(),
+                source: "S".into(),
+                url: "https://s".into(),
+            }),
+            certain: true,
+            ..Default::default()
+        };
+        assert!(!keep_gathered(&conn, 1, &gathered, 2).unwrap());
+        assert_eq!(cached(&conn, 1).unwrap(), Some(held.clone()), "unfinished");
+
+        // From a server that says nothing of either.
+        let silent = metamuse::Gathered {
+            complete: true,
+            ..Default::default()
+        };
+        assert!(!keep_gathered(&conn, 1, &silent, 2).unwrap());
+        assert_eq!(cached(&conn, 1).unwrap(), Some(held));
+
+        // Finished, with a source that could not be asked: takes nothing away.
+        gathered.complete = true;
+        gathered.certain = false;
+        keep_gathered(&conn, 1, &gathered, 2).unwrap();
+        let now = cached(&conn, 1).unwrap().unwrap();
+        assert_eq!(now.bio.as_deref(), Some("A trio."));
+        assert_eq!(now.image_url.as_deref(), Some("https://n/photo"));
+
+        gathered.certain = true;
+        assert!(
+            keep_gathered(&conn, 1, &gathered, 2).unwrap(),
+            "photo let go"
+        );
+        let now = cached(&conn, 1).unwrap().unwrap();
+        assert_eq!(now.bio.as_deref(), Some("A trio."));
+        assert_eq!((now.image_url, now.image_credit), (None, None));
+
+        gathered.text = None;
+        keep_gathered(&conn, 1, &gathered, 3).unwrap();
+        assert!(cached(&conn, 1).unwrap().unwrap().is_empty());
+    }
+
+    /// A photograph put right on the server replaces the wrong one here, and the
+    /// file kept of it.
+    #[test]
+    fn a_new_portrait_replaces_the_photograph_and_its_file() {
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::create_tables(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO artists (id, name, uid) VALUES (1, 'Low', 'low-portrait')",
+            [],
+        )
+        .unwrap();
+        let of = |url: &str| metamuse::Gathered {
+            portrait: Some(metamuse::Portrait {
+                url: url.into(),
+                credit: "P".into(),
+            }),
+            complete: true,
+            ..Default::default()
+        };
+        keep_gathered(&conn, 1, &of("https://wrong"), 1).unwrap();
+        keep("low-portrait", "https://wrong", b"wrong");
+        assert!(keep_gathered(&conn, 1, &of("https://right"), 2).unwrap());
+        let now = cached(&conn, 1).unwrap().unwrap().image_url.unwrap();
+        assert_eq!(now, "https://right");
+        let evicted: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM art_evictions WHERE kind = 'artist' AND id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(evicted, 1, "what windows drew is let go");
+        assert_eq!(kept("low-portrait", &now), None, "the old file is not it");
+        assert_eq!(unkept(&conn, false).unwrap(), [1], "for the walk to fetch");
+        keep("low-portrait", &now, b"right");
+        assert_eq!(kept("low-portrait", "https://wrong"), None);
+    }
+
+    /// A lookup that began before a finished answer was stored ends after it.
+    #[test]
+    fn a_slow_lookup_does_not_undo_what_was_gathered_meanwhile() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("koan.db");
+        let db = crate::db::connection::Database::open(&path).unwrap();
+        crate::db::schema::create_tables(&db.conn).unwrap();
+        db.conn
+            .execute("INSERT INTO artists (id, name) VALUES (1, 'Low')", [])
+            .unwrap();
+        let pool = Pool::new(path);
+        let of = |bio: &str, fetched_at| ArtistInfo {
+            bio: Some(bio.into()),
+            fetched_at,
+            ..Default::default()
+        };
+        let held = of("old", 1);
+        store(&db.conn, 1, &held).unwrap();
+        let gathered = |text: &str, complete| metamuse::Gathered {
+            text: Some(metamuse::Text {
+                text: text.into(),
+                source: "S".into(),
+                url: "https://s".into(),
+            }),
+            complete,
+            certain: true,
+            ..Default::default()
+        };
+        keep_gathered(&db.conn, 1, &gathered("finished", true), 101).unwrap();
+        let found = ArtistInfo {
+            image_url: Some("https://p".into()),
+            ..of("old", 100)
+        };
+        let now = keep_found(&pool, 1, Some(&held), found).unwrap();
+        assert_eq!(now.bio.as_deref(), Some("finished"));
+        assert_eq!(now.image_url, None);
+        assert_eq!(cached(&db.conn, 1).unwrap(), Some(now));
+
+        // What is not finished leaves a lookup due, and gives way to it.
+        db.conn.execute("DELETE FROM artist_info", []).unwrap();
+        keep_gathered(&db.conn, 1, &gathered("lesser", false), 101).unwrap();
+        assert!(
+            cached(&db.conn, 1)
+                .unwrap()
+                .unwrap()
+                .is_stale(100 * REFRESH_AFTER_SECS, false)
+        );
+        let now = keep_found(&pool, 1, None, of("found", 102)).unwrap();
+        assert_eq!(now.bio.as_deref(), Some("found"));
     }
 
     #[test]

@@ -56,6 +56,8 @@ tags! {
     Review = "review",
     Picture = "picture",
     Controversy = "controversy",
+    Text = "text",
+    Portrait = "portrait",
     KoanDspDeleted = "koanDspDeleted",
     KoanDspProfiles = "koanDspProfiles",
     KoanDspSaved = "koanDspSaved",

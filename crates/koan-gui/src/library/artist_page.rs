@@ -287,6 +287,7 @@ impl ArtistPage {
                 chrome::LookAgain::Failed
             }
         };
+        self.looking_up = false;
         self.enriched(found.ok().flatten(), cx);
         if again {
             self.gather(cx);
@@ -309,8 +310,18 @@ impl ArtistPage {
                     }
                 };
                 let complete = found.complete;
+                // The text and photograph come with the rest.
+                let info = engine.clone().artist_info(id).await.ok().flatten();
                 let shown = this.update(cx, |this, cx| {
                     this.gathered(found, cx);
+                    let says = info
+                        .as_ref()
+                        .is_some_and(|i| i.bio.is_some() || i.has_image);
+                    if says && this.info != info {
+                        // A photograph alone leaves the lookup to end.
+                        this.looking_up &= info.as_ref().is_some_and(|i| i.bio.is_none());
+                        this.enriched(info, cx);
+                    }
                 });
                 if complete || shown.is_err() || std::time::Instant::now() >= until {
                     return;
@@ -397,7 +408,6 @@ impl ArtistPage {
     }
 
     fn enriched(&mut self, fetched: Option<ArtistInfo>, cx: &mut Context<Self>) {
-        self.looking_up = false;
         if let Some(fetched) = fetched {
             let (had_photo, had_bio) = self
                 .info
