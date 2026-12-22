@@ -140,7 +140,7 @@ The [metamuse](../configuration.md#metamuse) service the server looks artists an
 
 | Endpoint | Parameters | Answer |
 |----------|------------|--------|
-| `koanMetamuse` | | `koanMetamuse` with `connected`, `mayChange`, and to an admin `url`, and how many `pictures` of artists the server keeps and their `pictureBytes` |
+| `koanMetamuse` | | `koanMetamuse` with `connected`, `mayChange`, and to an admin `url`, how many `pictures` of artists the server keeps, and their `pictureBytes` |
 | `koanMetamuseConnect` (**POST**, admins) | `url` and `key`, in the body only | as `koanMetamuse`. The address and key are tried first |
 | `koanMetamuseDisconnect` (**POST**, admins) | | as `koanMetamuse` |
 | `koanMetamuseArtist` | `mbid`, or `name` with up to three `album` titles | as `getArtistInfo2`, for an artist the server need not hold. `musicBrainzId` is who the name was taken for, `largeImageUrl` is the photograph at its source, and `koanImage` is false. Empty, with `koanAsked` false, where the server has no metamuse, and error `46` while it is still looking and has nothing yet |
@@ -241,20 +241,6 @@ kōan's apps ask these for an artist synced from a server listing the extension,
 The pictures [`koanGatheredFeed`](#koangatheredfeed) lists for an artist, from the server's own copies, so that a device asks none of the sites they are from.
 
 `/rest/koanPicture`, for any signed-in account, answers an image, of the type its bytes say. One the server does not keep yet is fetched from its source first. Not found (`70`) is a picture not listed for the artist, or one that is no image.
-
-| Parameter | |
-|-------|---|
-| `id` | the artist |
-| `picture` | which one: the first 8 bytes of the SHA-256 of its `thumbnailUrl`, or of its `url` where it has none, as a signed big-endian integer in decimal |
-| `whole` | `true` for the full size. Otherwise the small rendition |
-
-The same number is always the same picture, so a client may keep it for good.
-
-### `koanPictures`
-
-The pictures [`koanGatheredFeed`](#koangatheredfeed) lists for an artist, from the server's own copies, so that a device asks none of the sites they are from.
-
-`/rest/koanPicture`, for any signed-in account, answers an image, of the type its bytes say. A picture nobody has looked at yet is fetched from its source first. Not found (`70`) is a picture not listed for the artist, or one that is no image.
 
 | Parameter | |
 |-------|---|

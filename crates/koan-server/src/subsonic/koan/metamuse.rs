@@ -350,49 +350,6 @@ pub(in crate::subsonic) async fn koan_picture(
     .await
 }
 
-/// `koanPicture`: one of the pictures listed for an artist, as this server
-/// keeps it, fetched and kept first where nobody has looked at it yet. Only one
-/// that is listed: an address is never the caller's to give.
-pub(in crate::subsonic) async fn koan_picture(
-    State(state): State<Arc<AppState>>,
-    RawQuery(raw): RawQuery,
-) -> Response {
-    offload_response(move || {
-        let params = RawParams::parse(raw.as_deref());
-        let auth = params.auth();
-        let json = auth.wants_json();
-        let answer = (|| {
-            let artist = {
-                let db = authed_db(&state, &auth)?;
-                require_id(&db, params.get("id"), EntityKind::Artist)?
-            };
-            let picture: i64 = params
-                .get("picture")
-                .ok_or_else(|| SubsonicError::missing_param("picture"))?
-                .parse()
-                .map_err(|_| SubsonicError::bad_param("picture"))?;
-            let whole = params.get("whole").is_some_and(|whole| whole == "true");
-            let failed =
-                |e: koan_core::gathered::GatheredError| SubsonicError::internal(e.to_string());
-            let listed =
-                koan_core::gathered::held(&state.pool, store::GatheredKind::Artist, artist)
-                    .map_err(failed)?;
-            if !listed.pictures.iter().any(|p| p.id == picture) {
-                return Err(SubsonicError::not_found("Picture"));
-            }
-            koan_core::gathered::picture(&state.pool, picture, whole)
-                .map_err(failed)?
-                .and_then(|bytes| {
-                    let kind = koan_core::index::folder_art::image_mime(&bytes)?;
-                    Some(crate::share::picture(Some(bytes.into()), kind, true))
-                })
-                .ok_or_else(|| SubsonicError::not_found("Picture"))
-        })();
-        answer.unwrap_or_else(|e| SubsonicResponse::error(json, &e))
-    })
-    .await
-}
-
 fn gathered_node(gathered: &metamuse::Gathered) -> XmlNode {
     gathered_onto(XmlNode::new(Tag::KoanGathered), gathered)
 }
