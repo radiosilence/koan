@@ -430,7 +430,7 @@ mod tests {
             };
             store::store_gathered(&server.conn, GatheredKind::Artist, uid, &gathered, 1).unwrap();
         };
-        let many = super::GATHERED_PAGE + 5;
+        let many = super::GATHERED_PAGE as i64 + 5;
         for n in 0..many {
             say(&format!("artist-{n}"), "first", false);
         }
@@ -465,7 +465,7 @@ mod tests {
             let follow =
                 |version: &str| koan_core::gathered::follow(&pool, &client, &url, version).unwrap();
             let held = |kind, uid: &str| store::gathered_of(&device.conn, kind, uid).unwrap();
-            let count = || -> usize {
+            let count = || -> i64 {
                 device
                     .conn
                     .query_row("SELECT COUNT(*) FROM gathered", [], |r| r.get(0))
