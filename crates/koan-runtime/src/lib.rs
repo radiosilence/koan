@@ -2272,7 +2272,24 @@ impl KoanEngine {
                 connected: held.connected,
                 on_server: held.on_server,
                 may_change: held.may_change,
+                only: held.only,
             })
+        })
+        .await
+    }
+
+    /// Has artists looked up nowhere but at metamuse, or no longer. Kept where
+    /// [`Self::metamuse`] says.
+    pub async fn set_metamuse_only(self: Arc<Self>, only: bool) -> Result<(), KoanError> {
+        offload::offload(move || {
+            koan_core::remote::metamuse::set_only(only).map_err(metamuse_error)?;
+            if !only
+                && let Err(e) =
+                    koan_core::artist_info::ask_misses_again(koan_core::db::pool::shared())
+            {
+                log::warn!("asking again for the artists not found: {e}");
+            }
+            Ok(())
         })
         .await
     }

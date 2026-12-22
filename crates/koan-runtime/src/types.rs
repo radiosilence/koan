@@ -1339,6 +1339,8 @@ pub struct ArtistInfo {
     pub bio: Option<String>,
     /// The article the biography opens, for reading on and for credit.
     pub bio_url: Option<String>,
+    /// The site it is on, for the credit to name.
+    pub bio_site: Option<String>,
     pub has_image: bool,
     /// Photographer and licence.
     pub image_credit: Option<String>,
@@ -1348,6 +1350,10 @@ impl From<koan_core::artist_info::ArtistInfo> for ArtistInfo {
     fn from(info: koan_core::artist_info::ArtistInfo) -> Self {
         Self {
             bio: info.bio,
+            bio_site: info
+                .bio_url
+                .as_deref()
+                .map(|url| koan_core::artist_info::site(url).to_owned()),
             bio_url: info.bio_url,
             has_image: info.image_url.is_some(),
             image_credit: info.image_credit,
@@ -2737,6 +2743,9 @@ pub struct Metamuse {
     pub on_server: bool,
     /// Whether this account may change it.
     pub may_change: bool,
+    /// Whether nothing else is asked about artists. `None` where the server is
+    /// too old to have the choice.
+    pub only: Option<bool>,
 }
 
 /// A scanned folder, and what it contributed.

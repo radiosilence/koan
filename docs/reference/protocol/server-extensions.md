@@ -140,10 +140,11 @@ The [metamuse](../configuration.md#metamuse) service the server looks artists an
 
 | Endpoint | Parameters | Answer |
 |----------|------------|--------|
-| `koanMetamuse` | | `koanMetamuse` with `connected`, `mayChange`, and to an admin `url` |
+| `koanMetamuse` | | `koanMetamuse` with `connected`, `mayChange`, `only`, and to an admin `url`. `only` is whether the server and its apps look artists up nowhere else; a server without `koanMetamuseOnly` leaves it out |
 | `koanMetamuseConnect` (**POST**, admins) | `url` and `key`, in the body only | as `koanMetamuse`. The address and key are tried first |
 | `koanMetamuseDisconnect` (**POST**, admins) | | as `koanMetamuse` |
-| `koanMetamuseArtist` | `mbid`, or `name` with up to three `album` titles | as `getArtistInfo2`, for an artist the server need not hold. `musicBrainzId` is who the name was taken for, `largeImageUrl` is the photograph at its source, and `koanImage` is false. Empty where the server has no metamuse, or it has not both a biography and a photograph |
+| `koanMetamuseOnly` (**POST**, admins) | `on`, `true` or `false` | as `koanMetamuse` |
+| `koanMetamuseArtist` | `mbid`, or `name` with up to three `album` titles | as `getArtistInfo2`, for an artist the server need not hold. `musicBrainzId` is who the name was taken for, `largeImageUrl` is the photograph at its source, and `koanImage` is false. Empty where the server has no metamuse. Where `only` is false, empty too unless it has both a biography and a photograph; where it is true, whatever it has, or error `46` while it is still looking |
 | `koanMetamuseAlbum` | `releaseGroup`, `mbid` (a release's), or `artist` and `title` | as `getAlbumInfo2`, for an album the server need not hold. Only on a server that also lists `koanAlbumInfo`. An error where the server has no metamuse, or it is still looking |
 
 The key is never sent back. Changing it takes an account's password or an API key, not an app password.
@@ -212,7 +213,7 @@ An artist nothing was found for is an `artistInfo2` with `koanImage` false and n
 
 `/rest/koanArtistImage` (role `user`, `id`) answers the photograph as the server keeps it, an image type by its bytes, or not found (`70`) when the artist has none.
 
-kōan's apps ask these for an artist synced from a server listing the extension, and keep the answer for a week. Where the server cannot be reached, or does not list it, they resolve the artist themselves, and a device with a library of its own walks it as the server does. Other Subsonic clients read `getArtistInfo2` as Navidrome's, without koan's fields.
+kōan's apps ask these for an artist synced from a server listing the extension, and keep the answer for a week, or for a day where it lacks the text or the photograph. Where the server cannot be reached, or does not list it, they resolve the artist themselves, and a device with a library of its own walks it as the server does. Other Subsonic clients read `getArtistInfo2` as Navidrome's, without koan's fields. Where the server's metamuse is the only one to be asked, error `46` means that it is still looking, and an app asks the server again rather than anybody else.
 
 ### `koanChanges`
 

@@ -295,6 +295,7 @@ fn register_subsonic_routes(router: axum::Router<Arc<AppState>>) -> axum::Router
         .route("/rest/koanScrobblingConnect", post(koan_scrobbling_connect))
         .route("/rest/koanMetamuse", get(koan_metamuse).post(koan_metamuse))
         .route("/rest/koanMetamuseConnect", post(koan_metamuse_connect))
+        .route("/rest/koanMetamuseOnly", post(koan_metamuse_only))
         .route(
             "/rest/koanMetamuseDisconnect",
             post(koan_metamuse_disconnect),

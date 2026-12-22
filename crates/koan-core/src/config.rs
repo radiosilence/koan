@@ -240,7 +240,7 @@ impl LastfmConfig {
 /// The metamuse service artists' biographies and photographs are asked of, in
 /// place of looking them up at MusicBrainz and Wikimedia from here. Unused
 /// without an address.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MetamuseConfig {
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -250,11 +250,28 @@ pub struct MetamuseConfig {
     /// `KOAN_METAMUSE__KEY`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub key: String,
+    /// Whether MusicBrainz and Wikimedia are left alone even where metamuse
+    /// cannot be reached or has nothing.
+    pub only: bool,
+}
+
+impl Default for MetamuseConfig {
+    fn default() -> Self {
+        Self {
+            url: String::new(),
+            key: String::new(),
+            only: true,
+        }
+    }
 }
 
 impl MetamuseConfig {
     pub fn is_set(&self) -> bool {
         !self.url.trim().is_empty()
+    }
+
+    pub fn is_only(&self) -> bool {
+        self.is_set() && self.only
     }
 }
 
@@ -1658,8 +1675,9 @@ pub fn layer_of(path: &str) -> Layer {
         | "share.funnel"
         // Which koan server this machine signs in to.
         | "auth.server"
-        // Where this machine reaches metamuse.
+        // Where this machine reaches metamuse, and what it is asked for.
         | "metamuse.url"
+        | "metamuse.only"
         // Volatile: UI state behind a keybind or a mouse drag.
         | "playback.art_size"
         | "playback.art_graphics"
@@ -3706,6 +3724,7 @@ fps = 30
         assert!(matches!(layer_of("lastfm.secret"), Layer::Machine));
         assert!(matches!(layer_of("metamuse.key"), Layer::Machine));
         assert!(matches!(layer_of("metamuse.url"), Layer::Machine));
+        assert!(matches!(layer_of("metamuse.only"), Layer::Machine));
         let mut cfg = LastfmConfig::default();
         assert!(!cfg.is_set());
         cfg.api_key = "key".into();
