@@ -1,0 +1,1 @@
+- **An artist's picture runs clear under the bar.** The buttons over it are drawn light or dark to suit the picture, and the bar is frosted again once the picture has scrolled past.

@@ -924,7 +924,7 @@ impl Render for Shell {
                             // The toolbar and what is wrong, over the top of
                             // the page, frosted while it runs under them, their
                             // height the room it leaves at its top.
-                            .child(
+                            .child(crate::components::OnPicture::bar(
                                 div()
                                     .id("desktop-bar")
                                     .absolute()
@@ -937,9 +937,14 @@ impl Render for Shell {
                                     .child(crate::components::Frost::bar())
                                     .child(crate::components::bar_probe())
                                     .child(self.toolbar(window, cx))
-                                    .child(self.banner.clone())
-                                    .child(self.output_wait.clone()),
-                            )
+                                    .child(crate::components::BarNotices::new(
+                                        div()
+                                            .child(self.banner.clone())
+                                            .child(self.output_wait.clone()),
+                                    )),
+                                window,
+                                cx,
+                            ))
                             .when(!washed, |d| d.child(transport(cx))),
                     )
                     .on_resize(cx.listener(|this, width: &Pixels, _, cx| {

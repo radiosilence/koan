@@ -38,7 +38,8 @@ impl Render for Root {
         {
             use std::sync::atomic::{AtomicU8, Ordering};
             static SET: AtomicU8 = AtomicU8::new(u8::MAX);
-            let dark = crate::theme::Look::of(window, cx).dark;
+            let dark = super::OnPicture::status(window, cx)
+                .unwrap_or_else(|| crate::theme::Look::of(window, cx).dark);
             if SET.swap(dark as u8, Ordering::Relaxed) != dark as u8 {
                 gpui_platform::set_status_bar_style(if dark {
                     gpui_platform::StatusBarContentStyle::Light
