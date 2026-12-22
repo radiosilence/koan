@@ -3,9 +3,11 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use notify::{RecursiveMode, Watcher};
+
 use crate::config::Config;
 use crate::index::scanner::ScanResult;
-use crate::index::watch::WatchedRoot;
+use crate::index::watch::{WatchedRoot, nearest_existing};
 
 use super::*;
 
@@ -72,6 +74,90 @@ enum Heard {
     Mounts,
 }
 
+/// The library's filesystem watches and target paths.
+#[derive(Default)]
+struct Watches {
+    /// Library roots watched recursively.
+    roots: Vec<WatchedRoot>,
+    /// One-level watches on the nearest existing ancestor of each missing
+    /// library folder.
+    followed: Vec<PathBuf>,
+    /// Missing library folders as the kernel spells them. An event on one or
+    /// on any of its ancestors triggers a recheck.
+    awaited: Vec<PathBuf>,
+}
+
+impl Watches {
+    /// Update the watches for `configured`. The caller scans the returned
+    /// paths to catch changes it missed before a folder joined the library
+    /// or its volume came back.
+    fn rewatch(
+        &mut self,
+        watcher: &mut dyn Watcher,
+        configured: &[PathBuf],
+        resolve: fn(&Path) -> Option<WatchedRoot>,
+    ) -> Vec<PathBuf> {
+        let wanted: Vec<WatchedRoot> = configured.iter().filter_map(|f| resolve(f)).collect();
+        self.roots.retain(|root| {
+            let keep = wanted.contains(root);
+            if !keep {
+                let _ = watcher.unwatch(&root.path);
+            }
+            keep
+        });
+        let mut fresh = Vec::new();
+        for root in wanted {
+            if self.roots.contains(&root) {
+                continue;
+            }
+            match watcher.watch(&root.path, RecursiveMode::Recursive) {
+                Ok(()) => {
+                    fresh.push(root.path.clone());
+                    self.roots.push(root);
+                }
+                Err(e) => log::warn!("could not watch {}: {e}", root.path.display()),
+            }
+        }
+
+        self.awaited.clear();
+        let mut follow = Vec::new();
+        let missing = configured
+            .iter()
+            .filter(|f| !self.roots.iter().any(|r| r.path == **f));
+        for path in missing {
+            let Some((existing, spelled)) = nearest_existing(path) else {
+                continue;
+            };
+            self.awaited.push(spelled);
+            // A folder watched whole already hears it.
+            let inside = self
+                .roots
+                .iter()
+                .any(|r| existing.starts_with(&r.real) || existing.starts_with(&r.path));
+            if !inside && !follow.contains(&existing) {
+                follow.push(existing);
+            }
+        }
+        self.followed.retain(|p| {
+            let keep = follow.contains(p);
+            if !keep {
+                let _ = watcher.unwatch(p);
+            }
+            keep
+        });
+        for path in follow {
+            if self.followed.contains(&path) {
+                continue;
+            }
+            match watcher.watch(&path, RecursiveMode::NonRecursive) {
+                Ok(()) => self.followed.push(path),
+                Err(e) => log::debug!("could not follow {}: {e}", path.display()),
+            }
+        }
+        fresh
+    }
+}
+
 /// Index files that appear in the library folders while koan is running.
 ///
 /// One incremental scan shortly after startup — the walk is a fraction of a
@@ -129,10 +215,8 @@ pub fn spawn_library_watch_with(
     use std::collections::BTreeSet;
     use std::time::Instant;
 
-    use notify::{RecursiveMode, Watcher};
-
     use crate::index::scanner::{self, ScanOptions};
-    use crate::index::watch::{nearest_existing, on_mount_change, scan_target, watcher};
+    use crate::index::watch::{on_mount_change, scan_target, watcher};
 
     // Copying an album in is a burst of events. Wait for it to stop before
     // scanning, rather than scanning per file.
@@ -242,85 +326,11 @@ pub fn spawn_library_watch_with(
                 return;
             };
 
-            // Brings the watches in line with the configured folders as they
-            // are now, returning the ones newly watched — added in settings, or
-            // back from being unmounted — whose changes nobody heard.
-            //
-            // Beside the folders it keeps `followed`, watched one level deep:
-            // the nearest existing ancestor of each configured folder that is
-            // not there yet. `awaited` is those folders as the kernel spells
-            // them; an event on one, or on a directory on the way to one, is a
-            // reason to look again.
-            let mut roots: Vec<WatchedRoot> = Vec::new();
-            let mut followed: Vec<PathBuf> = Vec::new();
-            let mut awaited: Vec<PathBuf> = Vec::new();
-            let mut rewatch = |configured: &[PathBuf],
-                               roots: &mut Vec<WatchedRoot>,
-                               followed: &mut Vec<PathBuf>,
-                               awaited: &mut Vec<PathBuf>| {
-                let wanted: Vec<WatchedRoot> =
-                    configured.iter().filter_map(|f| resolve(f)).collect();
-                roots.retain(|root| {
-                    let keep = wanted.contains(root);
-                    if !keep {
-                        let _ = watcher.unwatch(&root.path);
-                    }
-                    keep
-                });
-                let mut fresh = Vec::new();
-                for root in wanted {
-                    if roots.contains(&root) {
-                        continue;
-                    }
-                    match watcher.watch(&root.path, RecursiveMode::Recursive) {
-                        Ok(()) => {
-                            fresh.push(root.path.clone());
-                            roots.push(root);
-                        }
-                        Err(e) => log::warn!("could not watch {}: {e}", root.path.display()),
-                    }
-                }
-
-                awaited.clear();
-                let mut follow = Vec::new();
-                let missing = configured
-                    .iter()
-                    .filter(|f| !roots.iter().any(|r| r.path == **f));
-                for path in missing {
-                    let Some((existing, spelled)) = nearest_existing(path) else {
-                        continue;
-                    };
-                    awaited.push(spelled);
-                    // A folder watched whole already hears it.
-                    let inside = roots
-                        .iter()
-                        .any(|r| existing.starts_with(&r.real) || existing.starts_with(&r.path));
-                    if !inside && !follow.contains(&existing) {
-                        follow.push(existing);
-                    }
-                }
-                followed.retain(|p| {
-                    let keep = follow.contains(p);
-                    if !keep {
-                        let _ = watcher.unwatch(p);
-                    }
-                    keep
-                });
-                for path in follow {
-                    if followed.contains(&path) {
-                        continue;
-                    }
-                    match watcher.watch(&path, RecursiveMode::NonRecursive) {
-                        Ok(()) => followed.push(path),
-                        Err(e) => log::debug!("could not follow {}: {e}", path.display()),
-                    }
-                }
-                fresh
-            };
+            let mut watches = Watches::default();
             // After the first frame and the first track, not competing with them.
             std::thread::sleep(Duration::from_secs(3));
             let mut listed = folders();
-            rewatch(&listed, &mut roots, &mut followed, &mut awaited);
+            watches.rewatch(&mut watcher, &listed, resolve);
             scan("start-up", None, None);
 
             let mut dirs = BTreeSet::new();
@@ -334,7 +344,7 @@ pub fn spawn_library_watch_with(
                 crate::quiet::wait_until_awake();
                 // With no folder on a share there is nothing to scan on a
                 // timer, and the first share added waits its full interval.
-                let any_shared = roots.iter().any(|r| !r.local);
+                let any_shared = watches.roots.iter().any(|r| !r.local);
                 if !any_shared {
                     rescan_at = Instant::now() + rescan;
                 }
@@ -358,11 +368,15 @@ pub fn spawn_library_watch_with(
                             // renamed away. Its identity says which. Or a
                             // path awaited, or a directory on the way to one,
                             // appearing.
-                            if roots.iter().any(|r| *path == r.path || *path == r.real)
-                                || awaited.iter().any(|a| a.starts_with(path))
+                            if watches
+                                .roots
+                                .iter()
+                                .any(|r| *path == r.path || *path == r.real)
+                                || watches.awaited.iter().any(|a| a.starts_with(path))
                             {
                                 recheck = true;
-                            } else if let Some(dir) = scan_target(&event.kind, path, &roots) {
+                            } else if let Some(dir) = scan_target(&event.kind, path, &watches.roots)
+                            {
                                 dirs.insert(dir);
                                 changed = true;
                             }
@@ -384,7 +398,7 @@ pub fn spawn_library_watch_with(
                 recheck |= periodic && folders() != listed;
                 if std::mem::take(&mut recheck) {
                     listed = folders();
-                    let fresh = rewatch(&listed, &mut roots, &mut followed, &mut awaited);
+                    let fresh = watches.rewatch(&mut watcher, &listed, resolve);
                     if !fresh.is_empty() {
                         scan("new folder", Some(&fresh), None);
                     }
@@ -403,7 +417,8 @@ pub fn spawn_library_watch_with(
                     settle_at = None;
                 }
                 if periodic {
-                    let shared: Vec<PathBuf> = roots
+                    let shared: Vec<PathBuf> = watches
+                        .roots
                         .iter()
                         .filter(|r| !r.local)
                         .map(|r| r.path.clone())
