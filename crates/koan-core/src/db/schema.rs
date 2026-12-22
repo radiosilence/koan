@@ -654,8 +654,12 @@ fn upgrade(conn: &Connection, found: i64) -> rusqlite::Result<()> {
     crate::db::queries::gathered::watch_gathered(conn)?;
     if found == 38 {
         // Answers without the text and photograph: asked for again in turn,
-        // and shown meanwhile.
-        conn.execute("UPDATE gathered SET asked_at = 0", [])?;
+        // or read from the server again, and shown meanwhile.
+        conn.execute_batch(
+            "UPDATE gathered SET asked_at = 0
+              WHERE uid IN (SELECT uid FROM artists UNION SELECT uid FROM albums);
+             UPDATE remote_servers SET gathered_cursor = NULL;",
+        )?;
     }
     // The account tables are `koan-auth`'s, versioned apart: made above as
     // they were before they moved, which its first version adopts as they

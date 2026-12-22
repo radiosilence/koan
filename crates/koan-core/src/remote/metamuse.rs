@@ -53,6 +53,7 @@ const GATHERED_ARTIST: &str = "query($about: [ArtistRef!]!, $wait: Int!) {
   found: artists(refs: $about, waitMs: $wait) {
     retryAfterMs
     entity: artist {
+      mbid
       biographies { text source url }
       images { url thumbnailUrl width height kind source credit licence }
       controversies { heading text source url }
@@ -217,6 +218,9 @@ pub struct Gathered {
     /// The photograph that heads an artist's page. Absent as `text` is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub portrait: Option<Portrait>,
+    /// The artist's, by metamuse's reckoning. For this library alone.
+    #[serde(skip)]
+    pub mbid: Option<String>,
     /// False while sources have yet to answer.
     pub complete: bool,
 }
@@ -347,6 +351,7 @@ struct GatheredLookup {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct GatheredEntity {
+    mbid: Option<String>,
     /// Of an artist.
     biographies: Vec<Text>,
     /// Of an album.
@@ -600,6 +605,7 @@ fn read_gathered(lookup: GatheredLookup) -> Gathered {
     Gathered {
         text: first_written(entity.biographies).or(first_written(entity.descriptions)),
         portrait: portrait(&entity.images).map(portrayed),
+        mbid: entity.mbid,
         reviews: entity
             .reviews
             .into_iter()

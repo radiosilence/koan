@@ -429,6 +429,7 @@ mod tests {
                 url: "https://p".into(),
                 credit: "A. Person".into(),
             }),
+            mbid: None,
             complete: false,
         };
         let sent = super::gathered_node(&gathered).to_json_value();

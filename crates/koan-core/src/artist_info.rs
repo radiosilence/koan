@@ -14,12 +14,13 @@
 //! (`start`) here, for the library's artists that have a MusicBrainz id, newest
 //! first, and it keeps each photograph on disk.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use parking_lot::Mutex;
+use parking_lot::{Mutex, MutexGuard};
 use rusqlite::{Connection, OptionalExtension, params};
 use thiserror::Error;
 
@@ -270,8 +271,7 @@ fn look(
                 if when == Look::Afresh && !asked && info.lacks(held.as_ref()) {
                     return Err(ArtistInfoError::Nothing);
                 }
-                keep_found(pool, artist_id, held.as_ref(), &info)?;
-                return Ok(Some(info));
+                return keep_found(pool, artist_id, held.as_ref(), info).map(Some);
             }
             Err(ArtistInfoError::Nowhere)
                 if metamuse::keeper().is_some() && asker != Asker::Walk =>
@@ -320,10 +320,7 @@ fn look(
         Ok((info, _)) if when == Look::Afresh && info.lacks(held.as_ref()) => {
             Err(ArtistInfoError::Nothing)
         }
-        Ok((info, _)) => {
-            keep_found(pool, artist_id, held.as_ref(), &info)?;
-            Ok(Some(info))
-        }
+        Ok((info, _)) => keep_found(pool, artist_id, held.as_ref(), info).map(Some),
         Err(e) => {
             if matches!(e, ArtistInfoError::Unfinished) {
                 log::debug!("artist info for {artist_id}: {e}");
@@ -778,7 +775,13 @@ fn walk(pool: &Pool) -> Ended {
                 }
                 Err(e) => log::warn!("dropping artists with nothing in the library: {e}"),
             }
-            match due(&db.conn, crate::clock::unix_secs(), skip_remote) {
+            let due = due(&db.conn, crate::clock::unix_secs(), skip_remote).and_then(|mut due| {
+                let unkept = unkept(&db.conn, skip_remote)?;
+                let listed: HashSet<i64> = due.iter().copied().collect();
+                due.extend(unkept.into_iter().filter(|id| !listed.contains(id)));
+                Ok(due)
+            });
+            match due {
                 Ok(due) => due,
                 Err(e) => {
                     log::warn!("artist info: {e}");
@@ -903,11 +906,43 @@ fn look_up_ahead(pool: &Pool, artist_id: i64) -> Result<(), ArtistInfoError> {
         match photo::download(&photo::client(), &url) {
             Ok(bytes) => keep(&uid, &url, &bytes),
             // Looked up again when a page asks for it (`image`).
-            Err(e) if e.refused() => log::debug!("artist {artist_id}'s photo was refused: {e}"),
+            Err(e) if e.refused() => {
+                log::debug!("artist {artist_id}'s photo was refused: {e}");
+                refused().insert(url);
+            }
             Err(e) => return Err(e.into()),
         }
     }
     Ok(())
+}
+
+/// Addresses that refused the walk since this process started.
+fn refused() -> MutexGuard<'static, HashSet<String>> {
+    static REFUSED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+    REFUSED.lock()
+}
+
+/// The artists whose photograph is known and not kept, as when it came with what
+/// was gathered. `skip_remote` as for `due`.
+fn unkept(conn: &Connection, skip_remote: bool) -> rusqlite::Result<Vec<i64>> {
+    let mut stmt = conn.prepare(
+        "SELECT a.id, a.uid, i.image_url FROM artists a
+           JOIN artist_info i ON i.artist_id = a.id
+          WHERE (?1 = 0 OR a.remote_id IS NULL)
+            AND a.uid IS NOT NULL AND COALESCE(i.image_url, '') <> ''
+          ORDER BY a.id DESC",
+    )?;
+    let known = stmt
+        .query_map(params![skip_remote], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })?
+        .collect::<rusqlite::Result<Vec<(i64, String, String)>>>()?;
+    let refused = refused();
+    Ok(known
+        .into_iter()
+        .filter(|(_, uid, url)| !refused.contains(url) && !photo_path(uid, url).exists())
+        .map(|(id, ..)| id)
+        .collect())
 }
 
 /// The artists due a lookup, the most recently added first: those with a
@@ -1077,18 +1112,33 @@ fn is_placeholder_name(name: &str) -> bool {
         .any(|p| name.eq_ignore_ascii_case(p))
 }
 
-/// `store`, having every window let go of the photograph it holds for the
-/// artist where this names another.
+/// Store `info`, found by a lookup that began with `held`, and give what is then
+/// held: what was gathered and finished with meanwhile is the later word, and
+/// only its gaps are filled.
 fn keep_found(
     pool: &Pool,
     artist_id: i64,
     held: Option<&ArtistInfo>,
-    info: &ArtistInfo,
-) -> Result<(), ArtistInfoError> {
-    if replace(&pool.get()?.conn, artist_id, held, info)? {
+    info: ArtistInfo,
+) -> Result<ArtistInfo, ArtistInfoError> {
+    let (info, replaced) = {
+        let db = pool.get()?;
+        let tx = crate::db::queries::write_transaction(&db.conn)?;
+        let now = cached(&tx, artist_id)?;
+        let info = match &now {
+            Some(later) if Some(later) != held && later.fetched_at >= info.fetched_at => {
+                later.clone().or(Some(&info))
+            }
+            _ => info,
+        };
+        let replaced = replace(&tx, artist_id, now.as_ref(), &info)?;
+        tx.commit()?;
+        (info, replaced)
+    };
+    if replaced {
         photo_replaced();
     }
-    Ok(())
+    Ok(info)
 }
 
 /// Store `info` in place of `held`. True where another photograph was, whose
@@ -1119,7 +1169,7 @@ pub(crate) fn photo_replaced() {
 
 /// Keep the biography and photograph among what was gathered. What it lacks is
 /// left as held, and until it is complete so is all that is held: a better
-/// source may yet answer. True as for `replace`.
+/// source may yet answer, and a lookup is still due. True as for `replace`.
 pub(crate) fn keep_gathered(
     conn: &Connection,
     artist_id: i64,
@@ -1136,7 +1186,7 @@ pub(crate) fn keep_gathered(
         bio_url: text.map(|t| t.url.clone()).filter(|url| !url.is_empty()),
         image_url: portrait.map(|p| p.url.clone()),
         image_credit: portrait.map(|p| p.credit.clone()),
-        fetched_at: now,
+        fetched_at: if gathered.complete { now } else { 0 },
     };
     let info = match &held {
         Some(held) if !gathered.complete => held.clone().or(Some(&found)),
@@ -1214,11 +1264,61 @@ mod tests {
                 .named
         };
         let first = with("https://example.org/a.jpg");
-        keep_found(&pool, id, None, &first).unwrap();
-        keep_found(&pool, id, Some(&first), &first).unwrap();
+        keep_found(&pool, id, None, first.clone()).unwrap();
+        keep_found(&pool, id, Some(&first), first.clone()).unwrap();
         assert!(let_go().is_empty());
-        keep_found(&pool, id, Some(&first), &with("https://example.org/b.jpg")).unwrap();
+        keep_found(&pool, id, Some(&first), with("https://example.org/b.jpg")).unwrap();
         assert_eq!(let_go(), [("artist".to_string(), id)]);
+    }
+
+    /// A lookup that began before a finished answer was stored ends after it.
+    #[test]
+    fn a_slow_lookup_does_not_undo_what_was_gathered_meanwhile() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("koan.db");
+        let db = Database::open(&path).unwrap();
+        crate::db::schema::create_tables(&db.conn).unwrap();
+        db.conn
+            .execute("INSERT INTO artists (id, name) VALUES (1, 'Low')", [])
+            .unwrap();
+        let pool = Pool::new(path);
+        let of = |bio: &str, fetched_at| ArtistInfo {
+            bio: Some(bio.into()),
+            fetched_at,
+            ..Default::default()
+        };
+        let held = of("old", 1);
+        store(&db.conn, 1, &held).unwrap();
+        let gathered = |text: &str, complete| metamuse::Gathered {
+            text: Some(metamuse::Text {
+                text: text.into(),
+                source: "S".into(),
+                url: "https://s".into(),
+            }),
+            complete,
+            ..Default::default()
+        };
+        keep_gathered(&db.conn, 1, &gathered("finished", true), 101).unwrap();
+        let found = ArtistInfo {
+            image_url: Some("https://p".into()),
+            ..of("old", 100)
+        };
+        let now = keep_found(&pool, 1, Some(&held), found).unwrap();
+        assert_eq!(now.bio.as_deref(), Some("finished"));
+        assert_eq!(now.image_url.as_deref(), Some("https://p"));
+        assert_eq!(cached(&db.conn, 1).unwrap(), Some(now.clone()));
+
+        // What is not finished leaves a lookup due, and gives way to it.
+        db.conn.execute("DELETE FROM artist_info", []).unwrap();
+        keep_gathered(&db.conn, 1, &gathered("lesser", false), 101).unwrap();
+        assert!(
+            cached(&db.conn, 1)
+                .unwrap()
+                .unwrap()
+                .is_stale(100 * REFRESH_AFTER_SECS, false)
+        );
+        let now = keep_found(&pool, 1, None, of("found", 102)).unwrap();
+        assert_eq!(now.bio.as_deref(), Some("found"));
     }
 
     #[test]

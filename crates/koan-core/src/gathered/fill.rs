@@ -253,6 +253,8 @@ fn ask(
 ) -> Result<Vec<String>, GatheredError> {
     let mut answers: Vec<(String, Gathered)> = Vec::with_capacity(uids.len());
     let mut whole = Vec::new();
+    // The ids of artists asked about by name.
+    let mut learnt = Vec::new();
     match kind {
         GatheredKind::Artist => {
             let mut asked = Vec::with_capacity(uids.len());
@@ -273,6 +275,11 @@ fn ask(
             let who: Vec<Who> = asked.iter().map(|(_, subject)| subject.who()).collect();
             if !who.is_empty() {
                 let found = metamuse::gathered_artists(service, &who)?;
+                for ((uid, _), (who, found)) in asked.iter().zip(who.iter().zip(&found)) {
+                    if let (Who::Named { .. }, Some(mbid)) = (who, &found.mbid) {
+                        learnt.push((uid.clone(), mbid.clone()));
+                    }
+                }
                 answers.extend(asked.iter().map(|(uid, _)| uid.clone()).zip(found));
             }
         }
@@ -307,6 +314,14 @@ fn ask(
     let db = pool.get()?;
     let tx =
         rusqlite::Transaction::new_unchecked(&db.conn, rusqlite::TransactionBehavior::Immediate)?;
+    // Before the answers, which another id would unsettle.
+    for (uid, mbid) in learnt {
+        tx.execute(
+            "UPDATE artists SET mbid = ?1 WHERE uid = ?2 AND mbid IS NULL",
+            [mbid, uid],
+        )
+        .map_err(DbError::from)?;
+    }
     let (mut news, mut awaited, mut replaced) = (false, false, false);
     for (uid, gathered) in answers {
         if store::store_gathered(&tx, kind, &uid, &gathered, now)? {
@@ -518,6 +533,29 @@ mod tests {
             assert_eq!(held.image_credit.as_deref(), Some("P · CC0"));
         }
         asked.join().unwrap();
+    }
+
+    /// One asked about by name is known by id from then on.
+    #[test]
+    fn an_artist_asked_about_by_name_learns_their_id() {
+        let (_dir, pool) = library();
+        let db = pool.get().unwrap();
+        db.conn
+            .execute("UPDATE artists SET mbid = NULL", [])
+            .unwrap();
+        let entity = serde_json::json!({ "mbid": "found", "controversies": [] });
+        let (service, asked) = metamuse(vec![found(entity, None)]);
+        ask(&pool, &service, GatheredKind::Artist, &["low".to_owned()]).unwrap();
+        asked.join().unwrap();
+        let mbid: Option<String> = db
+            .conn
+            .query_row("SELECT mbid FROM artists WHERE uid = 'low'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(mbid.as_deref(), Some("found"));
+        let held = store::gathered_of(&db.conn, GatheredKind::Artist, "low").unwrap();
+        assert!(held.unwrap().complete, "not to be asked about again");
     }
 
     /// A lesser source that answers first does not displace what is held; it

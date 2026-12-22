@@ -250,14 +250,20 @@ pub fn gathered_due(
 }
 
 /// When the next question falls due, given how long an unfinished answer and
-/// a finished one are left; `None` with nothing held. In seconds since 1970.
+/// a finished one are left; `None` with nothing held of what `gathered_due`
+/// gives. In seconds since 1970.
 pub fn gathered_next_due(
     conn: &Connection,
     unfinished: i64,
     finished: i64,
 ) -> Result<Option<i64>, DbError> {
     Ok(conn
-        .prepare_cached("SELECT MIN(asked_at + IIF(complete, ?2, ?1)) FROM gathered")?
+        .prepare_cached(
+            "SELECT MIN(asked_at + IIF(complete, ?2, ?1)) FROM gathered g
+              WHERE IIF(kind = 'artist',
+                        EXISTS (SELECT 1 FROM artists WHERE uid = g.uid),
+                        EXISTS (SELECT 1 FROM albums WHERE uid = g.uid))",
+        )?
         .query_row([unfinished, finished], |r| r.get(0))?)
 }
 
@@ -529,6 +535,7 @@ mod tests {
             .unwrap();
         let held = saying("x", true);
         store_gathered(&conn, GatheredKind::Artist, "low", &held, 1000).unwrap();
+        set_gathered_cursor(&conn, "https://s", "u", Some("1:a")).unwrap();
         let due = || gathered_due(&conn, GatheredKind::Artist, 500, 500, 9).unwrap();
         assert_eq!(due(), [""; 0]);
         conn.pragma_update(None, "user_version", 38).unwrap();
@@ -536,6 +543,11 @@ mod tests {
         assert_eq!(due(), ["low"]);
         let now = gathered_of(&conn, GatheredKind::Artist, "low").unwrap();
         assert_eq!(now, Some(held));
+        // A copy reads its server's again from the beginning.
+        assert_eq!(gathered_cursor(&conn, "https://s").unwrap(), None);
+        // What is a server's to ask about is not waited for here.
+        conn.execute("DELETE FROM artists", []).unwrap();
+        assert_eq!(gathered_next_due(&conn, 500, 500).unwrap(), None);
     }
 
     fn uids(page: &GatheredPage) -> Vec<&str> {

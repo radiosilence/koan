@@ -145,8 +145,8 @@ fn keep_text(
     Ok(replaced)
 }
 
-/// As `keep_text`, for a page never looked up: the answer came before the
-/// library had the artist or album.
+/// As `keep_text`, for a page with no text: the answer came before the library
+/// had the artist or album, or before a lookup that found nothing.
 fn keep_text_unread(
     pool: &Pool,
     kind: GatheredKind,
@@ -155,14 +155,25 @@ fn keep_text_unread(
 ) -> Result<(), GatheredError> {
     let db = pool.get()?;
     let now = crate::clock::unix_secs();
+    let wants = |held: Option<bool>| match held {
+        None => true,
+        Some(has_text) => !has_text && gathered.text.is_some(),
+    };
     match kind {
-        GatheredKind::Artist if artist_info::cached(&db.conn, id)?.is_none() => {
-            artist_info::keep_gathered(&db.conn, id, gathered, now)?;
+        GatheredKind::Artist => {
+            let held = artist_info::cached(&db.conn, id)?;
+            if wants(held.map(|held| held.bio.is_some()))
+                && artist_info::keep_gathered(&db.conn, id, gathered, now)?
+            {
+                artist_info::photo_replaced();
+            }
         }
-        GatheredKind::Album if album_info::cached(&db.conn, id)?.is_none() => {
-            album_info::keep_gathered(&db.conn, id, gathered, now)?;
+        GatheredKind::Album => {
+            let held = album_info::cached(&db.conn, id)?;
+            if wants(held.map(|held| held.about.is_some())) {
+                album_info::keep_gathered(&db.conn, id, gathered, now)?;
+            }
         }
-        _ => {}
     }
     Ok(())
 }
@@ -231,8 +242,13 @@ fn kept(pool: &Pool, kind: GatheredKind, id: i64) -> Result<Option<Gathered>, Ga
             if now.complete {
                 let db = pool.get()?;
                 let tx = crate::db::queries::write_transaction(&db.conn)?;
-                store::store_gathered(&tx, kind, &uid, &now, crate::clock::unix_secs())?;
+                let at = crate::clock::unix_secs();
+                store::store_gathered(&tx, kind, &uid, &now, at)?;
+                let replaced = keep_text(&tx, kind, &uid, &now, at)?;
                 tx.commit()?;
+                if replaced {
+                    artist_info::photo_replaced();
+                }
             }
             Ok(Some(now))
         }
