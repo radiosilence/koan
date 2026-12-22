@@ -30,8 +30,8 @@ fn metamuse_node(state: &AppState, caller: &Caller) -> XmlNode {
             "url",
             Some(held.url.trim()).filter(|u| mine && !u.is_empty()),
         )
-        .attr_opt("pictures", pictures.map(|(count, _)| number(count)))
-        .attr_opt("pictureBytes", pictures.map(|(_, bytes)| number(bytes)))
+        .attr_opt_int("pictures", pictures.map(|(count, _)| number(count)))
+        .attr_opt_int("pictureBytes", pictures.map(|(_, bytes)| number(bytes)))
 }
 
 /// Whether the server has a metamuse, and to an admin where.
