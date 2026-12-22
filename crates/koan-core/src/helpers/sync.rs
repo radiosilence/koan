@@ -1,7 +1,14 @@
 //! Deciding whether to walk the remote server, and walking it.
 
+use std::fs::File;
+use std::io::{Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
 use crate::db::connection::Database;
 use crate::remote::client::SubsonicClient;
+use crate::remote::sync::SyncError;
 
 use super::*;
 
@@ -56,6 +63,110 @@ pub(crate) fn hold_syncs() -> parking_lot::MutexGuard<'static, ()> {
     SYNCING.lock()
 }
 
+/// How long a sync waits for another process to finish one. Longer than any
+/// sync that has only changes to fetch; a walk of a large library may outlast
+/// it, and then an automatic sync leaves it to its next trigger and one asked
+/// for says why it did not run.
+const WAIT: Duration = Duration::from_secs(60);
+
+/// The right to sync the library in a database, held by one process at a
+/// time: an exclusive lock on `sync.lock` beside it, as `try_watch_lock` holds
+/// `watch.lock`. The app and the CLI share a database, and two walks at once
+/// would each write rows fetched before the library moved over the other's.
+/// The system drops the lock when the process ends, however it ends.
+///
+/// `SYNCING` is taken first, so one process never waits for itself.
+pub(crate) struct LibraryHold {
+    file: Option<File>,
+    /// Whether nothing else can be syncing. Not so where the lock could not be
+    /// asked for, as on a filesystem without them.
+    sole: bool,
+}
+
+impl LibraryHold {
+    /// Take it, waiting up to `limit` while another process has it.
+    pub(crate) fn take(
+        db: &Database,
+        cancel: &AtomicBool,
+        limit: Duration,
+    ) -> Result<Self, SyncError> {
+        let Some(path) = lock_path(db) else {
+            return Ok(Self {
+                file: None,
+                sole: true,
+            });
+        };
+        let unavailable = |e: std::io::Error| {
+            log::warn!("could not lock the library to sync it: {e}");
+            Self {
+                file: None,
+                sole: false,
+            }
+        };
+        let file = match File::options()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(path)
+        {
+            Ok(file) => file,
+            Err(e) => return Ok(unavailable(e)),
+        };
+        let deadline = Instant::now() + limit;
+        // Tried again rather than blocked on: a blocked thread could be
+        // neither cancelled nor timed. Only while another process is syncing.
+        loop {
+            match file.try_lock() {
+                Ok(()) => {
+                    return Ok(Self {
+                        file: Some(file),
+                        sole: true,
+                    });
+                }
+                Err(std::fs::TryLockError::Error(e)) => return Ok(unavailable(e)),
+                Err(std::fs::TryLockError::WouldBlock) => {}
+            }
+            if cancel.load(Ordering::Relaxed) {
+                return Err(SyncError::Cancelled);
+            }
+            if Instant::now() >= deadline {
+                return Err(SyncError::Busy);
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// Leave word that a walk of `url` finished, for a sync waiting its turn.
+    fn note_walk(&self, url: &str) {
+        let Some(mut file) = self.file.as_ref() else {
+            return;
+        };
+        let noted = file
+            .set_len(0)
+            .and_then(|()| file.seek(SeekFrom::Start(0)))
+            .and_then(|_| write!(file, "{}\n{url}", uuid::Uuid::now_v7()));
+        if let Err(e) = noted {
+            log::debug!("could not note the walk: {e}");
+        }
+    }
+}
+
+/// `None` where one process alone can have the database open: in memory, and
+/// on iOS and tvOS, which also end an app suspended with a file locked.
+fn lock_path(db: &Database) -> Option<PathBuf> {
+    if cfg!(any(target_os = "ios", target_os = "tvos")) {
+        return None;
+    }
+    let path = db.conn.path().filter(|p| !p.is_empty())?;
+    Some(Path::new(path).with_file_name("sync.lock"))
+}
+
+/// The last walk [`LibraryHold::note_walk`] left word of.
+fn last_walk(db: &Database) -> Option<String> {
+    std::fs::read_to_string(lock_path(db)?).ok()
+}
+
 /// Settle the codecs an earlier build left (`queries::settle_codecs`), once
 /// per library: a marker beside the database records that it ran. A database
 /// without a file, as in tests, is settled every time.
@@ -97,6 +208,9 @@ fn settle_codecs_once(db: &Database) {
 /// what is recorded, and the next sync walks again. Favourites and playlists
 /// are a request or two each, and are reconciled every time.
 ///
+/// One process syncs a library at a time (`LibraryHold`). Another waits for it,
+/// for up to `WAIT` and then gives up with `SyncError::Busy`.
+///
 /// Signing out, or in as another account, stops it with
 /// `SyncError::Cancelled`, whether it is running or still waiting for the
 /// one before it: see `remote::sync::cancel`.
@@ -110,6 +224,7 @@ pub fn sync_remote(
 ) -> Result<Synced, crate::remote::sync::SyncError> {
     use crate::remote::sync;
     let running = sync::Running::enter(url, username);
+    let walked_before = last_walk(db);
     let cancelled = || {
         if running.cancel.load(std::sync::atomic::Ordering::Relaxed) {
             Err(sync::SyncError::Cancelled)
@@ -119,12 +234,26 @@ pub fn sync_remote(
     };
     let _one_at_a_time = SYNCING.lock();
     cancelled()?;
+    let hold = LibraryHold::take(db, &running.cancel, WAIT)?;
+    // A walk that ended while this sync waited is the one asked for: what is
+    // left is what changed since.
+    let walked = last_walk(db);
+    let walk = if walk == Walk::Always
+        && walked != walked_before
+        && walked.is_some_and(|w| w.lines().nth(1) == Some(url))
+    {
+        Walk::Refresh
+    } else {
+        walk
+    };
     settle_codecs_once(db);
 
     // A server that has not said is asked as if it had: only one that can
-    // tell gives a version to ask since.
-    let tells = crate::remote::profile::for_auth(client.auth())
-        .is_none_or(|p| p.may_offer(crate::remote::profile::CHANGES));
+    // tell gives a version to ask since. A copy another process may be writing
+    // to is of no version, so it is synced as from a server that cannot.
+    let tells = hold.sole
+        && crate::remote::profile::for_auth(client.auth())
+            .is_none_or(|p| p.may_offer(crate::remote::profile::CHANGES));
     // Whether to go by the version `getIndexes` gives: not once the server
     // has been asked what changed and only a walk will do, and never for a
     // pull, which walks unless it learns what changed.
@@ -152,12 +281,16 @@ pub fn sync_remote(
     } else {
         None
     };
+    let walks = changed.is_none();
     let library = match changed {
         Some(library) => library,
         None => walk_library(
             db, client, by_version, tells, url, username, progress, &running,
         )?,
     };
+    if walks && library.tracks_synced > 0 && sync::library_cursor(db, url).is_some() {
+        hold.note_walk(url);
+    }
     cancelled()?;
     // The apps show all of these as the sync's last phase, so each is timed:
     // a slow finish in the log says which step it was.
@@ -248,8 +381,12 @@ fn walk_library(
     if library.is_complete()
         && let Some(version) = version
     {
-        let before = before.as_ref().map(|b| b.version.as_str());
-        sync::record_walk(db, client, &library, version, before)?;
+        sync::set_library_version(db, url, username, version)?;
+        if library.metadata_failed == 0
+            && let Some(before) = before
+        {
+            sync::record_exact_walk(db, client, url, &before.version);
+        }
     }
     Ok(library)
 }

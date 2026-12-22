@@ -487,6 +487,9 @@ pub fn spawn_auto_sync(
                         Err(crate::remote::sync::SyncError::Cancelled) => {
                             log::info!("auto sync cancelled")
                         }
+                        Err(e @ crate::remote::sync::SyncError::Busy) => {
+                            log::info!("auto sync left for later: {e}")
+                        }
                         Err(e) => log::warn!("auto sync failed: {e}"),
                     }
                     on_state(false);

@@ -1613,6 +1613,9 @@ pub fn sync(db: &crate::db::connection::Database, walk: crate::helpers::Walk) {
     ) {
         Ok(_) => {}
         Err(crate::remote::sync::SyncError::Cancelled) => log::info!("link: sync cancelled"),
+        Err(e @ crate::remote::sync::SyncError::Busy) => {
+            log::info!("link: sync left for later: {e}")
+        }
         Err(e) => log::warn!("link: sync failed: {e}"),
     }
 }
