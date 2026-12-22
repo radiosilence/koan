@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
+use futures_util::TryStreamExt as _;
 use koan_core::config::{Config, PicturesConfig};
 use koan_core::gathered::pictures::{Store, keep_in};
 use lru::LruCache;
@@ -195,6 +196,15 @@ impl Store for Bucket {
         self.ask(READ, self.bucket.delete(&path(key)))?;
         Ok(())
     }
+
+    fn list(&self) -> io::Result<Vec<String>> {
+        let there = self.bucket.list(None).map_ok(|object| object.location);
+        let there: Vec<Path> = self.ask(WRITE, there.try_collect())?.unwrap_or_default();
+        Ok(there
+            .iter()
+            .filter_map(|path| path.filename().map(str::to_owned))
+            .collect())
+    }
 }
 
 #[cfg(test)]
@@ -209,6 +219,7 @@ mod tests {
             bucket.write("abc", b"a").unwrap();
             assert_eq!(bucket.read("abc").unwrap().as_deref(), Some(&b"a"[..]));
             assert_eq!(bucket.near("abc").as_deref(), Some(&b"a"[..]));
+            assert_eq!(bucket.list().unwrap(), ["abc"]);
             assert_eq!(bucket.memory().bytes, 1);
             bucket.remove("abc").unwrap();
             bucket.remove("abc").unwrap();

@@ -4,32 +4,79 @@
 //!
 //! Each is written before the next is fetched, at half of what the line can take.
 //! They count as never seen, so they are the first to go where room is needed,
-//! and they stop well short of the limit. One that no answer names any more is
-//! let go here too.
+//! and they stop well short of the limit. One that no answer has named for a
+//! while is let go here too.
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
+use rusqlite::params;
+
 use super::super::{GatheredError, MAX_BYTES, from_source, held_addresses};
-use super::{KeepError, Store, keep_ahead, key, keys, let_go, limit, store, total};
+use super::{
+    KeepError, ROOM, Store, keep_ahead, key, keys, limit, reconcile, remove, store, total,
+};
 use crate::db::pool::Pool;
 use crate::index::folder_art::image_mime;
 
-/// Between one request to a site and the next.
-const PACE: Duration = Duration::from_secs(1);
 /// How long a site that refused is left alone.
 const REFUSED: Duration = Duration::from_secs(60 * 60);
-/// Between one pass over the library and the next.
+/// How long an address that failed is, where its site goes on answering.
+const FAILED: Duration = Duration::from_secs(6 * 60 * 60);
+/// How many have to fail in a row for it to be the site that does.
+const STRIKES: u32 = 3;
+/// Between one pass over the library and the next, where there was no more to do.
 const AGAIN: Duration = Duration::from_secs(15 * 60);
 /// The library is read and asked about first.
 const AFTER_START: Duration = Duration::from_secs(60);
+/// How often the store is compared with the record of it.
+const RECONCILE: Duration = Duration::from_secs(24 * 60 * 60);
+/// How long a picture is kept that no answer names, in seconds: an answer can
+/// lack for a day what it had before, and a site may not have it any more.
+const UNNAMED_FOR: i64 = 7 * 24 * 60 * 60;
+/// The most of those removed in one pass.
+const MOST_UNNAMED: usize = 200;
 
+/// Made where it is first needed, as `kept_pictures` is.
+const UNNAMED: &str = "
+    CREATE TABLE IF NOT EXISTS unnamed_pictures (
+        key    TEXT PRIMARY KEY,
+        since  INTEGER NOT NULL
+    ) WITHOUT ROWID;
+";
+
+#[derive(Clone, Copy)]
+struct Times {
+    /// Between one request to a site and the next.
+    pace: Duration,
+    /// How long a pass goes on before the library is read afresh.
+    pass: Duration,
+}
+
+const TIMES: Times = Times {
+    pace: Duration::from_secs(1),
+    pass: Duration::from_secs(15 * 60),
+};
+
+/// What is known of the sites since this process started.
 #[derive(Default)]
 struct Sites {
     /// Those not to be asked until then.
     resting: BTreeMap<String, Instant>,
-    /// Addresses with no picture at them, since this process started.
+    /// How many addresses of each have failed in a row.
+    strikes: HashMap<String, u32>,
+    /// Addresses not to be tried until then.
+    failed: HashMap<String, Instant>,
+    /// Addresses with no picture at them.
     empty: HashSet<String>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Passed {
+    new: usize,
+    /// It ran out of time, not of pictures.
+    more: bool,
 }
 
 pub(super) fn start() {
@@ -46,25 +93,45 @@ pub(super) fn start() {
 
 fn run(pool: &Pool) {
     let mut sites = Sites::default();
+    let mut reconciled: Option<Instant> = None;
+    // A source could send anything.
+    let picture = |bytes: &Vec<u8>| image_mime(bytes).is_some();
+    let fetch = |url: &str| Ok(Some(from_source(url, true)?).filter(picture));
     std::thread::sleep(AFTER_START);
     loop {
-        if may_go_on() {
-            // A source could send anything.
-            let picture = |bytes: &Vec<u8>| image_mime(bytes).is_some();
-            let fetch = |url: &str| Ok(Some(from_source(url, true)?).filter(picture));
-            match pass(pool, &*store(), limit(), PACE, &mut sites, fetch) {
-                Ok(0) => {}
-                Ok(new) => {
+        let passed = if may_go_on() {
+            let store = store();
+            let agreed = if reconciled.is_none_or(|at| at.elapsed() > RECONCILE) {
+                reconcile(pool, &*store).inspect(|()| reconciled = Some(Instant::now()))
+            } else {
+                Ok(())
+            };
+            agreed.and_then(|()| pass(pool, &*store, &limit, TIMES, &mut sites, fetch))
+        } else {
+            Ok(Passed {
+                new: 0,
+                more: false,
+            })
+        };
+        let more = match passed {
+            Ok(Passed { new, more }) => {
+                if new > 0 {
                     let (count, bytes) = total(pool).unwrap_or_default();
                     log::info!(
                         "pictures: {new} kept ahead, {count} in all, {} MB",
                         bytes / 1_000_000
                     );
                 }
-                Err(e) => log::warn!("keeping pictures ahead: {e}"),
+                more
             }
+            Err(e) => {
+                log::warn!("keeping pictures ahead: {e}");
+                false
+            }
+        };
+        if !more {
+            std::thread::sleep(AGAIN);
         }
-        std::thread::sleep(AGAIN);
     }
 }
 
@@ -78,24 +145,75 @@ fn has_room(pool: &Pool, limit: u64) -> Result<bool, KeepError> {
     Ok(bytes + MAX_BYTES < limit / 5 * 4)
 }
 
-/// Keep what is missing until there is no more, no room or no site that
-/// answers. Gives how many were kept.
+/// Remove those of `kept` that have gone unnamed for long enough.
+fn let_go(
+    pool: &Pool,
+    store: &dyn Store,
+    kept: &HashSet<String>,
+    named: &HashSet<String>,
+    now: i64,
+) -> Result<(), KeepError> {
+    let long_gone: Vec<String> = {
+        let db = pool.get()?;
+        db.conn.execute_batch(UNNAMED)?;
+        let tx = db.conn.unchecked_transaction()?;
+        let known: Vec<(String, i64)> = tx
+            .prepare("SELECT key, since FROM unnamed_pictures")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut long_gone = Vec::new();
+        let mut known_keys = HashSet::new();
+        for (key, since) in known {
+            if named.contains(&key) || !kept.contains(&key) {
+                tx.execute("DELETE FROM unnamed_pictures WHERE key = ?1", [&key])?;
+                continue;
+            }
+            if now - since > UNNAMED_FOR && long_gone.len() < MOST_UNNAMED {
+                long_gone.push(key.clone());
+            }
+            known_keys.insert(key);
+        }
+        for key in kept.difference(named) {
+            if !known_keys.contains(key) {
+                tx.execute(
+                    "INSERT INTO unnamed_pictures (key, since) VALUES (?1, ?2)",
+                    params![key, now],
+                )?;
+            }
+        }
+        tx.commit()?;
+        long_gone
+    };
+    for key in long_gone {
+        // For each alone: what people open is written in between.
+        let _room = ROOM.lock().unwrap_or_else(PoisonError::into_inner);
+        remove(pool, store, std::slice::from_ref(&key))?;
+    }
+    Ok(())
+}
+
+/// Keep what is missing until there is no more, no room, no site that answers
+/// or no time.
 fn pass(
     pool: &Pool,
     store: &dyn Store,
-    limit: u64,
-    pace: Duration,
+    limit: &dyn Fn() -> u64,
+    times: Times,
     sites: &mut Sites,
     fetch: impl Fn(&str) -> Result<Option<Vec<u8>>, GatheredError>,
-) -> Result<usize, KeepError> {
+) -> Result<Passed, KeepError> {
+    let ends = Instant::now() + times.pass;
+    // Before what is named: one kept in between is then no matter.
+    let mut kept = keys(pool)?;
     let held = held_addresses(&pool.get()?.conn)?;
     let named: HashSet<String> = held.every.iter().map(|url| key(url)).collect();
-    let mut kept = keys(pool)?;
-    if !named.is_empty() {
-        let unnamed: Vec<String> = kept.difference(&named).cloned().collect();
-        let_go(pool, store, &unnamed)?;
+    if !named.is_empty()
+        && let Err(e) = let_go(pool, store, &kept, &named, crate::clock::unix_secs())
+    {
+        log::warn!("removing pictures that nothing names: {e}");
     }
     sites.resting.retain(|_, until| *until > Instant::now());
+    sites.failed.retain(|_, until| *until > Instant::now());
 
     // Each site has a queue of its own, so that a slow or refusing one holds
     // up nothing but itself.
@@ -103,6 +221,7 @@ fn pass(
     for url in held.ahead {
         let Some(site) = site(&url) else { continue };
         if sites.resting.contains_key(&site)
+            || sites.failed.contains_key(&url)
             || sites.empty.contains(&url)
             || !kept.insert(key(&url))
         {
@@ -119,16 +238,17 @@ fn pass(
     loop {
         let next = queues.iter().min_by_key(|(_, (at, _))| *at);
         let Some((site, at)) = next.map(|(site, (at, _))| (site.clone(), *at)) else {
-            return Ok(new);
+            return Ok(Passed { new, more: false });
         };
-        std::thread::sleep(at.saturating_duration_since(Instant::now()));
-        if !has_room(pool, limit)? || (cfg!(not(test)) && !may_go_on()) {
-            return Ok(new);
+        if at.max(Instant::now()) >= ends {
+            return Ok(Passed { new, more: true });
         }
-        let Some((at, queue)) = queues.get_mut(&site) else {
-            return Ok(new);
-        };
-        let Some(url) = queue.pop_front() else {
+        std::thread::sleep(at.saturating_duration_since(Instant::now()));
+        let limit = limit();
+        if !has_room(pool, limit)? || (cfg!(not(test)) && !may_go_on()) {
+            return Ok(Passed { new, more: false });
+        }
+        let Some(url) = queues.get_mut(&site).and_then(|(_, urls)| urls.pop_front()) else {
             queues.remove(&site);
             continue;
         };
@@ -136,22 +256,40 @@ fn pass(
         let kept = keep_ahead(pool, store, limit, &url, || fetch(&url))?;
         // A server may be on a home's line: half of it at most.
         let took = began.elapsed();
-        *at = Instant::now() + pace.max(took);
-        for (other, _) in queues.values_mut() {
-            *other = (*other).max(Instant::now() + took);
+        for (other, (at, _)) in &mut queues {
+            let rest = if *other == site {
+                took.max(times.pace)
+            } else {
+                took
+            };
+            *at = (*at).max(Instant::now() + rest);
         }
-        match kept {
-            Ok(true) => new += 1,
-            Ok(false) => {
-                sites.empty.insert(url);
+        let says = match &kept {
+            Ok(true) => None,
+            Ok(false) => Some(Says::Empty),
+            Err(e) => Some(says(e)),
+        };
+        match says {
+            None => {
+                new += 1;
+                sites.strikes.remove(&site);
             }
-            Err(e) if is_empty(&e) => {
+            Some(Says::Empty) => {
                 sites.empty.insert(url);
+                sites.strikes.remove(&site);
             }
-            Err(e) => {
-                log::info!("pictures: {site} is left alone for an hour: {e}");
-                queues.remove(&site);
-                sites.resting.insert(site, Instant::now() + REFUSED);
+            Some(refused) => {
+                sites.failed.insert(url, Instant::now() + FAILED);
+                let strikes = sites.strikes.entry(site.clone()).or_default();
+                *strikes += 1;
+                if refused == Says::Refused || *strikes >= STRIKES {
+                    if let Err(e) = kept {
+                        log::info!("pictures: {site} is left alone for an hour: {e}");
+                    }
+                    sites.strikes.remove(&site);
+                    queues.remove(&site);
+                    sites.resting.insert(site, Instant::now() + REFUSED);
+                }
             }
         }
     }
@@ -161,14 +299,34 @@ fn site(url: &str) -> Option<String> {
     reqwest::Url::parse(url).ok()?.host_str().map(str::to_owned)
 }
 
-/// Whether it says something of the picture alone, and nothing of its site.
-fn is_empty(e: &GatheredError) -> bool {
+/// What a failure says.
+#[derive(Debug, PartialEq, Eq)]
+enum Says {
+    /// There is no picture there.
+    Empty,
+    /// It may be the address or the site.
+    Failed,
+    /// The site wants to be left alone.
+    Refused,
+}
+
+fn says(e: &GatheredError) -> Says {
     match e {
-        GatheredError::TooLarge => true,
-        GatheredError::Http(e) => e.status().is_some_and(|status| {
-            status.is_client_error() && !matches!(status.as_u16(), 401 | 403 | 408 | 429)
-        }),
-        _ => false,
+        GatheredError::TooLarge => Says::Empty,
+        GatheredError::Http(e) => e
+            .status()
+            .map_or(Says::Failed, |status| says_status(status.as_u16())),
+        _ => Says::Failed,
+    }
+}
+
+fn says_status(status: u16) -> Says {
+    match status {
+        429 | 503 => Says::Refused,
+        // An object store answers 403 for one that is not there.
+        401 | 403 | 408 => Says::Failed,
+        400..500 => Says::Empty,
+        _ => Says::Failed,
     }
 }
 
@@ -219,36 +377,55 @@ mod tests {
         rows::store_gathered(conn, GatheredKind::Artist, "low", &answer, 1).unwrap();
     }
 
-    const ROOM: u64 = 1 << 30;
+    const PLENTY: u64 = 1 << 30;
+    const AT_ONCE: Times = Times {
+        pace: Duration::ZERO,
+        pass: Duration::from_secs(60),
+    };
+
+    fn go(
+        (_, pool, store): &(tempfile::TempDir, Pool, Folder),
+        limit: u64,
+        sites: &mut Sites,
+        fetch: impl Fn(&str) -> Result<Option<Vec<u8>>, GatheredError>,
+    ) -> usize {
+        let passed = pass(pool, store, &|| limit, AT_ONCE, sites, fetch).unwrap();
+        assert!(!passed.more);
+        passed.new
+    }
 
     #[test]
     fn the_small_ones_are_kept_and_the_head_picture_whole() {
-        let (_dir, pool, store) = library(vec![picture("a", "one"), picture("a", "head")]);
+        let library = library(vec![picture("a", "one"), picture("a", "head")]);
         let asked = RefCell::new(Vec::new());
         let fetch = |url: &str| {
             asked.borrow_mut().push(url.to_owned());
             Ok(Some(vec![1]))
         };
         let mut sites = Sites::default();
-        let mut go = || pass(&pool, &store, ROOM, Duration::ZERO, &mut sites, fetch).unwrap();
-        assert_eq!(go(), 3);
-        assert_eq!(go(), 0, "kept already");
+        assert_eq!(go(&library, PLENTY, &mut sites, fetch), 3);
+        assert_eq!(go(&library, PLENTY, &mut sites, fetch), 0, "kept already");
         let mut asked = asked.into_inner();
         asked.sort();
         assert_eq!(
             asked,
             ["https://a/head", "https://a/head-large", "https://a/one"]
         );
+        // As never seen, so the first to go.
+        let db = library.1.get().unwrap();
+        let seen: i64 = db
+            .conn
+            .query_row("SELECT MAX(seen_at) FROM kept_pictures", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(seen, 0);
     }
 
     #[test]
-    fn a_site_that_refuses_is_left_alone_and_the_others_are_not() {
-        let (_dir, pool, store) = library(vec![
-            picture("a", "one"),
-            picture("a", "two"),
-            picture("b", "one"),
-            picture("b", "two"),
-        ]);
+    fn a_site_that_fails_is_left_alone_and_the_others_are_not() {
+        let names = ["1", "2", "3", "4", "5"];
+        let mut pictures: Vec<_> = names.iter().map(|name| picture("a", name)).collect();
+        pictures.extend([picture("b", "one"), picture("b", "two")]);
+        let library = library(pictures);
         let asked = RefCell::new(0);
         let fetch = |url: &str| {
             if url.starts_with("https://a/") {
@@ -258,33 +435,92 @@ mod tests {
             Ok((!url.ends_with("two")).then(|| vec![1]))
         };
         let mut sites = Sites::default();
-        for kept in [1, 0] {
-            let new = pass(&pool, &store, ROOM, Duration::ZERO, &mut sites, fetch).unwrap();
-            assert_eq!(new, kept);
-        }
-        assert_eq!(asked.into_inner(), 1);
+        assert_eq!(go(&library, PLENTY, &mut sites, fetch), 1);
+        assert_eq!(go(&library, PLENTY, &mut sites, fetch), 0);
+        assert_eq!(asked.into_inner(), STRIKES);
         assert_eq!(sites.empty.len(), 1, "one that is no picture");
     }
 
+    /// Its site answers for the rest, in this pass and the next.
     #[test]
-    fn what_no_answer_names_is_let_go() {
-        let (_dir, pool, store) = library(vec![picture("a", "one")]);
+    fn one_that_always_fails_holds_up_no_other() {
+        let library = library(vec![picture("a", "bad"), picture("a", "one")]);
+        let asked = RefCell::new(0);
+        let fetch = |url: &str| {
+            if url.ends_with("bad") {
+                *asked.borrow_mut() += 1;
+                return Err(GatheredError::Constrained);
+            }
+            Ok(Some(vec![1]))
+        };
         let mut sites = Sites::default();
+        assert_eq!(go(&library, PLENTY, &mut sites, fetch), 1);
+        assert_eq!(go(&library, PLENTY, &mut sites, fetch), 0);
+        assert_eq!(asked.into_inner(), 1);
+        assert!(sites.resting.is_empty());
+    }
+
+    #[test]
+    fn a_pass_ends_in_time_and_says_there_is_more() {
+        let (_dir, pool, store) = library(vec![picture("a", "one"), picture("a", "two")]);
+        let times = Times {
+            pace: Duration::from_secs(60),
+            pass: Duration::from_secs(30),
+        };
         let fetch = |_: &str| Ok(Some(vec![1]));
-        pass(&pool, &store, ROOM, Duration::ZERO, &mut sites, fetch).unwrap();
-        gather(&pool.get().unwrap().conn, vec![picture("a", "two")]);
-        pass(&pool, &store, ROOM, Duration::ZERO, &mut sites, fetch).unwrap();
-        assert_eq!(keys(&pool).unwrap(), HashSet::from([key("https://a/two")]));
-        assert_eq!(store.read(&key("https://a/one")).unwrap(), None);
+        let passed = pass(
+            &pool,
+            &store,
+            &|| PLENTY,
+            times,
+            &mut Sites::default(),
+            fetch,
+        );
+        assert_eq!(passed.unwrap(), Passed { new: 1, more: true });
+    }
+
+    #[test]
+    fn what_goes_unnamed_for_long_enough_is_let_go() {
+        let (_dir, pool, store) = library(vec![picture("a", "one")]);
+        for name in ["one", "two"] {
+            let url = format!("https://a/{name}");
+            keep_ahead(&pool, &store, PLENTY, &url, || Ok(Some(vec![1])))
+                .unwrap()
+                .unwrap();
+        }
+        let (one, two) = (key("https://a/one"), key("https://a/two"));
+        let go = |named: &[&String], now: i64| {
+            let named = named.iter().map(|key| (*key).clone()).collect();
+            let_go(&pool, &store, &keys(&pool).unwrap(), &named, now).unwrap();
+            keys(&pool).unwrap().len()
+        };
+        assert_eq!(go(&[&one], 1), 2, "it may be named again");
+        assert_eq!(go(&[&one, &two], 2), 2);
+        assert_eq!(go(&[&one], 3 + UNNAMED_FOR), 2, "unnamed only since now");
+        assert_eq!(go(&[&one], 4 + 2 * UNNAMED_FOR), 1);
+        assert_eq!(store.read(&two).unwrap(), None);
+        assert!(store.read(&one).unwrap().is_some());
     }
 
     #[test]
     fn it_stops_short_of_the_limit() {
-        let (_dir, pool, store) = library(vec![picture("a", "one"), picture("a", "two")]);
-        let mut sites = Sites::default();
+        let library = library(vec![picture("a", "one"), picture("a", "two")]);
         let fetch = |_: &str| Ok(Some(vec![0; 1000]));
         let limit = (MAX_BYTES + 500) / 4 * 5;
-        let new = pass(&pool, &store, limit, Duration::ZERO, &mut sites, fetch).unwrap();
-        assert_eq!(new, 1);
+        assert_eq!(go(&library, limit, &mut Sites::default(), fetch), 1);
+    }
+
+    #[test]
+    fn a_site_is_told_from_an_address() {
+        for (status, said) in [
+            (404, Says::Empty),
+            (410, Says::Empty),
+            (403, Says::Failed),
+            (500, Says::Failed),
+            (429, Says::Refused),
+            (503, Says::Refused),
+        ] {
+            assert_eq!(says_status(status), said, "{status}");
+        }
     }
 }

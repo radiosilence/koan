@@ -663,12 +663,14 @@ struct Held {
 
 fn held_addresses(conn: &rusqlite::Connection) -> Result<Held, DbError> {
     let mut held = Held::default();
-    store::each_artist(conn, |gathered, heading| {
+    store::each_artist(conn, |gathered, here, heading| {
         for p in listed(gathered.pictures) {
-            if heading.as_deref().is_some_and(|heading| heads(&p, heading)) {
-                held.ahead.push(p.large());
+            if here {
+                if heading.as_deref().is_some_and(|heading| heads(&p, heading)) {
+                    held.ahead.push(p.large());
+                }
+                held.ahead.push(p.small().to_owned());
             }
-            held.ahead.push(p.small().to_owned());
             held.every.extend([p.small().to_owned(), p.large()]);
         }
     })?;

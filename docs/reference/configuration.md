@@ -524,11 +524,11 @@ secret = "..."
 max_bytes = 5000000000
 ```
 
-Where the pictures on artists' pages are kept once somebody has looked at them. Without a `bucket` that is a folder of the cache, on a server and on a device alike. A headless server may name an S3 bucket instead, as `KOAN_PICTURES__BUCKET` and so on too. What was kept before in the folder, or in another bucket, is not moved or removed. It needs no public access: devices and browsers get the pictures from the server, signed in, and are never given an address of the bucket's.
+Where the pictures on artists' pages are kept once somebody has looked at them. Without a `bucket` that is a folder of the cache, on a server and on a device alike. A headless server may name an S3 bucket instead, as `KOAN_PICTURES__BUCKET` and so on too. Give each server a bucket of its own: it removes pictures there that it has no record of. What was kept before in the folder, or in another bucket, is not moved or removed. It needs no public access: devices and browsers get the pictures from the server, signed in, and are never given an address of the bucket's.
 
 `max_bytes` is 5 GB on a headless server and 500 MB on a device. Past it the pictures seen longest ago are dropped, and fetched again if they are looked at.
 
-A server with a metamuse also keeps pictures before anybody looks: the small rendition of each, and the full size of the one that heads an artist's page. It asks each site for one a second at most, takes up to half of the server's line, leaves a site that refuses alone for an hour, and stops at four fifths of `max_bytes`, so that the rest is for what people open. What nobody has seen is dropped first, and what is no longer listed for an artist is removed.
+A server with a metamuse also keeps pictures before anybody looks: the small rendition of each, and the full size of the one that heads an artist's page. It asks each site for one a second at most, takes up to half of the server's line, leaves a site that refuses alone for an hour, and stops at four fifths of `max_bytes`, so that the rest is for what people open. What nobody has seen is dropped first, and what has not been listed for any artist for a week is removed.
 
 ---
 
