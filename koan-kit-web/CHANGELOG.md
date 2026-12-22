@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0
+
+### Added
+
+- **`Strip`:** a row of square tiles that scrolls sideways out to both edges of the page, with arrows in its heading for a pointer.
+- **`Viewer` and `Slide`:** pictures whole over the page, one at a time, turned by a swipe, the arrow keys or its buttons, each with its credit under it.
+
 ## 0.25.1
 
 ### Fixed

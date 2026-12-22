@@ -1,0 +1,1 @@
+- **An artist's pictures in the web UI are a row that scrolls sideways.** Pressing one opens it full size over the page, where a swipe, the arrow keys or its buttons go on to the next. Before, pressing one left for the site it came from; that link is now under the picture.

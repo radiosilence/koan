@@ -896,6 +896,21 @@ fn content() -> Vec<Component> {
             ],
         },
         Component {
+            name: "Strip",
+            needs: vec![need(Piece::Datastar, &[])],
+            asks: vec![],
+            entries: vec![story!(StripStory, "story/strip.html")],
+        },
+        Component {
+            name: "Viewer",
+            needs: vec![need(Piece::Datastar, &[])],
+            asks: vec![],
+            entries: vec![entry!(kit::Viewer::new("story-viewer", "Pictures")
+                .slides((1..=12).map(|n| kit::Slide::new("/stub/missing.jpg")
+                    .alt(format!("Picture {n}"))
+                    .caption(format!("A. Person, {n}")))))],
+        },
+        Component {
             name: "Artwork",
             needs: vec![need(Piece::Datastar, &["new"])],
             asks: vec![],
