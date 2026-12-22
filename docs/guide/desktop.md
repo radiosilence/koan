@@ -106,7 +106,7 @@ The queue is grouped by record: a heading with the sleeve over each record's run
 | Move the selection | Up and Down; with Shift, extend it |
 | Select everything | ⌘A |
 | Remove | Delete or Backspace, or the context menu |
-| Reorder | Drag rows; dragging a heading moves its record, and a selected row moves the whole selection |
+| Reorder | Drag rows; dragging a heading moves its record, and a selected row moves the whole selection. Held near the top or foot of the list, a drag scrolls it |
 | Undo, redo | ⌘Z, ⇧⌘Z |
 | Follow what's playing | The crosshair in the toolbar keeps the playing track in view as the queue plays and changes. It stops when you scroll the queue, jump to its top or end, press the crosshair again, or nothing is left under the cursor |
 

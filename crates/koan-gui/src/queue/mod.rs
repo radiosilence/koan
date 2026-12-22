@@ -1015,22 +1015,6 @@ impl QueueView {
         let dragging = cx.has_active_drag();
         let line_above = dragging && self.drop_at == Some(row);
         let line_below = dragging && row + 1 == count && self.drop_at == Some(count);
-        // Whatever is dragged over the row, the insertion line goes above it
-        // in its upper half and below it in its lower.
-        let aim = move |this: &mut Self,
-                        at: Point<Pixels>,
-                        bounds: Bounds<Pixels>,
-                        cx: &mut Context<Self>| {
-            if !bounds.contains(&at) {
-                return;
-            }
-            let at = rows::insertion_point(row, at.y > bounds.center().y);
-            if this.drop_at != Some(at) {
-                this.drop_at = Some(at);
-                cx.perform_haptic(HapticFeedback::Selection);
-                cx.notify();
-            }
-        };
         let view = cx.entity();
         let list = self.list.clone();
         let row_key = {
@@ -1061,11 +1045,6 @@ impl QueueView {
             .when(line_below, |d| {
                 d.border_b(INSERTION).border_color(insertion)
             })
-            .on_drag_move::<DraggedRows>(cx.listener(
-                move |this, e: &DragMoveEvent<DraggedRows>, _, cx| {
-                    aim(this, e.event.position, e.bounds, cx)
-                },
-            ))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, _, _, _| this.menu_row = Some(row)),
@@ -1097,11 +1076,6 @@ impl QueueView {
                 });
                 cx.new(|_| DragPreview(label, album))
             })
-            .on_drag_move::<PlayableDrag>(cx.listener(
-                move |this, e: &DragMoveEvent<PlayableDrag>, _, cx| {
-                    aim(this, e.event.position, e.bounds, cx)
-                },
-            ))
             .on_drop(cx.listener(move |this, _: &DraggedRows, _, cx| {
                 let dest = this.drop_at.unwrap_or(row);
                 this.drop_rows(dest, cx);
@@ -1110,11 +1084,6 @@ impl QueueView {
                 let dest = this.drop_at.unwrap_or(row);
                 this.drop_library(dragged, dest, cx);
             }))
-            .on_drag_move::<PlaylistDrag>(cx.listener(
-                move |this, e: &DragMoveEvent<PlaylistDrag>, _, cx| {
-                    aim(this, e.event.position, e.bounds, cx)
-                },
-            ))
             .on_drop(cx.listener(move |this, dragged: &PlaylistDrag, _, cx| {
                 let dest = this.drop_at.unwrap_or(row);
                 this.drop_library(&dragged.as_library(), dest, cx);
@@ -2412,65 +2381,44 @@ fn clear(count: u64, window: &mut Window, cx: &mut App) {
 }
 
 impl QueueView {
-    /// A drag over the page, wherever the rows' own handlers did not take
-    /// it: outside the page the insertion line goes, and below the last row
-    /// it moves to the end, however fast the pointer left the row above.
+    /// A drag of what the queue takes moved to `at`: the insertion line goes
+    /// to the gap there, or goes where `at` is outside the page, and near
+    /// the list's ends the rows scroll under it.
     fn drag_over_page(
         &mut self,
         page: Bounds<Pixels>,
         at: Point<Pixels>,
-        count: usize,
+        window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(wanted) = drag_over_page(&self.list, page, at, count) else {
-            return;
-        };
-        if self.drop_at != wanted {
-            self.drop_at = wanted;
-            if wanted.is_some() {
+        self.aim(page.contains(&at).then_some(at.y), cx);
+        let view = cx.weak_entity();
+        self.list.scroll_under_drag(
+            at,
+            move |at, _, cx| {
+                view.update(cx, |this, cx| {
+                    // Carried off by hand, as by a scroll.
+                    this.following = false;
+                    this.aim(Some(at.y), cx);
+                })
+                .ok();
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// The insertion line moves to the gap at height `y`; none without one.
+    fn aim(&mut self, y: Option<Pixels>, cx: &mut Context<Self>) {
+        let rows = self.rows(cx).len();
+        let gap = y.and_then(|y| self.list.gap_at(y, rows));
+        if self.drop_at != gap {
+            self.drop_at = gap;
+            if gap.is_some() {
                 cx.perform_haptic(HapticFeedback::Selection);
             }
             cx.notify();
         }
-    }
-}
-
-/// Where a drag over a page of `count` rows in `list` (the queue's or a
-/// playlist's), outside the rows, puts the insertion point; see
-/// `page_drop`.
-pub(crate) fn drag_over_page(
-    list: &crate::components::RowListState,
-    page: Bounds<Pixels>,
-    at: Point<Pixels>,
-    count: usize,
-) -> Option<Option<usize>> {
-    let first = list.row_bounds(0).filter(|_| count > 0).map(|b| b.top());
-    let last = count
-        .checked_sub(1)
-        .and_then(|last| list.row_bounds(last))
-        .map(|b| b.bottom());
-    page_drop(page.contains(&at), first, last, at.y, count)
-}
-
-/// Where a drag over a page, outside its rows, puts the insertion point:
-/// none outside the page, the start above the first row drawn (`first`,
-/// its top edge), the end below the last (`last`, its bottom edge), and
-/// otherwise what the rows said, which is `None` here.
-fn page_drop(
-    inside: bool,
-    first: Option<Pixels>,
-    last: Option<Pixels>,
-    y: Pixels,
-    count: usize,
-) -> Option<Option<usize>> {
-    if !inside {
-        Some(None)
-    } else if first.is_some_and(|top| y < top) {
-        Some(Some(0))
-    } else if last.is_some_and(|bottom| y > bottom) {
-        Some(Some(count))
-    } else {
-        None
     }
 }
 
@@ -2550,17 +2498,17 @@ impl Render for QueueView {
                     this.menu_row = None;
                 }
             }))
-            // A drag that leaves the queue takes its insertion line with it,
-            // so a drag released elsewhere leaves none behind; one in the
-            // blank space under the last row lands at the end.
+            // Heard for the whole page: a drag that leaves it takes its
+            // insertion line with it, so one released elsewhere leaves none
+            // behind, and one in the blank under the last row lands at the end.
             .on_drag_move::<PlayableDrag>(cx.listener(
-                move |this, event: &DragMoveEvent<PlayableDrag>, _, cx| {
-                    this.drag_over_page(event.bounds, event.event.position, count, cx)
+                |this, event: &DragMoveEvent<PlayableDrag>, window, cx| {
+                    this.drag_over_page(event.bounds, event.event.position, window, cx)
                 },
             ))
             .on_drag_move::<DraggedRows>(cx.listener(
-                move |this, event: &DragMoveEvent<DraggedRows>, _, cx| {
-                    this.drag_over_page(event.bounds, event.event.position, count, cx)
+                |this, event: &DragMoveEvent<DraggedRows>, window, cx| {
+                    this.drag_over_page(event.bounds, event.event.position, window, cx)
                 },
             ))
             // Below the last row: the end of the queue.
@@ -2573,8 +2521,8 @@ impl Render for QueueView {
                 this.drop_library(dragged, dest, cx);
             }))
             .on_drag_move::<PlaylistDrag>(cx.listener(
-                move |this, event: &DragMoveEvent<PlaylistDrag>, _, cx| {
-                    this.drag_over_page(event.bounds, event.event.position, count, cx)
+                |this, event: &DragMoveEvent<PlaylistDrag>, window, cx| {
+                    this.drag_over_page(event.bounds, event.event.position, window, cx)
                 },
             ))
             .on_drop(cx.listener(move |this, dragged: &PlaylistDrag, _, cx| {
@@ -2668,23 +2616,5 @@ mod tests {
         assert!(!away(TouchPhase::Ended, -30., -100.));
         assert!(!away(TouchPhase::Cancelled, -100., 0.));
         assert!(!away(TouchPhase::Cancelled, -300., -1200.));
-    }
-
-    /// Below the last row the drop is at the end and above the first at the
-    /// start, whatever row the pointer last crossed; outside the page there
-    /// is none; over the rows, theirs.
-    #[test]
-    fn the_blank_around_the_rows_is_the_start_or_the_end() {
-        let at = |y: f32| Pixels::from(y);
-        let rows = (Some(at(40.)), Some(at(200.)));
-        assert_eq!(page_drop(true, rows.0, rows.1, at(260.), 5), Some(Some(5)));
-        assert_eq!(page_drop(false, rows.0, rows.1, at(260.), 5), Some(None));
-        assert_eq!(page_drop(true, rows.0, rows.1, at(120.), 5), None);
-        // Above the first row, under the header: the start.
-        assert_eq!(page_drop(true, rows.0, rows.1, at(20.), 5), Some(Some(0)));
-        // The first and last rows off screen: the list fills the page,
-        // nothing is blank.
-        assert_eq!(page_drop(true, None, None, at(260.), 5), None);
-        assert_eq!(page_drop(true, None, None, at(20.), 5), None);
     }
 }

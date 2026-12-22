@@ -79,6 +79,10 @@ enum Step {
     /// Queue rows swiped by touches as iOS delivers them, failing if one let
     /// go stays or one the system took away goes.
     SwipeRows,
+    /// A song lifted, carried to the foot of its list and held still there:
+    /// pictured on the way, and failing if the list does not scroll under it
+    /// or it does not land that far down.
+    CarryRow(Route),
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -159,6 +163,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             swipe_rows(&mut cx, window, &shell)?;
             continue;
         }
+        if let Step::CarryRow(route) = step {
+            carry_row(&mut cx, window, &shell, &engine, route, &name, &out)?;
+            continue;
+        }
         match step {
             Step::Page(route) => cx.update(|cx| shell.update(cx, |s, cx| s.show(route, cx))),
             Step::Downloads(transfers) => cx.update(|cx| {
@@ -204,7 +212,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             | Step::Across(_)
             | Step::SwipeClose
             | Step::Pull(_)
-            | Step::SwipeRows => {
+            | Step::SwipeRows
+            | Step::CarryRow(_) => {
                 unreachable!()
             }
         }
@@ -315,6 +324,11 @@ fn prepare(engine: &std::sync::Arc<KoanEngine>) -> Result<Vec<(String, Step)>, B
         block_on(engine.clone().pause())?;
         let playlist = block_on(engine.clone().create_playlist("Walk".into(), ids.clone()))?;
         steps.push(page("playlist", Route::Playlist(playlist.id)));
+        steps.push(("carry-queue".into(), Step::CarryRow(Route::Queue)));
+        steps.push((
+            "carry-playlist".into(),
+            Step::CarryRow(Route::Playlist(playlist.id)),
+        ));
     }
     if let Some(album) = tracks.iter().find_map(|t| t.album_id) {
         steps.push(page("album", Route::Album(album)));
@@ -515,6 +529,91 @@ fn swipe_rows(
         }
     }
     Ok(())
+}
+
+/// Lifts a row of `route` with a finger, carries it to the foot of the
+/// screen and holds it there, then brings it back up and lets go.
+fn carry_row(
+    cx: &mut HeadlessAppContext,
+    window: AnyWindowHandle,
+    shell: &Entity<TouchShell>,
+    engine: &std::sync::Arc<KoanEngine>,
+    route: Route,
+    name: &str,
+    out: &std::path::Path,
+) -> Result<(), Box<dyn Error>> {
+    use koan_kit::raw::{TouchEvent, TouchId};
+    const FRAME: Duration = Duration::from_millis(16);
+    let playlist = match route {
+        Route::Playlist(id) => Some(id),
+        _ => None,
+    };
+    let order = |cx: &mut HeadlessAppContext| -> Result<Vec<i64>, Box<dyn Error>> {
+        Ok(match playlist {
+            Some(id) => futures::executor::block_on(engine.clone().playlist_tracks(id))?
+                .iter()
+                .map(|entry| entry.entry_id)
+                .collect(),
+            None => cx.update(|cx| {
+                let queue = cx.global::<koan_gui::mirror::Mirror>().queue.clone();
+                queue
+                    .read(cx)
+                    .items
+                    .iter()
+                    .filter_map(|item| item.track_id)
+                    .collect()
+            }),
+        })
+    };
+    cx.update(|cx| shell.update(cx, |s, cx| s.show(route, cx)));
+    settle(cx, window)?;
+    let before = order(cx)?;
+    let touch = |cx: &mut HeadlessAppContext, phase, y: f32| {
+        cx.update_window(window, |_, window, cx| {
+            window.dispatch_event(
+                PlatformInput::Touch(TouchEvent {
+                    id: TouchId(1),
+                    phase,
+                    position: point(px(width() / 2.), px(y)),
+                    ..Default::default()
+                }),
+                cx,
+            );
+        })?;
+        cx.run_until_parked();
+        Ok::<_, Box<dyn Error>>(())
+    };
+    let middle = height() / 2.0;
+    touch(cx, TouchPhase::Started, middle)?;
+    cx.advance_clock(Duration::from_millis(600));
+    cx.run_until_parked();
+    touch(cx, TouchPhase::Moved, middle + 20.0)?;
+    touch(cx, TouchPhase::Moved, height() - 40.0)?;
+    let mut asked = 0;
+    for _ in 0..90 {
+        cx.advance_clock(FRAME);
+        cx.update_window(window, |_, window, cx| {
+            asked += usize::from(window.simulate_next_frame(cx) > 0);
+        })?;
+        cx.run_until_parked();
+    }
+    koan_kit::rgba(cx.capture_screenshot(window)?).save(out.join(format!("phone-{name}.png")))?;
+    touch(cx, TouchPhase::Moved, middle)?;
+    touch(cx, TouchPhase::Ended, middle)?;
+    settle(cx, window)?;
+    let after = order(cx)?;
+    // How far the first song out of place went: it is the one carried, and
+    // those it passed each stand a place earlier.
+    let from = before.iter().zip(&after).position(|(b, a)| b != a);
+    let went = from.and_then(|from| {
+        let to = after.iter().position(|id| *id == before[from])?;
+        Some((from, to))
+    });
+    println!("{name}: scrolled for {asked} frames, carried {went:?}");
+    match went {
+        Some((from, to)) if to > from + 12 && before.len() == after.len() => Ok(()),
+        _ => Err(format!("{name}: a song held at the foot was carried {went:?}").into()),
+    }
 }
 
 /// Pulls `route` down past its top with motion on and lets go, printing what
