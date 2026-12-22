@@ -549,18 +549,13 @@ impl SettingsWindow {
         {
             tabs.push(Tab::People);
         }
-        tabs.extend([Tab::Playback, Tab::Eq, Tab::Devices]);
-        if signed
-            && connection.as_ref().is_some_and(|c| {
-                c.scrobbling
-                    || c.extensions
-                        .iter()
-                        .any(|e| e.name == panes::integrations::MCP)
-            })
-        {
-            tabs.push(Tab::Integrations);
-        }
-        tabs.push(Tab::Appearance);
+        tabs.extend([
+            Tab::Playback,
+            Tab::Eq,
+            Tab::Devices,
+            Tab::Integrations,
+            Tab::Appearance,
+        ]);
         tabs
     }
 

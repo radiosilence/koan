@@ -2618,13 +2618,16 @@ pub struct Settings {
     pub server_url: String,
 }
 
-/// The metamuse service this device looks artists up at.
+/// The metamuse service artists are looked up at.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Metamuse {
-    /// Empty when there is none.
+    /// Empty when there is none, or when only an admin may see it.
     pub url: String,
-    /// A key is stored for it. Not the key.
-    pub has_key: bool,
+    pub connected: bool,
+    /// Kept by the signed-in server, for every device.
+    pub on_server: bool,
+    /// Whether this account may change it.
+    pub may_change: bool,
 }
 
 /// A scanned folder, and what it contributed.

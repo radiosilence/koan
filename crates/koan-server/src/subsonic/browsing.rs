@@ -208,15 +208,17 @@ pub(super) async fn get_artist_info2(
             let info = koan_core::artist_info::fetch_by_id(&state.pool, artist_id)
                 .map_err(|e| SubsonicError::internal(e.to_string()))?
                 .unwrap_or_default();
-            Ok(b.child(artist_info_node(&info, mbid.as_deref())))
+            Ok(b.child(artist_info_node(&info, mbid.as_deref(), true)))
         })
     })
     .await
 }
 
+/// `kept` is whether `koanArtistImage` answers with the photograph.
 pub(super) fn artist_info_node(
     info: &koan_core::artist_info::ArtistInfo,
     mbid: Option<&str>,
+    kept: bool,
 ) -> XmlNode {
     let text = |tag: Tag, value: &str| XmlNode::scalar(tag, AttrValue::Str(value.into()));
     let mut node = XmlNode::new(Tag::ArtistInfo2);
@@ -240,7 +242,7 @@ pub(super) fn artist_info_node(
     }
     node.child(XmlNode::scalar(
         Tag::KoanImage,
-        AttrValue::Bool(image.is_some()),
+        AttrValue::Bool(kept && image.is_some()),
     ))
 }
 

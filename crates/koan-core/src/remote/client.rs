@@ -1473,6 +1473,43 @@ impl SubsonicClient {
             .unwrap_or_default())
     }
 
+    // -- metamuse: koan servers offering `koanMetamuse` --
+
+    pub fn koan_metamuse(&self) -> Result<KoanMetamuse, SubsonicError> {
+        self.get("koanMetamuse")?
+            .koan_metamuse
+            .ok_or(SubsonicError::BadResponse)
+    }
+
+    /// Has the server use the metamuse at `url`, which it tries first.
+    pub fn koan_metamuse_connect(&self, url: &str, key: &str) -> Result<(), SubsonicError> {
+        self.post_with_params("koanMetamuseConnect", &[("url", url), ("key", key)])?;
+        Ok(())
+    }
+
+    pub fn koan_metamuse_disconnect(&self) -> Result<(), SubsonicError> {
+        self.post_with_params("koanMetamuseDisconnect", &[])?;
+        Ok(())
+    }
+
+    /// What the server's metamuse says of an artist the server need not hold.
+    pub fn koan_metamuse_artist(
+        &self,
+        who: crate::remote::metamuse::Who,
+    ) -> Result<SubsonicArtistInfo, SubsonicError> {
+        use crate::remote::metamuse::Who;
+        let pairs = match who {
+            Who::Id(mbid) => vec![("mbid", mbid.to_owned())],
+            Who::Named { name, albums } => std::iter::once(("name", name.to_owned()))
+                .chain(albums.iter().map(|a| ("album", a.clone())))
+                .collect(),
+        };
+        Ok(self
+            .get_with_pairs("koanMetamuseArtist", &pairs)?
+            .artist_info2
+            .unwrap_or_default())
+    }
+
     /// The artist's photograph as the server keeps it (`koanArtistImage`);
     /// `None` when the artist has none.
     pub fn koan_artist_image(&self, id: &str) -> Result<Option<Vec<u8>>, SubsonicError> {
@@ -1729,6 +1766,7 @@ struct SubsonicResponse {
     play_queue_by_index: Option<SavedPlayQueue>,
     koan_command: Option<crate::remote::acks::AckOutcome>,
     koan_scrobbling: Option<KoanScrobbling>,
+    koan_metamuse: Option<KoanMetamuse>,
     koan_dsp_profiles: Option<KoanDspProfiles>,
     koan_dsp_saved: Option<KoanDspSaved>,
     koan_dsp_deleted: Option<KoanDspDeleted>,
@@ -1843,6 +1881,18 @@ pub struct KoanDspSaved {
 #[derive(Debug, Clone, Deserialize)]
 pub struct KoanDspMissing {
     pub sha256: String,
+}
+
+/// The metamuse service a koan server asks (`koanMetamuse`).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KoanMetamuse {
+    #[serde(default)]
+    pub connected: bool,
+    /// Whether this account may change it. Only then is it told the address.
+    #[serde(default)]
+    pub may_change: bool,
+    pub url: Option<String>,
 }
 
 /// The services a koan server forwards the account's plays to

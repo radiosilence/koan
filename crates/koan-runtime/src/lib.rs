@@ -2232,41 +2232,29 @@ impl KoanEngine {
         .await
     }
 
-    /// The metamuse service artists are looked up at, if any.
-    pub fn metamuse(&self) -> Metamuse {
-        let held = &Config::cached().metamuse;
-        Metamuse {
-            url: held.url.trim().to_owned(),
-            has_key: !held.key.trim().is_empty(),
-        }
+    /// The metamuse service artists are looked up at: the signed-in server's,
+    /// where it keeps one for its devices, and otherwise this device's own.
+    pub async fn metamuse(self: Arc<Self>) -> Result<Metamuse, KoanError> {
+        offload::offload(move || {
+            let held = koan_core::remote::metamuse::setting().map_err(metamuse_error)?;
+            Ok(Metamuse {
+                url: held.url,
+                connected: held.connected,
+                on_server: held.on_server,
+                may_change: held.may_change,
+            })
+        })
+        .await
     }
 
     /// Looks artists up at the metamuse service at `url`, once it has
-    /// answered; an empty `url` stops. `key` is what it asks for, if anything.
-    /// A refusal is a `BadArgument` whose message can be shown as it is.
+    /// answered; an empty `url` stops. Kept where [`Self::metamuse`] says.
+    /// `key` is what it asks for, if anything. A refusal is a `BadArgument`
+    /// whose message can be shown as it is.
     pub async fn set_metamuse(self: Arc<Self>, url: String, key: String) -> Result<(), KoanError> {
         offload::offload(move || {
-            let mut wanted = config::MetamuseConfig {
-                url: url.trim().trim_end_matches('/').to_owned(),
-                key: key.trim().to_owned(),
-            };
-            if wanted.is_set() {
-                if !wanted.url.contains("://") {
-                    wanted.url = format!("https://{}", wanted.url);
-                }
-                koan_core::remote::metamuse::check(&wanted).map_err(|e| {
-                    KoanError::BadArgument {
-                        message: format!("Could not use metamuse at {}: {e}.", wanted.url),
-                    }
-                })?;
-            } else {
-                wanted.key.clear();
-            }
-            let set = wanted.is_set();
-            Config::persist(|cfg| cfg.metamuse = wanted).map_err(|e| KoanError::BadArgument {
-                message: e.to_string(),
-            })?;
-            if set
+            koan_core::remote::metamuse::set(&url, &key).map_err(metamuse_error)?;
+            if !url.trim().is_empty()
                 && let Err(e) =
                     koan_core::artist_info::ask_misses_again(koan_core::db::pool::shared())
             {
@@ -8584,6 +8572,16 @@ fn scrobbling_error(e: koan_core::remote::scrobbling::ScrobblingError) -> KoanEr
     match e {
         ScrobblingError::Remote(e) => remote_error(e),
         e @ ScrobblingError::NotSignedIn => KoanError::BadArgument {
+            message: e.to_string(),
+        },
+    }
+}
+
+fn metamuse_error(e: koan_core::remote::metamuse::SetError) -> KoanError {
+    use koan_core::remote::metamuse::SetError;
+    match e {
+        SetError::Server(e) => remote_error(e),
+        e => KoanError::BadArgument {
             message: e.to_string(),
         },
     }

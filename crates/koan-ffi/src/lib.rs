@@ -1089,14 +1089,15 @@ impl KoanEngine {
         self.0.clone().fetch_artist_info(artist_id).await
     }
 
-    /// The metamuse service artists are looked up at, if any.
-    pub fn metamuse(&self) -> Metamuse {
-        self.0.metamuse()
+    /// The metamuse service artists are looked up at: the signed-in server's,
+    /// where it keeps one for its devices, and otherwise this device's own.
+    pub async fn metamuse(self: Arc<Self>) -> Result<Metamuse, KoanError> {
+        self.0.clone().metamuse().await
     }
 
     /// Looks artists up at the metamuse service at `url`, once it has
-    /// answered; an empty `url` stops. `key` is what it asks for, if anything.
-    /// A refusal is a `BadArgument` whose message can be shown as it is.
+    /// answered; an empty `url` stops. Kept where `metamuse` says. `key` is
+    /// what it asks for, if anything. A refusal is a `BadArgument` whose message can be shown as it is.
     pub async fn set_metamuse(self: Arc<Self>, url: String, key: String) -> Result<(), KoanError> {
         self.0.clone().set_metamuse(url, key).await
     }
@@ -4880,13 +4881,16 @@ mod types {
         pub server_url: String,
     }
 
-    /// The metamuse service this device looks artists up at.
+    /// The metamuse service artists are looked up at.
     #[uniffi::remote(Record)]
     pub struct Metamuse {
-        /// Empty when there is none.
+        /// Empty when there is none, or when only an admin may see it.
         pub url: String,
-        /// A key is stored for it. Not the key.
-        pub has_key: bool,
+        pub connected: bool,
+        /// Kept by the signed-in server, for every device.
+        pub on_server: bool,
+        /// Whether this account may change it.
+        pub may_change: bool,
     }
 
     /// A scanned folder, and what it contributed.

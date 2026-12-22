@@ -1,12 +1,13 @@
-//! Integrations: what the server does on the account's behalf. Serving
-//! assistants over MCP, and scrobbling to ListenBrainz. Each where the
-//! server has it.
+//! Integrations: the services kōan works with. Serving assistants over MCP and
+//! scrobbling to ListenBrainz, each where the server has it, and looking
+//! artists up at metamuse, which the server keeps for its devices and a device
+//! with no such server keeps for itself.
 
 use crate::components::{Button, ButtonKind, CopyButton, CopyText, FieldWidth, Spinner, TextField};
 use crate::theme::{Icon, Look, Tone, TypeRole};
 use koan_kit::app::input::{InputEvent, InputState};
 use koan_kit::app::*;
-use koan_runtime::{Assistants, ScrobblingConnection};
+use koan_runtime::{Assistants, Metamuse, ScrobblingConnection};
 
 use crate::settings::form::{Row, buttons, note, page, section, text};
 use crate::settings::model::{count, describe};
@@ -14,6 +15,7 @@ use crate::settings::sheet::{Action, Sheet};
 use crate::settings::{Ctx, offers};
 
 pub const MCP: &str = "koanMcp";
+const METAMUSE: &str = "koanMetamuse";
 
 pub struct IntegrationsPane {
     ctx: Ctx,
@@ -28,6 +30,16 @@ pub struct IntegrationsPane {
     assistants_task: Option<Task<()>>,
     status_task: Option<Task<()>>,
     connecting: Option<Task<()>>,
+    /// `None` until it has been read.
+    metamuse: Option<Result<Metamuse, String>>,
+    /// Whether the server keeps it, as when it was last read.
+    metamuse_kept: Option<bool>,
+    metamuse_error: Option<String>,
+    metamuse_address: Entity<InputState>,
+    metamuse_key: Entity<InputState>,
+    metamuse_task: Option<Task<()>>,
+    /// An address is being tried, or forgotten.
+    metamuse_saving: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -38,6 +50,19 @@ impl IntegrationsPane {
                 .placeholder(crate::theme::label("ListenBrainz user token"))
                 .masked(true)
         });
+        let metamuse_address = cx.new(|cx| InputState::new(window, cx).placeholder("https://"));
+        let metamuse_key = cx.new(|cx| InputState::new(window, cx).masked(true));
+        let metamuse_fields = [&metamuse_address, &metamuse_key].map(|field| {
+            cx.subscribe_in(
+                field,
+                window,
+                |pane, _, event: &InputEvent, window, cx| match event {
+                    InputEvent::PressEnter { .. } => pane.use_metamuse(window, cx),
+                    InputEvent::Change => cx.notify(),
+                    _ => {}
+                },
+            )
+        });
         let mut pane = Self {
             _subscriptions: vec![
                 cx.observe(&ctx.connection, |pane, _, cx| pane.follow(cx)),
@@ -47,7 +72,10 @@ impl IntegrationsPane {
                         pane.connect(window, cx);
                     }
                 }),
-            ],
+            ]
+            .into_iter()
+            .chain(metamuse_fields)
+            .collect(),
             ctx,
             assistants: None,
             asked_assistants: false,
@@ -59,6 +87,13 @@ impl IntegrationsPane {
             assistants_task: None,
             status_task: None,
             connecting: None,
+            metamuse: None,
+            metamuse_kept: None,
+            metamuse_error: None,
+            metamuse_address,
+            metamuse_key,
+            metamuse_task: None,
+            metamuse_saving: None,
         };
         pane.follow(cx);
         pane
@@ -79,6 +114,11 @@ impl IntegrationsPane {
                 })
                 .ok();
             }));
+        }
+        let kept = offers(&connection, METAMUSE);
+        if self.metamuse_kept != Some(kept) {
+            self.metamuse_kept = Some(kept);
+            self.load_metamuse(cx);
         }
         let on = connection.as_ref().map(|c| c.scrobbling);
         if on != self.scrobbling_on {
@@ -102,6 +142,60 @@ impl IntegrationsPane {
             })
             .ok();
         }));
+    }
+
+    fn load_metamuse(&mut self, cx: &mut Context<Self>) {
+        let engine = self.ctx.model.read(cx).engine().clone();
+        self.metamuse_task = Some(cx.spawn(async move |this, cx| {
+            let held = engine.metamuse().await.map_err(|e| describe(&e));
+            this.update(cx, |pane, cx| {
+                pane.metamuse_error = held.as_ref().err().cloned();
+                pane.metamuse = Some(held);
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn use_metamuse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let url = self.metamuse_address.read(cx).value().trim().to_owned();
+        let key = self.metamuse_key.read(cx).value().trim().to_owned();
+        if !url.is_empty() {
+            self.set_metamuse(url, key, window, cx);
+        }
+    }
+
+    /// Asks the engine to use the address given, or none for an empty one.
+    fn set_metamuse(
+        &mut self,
+        url: String,
+        key: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.metamuse_saving.is_some() {
+            return;
+        }
+        let engine = self.ctx.model.read(cx).engine().clone();
+        self.metamuse_error = None;
+        self.metamuse_saving = Some(cx.spawn_in(window, async move |this, cx| {
+            let set = engine.set_metamuse(url, key).await;
+            this.update_in(cx, |pane, window, cx| {
+                pane.metamuse_saving = None;
+                match set {
+                    Ok(()) => {
+                        for field in [&pane.metamuse_address, &pane.metamuse_key] {
+                            field.update(cx, |s, cx| s.set_value("", window, cx));
+                        }
+                        pane.load_metamuse(cx);
+                    }
+                    Err(e) => pane.metamuse_error = Some(describe(&e)),
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
     }
 
     fn connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -306,6 +400,109 @@ impl IntegrationsPane {
             look,
         )
     }
+
+    fn metamuse_section(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let entity = cx.entity();
+        let busy = self.metamuse_saving.is_some();
+        let mut rows = Vec::new();
+        let mut on_server = false;
+        match &self.metamuse {
+            None => rows.push(
+                Spinner::new(look.font_size(TypeRole::Body))
+                    .announced("metamuse-loading", "loading metamuse")
+                    .into_any_element(),
+            ),
+            Some(Err(_)) => rows.push(buttons(
+                vec![
+                    Button::new("metamuse-again", ButtonKind::Bordered)
+                        .label("Try Again")
+                        .on_click(move |_, _, cx| {
+                            entity.update(cx, |pane, cx| pane.load_metamuse(cx))
+                        })
+                        .into_any_element(),
+                ],
+                look,
+            )),
+            Some(Ok(held)) if held.connected => {
+                on_server = held.on_server;
+                let connected = if held.url.is_empty() {
+                    "Connected".to_owned()
+                } else {
+                    held.url.clone()
+                };
+                rows.push(note(connected, Icon::Check, Tone::Ink, look));
+                if held.may_change {
+                    rows.push(buttons(
+                        vec![
+                            Button::new("forget-metamuse", ButtonKind::Bordered)
+                                .label("Disconnect")
+                                .disabled(busy)
+                                .on_click(move |_, window, cx| {
+                                    entity.update(cx, |pane, cx| {
+                                        pane.set_metamuse(String::new(), String::new(), window, cx)
+                                    })
+                                })
+                                .into_any_element(),
+                        ],
+                        look,
+                    ));
+                }
+            }
+            Some(Ok(held)) if held.may_change => {
+                on_server = held.on_server;
+                let ready = !busy && !self.metamuse_address.read(cx).value().trim().is_empty();
+                for (title, field) in [
+                    ("Address", &self.metamuse_address),
+                    ("Key", &self.metamuse_key),
+                ] {
+                    rows.push(
+                        Row::new(title)
+                            .stacked()
+                            .control(TextField::new(field).width(FieldWidth::Fill))
+                            .into_any_element(),
+                    );
+                }
+                rows.push(buttons(
+                    vec![
+                        Button::new("use-metamuse", ButtonKind::Prominent)
+                            .label("Connect")
+                            .disabled(!ready)
+                            .on_click(move |_, window, cx| {
+                                entity.update(cx, |pane, cx| pane.use_metamuse(window, cx))
+                            })
+                            .into_any_element(),
+                    ],
+                    look,
+                ));
+            }
+            Some(Ok(_)) => {
+                on_server = true;
+                rows.push(
+                    text(
+                        "Not connected. An admin of your server can connect it.",
+                        TypeRole::Body,
+                        Tone::Muted,
+                        look,
+                    )
+                    .into_any_element(),
+                );
+            }
+        }
+        if let Some(error) = &self.metamuse_error {
+            rows.push(note(error.clone(), Icon::Warning, Tone::Bad, look));
+        }
+        let kept = if on_server {
+            "The address and key are kept on your server, which asks for every device signed in to it, so the address is one the server can reach."
+        } else {
+            "The address and key are kept on this device."
+        };
+        section(
+            Some("Metamuse"),
+            rows,
+            Some(format!("Artists' biographies and photographs come from your metamuse service rather than from MusicBrainz and Wikipedia directly. {kept} The key is only for a metamuse that asks for one.").into()),
+            look,
+        )
+    }
 }
 
 impl Render for IntegrationsPane {
@@ -319,6 +516,7 @@ impl Render for IntegrationsPane {
         if connection.as_ref().is_some_and(|c| c.scrobbling) {
             sections.push(self.scrobbling_section(&look, cx));
         }
+        sections.push(self.metamuse_section(&look, cx));
         page("integrations", &look, sections)
     }
 }
