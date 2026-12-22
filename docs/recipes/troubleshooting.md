@@ -79,7 +79,7 @@ Re-run login to update the stored password. kōan signs in with Subsonic token a
 
 ### Sync stalls or is very slow
 
-A sync walks the whole library, which takes minutes for 50,000 tracks or more. The automatic syncs skip the walk when the server reports no change, so only the first one and forced ones are slow.
+A sync walks the whole library, which takes minutes for 50,000 tracks or more. The automatic syncs skip the walk when the server reports no change, and from a kōan server fetch only what changed, so only the first one, the first after the server is updated, and those asked for with a Sync button are slow.
 
 ## TUI
 

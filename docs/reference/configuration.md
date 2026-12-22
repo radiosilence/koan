@@ -27,8 +27,8 @@ Three kinds of setting are machine-scoped and always land in
 
 | Kind | Settings |
 |------|----------|
-| Secrets | `remote.password/api_key/device_key`, `subsonic.password`, `auth.refresh_token`, `lastfm.api_key`, `lastfm.secret`, `discogs.token` |
-| This machine's paths, disk, hardware and account | `library.folders`, `remote.enabled/url/username/server_url`, `remote.cache_dir`, `remote.cache_limit`, `remote.download_ahead`, `remote.play_queue`, `server.url`, `auth.server`, `playback.output_device/renderer/renderer_name/renderers/muted/rate_switch_lead_in_ms`, `subsonic.enabled/port/username/transcode/ffmpeg`, `devices.nearby/discoverable/port/addresses/nearby_control/refused/keep_running`, `updates.auto/channel`, `appearance.text_size`, everything under `dsp` |
+| Secrets | `remote.password/api_key/device_key`, `subsonic.password`, `auth.refresh_token`, `lastfm.api_key`, `lastfm.secret`, `metamuse.key` |
+| This machine's paths, disk, hardware and account | `library.folders`, `remote.enabled/url/username/server_url`, `remote.cache_dir`, `remote.cache_limit`, `remote.download_ahead`, `remote.play_queue`, `server.url`, `auth.server`, `metamuse.url`, `playback.output_device/renderer/renderer_name/renderers/muted/rate_switch_lead_in_ms`, `subsonic.enabled/port/username/transcode/ffmpeg`, `devices.nearby/discoverable/port/addresses/nearby_control/refused/keep_running`, `updates.auto/channel`, `appearance.text_size`, everything under `dsp` |
 | Volatile UI state -- flipped by a keypress or a mouse drag | `playback.art_size/art_graphics/tui_theme/queue_grouped`, `visualizer.enabled`, `visualizer.mode`, `visualizer.matrix_overlay`, `visualizer.bass_shake`, `appearance.rainbow` |
 
 Everything else is taste, travels between machines, and goes in `config.toml`.
@@ -263,7 +263,7 @@ username = "admin"
 # password is prompted by `koan remote login` and saved here
 
 # config.local.toml -- this machine's disk
-cache_limit = "50GB"             # max cache size, LRU eviction at startup and as downloads land, never of saved downloads; "0" keeps only what plays next (default: unlimited)
+cache_limit = "50GB"             # max cache size, LRU eviction at startup and as downloads land, never of offlined downloads; "0" keeps only what plays next (default: unlimited)
 download_ahead = 3               # tracks past the playing one to fetch; 0 gives up gapless (default: 250; 4294967295 is the whole queue)
 cache_dir = "/custom/path"       # explicit cache dir (default: ~/.config/koan/cache)
 play_queue = false               # keep this device's queue on the server (default: false)
@@ -277,7 +277,7 @@ auto_sync_interval_mins = 60     # minutes between checks; 0 checks once at star
 
 A server that links (a kōan server) tells the app when its library changes, so the interval applies only to other Subsonic servers. Auto-sync runs again as soon as its settings change, in the apps or in the file.
 
-`cache_limit` takes a size such as `"500MB"` or `"50GB"`; unset or empty is unlimited. `"0"` keeps only what the queue is about to play and what was saved, deleting each track once it has played. `download_ahead` counts tracks past the playing one: `1` is the least that keeps playback gapless, and `0` fetches each track only when it starts. Both are Settings → Storage in the apps; see [Cache management](../recipes/cache-management.md).
+`cache_limit` takes a size such as `"500MB"` or `"50GB"`; unset or empty is unlimited. `"0"` keeps only what the queue is about to play and what was offlined, deleting each track once it has played. `download_ahead` counts tracks past the playing one: `1` is the least that keeps playback gapless, and `0` fetches each track only when it starts. Both are Settings → Storage in the apps; see [Cache management](../recipes/cache-management.md).
 
 Signing in also writes `api_key` (the key an invite or pairing stores, used instead of a password), `device_key` (the keypair this device proves itself with to the account's other devices on the local network) and `server_url` (the address the server says it is reached at, which devices compare to tell whether they share a server). All three are kept in `config.local.toml` and dropped at sign-out.
 
@@ -492,21 +492,22 @@ secret  = "..."
 
 The API account the server scrobbles to Last.fm through. Last.fm gives one key and shared secret to each application, so the server's admin registers kōan at <https://www.last.fm/api/account/create> and sets both here, or as `KOAN_LASTFM__API_KEY` and `KOAN_LASTFM__SECRET`. Every account on the server then connects its own Last.fm. Without both, Last.fm is not offered.
 
-`api_key` alone also lets kōan show an album's Last.fm wiki where Wikipedia has no article on it.
-
 Connecting also needs `server.url` (above), since Last.fm sends the person back to `<server.url>/scrobbling/lastfm/return/...`. See [Scrobbling](../guide/headless-server.md#scrobbling).
 
 ---
 
-## `[discogs]`
+## `[metamuse]`
 
 ```toml
-# config.local.toml -- a secret
-[discogs]
-token = "..."
+# config.local.toml
+[metamuse]
+url = "https://metamuse.example.com"
+key = "..."   # a secret; leave it out where metamuse asks for none
 ```
 
-A personal access token, generated at <https://www.discogs.com/settings/developers>, or set as `KOAN_DISCOGS__TOKEN`. With it, an album that neither Wikipedia nor Last.fm describes shows its Discogs notes. Discogs answers nothing without one. A device signed in to a kōan server needs neither this nor the Last.fm key: the server looks its albums up.
+A [metamuse](https://github.com/radiosilence/metamuse) service to look artists and albums up at, as `KOAN_METAMUSE__URL` and `KOAN_METAMUSE__KEY` too. Biographies and photographs then come from it, and MusicBrainz and Wikimedia are asked directly only where it cannot be reached or does not have both in time. An artist is asked about by MusicBrainz id where their tags or records carry one. Without one, a page asks by name with the titles of up to three of their records, which tell apart artists who share a name. Without `url`, MusicBrainz and Wikimedia are always asked directly. What is written about albums comes from metamuse alone, so without `url` a record's page has none.
+
+On a server it serves every device signed in to it: an admin can set it from the desktop app, in Settings → Integrations, and the server asks for the devices, so the key stays on the server and `url` need only be reachable from there. A `[metamuse]` in an app's own configuration is not used while it is signed in to a server that keeps one. Set through the environment, it can be changed only there.
 
 ---
 
@@ -600,11 +601,13 @@ channel = "main"                    # or "stable"; unset, the channel this build
 ```
 
 `channel = "main"` follows a build of each change to main as well as the
-releases (a build from main, installed from its cask, follows it until
+releases (a build from main installed by hand follows it until
 `channel` says otherwise): it is kōan's beta, the desktop's counterpart to the internal
 TestFlight builds. A build from main may change the database in ways a
-release cannot read yet, so going back to `"stable"` installs nothing older:
-the build stays until a release passes it.
+release cannot read yet, so `"stable"` installs nothing older by itself: the
+build stays until a release passes it, or until you go back to the latest
+release from Settings → General → Updates, which puts the library back as a
+release left it where that one cannot read it as it is ([Updates](../guide/desktop.md#updates)).
 
 A DMG or Homebrew cask install on macOS and an AppImage on Linux update
 themselves: the release is downloaded, checked against the digest GitHub

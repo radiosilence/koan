@@ -1,47 +1,45 @@
-//! What has been written about an album: its Wikipedia article's opening,
-//! else its Last.fm wiki, else its Discogs notes (`sift::about`).
+//! What has been written about an album, as metamuse has gathered it
+//! (`remote::metamuse`): its Wikipedia article's opening, or what the next
+//! best source says.
 //!
-//! The article is found by identity, as an artist's is: the album's
-//! MusicBrainz release group, and the Wikidata item naming it. Picard and
-//! sift write the release group into the files, so it is read from one of
-//! them, and Wikidata answers for fifty albums in one request; MusicBrainz,
-//! which allows one request a second, is asked only for an album whose files
-//! do not carry it. Last.fm is asked where `lastfm.api_key` is set and
-//! Discogs where `discogs.token` is.
+//! The album is asked for by its MusicBrainz release group, which Picard and
+//! sift write into the files and is read from one of them; else by its release;
+//! else by artist and title, where metamuse answers only for a whole match.
 //!
-//! What was found is cached per album, misses included, and looked up ahead
-//! of time: the walk runs on the artist walk's thread after it (`artist_info`),
-//! so the two never ask MusicBrainz at once. An album synced from a koan
-//! server offering `koanAlbumInfo` is asked of the server.
+//! What was found is cached per album, misses included. Where this machine has
+//! a metamuse of its own, as a server does, albums are looked up ahead of time:
+//! the walk runs on the artist walk's thread after it (`artist_info`). An album
+//! synced from a koan server offering `koanAlbumInfo` is asked of the server.
+//! With no metamuse anywhere, albums have nothing written about them.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
-use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension, params};
-use sift::about::{Album, DiscogsId, Item, Sources};
 use thiserror::Error;
 
 use crate::artist_info::{self, Ended};
+use crate::config::Config;
 use crate::db::connection::DbError;
 use crate::db::pool::Pool;
-use crate::remote::client::{SubsonicClient, SubsonicError};
-use crate::remote::musicbrainz::{self, MusicBrainzError, ReleaseLinks};
+use crate::remote::client::{SubsonicAlbumInfo, SubsonicClient, SubsonicError};
+use crate::remote::metamuse::{self, MetamuseError, Written};
 
-/// How long what was found holds, and how long a miss or a server's answer
-/// does, before it is looked up again.
-const REFRESH_AFTER_SECS: i64 = 90 * 24 * 60 * 60;
-const ASK_AGAIN_AFTER_SECS: i64 = 30 * 24 * 60 * 60;
-const SERVED_AGAIN_AFTER_SECS: i64 = 7 * 24 * 60 * 60;
-/// Lookups failing in a row that end a walk.
-const FAILURES: u32 = 3;
+/// How long an answer holds, found or not. metamuse keeps its own for longer
+/// and replaces them as its sources improve, so asking it again is cheap.
+const ASK_AGAIN_AFTER_SECS: i64 = 7 * DAY;
+/// How long a server's miss does. It may gain a metamuse, or reach the album
+/// in its own walk, at any time.
+const SERVED_MISS_AFTER_SECS: i64 = DAY;
+const DAY: i64 = 24 * 60 * 60;
 
-const USER_AGENT: &str = concat!(
-    "koan/",
-    env!("CARGO_PKG_VERSION"),
-    " (https://github.com/radiosilence/koan)"
-);
+/// How long metamuse is waited for with somebody at the page.
+const PATIENCE: Duration = Duration::from_secs(6);
+/// Albums the walk asks about at once, and how long it gives them. metamuse
+/// spends a few seconds of MusicBrainz's time on each it has not met.
+const BATCH: usize = 50;
+const WALK_PATIENCE: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Debug, Error)]
 pub enum AlbumInfoError {
@@ -49,14 +47,12 @@ pub enum AlbumInfoError {
     Db(#[from] rusqlite::Error),
     #[error("database error: {0}")]
     Pool(#[from] DbError),
-    #[error("musicbrainz: {0}")]
-    MusicBrainz(#[from] MusicBrainzError),
-    #[error("{0}")]
-    Source(#[from] sift::about::AboutError),
+    #[error("metamuse: {0}")]
+    Metamuse(#[from] MetamuseError),
+    #[error("metamuse is still looking")]
+    Unfinished,
     #[error("server: {0}")]
     Server(#[from] SubsonicError),
-    #[error("starting the lookup: {0}")]
-    Runtime(#[from] std::io::Error),
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -64,21 +60,48 @@ pub struct AlbumInfo {
     pub about: Option<String>,
     /// The page the text is from.
     pub url: Option<String>,
-    /// Whose page it is: "Wikipedia", "Last.fm" or "Discogs".
+    /// Whose page it is, as "Wikipedia".
     pub source: Option<String>,
     pub fetched_at: i64,
 }
 
 impl AlbumInfo {
     fn is_stale(&self, now: i64, served: bool) -> bool {
-        let holds = if served {
-            SERVED_AGAIN_AFTER_SECS
-        } else if self.about.is_none() {
-            ASK_AGAIN_AFTER_SECS
+        let holds = if served && self.about.is_none() {
+            SERVED_MISS_AFTER_SECS
         } else {
-            REFRESH_AFTER_SECS
+            ASK_AGAIN_AFTER_SECS
         };
         now - self.fetched_at > holds
+    }
+
+    fn from_server(answer: SubsonicAlbumInfo, now: i64) -> Self {
+        let about = answer.notes.filter(|n| !n.trim().is_empty());
+        Self {
+            url: answer.koan_notes_url.filter(|_| about.is_some()),
+            source: answer.koan_notes_source.filter(|_| about.is_some()),
+            about,
+            fetched_at: now,
+        }
+    }
+
+    /// `None` while metamuse is still looking.
+    pub fn from_metamuse(written: Written, now: i64) -> Option<Self> {
+        let text = match written {
+            Written::Unfinished => return None,
+            Written::Nothing => None,
+            Written::Text(text) => Some(text),
+        };
+        let (about, url, source) = match text {
+            Some(text) => (Some(text.text), Some(text.url), Some(text.source)),
+            None => (None, None, None),
+        };
+        Some(Self {
+            about,
+            url,
+            source,
+            fetched_at: now,
+        })
     }
 }
 
@@ -99,12 +122,13 @@ pub fn cached(conn: &Connection, album_id: i64) -> rusqlite::Result<Option<Album
     .optional()
 }
 
-/// The cache while it is fresh, otherwise the server or the network, stored
-/// for next time. `None` for an album not in the library.
+/// The cache while it is fresh, otherwise the server or metamuse, stored for
+/// next time. `None` for an album not in the library, or with nobody to ask.
 ///
-/// A lookup that failed is not remembered as a miss; a stale answer is given
-/// instead, if there is one. Takes the pool, as `artist_info::fetch` does, so
-/// that no connection is held while the network answers.
+/// A lookup that failed, or has not finished, is not remembered as a miss; a
+/// stale answer is given instead, if there is one. Takes the pool, as
+/// `artist_info::fetch` does, so that no connection is held while the network
+/// answers.
 pub fn fetch(pool: &Pool, album_id: i64) -> Result<Option<AlbumInfo>, AlbumInfoError> {
     let now = crate::clock::unix_secs();
     let (held, subject, served) = {
@@ -124,31 +148,24 @@ pub fn fetch(pool: &Pool, album_id: i64) -> Result<Option<AlbumInfo>, AlbumInfoE
         return Ok(None);
     };
     if let Some((client, id)) = &served {
-        match from_server(client, id, now) {
-            Ok(info) => {
+        match client.get_album_info2(id) {
+            Ok(answer) => {
+                let info = AlbumInfo::from_server(answer, now);
                 store(&pool.get()?.conn, album_id, &info)?;
                 return Ok(Some(info));
             }
-            // Resolved here instead, as a device on its own would.
+            // Asked of metamuse instead, as for an album only this device has.
             Err(e) => log::info!("album info for {album_id} from the server: {e}"),
         }
     }
-    let mut musicbrainz = MusicBrainz::default();
-    let found = Lookup::new().and_then(|lookup| {
-        let ids = subject.ids(&mut musicbrainz)?;
-        let item = match &ids.release_group {
-            Some(group) => lookup.items(&[group])?.remove(group).unwrap_or_default(),
-            None => Item::default(),
-        };
-        lookup.about(&subject, ids, item, &mut musicbrainz, now)
-    });
-    match found {
-        Ok(info) => {
+    match look_up(subject, now) {
+        Ok(Some(info)) => {
             store(&pool.get()?.conn, album_id, &info)?;
             Ok(Some(info))
         }
+        Ok(None) => Ok(held),
         Err(e) => {
-            log::warn!("album info for {album_id}: {e}");
+            log::info!("album info for {album_id}: {e}");
             match held {
                 Some(held) => Ok(Some(held)),
                 None => Err(e),
@@ -157,15 +174,21 @@ pub fn fetch(pool: &Pool, album_id: i64) -> Result<Option<AlbumInfo>, AlbumInfoE
     }
 }
 
-fn from_server(client: &SubsonicClient, id: &str, now: i64) -> Result<AlbumInfo, AlbumInfoError> {
-    let answer = client.get_album_info2(id)?;
-    let about = answer.notes.filter(|n| !n.trim().is_empty());
-    Ok(AlbumInfo {
-        url: answer.koan_notes_url.filter(|_| about.is_some()),
-        source: answer.koan_notes_source.filter(|_| about.is_some()),
-        about,
-        fetched_at: now,
-    })
+/// From the server's metamuse, or this device's where no server keeps one.
+/// `None` where there is none.
+fn look_up(subject: Subject, now: i64) -> Result<Option<AlbumInfo>, AlbumInfoError> {
+    let own = &Config::cached().metamuse;
+    if let Some(server) = metamuse::keeper() {
+        let answer = server.koan_metamuse_album(&subject.identified())?;
+        return Ok(Some(AlbumInfo::from_server(answer, now)));
+    }
+    if !own.is_set() {
+        return Ok(None);
+    }
+    let written = metamuse::album(own, subject.identified(), PATIENCE)?;
+    AlbumInfo::from_metamuse(written, now)
+        .map(Some)
+        .ok_or(AlbumInfoError::Unfinished)
 }
 
 /// The client and the server's id for an album the signed-in server looks up
@@ -235,167 +258,18 @@ fn subject(conn: &Connection, album_id: i64) -> rusqlite::Result<Option<Subject>
     .optional()
 }
 
-/// What identifies an album to the sources.
-#[derive(Debug, Default, Clone, PartialEq)]
-struct Ids {
-    release_group: Option<String>,
-    discogs: Option<u64>,
-    /// MusicBrainz has been asked, so there is no more to learn from it.
-    asked: bool,
-}
-
 impl Subject {
-    /// From the file's tags, and from MusicBrainz where they lack the
-    /// release group.
-    fn ids(&self, musicbrainz: &mut MusicBrainz) -> Result<Ids, AlbumInfoError> {
-        let tagged = self
-            .file
-            .as_deref()
-            .map(crate::index::metadata::album_ids)
-            .unwrap_or_default();
-        let mut ids = Ids {
-            release_group: tagged.release_group,
-            discogs: tagged.discogs_release,
-            asked: false,
-        };
-        if ids.release_group.is_none()
-            && let Some(release) = &self.release
-        {
-            ids.learn(musicbrainz.links(release)?);
+    /// With the release group in the file's tags, which are read for it.
+    fn identified(self) -> metamuse::Album {
+        metamuse::Album {
+            release_group: self
+                .file
+                .as_deref()
+                .and_then(crate::index::metadata::release_group),
+            release: self.release,
+            artist: self.artist,
+            title: self.title,
         }
-        Ok(ids)
-    }
-}
-
-impl Ids {
-    fn learn(&mut self, links: ReleaseLinks) {
-        self.asked = true;
-        self.release_group = self.release_group.take().or(links.release_group);
-        self.discogs = self.discogs.or(links.discogs_release);
-    }
-}
-
-/// MusicBrainz through one walk: left alone after refusing three albums
-/// running, so that an outage there does not hold up the albums that need
-/// nothing of it.
-#[derive(Default)]
-struct MusicBrainz {
-    failures: u32,
-}
-
-impl MusicBrainz {
-    fn links(&mut self, release: &str) -> Result<ReleaseLinks, MusicBrainzError> {
-        if self.failures >= FAILURES {
-            return Err(MusicBrainzError::RateLimited);
-        }
-        let http = musicbrainz::default_client();
-        artist_info::throttle();
-        match artist_info::when_busy(|| musicbrainz::release_links(&http, release)) {
-            Ok(links) => {
-                self.failures = 0;
-                Ok(links)
-            }
-            // A release deleted from MusicBrainz leads nowhere.
-            Err(MusicBrainzError::NotFound) => Ok(ReleaseLinks::default()),
-            Err(e) => {
-                self.failures += 1;
-                Err(e)
-            }
-        }
-    }
-}
-
-/// `sift::about`, which is async, driven by the thread that asks: the
-/// runtime has no threads of its own, and is kept because its connections
-/// and the sources' pacing live with it.
-struct Lookup {
-    runtime: tokio::runtime::Runtime,
-    sources: Sources,
-    lastfm_key: String,
-    discogs_token: String,
-}
-
-impl Lookup {
-    fn new() -> Result<Arc<Self>, AlbumInfoError> {
-        static HELD: Mutex<Option<Arc<Lookup>>> = Mutex::new(None);
-        let cfg = crate::config::Config::cached();
-        let (lastfm_key, discogs_token) = (cfg.lastfm.api_key.trim(), cfg.discogs.token.trim());
-        let mut held = HELD.lock();
-        if let Some(lookup) = held
-            .as_ref()
-            .filter(|l| l.lastfm_key == lastfm_key && l.discogs_token == discogs_token)
-        {
-            return Ok(lookup.clone());
-        }
-        let lookup = Arc::new(Self {
-            runtime: tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()?,
-            sources: Sources::new(USER_AGENT)
-                .with_lastfm(lastfm_key)
-                .with_discogs(discogs_token),
-            lastfm_key: lastfm_key.into(),
-            discogs_token: discogs_token.into(),
-        });
-        *held = Some(lookup.clone());
-        Ok(lookup)
-    }
-
-    fn items(&self, groups: &[&str]) -> Result<HashMap<String, Item>, AlbumInfoError> {
-        Ok(self.runtime.block_on(self.sources.items(groups))?)
-    }
-
-    /// What the sources say, empty when none says anything. A failure where
-    /// one that could not be asked might have.
-    fn about(
-        &self,
-        subject: &Subject,
-        mut ids: Ids,
-        item: Item,
-        musicbrainz: &mut MusicBrainz,
-        now: i64,
-    ) -> Result<AlbumInfo, AlbumInfoError> {
-        let known = item.discogs_master.is_some() || ids.discogs.is_some();
-        let found = self.runtime.block_on(self.sources.about(&Album {
-            item,
-            artist: &subject.artist,
-            title: &subject.title,
-            discogs: ids.discogs.map(DiscogsId::Release),
-        }));
-        let mut about = found.about;
-        for problem in found.problems {
-            if about.is_none() && problem.is_transient() {
-                return Err(problem.into());
-            }
-            log::warn!("album info for {}: {problem}", subject.title);
-        }
-        // MusicBrainz knows the Discogs release, which is worth a request
-        // only where nothing else had anything and Discogs can be asked.
-        if about.is_none()
-            && !known
-            && !ids.asked
-            && !self.discogs_token.is_empty()
-            && let Some(release) = &subject.release
-        {
-            ids.learn(musicbrainz.links(release)?);
-            if let Some(id) = ids.discogs {
-                about = self
-                    .runtime
-                    .block_on(self.sources.discogs(DiscogsId::Release(id)))?;
-            }
-        }
-        Ok(match about {
-            Some(about) => AlbumInfo {
-                about: Some(about.text),
-                url: Some(about.url),
-                source: Some(about.source.name().into()),
-                fetched_at: now,
-            },
-            None => AlbumInfo {
-                fetched_at: now,
-                ..Default::default()
-            },
-        })
     }
 }
 
@@ -409,22 +283,23 @@ fn due(conn: &Connection, now: i64, skip_remote: bool) -> rusqlite::Result<Vec<i
            LEFT JOIN album_info i ON i.album_id = al.id
           WHERE (?1 = 0 OR al.remote_id IS NULL)
             AND (i.album_id IS NULL
-                 OR i.fetched_at < CASE WHEN i.about IS NULL THEN ?2 ELSE ?3 END)
+                 OR i.fetched_at < ?2)
           ORDER BY al.added_at DESC, al.id DESC",
     )?;
-    stmt.query_map(
-        params![
-            skip_remote,
-            now - ASK_AGAIN_AFTER_SECS,
-            now - REFRESH_AFTER_SECS
-        ],
-        |row| row.get(0),
-    )?
+    stmt.query_map(params![skip_remote, now - ASK_AGAIN_AFTER_SECS], |row| {
+        row.get(0)
+    })?
     .collect()
 }
 
-/// Looks up every album due one, fifty to a Wikidata request.
+/// Looks up every album due one, where this machine has a metamuse of its own.
+/// One kept by a server is asked as pages are opened: the server walks what it
+/// holds itself.
 pub(crate) fn walk(pool: &Pool) -> Ended {
+    let service = &Config::cached().metamuse;
+    if !service.is_set() || metamuse::keeper().is_some() {
+        return Ended::Through;
+    }
     let skip_remote = artist_info::leaves_remote(crate::remote::profile::ALBUM_INFO);
     let due = match pool
         .get()
@@ -441,77 +316,57 @@ pub(crate) fn walk(pool: &Pool) -> Ended {
         return Ended::Through;
     }
     log::info!("album info: {} albums to look up", due.len());
-    let mut musicbrainz = MusicBrainz::default();
-    let mut failures = 0;
-    for batch in due.chunks(sift::about::BATCH) {
-        match look_up_ahead(pool, batch, &mut musicbrainz, &mut failures) {
-            Ok(Ended::Through) => {}
-            Ok(ended) => return ended,
+    let mut unfinished = 0;
+    for batch in due.chunks(BATCH) {
+        match look_up_ahead(pool, service, batch) {
+            // None of them: metamuse, or what it asks, is having trouble.
+            Ok(left) if left == batch.len() => return Ended::Failed,
+            Ok(left) => unfinished += left,
             Err(e) => {
                 log::info!("album info: {e}");
                 return Ended::Failed;
             }
         }
+        if !artist_info::may_walk() {
+            return Ended::NotNow;
+        }
     }
-    log::info!("album info: walked {} albums", due.len());
+    log::info!(
+        "album info: walked {} albums, {unfinished} still being looked up",
+        due.len()
+    );
+    if unfinished > 0 {
+        // Asked about again in an hour rather than tomorrow.
+        return Ended::Failed;
+    }
     Ended::Through
 }
 
+/// How many of `albums` metamuse had not finished with, which stay due.
 fn look_up_ahead(
     pool: &Pool,
+    service: &crate::config::MetamuseConfig,
     albums: &[i64],
-    musicbrainz: &mut MusicBrainz,
-    failures: &mut u32,
-) -> Result<Ended, AlbumInfoError> {
-    let mut subjects = Vec::with_capacity(albums.len());
+) -> Result<usize, AlbumInfoError> {
+    let mut ids = Vec::with_capacity(albums.len());
+    let mut asked = Vec::with_capacity(albums.len());
     for &album_id in albums {
-        if !artist_info::may_walk() {
-            return Ok(Ended::NotNow);
-        }
         let subject = subject(&pool.get()?.conn, album_id)?;
+        // Gone since the walk began.
         let Some(subject) = subject else { continue };
-        match subject.ids(musicbrainz) {
-            Ok(ids) => subjects.push((album_id, subject, ids)),
-            // Still due, so the next walk asks again.
-            Err(e) => log::info!("album info for {album_id}: {e}"),
+        ids.push(album_id);
+        asked.push(subject.identified());
+    }
+    let written = metamuse::albums(service, &asked, WALK_PATIENCE, artist_info::may_walk)?;
+    let now = crate::clock::unix_secs();
+    let mut left = 0;
+    for (album_id, written) in ids.into_iter().zip(written) {
+        match AlbumInfo::from_metamuse(written, now) {
+            Some(info) => store(&pool.get()?.conn, album_id, &info)?,
+            None => left += 1,
         }
     }
-    let lookup = Lookup::new()?;
-    let groups: Vec<&str> = subjects
-        .iter()
-        .filter_map(|(_, _, ids)| ids.release_group.as_deref())
-        .collect();
-    let items = lookup.items(&groups)?;
-    for (album_id, subject, ids) in subjects {
-        if !artist_info::may_walk() {
-            return Ok(Ended::NotNow);
-        }
-        let item = ids
-            .release_group
-            .as_ref()
-            .and_then(|group| items.get(group))
-            .cloned()
-            .unwrap_or_default();
-        let now = crate::clock::unix_secs();
-        match lookup.about(&subject, ids, item, musicbrainz, now) {
-            Ok(info) => {
-                *failures = 0;
-                store(&pool.get()?.conn, album_id, &info)?;
-            }
-            // MusicBrainz keeps its own count.
-            Err(e @ AlbumInfoError::MusicBrainz(_)) => {
-                log::info!("album info for {album_id}: {e}");
-            }
-            Err(e) => {
-                log::info!("album info for {album_id}: {e}");
-                *failures += 1;
-                if *failures >= FAILURES {
-                    return Ok(Ended::Failed);
-                }
-            }
-        }
-    }
-    Ok(Ended::Through)
+    Ok(left)
 }
 
 #[cfg(test)]
@@ -569,6 +424,20 @@ mod tests {
     }
 
     #[test]
+    fn a_servers_miss_is_asked_about_again_the_next_day() {
+        let day = 24 * 60 * 60;
+        assert!(miss(0).is_stale(2 * day, true));
+        assert!(!miss(0).is_stale(2 * day, false));
+        assert!(!written(0).is_stale(2 * day, true));
+    }
+
+    #[test]
+    fn an_unfinished_answer_is_not_a_miss() {
+        assert_eq!(AlbumInfo::from_metamuse(Written::Unfinished, 1), None);
+        assert_eq!(AlbumInfo::from_metamuse(Written::Nothing, 1), Some(miss(1)));
+    }
+
+    #[test]
     fn the_walk_takes_new_and_stale_albums_newest_first() {
         let (_dir, pool) = test_pool();
         let db = pool.get().unwrap();
@@ -578,13 +447,13 @@ mod tests {
         let old = album(conn, "Never looked up", 1);
         let new = album(conn, "Just added", 9);
         let fresh = album(conn, "Found lately", 5);
-        store(conn, fresh, &written(days(80))).unwrap();
+        store(conn, fresh, &written(days(6))).unwrap();
         let stale = album(conn, "Found long ago", 4);
-        store(conn, stale, &written(days(100))).unwrap();
+        store(conn, stale, &written(days(8))).unwrap();
         let missed = album(conn, "Missed lately", 3);
-        store(conn, missed, &miss(days(20))).unwrap();
+        store(conn, missed, &miss(days(5))).unwrap();
         let again = album(conn, "Missed a while ago", 2);
-        store(conn, again, &miss(days(40))).unwrap();
+        store(conn, again, &miss(days(10))).unwrap();
         assert_eq!(due(conn, now, false).unwrap(), [new, stale, again, old]);
 
         conn.execute(
@@ -608,29 +477,5 @@ mod tests {
         // A lookup that ends after the album has gone stores nothing.
         store(&db.conn, id, &written(1)).unwrap();
         assert_eq!(cached(&db.conn, id).unwrap(), None);
-    }
-
-    #[test]
-    fn musicbrainz_adds_to_what_the_tags_say() {
-        let mut ids = Ids {
-            release_group: Some("tagged".into()),
-            ..Default::default()
-        };
-        ids.learn(ReleaseLinks {
-            release_group: Some("other".into()),
-            discogs_release: Some(7),
-        });
-        assert_eq!(ids.release_group.as_deref(), Some("tagged"));
-        assert_eq!(ids.discogs, Some(7));
-    }
-
-    #[test]
-    fn an_unavailable_musicbrainz_is_left_alone() {
-        let mut musicbrainz = MusicBrainz { failures: FAILURES };
-        // Answered without a request: there is no network in a test.
-        assert!(matches!(
-            musicbrainz.links("x"),
-            Err(MusicBrainzError::RateLimited)
-        ));
     }
 }

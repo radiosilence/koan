@@ -1361,7 +1361,7 @@ impl From<koan_core::artist_info::ArtistInfo> for ArtistInfo {
 pub struct AlbumInfo {
     pub about: Option<String>,
     pub url: Option<String>,
-    /// Whose page it is: "Wikipedia", "Last.fm" or "Discogs".
+    /// Whose page it is, as "Wikipedia".
     pub source: Option<String>,
 }
 
@@ -2636,6 +2636,18 @@ pub struct Settings {
     /// links are built on: Funnel's or a custom one while sharing. Empty
     /// when there is none.
     pub server_url: String,
+}
+
+/// The metamuse service artists are looked up at.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Metamuse {
+    /// Empty when there is none, or when only an admin may see it.
+    pub url: String,
+    pub connected: bool,
+    /// Kept by the signed-in server, for every device.
+    pub on_server: bool,
+    /// Whether this account may change it.
+    pub may_change: bool,
 }
 
 /// A scanned folder, and what it contributed.

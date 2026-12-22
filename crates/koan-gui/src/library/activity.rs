@@ -87,8 +87,9 @@ pub fn sync_standing(cx: &App) -> (bool, bool) {
     (signed_in, syncing)
 }
 
-/// A pull from the top of `route` syncing with the server, as the Library
-/// menu's Sync does: offered on the library's listings while this device has
+/// A pull from the top of `route` syncing with the server, fetching only what
+/// changed where the server can say; the Library menu's Sync walks the whole
+/// library. Offered on the library's listings while this device has
 /// a server. `top` is where the gap the page leaves begins.
 pub fn pull_to_sync(
     route: crate::navigator::Route,
@@ -101,7 +102,10 @@ pub fn pull_to_sync(
         top,
         busy,
         color,
-        start: std::rc::Rc::new(|_, cx| cx.dispatch_action(&Sync)),
+        start: std::rc::Rc::new(|_, cx| {
+            let activity = cx.global::<ActivityHandle>().0.clone();
+            activity.update(cx, |a, cx| a.sync(false, cx));
+        }),
     })
 }
 
@@ -154,7 +158,7 @@ pub fn init(cx: &mut App) {
     );
     cx.on_action(move |_: &Rescan, cx| a.update(cx, |a, cx| a.scan(false, cx)));
     cx.on_action(move |_: &ForceRescan, cx| b.update(cx, |a, cx| a.scan(true, cx)));
-    cx.on_action(move |_: &Sync, cx| c.update(cx, |a, cx| a.sync(cx)));
+    cx.on_action(move |_: &Sync, cx| c.update(cx, |a, cx| a.sync(true, cx)));
     // App-wide, as the menu's other tasks are, so it works with any window
     // in front; once the window is handed back, since it asks.
     cx.on_action(|_: &ClearDownloadedFiles, cx| cx.defer(clear_downloads));
@@ -273,15 +277,21 @@ impl Activity {
         .detach();
     }
 
-    fn sync(&mut self, cx: &mut Context<Self>) {
+    /// Sync with the server: `whole` walks its library even where the server
+    /// can say what changed.
+    fn sync(&mut self, whole: bool, cx: &mut Context<Self>) {
         if self.syncing > 0 || cx.global::<Mirror>().tasks.read(cx).0.syncing {
             return;
         }
         self.problem = None;
         self.sync_started(cx);
-        let syncing = engine(cx).sync_remote();
+        let engine = engine(cx);
         cx.spawn(async move |this, cx| {
-            let result = syncing.await;
+            let result = if whole {
+                engine.sync_remote().await
+            } else {
+                engine.refresh_remote_library().await
+            };
             this.update(cx, |this, cx| {
                 this.sync_ended(cx);
                 if let Err(e) = result {

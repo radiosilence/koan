@@ -323,9 +323,9 @@ impl Render for TvWake {
                 .into_any_element(),
         };
         ask::panel("wake from sleep", look)
-            .child(ask::head("Wake from Sleep", vec![close.into_any_element()], look))
             .child(
                 ask::body("tv-wake", look)
+                    .head(ask::head("Wake from Sleep", vec![close.into_any_element()], look))
                     .flex()
                     .flex_col()
                     .gap(look.space(Space::L))

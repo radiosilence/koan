@@ -72,7 +72,7 @@ enum Act<'a> {
         url: Text<'a>,
         ask: Option<Ask<'a>>,
     },
-    /// Opens or closes the dialog with this id, with no script.
+    /// Opens or closes the dialog or menu with this id, with no script.
     Command {
         command: &'static str,
         target: Text<'a>,
@@ -212,7 +212,7 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// The glyph alone, on a 40-pixel target, with the label as its accessible name.
+    /// The glyph alone, on a 40-pixel target, 44 under a finger, with the label as its accessible name.
     pub fn icon_only(mut self, glyph: Glyph) -> Self {
         self.icon = Some(glyph);
         self.icon_only = true;
@@ -392,6 +392,20 @@ impl<'a> Button<'a> {
         self.refuse_pending("closes a dialog");
         self.act = Act::Command {
             command: "close",
+            target: id.into(),
+        };
+        self
+    }
+
+    /// Opens the [`Menu`](crate::Menu) `id` under it, and closes it again, through `commandfor`, with no script.
+    ///
+    /// # Panics
+    ///
+    /// When a question was given, which only a post can ask.
+    pub fn opens_menu(mut self, id: impl Into<Text<'a>>) -> Self {
+        self.refuse_pending("opens a menu");
+        self.act = Act::Command {
+            command: "toggle-popover",
             target: id.into(),
         };
         self
@@ -657,6 +671,9 @@ impl fmt::Display for Wiring<'_, '_> {
             Act::Command { command, target } => {
                 attribute(f, "commandfor", target.as_str())?;
                 write!(f, " command=\"{command}\"")?;
+                if *command == "toggle-popover" {
+                    f.write_str(" aria-haspopup=\"menu\"")?;
+                }
             }
             Act::Request {
                 method,
@@ -980,7 +997,12 @@ mod tests {
             .toggles(icon::PAUSE, false)
             .to_string();
         assert!(play.contains("aria-pressed=\"false\""), "{play}");
-        assert_eq!(play.matches("<svg").count(), 2, "{play}");
+        assert_eq!(play.matches("<svg").count(), 1, "one that folds: {play}");
+        let pin = Button::quiet("pin")
+            .icon_only(icon::PIN)
+            .toggles(icon::PIN_FILLED, false)
+            .to_string();
+        assert_eq!(pin.matches("<svg").count(), 2, "{pin}");
     }
 
     #[test]

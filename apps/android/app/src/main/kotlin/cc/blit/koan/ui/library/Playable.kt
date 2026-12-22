@@ -123,8 +123,8 @@ fun PlayableMenu(playable: Playable, expanded: Boolean, more: @Composable Column
                 is Playable.OfArtist -> SaveChoices.of(marks.artists[playable.id])
             }
             val single = playable is Playable.OfTrack
-            if (choices.save) KoanMenuItem(if (single) "Save" else "Save All", KoanIcons.saved) { act { ids -> downloadToCache(ids) } }
-            if (choices.unsave) KoanMenuItem("Unsave", KoanIcons.savedPending) { act { ids -> unpinDownloads(ids) } }
+            if (choices.save) KoanMenuItem(if (single) "Offline" else "Offline All", KoanIcons.saved) { act { ids -> downloadToCache(ids) } }
+            if (choices.unsave) KoanMenuItem("Unoffline", KoanIcons.savedPending) { act { ids -> unpinDownloads(ids) } }
             if (!single || (playable as Playable.OfTrack).track.onDisk) {
                 KoanMenuItem(if (single) "Remove Cached File" else "Remove Cached Files", KoanIcons.clear) { act { ids -> clearDownloads(ids) } }
             }

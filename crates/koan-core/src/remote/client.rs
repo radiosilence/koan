@@ -750,27 +750,48 @@ impl SubsonicClient {
 
     /// What this server says it is and which OpenSubsonic extensions it
     /// offers: `ping`, then `getOpenSubsonicExtensions` when it speaks
-    /// OpenSubsonic. A server that does not has no extensions to list.
+    /// OpenSubsonic. A server that does not has no extensions to list. A list
+    /// that could not be read is marked so, and what `ping` said stands.
     pub fn profile(&self) -> Result<crate::remote::profile::ServerProfile, SubsonicError> {
         let ping = self.get("ping")?;
         let extensions = if ping.open_subsonic {
-            self.get("getOpenSubsonicExtensions")
+            self.extensions()
+                .inspect_err(|e| log::info!("the server's extensions could not be read: {e}"))
                 .ok()
-                .and_then(|r| r.open_subsonic_extensions)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|e| (e.name, e.versions))
-                .collect()
         } else {
-            Vec::new()
+            Some(Vec::new())
         };
         Ok(crate::remote::profile::ServerProfile {
             kind: ping.server_type,
             version: ping.server_version,
             open_subsonic: ping.open_subsonic,
-            extensions,
+            extensions_unread: extensions.is_none(),
+            extensions: extensions.unwrap_or_default(),
             url: ping.server_url,
         })
+    }
+
+    /// The extensions the server lists: none, from one that answers with no
+    /// list. An error only where it could not answer now.
+    pub(crate) fn extensions(&self) -> Result<Vec<(String, Vec<i64>)>, SubsonicError> {
+        let url = format!("{}/rest/getOpenSubsonicExtensions", self.auth.base_url);
+        let resp = self.http().get(&url).query(&self.auth_params()?).send()?;
+        let status = resp.status();
+        let unavailable =
+            status.is_server_error() && status != reqwest::StatusCode::NOT_IMPLEMENTED;
+        if unavailable || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Err(SubsonicError::Unavailable(status.as_u16()));
+        }
+        Ok(
+            serde_json::from_slice::<SubsonicResponseWrapper>(&resp.bytes()?)
+                .ok()
+                .and_then(|r| r.subsonic_response.ok().ok())
+                .and_then(|r| r.open_subsonic_extensions)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|e| (e.name, e.versions))
+                .collect(),
+        )
     }
 
     /// Get all artists (indexed).
@@ -931,6 +952,15 @@ impl SubsonicClient {
             .unwrap_or_default();
         let resp = self.get_with_params("getIndexes", &params)?;
         Ok(resp.indexes.and_then(|i| i.last_modified))
+    }
+
+    /// What changed in a koan server's library after `since`, a version an
+    /// earlier answer gave; without one, only the version it is at now.
+    pub fn koan_changes(&self, since: Option<&str>) -> Result<KoanChanges, SubsonicError> {
+        let params: Vec<(&str, &str)> = since.map(|v| ("since", v)).into_iter().collect();
+        self.get_with_params("koanChanges", &params)?
+            .koan_changes
+            .ok_or(SubsonicError::BadResponse)
     }
 
     /// Search for tracks/albums/artists.
@@ -1452,6 +1482,63 @@ impl SubsonicClient {
             .unwrap_or_default())
     }
 
+    // -- metamuse: koan servers offering `koanMetamuse` --
+
+    pub fn koan_metamuse(&self) -> Result<KoanMetamuse, SubsonicError> {
+        self.get("koanMetamuse")?
+            .koan_metamuse
+            .ok_or(SubsonicError::BadResponse)
+    }
+
+    /// Has the server use the metamuse at `url`, which it tries first.
+    pub fn koan_metamuse_connect(&self, url: &str, key: &str) -> Result<(), SubsonicError> {
+        self.post_with_params("koanMetamuseConnect", &[("url", url), ("key", key)])?;
+        Ok(())
+    }
+
+    pub fn koan_metamuse_disconnect(&self) -> Result<(), SubsonicError> {
+        self.post_with_params("koanMetamuseDisconnect", &[])?;
+        Ok(())
+    }
+
+    /// What the server's metamuse says of an artist the server need not hold.
+    pub fn koan_metamuse_artist(
+        &self,
+        who: crate::remote::metamuse::Who,
+    ) -> Result<SubsonicArtistInfo, SubsonicError> {
+        use crate::remote::metamuse::Who;
+        let pairs = match who {
+            Who::Id(mbid) => vec![("mbid", mbid.to_owned())],
+            Who::Named { name, albums } => std::iter::once(("name", name.to_owned()))
+                .chain(albums.iter().map(|a| ("album", a.clone())))
+                .collect(),
+        };
+        Ok(self
+            .get_with_pairs("koanMetamuseArtist", &pairs)?
+            .artist_info2
+            .unwrap_or_default())
+    }
+
+    /// What the server's metamuse says of an album the server need not hold.
+    pub fn koan_metamuse_album(
+        &self,
+        album: &crate::remote::metamuse::Album,
+    ) -> Result<SubsonicAlbumInfo, SubsonicError> {
+        let ids = [
+            ("releaseGroup", &album.release_group),
+            ("mbid", &album.release),
+        ];
+        let mut pairs = vec![
+            ("artist", album.artist.clone()),
+            ("title", album.title.clone()),
+        ];
+        pairs.extend(ids.into_iter().filter_map(|(k, id)| Some((k, id.clone()?))));
+        Ok(self
+            .get_with_pairs("koanMetamuseAlbum", &pairs)?
+            .album_info
+            .unwrap_or_default())
+    }
+
     /// The artist's photograph as the server keeps it (`koanArtistImage`);
     /// `None` when the artist has none.
     pub fn koan_artist_image(&self, id: &str) -> Result<Option<Vec<u8>>, SubsonicError> {
@@ -1703,10 +1790,12 @@ struct SubsonicResponse {
     join: Option<KoanJoined>,
     pair: Option<KoanPair>,
     koan_history: Option<KoanHistoryPage>,
+    koan_changes: Option<KoanChanges>,
     play_queue: Option<SavedPlayQueue>,
     play_queue_by_index: Option<SavedPlayQueue>,
     koan_command: Option<crate::remote::acks::AckOutcome>,
     koan_scrobbling: Option<KoanScrobbling>,
+    koan_metamuse: Option<KoanMetamuse>,
     koan_dsp_profiles: Option<KoanDspProfiles>,
     koan_dsp_saved: Option<KoanDspSaved>,
     koan_dsp_deleted: Option<KoanDspDeleted>,
@@ -1835,6 +1924,18 @@ pub struct KoanDspMissing {
     pub sha256: String,
 }
 
+/// The metamuse service a koan server asks (`koanMetamuse`).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KoanMetamuse {
+    #[serde(default)]
+    pub connected: bool,
+    /// Whether this account may change it. Only then is it told the address.
+    #[serde(default)]
+    pub may_change: bool,
+    pub url: Option<String>,
+}
+
 /// The services a koan server forwards the account's plays to
 /// (`koanScrobbling`).
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -1856,6 +1957,34 @@ pub struct KoanScrobbleService {
     pub pending: i64,
     /// Why the service stopped accepting the token, while it does.
     pub error: Option<String>,
+}
+
+/// What changed in a koan server's library (`koanChanges`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct KoanChanges {
+    /// The library as of this answer, to ask again since.
+    pub version: String,
+    /// The server cannot say what changed since the version asked about, and
+    /// names nothing: the library has to be walked.
+    pub full: bool,
+    /// How many songs the server has.
+    pub songs: u64,
+    /// The library's date as `getIndexes` gives it, no newer than this answer.
+    #[serde(rename = "lastModified")]
+    pub last_modified: Option<i64>,
+    /// Every album something changed on, with all its songs.
+    #[serde(default)]
+    pub album: Vec<SubsonicAlbumFull>,
+    #[serde(default)]
+    pub artist: Vec<SubsonicArtist>,
+    #[serde(default)]
+    pub removed: Vec<KoanRemoved>,
+}
+
+/// A song no longer in the library.
+#[derive(Debug, Clone, Deserialize)]
+pub struct KoanRemoved {
+    pub id: String,
 }
 
 /// A page of a koan server's play history (`koanHistory`).

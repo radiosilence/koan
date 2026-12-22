@@ -88,6 +88,7 @@ impl Links {
 pub fn init(
     engine: &Arc<KoanEngine>,
     mut opened: UnboundedReceiver<Opened>,
+    entered: koan_kit::update::Entered,
     cx: &mut App,
 ) -> impl Future<Output = Option<u32>> + 'static {
     // As the Mac app does: closing the last window quits, unless kōan is
@@ -97,7 +98,6 @@ pub fn init(
     ios::init(engine, cx);
     actions::register(engine, cx);
     about::init(cx);
-    update::init(engine, cx);
     shortcuts_sheet::bind(cx);
     menus::set(cx);
     media::start(engine.clone(), cx);
@@ -125,6 +125,9 @@ pub fn init(
         }
     })
     .detach();
+    // After the handler above, as quit handlers run in order: a library
+    // copied on the way to a build from main holds the session just saved.
+    update::init(engine, entered, cx);
     let engine = engine.clone();
     let (restored, restoring) = futures_channel::oneshot::channel();
     let session = restore_session(&engine);

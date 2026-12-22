@@ -2,7 +2,7 @@
   {
     "of": "Tone",
     "image": "Tone-1",
-    "code": "{\n    Stack::row().space(Space::L).children([Text::new(TypeRole::Body).tone(Tone::Ink).child(\"ink\"),\n    Text::new(TypeRole::Body).tone(Tone::Strong).child(\"strong\"),\n    Text::new(TypeRole::Body).tone(Tone::Muted).child(\"muted\"),\n    Text::new(TypeRole::Body).tone(Tone::Accent).child(\"accent\"),\n    Text::new(TypeRole::Body).tone(Tone::Bad).child(\"bad\"),])\n}"
+    "code": "{\n    Stack::row().space(Space::L).children([Text::new(TypeRole::Body).tone(Tone::Ink).child(\"ink\"),\n    Text::new(TypeRole::Body).tone(Tone::Strong).child(\"strong\"),\n    Text::new(TypeRole::Body).tone(Tone::Muted).child(\"muted\"),\n    Text::new(TypeRole::Body).tone(Tone::Accent).child(\"accent\"),\n    Text::new(TypeRole::Body).tone(Tone::Bad).child(\"bad\"),\n    Text::new(TypeRole::Body).tone(Tone::Ok).child(\"ok\"),\n    Text::new(TypeRole::Body).tone(Tone::Warn).child(\"warn\"),])\n}"
   },
   {
     "of": "TypeRole",
@@ -37,36 +37,41 @@
   {
     "of": "Button",
     "image": "Button-4",
-    "code": "{\n    Button::new(\"favourite\",\n    ButtonKind::Compact).label(\"Favourite\").icon(Icon::Favourite)\n}"
+    "code": "{ Button::new(\"sync\", ButtonKind::Bordered).label(\"Sync\").busy(true) }"
   },
   {
     "of": "Button",
     "image": "Button-5",
-    "code": "{ Button::new(\"token\", ButtonKind::Link).label(\"Find your token\") }"
+    "code": "{\n    Button::new(\"favourite\",\n    ButtonKind::Compact).label(\"Favourite\").icon(Icon::Favourite)\n}"
   },
   {
     "of": "Button",
     "image": "Button-6",
-    "code": "{ Button::new(\"clear\", ButtonKind::Text).label(\"Clear\") }"
+    "code": "{ Button::new(\"token\", ButtonKind::Link).label(\"Find your token\") }"
   },
   {
     "of": "Button",
     "image": "Button-7",
-    "code": "{ Button::new(\"next\", ButtonKind::Icon).label(\"Next\").icon(Icon::Next) }"
+    "code": "{ Button::new(\"clear\", ButtonKind::Text).label(\"Clear\") }"
   },
   {
     "of": "Button",
     "image": "Button-8",
-    "code": "{\n    Button::new(\"pause\",\n    ButtonKind::IconOutlined).label(\"Pause\").icon(Icon::Pause)\n}"
+    "code": "{ Button::new(\"next\", ButtonKind::Icon).label(\"Next\").icon(Icon::Next) }"
   },
   {
     "of": "Button",
     "image": "Button-9",
-    "code": "{\n    Button::new(\"forget\",\n    ButtonKind::Bordered).label(\"Forget\").destructive(true)\n}"
+    "code": "{\n    Button::new(\"pause\",\n    ButtonKind::IconOutlined).label(\"Pause\").icon(Icon::Pause)\n}"
   },
   {
     "of": "Button",
     "image": "Button-10",
+    "code": "{\n    Button::new(\"forget\",\n    ButtonKind::Bordered).label(\"Forget\").destructive(true)\n}"
+  },
+  {
+    "of": "Button",
+    "image": "Button-11",
     "code": "{\n    Button::new(\"sign-in\",\n    ButtonKind::Prominent).label(\"Sign in\").disabled(true)\n}"
   },
   {
@@ -123,6 +128,21 @@
     "of": "TextField",
     "image": "TextField-5",
     "code": "{\n    let port = cx.new(|cx| FieldState::new(window, cx).default_value(\"4533\"));\n    TextField::new(&port).width(FieldWidth::Number)\n}"
+  },
+  {
+    "of": "TextField",
+    "image": "TextField-6",
+    "code": "{\n    let address =\n    cx.new(|cx| FieldState::new(window, cx).default_value(\"koan blit cc\"));\n    TextField::new(&address).error(true)\n}"
+  },
+  {
+    "of": "TextField",
+    "image": "TextField-7",
+    "code": "{\n    let year = cx.new(|cx| FieldState::new(window, cx).default_value(\"2014\"));\n    TextField::new(&year).compact().width(FieldWidth::Figure)\n}"
+  },
+  {
+    "of": "TextField",
+    "image": "TextField-8",
+    "code": "{\n    let title =\n    cx.new(|cx| FieldState::new(window, cx).default_value(\"Sunday morning\"));\n    TextField::new(&title).in_place()\n}"
   },
   {
     "of": "TextArea",
@@ -210,6 +230,16 @@
     "code": "{\n    SelectionBar::new(\"3 picked\").verb(\"play\", \"play\", |_, _, _|\n    {}).verb(\"queue\", \"add to queue\", |_, _, _| {}).on_done(|_, _, _| {})\n}"
   },
   {
+    "of": "Status",
+    "image": "Status-1",
+    "code": "{\n    Stack::row().space(Space::L).children([Status::new(\"connected\", Tone::Ok),\n    Status::new(\"out of date\", Tone::Warn), Status::new(\"refused\", Tone::Bad),\n    Status::new(\"queued\", Tone::Muted),\n    Status::new(\"configured\", Tone::Ink),])\n}"
+  },
+  {
+    "of": "Status",
+    "image": "Status-2",
+    "code": "{ Status::new(\"checking\", Tone::Muted).busy(true) }"
+  },
+  {
     "of": "StatusLine",
     "image": "StatusLine-1",
     "code": "{ StatusLine::new(\"Signed in.\", Tone::Muted, Some(Icon::Success)) }"
@@ -292,7 +322,7 @@
   {
     "of": "a sheet",
     "image": "a-sheet-1",
-    "code": "{\n    sheet::panel(\"rename\",\n    look).child(sheet::head(\"rename the playlist\", vec![],\n    look)).child(sheet::band(Text::new(TypeRole::Body).child(\"Sunday morning becomes Sunday.\"),\n    look,)).child(sheet::foot(vec![],\n    vec![Button::new(\"cancel\",\n    ButtonKind::Standard).label(\"cancel\").into_any_element(),\n    Button::new(\"rename\",\n    ButtonKind::Prominent).label(\"rename\").into_any_element(),], look,))\n}"
+    "code": "{\n    sheet::panel(\"rename\",\n    look).child(sheet::body(\"rename-body\",\n    look).head(sheet::head(\"rename the playlist\",\n    vec![Button::new(\"cancel\",\n    ButtonKind::Compact).label(\"cancel\").into_any_element(),\n    Button::new(\"rename\",\n    ButtonKind::Prominent).label(\"rename\").into_any_element(),],\n    look,)).child(Text::new(TypeRole::Control).child(\"Sunday morning becomes Sunday.\")),)\n}"
   },
   {
     "of": "Tooltip",
@@ -388,6 +418,16 @@
     "of": "DetailGroup",
     "image": "DetailGroup-1",
     "code": "{\n    DetailGroup::new(\"File\").row(\"Format\",\n    \"FLAC 24/96\").row(\"Size\",\n    \"48.2 MB\").row(\"Path\", \"~/Music/Low Tide Arcade/03 Neon Breakwater.flac\")\n}"
+  },
+  {
+    "of": "Disclosure",
+    "image": "Disclosure-1",
+    "code": "{\n    Disclosure::new(\"advanced\",\n    \"Advanced\").open(true).child(Text::new(TypeRole::Control).child(\"The port other devices reach this one at.\"),)\n}"
+  },
+  {
+    "of": "CopyField",
+    "image": "CopyField-1",
+    "code": "{\n    CopyField::new(\"address\", \"server address\",\n    \"https://koan.example.org\").description(\"Type this into the app you are signing in.\")\n}"
   },
   {
     "of": "CopyText",

@@ -315,14 +315,13 @@ impl Render for AutoEqSearch {
                 rows.push(self.entry_row(i, e, &look, cx));
             }
         }
-        content()
-            .child(head("AutoEQ", vec![cancel.into_any_element()], &look))
-            .child(
-                body("autoeq-body", &look)
-                    .child(TextField::new(&self.query))
-                    .children(self.problem.clone().map(|p| note(p, Tone::Bad, &look)))
-                    .children(rows),
-            )
+        content().child(
+            body("autoeq-body", &look)
+                .head(head("AutoEQ", vec![cancel.into_any_element()], &look))
+                .child(TextField::new(&self.query))
+                .children(self.problem.clone().map(|p| note(p, Tone::Bad, &look)))
+                .children(rows),
+        )
     }
 }
 
@@ -1055,15 +1054,14 @@ impl Render for MeasurementFlow {
             );
         }
         let steps = self.step_body(window, cx);
-        content()
-            .child(head(self.step.title(), actions, &look))
-            .child(
-                body("measure-body", &look)
-                    .children(steps)
-                    .when_some(self.problem.clone(), |d, p| {
-                        d.child(note(p, Tone::Bad, &look))
-                    }),
-            )
+        content().child(
+            body("measure-body", &look)
+                .head(head(self.step.title(), actions, &look))
+                .children(steps)
+                .when_some(self.problem.clone(), |d, p| {
+                    d.child(note(p, Tone::Bad, &look))
+                }),
+        )
     }
 }
 
@@ -1381,12 +1379,15 @@ impl Render for SplitFlow {
             .into_any_element(),
         );
         content()
-            .child(head_data(
-                format!("{} {name}", label("Split")),
-                vec![cancel.into_any_element(), go.into_any_element()],
-                &look,
-            ))
-            .child(body("split-body", &look).children(rows))
+            .child(
+                body("split-body", &look)
+                    .head(head_data(
+                        format!("{} {name}", label("Split")),
+                        vec![cancel.into_any_element(), go.into_any_element()],
+                        &look,
+                    ))
+                    .children(rows),
+            )
             .child(div().h(Pixels::ZERO))
     }
 }

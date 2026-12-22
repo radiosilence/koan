@@ -448,7 +448,7 @@ impl TouchShell {
                     Icon::RecentlyPlayed,
                     Route::RecentlyPlayed,
                 ))
-                .child(self.opens("lib-saved", "saved", Icon::Saved, Route::Saved))
+                .child(self.opens("lib-saved", "offlined", Icon::Saved, Route::Saved))
                 .child(self.opens(
                     "lib-downloaded",
                     "downloaded",
@@ -1172,7 +1172,7 @@ impl Render for TouchShell {
         let under = behind.map(|(behind, behind_root)| {
             let bar = self.bar(behind, behind_root, false, window, cx);
             let page = self.under(behind, window, cx);
-            under_bar(bar, page, None, false, insets.top).into_any_element()
+            under_bar(bar, page, None, false, insets.top, cx).into_any_element()
         });
         let stage = {
             let pull = crate::library::activity::pull_to_sync(
@@ -1195,6 +1195,7 @@ impl Render for TouchShell {
                 Some(notices),
                 true,
                 insets.top,
+                cx,
             )
         };
         // The page, its bar, and over it what the library is busy with. A
@@ -1323,6 +1324,7 @@ fn under_bar(
     notices: Option<Div>,
     live: bool,
     status: Pixels,
+    cx: &App,
 ) -> AnyElement {
     div()
         .relative()
@@ -1337,7 +1339,7 @@ fn under_bar(
                 .right_0()
                 .flex()
                 .flex_col()
-                .occlude()
+                .map(|bar| crate::components::over_pages(bar, cx))
                 .pt(status)
                 .child(crate::components::Frost::bar())
                 .when(live, |d| d.child(crate::components::bar_probe()))

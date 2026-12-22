@@ -2,6 +2,14 @@ package cc.blit.koan.ui.theme
 
 import kotlin.math.pow
 
+/** Bitmap.getPixels returns straight ARGB. Match the premultiplied samples used for sleeves on Apple devices. */
+internal fun sleeveRgb(pixel: Int): Int {
+    val alpha = pixel ushr 24
+    if (alpha == 255) return pixel
+    fun channel(shift: Int) = (((pixel ushr shift) and 255) * alpha + 127) / 255
+    return (255 shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+}
+
 /**
  * The theme's hold on the wash: every sample of the baked sleeve kept on the
  * side of a luminance limit where `muted` text over it still reads. No
@@ -61,7 +69,7 @@ internal object WashBake {
         val g = DoubleArray(n)
         val b = DoubleArray(n)
         for (i in 0 until n) {
-            val p = pixels[i]
+            val p = sleeveRgb(pixels[i])
             val lr = DECODE[(p shr 16) and 0xFF]
             val lg = DECODE[(p shr 8) and 0xFF]
             val lb = DECODE[p and 0xFF]

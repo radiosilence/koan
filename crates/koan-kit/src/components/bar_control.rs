@@ -195,8 +195,8 @@ impl RenderOnce for BarControl {
 /// reaching half `TransportMetrics::trailing_gap` either side, and a glyph
 /// alone further, to `HIT`. A glyph's reach can pass its neighbour's at
 /// small gaps: each item blocks the ones drawn before it, so a press in the
-/// overlap goes to one item, never two.
-pub fn bar_item(base: Stateful<Div>, glyph_only: bool, look: &Look) -> Stateful<Div> {
+/// overlap goes to one item, never two (`over_pages`).
+pub fn bar_item(base: Stateful<Div>, glyph_only: bool, look: &Look, cx: &App) -> Stateful<Div> {
     let gap = super::TransportMetrics::trailing_gap(look) / 2.;
     let glyph = Pixels::from(super::TransportMetrics::trailing_icon(look));
     let reach = if glyph_only {
@@ -210,7 +210,7 @@ pub fn bar_item(base: Stateful<Div>, glyph_only: bool, look: &Look) -> Stateful<
         .h(HIT)
         .px(reach)
         .mx(-reach)
-        .occlude()
+        .map(|item| super::over_pages(item, cx))
         .cursor_pointer()
         .text_role(TypeRole::Meta, look)
 }

@@ -31,8 +31,8 @@ pub use accent::{Accent, Shade};
 pub use gpui::Hsla;
 pub use icons::{Icon, KoanIcon};
 pub use tokens::{
-    COMPACT_WIDTH, DISABLED_OPACITY, FONT_FAMILY, HAIRLINE, HIT, MARK, Measure, Motion, Palette,
-    ROW_HOVER_OPACITY, ROW_RULE_OPACITY, Scale, Space, TOOLBAR_BUTTON, TypeRole,
+    COMPACT_WIDTH, DISABLED_OPACITY, FONT_FAMILY, HAIRLINE, HIT, ICON_BUTTON, MARK, Measure,
+    Motion, Palette, ROW_HOVER_OPACITY, ROW_RULE_OPACITY, Scale, Space, TOOLBAR_BUTTON, TypeRole,
 };
 
 /// The colours text and glyphs take.
@@ -48,6 +48,10 @@ pub enum Tone {
     Accent,
     /// What failed, or cannot be undone.
     Bad,
+    /// What works: connected, done, moving.
+    Ok,
+    /// What works but needs attention.
+    Warn,
 }
 
 /// The theme global: what the person chose (text size, icons, the wash,
@@ -63,6 +67,9 @@ pub struct KoanTheme {
     /// A wash painted from something other than the record (the rainbow's
     /// sheen), which runs whatever "colours from the record" says.
     pub painted_wash: bool,
+    /// How much of the picture's colour the wash takes, and with it the tones
+    /// text is drawn in. The app's choice, not the person's.
+    pub wash_level: wash::Level,
     /// "Theme tint", in percent: how far the wash is held to its contrast
     /// limit.
     pub wash_tint: u32,
@@ -113,6 +120,7 @@ impl Default for KoanTheme {
             icons: true,
             record_colours: true,
             painted_wash: false,
+            wash_level: wash::Level::Record,
             wash_tint: 100,
             wash_drift: 100,
             wash_turn: 3,
@@ -144,6 +152,7 @@ pub fn init(cx: &mut App) {
         .expect("Geist Mono is bundled and loads");
     cx.set_global(KoanTheme::default());
     crate::components::install_color_slots();
+    crate::components::compile_shaders_ahead();
     let feed = cx.new(|_| AccentFeed::new());
     cx.set_global(AccentHandle(feed));
     // Tests draw as an unconfigured machine would, whatever the host's
@@ -506,6 +515,16 @@ impl KoanTheme {
         Scale::at(self.text_size, self.system_text)
     }
 
+    /// The level the wash is drawn at: `wash_level`, or kōan's own while the
+    /// system asks for more contrast.
+    pub(crate) fn wash_level_drawn(&self) -> wash::Level {
+        if self.contrast {
+            wash::Level::Record
+        } else {
+            self.wash_level
+        }
+    }
+
     /// Whether the system asks for less transparency: the wash stays off
     /// and every ground is opaque.
     pub fn opaque(cx: &App) -> bool {
@@ -529,14 +548,14 @@ impl KoanTheme {
     /// every change lands.
     pub fn set_accent(accent: Accent, ease: bool, cx: &mut App) {
         let ease = ease && !cx.reduce_motion();
-        let contrast = cx.global::<KoanTheme>().contrast;
+        let surround = Surround::of(cx.global::<KoanTheme>());
         let feed = cx.global::<AccentHandle>().0.clone();
         feed.update(cx, |feed, cx| {
             if feed.target == accent {
                 return;
             }
             feed.target = accent;
-            feed.aim(contrast, ease);
+            feed.aim(surround, ease);
             // Everything drawn in the accent names its slots (fills, text,
             // paths, a caret, shader uniforms) and a fade reads a slot as it
             // starts, so a turn redraws no view: the rainbow's every step
@@ -608,6 +627,12 @@ impl KoanTheme {
     pub fn set_touch(touch: bool, cx: &mut App) {
         cx.global_mut::<KoanTheme>().touch = touch;
         cx.refresh_windows();
+    }
+
+    /// Low Power Mode as if the system had said so.
+    #[cfg(test)]
+    pub(crate) fn set_low_power(low_power: bool, cx: &mut App) {
+        cx.global_mut::<KoanTheme>().low_power = low_power;
     }
 
     /// Whether glyphs show beside the labels that carry them, every window
@@ -684,10 +709,10 @@ pub struct AccentFeed {
     /// drawn for it. `None` when every slot was taken; the accent then lands
     /// with each record.
     slots: Option<[[crate::components::ColorSlot; 2]; 2]>,
-    /// The contrast the slots were last aimed for, and the target as held
+    /// What the slots were last aimed for, and the target as held
     /// for it, dark then light: what every `Look` reads, worked out once per
     /// aim rather than looked up per call.
-    contrast: std::cell::Cell<bool>,
+    surround: std::cell::Cell<Surround>,
     held: std::cell::Cell<[Shade; 2]>,
 }
 
@@ -699,10 +724,10 @@ impl AccentFeed {
         let feed = Self {
             target,
             slots,
-            contrast: std::cell::Cell::new(false),
+            surround: std::cell::Cell::default(),
             held: std::cell::Cell::new([target.shade(true), target.shade(false)]),
         };
-        feed.aim(false, false);
+        feed.aim(Surround::default(), false);
         feed
     }
 
@@ -716,13 +741,13 @@ impl AccentFeed {
             .any(|slot| slot.moving(now))
     }
 
-    /// Sends the slots to the target as it is drawn with `contrast`: as the
+    /// Sends the slots to the target as it is drawn in `surround`: as the
     /// wash dissolves to the record (`Motion::DISSOLVE`, in-out) when `ease`,
     /// at once otherwise.
-    fn aim(&self, contrast: bool, ease: bool) {
-        self.contrast.set(contrast);
+    fn aim(&self, surround: Surround, ease: bool) {
+        self.surround.set(surround);
         self.held
-            .set([true, false].map(|dark| held(self.target.shade(dark), dark, contrast)));
+            .set([true, false].map(|dark| surround.held(self.target.shade(dark), dark)));
         let Some(slots) = &self.slots else {
             return;
         };
@@ -737,7 +762,7 @@ impl AccentFeed {
         for ((dark, [fill, text]), shade) in
             [true, false].into_iter().zip(slots).zip(self.held.get())
         {
-            let ink = Palette::for_look(dark, contrast).ink.hsla();
+            let ink = surround.palette(dark).ink.hsla();
             let to = [shade.rgba(), shade.text_hsla(ink).to_rgb()];
             for (slot, to) in [fill, text].into_iter().zip(to) {
                 if ease {
@@ -750,22 +775,56 @@ impl AccentFeed {
     }
 }
 
-/// `shade` as drawn with `contrast`: held to `CONTRAST_ACCENT` when asked.
-fn held(shade: Shade, dark: bool, contrast: bool) -> Shade {
-    if contrast {
-        shade.held(CONTRAST_ACCENT, dark, Palette::for_look(dark, contrast))
-    } else {
-        shade
+/// What text and the accent are held to read against: the system asking for
+/// more contrast, or a wash brighter than kōan's. One at a time, since with
+/// more contrast asked for the wash is drawn at kōan's level.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Surround {
+    contrast: bool,
+    level: wash::Level,
+}
+
+impl Surround {
+    fn of(theme: &KoanTheme) -> Self {
+        Self {
+            contrast: theme.contrast,
+            level: theme.wash_level_drawn(),
+        }
+    }
+
+    fn palette(self, dark: bool) -> Palette {
+        Palette::for_look(dark, self.contrast).over(self.level, dark)
+    }
+
+    /// `shade` as drawn here: held to `CONTRAST_ACCENT` where more contrast
+    /// is asked for, and over a bright wash to what gives 4.5:1 on the most
+    /// colour it takes, measured from the grounds in the palette.
+    fn held(self, shade: Shade, dark: bool) -> Shade {
+        let minimum = match (self.contrast, self.level) {
+            (true, _) => CONTRAST_ACCENT,
+            (false, wash::Level::Record) => return shade,
+            (false, level) => {
+                let surface = accent::oklch::luminance(
+                    self.palette(dark)
+                        .surface
+                        .channels()
+                        .map(|v| v as f64 / 255.0),
+                );
+                let wash = level.limit(dark) + 0.05;
+                4.5 * (wash / (surface + 0.05)).max((surface + 0.05) / wash)
+            }
+        };
+        shade.held(minimum, dark, self.palette(dark))
     }
 }
 
 /// The accent a window draws, through the feed's slots where it has them.
-/// A change of contrast lands the slots on the held shade at once, as does
+/// A change of surround lands the slots on the held shade at once, as does
 /// motion stopping (Reduce Motion, Low Power Mode) mid-turn.
-fn accent_shade(dark: bool, contrast: bool, cx: &App) -> Shade {
+fn accent_shade(dark: bool, surround: Surround, cx: &App) -> Shade {
     let feed = cx.global::<AccentHandle>().0.read(cx);
-    if feed.contrast.get() != contrast || (!KoanTheme::motion_allowed(cx) && feed.turning()) {
-        feed.aim(contrast, false);
+    if feed.surround.get() != surround || (!KoanTheme::motion_allowed(cx) && feed.turning()) {
+        feed.aim(surround, false);
     }
     let mut shade = feed.held.get()[usize::from(!dark)];
     shade.slot = feed.slots.as_ref().map(|slots| {
@@ -849,8 +908,9 @@ impl Look {
             .copied()
             .unwrap_or_else(|| is_dark(window.appearance()));
         let contrast = theme.contrast;
-        let palette = Palette::for_look(dark, contrast);
-        let accent = accent_shade(dark, contrast, cx);
+        let surround = Surround::of(theme);
+        let palette = surround.palette(dark);
+        let accent = accent_shade(dark, surround, cx);
         Look {
             dark,
             contrast,
@@ -871,6 +931,12 @@ impl Look {
         if self.touch { HIT } else { px(0.0) }
     }
 
+    /// The side of a glyph-only button: `HIT` under touch, `ICON_BUTTON`
+    /// under a pointer.
+    pub fn icon_target(&self) -> Pixels {
+        if self.touch { HIT } else { ICON_BUTTON }
+    }
+
     /// The colour `tone` takes in this look.
     pub fn color(&self, tone: Tone) -> Hsla {
         let p = self.palette;
@@ -879,6 +945,8 @@ impl Look {
             Tone::Strong => p.strong.hsla(),
             Tone::Muted => p.muted.hsla(),
             Tone::Bad => p.bad.hsla(),
+            Tone::Ok => p.ok.hsla(),
+            Tone::Warn => p.warn.hsla(),
             Tone::Accent => self.accent.hsla(),
         }
     }

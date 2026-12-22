@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/koan-auth", "crates/koan-core", "crates/koan-ffi", "crates/koan-runtime", "crates/koan-gui", "crates/koan-kit", "crates/koan-server", "crates/koan-tui", "crates/koan-cli", "koan-kit-web", "tools/uniffi-bindgen", "tools/kit-reference"]
+members = ["crates/koan-auth", "crates/koan-core", "crates/koan-ffi", "crates/koan-runtime", "crates/koan-gui", "crates/koan-kit", "crates/koan-update", "crates/koan-server", "crates/koan-tui", "crates/koan-cli", "koan-kit-web", "tools/uniffi-bindgen", "tools/kit-reference"]
 
 [workspace.package]
-version = "0.79.0"
+version = "0.81.0"
 edition = "2024"
 homepage = "https://koan.rocks"
 repository = "https://github.com/radiosilence/koan"
@@ -14,21 +14,21 @@ license = "AGPL-3.0-or-later"
 # zed-industries/gpui's main with koan's changes, the crates renamed
 # gpui-koan-*. Pinned to a revision; the library names stay upstream's
 # (`gpui`, `gpui_platform`).
-gpui = { package = "gpui-koan", git = "https://github.com/radiosilence/gpui", rev = "4057e483f9addd199231b5cd9c86fb5e0532731b" }
+gpui = { package = "gpui-koan", git = "https://github.com/radiosilence/gpui", rev = "f193f088cf5de2a7891cb4612d42c2b06b9314af" }
 # `font-kit` is the macOS text system: without it GPUI draws no text.
-gpui_platform = { package = "gpui-koan-platform", git = "https://github.com/radiosilence/gpui", rev = "4057e483f9addd199231b5cd9c86fb5e0532731b", features = ["font-kit"] }
+gpui_platform = { package = "gpui-koan-platform", git = "https://github.com/radiosilence/gpui", rev = "f193f088cf5de2a7891cb4612d42c2b06b9314af", features = ["font-kit"] }
 # kōan's push relay's client: radiosilence/koan-push-relay.
 koan-relay-client = "0.1.2"
 # Internal crates. Keep the version in step with [workspace.package] above —
 # a stale pin here publishes members that resolve against the wrong sibling.
-koan-auth = { path = "crates/koan-auth", version = "0.79.0" }
-koan-core = { path = "crates/koan-core", version = "0.79.0" }
-koan-server = { path = "crates/koan-server", version = "0.79.0" }
-koan-tui = { path = "crates/koan-tui", version = "0.79.0" }
+koan-auth = { path = "crates/koan-auth", version = "0.81.0" }
+koan-core = { path = "crates/koan-core", version = "0.81.0" }
+koan-server = { path = "crates/koan-server", version = "0.81.0" }
+koan-tui = { path = "crates/koan-tui", version = "0.81.0" }
 # The components of the kōan kit for web, at the kit's own version rather than koan's: it is released on its own
 # (koan-kit-web.yml), and the release task leaves this pin alone, refusing a release while the kit in the tree has changed
 # since its version last moved, so the published koan-server names a kit that holds what it was built against.
-koan-kit-web = { path = "koan-kit-web", version = "0.21.0" }
+koan-kit-web = { path = "koan-kit-web", version = "0.24.1" }
 # Feature set is the union every member needs; `default-tls` is an alias for
 # `rustls`, so there is exactly one TLS stack.
 reqwest = { version = "0.13", default-features = false, features = [
@@ -41,7 +41,7 @@ reqwest = { version = "0.13", default-features = false, features = [
   "rustls",
   "system-proxy",
 ] }
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 walkdir = "3.1"
 
 # The desktop app's test loop (`mise run gui:run`): dependencies optimised fully,
@@ -57,4 +57,15 @@ debug = "line-tables-only"
 [profile.gui-dev.package."*"]
 opt-level = 3
 debug-assertions = false
+overflow-checks = false
+
+# CI's macOS GUI job: `gui-dev` with the dependencies' debug assertions on,
+# since GPUI keeps the debug selectors koan-kit's tests find parts by only
+# under them. Its examples are what the GUI smoke job runs.
+[profile.gui-test]
+inherits = "gui-dev"
+
+[profile.gui-test.package."*"]
+opt-level = 3
+debug-assertions = true
 overflow-checks = false

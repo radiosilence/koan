@@ -184,12 +184,12 @@ struct PlayableMenu: View {
         let choices = library.saveChoices(playable)
         if choices.save {
             Button { act { library.save(trackIds: $0) } } label: {
-                Label(isTrack ? "Save" : "Save All", koan: Icon.saved)
+                Label(isTrack ? "Offline" : "Offline All", koan: Icon.saved)
             }
         }
         if choices.unsave {
             Button { act { library.unsave(trackIds: $0) } } label: {
-                Label("Unsave", koan: Icon.savedPending)
+                Label("Unoffline", koan: Icon.savedPending)
             }
         }
         if case .track(let track) = playable {
@@ -271,12 +271,12 @@ struct QueueActions: View {
         let choices = library.saveChoices(trackIds: trackIds)
         if choices.save {
             Button { library.save(trackIds: trackIds) } label: {
-                Label("Save All", koan: Icon.saved)
+                Label("Offline All", koan: Icon.saved)
             }
         }
         if choices.unsave {
             Button { library.unsave(trackIds: trackIds) } label: {
-                Label("Unsave", koan: Icon.savedPending)
+                Label("Unoffline", koan: Icon.savedPending)
             }
         }
         Button { library.clearDownloads(trackIds: trackIds) } label: {

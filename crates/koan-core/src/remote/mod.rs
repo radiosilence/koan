@@ -14,6 +14,7 @@ pub mod lanes;
 pub mod levels;
 pub mod link;
 pub mod lrclib;
+pub mod metamuse;
 pub mod musicbrainz;
 pub mod nearby;
 pub mod offline;

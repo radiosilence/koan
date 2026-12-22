@@ -42,7 +42,7 @@ pub enum InputKind {
     Color,
     /// Files to upload.
     File,
-    /// A value along a range: the kit's hairline slider.
+    /// A value along a range. [`Slider`](crate::Slider) draws one with the part done filled.
     Range,
     /// A value the page carries but does not show.
     Hidden,
@@ -389,6 +389,15 @@ impl<'a> Input<'a> {
     pub fn placeholder(mut self, placeholder: impl Into<Text<'a>>) -> Self {
         self.placeholder = placeholder.into();
         self
+    }
+
+    /// `placeholder` when none was given.
+    pub(crate) fn or_placeholder(self, placeholder: &'static str) -> Self {
+        if self.placeholder.is_empty() {
+            self.placeholder(placeholder)
+        } else {
+            self
+        }
     }
 
     /// What a browser may fill it with: `"username"`, `"current-password"`, `"one-time-code"`, `"off"`.
@@ -1201,7 +1210,7 @@ pub struct Combo<'a> {
 }
 
 impl<'a> Combo<'a> {
-    /// `control` and `button`, sharing a border. Name the control with its own `label`, since no field names it.
+    /// `control` and `button`, edge to edge. Name the control with its own `label`, since no field names it.
     pub fn new(control: impl Into<Control<'a>>, button: Button<'a>) -> Self {
         Self {
             control: control.into(),

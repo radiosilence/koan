@@ -104,7 +104,8 @@ pub struct AnimatedLayer {
     program: &'static ShaderProgram,
     /// Composed by the program at rest too, not only while it moves.
     always: bool,
-    /// What it shows is information, so its tracks move under Reduce Motion.
+    /// What it shows is information, or moved by a finger, so its tracks move
+    /// under Reduce Motion.
     informative: bool,
     /// Writes the uniforms that depend on where it is painted, given its
     /// bounds and the window's scale, each time it paints.
@@ -159,8 +160,9 @@ impl AnimatedLayer {
         self
     }
 
-    /// Its motion says something (which line is sung): under Reduce Motion
-    /// its tracks still move, as their owner sets them.
+    /// Its motion says something (which line is sung) or is a finger's:
+    /// under Reduce Motion and in Low Power Mode its tracks still move, as
+    /// their owner sets them.
     pub fn informative(mut self) -> Self {
         self.informative = true;
         self

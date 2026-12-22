@@ -1,0 +1,28 @@
+[package]
+name = "koan-update"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "koan-kit's updater without its interface: releases, installs, and the helper a sandboxed app updates through."
+publish = false
+
+[dependencies]
+log = "0.4"
+reqwest = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
+thiserror = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# The helper's connection takes its handlers as blocks; whether Gatekeeper
+# translocated an app is asked of Security with a URL.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", features = ["NSString", "NSURL"] }
+
+[dev-dependencies]
+tempfile = "3"

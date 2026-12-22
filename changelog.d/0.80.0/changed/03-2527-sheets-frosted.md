@@ -1,0 +1,1 @@
+- **The GPUI app's sheets scroll beneath their heads.** A sheet's title and buttons stood over a rule that cut its contents off. They are now a frosted bar the contents pass under, as a page's header is, and a question's main button is filled so that it stands out from cancel. Messages at the sidebar's foot show for 4 seconds, from 8.

@@ -1685,10 +1685,15 @@ Implements `RenderOnce`.
 reaching half `TransportMetrics::trailing_gap` either side, and a glyph
 alone further, to `HIT`. A glyph's reach can pass its neighbour's at
 small gaps: each item blocks the ones drawn before it, so a press in the
-overlap goes to one item, never two.
+overlap goes to one item, never two (`over_pages`).
 
 ```rust
-pub fn bar_item(base: Stateful<Div>, glyph_only: bool, look: &Look) -> Stateful<Div>
+pub fn bar_item(
+    base: Stateful<Div>,
+    glyph_only: bool,
+    look: &Look,
+    cx: &App,
+) -> Stateful<Div>
 ```
 
 ### components::bars
@@ -1957,18 +1962,20 @@ pub enum ButtonKind {
     /// Filled with the accent, as tall as a bordered button: what the
     /// screen is for.
     Prominent,
-    /// The label in `ink`, no outline.
+    /// The label in `ink`, `strong` under the pointer, no outline.
     Standard,
     /// As standard, smaller and tighter.
     Compact,
-    /// Compact, in a `muted` outline: an action standing in a form row.
+    /// Compact, in a `muted` outline, its ground filling under the pointer:
+    /// an action standing in a form row.
     Bordered,
-    /// Underlined `muted` text: anything that goes somewhere.
+    /// Underlined `muted` text, `ink` under the pointer: anything that goes
+    /// somewhere.
     Link,
     /// `muted` text in a bar, `ink` under the pointer; `ink` at rest under
     /// touch.
     Text,
-    /// A transport glyph, no outline, a 44-point target.
+    /// A transport glyph, no outline, in a 40-point cell; 44 under touch.
     Icon,
     /// Play/pause: a transport glyph in a square `ink` outline.
     IconOutlined,
@@ -2042,6 +2049,11 @@ pub struct Button { /* private fields */ }
 - `pub fn disabled(self, disabled: bool) -> Self`
 
   Drawn at 40 % and taking no press or focus.
+
+- `pub fn busy(self, busy: bool) -> Self`
+
+  What it does is under way: the ensō turns after the label, or in a
+  lone glyph's place, and it takes no press until it is done.
 
 - `pub fn role(self, role: TypeRole) -> Self`
 
@@ -2608,6 +2620,13 @@ pub struct Collection { /* private fields */ }
   Brings the page's keyboard cursor into view as the keys move it,
   wherever it is laid out: a pill in its flow, a tile in its row.
 
+- `pub fn on_leading(self, hears: impl Fn(Option<usize>, &mut Window, &mut App) + 'static) -> Self`
+
+  Hears which tile leads the page as it scrolls, for what follows it, as
+  a wash does: the first of the row a third of the way down, counted
+  over every section's tiles, and `None` while the page stands at its
+  top. Called after the frame, only when it changes.
+
 - `pub fn header(self, header: PageHeader) -> Self`
 
   The page header above the sections.
@@ -2784,8 +2803,9 @@ Implements `RenderOnce`.
 
 ### components::copy
 
-Copying a value: a button that says what it copies ("copy link"), and a
-value that copies itself when clicked (a server's address). Each says
+Copying a value: a button that says what it copies ("copy link"), a field
+showing the value joined to its button (a key, an address), and a value
+that copies itself when clicked (a server's address). Each says
 "copied" for a moment after, so the click is seen to have done something,
 and answers with a line drawn under it (the button's press answers as
 every button's does), keeping that moment itself: a page holds no state
@@ -2816,6 +2836,29 @@ pub struct CopyButton { /* private fields */ }
 
   The glyph before the label, the copy glyph unless what is copied has
   one of its own (a link to share).
+
+Implements `RenderOnce`.
+
+#### `CopyField`
+
+*struct* · A value in a read-only field joined to the button that copies it: a key,
+an address to type elsewhere. The field takes the width it is given, and
+the value can be selected in it to copy by hand.
+
+```rust
+#[derive(IntoElement)]
+pub struct CopyField { /* private fields */ }
+```
+
+- `pub fn new(id: impl Into<ElementId>, name: impl AsRef<str>, value: impl Into<SharedString>) -> Self`
+
+  `name` says what the value is to a screen reader, in the app's words:
+  "server address".
+
+- `pub fn description(self, description: impl Into<SharedString>) -> Self`
+
+  A sentence above the field saying what the value is for, in `fine`,
+  `muted`.
 
 Implements `RenderOnce`.
 
@@ -2987,7 +3030,7 @@ pub struct DenseTable { /* private fields */ }
 
 - `pub fn header(self, titles: impl IntoIterator<Item = impl Into<SharedString>>) -> Self`
 
-  The columns' titles, in `fine`, `muted`, as written: they are units
+  The columns' titles over a rule, in `fine`, `muted`, as written: they are units
   ("Hz", "dB") as often as words.
 
 - `pub fn trailing_width(self, width: Pixels) -> Self`
@@ -3010,7 +3053,7 @@ Implements `RenderOnce`.
 
 Named values read off something, dense, under a section header: the Mac's
 track info, where each of a track's sources lists its own fields. The
-name in a column of its own, in `muted`; the value beside it, in `ink`,
+name in a column as wide as the longest, in `muted`; the value beside it, in `ink`,
 wrapping. Both in `fine`.
 
 #### `DetailGroup`
@@ -3035,6 +3078,32 @@ pub struct DetailGroup { /* private fields */ }
   Names and their values.
 
 Implements `RenderOnce`.
+
+### components::disclosure
+
+A summary that opens onto what it stands for: details most readers pass
+over, under a chevron that turns as they open.
+
+#### `Disclosure`
+
+*struct* · A summary in `control` after a chevron, and a body drawn only while it is
+open, set in past the chevron. It keeps whether it is open itself, under
+its id.
+
+```rust
+#[derive(IntoElement)]
+pub struct Disclosure { /* private fields */ }
+```
+
+- `pub fn new(id: impl Into<ElementId>, summary: impl Into<SharedString>) -> Self`
+
+  A closed one whose `summary`, a sentence or a name, keeps its case.
+
+- `pub fn open(self, open: bool) -> Self`
+
+  Whether it starts open, until the person opens or closes it.
+
+Implements `ParentElement`, `RenderOnce`.
 
 ### components::drag
 
@@ -3097,7 +3166,7 @@ pub fn landed(cx: &App)
 
 #### `EmptyState`
 
-*struct* · An empty page: the place's glyph in `muted`, a title in `body`, `ink`,
+*struct* · An empty page: the place's glyph in `muted`, a title in `body`, `strong`,
 and what to do about it in `meta`, `muted`, centred. In an area too small
 for it (a narrow column, the lyrics beside a small window) it is drawn
 smaller, down to half size, and past that clipped to the area rather than
@@ -3216,10 +3285,10 @@ with the arrows and double and triple clicks, words and lines move as
 the Mac's fields move them, the clipboard and undo work, a line too long
 for the field scrolls to keep the caret in view, and a screen reader
 hears a text field with its value and selection. The look is kōan's:
-the type and ground of a `control`, no bezel and no focus ring (the
-caret says where typing goes), the selection the accent at 30 %, the
-placeholder in `muted`, and the caret a shader quad whose blink draws
-nothing.
+`control` type on a translucent ground that lets the wash through, a step
+stronger under the pointer, with no outline, and the focus ring while it
+has the keyboard; the selection the accent at 30 %, the placeholder in
+`muted`, and the caret a shader quad whose blink draws nothing.
 
 #### `AreaState`
 
@@ -3231,10 +3300,11 @@ pub type AreaState = FieldState;
 
 #### `TextField`
 
-*struct* · A text field: `control` type in `ink` on a square `surface` field with no
-bezel, or on nothing at all without `ground`, as the sidebar's search is.
-As on the Mac, a field draws no focus ring: the caret shows where typing
-goes, and the field answers taking the keyboard with a line drawn under
+*struct* · A text field: `control` type in `ink` on a square, translucent ground, or
+on nothing at all when `bare`, as the sidebar's search is. It has no
+outline unless what it holds is refused (`error`), and takes the focus
+ring while it has the keyboard, however it came by it. A bare one shows
+only its caret, and answers taking the keyboard with a line drawn under
 it. The owner makes the state
 (`cx.new(|cx| FieldState::new(window, cx))`), which carries the
 placeholder, drawn in `muted`.
@@ -3264,8 +3334,25 @@ pub struct TextField { /* private fields */ }
 
 - `pub fn role(self, role: TypeRole) -> Self`
 
-  Its text in `role` rather than `control`: a search box's large
-  query.
+  Its text in `role` rather than its kind's own (`control`, `meta`
+  when compact, `body` in place): a search box's large query.
+
+- `pub fn error(self, error: bool) -> Self`
+
+  What it holds was refused: outlined in `bad`, or underlined in it
+  where the field has no ground to outline. Say why under it, in
+  `fine` and `bad` (`form_text`).
+
+- `pub fn compact(self) -> Self`
+
+  In `meta`, as tall as a compact button: in a dense row, beside one.
+
+- `pub fn in_place(self) -> Self`
+
+  Edited in place: the text it holds rather than a box, in `body`
+  across its place, with a hairline under it under the pointer and the
+  accent's while it has the keyboard, in the focus ring's stead. A
+  page's title takes its own `role`.
 
 - `pub fn bare(self) -> Self`
 
@@ -3306,7 +3393,7 @@ pub enum FieldWidth {
 #### `TextArea`
 
 *struct* · Several lines of text pasted or typed (a measurement's rows): `control`
-type in `ink` on a square `surface` ground, as a `TextField`, the state
+type in `ink` on the ground and with the ring of a `TextField`, the state
 made with `.rows(n)` for its height in lines.
 
 ```rust
@@ -3456,7 +3543,7 @@ rest or leaving at its pace (`Follow::release`, `Follow::fling`,
 rest.
 
 Under Reduce Motion a finger is still followed, and a release lands at
-once: the settle returns no wait.
+once: the settle returns no wait. Low Power Mode changes neither.
 
 #### `settle_length`
 
@@ -4137,7 +4224,8 @@ pub fn form_text(
 
 #### `form_note`
 
-*function* · A line with a glyph before it in a form: a warning, a state.
+*function* · A notice in a form, a warning or a state: its glyph and words in
+`control`, in its tone, behind a 2-point rule in the same.
 
 ```rust
 pub fn form_note(
@@ -4656,6 +4744,17 @@ pub fn set_bar_inset(inset: Pixels, window: &mut Window, cx: &mut App)
 pub fn set_foot_inset(inset: Pixels, window: &mut Window, cx: &mut App)
 ```
 
+#### `over_pages`
+
+*function* · `bar`, something a shell draws over its pages, taking the pointer from
+the page under it. Not while something is dragged: a drag held at the end
+of a page's list is over the bar or the foot, and lands in the page when
+it is let go there.
+
+```rust
+pub fn over_pages<E: InteractiveElement>(bar: E, cx: &App) -> E
+```
+
 #### `bar_probe`
 
 *function* · An element filling its parent that keeps `bar_inset` at the parent's
@@ -4906,8 +5005,9 @@ pub struct AnimatedLayer { /* private fields */ }
 
 - `pub fn informative(self) -> Self`
 
-  Its motion says something (which line is sung): under Reduce Motion
-  its tracks still move, as their owner sets them.
+  Its motion says something (which line is sung) or is a finger's:
+  under Reduce Motion and in Low Power Mode its tracks still move, as
+  their owner sets them.
 
 - `pub fn placed(self, placed: impl Fn(Bounds<Pixels>, f32) + 'static) -> Self`
 
@@ -5796,8 +5896,8 @@ id from one render to the next, so callers hold no state of their own.
 
 #### `Meter`
 
-*struct* · A bar filled to `fraction`, from 0 to 1, in the accent over the rule's
-colour, unless given others.
+*struct* · A hairline in the rule's colour under a thicker fill to `fraction`, from
+0 to 1, in the accent, unless given others.
 
 ```rust
 #[derive(IntoElement)]
@@ -5815,11 +5915,11 @@ pub struct Meter { /* private fields */ }
 
 - `pub fn track(self, track: Hsla) -> Self`
 
-  The colour of the bar behind the fill.
+  The colour of the line the fill runs along.
 
 - `pub fn height(self, height: Pixels) -> Self`
 
-  The bar's thickness, rather than the 3-point default.
+  The fill's thickness, rather than the 3-point default.
 
 - `pub fn ease(self, ease: Duration) -> Self`
 
@@ -6371,7 +6471,7 @@ Implements `RenderOnce`.
 #### `ShuffleButton`
 
 *struct* · Beside the header's play and quieter than it: the same tracks shuffled.
-The glyph in `muted`, 44 points to hit.
+The glyph in `muted`, in a glyph button's cell.
 
 ```rust
 #[derive(IntoElement)]
@@ -7023,8 +7123,10 @@ at a sidebar's foot never sits on the rule beneath.
 
 #### `ProgressBar`
 
-*struct* · A bar on its own: `fraction` from 0 to 1, or `None` while there is no
-measure, when a segment runs along it (still with Reduce Motion).
+*struct* · A bar on its own, a hairline under a thicker fill: `fraction` from 0 to
+1, or `None` while there is no measure, when a segment runs along it and
+back. With Reduce Motion that is the thicker bar in `rule`, which no
+amount done looks like.
 
 ```rust
 #[derive(IntoElement)]
@@ -7188,9 +7290,10 @@ pub struct QrCode { /* private fields */ }
   module the slice falls short of is light: a short slice draws a code
   that does not read, rather than taking the window down.
 
-- `pub fn element(&self, side: Pixels, margin: Pixels) -> impl IntoElement + use<>`
+- `pub fn element(&self, side: Pixels) -> impl IntoElement + use<>`
 
-  The code drawn `side` across, inside a light quiet zone `margin` wide.
+  The code drawn `side` across, its quiet zone and a 12-point light
+  border included.
 
 ### components::ring
 
@@ -7275,7 +7378,7 @@ scrolls with them (`RowList::lead`); row indices count the rows alone.
 
 ```rust
 #[derive(Clone)]
-pub struct RowListState(_, _, _, _, _);
+pub struct RowListState(_, _, _, _, _, _);
 ```
 
 - `pub fn new() -> Self`
@@ -7353,6 +7456,24 @@ pub struct RowListState(_, _, _, _, _);
   past the viewport's edge, outside it. `None` for a row the list has
   not laid out.
 
+- `pub fn gap_at(&self, y: Pixels, rows: usize) -> Option<usize>`
+
+  The gap between `rows` rows that something let go at height `y` in
+  the window lands in: before the row there in its upper half, after it
+  in its lower, the first above them all and the last below. A height
+  past what shows of the list, over the bar, the foot or what stands
+  above or below it, is the nearest that shows. `None` while no row
+  there is laid out.
+
+- `pub fn scroll_under_drag(&self, at: Point<Pixels>, page: Bounds<Pixels>, scrolled: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static, window: &Window, cx: &App)`
+
+  Hears that a drag the list takes has moved to `at`, over or outside
+  the list's `page`. While it is held near the list's top or foot, or
+  past them on the page, the list scrolls under it, a step a frame and
+  faster the nearer the edge, until the drag moves away or ends, or the
+  rows run out. `scrolled` is told where the drag stands each time the
+  rows under it have moved: a finger held still sends no moves.
+
 - `pub fn on_shown(&self, f: impl Fn(std::ops::Range<usize>, &mut Window, &mut App) + 'static)`
 
   Told the rows on screen each time the list is laid out, however
@@ -7397,6 +7518,12 @@ pub struct RowList { /* private fields */ }
 
   A list under a header that holds it clear of the bar: its rows pass
   under the phone's foot alone (`foot_inset`).
+
+- `pub fn clear_of_foot(self) -> Self`
+
+  A list with something below it on its page that takes the foot's room
+  itself, a `SelectionBar`: nothing is drawn over its last rows, so it
+  leaves no room for the foot at its end.
 
 - `pub fn follow(self, spot: &super::CursorSpot) -> Self`
 
@@ -8339,9 +8466,32 @@ pub struct PageStack { /* private fields */ }
 
 ### components::status
 
-The foot of a navigation list: what the app is connected to, as a line
+A state as a word with its mark (`Status`), and the foot of a navigation
+list (`StatusBlock`): what the app is connected to, as a line
 with its glyph, and figures about what it holds, under a faint rule. The
 block decides its own inset, so it lines up with the rows above it.
+
+#### `Status`
+
+*struct* · A state: a square mark and a word, both in its tone, in `meta`. The word
+says what the colour does, so the colour is never the only way to read it.
+`Tone::Ok` works, `Warn` works but needs attention, `Bad` failed, `Muted`
+waits or is unknown, and `Ink` is settled but not verified.
+
+```rust
+#[derive(IntoElement)]
+pub struct Status { /* private fields */ }
+```
+
+- `pub fn new(word: impl AsRef<str>, tone: Tone) -> Self`
+
+  `word`, in the app's words, in `tone`.
+
+- `pub fn busy(self, busy: bool) -> Self`
+
+  Still being found out: the mark is the ensō turning.
+
+Implements `RenderOnce`.
 
 #### `StatusBlock`
 
@@ -9283,7 +9433,7 @@ Implements `RenderOnce`, `Selectable`.
 #### `ToolbarSelection`
 
 *struct* · What a toolbar says while things are picked, the Mac's selection bar: how
-many, in `muted`, then what can be done to them as text buttons in the
+many, in `ink`, then what can be done to them as text buttons in the
 accent, the toolbar's group spacing between each.
 
 ```rust
@@ -9956,10 +10106,10 @@ with the arrows and double and triple clicks, words and lines move as
 the Mac's fields move them, the clipboard and undo work, a line too long
 for the field scrolls to keep the caret in view, and a screen reader
 hears a text field with its value and selection. The look is kōan's:
-the type and ground of a `control`, no bezel and no focus ring (the
-caret says where typing goes), the selection the accent at 30 %, the
-placeholder in `muted`, and the caret a shader quad whose blink draws
-nothing.
+`control` type on a translucent ground that lets the wash through, a step
+stronger under the pointer, with no outline, and the focus ring while it
+has the keyboard; the selection the accent at 30 %, the placeholder in
+`muted`, and the caret a shader quad whose blink draws nothing.
 
 ### components::field::actions
 
@@ -10402,6 +10552,8 @@ pub fn tall_panel(name: impl AsRef<str>, look: &Look, window: &Window) -> Statef
 #### `head`
 
 *function* · A sheet's head: its title in the app's words, and its actions trailing.
+Over a body that scrolls it is given to the body (`Body::head`), which
+passes under it; over anything else it is drawn first.
 
 ```rust
 pub fn head(
@@ -10427,18 +10579,30 @@ pub fn head_data(
 #### `Body`
 
 *struct* · A sheet's scrolling body, as `body` makes it: styled and filled as a
-`div` is, its ends giving under a finger (`Giving`).
+`div` is, its ends giving under a finger (`Giving`). Its `head` and
+`foot` are drawn over it, and it passes beneath them.
 
 ```rust
 #[derive(IntoElement)]
 pub struct Body { /* private fields */ }
 ```
 
+- `pub fn head(self, head: impl IntoElement) -> Self`
+
+  The sheet's head, held over the body's top while the body scrolls
+  beneath it: frosted then, and clear while nothing is under it.
+
+- `pub fn foot(self, foot: impl IntoElement) -> Self`
+
+  The sheet's foot, held over the body's end as `head` is over its
+  top.
+
 Implements `InteractiveElement`, `ParentElement`, `RenderOnce`, `StatefulInteractiveElement`, `Styled`.
 
 #### `body`
 
-*function* · A sheet's scrolling body.
+*function* · A sheet's scrolling body. Its `head` is given to it, so that it scrolls
+beneath.
 
 ```rust
 pub fn body(id: impl Into<ElementId>, look: &Look) -> Body
@@ -10480,7 +10644,7 @@ pub fn band(content: impl IntoElement, look: &Look) -> impl IntoElement
 #### `foot`
 
 *function* · A sheet's foot: what it says of its state leading, in `fine`, `muted`,
-and its verbs trailing.
+and its verbs trailing, wrapping on a narrow window.
 
 ```rust
 pub fn foot(
@@ -10735,8 +10899,9 @@ Implements `RenderOnce`.
 
 #### `confirmation`
 
-*function* · A confirmation's panel body: its title, what will happen, and its
-buttons trailing, wrapping on a narrow window.
+*function* · A confirmation's panel body: its title with its buttons trailing (the
+way out compact, then the verb, prominent, or compact in `bad` where it
+destroys something), and what will happen.
 
 ```rust
 pub fn confirmation(
@@ -10750,8 +10915,8 @@ pub fn confirmation(
 #### `scroll_body`
 
 *function* · A sheet's body scrolled by the kit's `ScrollArea`, which keeps a field
-being typed in clear of the keyboard: `body`'s insets and gap around
-`rows`.
+being typed in clear of the keyboard: `body`'s sides, foot and gap around
+`rows`, standing a step off what is held above it.
 
 ```rust
 pub fn scroll_body(
@@ -10965,6 +11130,11 @@ pub struct KoanIcon { /* private fields */ }
 
   Sized for `body` type, in `ink`.
 
+- `pub fn turned(self, turns: f32) -> Self`
+
+  Turned clockwise about its middle by `turns` of a whole turn: a
+  disclosure's chevron pointing down at a quarter.
+
 - `pub fn hover_color(self, group: impl Into<SharedString>, color: Hsla) -> Self`
 
   The colour it takes while the pointer is over the group named, as the
@@ -11011,6 +11181,10 @@ pub enum Tone {
     Accent,
     /// What failed, or cannot be undone.
     Bad,
+    /// What works: connected, done, moving.
+    Ok,
+    /// What works but needs attention.
+    Warn,
 }
 ```
 
@@ -11031,6 +11205,9 @@ pub struct KoanTheme {
     /// A wash painted from something other than the record (the rainbow's
     /// sheen), which runs whatever "colours from the record" says.
     pub painted_wash: bool,
+    /// How much of the picture's colour the wash takes, and with it the tones
+    /// text is drawn in. The app's choice, not the person's.
+    pub wash_level: wash::Level,
     /// "Theme tint", in percent: how far the wash is held to its contrast
     /// limit.
     pub wash_tint: u32,
@@ -11264,6 +11441,11 @@ pub struct Look {
   The least height of anything pressed: `HIT` under touch, nothing
   asked of a pointer.
 
+- `pub fn icon_target(&self) -> Pixels`
+
+  The side of a glyph-only button: `HIT` under touch, `ICON_BUTTON`
+  under a pointer.
+
 - `pub fn color(&self, tone: Tone) -> Hsla`
 
   The colour `tone` takes in this look.
@@ -11353,6 +11535,14 @@ pub struct Palette {
     pub strong: Hex,
     pub muted: Hex,
     pub bad: Hex,
+    /// What works: connected, done, moving.
+    pub ok: Hex,
+    /// What works but needs attention.
+    pub warn: Hex,
+    /// A text field's ground, letting the wash through.
+    pub field: Veil,
+    /// A text field's ground under the pointer.
+    pub field_hover: Veil,
     /// A picked list row's ground: the Mac's tables' selection, as the
     /// person's graphite accent draws it, letting the wash through.
     pub selection: Veil,
@@ -11360,6 +11550,12 @@ pub struct Palette {
     pub on_selection: Hex,
 }
 ```
+
+- `pub fn over(self, level: super::wash::Level, dark: bool) -> Palette`
+
+  The tokens as drawn over a wash at `level`: at `Bright`, `muted` and
+  `bad` moved away from the ground, so text keeps 4.5:1 over the most
+  colour the wash takes.
 
 - `pub fn of(dark: bool) -> Palette`
 
@@ -11447,6 +11643,15 @@ pub enum Measure {
     /// size scale, so it grows with the text it holds.
     Page,
 }
+```
+
+#### `ICON_BUTTON`
+
+*constant* · A glyph-only button's cell under a pointer; under touch it is `HIT`
+(`Look::icon_target`).
+
+```rust
+pub const ICON_BUTTON: Pixels = px(40.0);
 ```
 
 #### `TOOLBAR_BUTTON`
@@ -11988,13 +12193,33 @@ this one.
 pub const SIDE: u32 = 128;
 ```
 
-#### `STRENGTH`
+#### `Level`
 
-*constant* · The share of the toned sleeve over `bg`.
+*enum* · How much of the picture's colour a window takes: the app's choice, set on
+the theme (`KoanTheme::wash_level`), which draws text in tones that read
+over it.
 
 ```rust
-pub const STRENGTH: f32 = 0.6;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Level {
+    /// The toned sleeve at 60 % over `bg`: kōan's, behind a library that is
+    /// mostly text.
+    Record,
+    /// The toned picture whole, and held less tightly, with `muted` and `bad`
+    /// moved away from the ground to keep their contrast: for an app whose
+    /// pages are pictures.
+    Bright,
+}
 ```
+
+- `pub fn strength(self) -> f32`
+
+  The share of the toned sleeve over `bg`.
+
+- `pub fn limit(self, dark: bool) -> f64`
+
+  The luminance every sample is held to: the most in dark mode, the
+  least in light, where `muted` text over it still reads at 4.6:1.
 
 #### `FIELD`
 
@@ -12022,13 +12247,13 @@ pub const FIELD_DRAWN: u32 = 128;
 each present: the field as `field` coloured it, the ground at the wash's
 strength, and a dither of a level either way, so a gradient this soft
 shows no bands at any size. Uniforms: 0 whether to lay it over `bg` (the
-layer drawn first), 2..5 `bg`, 7 to 11 the pose `prepare` works out from
+layer drawn first), 1 the strength, 2..5 `bg`, 7 to 11 the pose `prepare` works out from
 the tracks. Tracks: 0 the drift's
 amplitude, 1 the opacity, 2 the breath's scale, 3 the travel (-1 to 1),
 4 the turn's swing (-1 to 1) and 5 how far it turns, in radians, each at
 full amplitude; a new turn eases there rather than jumping (#1883). The
-overscan (1.38), reach (0.12), rise (0.10) and strength (0.6) are written
-into the source; a test holds them to the constants.
+overscan (1.38), reach (0.12) and rise (0.10) are written into the
+source; a test holds them to the constants.
 
 ```rust
 pub static WASH: ShaderProgram = ShaderProgram {
@@ -12055,7 +12280,7 @@ float4 shade(float2 position, float2 size, float time, constant float *u, textur
     // the eye can tell from the curve: one filtered read.
     float3 wash = koan_sample(image, tile, uv).rgb;
     float3 ground = float3(u[2], u[3], u[4]);
-    float3 colour = ground + (wash - ground) * 0.6;
+    float3 colour = ground + (wash - ground) * u[1];
     colour += (koan_wash_ign(position) + koan_wash_ign(position + float2(37.0, 91.0)) - 1.0) / 255.0;
     if (u[0] > 0.5) {
         return float4(mix(ground, colour, opacity), 1.0);
@@ -12080,7 +12305,7 @@ fn shade(position: vec2<f32>, size: vec2<f32>, time: f32, u: array<vec4<f32>, 20
     let uv = vec2<f32>(c * d.x + s * d.y, c * d.y - s * d.x) / side + 0.5;
     let wash = koan_sample(tile, uv).rgb;
     let ground = vec3<f32>(u[0].z, u[0].w, u[1].x);
-    var colour = ground + (wash - ground) * 0.6;
+    var colour = ground + (wash - ground) * u[0].y;
     colour = colour + (koan_wash_ign(position) + koan_wash_ign(position + vec2<f32>(37.0, 91.0)) - 1.0) / 255.0;
     if (u[0].x > 0.5) {
         return vec4<f32>(mix(ground, colour, opacity), 1.0);
@@ -12113,7 +12338,7 @@ all the way, to 0, the sleeve's own colour. Returns BGRA pixels, as GPUI's
 image sprites take them.
 
 ```rust
-pub fn bake(sleeve: &Sleeve, dark: bool, hold: f64) -> image::RgbaImage
+pub fn bake(sleeve: &Sleeve, dark: bool, hold: f64, level: Level) -> image::RgbaImage
 ```
 
 #### `field`
@@ -12126,7 +12351,7 @@ program reads it once a pixel and lays it over the ground with the
 dither. BGRA, as GPUI's images are.
 
 ```rust
-pub fn field(sleeve: &Sleeve, dark: bool, hold: f64) -> image::RgbaImage
+pub fn field(sleeve: &Sleeve, dark: bool, hold: f64, level: Level) -> image::RgbaImage
 ```
 
 #### `OUT`
@@ -12178,6 +12403,12 @@ pub struct Wash { /* private fields */ }
 
   A wash with no sleeve yet: the bare ground.
 
+- `pub fn dissolving_over(self, over: Duration) -> Self`
+
+  How long one record dissolves into the next, from the next change on:
+  `Motion::DISSOLVE` unless said. Shorter suits a wash that follows
+  what is being scrolled or stepped through.
+
 - `pub fn set_sleeve(&mut self, sleeve: Option<Sleeve>, cx: &mut Context<Self>)`
 
   The playing record's sleeve, or `None` for no record or none with
@@ -12206,29 +12437,98 @@ built on the kit: it names itself and its files (`Updater`), keeps the
 person's two choices where it keeps its settings (`Prefs`), and draws the
 kit's `section` wherever its settings are shown.
 
-Two channels: the numbered releases, and main, a rolling prerelease of
-each change to main once its checks pass, which follows the releases too
-(`release::newer_than`). Main is the app's beta: those on it run every
-change, so a numbered release is a build that has already been in use.
+One app follows either of two channels, and is the same app on both: the
+numbered releases, and main, a rolling prerelease of each change to main
+once its checks pass, which follows the releases too. Main is the app's
+beta: those on it run every change, so a numbered release is a build that
+has already been in use. Leaving main installs nothing by itself: a build
+ahead of the latest release stays until a release passes it, or the
+person asks to go back.
+
+A build from main may change the app's data in ways an older release
+cannot read, so an app with data to protect says how to keep a copy and
+put it back (`Data`): kept as the app quits to move from a release to a
+build from main, put back as it goes back to a release.
 
 What an update can do depends on how this copy was installed. The DMG's
 app on macOS and the AppImage on Linux replace themselves: the release's
 file is fetched and checked against the digest GitHub published, and on
 macOS the app inside it against the Developer ID this one is signed with.
-The AppImage is renamed into place at once, since a running AppImage
-keeps its own mounted image; the Mac's bundle is swapped by a script that
-waits for this process to exit. A Homebrew cask's copy is the DMG's app
-and replaces itself as it does; the cask declares `auto_updates`, so
-`brew upgrade` leaves it alone. A `.deb` belongs to its package manager,
-an app bundle the app cannot write to belongs to an administrator, and a
-Mac app run from the disk image or from where it was downloaded is asked
-to be moved to Applications first: those are only told a version is out.
-A build from source never checks.
+It is put in place once the app has quit, by the app's own executable
+started again for that alone (`enter`). A sandboxed app can do none of
+this and leaves it to an XPC service in its bundle (`helper`), which
+trusts it with nothing but the channel. A Homebrew cask's copy is the
+DMG's app and replaces itself as it does; the cask declares
+`auto_updates`, so `brew upgrade` leaves it alone. A `.deb` belongs to its
+package manager, an app bundle the app cannot write to belongs to an
+administrator, and a Mac app run from the disk image or from where it was
+downloaded is asked to be moved to Applications first: those are only
+told a version is out. A build from source never checks.
 
-### update::install
+What does not draw is in koan-update, so that the helper links no GPUI.
 
-How this copy of the app was installed, and putting a fetched release in
-its place.
+### koan_update::finish
+
+Putting a staged release in place once the app has quit: a bundle is not
+replaced under a running app, and an older version's data is not put back
+under one either. The app's own executable does it, started again as it
+quits in a mode of its own, which `enter` answers before the app starts
+anything; a sandboxed app's helper does the same with its executable.
+
+#### `Data`
+
+*struct* · What an app does about its data as it moves between releases and builds
+from main. A build from main may change the data in ways an older release
+cannot read. Each answers why it could not, in words for the person.
+
+```rust
+#[derive(Clone, Copy)]
+pub struct Data {
+    /// Keeps a copy, as the app quits to move from a release to a build from
+    /// main. Where it fails, nothing is installed. The app still has its
+    /// data open.
+    pub keep: fn() -> Result<(), String>,
+    /// Whether going back is possible as far as can be told from the running
+    /// app, asked before anything is downloaded.
+    pub can_put_back: fn() -> Result<(), String>,
+    /// Whether this version reads the data as it stands, asked of the release
+    /// gone back to when it is later than the one the copy was kept from:
+    /// where it does, nothing is put back and nothing is lost. Called as
+    /// `put_back` is.
+    pub reads: fn() -> Result<bool, String>,
+    /// Puts the copy back if the data has moved on since, as the app goes
+    /// back to a release. Called in a process of its own with the app gone,
+    /// its logger and everything else the app starts not started. Where it
+    /// fails, the build from main stays.
+    pub put_back: fn() -> Result<(), String>,
+}
+```
+
+#### `Entered`
+
+*struct* · Says `enter` has been called, which `Updater` needs.
+
+```rust
+#[derive(Clone, Copy)]
+pub struct Entered(pub(crate) _);
+```
+
+- `pub fn data(&self) -> Option<Data>`
+
+#### `enter`
+
+*function* · Call it first in `main`: where this process was started to finish an
+update rather than to be the app, it does that and exits. Opened while its
+update is still being put in place, it waits and becomes the version that
+is there afterwards.
+
+```rust
+pub fn enter(data: Option<Data>) -> Entered
+```
+
+### koan_update::install
+
+How this copy of the app was installed, and staging a release for it.
 
 #### `Install`
 
@@ -12246,42 +12546,44 @@ pub enum Install {
     Bundle { app: PathBuf, id: String, team: String },
     /// The AppImage at this path.
     AppImage(PathBuf),
+    /// A sandboxed app's bundle, replaced by the XPC service in it of this
+    /// name (`helper`).
+    Helper(&'static str),
     /// Kept by something else, which installs the new version: the reason.
     Told(String),
 }
 ```
 
-#### `Updater`
+### koan_update
 
-*struct* · Who the app is, and the files its releases carry.
+koan-kit's updater without its interface: an app's releases on GitHub,
+how a copy of it was installed, staging a release and putting it in place
+once the app has quit. Apart from koan-kit so that the helper a sandboxed
+app updates through (`helper`) links none of GPUI.
+
+#### `Product`
+
+*struct* · What the app is and the files its releases carry, shared by the app and
+its helper.
 
 ```rust
-pub struct Updater {
+#[derive(Clone, Copy, Debug)]
+pub struct Product {
     /// The app's name as people read it: "kōan".
     pub name: &'static str,
     /// The GitHub repository releasing it: `owner/name`.
     pub repo: &'static str,
-    /// This build's version, a prerelease for a build from main.
+    /// This build's version, a prerelease for a build from main
+    /// (`0.78.1-main.412`).
     pub version: &'static str,
-    /// The commit it was built from.
-    pub build: &'static str,
     /// The Mac app's disk image among a release's files: `Koan.dmg`, or
     /// with `{version}` for a name that carries it (`sbr-{version}.dmg`).
     pub dmg: &'static str,
     /// The AppImage's name before its architecture: `koan-gui` for
     /// `koan-gui-x86_64.AppImage`.
     pub appimage: &'static str,
-    /// The Homebrew casks that install the Mac app: each release's, and
-    /// main's.
-    pub casks: &'static [Cask],
-    /// Where a download is staged: the app's cache directory.
-    pub cache: PathBuf,
-    /// Where the version last run is kept: the app's state directory.
-    pub state: PathBuf,
-    /// The window questions are asked in, if one is open.
-    pub window: fn(&App) -> Option<AnyWindowHandle>,
-    /// A line the app shows in passing, for when no window is open.
-    pub notice: fn(String, &mut App),
+    /// The Homebrew cask that installs the Mac app.
+    pub cask: Option<Cask>,
 }
 ```
 
@@ -12290,6 +12592,7 @@ pub struct Updater {
 *struct*
 
 ```rust
+#[derive(Clone, Copy, Debug)]
 pub struct Cask {
     /// Its token in the Caskroom: `koan-app`.
     pub token: &'static str,
@@ -12310,6 +12613,74 @@ pub enum Channel {
 }
 ```
 
+### koan_update::release
+
+An app's releases on GitHub: the newest on the channel followed, whether
+it is newer than this build, and fetching one of its files with its
+digest checked.
+
+#### `Release`
+
+*struct* · A published release.
+
+```rust
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    /// `0.71.0`, without the tag's `v`.
+    pub version: String,
+    /// The release's page, for installs that cannot update themselves.
+    pub page: String,
+    pub assets: Vec<Asset>,
+}
+```
+
+- `pub fn asset(&self, name: &str) -> Result<&Asset, UpdateError>`
+
+#### `is_main`
+
+*function* · Whether `version` is a build from main rather than a release.
+
+```rust
+pub fn is_main(version: &str) -> bool
+```
+
+#### `is_newer`
+
+*function* · Whether `candidate` is a later version than `current`, by semver's
+precedence: `0.78.0 < 0.78.1-main.411 < 0.78.1-main.412 < 0.78.1`. A
+version that does not parse is never newer.
+
+```rust
+pub fn is_newer(candidate: &str, current: &str) -> bool
+```
+
+#### `Updater`
+
+*struct* · The app to keep up to date, and what the updater needs of it.
+
+```rust
+pub struct Updater {
+    /// What it is and the files its releases carry.
+    pub product: Product,
+    /// The commit it was built from.
+    pub build: &'static str,
+    /// What `enter` returned, called first in the app's `main`: it carries
+    /// what the app does about its data.
+    pub entered: Entered,
+    /// The XPC service in a sandboxed Mac app that updates it, by its bundle
+    /// identifier. Without one a sandboxed app is only told of new versions.
+    pub helper: Option<&'static str>,
+    /// Where a download is staged: the app's cache directory.
+    pub cache: PathBuf,
+    /// Where the version last run is kept: the app's state directory.
+    pub state: PathBuf,
+    /// The window questions are asked in, if one is open.
+    pub window: fn(&App) -> Option<AnyWindowHandle>,
+    /// A line the app shows in passing, for when no window is open.
+    pub notice: fn(String, &mut App),
+}
+```
+
 #### `Prefs`
 
 *struct* · The person's choices, kept by the app with its other settings.
@@ -12320,8 +12691,8 @@ pub struct Prefs {
     /// Fetch each new version and install it when the app quits.
     pub auto: bool,
     /// The channel chosen, or `None` for the one this build came from: a
-    /// build from main, installed from its cask or its page, follows main
-    /// until the person says otherwise.
+    /// build from main, downloaded from its page, follows main until the
+    /// person says otherwise.
     pub channel: Option<Channel>,
 }
 ```
@@ -12341,9 +12712,11 @@ pub enum State {
     Checking,
     Current,
     Fetching(String),
-    /// The version installed or staged, and what is left to do: on macOS,
-    /// quitting.
+    /// The version staged, put in place when the app quits.
     Ready(String),
+    /// A build from main that has left main, ahead of the latest release:
+    /// that release, which the person may go back to, and its page.
+    Ahead { release: String, page: String },
     /// A newer version this install cannot take itself, and its page.
     Available { version: String, page: String },
     Failed(String),
@@ -12407,9 +12780,13 @@ pub fn init(app: Updater, cx: &mut App)
 #### `follow`
 
 *function* · The person's choices as the app keeps them now, whoever changed them.
-Turned on, a check now. Turned off, or moved to another channel, a fetch
-running is dropped and a version waiting for quit is not installed: on
-the other channel, a check follows.
+Turned on, a check now. Turned off, a fetch running is dropped and a
+version waiting for quit is not installed, unless it is one the person
+asked to go back to. Moved to another channel, either is dropped, and the
+new channel is looked at straight away, updating automatically or not:
+the person asked just now, and leaving main may leave a release to go
+back to. The first call only says how things stood, and checks nothing
+unless updating automatically.
 
 ```rust
 pub fn follow(prefs: Prefs, cx: &mut App)
@@ -12465,39 +12842,6 @@ pub fn check(cx: &mut App)
 pub fn restart(cx: &mut App)
 ```
 
-### update::release
-
-An app's releases on GitHub: the newest on the channel followed, whether
-it is newer than this build, and fetching one of its files with its
-digest checked.
-
-#### `Release`
-
-*struct* · A published release.
-
-```rust
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Release {
-    /// `0.71.0`, without the tag's `v`.
-    pub version: String,
-    /// The release's page, for installs that cannot update themselves.
-    pub page: String,
-    pub assets: Vec<Asset>,
-}
-```
-
-- `pub fn asset(&self, name: &str) -> Result<&Asset, UpdateError>`
-
-#### `is_newer`
-
-*function* · Whether `candidate` is a later version than `current`, by semver's
-precedence: `0.78.0 < 0.78.1-main.411 < 0.78.1-main.412 < 0.78.1`. A
-version that does not parse is never newer.
-
-```rust
-pub fn is_newer(candidate: &str, current: &str) -> bool
-```
-
 ### update::section
 
 The updates section an app's settings show: updating automatically, the
@@ -12520,4 +12864,57 @@ pub fn section(
     look: &Look,
     cx: &App,
 ) -> Option<AnyElement>
+```
+
+## `koan_kit::update::helper`
+
+The XPC service that updates a sandboxed Mac app, inside its bundle. Its
+binary depends on koan-update alone, as `koan_update::helper`, so that it
+links no GPUI.
+
+### koan_update::helper
+
+Updating a sandboxed Mac app: an XPC service inside its bundle, not
+sandboxed itself, which fetches, checks and stages a release and swaps it
+in once the app has quit.
+
+The service takes nothing from the app but which of its channels to look
+at, and whether an older release was asked for. The repository, the
+signing identifier and the team are fixed in its binary, the bundle it
+replaces is the one it is in, and the process it waits for is the one the
+system says is at the other end. What it installs is signed by that team
+with that identifier, and is either newer than the app it came with or
+the latest release.
+
+The service's binary is a `main` that calls `run`. It goes in the app at
+`Contents/XPCServices/<id>.xpc/Contents/MacOS/<executable>`, beside an
+`Info.plist` naming its `CFBundleIdentifier` (`<id>`),
+`CFBundleExecutable`, `CFBundlePackageType` (`XPC!`) and `XPCService`
+(`{ ServiceType = Application }`). It is signed before the app, with the
+app's Developer ID and the hardened runtime and without the sandbox
+entitlement; the app needs no entitlement to reach it.
+
+#### `Helper`
+
+*struct* · What the service is built for.
+
+```rust
+#[derive(Clone, Copy, Debug)]
+pub struct Helper {
+    /// The same product the app gives its updater.
+    pub product: Product,
+    /// The app's signing identifier: `cc.blit.koan.desktop`.
+    pub app_id: &'static str,
+    /// The team the app is signed by.
+    pub team: &'static str,
+}
+```
+
+#### `run`
+
+*function* · The service's `main`: answers the app it is in until the system ends it.
+Started again to finish an update, it does that and exits.
+
+```rust
+pub fn run(helper: Helper) -> !
 ```

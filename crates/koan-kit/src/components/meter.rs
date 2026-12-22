@@ -12,11 +12,11 @@ use gpui::*;
 use super::{Animated, AnimatedQuad, Ease, SHADED, ShaderProgram};
 use crate::theme::{KoanTheme, Look, Motion, Tone};
 
-/// The bar's thickness, in points, unless the caller gives one.
+/// The fill's thickness, in points, unless the caller gives one.
 const HEIGHT: f32 = 3.0;
 
 /// The fill. Uniforms: track 0 the fraction, 4..8 the colour.
-static METER: ShaderProgram = ShaderProgram {
+pub(super) static METER: ShaderProgram = ShaderProgram {
     name: "koan-meter",
     msl: r#"
 float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {
@@ -42,8 +42,8 @@ struct Fill {
     at: f32,
 }
 
-/// A bar filled to `fraction`, from 0 to 1, in the accent over the rule's
-/// colour, unless given others.
+/// A hairline in the rule's colour under a thicker fill to `fraction`, from
+/// 0 to 1, in the accent, unless given others.
 #[derive(IntoElement)]
 pub struct Meter {
     id: ElementId,
@@ -78,13 +78,13 @@ impl Meter {
         self
     }
 
-    /// The colour of the bar behind the fill.
+    /// The colour of the line the fill runs along.
     pub fn track(mut self, track: Hsla) -> Self {
         self.track = Some(track);
         self
     }
 
-    /// The bar's thickness, rather than the 3-point default.
+    /// The fill's thickness, rather than the 3-point default.
     pub fn height(mut self, height: Pixels) -> Self {
         self.height = Some(height);
         self
@@ -98,18 +98,40 @@ impl Meter {
     }
 }
 
+/// The hairline a fill `height` thick runs along, through its middle.
+pub(super) fn track_line(height: Pixels, color: Hsla, look: &Look) -> Div {
+    let line = look.hairline.min(height);
+    div()
+        .absolute()
+        .left_0()
+        .top((height - line) / 2.)
+        .w_full()
+        .h(line)
+        .bg(color)
+}
+
 impl RenderOnce for Meter {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = Look::of(window, cx);
         let color = self.color.unwrap_or_else(|| look.color(Tone::Accent));
+        let height = self.height.unwrap_or(px(HEIGHT));
+        let track = self.track.unwrap_or_else(|| look.palette.rule.hsla());
         let bar = div()
             .w_full()
-            .h(self.height.unwrap_or(px(HEIGHT)))
-            .bg(self.track.unwrap_or_else(|| look.palette.rule.hsla()))
+            .h(height)
             .relative()
-            .overflow_hidden();
+            .overflow_hidden()
+            .child(track_line(height, track, &look));
         if !SHADED || !KoanTheme::motion_allowed(cx) {
-            return bar.child(div().h_full().w(relative(self.fraction)).bg(color));
+            return bar.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .h_full()
+                    .w(relative(self.fraction))
+                    .bg(color),
+            );
         }
         let fraction = self.fraction;
         let state = window.use_keyed_state(self.id, cx, |_, _| {

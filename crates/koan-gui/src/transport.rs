@@ -479,7 +479,7 @@ impl Transport {
         };
         self.menus.trigger(
             Menu::Devices,
-            trailing_item(div().id("devices"), p, false)
+            trailing_item(div().id("devices"), p, false, cx)
                 .tooltip(tip(if away {
                     format!("{name} is out of reach")
                 } else {
@@ -524,7 +524,7 @@ impl Transport {
         };
         self.menus.trigger(
             Menu::Eq,
-            trailing_item(base, p, p.look.icons)
+            trailing_item(base, p, p.look.icons, cx)
                 .text_color(color)
                 .child(child)
                 .tooltip(move |window, cx| {
@@ -821,7 +821,7 @@ fn text_button(
     } else {
         div().child(label).into_any_element()
     };
-    trailing_item(base, p, p.look.icons)
+    trailing_item(base, p, p.look.icons, cx)
         .text_color(color)
         .child(child)
 }
@@ -865,8 +865,8 @@ const CENTRE_LEAST: f32 = 300.0;
 /// A glyph alone reaches further, over the gap, so it is at least `HIT` wide
 /// to click: padding taken back by an equal negative margin, so the item's
 /// own bounds grow and nothing moves.
-fn trailing_item(base: Stateful<Div>, p: &Paint, glyph_only: bool) -> Stateful<Div> {
-    crate::components::bar_item(base, glyph_only, &p.look)
+fn trailing_item(base: Stateful<Div>, p: &Paint, glyph_only: bool, cx: &App) -> Stateful<Div> {
+    crate::components::bar_item(base, glyph_only, &p.look, cx)
 }
 
 /// A transport control's tooltip.

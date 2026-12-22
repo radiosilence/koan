@@ -134,6 +134,20 @@ The account's forwarding to ListenBrainz and Last.fm, set up from an app. Refuse
 
 The token is never sent back. Last.fm is connected through the web UI, which needs a browser round trip. See [Scrobbling](../../guide/headless-server.md#scrobbling).
 
+### `koanMetamuse`
+
+The [metamuse](../configuration.md#metamuse) service the server looks artists and albums up at, set from an app and asked on behalf of every device.
+
+| Endpoint | Parameters | Answer |
+|----------|------------|--------|
+| `koanMetamuse` | | `koanMetamuse` with `connected`, `mayChange`, and to an admin `url` |
+| `koanMetamuseConnect` (**POST**, admins) | `url` and `key`, in the body only | as `koanMetamuse`. The address and key are tried first |
+| `koanMetamuseDisconnect` (**POST**, admins) | | as `koanMetamuse` |
+| `koanMetamuseArtist` | `mbid`, or `name` with up to three `album` titles | as `getArtistInfo2`, for an artist the server need not hold. `musicBrainzId` is who the name was taken for, `largeImageUrl` is the photograph at its source, and `koanImage` is false. Empty where the server has no metamuse, or it has not both a biography and a photograph |
+| `koanMetamuseAlbum` | `releaseGroup`, `mbid` (a release's), or `artist` and `title` | as `getAlbumInfo2`, for an album the server need not hold. An error where the server has no metamuse, or it is still looking |
+
+The key is never sent back. Changing it takes an account's password or an API key, not an app password.
+
 ### `koanPlaylistOrder`
 
 The order of the account's playlists, which Subsonic has no call for, kept on the server so every device lists them alike.
@@ -185,22 +199,43 @@ An artist nothing was found for is an `artistInfo2` with `koanImage` false and n
 
 kōan's apps ask these for an artist synced from a server listing the extension, and keep the answer for a week. Where the server cannot be reached, or does not list it, they resolve the artist themselves, and a device with a library of its own walks it as the server does. Other Subsonic clients read `getArtistInfo2` as Navidrome's, without koan's fields.
 
+### `koanChanges`
+
+What changed in the library since a version, so a client brings its copy up to date without listing every album and song. The library is the same for every account, and so are the versions and what an answer names.
+
+`/rest/koanChanges?since=<version>` (any role) answers `koanChanges`:
+
+- `version`: the library as of this answer, to send as `since` next time. It is opaque.
+- `songs`: how many songs the library holds, counting those on an album.
+- `lastModified`: the library's date as `getIndexes` gives it, no newer than the answer, for a client that later has only that to go by.
+- `full`: the server cannot say what changed, and the answer names nothing. The client has to list the library. It is so when `since` is left out, is not a version this server gave, or is too far back; after the server is updated, since another build may publish more of each song; after its database is restored from a backup; and when more than 5,000 songs would be named.
+- an `album` per album something changed on, as `getAlbum` answers it, with **all** its songs. A song moved to another album is on the album it is on now.
+- an `artist` per artist changed, and per artist of the albums sent, as `getArtists` lists them.
+- a `removed` per song no longer in the library, with its `id`. Albums and artists are not named: one with no songs left is gone.
+
+Everything in one answer is read from the library at one moment. A client:
+
+- applies an answer and keeps its `version` together, in one transaction, so an answer half applied is never built on. Applying the same answer again changes nothing.
+- writes the songs named before it removes any, so that one the server gave a new id can be recognised.
+- compares `songs` with what it then holds, and lists the library when they differ.
+- asks for the version before listing the library, and keeps it only if the library is still at that version afterwards. Listing is paged by offset, and a song removed during it hides another from the pages.
+
+A cover replaced without any other change is not named. Covers are fetched and kept by id, apart from the library.
+
 ### `koanAlbumInfo`
 
-What has been written about the server's albums, looked up ahead of time as `koanArtistInfo`'s biographies are, so that a client asks one server rather than Wikidata, Wikipedia, Last.fm and Discogs.
-
-The text is the opening of the album's Wikipedia article, else its Last.fm wiki (where the server has `lastfm.api_key`), else its Discogs notes (where it has `discogs.token`). The article is found by the album's MusicBrainz release group, read from its files' tags or, where they lack it, from MusicBrainz by the release id. Last.fm is asked by artist and title, and an answer for any other is discarded. What was found is looked up again after 90 days, an album nothing was found for after 30.
+What has been written about the server's albums, asked of its [metamuse](../configuration.md#metamuse) ahead of time, so that a page has it at once and every device sees the same answer.
 
 `getAlbumInfo2` and `getAlbumInfo` (role `user`, Subsonic's `id`, an album's) answer `albumInfo` with Subsonic's `notes` (plain text, a paragraph to a line) and `musicBrainzId`, and koan's:
 
 | Field | |
 |-------|---|
-| `koanNotesUrl` | the page the notes are from, to be linked wherever they are shown, as Wikipedia's and Last.fm's licence asks |
-| `koanNotesSource` | whose page it is: `Wikipedia`, `Last.fm` or `Discogs` |
+| `koanNotesUrl` | the page the notes are from, to be linked wherever they are shown, as their licences ask |
+| `koanNotesSource` | whose page it is, as `Wikipedia` |
 
-An album nothing was found for is an `albumInfo` without `notes`. A lookup that failed, with nothing held, is an error (`0`), so a client does not remember it as nothing found.
+An album nothing was found for, or any album where the server has no metamuse, is an `albumInfo` without `notes`. A lookup that failed or has not finished, with nothing held, is an error (`0`), so a client does not remember it as nothing found.
 
-kōan's apps ask this for an album synced from a server listing the extension, and keep the answer for a week. Where the server cannot be reached, or does not list it, they look the album up themselves.
+kōan's apps ask this for an album synced from a server listing the extension, and keep the answer for a week, or a day where there was nothing. For an album only on the device they ask `koanMetamuseAlbum`.
 
 ### `koanCovers`
 

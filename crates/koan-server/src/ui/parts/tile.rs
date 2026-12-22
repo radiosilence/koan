@@ -2,6 +2,7 @@
 
 use askama::Template;
 use koan_core::db::queries::AlbumRow;
+use koan_kit_web as kit;
 
 use super::covers::Versions;
 use super::credit::{Credit, Credits};

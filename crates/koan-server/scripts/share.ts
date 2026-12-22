@@ -26,12 +26,11 @@ const tracks = rows.map((li) => ({
 }));
 
 const dragging = dragged("#seek");
-seek.addEventListener("input", () => fill(seek));
+seek.addEventListener("input", () => { pos.textContent = fmt(seek.valueAsNumber); fill(seek); });
 const show = () => {
   const p = player.position;
-  pos.textContent = fmt(p);
-  if (dragging() !== seek) seek.value = String(p);
-  fill(seek);
+  if (dragging() !== seek) { pos.textContent = fmt(p); seek.value = String(p); }
+  fill(seek, player.buffered);
 };
 const ticking = clock(show);
 
@@ -43,6 +42,7 @@ const player = new Player<Track>({
     seek.max = String(track ? track.dur : 0);
     show();
     ticking(playing);
+    document.querySelector(".wash")?.classList.toggle("still", !playing);
   },
 });
 player.set(tracks, start >= 0 ? start : -1);

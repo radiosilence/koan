@@ -866,6 +866,48 @@
       ],
       "type": "object"
     },
+    "LinkDownload": {
+      "properties": {
+        "rate": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/LinkDownloadState"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "trackId": {
+          "type": "string"
+        },
+        "written": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "trackId",
+        "state",
+        "written",
+        "total",
+        "rate"
+      ],
+      "type": "object"
+    },
+    "LinkDownloadState": {
+      "enum": [
+        "queued",
+        "running",
+        "done",
+        "failed"
+      ],
+      "type": "string"
+    },
     "LinkOutput": {
       "properties": {
         "busy": {
@@ -1001,6 +1043,12 @@
             "string",
             "null"
           ]
+        },
+        "downloads": {
+          "items": {
+            "$ref": "#/$defs/LinkDownload"
+          },
+          "type": "array"
         },
         "durationMs": {
           "default": 0,

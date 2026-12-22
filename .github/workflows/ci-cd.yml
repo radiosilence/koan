@@ -200,10 +200,8 @@ jobs:
             if [ "$rust" = false ]; then
               touches '^Dockerfile$'"$github" || docker=false
             fi
-            if [ "$EVENT" = "pull_request" ]; then
-              # A new advisory can land on any day; main audits every push.
-              touches '^Cargo\.lock$|Cargo\.toml$|^\.cargo/'"$github" || deps=false
-            fi
+            # A pull request runs no audit: an advisory can land on any day, so main
+            # audits every push, and a release waits for it.
 
             # The Apple jobs run when a push touches what the Linux jobs
             # cannot see: the apps and the FFI they link, Rust compiled for
@@ -235,7 +233,7 @@ jobs:
             # bindings build there alone. Main checks it for any Rust, as it
             # does the Apple apps.
             gui_mac=false
-            if touches '^crates/(koan-gui|koan-kit|koan-runtime)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain|^mise-tasks/(gui|fixture)/'"$github"; then
+            if touches '^crates/(koan-gui|koan-kit|koan-update|koan-runtime)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain|^mise-tasks/(gui|fixture)/'"$github"; then
               gui_mac=true
             fi
             if [ "$EVENT" != "pull_request" ] && [ "$rust" = true ]; then
@@ -569,28 +567,32 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          shared-key: gui-mac
+          shared-key: gui-mac-test
           cache-on-failure: true
       - run: cargo clippy -p koan-gui -p koan-kit --all-targets -- -D warnings
       # The frame-time measurement, built only with this feature.
       - run: cargo clippy -p koan-gui -p koan-kit --all-targets --features profiler -- -D warnings
-      # In the `gui-dev` profile (the app at -O1 with debug assertions, its
-      # dependencies at -O3) and with the shaders compiled ahead, as a
-      # release has them: the examples it builds are quick enough for the
-      # smoke job below to run as they are, rather than build the app again.
-      # koan-cli is in the same invocation, so its dependencies resolve and
-      # compile once with the app's. The same build, its binaries gathered
-      # as below and named by KOAN_GUI_BIN, reproduces a smoke run locally.
+      # In the `gui-test` profile (the app at -O1, its dependencies at -O3,
+      # debug assertions on throughout) and with the shaders compiled ahead,
+      # as a release has them: the examples are quick enough for the smoke job
+      # below to run as they are, rather than build the app again. koan-cli
+      # is in the same invocation, so its dependencies resolve and compile
+      # once with the app's. Built first, so the examples and `koan` are put
+      # where the next step finds them, which `cargo test` does not do; the
+      # tests then reuse the build. The same build, its binaries gathered as
+      # below and named by KOAN_GUI_BIN, reproduces a smoke run locally.
       - if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
-        run: cargo test --profile gui-dev -p koan-gui -p koan-kit -p koan-cli --all-targets
+        run: cargo build --profile gui-test -p koan-gui -p koan-kit -p koan-cli --all-targets
+      - if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
+        run: cargo test --profile gui-test -p koan-gui -p koan-kit -p koan-cli --all-targets
       - id: smoke-bin
         if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
         run: |
           mkdir -p "$RUNNER_TEMP/gui-bin"
           for b in smoke settings_smoke present gen_library; do
-            cp "target/gui-dev/examples/$b" "$RUNNER_TEMP/gui-bin/"
+            cp "target/gui-test/examples/$b" "$RUNNER_TEMP/gui-bin/"
           done
-          cp target/gui-dev/koan "$RUNNER_TEMP/gui-bin/"
+          cp target/gui-test/koan "$RUNNER_TEMP/gui-bin/"
       - id: upload
         if: ${{ !cancelled() && steps.smoke-bin.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -646,7 +648,7 @@ jobs:
     name: Security Audit
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.deps == 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.deps == 'true'
     timeout-minutes: 15
     # Blocking. The advisories already in the lockfile are acknowledged in
     # .cargo/audit.toml so this fails on anything new.
@@ -662,6 +664,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo install cargo-audit --locked --version 0.23.0
       - run: cargo audit
+      - run: cargo audit --file site/Cargo.lock
 
   pulumi-package:
     name: Pulumi package
@@ -1434,46 +1437,6 @@ jobs:
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/main-build" -f sha="$GITHUB_SHA" -F force=true >/dev/null
             gh release edit main-build --repo "$GITHUB_REPOSITORY" --prerelease --title "$VERSION" --notes "$notes"
           fi
-      # A cask for the build from main, written once: it follows the rolling
-      # release's DMG, and the app replaces itself from there.
-      - name: The koan-app@main cask
-        run: |
-          set -euo pipefail
-          git clone "https://x-access-token:${GH_TOKEN}@github.com/radiosilence/homebrew-tap.git" "$RUNNER_TEMP/tap"
-          cd "$RUNNER_TEMP/tap"
-          mkdir -p Casks
-          cat > Casks/koan-app@main.rb <<'CASK'
-          cask "koan-app@main" do
-            version :latest
-            sha256 :no_check
-
-            url "https://github.com/radiosilence/koan/releases/download/main-build/Koan.dmg"
-            name "kōan preview"
-            desc "Bit-perfect music player, built from main"
-            homepage "https://github.com/radiosilence/koan"
-
-            # The app replaces itself with each build from main.
-            auto_updates true
-            conflicts_with cask: "koan-app"
-            depends_on macos: :tahoe
-
-            app "kōan.app"
-
-            uninstall quit: "cc.blit.koan.desktop"
-
-            zap trash: [
-              "~/Library/Application Support/koan",
-              "~/Library/Caches/koan",
-              "~/Library/Preferences/cc.blit.koan.desktop.plist",
-            ]
-          end
-          CASK
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git diff --cached --quiet && exit 0
-          git commit -m "Add koan-app@main: the desktop app built from main"
-          git push
 
   # The image this commit already pushed, tagged with the release's version
   # and `latest` once the server's own builds have passed: a failed Linux build
@@ -1893,7 +1856,6 @@ jobs:
             # The app replaces itself with each release, so \`brew upgrade\`
             # leaves it alone unless asked with --greedy.
             auto_updates true
-            conflicts_with cask: "koan-app@main"
             depends_on macos: :tahoe
 
             app "kōan.app"

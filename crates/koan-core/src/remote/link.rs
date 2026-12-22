@@ -562,6 +562,8 @@ pub struct LinkState {
     /// The queue, or the part of it around the current track when it is long.
     #[serde(default)]
     pub queue: Vec<LinkQueueEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub downloads: Vec<LinkDownload>,
     /// What the device can play through, for the device controlling it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outputs: Option<LinkOutputs>,
@@ -594,6 +596,27 @@ pub struct LinkQueueEntry {
     pub current: bool,
 }
 
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkDownload {
+    pub track_id: String,
+    pub state: LinkDownloadState,
+    pub written: u64,
+    pub total: u64,
+    pub rate: u64,
+}
+
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LinkDownloadState {
+    Queued,
+    Running,
+    Done,
+    Failed,
+}
+
 impl LinkState {
     /// Whether `self` says something `sent`, reported `elapsed` ago, did not.
     /// A playhead moving at one second per second is not news; a seek, a
@@ -607,6 +630,7 @@ impl LinkState {
             position_ms: _,
             duration_ms,
             queue,
+            downloads,
             outputs,
             shuffle,
             repeat,
@@ -624,6 +648,7 @@ impl LinkState {
             || *sleep != sent.sleep
             || *sleep_fading != sent.sleep_fading
             || *queue != sent.queue
+            || *downloads != sent.downloads
         {
             return true;
         }
@@ -2175,5 +2200,27 @@ mod device_key_tests {
         assert!(!valid_device_key(&b64.encode([7u8; 33])));
         assert!(!valid_device_key("not base64!"));
         assert!(!valid_device_key(""));
+    }
+
+    #[test]
+    fn download_reports_include_progress_and_settlement() {
+        let old = LinkState::default();
+        let json = serde_json::to_string(&old).unwrap();
+        assert!(!json.contains("downloads"));
+        let mut now: LinkState = serde_json::from_str(&json).unwrap();
+        now.downloads.push(LinkDownload {
+            track_id: "abc".into(),
+            state: LinkDownloadState::Running,
+            written: 1,
+            total: 2,
+            rate: 1,
+        });
+        assert!(now.differs(&old, Duration::ZERO));
+        let before = now.clone();
+        now.downloads[0].written = 2;
+        assert!(now.differs(&before, Duration::ZERO));
+        let before = now.clone();
+        now.downloads[0].state = LinkDownloadState::Done;
+        assert!(now.differs(&before, Duration::ZERO));
     }
 }

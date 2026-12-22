@@ -11,8 +11,8 @@ use super::{
     Handler, accessible, answers_click, child, fade, fill, focus, pointer, ring, track, transition,
 };
 use crate::theme::{
-    DISABLED_OPACITY, HIT, Icon, KoanIcon, KoanStyled, Look, Space, TOOLBAR_BUTTON, Tone, TypeRole,
-    label,
+    DISABLED_OPACITY, Icon, KoanIcon, KoanStyled, Look, ROW_HOVER_OPACITY, Space, TOOLBAR_BUTTON,
+    Tone, TypeRole, label,
 };
 
 /// A button's weight and shape. The rules for which a screen uses are the
@@ -23,18 +23,20 @@ pub enum ButtonKind {
     /// Filled with the accent, as tall as a bordered button: what the
     /// screen is for.
     Prominent,
-    /// The label in `ink`, no outline.
+    /// The label in `ink`, `strong` under the pointer, no outline.
     Standard,
     /// As standard, smaller and tighter.
     Compact,
-    /// Compact, in a `muted` outline: an action standing in a form row.
+    /// Compact, in a `muted` outline, its ground filling under the pointer:
+    /// an action standing in a form row.
     Bordered,
-    /// Underlined `muted` text: anything that goes somewhere.
+    /// Underlined `muted` text, `ink` under the pointer: anything that goes
+    /// somewhere.
     Link,
     /// `muted` text in a bar, `ink` under the pointer; `ink` at rest under
     /// touch.
     Text,
-    /// A transport glyph, no outline, a 44-point target.
+    /// A transport glyph, no outline, in a 40-point cell; 44 under touch.
     Icon,
     /// Play/pause: a transport glyph in a square `ink` outline.
     IconOutlined,
@@ -48,10 +50,8 @@ impl ButtonKind {
     fn role(self) -> TypeRole {
         match self {
             ButtonKind::Prominent | ButtonKind::Icon | ButtonKind::IconOutlined => TypeRole::Body,
-            ButtonKind::Standard | ButtonKind::Link | ButtonKind::Text | ButtonKind::Toolbar => {
-                TypeRole::Control
-            }
-            ButtonKind::Compact | ButtonKind::Bordered => TypeRole::Meta,
+            ButtonKind::Standard | ButtonKind::Link | ButtonKind::Toolbar => TypeRole::Control,
+            ButtonKind::Compact | ButtonKind::Bordered | ButtonKind::Text => TypeRole::Meta,
         }
     }
 
@@ -61,7 +61,7 @@ impl ButtonKind {
             // Its height is a bordered button's, set where it is drawn.
             ButtonKind::Prominent => (0.0, 20.0),
             ButtonKind::Standard => (8.0, 4.0),
-            ButtonKind::Compact => (4.0, 2.0),
+            ButtonKind::Compact => (4.0, 8.0),
             ButtonKind::Bordered => (6.0, 12.0),
             ButtonKind::Link | ButtonKind::Text => (4.0, 0.0),
             ButtonKind::IconOutlined => (7.0, 7.0),
@@ -125,6 +125,7 @@ pub struct Button {
     tone: Option<Tone>,
     destructive: bool,
     disabled: bool,
+    busy: bool,
     selected: bool,
     /// The type its glyph and word are sized to, in place of the kind's.
     role: Option<TypeRole>,
@@ -145,6 +146,7 @@ impl Button {
             tone: None,
             destructive: false,
             disabled: false,
+            busy: false,
             selected: false,
             role: None,
             help: None,
@@ -217,6 +219,13 @@ impl Button {
         self
     }
 
+    /// What it does is under way: the ensō turns after the label, or in a
+    /// lone glyph's place, and it takes no press until it is done.
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
+        self
+    }
+
     /// Sized to `role` rather than the kind's type: a glyph button at
     /// `Meta` is the compact one, for a line of secondary controls. The hit
     /// area keeps the kind's least size.
@@ -246,9 +255,10 @@ impl RenderOnce for Button {
         let look = Look::of(window, cx);
         let kind = self.kind;
         let state = pointer(&self.id, window, cx);
+        let idle = self.disabled || self.busy;
         let (hovered, pressed) = {
             let p = state.read(cx);
-            (p.hovered && !self.disabled, p.pressed && !self.disabled)
+            (p.hovered && !idle, p.pressed && !idle)
         };
         let handle = focus(&self.id, window, cx);
         let answers = super::Answerer::of(&self.id, window, cx);
@@ -277,9 +287,21 @@ impl RenderOnce for Button {
                 }
             }
             ButtonKind::Text => fade(child(&self.id, "hover"), hovered, rest, ink, window, cx),
+            // Under touch nothing hovers, and a button's ground dims instead.
+            ButtonKind::Standard if tone == Tone::Ink && !look.touch => {
+                let strong = look.palette.strong.hsla();
+                fade(
+                    child(&self.id, "hover"),
+                    hovered || pressed,
+                    rest,
+                    strong,
+                    window,
+                    cx,
+                )
+            }
             ButtonKind::Link => fade(
                 child(&self.id, "press"),
-                pressed || self.selected,
+                hovered || pressed || self.selected,
                 rest,
                 ink,
                 window,
@@ -365,7 +387,7 @@ impl RenderOnce for Button {
         // Named by its label, or a glyph's by what its tooltip says it does.
         let name = self.label.clone().or_else(|| self.help.clone());
         let mut button = accessible(div().id(self.id.clone()), gpui::Role::Button, name)
-            .aria_disabled(self.disabled)
+            .aria_disabled(idle)
             .relative()
             .flex()
             .flex_none()
@@ -377,7 +399,10 @@ impl RenderOnce for Button {
             .text_role(role, &look)
             .text_color(color);
         button = match kind {
-            ButtonKind::Icon => button.min_w(HIT).min_h(HIT),
+            ButtonKind::Icon => {
+                let side = look.icon_target();
+                button.min_w(side).min_h(side)
+            }
             ButtonKind::IconOutlined => button.min_w(look.target()).min_h(look.target()),
             ButtonKind::Toolbar => {
                 let side = TOOLBAR_BUTTON.max(look.target());
@@ -408,6 +433,10 @@ impl RenderOnce for Button {
             button = button.when(kind != ButtonKind::Prominent, |b| {
                 b.opacity(DISABLED_OPACITY)
             });
+        } else if self.busy {
+            // Still followed and still focusable, so neither the pointer nor
+            // the keyboard loses it while it works.
+            button = track(button, &state).track_focus(&handle);
         } else {
             // GPUI turns Enter and Space on the focused button into a click.
             button = track(button, &state).track_focus(&handle).cursor_pointer();
@@ -426,9 +455,11 @@ impl RenderOnce for Button {
             }
         }
 
-        // Fills: the outlined kind's pressed `hover`, and the prominent
-        // one's own fill, dimmed under the pointer and further pressed. The toolbar button has
-        // none; its glyph changes colour instead.
+        // Fills: the outlined glyph's pressed `hover`, the bordered kind's
+        // a step of it under the pointer and the whole pressed, and the
+        // prominent one's own fill, dimmed under the pointer and further
+        // pressed. The toolbar button has none; its glyph changes colour
+        // instead.
         // Under touch every button with a ground or a word dims while the
         // finger is down, as a touch screen's do, and the outlined kinds'
         // fill is that quieter dim too: the finger covers what a stronger
@@ -460,6 +491,19 @@ impl RenderOnce for Button {
                 );
                 button = button.child(fill(look.palette.hover.hsla().opacity(0.5), &press));
             }
+            ButtonKind::Bordered => {
+                let ground = look.palette.hover.hsla();
+                let hover = transition(child(&self.id, "hover-fill"), hovered, window, cx);
+                let press = transition(
+                    child(&self.id, "press-fill"),
+                    pressed || self.selected,
+                    window,
+                    cx,
+                );
+                button = button
+                    .child(fill(ground.opacity(ROW_HOVER_OPACITY), &hover))
+                    .child(fill(ground, &press));
+            }
             ButtonKind::IconOutlined => {
                 let press = transition(
                     child(&self.id, "press-fill"),
@@ -480,18 +524,24 @@ impl RenderOnce for Button {
             window,
             cx,
         );
-        let glyph = self.icon.filter(|_| show_glyph).map(|icon| {
-            let moved = answers.gesture_layer(icon, look.points(role), color, window, cx);
-            div()
-                .relative()
-                .child(
-                    div()
-                        .when(hidden, |d| d.invisible())
-                        .child(KoanIcon::new(icon).role(role).color(color)),
-                )
-                .children(drawn)
-                .children(moved)
-        });
+        let spinner = self
+            .busy
+            .then(|| super::Spinner::new(look.font_size(role)).color(color));
+        let glyph = self
+            .icon
+            .filter(|_| show_glyph && !(glyph_only && self.busy))
+            .map(|icon| {
+                let moved = answers.gesture_layer(icon, look.points(role), color, window, cx);
+                div()
+                    .relative()
+                    .child(
+                        div()
+                            .when(hidden, |d| d.invisible())
+                            .child(KoanIcon::new(icon).role(role).color(color)),
+                    )
+                    .children(drawn)
+                    .children(moved)
+            });
         let text = self.label.clone().filter(|_| !glyph_only);
         let underline = kind == ButtonKind::Link;
         // A ring leaves a glyph alone, not the hit area around it; a lift
@@ -518,7 +568,8 @@ impl RenderOnce for Button {
                     } else {
                         line
                     }
-                })),
+                }))
+                .children(spinner),
         );
         let tooltip = self.help.or(self.label.filter(|_| glyph_only));
         if let Some(tooltip) = tooltip {
@@ -614,6 +665,32 @@ mod tests {
         press(cx, "enter");
         assert_eq!(clicks.get()[2], 0, "a disabled button was clicked");
         assert_eq!(node(cx, "remove").1["disabled"], true);
+    }
+
+    /// A busy button does its work once: neither the pointer nor the keys
+    /// start it again.
+    #[gpui::test]
+    fn a_busy_button_takes_no_press(cx: &mut TestAppContext) {
+        let clicks = Rc::new(Cell::new(0));
+        let (_, cx) = stage(cx, {
+            let clicks = clicks.clone();
+            move |_, _| {
+                let clicks = clicks.clone();
+                vec![(
+                    "save",
+                    Button::new("save", ButtonKind::Bordered)
+                        .label("save")
+                        .busy(true)
+                        .on_click(move |_, _, _| clicks.set(clicks.get() + 1))
+                        .into_any_element(),
+                )]
+            }
+        });
+        click(cx, "save");
+        cx.update(|window, cx| window.focus_next(cx));
+        press(cx, "enter");
+        assert_eq!(clicks.get(), 0);
+        assert_eq!(node(cx, "save").1["disabled"], true);
     }
 
     /// A page's main action and the bordered one beside it line up, with a

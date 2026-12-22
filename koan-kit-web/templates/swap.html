@@ -1,0 +1,7 @@
+{%- if self.folds() -%}
+<svg class="icon fold" width="{{ px }}" height="{{ px }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{{ self.stroke() }}" stroke-linecap="square" aria-hidden="true">
+{%- for _ in 0..3 %}<path d="M-.5 0h1" vector-effect="non-scaling-stroke"/>{% endfor -%}
+</svg>
+{%- else -%}
+<span class="swap">{{ glyph.svg(*px) }}{{ pressed.svg(*px).class("pressed") }}</span>
+{%- endif -%}

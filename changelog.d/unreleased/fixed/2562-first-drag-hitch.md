@@ -1,0 +1,1 @@
+- **No hitch on the first pull, swipe back or sheet.** On macOS and iOS the shaders are compiled in the background as kōan opens. The first use of each after a launch used to stand still while its shader was compiled.

@@ -246,7 +246,7 @@ pub fn ask_remove_downloads(
             title: "remove cached files".into(),
             verb: "remove".into(),
             destructive: true,
-            lines: vec![format!("The copies of {title} cached on this device are deleted, and any of it saved is unsaved.").into()],
+            lines: vec![format!("The copies of {title} cached on this device are deleted, and any of it offlined is unofflined.").into()],
             note: Some("They stay on the server and are cached again when played. Local files are not touched.".into()),
         },
         window,
@@ -498,14 +498,14 @@ pub fn menu_beside(
     let (drop_lib, drop_items) = (lib.clone(), items.clone());
     if can_pin {
         menu = menu.item(
-            MenuEntry::new(if container { "save all" } else { "save" })
+            MenuEntry::new(if container { "offline all" } else { "offline" })
                 .icon(Icon::Saved)
                 .on_click(move |_, _, cx| download(&fetch_lib, &fetch_items, cx)),
         );
     }
     if can_unpin {
         menu = menu.item(
-            MenuEntry::new("unsave")
+            MenuEntry::new("unoffline")
                 .icon(Icon::SavedPending)
                 .on_click(move |_, _, cx| unsave(&unpin_lib, &unpin_items, cx)),
         );

@@ -1,0 +1,1 @@
+- **A wash interrupted part-way carries on smoothly.** Skipping through records quickly dissolves each into the next from the colours on screen, where a change during a dissolve used to jump.

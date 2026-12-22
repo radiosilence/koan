@@ -61,6 +61,44 @@ impl ShaderProgram {
     }
 }
 
+/// Has gpui compile the kit's programs as a window opens, before a frame
+/// waits for them: a first pull past a page's end, swipe back or sheet would
+/// otherwise stand still while its program is compiled. What a launch draws
+/// first, then what a finger moves. The prism's are left to when it is on.
+pub(crate) fn compile_ahead() {
+    use super::chart::program::{AREA, DOT, GRID, LINE};
+    let programs: [&'static ShaderProgram; 27] = [
+        &crate::theme::wash::WASH,
+        &super::BARS,
+        &super::slider::GLIDE,
+        &super::TRANSITION,
+        &super::TICKER,
+        &super::scrollbar::THUMB,
+        &super::layer::LAYER,
+        &super::follow::PUSH_FRONT,
+        &super::follow::PUSH_UNDER,
+        &super::insets::FROST,
+        &super::layer::ZOOM,
+        &super::follow::PULL_RING,
+        &super::follow::SWIPE_ACTION,
+        &super::ring::RING,
+        &super::spinner::ENSO,
+        &super::progress::RUNNING,
+        &super::field::element::CARET,
+        &super::arrive::ARRIVE,
+        &super::ANSWER,
+        &super::GLYPH,
+        &super::gesture::GESTURE,
+        &super::meter::METER,
+        &super::lyrics::LYRICS,
+        &LINE,
+        &AREA,
+        &GRID,
+        &DOT,
+    ];
+    gpui::compile_shaders_ahead(programs.map(ShaderProgram::gpui));
+}
+
 /// How often `time` starts again from a whole hour.
 const BASE: f64 = 3600.0;
 
@@ -99,6 +137,45 @@ fn on_recent_base(u: &mut [f32; SHADER_UNIFORMS], seconds: f64) -> f32 {
 mod tests {
     use super::*;
     use crate::components::TrackCurve;
+
+    /// Every program in the kit's source is compiled ahead, but the prism's
+    /// and the storybook's: one left out of the list holds up the first frame
+    /// that draws it.
+    #[test]
+    fn every_program_is_compiled_ahead() {
+        fn named(dir: &std::path::Path, names: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    if !path.ends_with("storybook") {
+                        named(&path, names);
+                    }
+                } else if !path.ends_with("prism.rs") {
+                    let source = std::fs::read_to_string(&path).unwrap();
+                    // A test's own programs are indented; the kit's are not.
+                    names.extend(
+                        source
+                            .split("ShaderProgram = ShaderProgram {\n    name: \"")
+                            .skip(1)
+                            .filter_map(|rest| Some(rest.split_once('"')?.0.to_owned())),
+                    );
+                }
+            }
+        }
+        let mut names = Vec::new();
+        named(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut names,
+        );
+        assert!(
+            names.contains(&"koan-layer".to_owned()),
+            "the source is read"
+        );
+        compile_ahead();
+        let ahead: Vec<_> = gpui::shaders_ahead().iter().map(|p| p.name).collect();
+        names.retain(|name| !ahead.contains(&name.as_str()));
+        assert!(names.is_empty(), "drawn before it is compiled: {names:?}");
+    }
 
     /// Three days into a quad's life, a looping track is drawn where it
     /// stands, to well within a frame.

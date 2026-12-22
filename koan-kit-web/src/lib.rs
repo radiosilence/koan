@@ -55,7 +55,7 @@
 //!
 //! # The stylesheet
 //!
-//! The crate carries the kit's CSS: `theme.css`, `tokens.css`, `kit.css`, `kit-check.mjs` and the font. An app's
+//! The crate carries the kit's CSS: `theme.css`, `tokens.css`, `kit.css`, `motion.css`, `wash.css`, `kit-check.mjs` and the font. An app's
 //! `mise run web:css` finds the crate's source with `cargo metadata` and imports `theme.css` from there, so the version in
 //! `Cargo.lock` names both the markup and the rules that draw it. The components use the kit's classes alone, never a
 //! utility an app's Tailwind would have to find, and a test fails on a class the kit has no rule for.
@@ -67,57 +67,75 @@ struct GettingStarted;
 
 mod action;
 mod arg;
+mod artwork;
 mod attrs;
+mod badge;
 mod button;
 mod card;
 mod choice;
+mod choices;
 mod content;
 mod cover;
 mod field;
+mod filter;
 pub mod font;
 mod form;
 mod head;
 pub mod icon;
 mod link;
+mod menu;
 mod message;
 mod navigation;
+mod pill;
 mod qr;
 mod repeat;
 mod selection;
 mod sheet;
+mod slider;
 mod slot;
 mod spinner;
 mod status;
+mod stepper;
 #[cfg(any(test, feature = "storybook"))]
 pub mod storybook;
 mod tabs;
 mod time;
 mod transfer;
+pub mod wash;
 
 pub use askama_datastar;
 
 pub use arg::{Amount, AsText, Content, Flag, Markup, Text};
+pub use artwork::Artwork;
+pub use badge::Badge;
 pub use button::{Button, Weight};
 pub use card::Card;
 pub use choice::{Check, Toggle};
+pub use choices::Choices;
 pub use content::{CopyField, Disclosure, List, Pairs, ScrollsIntoView, scrolls_into_view};
 pub use cover::Cover;
 pub use field::{Choice, Combo, Control, Field, Input, InputKind, Select, Textarea};
+pub use filter::FilterField;
 pub use form::{Form, FormAttrs};
 pub use head::{Footer, Head, ImportMap, Release, SkipLink, TopBar, Wordmark};
 pub use link::Link;
+pub use menu::Menu;
 pub use message::{Empty, Flash, Notice};
 pub use navigation::Navigation;
+pub use pill::Pill;
 pub use qr::Qr;
 pub use repeat::RepeatField;
 pub use selection::{Selection, SelectionBar, SelectionCount};
 pub use sheet::{CONFIRMED, Confirm, Sheet};
+pub use slider::Slider;
 pub use slot::{Wrap, wrap};
 pub use spinner::Spinner;
 pub use status::{Meter, Status, Tone};
+pub use stepper::Stepper;
 pub use tabs::{Tab, Tabs};
 pub use time::{Epoch, ServerClock, Time, server_clock};
 pub use transfer::{Bytes, Transfer, Units, rate, size};
+pub use wash::Wash;
 
 #[cfg(test)]
 mod tests {

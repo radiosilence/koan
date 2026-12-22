@@ -208,15 +208,17 @@ pub(super) async fn get_artist_info2(
             let info = koan_core::artist_info::fetch_by_id(&state.pool, artist_id)
                 .map_err(|e| SubsonicError::internal(e.to_string()))?
                 .unwrap_or_default();
-            Ok(b.child(artist_info_node(&info, mbid.as_deref())))
+            Ok(b.child(artist_info_node(&info, mbid.as_deref(), true)))
         })
     })
     .await
 }
 
+/// `kept` is whether `koanArtistImage` answers with the photograph.
 pub(super) fn artist_info_node(
     info: &koan_core::artist_info::ArtistInfo,
     mbid: Option<&str>,
+    kept: bool,
 ) -> XmlNode {
     let text = |tag: Tag, value: &str| XmlNode::scalar(tag, AttrValue::Str(value.into()));
     let mut node = XmlNode::new(Tag::ArtistInfo2);
@@ -240,8 +242,26 @@ pub(super) fn artist_info_node(
     }
     node.child(XmlNode::scalar(
         Tag::KoanImage,
-        AttrValue::Bool(image.is_some()),
+        AttrValue::Bool(kept && image.is_some()),
     ))
+}
+
+pub(super) fn album_info_node(
+    info: koan_core::album_info::AlbumInfo,
+    mbid: Option<String>,
+) -> XmlNode {
+    let mut node = XmlNode::new(Tag::AlbumInfo);
+    for (tag, value) in [
+        (Tag::Notes, info.about),
+        (Tag::MusicBrainzId, mbid),
+        (Tag::KoanNotesUrl, info.url),
+        (Tag::KoanNotesSource, info.source),
+    ] {
+        if let Some(value) = value {
+            node = node.child(XmlNode::scalar(tag, AttrValue::Str(value.into())));
+        }
+    }
+    node
 }
 
 /// What has been written about an album (`koan_core::album_info`), under both
@@ -262,22 +282,11 @@ pub(super) async fn get_album_info(
                     .and_then(|(mbid, _)| mbid);
                 (album_id, mbid)
             };
-            // No connection is held while the sources answer.
+            // No connection is held while metamuse answers.
             let info = koan_core::album_info::fetch(&state.pool, album_id)
                 .map_err(|e| SubsonicError::internal(e.to_string()))?
                 .unwrap_or_default();
-            let mut node = XmlNode::new(Tag::AlbumInfo);
-            for (tag, value) in [
-                (Tag::Notes, info.about),
-                (Tag::MusicBrainzId, mbid.filter(|m| !m.is_empty())),
-                (Tag::KoanNotesUrl, info.url),
-                (Tag::KoanNotesSource, info.source),
-            ] {
-                if let Some(value) = value {
-                    node = node.child(XmlNode::scalar(tag, AttrValue::Str(value.into())));
-                }
-            }
-            Ok(b.child(node))
+            Ok(b.child(album_info_node(info, mbid.filter(|m| !m.is_empty()))))
         })
     })
     .await

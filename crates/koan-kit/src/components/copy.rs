@@ -1,5 +1,6 @@
-//! Copying a value: a button that says what it copies ("copy link"), and a
-//! value that copies itself when clicked (a server's address). Each says
+//! Copying a value: a button that says what it copies ("copy link"), a field
+//! showing the value joined to its button (a key, an address), and a value
+//! that copies itself when clicked (a server's address). Each says
 //! "copied" for a moment after, so the click is seen to have done something,
 //! and answers with a line drawn under it (the button's press answers as
 //! every button's does), keeping that moment itself: a page holds no state
@@ -10,11 +11,12 @@ use std::time::Duration;
 use gpui::prelude::*;
 use gpui::*;
 
+use super::field::{FieldState, TextField};
 use super::{Button, ButtonKind, Tooltip, accessible, child, focus, ring};
-use crate::theme::{Icon, KoanStyled, Look, TypeRole, label};
+use crate::theme::{Icon, KoanStyled, Look, Space, TypeRole, label};
 
 /// How long "copied" stands in for the label.
-const COPIED: Duration = Duration::from_millis(1600);
+const COPIED: Duration = Duration::from_secs(2);
 
 /// Whether a copy was made a moment ago, and the timer that ends the moment.
 #[derive(Default)]
@@ -121,6 +123,85 @@ impl RenderOnce for CopyButton {
             .icon(if copied { Icon::Check } else { self.icon })
             .disabled(self.disabled)
             .on_click(move |_, _, cx| copy(&state, &value, cx))
+    }
+}
+
+/// A value in a read-only field joined to the button that copies it: a key,
+/// an address to type elsewhere. The field takes the width it is given, and
+/// the value can be selected in it to copy by hand.
+#[derive(IntoElement)]
+pub struct CopyField {
+    id: ElementId,
+    name: SharedString,
+    value: SharedString,
+    description: Option<SharedString>,
+}
+
+impl CopyField {
+    /// `name` says what the value is to a screen reader, in the app's words:
+    /// "server address".
+    pub fn new(
+        id: impl Into<ElementId>,
+        name: impl AsRef<str>,
+        value: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            name: label(name),
+            value: value.into(),
+            description: None,
+        }
+    }
+
+    /// A sentence above the field saying what the value is for, in `fine`,
+    /// `muted`.
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+}
+
+impl RenderOnce for CopyField {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let look = Look::of(window, cx);
+        let shown = self.value.clone();
+        let field = window.use_keyed_state(child(&self.id, "field"), cx, |window, cx| {
+            FieldState::new(window, cx)
+                .read_only(true)
+                .default_value(shown)
+        });
+        if field.read(cx).value() != self.value {
+            let value = self.value.clone();
+            field.update(cx, |field, cx| field.set_value(value, window, cx));
+        }
+        div()
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(look.space(Space::Xs))
+            .children(self.description.map(|description| {
+                div()
+                    .text_role(TypeRole::Fine, &look)
+                    .text_color(look.palette.muted.hsla())
+                    .child(description)
+            }))
+            .child(
+                div()
+                    .flex()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(TextField::new(&field).label(self.name).joined()),
+                    )
+                    // Stretched to the field's height, whatever its type's.
+                    .child(div().flex_none().flex().child(CopyButton::new(
+                        child(&self.id, "copy"),
+                        "copy",
+                        self.value,
+                    ))),
+            )
     }
 }
 

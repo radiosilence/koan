@@ -93,6 +93,8 @@ fn basics() -> Vec<Specimen> {
                 Text::new(TypeRole::Body).tone(Tone::Muted).child("muted"),
                 Text::new(TypeRole::Body).tone(Tone::Accent).child("accent"),
                 Text::new(TypeRole::Body).tone(Tone::Bad).child("bad"),
+                Text::new(TypeRole::Body).tone(Tone::Ok).child("ok"),
+                Text::new(TypeRole::Body).tone(Tone::Warn).child("warn"),
             ])
         }),
         specimen!("TypeRole", _, |_, _, _| {
@@ -124,6 +126,11 @@ fn basics() -> Vec<Specimen> {
         }),
         specimen!("Button", _, |_, _, _| {
             Button::new("sign-out", ButtonKind::Bordered).label("Sign out")
+        }),
+        specimen!("Button", _, |_, _, _| {
+            Button::new("sync", ButtonKind::Bordered)
+                .label("Sync")
+                .busy(true)
         }),
         specimen!("Button", _, |_, _, _| {
             Button::new("favourite", ButtonKind::Compact)
@@ -215,6 +222,18 @@ fn forms() -> Vec<Specimen> {
             let port = cx.new(|cx| FieldState::new(window, cx).default_value("4533"));
             TextField::new(&port).width(FieldWidth::Number)
         }),
+        specimen!("TextField", 320.0, |_, window, cx| {
+            let address = cx.new(|cx| FieldState::new(window, cx).default_value("koan blit cc"));
+            TextField::new(&address).error(true)
+        }),
+        specimen!("TextField", 320.0, |_, window, cx| {
+            let year = cx.new(|cx| FieldState::new(window, cx).default_value("2014"));
+            TextField::new(&year).compact().width(FieldWidth::Figure)
+        }),
+        specimen!("TextField", 320.0, |_, window, cx| {
+            let title = cx.new(|cx| FieldState::new(window, cx).default_value("Sunday morning"));
+            TextField::new(&title).in_place()
+        }),
         specimen!("TextArea", 320.0, |_, window, cx| {
             let curve = cx.new(|cx| {
                 FieldState::new(window, cx)
@@ -300,6 +319,18 @@ fn forms() -> Vec<Specimen> {
 
 fn feedback() -> Vec<Specimen> {
     vec![
+        specimen!("Status", _, |_, _, _| {
+            Stack::row().space(Space::L).children([
+                Status::new("connected", Tone::Ok),
+                Status::new("out of date", Tone::Warn),
+                Status::new("refused", Tone::Bad),
+                Status::new("queued", Tone::Muted),
+                Status::new("configured", Tone::Ink),
+            ])
+        }),
+        specimen!("Status", _, |_, _, _| {
+            Status::new("checking", Tone::Muted).busy(true)
+        }),
         specimen!("StatusLine", 420.0, |_, _, _| {
             StatusLine::new("Signed in.", Tone::Muted, Some(Icon::Success))
         }),
@@ -384,24 +415,22 @@ fn feedback() -> Vec<Specimen> {
             })
         }),
         specimen!("a sheet", 480.0, |look, _, _| {
-            sheet::panel("rename", look)
-                .child(sheet::head("rename the playlist", vec![], look))
-                .child(sheet::band(
-                    Text::new(TypeRole::Body).child("Sunday morning becomes Sunday."),
-                    look,
-                ))
-                .child(sheet::foot(
-                    vec![],
-                    vec![
-                        Button::new("cancel", ButtonKind::Standard)
-                            .label("cancel")
-                            .into_any_element(),
-                        Button::new("rename", ButtonKind::Prominent)
-                            .label("rename")
-                            .into_any_element(),
-                    ],
-                    look,
-                ))
+            sheet::panel("rename", look).child(
+                sheet::body("rename-body", look)
+                    .head(sheet::head(
+                        "rename the playlist",
+                        vec![
+                            Button::new("cancel", ButtonKind::Compact)
+                                .label("cancel")
+                                .into_any_element(),
+                            Button::new("rename", ButtonKind::Prominent)
+                                .label("rename")
+                                .into_any_element(),
+                        ],
+                        look,
+                    ))
+                    .child(Text::new(TypeRole::Control).child("Sunday morning becomes Sunday.")),
+            )
         }),
         specimen!("Tooltip", _, |_, _, cx| cx
             .new(|_| Tooltip::new("add to queue"))),
@@ -524,6 +553,15 @@ fn content() -> Vec<Specimen> {
                 .row("Format", "FLAC 24/96")
                 .row("Size", "48.2 MB")
                 .row("Path", "~/Music/Low Tide Arcade/03 Neon Breakwater.flac")
+        }),
+        specimen!("Disclosure", 480.0, |_, _, _| {
+            Disclosure::new("advanced", "Advanced").open(true).child(
+                Text::new(TypeRole::Control).child("The port other devices reach this one at."),
+            )
+        }),
+        specimen!("CopyField", 420.0, |_, _, _| {
+            CopyField::new("address", "server address", "https://koan.example.org")
+                .description("Type this into the app you are signing in.")
         }),
         specimen!("CopyText", _, |_, _, _| {
             CopyText::new("link", "koan.rocks/pair/7KQ2-M9XD").help("copy the link")

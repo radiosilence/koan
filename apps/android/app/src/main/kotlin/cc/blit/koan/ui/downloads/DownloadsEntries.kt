@@ -101,7 +101,7 @@ private fun DownloadsPage() {
     if (clearing) {
         ConfirmDialog(
             "Remove Cached Files?",
-            "Every file cached to play is deleted from this device. What you saved stays. The tracks stay in the library and download again when played.",
+            "Every file cached to play is deleted from this device. What you offlined stays. The tracks stay in the library and download again when played.",
             "Remove",
             onDismiss = { clearing = false },
         ) { app.mirror.launch { clearUnsavedDownloads() } }
@@ -128,7 +128,7 @@ private fun CacheUsage(onRemoveAll: () -> Unit) {
         )
     }
     CollectionRow(
-        "Saved",
+        "Offlined",
         "What you keep on this device",
         appText = true,
         onClick = { nav.push(ShelfRoute(Shelf.Saved)) },

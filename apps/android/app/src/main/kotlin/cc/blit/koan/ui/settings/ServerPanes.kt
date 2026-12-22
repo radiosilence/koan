@@ -246,8 +246,8 @@ fun DownloadsPane(model: SettingsModel) {
         "Nothing plays gaplessly, and each track waits for its download before it starts."
             .takeIf { s.downloadAhead == 0u },
         when (saved) {
-            Keeping.Off -> "Tracks are deleted once played. What you saved stays."
-            Keeping.Limited -> "Past the limit, the tracks played longest ago are deleted first. What you saved stays."
+            Keeping.Off -> "Tracks are deleted once played. What you offlined stays."
+            Keeping.Limited -> "Past the limit, the tracks played longest ago are deleted first. What you offlined stays."
             Keeping.Unlimited -> null
         },
     ).joinToString(" ")
@@ -364,7 +364,7 @@ fun DownloadsPane(model: SettingsModel) {
                 )
             }
         }
-        footer("Cached files are what played and was kept to play again; what you saved stays. Everything removes saved files too, and unsaves them.")
+        footer("Cached files are what played and was kept to play again; what you offlined stays. Everything removes offlined files too, and unofflines them.")
 
         header("What the marks mean")
         MarkKey.forEach { (icon, words) ->
@@ -385,9 +385,9 @@ fun DownloadsPane(model: SettingsModel) {
         ConfirmDialog(
             if (what == Removing.Cached) "Remove cached files?" else "Remove everything?",
             if (what == Removing.Cached) {
-                "Every file cached to play is deleted from this device. What you saved stays."
+                "Every file cached to play is deleted from this device. What you offlined stays."
             } else {
-                "Every downloaded file is deleted from this device, and what you saved is unsaved. The tracks stay in the library and download again when played."
+                "Every downloaded file is deleted from this device, and what you offlined is unofflined. The tracks stay in the library and download again when played."
             },
             "Remove",
             onDismiss = { removing = null },
@@ -401,9 +401,9 @@ fun DownloadsPane(model: SettingsModel) {
         ConfirmDialog(
             if (limit == "0") "Keep only what plays next?" else "Lower the limit to $limit?",
             if (limit == "0") {
-                "Tracks cached to play that are not in the queue ahead are deleted now. What you saved stays."
+                "Tracks cached to play that are not in the queue ahead are deleted now. What you offlined stays."
             } else {
-                "Cached files over the limit are deleted now, the tracks played longest ago first. What you saved stays."
+                "Cached files over the limit are deleted now, the tracks played longest ago first. What you offlined stays."
             },
             "Delete downloads",
             onDismiss = { pendingLimit = null },
@@ -421,9 +421,9 @@ private enum class Removing { Cached, Everything }
 private val MarkKey = listOf(
     KoanIcons.cloud to "On your server: it downloads when it plays.",
     KoanIcons.cloudKept to "Cached to play: it goes when the cache needs the room.",
-    KoanIcons.savedPending to "Saved: on its way to this device.",
-    KoanIcons.saved to "Saved, and here: it stays until you unsave it.",
-    KoanIcons.savedAway to "Saved, not here yet, and the server out of reach.",
+    KoanIcons.savedPending to "Offlined: on its way to this device.",
+    KoanIcons.saved to "Offlined, and here: it stays until you unoffline it.",
+    KoanIcons.savedAway to "Offlined, not here yet, and the server out of reach.",
     KoanIcons.onDevice to "A file of your own on this device.",
 )
 

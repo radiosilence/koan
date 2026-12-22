@@ -1,0 +1,5 @@
+{% filter kit::wrap(kit::Choices::new("folders").class("max-h-48")) %}
+  {%- for folder in folders %}
+  <li>{{ kit::Button::bordered(*folder).icon(kit::icon::FOLDER).get("/stub/slow") }}</li>
+  {%- endfor %}
+{% endfilter %}

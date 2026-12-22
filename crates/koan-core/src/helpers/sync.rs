@@ -34,9 +34,14 @@ pub enum Walk {
     /// Somebody asked: walk it, whatever the server says.
     Always,
     /// On koan's own account — a server saying something changed, a timer, a
-    /// favourite on another device: walk it only if the server's library has
-    /// moved since the last complete walk.
+    /// favourite on another device: fetch what changed where the server can
+    /// say (`koanChanges`), and elsewhere walk it only if the server's library
+    /// has moved since the last complete walk.
     IfChanged,
+    /// A listing pulled to refresh it: fetch what changed where the server
+    /// says, and walk it wherever that is not learned, since somebody asked
+    /// and the date a server gives may not move with its library.
+    Refresh,
 }
 
 /// Held by a sync for as long as it runs. One at a time: an automatic sync
@@ -49,6 +54,23 @@ static SYNCING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 /// starting until the guard is dropped.
 pub(crate) fn hold_syncs() -> parking_lot::MutexGuard<'static, ()> {
     SYNCING.lock()
+}
+
+/// Take `sync.lock` beside the database for a sync: `Some(None)` where another
+/// process has it, or it cannot be had, as on a filesystem without locks.
+/// `None` where one process alone can have the database open: in memory, and
+/// on iOS and tvOS, which also end an app suspended with a file locked.
+fn lock_library(db: &Database) -> Option<Option<std::fs::File>> {
+    if cfg!(any(target_os = "ios", target_os = "tvos")) {
+        return None;
+    }
+    let path = db.conn.path().filter(|p| !p.is_empty())?;
+    Some(
+        try_lock_beside(path.as_ref(), "sync.lock").unwrap_or_else(|e| {
+            log::warn!("could not lock the library to sync it: {e}");
+            None
+        }),
+    )
 }
 
 /// Settle the codecs an earlier build left (`queries::settle_codecs`), once
@@ -86,10 +108,15 @@ fn settle_codecs_once(db: &Database) {
 /// The library comes first: favourites and playlists both name tracks by the
 /// server's ids, and neither can find a track the library has not seen yet.
 /// Walking it is most of a sync's cost — fifty thousand tracks written for
-/// every walk — so `Walk::IfChanged` asks the server first. Its version is
+/// every walk — so `Walk::IfChanged` asks the server first: a koan server for
+/// what changed (`sync_changes`), any other for the library's version. That is
 /// read before the walk, so a change landing mid-walk leaves it newer than
 /// what is recorded, and the next sync walks again. Favourites and playlists
 /// are a request or two each, and are reconciled every time.
+///
+/// Another process may be syncing the same database. This one does not wait
+/// for it: it syncs by the library's date, and records no version, since
+/// neither copy is then known to be exact.
 ///
 /// Signing out, or in as another account, stops it with
 /// `SyncError::Cancelled`, whether it is running or still waiting for the
@@ -113,33 +140,49 @@ pub fn sync_remote(
     };
     let _one_at_a_time = SYNCING.lock();
     cancelled()?;
+    let lock = lock_library(db);
+    let sole = !matches!(lock, Some(None));
     settle_codecs_once(db);
 
-    let walked = sync::library_version(db, url);
-    let modified = client.library_modified(walked);
-    crate::remote::refusal::observe(client.auth(), &modified);
-    let version = modified
-        .inspect_err(|e| log::debug!("library version unavailable: {e}"))
-        .ok()
-        .flatten();
-    let library = if walk == Walk::IfChanged && version.is_some() && version == walked {
-        log::info!("library unchanged on the server; not walked");
-        let now = crate::clock::unix_secs();
-        sync::update_last_sync(db, url, username, now)?;
-        sync::SyncResult::default()
-    } else {
-        let library = sync::sync_library(db, client, url, username, progress, &running.cancel)
-            .inspect_err(|e| {
-                if let sync::SyncError::Subsonic(e) = e {
-                    crate::remote::refusal::observe_error(client.auth(), e);
-                }
-            })?;
-        if library.is_complete()
-            && let Some(version) = version
-        {
-            sync::set_library_version(db, url, username, version)?;
+    // A server whose extension list could not be read is asked as if it had
+    // said: only one that can tell gives a version to ask since. One that did
+    // not answer at all is not, which would only wait on it again, nor is any
+    // while another process may be syncing.
+    let tells = sole
+        && crate::remote::profile::for_sync(client)
+            .is_some_and(|p| p.may_offer(crate::remote::profile::CHANGES));
+    // Whether to go by the version `getIndexes` gives: not once the server
+    // has been asked what changed and only a walk will do, and never for a
+    // pull, which walks unless it learns what changed.
+    let mut by_version = matches!(walk, Walk::IfChanged);
+    let changed = if walk != Walk::Always && tells && sync::library_cursor(db, url).is_some() {
+        match sync::sync_changes(db, client, url, username, progress, &running.cancel) {
+            Ok(changed) => {
+                by_version = false;
+                changed
+            }
+            // Asked for something it could not answer just now: as for a
+            // server that cannot.
+            Err(sync::SyncError::Subsonic(e)) => {
+                log::warn!("could not read what changed in the library: {e}");
+                None
+            }
+            // Rolled back, and kept from stopping every later sync there too.
+            Err(sync::SyncError::Db(e)) => {
+                log::warn!("could not apply what changed in the library: {e}");
+                by_version = false;
+                None
+            }
+            Err(e @ sync::SyncError::Cancelled) => return Err(e),
         }
-        library
+    } else {
+        None
+    };
+    let library = match changed {
+        Some(library) => library,
+        None => walk_library(
+            db, client, by_version, tells, sole, url, username, progress, &running,
+        )?,
     };
     cancelled()?;
     // The apps show all of these as the sync's last phase, so each is timed:
@@ -183,4 +226,61 @@ pub fn sync_remote(
         dsp,
         after,
     })
+}
+
+/// Walk the server's library, unless `by_version` and it has not moved since
+/// the last complete walk. `tells` is false where the server is known not to
+/// offer `koanChanges`, and `sole` where another process may be syncing too.
+#[allow(clippy::too_many_arguments)]
+fn walk_library(
+    db: &Database,
+    client: &SubsonicClient,
+    by_version: bool,
+    tells: bool,
+    sole: bool,
+    url: &str,
+    username: &str,
+    progress: &(dyn Fn(crate::remote::sync::SyncProgress) + Sync),
+    running: &crate::remote::sync::Running,
+) -> Result<crate::remote::sync::SyncResult, crate::remote::sync::SyncError> {
+    use crate::remote::sync;
+    let walked = sync::library_version(db, url);
+    let modified = client.library_modified(walked);
+    crate::remote::refusal::observe(client.auth(), &modified);
+    let version = modified
+        .inspect_err(|e| log::debug!("library version unavailable: {e}"))
+        .ok()
+        .flatten();
+    if by_version && version.is_some() && version == walked {
+        log::info!("library unchanged on the server; not walked");
+        let now = crate::clock::unix_secs();
+        sync::update_last_sync(db, url, username, now)?;
+        return Ok(sync::SyncResult::default());
+    }
+    // Worth asking only of a server that answered the last request.
+    let before = if tells && version.is_some() {
+        client
+            .koan_changes(None)
+            .inspect_err(|e| log::debug!("library changes unavailable: {e}"))
+            .ok()
+    } else {
+        None
+    };
+    let library = sync::walk(db, client, url, username, progress, &running.cancel, sole)
+        .inspect_err(|e| {
+            if let sync::SyncError::Subsonic(e) = e {
+                crate::remote::refusal::observe_error(client.auth(), e);
+            }
+        })?;
+    if library.is_complete()
+        && let Some(version) = version
+    {
+        sync::set_library_version(db, url, username, version)?;
+        if library.metadata_failed == 0
+            && let Some(before) = before
+        {
+            sync::record_exact_walk(db, client, url, &before.version);
+        }
+    }
+    Ok(library)
 }

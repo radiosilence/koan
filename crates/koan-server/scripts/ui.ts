@@ -213,6 +213,11 @@ function render({ queue, cur, playing, track }: Player<UiTrack>) {
     el.hidden = !src;
     if (src && el.getAttribute("src") !== src) { el.classList.remove("missing"); el.src = src; }
   }
+  for (const el of all("[data-np=wash]")) {
+    if (track?.cover) el.dataset["wash"] = `${track.cover}&wash`;
+    else delete el.dataset["wash"];
+  }
+  document.querySelector(".wash")?.classList.toggle("still", !playing);
   for (const el of all("[data-np=len]")) el.textContent = fmt(track ? track.dur : 0);
   for (const el of all<HTMLInputElement>("input[data-ctl=seek]")) el.max = String(track ? track.dur : 0);
   for (const el of all<HTMLProgressElement>("progress[data-np=progress]")) el.max = track && track.dur ? track.dur : 1;
@@ -283,10 +288,11 @@ let lastSave = 0;
 function tick() {
   const { track } = player;
   const p = track ? player.position : 0;
-  for (const el of all("[data-np=pos]")) el.textContent = fmt(p);
+  const held = dragging();
+  for (const el of all("[data-np=pos]")) el.textContent = fmt(held ? held.valueAsNumber : p);
   for (const el of all<HTMLInputElement>("input[data-ctl=seek]")) {
-    if (el !== dragging()) el.value = String(p);
-    fill(el);
+    if (el !== held) el.value = String(p);
+    fill(el, player.buffered);
   }
   for (const el of all<HTMLProgressElement>("progress[data-np=progress]")) el.value = p;
   if (track && Date.now() - lastSave > 5000) { lastSave = Date.now(); save(p); }
@@ -341,11 +347,11 @@ const go = (href: string) => { if (href) window.dispatchEvent(new CustomEvent("k
 // right-click, a long press, or the row's ⋯ on a phone. Favourite, share and
 // forget press the row's or the page's own buttons, so they behave as those do.
 const menu = document.getElementById("track-menu");
-function item(label: string, run: () => void) {
+function item(label: string, run: () => void, named = false) {
   const b = document.createElement("button");
   b.type = "button";
-  b.className = "quiet";
   b.setAttribute("role", "menuitem");
+  if (named) b.className = "normal-case";
   b.textContent = label;
   b.addEventListener("click", () => { menu?.hidePopover(); run(); });
   return b;
@@ -381,10 +387,11 @@ function openMenu(li: HTMLElement, x: number, y: number) {
   // Each artist a collaboration credits, by name where there are several.
   const artists = creditOf(t).filter(({ href }) => href);
   for (const { text, href } of artists) {
-    places.push(item(artists.length === 1 ? "Go to Artist" : `Go to ${text}`, () => go(href)));
+    places.push(item(artists.length === 1 ? "Go to Artist" : `Go to ${text}`, () => go(href), artists.length > 1));
   }
   const about = t.properties ? [item("Properties…", () => go(t.properties))] : [];
   const head = document.createElement("p");
+  head.className = "heading";
   head.textContent = [t.title, t.artist].filter(Boolean).join(" · ");
   menu.replaceChildren(
     head,
@@ -424,6 +431,14 @@ document.addEventListener("pointerdown", (e) => {
   if (menu && !(e.target instanceof Node && menu.contains(e.target)) && closeMenu()) dismissed = true;
 }, true);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
+menu?.addEventListener("keydown", (e) => {
+  const items = [...menu.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  const at = items.findIndex((i) => i === document.activeElement);
+  const to = { ArrowDown: at + 1, ArrowUp: at > 0 ? at - 1 : -1, Home: 0, End: -1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  items.at(to % items.length)?.focus();
+});
 const menuRow = (e: Event) => e.target instanceof Element && e.target.closest<HTMLElement>("li[data-id]");
 document.addEventListener("contextmenu", (e) => {
   const li = menuRow(e);

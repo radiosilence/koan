@@ -9,8 +9,8 @@ use koan_kit::app::*;
 use crate::mirror::Mirror;
 use crate::theme::Tone;
 
-/// How long a notice stays, as the Mac's toast does.
-const SHOWN: Duration = Duration::from_secs(8);
+/// How long a notice stays, as the web UI's does.
+const SHOWN: Duration = Duration::from_secs(4);
 
 #[derive(Default)]
 pub struct Notice {

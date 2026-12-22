@@ -54,7 +54,7 @@ css:
 
 ### Colours
 
-Most apps override `--brand` alone, which keeps them recognisably one family. A site with an identity of its own overrides the neutrals too, after the import and in both schemes: `--bg`, `--surface`, `--rule`, `--hover`, `--ink`, `--strong` and `--muted`. Every control is drawn from them. Text in `--ink`, `--strong`, `--muted` and `--brand` should reach 4.5:1 on `--bg` and `--surface`. `--ok`, `--warn` and `--bad` are the theme's statuses, the same in every app.
+Most apps override `--brand` alone, which keeps them recognisably one family. A site with an identity of its own overrides the neutrals too, after the import and in both schemes: `--bg`, `--surface`, `--rule`, `--hover`, `--ink`, `--strong` and `--muted`. Every control is drawn from them. Text in `--ink`, `--strong`, `--muted` and `--brand` should reach 4.5:1 on `--bg` and `--surface`. Under `prefers-contrast: more` the kit raises its palette to 7:1; a site that overrides a colour does so there too. `--ok`, `--warn` and `--bad` are the theme's statuses, the same in every app.
 
 The browser's chrome takes its colour from the markup, so a site that overrides `--bg` gives `Head` the same two values: `kit::Head::new(css).grounds("#333333", "#ffffff")`.
 
@@ -105,31 +105,47 @@ Text is escaped wherever it lands. Markup is a separate type, built from a compo
 
 | Component | What it draws |
 |---|---|
-| `Button` | Every action. Its weight is its constructor (`primary`, `bordered`, `standard`, `quiet`, `link`, `over` for a control laid over a picture); `bad`, `fill`, `icon`, `icon_only`, `toggles`, `compact`, `busy`, `disabled` qualify it; one action says what it does: `post`, `get`, `href`, `opens`, `closes`, `submit`; `sends` makes a request submit a form's fields, and `in_place` makes a link load its page in place |
+| `Button` | Every action. Its weight is its constructor (`primary`, `bordered`, `standard`, `quiet`, `link`, `over` for a control laid over a picture); `bad`, `fill`, `icon`, `icon_only`, `toggles`, `compact`, `busy`, `disabled` qualify it; one action says what it does: `post`, `get`, `href`, `opens`, `closes`, `opens_menu`, `submit`; `sends` makes a request submit a form's fields, and `in_place` makes a link load its page in place |
 | `Link` | A link in the page's look, which can load its page in place and mark the page shown |
 | `Form` | A form's attributes for the app's own `<form>` (`post`, `get`, `plain`, `live`), and its submit |
 | `Field` | A label, a control and a note under it, linked by `aria-describedby`: `text`, `password`, `email`, `url`, `number`, `select`, `textarea`, `custom`; `hint`, `error`, `warning`; `short` for a few digits, `submits` to send its form on change, `clearable` for a box that sends it as cleared |
 | `Input`, `Select`, `Textarea` | The controls, alone or in a field; `inline` draws an input or a textarea as the text it holds, edited in place, and `heading` an input in the page heading's type |
 | `Combo` | A control joined to the button it feeds |
 | `Check`, `Toggle` | A box leading its words inline, alone (`bare`), or as a row of a list with a picture and a detail; a settings row with the box trailing. Each a checkbox or a radio |
+| `FilterField` | What narrows a list as it is typed: the search glyph, the words and a mark that clears them, with no box |
+| `Stepper`, `Slider` | A number between the buttons that step it; a value along a range, with how far what it moves through has arrived |
 | `RepeatField` | Rows of one input, sent under one name, which the kit adds, removes and fills from a paste of several values |
 | `Selection`, `SelectionCount`, `SelectionBar` | Rows to tick and act on together: a form whose select-all box, count and bar of actions (stuck to the window's foot while anything is ticked, an action for tagged rows only with `action_when`) follow its own boxes, and which refuses to send with none ticked |
 | `Status`, `Meter`, `Spinner` | A state in a tone, in words (`neutral` for one settled but not verified); progress as a hairline, named for a screen reader; the ensō, for anything on its way |
 | `Notice`, `Flash`, `Empty` | A message in place; one over the page; what stands where a list would be |
-| `Sheet`, `Confirm` | A dialog opened through `commandfor`, kept above an on-screen keyboard, whose body can load as it opens; the page's one sheet for asking before a change |
-| `Pairs`, `List`, `Disclosure`, `CopyField` | Labels and values, optional or from a template's loops; values someone else chose, each behind a marker; a summary, words or markup, that opens or loads; a value to copy, with a word or a glyph and what it is for, and `grows` to take its row's or column's room |
-| `Card` | One thing on a panel of its own, such as a download or a peer: its title, a status or a count at the far end, a line about it, and a mark along its edge when it wants a person |
+| `Sheet`, `Confirm` | A dialog opened through `commandfor`, kept above an on-screen keyboard, whose buttons stay in its head as the body scrolls beneath, and whose body can load as it opens; the page's one sheet for asking before a change |
+| `Menu` | Actions in a popover, opened by `Button::opens_menu`, with headings and separators; `manual` for one the page's script fills and places |
+| `Pill`, `Badge`, `Artwork` | A name in a collection, linked; a small fact set apart, or laid `over` a picture; a square picture over the ensō, which shows until it has loaded and where there is none |
+| `Choices` | A scrolling list of rows to choose from, each a button, a link or a ticked choice across the whole row, keeping its case |
+| `Pairs`, `List`, `Disclosure`, `CopyField` | Labels and values, optional or from a template's loops, and `stacked` for long labels; values someone else chose, each behind a marker; a summary, words or markup, that opens or loads; a value to copy, with a word or a glyph and what it is for, and `grows` to take its row's or column's room |
+| `Card` | One thing on a panel of its own, such as a download or a peer: its title, a status or a count at the far end, a line about it, and a mark along its edge when it wants a person or is the one in use; `heading` makes the title one of the page's headings |
 | `Time` | An instant, drawn in UTC and rewritten in the reader's zone: a date, a time, a clock or how long ago; or a counter of the time spent since it or left until it, stepping each second against the server's clock |
 | `Transfer`, `Units`, `size`, `rate` | Bytes on their way: a meter and a line of bytes done, rate and time left, moved from the rate between the server's readings and stopped at the total, at a rate of nought or two report intervals past the reading; timed from when the page received it, so the reader's clock does not matter. Its meter never runs back between readings while it moves. Moved by one script per page, which `server_clock()` on the `<body>` installs; a page's script can feed one too, by setting its `data-bytes`, `data-total`, `data-rate` and `data-at`. `size` and `rate` write sizes and rates in the same words, in steps of 1024; `Transfer::units(Units::Decimal)` and `Units::size` count in 1000s, for a page whose other sizes do |
 | `Tabs`, `Tab` | A row of addresses, each with a count, actions, a tone and a busy state; wrapped, or scrolled sideways (`scrolls`) for a navigation of more tabs than fit |
 | `Head`, `ImportMap`, `SkipLink`, `TopBar`, `Wordmark`, `Footer`, `Release` | The page around the content; the wordmark alone for a page without the bar |
+| `Wash` | The page's picture blurred to colour, drifting behind everything; see [the wash](#the-wash) |
 | `scrolls_into_view()` | The attribute that brings a region the server draws into view as it arrives |
 | `server_clock()` | What a page's `<body>` carries once: the server's clock for counters, and the script that moves transfers |
-| `icon::*` | The kōan icon set, `kit::icon::HEART.svg(15)` |
+| `icon::*` | The kōan icon set, `kit::icon::HEART.svg(15)`. In a button or a link a glyph answers the press with a motion that says what its verb does, and a toggle's two turn into each other (`motion.css`); neither needs script |
 
 The common props, on every component: `id`, `class` for the app's own layout utilities, `italic` for words set apart without a louder tone, `data`, `attr`, and `datastar` for a Datastar attribute the kit does not write. Every component also has `html` and `patch`, so a handler answers with one: `events([kit::Flash::ok("Saved.").patch().into()])`.
 
-Containers whose markup is one element and a class stay classes: `panel`, `rows` (`rows tight` for a dense listing), `dense`, `code`, `codes` (one-time codes to keep, selected whole), `qr` (a QR code's `<svg>`, dark on white in either scheme), `skeleton`, `prose` (Markdown rendered to HTML), `controls` (a row of controls as tall as the tallest) and `compact` (every control inside at the compact size).
+Containers whose markup is one element and a class stay classes: `panel`, `rows` (`rows tight` for a dense listing), `dense`, `code`, `codes` (one-time codes to keep, selected whole), `qr` (a QR code's `<svg>`, dark on white in either scheme), `skeleton`, `prose` (Markdown rendered to HTML), `controls` (a row of controls as tall as the tallest) `compact` (every control inside at the compact size), `section-title` (the heading of a section of a page) and `frost` (the ground of a fixed or sticky bar the page scrolls under, tinted and blurred, `frost foot` along the window's foot; it stays within the bar whatever its position).
+
+### The wash
+
+`kit::Wash::new()`, once, straight inside `<body>`, draws a picture's colours behind the page. The server makes them: `wash::Field` (the crate's `wash` feature) reduces a picture's pixels, a thumbnail's being enough, to 768 bytes worth keeping beside the picture's other facts, and draws from those the small PNG the page shows, with the colours already held where the theme's text reads over them in each scheme. The compositor magnifies and drifts it, so it costs no layout or paint.
+
+- **A page with one picture** needs no script: `Wash::new().picture(url, field.data_url(level))`.
+- **A page whose picture changes** loads the kit's script, `Head::wash("/assets/wash.js")`, routed to `koan_kit_web::wash::serve`. `data-wash="<url>"` on an element names the wash of the page's picture, or of an open dialog's; `data-wash-item="<url>"` on each picture in a listing names its own, and the one a third of the way down the window leads as the page scrolls. Each address serves `Field::png`. Pictures dissolve into each other, and a change part-way through another carries on from what is on screen.
+- **`Level`** is how much colour: `Record`, kōan's, for pages of text, or `Bright`, for an app whose pages are pictures. Draw the pictures for the level the `Wash` has. `Bright` moves `--muted`, `--brand`, `--ok`, `--bad` and `--warn` away from the ground where they would fall short over it; an app with an accent of its own gives it a value that reads there.
+
+It stands still under reduced motion or with the `still` class, is fainter with more contrast asked for, and is gone with less transparency.
 
 ### The compact size
 
@@ -149,7 +165,7 @@ A component with a slot takes its content as a prop, or from the template that p
 {% endfilter %}
 ```
 
-`Sheet`, `Disclosure`, `Notice`, `Empty`, `Pairs`, `Check`, `Toggle`, `Link` and `Field::custom` have a slot. A disclosure's block that opens with its own `<summary>` gives the summary too, and a pairs block holds `<dt>` and `<dd>` rows built with loops.
+`Sheet`, `Menu`, `TopBar`, `Disclosure`, `Notice`, `Empty`, `Pairs`, `List`, `Choices`, `Check`, `Toggle`, `Link` and `Field::custom` have a slot. A disclosure's block that opens with its own `<summary>` gives the summary too, and a pairs block holds `<dt>` and `<dd>` rows built with loops.
 
 ### Datastar
 
@@ -173,9 +189,9 @@ Every expression a component writes is the kit's own constant. A URL, a question
 @import "@radiosilence/koan-kit-web";
 ```
 
-Plain elements come out in the theme, and the classes the components use give the rest: the button weights, `field`, `combo`, `check`, `toggle`, `panel`, `notice`, `status`, `meter`, `spinner`, `pairs`, `list`, `prose`, `empty`, `qr`, `codes`, `tabs` and `tab`, `card`, `cover`, `skeleton`, `sheet` and its parts, `copy`, `repeat`, `topbar`, `footer`, `actions`, `controls`, `compact`, `skip`. A static site with markup of its own imports `@radiosilence/koan-kit-web/tokens.css` for the tokens alone. The package is published to GitHub Packages, so installing it needs a token with `read:packages`.
+Plain elements come out in the theme, and the classes the components use give the rest: the button weights, `field`, `combo`, `check`, `toggle`, `panel`, `notice`, `status`, `meter`, `spinner`, `pairs`, `list`, `prose`, `empty`, `qr`, `codes`, `tabs` and `tab`, `card`, `cover`, `skeleton`, `sheet` and its parts, `copy`, `repeat`, `topbar`, `frost`, `menu`, `filter`, `stepper`, `pill`, `badge`, `choices`, `artwork`, `section-title`, `footer`, `actions`, `controls`, `compact`, `skip`. A static site with markup of its own imports `@radiosilence/koan-kit-web/tokens.css` for the tokens alone. The package is published to GitHub Packages, so installing it needs a token with `read:packages`.
 
-Tailwind's palette, radii, shadows, blurs and type sizes are removed: `rounded-lg`, `shadow-xl`, `text-sm` and `bg-red-500` compile to nothing. What that cannot reach, such as `rounded-full` and arbitrary values, kit-check reports.
+Tailwind's palette, radii, shadows, blurs and type sizes are removed (the one blur is the kit's own `frost`): `rounded-lg`, `shadow-xl`, `text-sm` and `bg-red-500` compile to nothing. What that cannot reach, such as `rounded-full` and arbitrary values, kit-check reports.
 
 ## kit-check
 

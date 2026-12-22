@@ -69,23 +69,6 @@ struct MbUrl {
 struct MbRelease {
     #[serde(rename = "artist-credit", default)]
     artist_credit: Vec<MbCredit>,
-    #[serde(rename = "release-group")]
-    release_group: Option<MbReleaseGroup>,
-    #[serde(default)]
-    relations: Vec<MbRelation>,
-}
-
-#[derive(Debug, Deserialize)]
-struct MbReleaseGroup {
-    id: String,
-}
-
-/// What a release leads to: the album it is an edition of, and itself on
-/// Discogs.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct ReleaseLinks {
-    pub release_group: Option<String>,
-    pub discogs_release: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -183,31 +166,6 @@ pub fn release_artists(
         .collect())
 }
 
-pub fn release_links(
-    http: &reqwest::blocking::Client,
-    release_mbid: &str,
-) -> Result<ReleaseLinks, MusicBrainzError> {
-    let url = format!("{MB_BASE}/release/{release_mbid}?inc=release-groups+url-rels&fmt=json");
-    let resp = http.get(&url).header("User-Agent", USER_AGENT).send()?;
-    match resp.status().as_u16() {
-        503 => return Err(MusicBrainzError::RateLimited),
-        404 => return Err(MusicBrainzError::NotFound),
-        _ => {}
-    }
-    Ok(links(resp.error_for_status()?.json()?))
-}
-
-fn links(release: MbRelease) -> ReleaseLinks {
-    ReleaseLinks {
-        release_group: release.release_group.map(|group| group.id),
-        discogs_release: release
-            .relations
-            .into_iter()
-            .filter(|rel| rel.relation_type.as_deref() == Some("discogs"))
-            .find_map(|rel| rel.url?.resource.rsplit('/').next()?.parse().ok()),
-    }
-}
-
 /// An HTTP client carrying the User-Agent MusicBrainz requires.
 /// One client for the process, so its connections are reused across lookups;
 /// a clone shares them.
@@ -225,26 +183,6 @@ pub fn default_client() -> reqwest::blocking::Client {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_release_leads_to_its_group_and_its_discogs_page() {
-        let release = serde_json::json!({
-            "release-group": {"id": "group"},
-            "relations": [
-                {"type": "purchase for download", "url": {"resource": "https://x.bandcamp.com/1"}},
-                {"type": "discogs", "url": {"resource": "https://www.discogs.com/release/15231722"}},
-            ]
-        });
-        assert_eq!(
-            links(serde_json::from_value(release).unwrap()),
-            ReleaseLinks {
-                release_group: Some("group".into()),
-                discogs_release: Some(15231722),
-            }
-        );
-        let bare: MbRelease = serde_json::from_value(serde_json::json!({})).unwrap();
-        assert_eq!(links(bare), ReleaseLinks::default());
-    }
 
     #[test]
     fn test_deserialize_search_response() {

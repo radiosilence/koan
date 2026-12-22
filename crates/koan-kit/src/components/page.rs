@@ -277,7 +277,7 @@ impl RenderOnce for PageHeader {
             .w_full()
             .flex()
             .items_start()
-            .gap(look.spaced(18.0))
+            .gap(look.space(Space::L))
             .children(self.art)
             .child(
                 div()
@@ -285,7 +285,7 @@ impl RenderOnce for PageHeader {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .gap(look.spaced(6.0))
+                    .gap(look.space(Space::Xs))
                     .when(!self.lead.is_empty(), |d| {
                         d.child(
                             div()
@@ -373,7 +373,7 @@ impl PageHeader {
             .w_full()
             .flex()
             .flex_col()
-            .gap(look.spaced(10.0))
+            .gap(look.space(Space::S))
             .children(self.art)
             .child(title)
             .when(self.detail.is_some() || !self.badges.is_empty(), |d| {
@@ -465,46 +465,66 @@ impl PlayButton {
 impl RenderOnce for PlayButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = Look::of(window, cx);
-        let accent = look.color(crate::theme::Tone::Accent);
-        let hover = look.palette.hover.hsla();
+        // As a prominent button: filled with the accent, its glyph cut out of
+        // the fill, which dims under the pointer and further pressed.
+        let accent = look.text_color(crate::theme::Tone::Accent);
+        let bg = look.palette.bg.hsla();
         let loading = self.loading;
         // Either way there is nothing to press.
         let idle = loading || self.disabled;
-        // A press lifts the square's ground, as an outlined button's does.
+        let pointer = super::pointer(&super::child(&self.id, "pointer"), window, cx);
+        let (hovered, pressed) = {
+            let p = pointer.read(cx);
+            (p.hovered && !idle && !look.touch, p.pressed && !idle)
+        };
+        let hover = super::transition(super::child(&self.id, "hover-fill"), hovered, window, cx);
+        let press = super::transition(super::child(&self.id, "press-fill"), pressed, window, cx);
+        // A press lifts the square's ground, as a worded button's does.
         let answers = super::Answerer::of(&self.id, window, cx);
         let lifted = answers.layer(window, cx);
         let on_click = self.on_click.filter(|_| !idle).map(|on_click| {
-            let (answers, accent) = (answers.clone(), look.accent.hsla());
+            let answers = answers.clone();
             #[allow(clippy::arc_with_non_send_sync)] // handlers run on the main thread only
             let press: super::Handler<ClickEvent> = std::sync::Arc::new(move |e, window, cx| {
-                answers.start(super::Answer::Lift, accent, cx);
+                answers.start(super::Answer::Lift, bg, cx);
                 on_click(e, window, cx)
             });
             press
         });
-        super::accessible(
-            div().id(self.id),
-            gpui::Role::Button,
-            Some(self.label.clone()),
+        super::track(
+            super::accessible(
+                div().id(self.id),
+                gpui::Role::Button,
+                Some(self.label.clone()),
+            ),
+            &pointer,
         )
         .relative()
+        // Only the fill fades: GPUI fades each quad apart, which would blend
+        // the glyph into it.
+        .bg(if self.disabled {
+            accent.opacity(crate::theme::DISABLED_OPACITY)
+        } else {
+            accent
+        })
+        .child(super::fill(bg.opacity(0.1), &hover))
+        .child(super::fill(bg.opacity(0.1), &press))
         .children(lifted)
         .size(crate::theme::HIT)
         .flex_none()
         .flex()
         .items_center()
         .justify_center()
-        .border(look.hairline)
-        .border_color(accent)
         .aria_disabled(idle)
-        .when(self.disabled, |d| d.opacity(crate::theme::DISABLED_OPACITY))
-        .when(!idle, |d| d.cursor_pointer().active(move |s| s.bg(hover)))
+        .when(!idle, |d| d.cursor_pointer())
         .child(if loading {
-            super::Spinner::new(look.font_size(TypeRole::Body)).into_any_element()
+            super::Spinner::new(look.font_size(TypeRole::Body))
+                .color(bg)
+                .into_any_element()
         } else {
             crate::theme::KoanIcon::new(crate::theme::Icon::Play)
                 .points(PLAY_GLYPH * look.scale.size)
-                .color(look.text_color(crate::theme::Tone::Accent))
+                .color(bg)
                 .into_any_element()
         })
         .when_some(on_click, |d, on_click| {
@@ -515,7 +535,7 @@ impl RenderOnce for PlayButton {
 }
 
 /// Beside the header's play and quieter than it: the same tracks shuffled.
-/// The glyph in `muted`, 44 points to hit.
+/// The glyph in `muted`, in a glyph button's cell.
 #[derive(IntoElement)]
 pub struct ShuffleButton {
     id: ElementId,
@@ -595,7 +615,7 @@ impl RenderOnce for ShuffleButton {
         super::accessible(div().id(self.id), gpui::Role::Button, Some(help.clone()))
             .group(group.clone())
             .aria_disabled(disabled)
-            .size(crate::theme::HIT)
+            .size(look.icon_target())
             .flex_none()
             .flex()
             .items_center()

@@ -23,7 +23,7 @@
 //! rest.
 //!
 //! Under Reduce Motion a finger is still followed, and a release lands at
-//! once: the settle returns no wait.
+//! once: the settle returns no wait. Low Power Mode changes neither.
 
 use std::time::Duration;
 
@@ -33,15 +33,33 @@ use gpui::*;
 use super::layer::{AnimatedLayer, LAYER, standing};
 use super::physics::{Spring, rubber_band as rubber, rubber_band_travel as unrubber};
 use super::{Animated, AnimatedQuad, Ease, SHADED, ShaderProgram};
-use crate::theme::{KoanTheme, Motion};
+use crate::theme::Motion;
 
-/// Whether a settle moves, rather than landing at once.
+/// How long after a finger's step what it moves is still presented at every
+/// refresh. A write alone is shown by the window's next present, which a
+/// paced drift on the same screen (the wash) holds to its own slower rate;
+/// a finger's steps come closer together than this, so a drag keeps the
+/// display's rate, and one held still goes back to the drift's.
+const FOLLOWED: Duration = Duration::from_millis(100);
+
+/// Whether a settle moves, rather than landing at once. Low Power Mode does
+/// not still it, unlike motion for its own sake (`KoanTheme::motion_allowed`):
+/// a page let go carries on from the finger, as iOS's own does.
 fn moves(cx: &App) -> bool {
-    SHADED
-        && match cx.try_global::<KoanTheme>() {
-            Some(_) => KoanTheme::motion_allowed(cx),
-            None => !cx.reduce_motion(),
-        }
+    SHADED && !cx.reduce_motion()
+}
+
+/// `child` as the layer a finger's tracks move, by `program`. Whether a
+/// release settles is said once, as it starts (`moves`): a layer that took
+/// its motion for decoration would land it in Low Power Mode.
+fn moved(
+    animated: &Animated,
+    child: impl IntoElement,
+    program: &'static ShaderProgram,
+) -> AnimatedLayer {
+    AnimatedLayer::new(animated, child)
+        .program(program)
+        .informative()
 }
 
 /// How long a settle started now takes: `Motion::SETTLE`, or nothing where
@@ -78,6 +96,7 @@ impl Follow {
         let scale = window.scale_factor();
         self.0.hold(1, f32::from(by.x) * scale);
         self.0.hold(2, f32::from(by.y) * scale);
+        self.0.followed_for(FOLLOWED);
     }
 
     /// The offset easing from where it stands to `to`, on the quick-out over
@@ -159,7 +178,7 @@ impl Follow {
     /// since a finger holds it still away from its place. Mounted only while
     /// a finger or a settle moves it.
     pub fn layer(&self, child: impl IntoElement) -> AnimatedLayer {
-        AnimatedLayer::new(&self.0, child).program(&LAYER)
+        moved(&self.0, child, &LAYER)
     }
 
     /// The uniforms the layer reads, for an element that draws it.
@@ -1146,7 +1165,7 @@ impl RenderOnce for SwipeAction {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         div()
             .relative()
-            .child(AnimatedLayer::new(&self.follow.0, self.action).program(&SWIPE_ACTION))
+            .child(moved(&self.follow.0, self.action, &SWIPE_ACTION))
             .child(self.follow.layer(self.row))
     }
 }
@@ -1264,6 +1283,7 @@ impl Push {
     /// The progress standing where a finger has it.
     pub fn follow(&self, progress: f32) {
         self.0.hold(0, progress);
+        self.0.followed_for(FOLLOWED);
     }
 
     /// The progress carried from where it stands to `to` from rest; how long
@@ -1311,7 +1331,7 @@ impl Push {
 
     /// The page in front, laid out over the whole stage.
     pub fn front(&self, child: impl IntoElement) -> AnimatedLayer {
-        AnimatedLayer::new(&self.0, child).program(&PUSH_FRONT)
+        moved(&self.0, child, &PUSH_FRONT)
     }
 
     /// The page under, laid out over the whole stage, under `veil` (its
@@ -1320,7 +1340,7 @@ impl Push {
     pub fn under(&self, child: impl IntoElement, veil: Hsla, fades: bool) -> AnimatedLayer {
         self.0.set_color(0, veil);
         self.0.set(4, if fades { 1.0 } else { 0.0 });
-        AnimatedLayer::new(&self.0, child).program(&PUSH_UNDER)
+        moved(&self.0, child, &PUSH_UNDER)
     }
 }
 
@@ -1338,7 +1358,7 @@ mod tests {
 
     use gpui::{ScrollDelta, ScrollEvent, ScrollSource};
 
-    use super::{Animated, Duration, Elastic, HELD, PULL, Push, Refresh, rubber};
+    use super::{Animated, AnimatedQuad, Duration, Elastic, HELD, PULL, Push, Refresh, rubber};
 
     /// A release's curve starts at the finger's speed: its first slope over
     /// its average pace, which is `far` over its length.
@@ -1559,6 +1579,34 @@ mod tests {
         assert!(offset(&page, cx).y < px(-20.), "{:?}", offset(&page, cx));
     }
 
+    /// Low Power Mode stills decoration, not the way back of a page let go.
+    #[gpui::test]
+    fn a_page_let_go_in_low_power_mode_springs_back(cx: &mut TestAppContext) {
+        let (page, cx) = opened(3000., cx);
+        cx.update(|_, cx| crate::theme::KoanTheme::set_low_power(true, cx));
+        let at = Instant::now();
+        touch(TouchPhase::Started, 200., at, cx);
+        let at = drag(200., 260., 6, at, cx);
+        let pulled = page.read_with(cx, |page, _| page.elastic.follow.at().y);
+        assert!(pulled > 10., "{pulled}");
+        let lifted = Animated::now();
+        touch(TouchPhase::Ended, 260., at + FRAME * 10, cx);
+        let stands = |after: u64, cx: &mut VisualTestContext| {
+            page.read_with(cx, |page, _| {
+                let at = lifted + Duration::from_millis(after);
+                page.elastic.follow.animated().at(2, at)
+            })
+        };
+        assert!(
+            stands(0, cx) > pulled * 0.9,
+            "{} of {pulled}",
+            stands(0, cx)
+        );
+        let going = stands(150, cx);
+        assert!(going > 1. && going < pulled * 0.9, "{going} of {pulled}");
+        assert!(stands(5000, cx).abs() < 0.5, "{}", stands(5000, cx));
+    }
+
     #[gpui::test]
     fn a_fling_with_room_coasts_and_does_not_bounce(cx: &mut TestAppContext) {
         let (page, cx) = opened(200_000., cx);
@@ -1594,6 +1642,68 @@ mod tests {
         touch(TouchPhase::Started, 300., at, cx);
         drag(300., 200., 8, at, cx);
         assert!(give(&page, cx).0 < -30.);
+    }
+
+    /// What the window asks its display for once the frame's writes have been
+    /// shown: every refresh while a finger moves something, whatever slower
+    /// pace a drift beside it keeps, and that pace once the finger is still.
+    #[gpui::test]
+    fn a_page_under_a_finger_is_shown_at_every_refresh(cx: &mut TestAppContext) {
+        shown_at_every_refresh(false, cx);
+    }
+
+    /// Reduce Motion stills what moves by itself, not what a finger moves.
+    #[gpui::test]
+    fn a_page_under_a_finger_keeps_its_rate_under_reduce_motion(cx: &mut TestAppContext) {
+        shown_at_every_refresh(true, cx);
+    }
+
+    fn shown_at_every_refresh(reduce_motion: bool, cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_reduce_motion(reduce_motion));
+        const DRIFT: Duration = Duration::from_millis(33);
+        let drift = Animated::new();
+        drift.pace(DRIFT);
+        drift.run(true);
+        let push = Push::new();
+        let (_, cx) = cx.add_window_view(|_, _| Beside {
+            drift,
+            push: push.clone(),
+        });
+        cx.run_until_parked();
+        let cadence = |cx: &mut VisualTestContext| {
+            cx.update(|window, _| {
+                let (scene, now) = (window.rendered_scene(), Instant::now());
+                scene.take_shader_present(now);
+                scene.shader_cadence(now)
+            })
+        };
+        assert_eq!(groups(cx), 1, "the page is on screen");
+        assert_eq!(cadence(cx), Some(DRIFT));
+        for step in 1..=3 {
+            push.follow(step as f32 / 10.0);
+            assert_eq!(cadence(cx), Some(Duration::ZERO), "step {step}");
+        }
+        std::thread::sleep(super::FOLLOWED + FRAME);
+        // The present after it stops shows where it stands.
+        cadence(cx);
+        assert_eq!(cadence(cx), Some(DRIFT));
+    }
+
+    /// A page pushed over a stage with a drift behind it.
+    struct Beside {
+        drift: Animated,
+        push: Push,
+    }
+
+    impl Render for Beside {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let over = || div().absolute().inset_0();
+            div()
+                .relative()
+                .size_full()
+                .child(over().child(AnimatedQuad::new(&super::PULL_RING, &self.drift).size_full()))
+                .child(over().child(self.push.front(div().size_full().bg(gpui::black()))))
+        }
     }
 
     /// A sheet's body of `tall` points under a head, in a panel no taller

@@ -351,6 +351,7 @@ async fn ui_asset(Path(name): Path<String>, query: RawQuery) -> Response {
         "player.js" => asset(crate::share::ENGINE_JS, JS, query),
         "datastar.js" => askama_datastar::script::serve(query).await,
         "geist-mono.woff2" => kit::font::serve(query).await,
+        kit::wash::FILE => kit::wash::serve(query).await,
         other => crate::share::binary_asset(other).unwrap_or_else(not_found),
     }
 }
@@ -593,6 +594,8 @@ struct CoverQuery {
     /// The album's cover version, from `parts::covers`. With it the URL
     /// names these exact bytes, so the browser may keep them for good.
     v: Option<String>,
+    /// The cover's wash rather than the cover.
+    wash: Option<String>,
 }
 
 /// An album's cover at one of `covers::SIZES`, from the art embedded in the
@@ -602,6 +605,15 @@ async fn cover(
     Path(id): Path<i64>,
     axum::extract::Query(q): axum::extract::Query<CoverQuery>,
 ) -> Response {
+    if q.wash.is_some() {
+        let wash = blocking(move || {
+            let tracks = queries::tracks_for_album(&open(&s.pool)?.conn, id).logged()?;
+            let wash = s.covers.wash(&tracks)?;
+            Some(wash.png(kit::wash::Level::Record).into())
+        })
+        .await;
+        return crate::share::picture(wash, "image/png", q.v.is_some());
+    }
     let size = crate::covers::snap(q.size);
     let found = blocking(move || {
         let tracks = queries::tracks_for_album(&open(&s.pool)?.conn, id).logged()?;
@@ -610,9 +622,10 @@ async fn cover(
     .await;
     match found {
         Some(Some(art)) => crate::share::jpeg(Some(art), q.v.is_some()),
-        // A record with no artwork draws what the apps draw, not a broken
-        // image. Not kept for good: art added beside the files changes no
-        // track's mtime, so the URL stays the same when it arrives.
+        // A record with no artwork draws what the apps draw: over the page's
+        // own ensō, and on a lock screen, which has none. Not kept for good:
+        // art added beside the files changes no track's mtime, so the URL stays
+        // the same when it arrives.
         Some(None) => (
             [
                 (header::CONTENT_TYPE, "image/svg+xml"),

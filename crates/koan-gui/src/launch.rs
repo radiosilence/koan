@@ -10,6 +10,8 @@ use crate::platform::instance::{self, Launch, Opened};
 use crate::{app, platform, theme};
 
 pub fn run() {
+    // First: a process started to finish an update is not the app.
+    let entered = platform::update::enter();
     platform::logging::init();
     platform::runtime_files::adopt();
     let paths = instance::argv_paths();
@@ -75,7 +77,7 @@ pub fn run() {
             cx.update(|cx| {
                 // The platform restores the session; the window follows what
                 // that resolves to.
-                let restored = platform::init(&engine, opening, cx);
+                let restored = platform::init(&engine, opening, entered, cx);
                 app::start(engine, restored, cx);
             });
         })

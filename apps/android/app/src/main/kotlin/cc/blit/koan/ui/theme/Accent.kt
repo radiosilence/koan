@@ -127,7 +127,8 @@ data class KoanAccent(val dark: Shade, val light: Shade) {
             var y = 0.0
             var saturation = 0.0
             var total = 0.0
-            for (pixel in pixels) {
+            for (sample in pixels) {
+                val pixel = sleeveRgb(sample)
                 val (hue, sat, value) = hsb(
                     ((pixel shr 16) and 0xFF) / 255.0,
                     ((pixel shr 8) and 0xFF) / 255.0,

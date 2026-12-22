@@ -167,6 +167,9 @@ export function createKoan(
                   // strangers reach.
                   { name: "KOAN_SERVER__URL", value: `https://${conf.hostname}` },
                   { name: "KOAN_PUSH__ENABLED", value: String(conf.push.enabled) },
+                  ...(conf.metamuse
+                    ? [{ name: "KOAN_METAMUSE__URL", value: `http://${conf.metamuse.service}` }]
+                    : []),
                 ],
                 ports: [{ name: "api", containerPort: conf.api.port }],
                 readinessProbe: { tcpSocket: { port: "api" }, periodSeconds: 10 },
@@ -239,9 +242,17 @@ export function createKoan(
                 { protocol: "TCP", port: 53 },
               ],
             },
+            ...(conf.metamuse
+              ? [
+                  {
+                    to: [{ podSelector: { matchLabels: conf.metamuse.podLabels } }],
+                    ports: [{ protocol: "TCP", port: conf.metamuse.port }],
+                  },
+                ]
+              : []),
             // Artwork, lyrics and artist-info lookups are public
-            // services; nothing inside the cluster or a private network is
-            // koan's business.
+            // services; nothing else inside the cluster or a private network
+            // is koan's business.
             { to: [{ ipBlock: { cidr: "0.0.0.0/0", except: conf.networkPolicy.privateCidrs } }] },
           ],
         },

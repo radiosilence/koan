@@ -1,0 +1,1 @@
+- **SQLite.** Preserve the missing-track response for scrobble batches with rusqlite 0.44.

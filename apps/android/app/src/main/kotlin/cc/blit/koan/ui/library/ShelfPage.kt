@@ -88,9 +88,9 @@ private val Shelf.empty
         Shelf.Favourites -> "No favourites yet" to "Tap the heart on a track, record or artist to keep it here."
         Shelf.Recent -> "Nothing played lately" to "What you play shows up here."
         Shelf.Downloaded -> "Nothing on this device" to
-            "What can play here without the server: everything cached, saved or not. What is cached only to play goes when the cache needs the room; save it to keep it."
-        Shelf.Saved -> "Nothing saved yet" to
-            "Save a track, a record or an artist to keep it on this device. It downloads by itself, and stays until you unsave it."
+            "What can play here without the server: everything cached, offlined or not. What is cached only to play goes when the cache needs the room; offline it to keep it."
+        Shelf.Saved -> "Nothing offlined yet" to
+            "Offline a track, a record or an artist to keep it on this device. It downloads by itself, and stays until you unoffline it."
         is Shelf.Search -> "Nothing matches" to null
     }
 

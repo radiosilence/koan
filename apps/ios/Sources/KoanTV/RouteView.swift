@@ -87,7 +87,7 @@ private struct SectionPage: View {
         case .favourites: "Favourites"
         case .recentlyPlayed: "Recently Played"
         case .onDevice: "Downloaded"
-        case .saved: "Saved"
+        case .saved: "Offlined"
         case .playHistory: "History"
         case .downloads: "Downloads"
         case .playlist: ""

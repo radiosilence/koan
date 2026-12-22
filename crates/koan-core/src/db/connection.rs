@@ -24,6 +24,10 @@ pub enum DbError {
     /// play it from, and nothing to know it by again.
     #[error("a track needs a path or a server id")]
     NoSource,
+    /// SQLite ended a transaction part way through, as it does when it runs
+    /// out of disk. None of it was kept, and nothing more was written.
+    #[error("the database gave up a change part way through, and none of it was kept")]
+    TransactionLost,
     /// Smart playlist rules that do not compile; the message says why.
     #[error("invalid rules: {0}")]
     InvalidRules(String),
@@ -177,7 +181,7 @@ pub fn without_waiting<T, E: From<rusqlite::Error>>(
 
 /// Connection-scoped pragmas. Every connection needs these; none of them touch
 /// the file on disk, so they are cheap enough to repeat per connection.
-fn configure(conn: &Connection) -> Result<(), DbError> {
+pub(super) fn configure(conn: &Connection) -> Result<(), DbError> {
     // WAL mode for concurrent reads + single writer.
     conn.pragma_update(None, "journal_mode", "wal")?;
     conn.pragma_update(None, "foreign_keys", "on")?;

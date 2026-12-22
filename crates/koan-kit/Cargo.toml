@@ -28,13 +28,10 @@ parking_lot = "0.13"
 smallvec = "1"
 # A text field's word and character boundaries.
 unicode-segmentation = "1.13"
-# The updater: GitHub's releases, and each download checked against the
-# digest GitHub published.
+# The updater's releases and installs, which a sandboxed app's helper links
+# without the rest of the kit.
+koan-update = { path = "../koan-update" }
 log = "0.4"
-reqwest = { workspace = true }
-serde = { version = "1", features = ["derive"] }
-sha2 = "0.11"
-thiserror = "2"
 
 [[test]]
 name = "storybook"
@@ -46,6 +43,8 @@ gpui = { workspace = true, features = ["test-support", "bench-support"] }
 # The headless renderer the storybook and frame-timing examples draw with.
 gpui_platform = { workspace = true, features = ["test-support"] }
 serde_json = "1"
+# wgpu's WGSL front end, to parse the programs' shared WGSL as Linux does.
+naga = { version = "31", features = ["wgsl-in"] }
 
 # Reduce Motion, Increase Contrast, Reduce Transparency and Low Power Mode,
 # which GPUI does not read, and the notifications that say when one changes;

@@ -56,13 +56,13 @@ fn words(shelf: &ShelfKind) -> Words {
             title: "downloaded",
             icon: Icon::OnDevice,
             empty: "nothing on this device",
-            detail: "What can play here without the server: your library's files and everything cached, saved or not. What is cached only to play goes when the cache needs the room; save it to keep it.",
+            detail: "What can play here without the server: your library's files and everything cached, offlined or not. What is cached only to play goes when the cache needs the room; offline it to keep it.",
         },
         ShelfKind::Saved => Words {
-            title: "saved",
+            title: "offlined",
             icon: Icon::Saved,
-            empty: "nothing saved yet",
-            detail: "Save a track, a record or an artist to keep it on this device. It downloads by itself, and stays until you unsave it.",
+            empty: "nothing offlined yet",
+            detail: "Offline a track, a record or an artist to keep it on this device. It downloads by itself, and stays until you unoffline it.",
         },
         ShelfKind::Search { .. } => Words {
             title: "results",

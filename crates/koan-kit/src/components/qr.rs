@@ -25,14 +25,27 @@ impl QrCode {
         }
     }
 
-    /// The code drawn `side` across, inside a light quiet zone `margin` wide.
-    pub fn element(&self, side: Pixels, margin: Pixels) -> impl IntoElement + use<> {
+    /// How wide a code is drawn to be scanned from across a desk, in points at
+    /// 100 %.
+    pub const SIDE: f32 = 224.0;
+
+    /// The light border past the quiet zone.
+    const PADDING: Pixels = px(12.0);
+
+    /// The modules of light a reader needs round a code.
+    const QUIET: usize = 4;
+
+    /// The code drawn `side` across, its quiet zone and a 12-point light
+    /// border included.
+    pub fn element(&self, side: Pixels) -> impl IntoElement + use<> {
         let code = self.clone();
         canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
                 window.paint_quad(fill(bounds, rgb(0xFFFFFF)));
-                let module = (bounds.size.width - margin * 2.) / code.side.max(1) as f32;
+                let modules = code.side + Self::QUIET * 2;
+                let module = (bounds.size.width - Self::PADDING * 2.) / modules as f32;
+                let margin = Self::PADDING + module * Self::QUIET as f32;
                 let origin = bounds.origin + point(margin, margin);
                 for &(row, column, length) in code.runs.iter() {
                     let at = origin + point(module * column as f32, module * row as f32);

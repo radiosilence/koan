@@ -14,6 +14,8 @@ My philosophy is that you should lead with your opinions, but let people customi
 
 Because it grew organically, and I've insisted on staying compatible with OpenSubsonic, every part works on its own. You can use the desktop app with Navidrome. You can use the server with Arpeggi. Or you can use kōan all the way down and get the non-standard (sorry) features such as remote control. I think a shared standard like OpenSubsonic is incredibly important so everyone plays nicely together, but it shouldn't stop us experimenting to compete with how well the professional streaming platforms integrate.
 
+When controlling another player, the downloads view shows its progress for tracks in the shared library.
+
 One thing I've noticed: when you mix self-hosted apps with proprietary tech, say AirPlay from the fantastically solid play:Sub, you're treated as a second-class citizen. The audio has to stream over the wire from your phone, which is laggy. With kōan's remote features, the device you send it to plays its own copy.
 
 I did use AI-assisted coding for this project. I've been building fairly high-quality software for 20+ years, since long before AI existed, and I'd like to think the decisions reflect that rather than vibing slop. I probably could have written it myself, but I wanted to step back and be more of an architect, technical lead and product owner than the person typing out the code, as I'm just one person.
@@ -121,7 +123,7 @@ To run a server, play from Navidrome, or move off it, see the [documentation](ht
 
 `koan --headless`, or the container image, serves the library to everything else. See [Running a server](https://koan.rocks/docs/headless-server/), or [Migrating from Navidrome](https://koan.rocks/docs/migrating-from-navidrome/).
 
-- **A web UI** laid out for a phone and a desktop, with gapless playback in the browser.
+- **A web UI** laid out for a phone and a desktop, with gapless playback and download progress on the seek bar.
 - **Share links** whose pages play without an account and unfurl with their cover.
 - **An OpenSubsonic API**, so Subsonic apps play from it too, with favourites, ratings, bookmarks, saved play queues and transcoding to Opus, MP3 or AAC.
 - **Accounts** with API keys and app passwords, managed from the web UI or the apps, and web UI sign-in through an authenticating reverse proxy.
@@ -189,7 +191,7 @@ At [koan.rocks/docs](https://koan.rocks/docs/), rendered from [`docs/`](docs). S
 File -> Symphonia -> f32 samples -> rtrb ring buffer -> CoreAudio/cpal callback -> DAC
 ```
 
-Eight crates: `koan-core` (audio engine, player, database, indexer), `koan-tui` (Ratatui TUI, visualizers, media keys), `koan-server` (GraphQL, Subsonic REST, MCP), `koan-runtime` (`KoanEngine`, the facade every app drives), `koan-ffi` (its uniffi bindings for the iOS, tvOS and Android apps), `koan-gui` (the desktop app, in GPUI, on macOS and Linux), `koan-kit` (the desktop app's design system) and `koan-cli` (the `koan` binary). See [ARCHITECTURE.md](ARCHITECTURE.md) for the full technical manual.
+The crates: `koan-core` (audio engine, player, database, indexer), `koan-tui` (Ratatui TUI, visualizers, media keys), `koan-server` (GraphQL, Subsonic REST, MCP), `koan-runtime` (`KoanEngine`, the facade every app drives), `koan-ffi` (its uniffi bindings for the iOS, tvOS and Android apps), `koan-gui` (the desktop app, in GPUI, on macOS and Linux), `koan-kit` (the desktop app's design system), `koan-update` (its updater, apart from the interface) and `koan-cli` (the `koan` binary). See [ARCHITECTURE.md](ARCHITECTURE.md) for the full technical manual.
 
 The desktop app links the engine in-process through `koan-runtime` rather than talking to a server, and shares one library and config with the terminal UI. The iOS app ([`apps/ios`](apps/ios)) links it through `koan-ffi`; it asks iOS for each track's sample rate, so a USB DAC that supports the rate is switched to it and there is no resampling in koan or iOS; on any other route iOS resamples, and the format badge shows the rate the hardware runs at. The Apple TV app is the same again, built around the remote and mostly played to from a phone or a Mac; tvOS keeps app files only in a cache it may empty, so the configuration is mirrored into the app's preferences, which survive. The Android app ([`apps/android`](apps/android)) is Compose over the same core, loading `koan-ffi` through uniffi's Kotlin bindings.
 

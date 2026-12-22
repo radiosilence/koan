@@ -1,0 +1,5 @@
+{#- A small fact set apart, led by a glyph or said by one alone, which is then named. -#}
+<span class="badge{{ attrs.classes() }}"{% if icon_only %} title="{{ text }}"{% endif %}{{ attrs }}>
+{%- if let Some(glyph) = icon %}{% if icon_only %}{{ glyph.svg(12).label(text) }}{% else %}{{ glyph.svg(12) }}{% endif %}{% endif -%}
+{%- if !icon_only %}{{ text }}{% endif -%}
+</span>

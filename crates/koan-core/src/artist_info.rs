@@ -1,6 +1,6 @@
 //! An artist's biography and photograph.
 //!
-//! Resolved by identity rather than by name: the artist's MusicBrainz id, the
+//! Resolved by identity rather than by name alone: the artist's MusicBrainz id, the
 //! Wikidata item MusicBrainz links it to, and from there the Wikipedia article
 //! and the Commons image. A name search picks the wrong one of several bands
 //! sharing a name, and a biography of the wrong band is worse than none.
@@ -13,7 +13,8 @@
 //! An artist synced from a koan server offering `koanArtistInfo` is asked of
 //! the server, which resolves its whole library ahead of time; the device
 //! resolves it itself only when the server cannot be reached. Everything else
-//! is resolved here, ahead of time too: the walk (`start`) goes through the
+//! is resolved here, by metamuse where this device or its server has one and
+//! otherwise, or when it fails, at MusicBrainz and Wikimedia. Ahead of time too: the walk (`start`) goes through the
 //! library's artists that have a MusicBrainz id, newest first, at a pace
 //! MusicBrainz and Wikimedia allow, and keeps each photograph on disk.
 
@@ -30,6 +31,7 @@ use crate::db::connection::DbError;
 use crate::db::pool::Pool;
 use crate::db::queries::{library_written, prune_stranded_artists};
 use crate::remote::client::{SubsonicClient, SubsonicError};
+use crate::remote::metamuse;
 use crate::remote::musicbrainz::{self, MusicBrainzError};
 use crate::remote::wikimedia::{self, WikimediaError};
 
@@ -180,7 +182,15 @@ fn fetch_since(
         return Ok(held);
     };
 
-    let found = look_up(&subject, now, asker == Asker::Page);
+    // Looked up again because the address held is dead, which metamuse may
+    // hold as well.
+    let patience = (!again).then_some(match asker {
+        // Somebody is waiting, an app with its own time limit among them, and
+        // the lookup from here is still to come.
+        Asker::Page | Asker::Client => Duration::from_secs(6),
+        Asker::Walk => Duration::from_secs(30),
+    });
+    let found = look_up(&subject, now, asker == Asker::Page, patience);
     if let Ok((_, Some(mbid))) = &found
         && subject.mbid.is_none()
     {
@@ -437,6 +447,17 @@ fn sweep_photos(conn: &Connection) {
 
 // --- The walk ----------------------------------------------------------------
 
+/// Has the walk look again for the artists and albums nothing was found for:
+/// there is somewhere new to ask.
+pub fn ask_misses_again(pool: &Pool) -> Result<(), ArtistInfoError> {
+    pool.get()?.conn.execute_batch(
+        "UPDATE artist_info SET fetched_at = 0 WHERE bio IS NULL AND image_url IS NULL;
+         UPDATE album_info SET fetched_at = 0 WHERE about IS NULL;",
+    )?;
+    wake();
+    Ok(())
+}
+
 /// How far the walk has got through the artists it found to look up, while
 /// it runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -518,7 +539,6 @@ fn run() {
     loop {
         crate::quiet::wait_until_awake();
         let generation = WAKE.generation();
-        // Albums after artists, on the one thread: both ask MusicBrainz.
         let ended = match walk(crate::db::pool::shared()) {
             Ended::Through => crate::album_info::walk(crate::db::pool::shared()),
             ended => ended,
@@ -709,6 +729,9 @@ struct Subject {
     mbid: Option<String>,
     /// One of the artist's releases, for finding their id through its credits.
     release: Option<String>,
+    /// Titles of their records, the most telling first, where they have no id
+    /// of their own. A release's may lead nowhere.
+    albums: Vec<String>,
 }
 
 /// `None` when the artist is not one this can look up at all.
@@ -738,30 +761,69 @@ fn subject(conn: &Connection, artist_id: i64) -> rusqlite::Result<Option<Subject
             )
             .optional()?,
     };
+    // A title in brackets is often one MusicBrainz lists without them, and a
+    // long title is shared with fewer other artists.
+    let albums = if mbid.is_some() {
+        Vec::new()
+    } else {
+        conn.prepare_cached(
+            "SELECT DISTINCT title FROM albums WHERE artist_id = ?1 AND TRIM(title) <> ''
+              ORDER BY INSTR(title, '(') + INSTR(title, '[') > 0, LENGTH(title) DESC, title
+              LIMIT ?2",
+        )?
+        .query_map(params![artist_id, metamuse::MAX_ALBUMS as i64], |row| {
+            row.get(0)
+        })?
+        .collect::<Result<_, _>>()?
+    };
     Ok(Some(Subject {
         name,
         mbid,
         release,
+        albums,
     }))
 }
 
 /// The network half: what was found, with every field empty when nothing
-/// was, and the MusicBrainz id it resolved.
+/// was, and the MusicBrainz id it resolved. `patience` is how long metamuse is
+/// waited for, or `None` not to ask it.
 fn look_up(
     subject: &Subject,
     now: i64,
     by_name: bool,
+    patience: Option<Duration>,
 ) -> Result<(ArtistInfo, Option<String>), ArtistInfoError> {
     let mb = musicbrainz::default_client();
-    let mbid = match &subject.mbid {
+    let mut mbid = match &subject.mbid {
         Some(mbid) => Some(mbid.clone()),
-        None => resolve_mbid(&mb, subject, by_name)?,
+        None => by_release(&mb, subject)?,
     };
 
     let mut info = ArtistInfo {
         fetched_at: now,
         ..Default::default()
     };
+    let who = match &mbid {
+        Some(mbid) => Some(metamuse::Who::Id(mbid)),
+        None => by_name.then_some(metamuse::Who::Named {
+            name: &subject.name,
+            albums: &subject.albums,
+        }),
+    };
+    if let Some((who, patience)) = who.zip(patience) {
+        let answer = ask_metamuse(who, patience);
+        mbid = mbid.or(answer.mbid);
+        if let (Some(found), Some(_)) = (answer.artist, &mbid) {
+            info.bio = Some(found.bio);
+            info.bio_url = Some(found.bio_url).filter(|url| !url.is_empty());
+            info.image_url = Some(found.image_url);
+            info.image_credit = found.image_credit;
+            return Ok((info, mbid));
+        }
+    }
+    if mbid.is_none() && by_name {
+        mbid = by_search(&mb, &subject.name)?;
+    }
     let Some(mbid) = mbid else {
         return Ok((info, None));
     };
@@ -791,29 +853,63 @@ fn look_up(
     Ok((info, Some(mbid)))
 }
 
-/// Find the artist's MusicBrainz id without one on the row.
-///
-/// Through one of their releases first: an album synced from a server, or
-/// scanned from tags that carry `MUSICBRAINZ_ALBUMID`, names its artists by id,
-/// so there is nothing to guess. A name search is the last resort, made only
-/// when `by_name` allows it, and only an exact, unique match is taken.
-fn resolve_mbid(
+/// The server's metamuse, or this device's where no server keeps one. Nothing
+/// where there is none, or it failed: the artist is then looked up from here.
+fn ask_metamuse(who: metamuse::Who, patience: Duration) -> metamuse::Answer {
+    let own = &crate::config::Config::cached().metamuse;
+    let answer = if let Some(server) = metamuse::keeper() {
+        server
+            .koan_metamuse_artist(who)
+            .map(from_keeper)
+            .map_err(|e| e.to_string())
+    } else if own.is_set() {
+        metamuse::artist(own, who, patience).map_err(|e| e.to_string())
+    } else {
+        return metamuse::Answer::default();
+    };
+    answer.unwrap_or_else(|e| {
+        log::info!("metamuse, for {who:?}: {e}; looking it up from here");
+        metamuse::Answer::default()
+    })
+}
+
+fn from_keeper(answer: crate::remote::client::SubsonicArtistInfo) -> metamuse::Answer {
+    let filled = |text: Option<String>| text.filter(|t| !t.trim().is_empty());
+    let artist = filled(answer.biography)
+        .zip(filled(answer.large_image_url))
+        .map(|(bio, image_url)| metamuse::Artist {
+            bio,
+            bio_url: answer.koan_bio_url.unwrap_or_default(),
+            image_url,
+            image_credit: answer.koan_image_credit,
+        });
+    metamuse::Answer {
+        mbid: filled(answer.music_brainz_id),
+        artist,
+    }
+}
+
+/// The artist's MusicBrainz id through one of their releases: an album synced
+/// from a server, or scanned from tags that carry `MUSICBRAINZ_ALBUMID`, names
+/// its artists by id, so there is nothing to guess.
+fn by_release(
     mb: &reqwest::blocking::Client,
     subject: &Subject,
-    by_name: bool,
 ) -> Result<Option<String>, ArtistInfoError> {
-    let name = &subject.name;
-    if let Some(release) = &subject.release {
-        throttle();
-        let credits = when_busy(|| musicbrainz::release_artists(mb, release))?;
-        if let Some(mbid) = credited(&credits, name) {
-            return Ok(Some(mbid));
-        }
-    }
-    if !by_name {
+    let Some(release) = &subject.release else {
         return Ok(None);
-    }
+    };
+    throttle();
+    let credits = when_busy(|| musicbrainz::release_artists(mb, release))?;
+    Ok(credited(&credits, &subject.name))
+}
 
+/// The artist's MusicBrainz id by name: the last resort, where only an exact,
+/// unique match is taken.
+fn by_search(
+    mb: &reqwest::blocking::Client,
+    name: &str,
+) -> Result<Option<String>, ArtistInfoError> {
     throttle();
     let results = when_busy(|| musicbrainz::search_artist(mb, name, 5))?;
     let mut exact = results
@@ -889,9 +985,7 @@ fn store(conn: &Connection, artist_id: i64, info: &ArtistInfo) -> rusqlite::Resu
 /// time: a page opened then would otherwise show nothing until its next
 /// visit. Only the request that was refused is repeated, not the look-up
 /// around it.
-pub(crate) fn when_busy<T>(
-    request: impl Fn() -> Result<T, MusicBrainzError>,
-) -> Result<T, MusicBrainzError> {
+fn when_busy<T>(request: impl Fn() -> Result<T, MusicBrainzError>) -> Result<T, MusicBrainzError> {
     let mut answer = request();
     for wait in [2, 4] {
         if !matches!(answer, Err(MusicBrainzError::RateLimited)) {
@@ -906,7 +1000,7 @@ pub(crate) fn when_busy<T>(
 
 /// MusicBrainz allows one request a second per client, and paging through
 /// artists quickly would otherwise exceed it.
-pub(crate) fn throttle() {
+fn throttle() {
     static LAST: LazyLock<parking_lot::Mutex<Option<Instant>>> =
         LazyLock::new(|| parking_lot::Mutex::new(None));
     let mut last = LAST.lock();

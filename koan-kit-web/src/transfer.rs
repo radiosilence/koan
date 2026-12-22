@@ -24,7 +24,7 @@ use askama::Template;
 use crate::arg::Text;
 use crate::attrs::{Attrs, component};
 use crate::status::{Meter, Tone};
-use crate::time::{Epoch, span};
+use crate::time::Epoch;
 
 /// How often a transfer is read, unless [`Transfer::every`] says otherwise.
 const REPORT: Duration = Duration::from_secs(1);
@@ -53,15 +53,15 @@ pub(crate) const MOVE: &str = concat!(
     "window.kitTransfer ??= (k => (",
     "k.size = (b, m) => (m = +m || 1024, (u => u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][u]",
     " : Math.floor(b) + ' B')([1, 2, 3, 4].filter(u => b >= m ** u - m ** (u - 1) / 20).length)),",
-    " k.span = ms => (s => s < 60 ? s + 's' : (m => m < 60 ? m + 'm ' + String(s % 60).padStart(2, '0') + 's'",
-    " : Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm')(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))),",
+    " k.eta = s => s < 60 ? s + ' s' : s <= 3540 ? Math.ceil(s / 60) + ' min'",
+    " : (s => Math.floor(s / 3600) + ' h' + (m => m ? ' ' + m + ' min' : '')(Math.floor(s % 3600 / 60)))(Math.max(s, 3600)),",
     " k.put = (e, v) => e && e.textContent != v && (e.textContent = v),",
     " k.f = (t, say) => (d => (b => (n => (r => (h => (seen => (s => (x => (",
     "(p => p && (n ? (p.max != n && (p.max = n), p.value != x && (p.value = x)) : p.hasAttribute('value') && p.removeAttribute('value')))(t.querySelector('progress')),",
     " (say || !(r > 0 && s < h && !(n && x >= n))) && (k.put(t.querySelector('[data-kit-done]'), n ? k.size(x, d.base) : ''),",
     " k.put(t.querySelector('[data-kit-of]'), n ? ('wordOf' in d ? d.wordOf : 'of {}').replace('{}', k.size(n, d.base)) : ''),",
     " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? ('wordRate' in d ? d.wordRate : '{}/s').replace('{}', k.size(r, d.base)) : ''),",
-    " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? ('wordLeft' in d ? d.wordLeft : '{} left').replace('{}', k.span((n - x) / r * 1000)) : '')),",
+    " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? ('wordLeft' in d ? d.wordLeft : '{} left').replace('{}', k.eta(Math.ceil((n - x) / r))) : '')),",
     " r > 0 && s < h && !(n && x >= n)))",
     "((v => (f => (t._kitfloor = {n: n, b: b, x: r > 0 && s < h && f && f.n == n && b >= f.b && f.x > v && !(n && f.x >= n) ? f.x : v}).x)(t._kitfloor))",
     "((v => n ? Math.min(n, v) : v)(r > 0 ? b + r * Math.min(s, h) / 1000 : b))))",
@@ -239,8 +239,8 @@ impl<'a> Transfer<'a> {
 
     /// The line's words, for a page in another language than English: the total, read on from the bytes done
     /// (`"of {}"`), the rate (`"{}/s"`) and the time left (`"{} left"`), `{}` standing for the figure. The mover writes
-    /// them too, as it advances the line. The figures stay the kit's: sizes in its [`Units`] and spans in `s`, `m`
-    /// and `h`.
+    /// them too, as it advances the line. The figures stay the kit's: sizes in its [`Units`] and the
+    /// time left in `s`, `min` and `h`.
     pub fn words(
         mut self,
         of: impl Into<Text<'a>>,
@@ -315,12 +315,27 @@ impl<'a> Transfer<'a> {
         if self.rate == 0 || self.total == 0 || self.bytes >= self.total {
             return String::new();
         }
-        let millis = u128::from(self.total - self.bytes) * 1000 / u128::from(self.rate);
         self.word(
             2,
             "{} left",
-            &span(i64::try_from(millis).unwrap_or(i64::MAX)),
+            &eta((self.total - self.bytes).div_ceil(self.rate)),
         )
+    }
+}
+
+/// How long a transfer has left, said roughly: `40 s`, `12 min`, `1 h 20 min`. What rounds up to 60 minutes is an hour.
+/// [`MOVE`]'s `k.eta` is the same rule.
+fn eta(seconds: u64) -> String {
+    match seconds {
+        0..60 => format!("{seconds} s"),
+        60..=3540 => format!("{} min", seconds.div_ceil(60)),
+        _ => {
+            let seconds = seconds.max(3600);
+            match (seconds / 3600, seconds % 3600 / 60) {
+                (hours, 0) => format!("{hours} h"),
+                (hours, minutes) => format!("{hours} h {minutes} min"),
+            }
+        }
     }
 }
 
@@ -340,6 +355,21 @@ mod tests {
         assert_eq!(size(12_900_000_u64), "12.3 MB");
         assert_eq!(size(3 * 1024_u64.pow(3)), "3.0 GB");
         assert_eq!(size(2000 * 1024_u64.pow(4)), "2000.0 TB");
+    }
+
+    #[test]
+    fn the_time_left_never_reads_sixty_minutes() {
+        for (seconds, said) in [
+            (59, "59 s"),
+            (60, "1 min"),
+            (3540, "59 min"),
+            (3541, "1 h"),
+            (3599, "1 h"),
+            (3650, "1 h"),
+            (3660, "1 h 1 min"),
+        ] {
+            assert_eq!(eta(seconds), said);
+        }
     }
 
     #[test]
@@ -373,7 +403,7 @@ mod tests {
             "{html}"
         );
         assert!(
-            html.contains("<span data-kit-left>30s left</span>"),
+            html.contains("<span data-kit-left>30 s left</span>"),
             "{html}"
         );
         assert!(
@@ -381,6 +411,19 @@ mod tests {
             "{html}"
         );
         assert!(!html.contains("data-every"), "{html}");
+    }
+
+    #[test]
+    fn the_time_left_is_said_roughly() {
+        for (seconds, said) in [
+            (40, "40 s"),
+            (60, "1 min"),
+            (700, "12 min"),
+            (3600, "1 h"),
+            (4800, "1 h 20 min"),
+        ] {
+            assert_eq!(eta(seconds), said);
+        }
     }
 
     #[test]
@@ -481,7 +524,7 @@ mod tests {
             "data-word-of=\"von {}\" data-word-rate=\"{} pro s\" data-word-left=\"noch {}\"",
             "<span data-kit-of>von 40.0 MB</span>",
             "<span data-kit-rate>1.0 MB pro s</span>",
-            "<span data-kit-left>noch 30s</span>",
+            "<span data-kit-left>noch 30 s</span>",
         ] {
             assert!(html.contains(part), "{part}: {html}");
         }

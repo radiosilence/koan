@@ -1,5 +1,95 @@
 # Changelog
 
+## 0.24.1
+
+### Fixed
+
+- **Wordmark examples.** The top bar examples and their tests use the spelling dïther.
+
+## 0.24.0
+
+### Added
+
+- **`Wash`:** a picture's colours behind the page, drifting, drawn by the compositor. `wash::Field` (the `wash` feature) makes them on the server, and `Head::wash` loads the script that follows the page's pictures, dissolving from one to the next as the page scrolls.
+- **Glyphs answer a press.** A glyph in a button or a link moves as its verb means once it is let go: a download drops, a share lifts, a bin squeezes thin, a rescan turns, an arrow steps the way it points. The motions are koan-kit's, in CSS alone, and stand still under reduced motion.
+
+### Changed
+
+- **A toggle's glyphs turn into each other** rather than swapping: play folds into pause, a heart fills, and a copy button's tick is drawn along its stroke.
+
+### Upgrading
+
+- A `.pressed` glyph an app writes beside another by hand is no longer hidden by the kit. Give the button `toggles`, or put the two in a `.swap`.
+
+## 0.23.0
+
+### Added
+
+- **`Badge`:** a small fact set apart, such as a format or a length, in the accent where it is a match. `over` lays it on a picture, and `icon_only` is a glyph named for a screen reader.
+- **`Choices`:** a scrolling list of rows to choose from, such as a picker's folders. Each is a button, a link or a `Check` drawn across the whole row, and keeps its case, since it names a thing. Apps restyled a quiet button into one, which lowercased the names.
+- **`TopBar::bare`:** a bar with no wordmark.
+- **`Slider::over`,** for a player's bar over a video: on a veil of the ground with a heavier track in the ink, so the track and how much has arrived read on a bright picture. **`Slider::stepless`** writes `step="any"`.
+- **`Pairs::stacked`:** each label over its value, for labels that are sentences and values that want the whole width.
+- **`Card::heading(level)`:** the title as a heading, 2 to 6, drawn the same at every level and in its own case.
+- **`Card::edge(tone)`:** the mark along a card's edge in any tone, such as `Tone::Ok` for the one in use. `tone` still marks only the tones that want attention, so a list can pass each card's own.
+
+- **`Card::within(label, href)`,** links before the title for a thing named by its path, and **`Card::new_tab`,** for a title that leads to another site.
+
+### Changed
+
+- **`Card::status` adds a status** rather than replacing the one given before, for a card that stands in more than one way.
+- **A sheet's buttons are in its head, after the title,** in `Confirm` and in a `Sheet` with actions: cancel, compact, then the verb. The head stays in place, frosted, as the rest scrolls beneath it, so a question can be answered however long its detail is. Where the title would be squeezed the buttons take a line under it. A sheet that is still loading keeps the button that closes it in reach. Opening one focuses what its body marks `autofocus`, or its `close`, or its title, and never an action.
+- **Fields stand on a weaker veil in the dark scheme,** 3.5% white and 5.5% under the pointer, from 7% and 11%: a placeholder on the page is at least 4.5:1 on either, where it was 4.3 and 3.8. In a panel it is still short of that, at about 4.1 and 3.8.
+- **The frost is tinted with the ground as well as blurred:** by 45%, and by 75% under the top bar. Under a blur alone, a card passing beneath the bar in the dark scheme left the version's fine print at 2.9:1; it now stays above 4.5:1.
+
+### Fixed
+
+- **Long labels in `Pairs` no longer run off a phone's screen.** They wrap once they take half the width.
+- **`.frost` on an element that is not positioned covered the window.** It now stays within its element.
+
+### Upgrading
+
+- A test that looks for a sheet's actions in a `<footer>` finds them in its `<header>`, in `.actions`. `dialog.sheet > footer` has no rules now: a page that writes a sheet by hand moves its buttons into the head, and gives the head the class `frost`.
+- A cancel given to a sheet as an action can be its `close` instead, which is drawn compact and leads.
+- An app that sets `--field` and `--field-hover` should check its placeholders against them.
+
+## 0.22.0
+
+The look is brought level with koan-kit's, so a page and a window of the same app are drawn to the same measures.
+
+### Added
+
+- **`Menu`:** rows of actions in a popover, opened by `Button::opens_menu(id)`, with headings, separators and the arrow keys. `manual` leaves its rows, its place and its opening to the page's own script.
+- **`FilterField`:** the search glyph, what is typed and a mark that clears it, with no box; Escape empties it.
+- **`Stepper`:** a number between two buttons that step it, each disabled at its end of the range.
+- **`Slider`:** a range with the part done in the accent, the rest of what it moves through fainter past its `reach`, and a square thumb while it is in use.
+- **`Pill`:** a glyph and a name, linked, for a thing with no picture worth drawing.
+- **`Artwork`:** a square picture with the ensō behind it, which shows while the picture loads, where it failed and where there is none. `scripted` is one the page's script fills.
+- **`Pairs::dense`:** labels and values in `fine`, for technical detail.
+- **`.section-title`,** the heading of a section of a page, and `hr` as a divider.
+- **`.frost`,** and `.frost.foot` for a bar along the window's foot: the blurred ground of a bar a page scrolls beneath, clear while nothing is under it. The top bar has it. It is the ground, opaque, where less transparency is asked for, and stands throughout in a browser without scroll timelines.
+- **A palette for `prefers-contrast: more`:** text at 7:1 on the ground and on a panel, and hairlines of 2px. An app whose `--brand` falls short of that gives it a value there too.
+- **Tokens:** `--selection` and `--on-selection`, `--field` and `--field-hover`, `--hairline`, the `ease-out` and `ease-in-out` curves, and `--duration-leave` and `--duration-normal`.
+
+### Changed
+
+- **A page's title is `title`,** at every width, where it was `display` away from a phone. `text-display font-thin` is for the one largest thing on a site, such as its name. An `h2` is extra light, and an `h3` is in `fine` and `ink`.
+- **Fields have a ground and no outline,** a shade stronger under the pointer, with 12px at each side. A field's label is in `body`, 8px above it. A select's mark is the set's `chevron-up-down`.
+- **A state shows at once and fades as it leaves,** over 130ms: buttons, links, fields, checks and tabs. Nothing fades under reduced motion.
+- **The top bar has no rule under it,** and its row of tabs on a phone none over it.
+- **Tabs lose the rule under their row.** The current one is in `ink` over a 1px accent underline, and they stand 18px apart.
+- **An icon button lights its glyph** and has no ground under the pointer. Its target is 44px under a finger.
+- **Sheets are padded 16px,** stand at most 80% of the window tall, and dim the page less. In `Confirm`, cancel is a compact bordered button, and a destructive yes is compact and outlined.
+- **Panels are padded 16px,** the selection bar runs the full width under a rule along its top, a dense table's header is in `fine`, and an empty state's glyph is 28px.
+- **`Transfer` says the time left roughly,** as `40 s`, `12 min` or `1 h 20 min`.
+- **An expression given twice runs twice.** A `.datastar()` of a name already given, or one that a `Slider`, `Stepper`, `Menu` or `FilterField` writes itself, joins the other in one attribute, where the browser kept the first and dropped the second. Two that cannot be joined, such as two values for `show`, panic.
+- **`control` text has a line height of 1.3.**
+
+### Upgrading
+
+- A page whose `h1` was sized by the app drops the override. Sections of a page headed by a plain `h2` take `class="section-title"`.
+- A test that reads `Transfer`'s time left expects the new words.
+
 ## 0.21.0
 
 ### Added

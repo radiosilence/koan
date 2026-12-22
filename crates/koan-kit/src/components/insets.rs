@@ -12,8 +12,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, Global, IntoElement, ParentElement, Pixels, RenderOnce, Styled, Window, WindowId, canvas,
-    div, px,
+    App, Global, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Styled,
+    Window, WindowId, canvas, div, px,
 };
 
 use super::{Animated, AnimatedQuad, CursorSpot, Ease, SHADED, ScrollSource, ShaderProgram};
@@ -180,6 +180,18 @@ fn set_page_insets(insets: PageInsets, window: &mut Window, cx: &mut App) {
     window.on_next_frame(|window, _| window.refresh());
 }
 
+/// `bar`, something a shell draws over its pages, taking the pointer from
+/// the page under it. Not while something is dragged: a drag held at the end
+/// of a page's list is over the bar or the foot, and lands in the page when
+/// it is let go there.
+pub fn over_pages<E: InteractiveElement>(bar: E, cx: &App) -> E {
+    if cx.has_active_drag() {
+        bar
+    } else {
+        bar.occlude()
+    }
+}
+
 /// An element filling its parent that keeps `bar_inset` at the parent's
 /// height: in what a shell draws over the top of its pages.
 pub fn bar_probe() -> impl IntoElement {
@@ -268,19 +280,21 @@ pub fn report_scroll_edges(under_bar: bool, under_foot: bool, window: &mut Windo
             return;
         }
         let was = std::mem::replace(&mut edges.under, under);
-        let fade = |animated: &Animated, on: bool| {
-            animated.to(0, if on { 1.0 } else { 0.0 }, Motion::NORMAL, Ease::InOut)
-        };
         if was.0 != under.0 {
-            fade(&edges.bar, under.0);
+            fade_frost(&edges.bar, under.0);
         }
         if was.1 != under.1 {
-            fade(&edges.foot, under.1);
+            fade_frost(&edges.foot, under.1);
         }
         if !SHADED {
             cx.refresh_windows();
         }
     });
+}
+
+/// Brings a frost's tint in as content comes under it, and takes it away.
+pub(super) fn fade_frost(animated: &Animated, on: bool) {
+    animated.to(0, if on { 1.0 } else { 0.0 }, Motion::NORMAL, Ease::InOut);
 }
 
 /// Names the page the window shows, as its shell draws: when it is another
@@ -303,11 +317,11 @@ pub fn page_shown(page: impl Hash, window: &mut Window, cx: &mut App) {
 }
 
 /// How much a frosted ground blurs what lies under it.
-const FROST_BLUR: Pixels = px(14.);
+pub(super) const FROST_BLUR: Pixels = px(14.);
 /// How much of the ground's colour a frosted ground lays over the blur.
 const FROST_TINT: f32 = 0.45;
 /// A frost's tint: track 0 how much of it shows; `u[0..4]` its colour.
-static FROST: ShaderProgram = ShaderProgram {
+pub(super) static FROST: ShaderProgram = ShaderProgram {
     name: "koan-frost",
     msl: r#"
 float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {
@@ -356,44 +370,56 @@ impl Frost {
 impl RenderOnce for Frost {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = Look::of(window, cx);
-        let ground = look.palette.bg.hsla();
-        let color = if look.opaque {
-            ground
-        } else {
-            ground.opacity(FROST_TINT)
-        };
         let edges = edges_mut(window, cx);
         let (animated, under) = match self.edge {
             Edge::Bar => (edges.bar.clone(), edges.under.0),
             Edge::Foot => (edges.foot.clone(), edges.under.1),
         };
-        // The blur, whole from the first pixel to the last.
-        let blur = (!look.opaque).then(|| div().absolute().inset_0().backdrop_blur(FROST_BLUR));
         // A bar is blurred alone where the renderer blurs: a tint of the
         // ground over it darkens a bold wash. The foot keeps the tint, which
         // sets the transport apart from the page. The ground stays for less
         // transparency, and as the whole frost where nothing blurs.
-        let tint = if SHADED && !look.opaque && matches!(self.edge, Edge::Bar) {
-            None
-        } else if SHADED {
+        let tinted = !SHADED || look.opaque || matches!(self.edge, Edge::Foot);
+        frost(&animated, under, FROST_BLUR, tinted, &look)
+    }
+}
+
+/// A frosted ground filling its parent: what lies under it blurred by
+/// `blur`, whole from the first pixel to the last, and where `tinted` the page's ground
+/// laid over it as far as `animated`'s track 0 says. With less transparency
+/// asked for, the ground alone, opaque.
+pub(super) fn frost(
+    animated: &Animated,
+    under: bool,
+    blur: Pixels,
+    tinted: bool,
+    look: &Look,
+) -> impl IntoElement + use<> {
+    let ground = look.palette.bg.hsla();
+    let color = if look.opaque {
+        ground
+    } else {
+        ground.opacity(FROST_TINT)
+    };
+    let blur =
+        (!look.opaque && blur > px(0.0)).then(|| div().absolute().inset_0().backdrop_blur(blur));
+    let tint = tinted.then(|| {
+        if SHADED {
             animated.set_color(0, color);
-            AnimatedQuad::new(&FROST, &animated)
+            AnimatedQuad::new(&FROST, animated)
                 .decorative()
                 .absolute()
                 .inset_0()
                 .into_any_element()
-                .into()
         } else {
-            Some(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .when(under, |d| d.bg(color))
-                    .into_any_element(),
-            )
-        };
-        div().absolute().inset_0().children(blur).children(tint)
-    }
+            div()
+                .absolute()
+                .inset_0()
+                .when(under, |d| d.bg(color))
+                .into_any_element()
+        }
+    });
+    div().absolute().inset_0().children(blur).children(tint)
 }
 
 /// A frosted ground for any element: what lies under it blurred and

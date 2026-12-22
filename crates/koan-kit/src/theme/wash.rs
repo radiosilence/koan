@@ -56,8 +56,44 @@ use crate::components::{Animated, Ease, Repeat, SHADED, ShaderProgram};
 pub const SIDE: u32 = 128;
 const RADIUS: usize = 10;
 const SATURATION: f64 = 1.6;
-/// The share of the toned sleeve over `bg`.
-pub const STRENGTH: f32 = 0.6;
+
+/// How much of the picture's colour a window takes: the app's choice, set on
+/// the theme (`KoanTheme::wash_level`), which draws text in tones that read
+/// over it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Level {
+    /// The toned sleeve at 60 % over `bg`: kōan's, behind a library that is
+    /// mostly text.
+    #[default]
+    Record,
+    /// The toned picture whole, and held less tightly, with `muted` and `bad`
+    /// moved away from the ground to keep their contrast: for an app whose
+    /// pages are pictures.
+    Bright,
+}
+
+impl Level {
+    /// The share of the toned sleeve over `bg`.
+    pub fn strength(self) -> f32 {
+        match self {
+            Level::Record => 0.6,
+            Level::Bright => 1.0,
+        }
+    }
+
+    /// The luminance every sample is held to: the most in dark mode, the
+    /// least in light, where `muted` text over it still reads at 4.6:1.
+    pub fn limit(self, dark: bool) -> f64 {
+        match (self, dark) {
+            // No brighter than `muted` (#919191) at 4.6:1 allows.
+            (Level::Record, true) => (0.2831 + 0.05) / 4.6 - 0.05,
+            // At least as light as `surface` once drawn over white.
+            (Level::Record, false) => 0.86,
+            (Level::Bright, true) => 0.06,
+            (Level::Bright, false) => 0.75,
+        }
+    }
+}
 
 /// The overscan the texture is drawn at, and how far the drift travels in it:
 /// about four of the wash's softest features, with the texture's edge out of
@@ -73,6 +109,10 @@ const TRAVEL_PERIOD: f32 = 23.0;
 const TURN_PERIOD: f32 = 19.0;
 /// A dissolve between records, and the drift starting or coming to rest.
 const EASE: Duration = Motion::DISSOLVE;
+/// The least time between two records starting to dissolve in. Pictures
+/// passing faster than this, as a page is flicked through, are skipped for
+/// the newest, so a few layers at most are ever drawn.
+const APART: Duration = Duration::from_millis(250);
 /// How often the wash is presented while it moves: thirty times a second.
 /// Its swings take thirteen seconds and more, and a dissolve between two
 /// fields this soft steps by a few percent at this rate, which no one can
@@ -97,13 +137,13 @@ pub const FIELD_DRAWN: u32 = 128;
 /// each present: the field as `field` coloured it, the ground at the wash's
 /// strength, and a dither of a level either way, so a gradient this soft
 /// shows no bands at any size. Uniforms: 0 whether to lay it over `bg` (the
-/// layer drawn first), 2..5 `bg`, 7 to 11 the pose `prepare` works out from
+/// layer drawn first), 1 the strength, 2..5 `bg`, 7 to 11 the pose `prepare` works out from
 /// the tracks. Tracks: 0 the drift's
 /// amplitude, 1 the opacity, 2 the breath's scale, 3 the travel (-1 to 1),
 /// 4 the turn's swing (-1 to 1) and 5 how far it turns, in radians, each at
 /// full amplitude; a new turn eases there rather than jumping (#1883). The
-/// overscan (1.38), reach (0.12), rise (0.10) and strength (0.6) are written
-/// into the source; a test holds them to the constants.
+/// overscan (1.38), reach (0.12) and rise (0.10) are written into the
+/// source; a test holds them to the constants.
 pub static WASH: ShaderProgram = ShaderProgram {
     name: "koan-wash",
     msl: r#"
@@ -128,7 +168,7 @@ float4 shade(float2 position, float2 size, float time, constant float *u, textur
     // the eye can tell from the curve: one filtered read.
     float3 wash = koan_sample(image, tile, uv).rgb;
     float3 ground = float3(u[2], u[3], u[4]);
-    float3 colour = ground + (wash - ground) * 0.6;
+    float3 colour = ground + (wash - ground) * u[1];
     colour += (koan_wash_ign(position) + koan_wash_ign(position + float2(37.0, 91.0)) - 1.0) / 255.0;
     if (u[0] > 0.5) {
         return float4(mix(ground, colour, opacity), 1.0);
@@ -153,7 +193,7 @@ fn shade(position: vec2<f32>, size: vec2<f32>, time: f32, u: array<vec4<f32>, 20
     let uv = vec2<f32>(c * d.x + s * d.y, c * d.y - s * d.x) / side + 0.5;
     let wash = koan_sample(tile, uv).rgb;
     let ground = vec3<f32>(u[0].z, u[0].w, u[1].x);
-    var colour = ground + (wash - ground) * 0.6;
+    var colour = ground + (wash - ground) * u[0].y;
     colour = colour + (koan_wash_ign(position) + koan_wash_ign(position + vec2<f32>(37.0, 91.0)) - 1.0) / 255.0;
     if (u[0].x > 0.5) {
         return vec4<f32>(mix(ground, colour, opacity), 1.0);
@@ -198,23 +238,19 @@ fn pose_at(t: f32, amplitude: f32) -> (f32, f32) {
     (1.0 + (scale - 1.0) * amplitude, travel * amplitude)
 }
 
-/// The theme's hold on the wash: every sample kept on the side of a luminance
-/// limit where `muted` text over it still reads.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Tone {
-    /// No brighter than `muted` (#919191) at 4.6:1 allows.
-    Dark,
-    /// No darker than keeps the wash, drawn over white, at least as light as
-    /// `surface`.
-    Light,
-}
-
-impl Tone {
-    fn limit(self) -> f64 {
-        match self {
-            Tone::Dark => (0.2831 + 0.05) / 4.6 - 0.05,
-            Tone::Light => 0.86,
-        }
+/// A linear colour held to the level's luminance limit, `hold` of the way
+/// there: dimmed past it in dark mode, let towards white short of it in
+/// light.
+fn toned(rgb: [f64; 3], dark: bool, hold: f64, limit: f64) -> [f64; 3] {
+    let y = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    if dark && y > limit {
+        let k = 1.0 + (limit / y - 1.0) * hold;
+        rgb.map(|v| v * k)
+    } else if !dark && y < limit {
+        let t = (limit - y) / (1.0 - y) * hold;
+        rgb.map(|v| v + (1.0 - v) * t)
+    } else {
+        rgb
     }
 }
 
@@ -246,38 +282,21 @@ impl Sleeve {
 /// "theme tint", how far each sample moves toward the tone's limit, from 1,
 /// all the way, to 0, the sleeve's own colour. Returns BGRA pixels, as GPUI's
 /// image sprites take them.
-pub fn bake(sleeve: &Sleeve, dark: bool, hold: f64) -> image::RgbaImage {
+pub fn bake(sleeve: &Sleeve, dark: bool, hold: f64, level: Level) -> image::RgbaImage {
     let [r, g, b] = blurred(sleeve);
     let n = (SIDE * SIDE) as usize;
-    let tone = if dark { Tone::Dark } else { Tone::Light };
     let ground = Palette::of(dark).bg.channels();
-    let limit = tone.limit();
+    let limit = level.limit(dark);
     // The wash over the ground, per channel, in encoded values as a layer's
     // opacity composites, still in floats: quantised only once, dithered,
     // at the output's size.
     let ground = [ground[0], ground[1], ground[2]].map(|v| v as f64);
     let mut mixed = [vec![0.0; n], vec![0.0; n], vec![0.0; n]];
     for i in 0..n {
-        let (mut lr, mut lg, mut lb) = (r[i], g[i], b[i]);
-        let y = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
-        match tone {
-            Tone::Dark if y > limit => {
-                let k = 1.0 + (limit / y - 1.0) * hold;
-                lr *= k;
-                lg *= k;
-                lb *= k;
-            }
-            Tone::Light if y < limit => {
-                let t = (limit - y) / (1.0 - y) * hold;
-                lr += (1.0 - lr) * t;
-                lg += (1.0 - lg) * t;
-                lb += (1.0 - lb) * t;
-            }
-            _ => {}
-        }
-        for (c, v) in [lr, lg, lb].into_iter().enumerate() {
+        let held = toned([r[i], g[i], b[i]], dark, hold, limit);
+        for (c, v) in held.into_iter().enumerate() {
             let wash = super::accent::oklch::gamma(v) * 255.0;
-            mixed[c][i] = ground[c] + (wash - ground[c]) * STRENGTH as f64;
+            mixed[c][i] = ground[c] + (wash - ground[c]) * level.strength() as f64;
         }
     }
     dither_up(&mixed)
@@ -289,8 +308,8 @@ pub fn bake(sleeve: &Sleeve, dark: bool, hold: f64) -> image::RgbaImage {
 /// then held to the tone's luminance limit and encoded (`coloured`). The
 /// program reads it once a pixel and lays it over the ground with the
 /// dither. BGRA, as GPUI's images are.
-pub fn field(sleeve: &Sleeve, dark: bool, hold: f64) -> image::RgbaImage {
-    coloured(&lab_field(sleeve), dark, hold)
+pub fn field(sleeve: &Sleeve, dark: bool, hold: f64, level: Level) -> image::RgbaImage {
+    coloured(&lab_field(sleeve), dark, hold, level)
 }
 
 /// A record's field in OKLab at `FIELD_DRAWN` a side, kept per record so a
@@ -324,30 +343,14 @@ fn lab_field(sleeve: &Sleeve) -> Vec<[f64; 3]> {
 
 /// `lab` (`FIELD_DRAWN` a side) held to the tone's luminance limit by
 /// `hold`, as `bake` holds it, and encoded, BGRA.
-fn coloured(lab: &[[f64; 3]], dark: bool, hold: f64) -> image::RgbaImage {
+fn coloured(lab: &[[f64; 3]], dark: bool, hold: f64, level: Level) -> image::RgbaImage {
     use super::accent::oklch::{gamma, linear_from_lab};
-    let tone = if dark { Tone::Dark } else { Tone::Light };
-    let limit = tone.limit();
+    let limit = level.limit(dark);
     let byte = |v: f64| (gamma(v.clamp(0.0, 1.0)) * 255.0).round() as u8;
     let mut out = image::RgbaImage::new(FIELD_DRAWN, FIELD_DRAWN);
     for (pixel, texel) in out.pixels_mut().zip(lab) {
-        let [mut r, mut g, mut b] = linear_from_lab(*texel).map(|v| v.max(0.0));
-        let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        match tone {
-            Tone::Dark if y > limit => {
-                let k = 1.0 + (limit / y - 1.0) * hold;
-                r *= k;
-                g *= k;
-                b *= k;
-            }
-            Tone::Light if y < limit => {
-                let t = (limit - y) / (1.0 - y) * hold;
-                r += (1.0 - r) * t;
-                g += (1.0 - g) * t;
-                b += (1.0 - b) * t;
-            }
-            _ => {}
-        }
+        let linear = linear_from_lab(*texel).map(|v| v.max(0.0));
+        let [r, g, b] = toned(linear, dark, hold, limit);
         pixel.0 = [byte(b), byte(g), byte(r), 255];
     }
     out
@@ -500,11 +503,12 @@ fn boxed(line: &[f64], mut set: impl FnMut(usize, f64)) {
     }
 }
 
-/// A value easing between two others over `EASE`, from wherever it stood.
+/// A value easing between two others, from wherever it stood.
 #[derive(Clone, Copy)]
 struct Ramp {
     from: f32,
     to: f32,
+    over: Duration,
     /// When it set off; `None` for one standing still.
     started: Option<Instant>,
 }
@@ -514,19 +518,19 @@ impl Ramp {
         let Some(started) = self.started else {
             return self.to;
         };
-        let t = now.duration_since(started).as_secs_f32() / EASE.as_secs_f32();
+        let t = now.duration_since(started).as_secs_f32() / self.over.as_secs_f32();
         self.from + (self.to - self.from) * Motion::ease_in_out(t)
     }
 
     fn moving(self, now: Instant) -> bool {
         self.started
-            .is_some_and(|started| now.duration_since(started) < EASE)
+            .is_some_and(|started| now.duration_since(started) < self.over)
     }
 
     /// When it comes to rest, if it is still moving.
     fn rests(self, now: Instant) -> Option<Instant> {
         self.started
-            .map(|started| started + EASE)
+            .map(|started| started + self.over)
             .filter(|end| *end > now)
     }
 
@@ -538,7 +542,7 @@ impl Ramp {
                 self.from,
                 self.to,
                 started,
-                EASE,
+                self.over,
                 Ease::InOut,
                 Repeat::Once,
             ),
@@ -551,14 +555,16 @@ impl Ramp {
         Ramp {
             from: value,
             to: value,
+            over: EASE,
             started: None,
         }
     }
 
-    fn toward(self, to: f32, now: Instant) -> Ramp {
+    fn toward(self, to: f32, over: Duration, now: Instant) -> Ramp {
         Ramp {
             from: self.at(now),
             to,
+            over,
             started: Some(now),
         }
     }
@@ -568,16 +574,35 @@ impl Ramp {
 struct Texture {
     image: Arc<RenderImage>,
     generation: u64,
+    colouring: Colouring,
+}
+
+/// What a record's field is coloured for.
+#[derive(Clone, Copy, PartialEq)]
+struct Colouring {
     dark: bool,
     hold: u32,
+    level: Level,
 }
 
 /// A texture on screen and its opacity over time, and the uniforms its
 /// shader quad reads.
-struct Layer<T> {
-    texture: T,
+struct Layer {
+    texture: Texture,
     opacity: Ramp,
     shader: Animated,
+}
+
+impl Layer {
+    /// Whole and at rest: nothing beneath it shows.
+    fn covers(&self, now: Instant) -> bool {
+        self.opacity.to >= 1.0 && !self.opacity.moving(now)
+    }
+
+    /// Faded out to the ground: nothing of it shows.
+    fn gone(&self, now: Instant) -> bool {
+        self.opacity.to <= 0.0 && !self.opacity.moving(now)
+    }
 }
 
 /// Each window's wash, for a screen over the page (Now Playing, a full
@@ -616,15 +641,22 @@ pub struct Wash {
     sleeve: Option<Sleeve>,
     /// Which sleeve is set: a bake for an earlier one is dropped.
     generation: u64,
-    /// The bake running, or the last one tried, as (generation, dark, hold).
-    baked: Option<(u64, bool, u32)>,
-    current: Option<Layer<Texture>>,
+    /// The bake running, or the last one tried.
+    baked: Option<(u64, Colouring)>,
+    /// The records on screen, the newest last: each dissolves in over those
+    /// beneath, which go on with their own dissolves, so a record arriving
+    /// while the last is part-way in starts from the colours showing and
+    /// neither they nor the pace they change at jump. Those under one that
+    /// has come whole are dropped.
+    layers: Vec<Layer>,
     /// The record's field in OKLab, once drawn, which an appearance or tint
     /// change colours again (`coloured`).
     lab: Option<(u64, Arc<Vec<[f64; 3]>>)>,
-    /// The record before, held under the current one while it dissolves in,
-    /// or fading out to the bare ground when there is none.
-    previous: Option<Layer<Texture>>,
+    /// How long a record takes to dissolve in, or out.
+    dissolve: Duration,
+    /// A render once the newest record has been coming in for `APART`, when
+    /// another waits to follow it.
+    waiting: Option<Task<()>>,
     /// Whether the caller wants the drift: something playing, and the
     /// graphics setting allowing it.
     wanted: bool,
@@ -651,9 +683,10 @@ impl Wash {
             sleeve: None,
             generation: 0,
             baked: None,
-            current: None,
+            layers: Vec::new(),
             lab: None,
-            previous: None,
+            dissolve: EASE,
+            waiting: None,
             wanted: false,
             amplitude: Ramp::still(0.0),
             epoch: now,
@@ -662,6 +695,14 @@ impl Wash {
             released: Vec::new(),
             rest: None,
         }
+    }
+
+    /// How long one record dissolves into the next, from the next change on:
+    /// `Motion::DISSOLVE` unless said. Shorter suits a wash that follows
+    /// what is being scrolled or stepped through.
+    pub fn dissolving_over(mut self, over: Duration) -> Self {
+        self.dissolve = over;
+        self
     }
 
     /// The playing record's sleeve, or `None` for no record or none with
@@ -703,14 +744,14 @@ impl Wash {
         cx.notify();
     }
 
-    /// The current record coloured again for another appearance or tint:
-    /// its texture swapped where it stands, its dissolve and the record
-    /// under it going on as they were, so a tint dragged or an appearance
-    /// flipped mid-dissolve neither cuts the dissolve short nor drops what
-    /// it dissolves from. Each layer is drawn over the ground it was
-    /// coloured for.
+    /// The newest record coloured again for another appearance, tint or
+    /// level: its texture swapped where it stands, its dissolve and the
+    /// records under it going on as they were, so a tint dragged or an
+    /// appearance flipped mid-dissolve neither cuts the dissolve short nor
+    /// drops what it dissolves from. Each layer is drawn over the ground it
+    /// was coloured for.
     fn recolour(&mut self, texture: Texture) {
-        match self.current.as_mut() {
+        match self.layers.last_mut() {
             Some(layer) => {
                 let old = std::mem::replace(&mut layer.texture, texture);
                 self.released.push(old.image);
@@ -719,59 +760,60 @@ impl Wash {
         }
     }
 
-    /// Puts a new record's texture on, dissolving in over the old, or takes
-    /// the wash off with `None`.
+    /// Puts a new record's texture on, dissolving in over what shows, or
+    /// takes the wash off with `None`: every record showing fades out from
+    /// where it stands, so the window never jumps to the newest first.
     fn install(&mut self, texture: Option<Texture>) {
         let now = Instant::now();
-        let outgoing = self.current.take();
         let Some(texture) = texture else {
-            // Taken off: what shows fades out to the ground from where it
-            // stands, a record part-way through dissolving in and the one
-            // under it alike, so the window never jumps to the newer one
-            // first.
-            if let Some(previous) = self.previous.as_mut() {
-                previous.opacity = previous.opacity.toward(0.0, now);
+            for layer in &mut self.layers {
+                if layer.opacity.to > 0.0 {
+                    layer.opacity = layer.opacity.toward(0.0, self.dissolve, now);
+                }
             }
-            self.current = outgoing.map(|mut layer| {
-                layer.opacity = layer.opacity.toward(0.0, now);
-                layer
-            });
             return;
         };
-        if let Some(outgoing) = outgoing {
-            // Held whole under the new record, however far its own
-            // dissolve had come: a part-faded record held under the next
-            // would let the ground show through for the length of a
-            // dissolve. One already fading out goes on fading as it was.
-            let opacity = if outgoing.opacity.to <= 0.0 {
-                outgoing.opacity
-            } else {
-                Ramp::still(1.0)
-            };
-            let held = Layer {
-                texture: outgoing.texture,
-                opacity,
-                shader: outgoing.shader,
-            };
-            self.released
-                .extend(self.previous.replace(held).map(|layer| layer.texture.image));
-        }
-        // With no record on before, `previous` keeps fading as it was.
         let shader = Animated::new();
         shader.pace(PACE);
-        self.current = Some(Layer {
+        self.layers.push(Layer {
             texture,
-            opacity: Ramp::still(0.0).toward(1.0, now),
+            opacity: Ramp::still(0.0).toward(1.0, self.dissolve, now),
             shader,
         });
     }
 
-    fn start_bake(&mut self, dark: bool, cx: &mut Context<Self>) {
+    /// Drops the records nothing is seen of: those faded out, and those
+    /// under one that has come whole.
+    fn prune(&mut self, now: Instant) {
+        let covered = self
+            .layers
+            .iter()
+            .rposition(|layer| layer.covers(now))
+            .unwrap_or(0);
+        let mut at = 0;
+        self.layers.retain(|layer| {
+            let seen = at >= covered && !layer.gone(now);
+            at += 1;
+            if !seen {
+                self.released.push(layer.texture.image.clone());
+            }
+            seen
+        });
+    }
+
+    /// How long until another record may start dissolving in, while the
+    /// newest has only just started.
+    fn held_off(&self, now: Instant) -> Option<Duration> {
+        let started = self.layers.last()?.opacity.started?;
+        APART.checked_sub(now.saturating_duration_since(started))
+    }
+
+    fn start_bake(&mut self, colouring: Colouring, cx: &mut Context<Self>) {
         let Some(sleeve) = self.sleeve.clone() else {
             return;
         };
-        let hold = self.hold;
-        let key = (self.generation, dark, hold);
+        let Colouring { dark, hold, level } = colouring;
+        let key = (self.generation, colouring);
         if self.baked == Some(key) {
             return;
         }
@@ -786,9 +828,9 @@ impl Wash {
         let task = cx.background_executor().spawn(async move {
             if SHADED {
                 let lab = lab.unwrap_or_else(|| Arc::new(lab_field(&sleeve)));
-                (coloured(&lab, dark, hold as f64 / 100.0), Some(lab))
+                (coloured(&lab, dark, hold as f64 / 100.0, level), Some(lab))
             } else {
-                (bake(&sleeve, dark, hold as f64 / 100.0), None)
+                (bake(&sleeve, dark, hold as f64 / 100.0, level), None)
             }
         });
         cx.spawn(async move |wash, cx| {
@@ -801,8 +843,8 @@ impl Wash {
                     wash.lab = Some((key.0, lab));
                 }
                 let same_record = wash
-                    .current
-                    .as_ref()
+                    .layers
+                    .last()
                     .is_some_and(|layer| layer.texture.generation == key.0);
                 let image = Arc::new(RenderImage::new(SmallVec::from_elem(
                     image::Frame::new(baked),
@@ -811,8 +853,7 @@ impl Wash {
                 let texture = Texture {
                     image,
                     generation: key.0,
-                    dark,
-                    hold,
+                    colouring,
                 };
                 if same_record {
                     wash.recolour(texture);
@@ -886,43 +927,32 @@ impl Render for Wash {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Instant::now();
         let look = Look::of(window, cx);
-        let stale = match &self.current {
-            Some(layer) => {
-                layer.texture.generation != self.generation
-                    || layer.texture.dark != look.dark
-                    || layer.texture.hold != self.hold
-            }
-            None => true,
+        self.prune(now);
+        let colouring = Colouring {
+            dark: look.dark,
+            hold: self.hold,
+            level: cx.global::<KoanTheme>().wash_level_drawn(),
         };
-        if stale && self.sleeve.is_some() {
-            self.start_bake(look.dark, cx);
-        } else if !stale {
+        let top = self.layers.last().map(|layer| &layer.texture);
+        let another = top.is_none_or(|t| t.generation != self.generation);
+        if !another && top.is_some_and(|t| t.colouring == colouring) {
             // A bake still running for something no longer wanted (an
             // appearance flipped and flipped back) is dropped when it lands.
             self.baked = None;
-        }
-        // At rest only one texture is drawn: the one beneath goes once the
-        // current one is opaque, or once it has faded out to the ground.
-        let covered = self
-            .current
-            .as_ref()
-            .is_some_and(|layer| !layer.opacity.moving(now));
-        let faded = self
-            .previous
-            .as_ref()
-            .is_some_and(|layer| !layer.opacity.moving(now) && layer.opacity.at(now) <= 0.0);
-        if covered || faded {
-            self.released
-                .extend(self.previous.take().map(|layer| layer.texture.image));
-        }
-        // Taken off and faded out to the ground: nothing left to draw.
-        let gone = self
-            .current
-            .as_ref()
-            .is_some_and(|layer| layer.opacity.to <= 0.0 && !layer.opacity.moving(now));
-        if gone {
-            self.released
-                .extend(self.current.take().map(|layer| layer.texture.image));
+        } else if self.sleeve.is_some() {
+            match self.held_off(now).filter(|_| another) {
+                Some(wait) => {
+                    let timer = cx.background_executor().timer(wait);
+                    self.waiting = Some(cx.spawn(async move |wash, cx| {
+                        timer.await;
+                        wash.update(cx, |_, cx| cx.notify()).ok();
+                    }));
+                }
+                None => {
+                    self.waiting = None;
+                    self.start_bake(colouring, cx);
+                }
+            }
         }
         for image in self.released.drain(..) {
             // After the frame that last drew it.
@@ -931,7 +961,7 @@ impl Render for Wash {
             });
         }
 
-        let shown = self.current.is_some() || self.previous.is_some();
+        let shown = !self.layers.is_empty();
         let paced = cx.global::<KoanTheme>().wash_drift > 0;
         let target = if self.wanted && shown && paced && KoanTheme::motion_allowed(cx) {
             1.0
@@ -939,15 +969,11 @@ impl Render for Wash {
             0.0
         };
         if self.amplitude.to != target {
-            self.amplitude = self.amplitude.toward(target, now);
+            self.amplitude = self.amplitude.toward(target, EASE, now);
         }
         let moving = self.amplitude.moving(now)
             || (shown && self.amplitude.to > 0.0)
-            || self.current.as_ref().is_some_and(|l| l.opacity.moving(now))
-            || self
-                .previous
-                .as_ref()
-                .is_some_and(|l| l.opacity.moving(now));
+            || self.layers.iter().any(|l| l.opacity.moving(now));
         self.follow_pace(now, cx);
         if SHADED {
             return self.render_shaded(now, &look, cx).into_any_element();
@@ -974,21 +1000,15 @@ impl Render for Wash {
                 .size_full(),
             )
         };
-        let previous = self
-            .previous
-            .as_ref()
-            .map(|l| (l.texture.image.clone(), l.opacity.at(now)))
-            .filter(|(_, opacity)| *opacity > 0.0);
-        let current = self
-            .current
-            .as_ref()
-            .map(|l| (l.texture.image.clone(), l.opacity.at(now)));
         div()
             .size_full()
             .overflow_hidden()
             .bg(look.palette.bg.hsla())
-            .children(previous.map(|(image, opacity)| layer(image, opacity)))
-            .children(current.map(|(image, opacity)| layer(image, opacity)))
+            .children(
+                self.layers
+                    .iter()
+                    .map(|l| layer(l.texture.image.clone(), l.opacity.at(now))),
+            )
             .into_any_element()
     }
 }
@@ -1024,19 +1044,17 @@ impl Wash {
                 Palette::of(dark).bg.hsla().to_rgb()
             }
         };
-        let [previous, current] = [&self.previous, &self.current].map(|layer| {
-            layer.as_ref().map(|l| {
-                (
-                    l.texture.image.clone(),
-                    l.opacity,
-                    l.shader.clone(),
-                    ground(l.texture.dark),
-                )
-            })
-        });
-        for (image, opacity, shader, bg) in previous.into_iter().chain(current) {
-            let first = quads.is_empty();
-            shader.set_all(0, &[if first { 1.0 } else { 0.0 }, 0.0, bg.r, bg.g, bg.b]);
+        for layer in &self.layers {
+            let Layer {
+                texture,
+                opacity,
+                shader,
+            } = layer;
+            let (image, shader) = (texture.image.clone(), shader.clone());
+            let Colouring { dark, level, .. } = texture.colouring;
+            let bg = ground(dark);
+            let first = if quads.is_empty() { 1.0 } else { 0.0 };
+            shader.set_all(0, &[first, level.strength(), bg.r, bg.g, bg.b]);
             self.amplitude.write(&shader, 0);
             opacity.write(&shader, 1);
             if drifting {
@@ -1083,6 +1101,8 @@ impl Wash {
                 wash.update(cx, |_, cx| cx.notify()).ok();
             })
         });
+        // Only without layers: under them the ground would be a layer of its
+        // own, the window's size, copied at every present and never seen.
         let blank = quads.is_empty();
         div()
             .size_full()
@@ -1114,8 +1134,8 @@ impl Wash {
 mod tests {
     use super::*;
 
-    /// The program writes the drift's figures, the field's side and the
-    /// strength into its source, and must agree with the constants.
+    /// The program writes the drift's figures into its source, and must
+    /// agree with the constants.
     #[test]
     fn the_program_draws_with_the_wash_s_figures() {
         for source in [WASH.msl, WASH.wgsl] {
@@ -1123,7 +1143,6 @@ mod tests {
                 format!("* {NEAR:?} *"),
                 format!("size.x * {REACH:.2}"),
                 format!("size.y * {RISE:.2}"),
-                format!("* {STRENGTH:?};"),
             ] {
                 assert!(source.contains(&figure), "{figure} missing");
             }
@@ -1148,10 +1167,10 @@ mod tests {
             start.elapsed() / 20
         };
         let baked = time(&|| {
-            bake(&sleeve, true, 1.0);
+            bake(&sleeve, true, 1.0, Level::Record);
         });
         let field = time(&|| {
-            field(&sleeve, true, 1.0);
+            field(&sleeve, true, 1.0, Level::Record);
         });
         println!("bake {baked:?}, field {field:?} per record");
     }
@@ -1211,7 +1230,7 @@ mod tests {
     #[test]
     fn the_field_is_the_blurred_sleeve_in_little() {
         let red = Sleeve::new([220, 20, 20, 255].repeat(64 * 64).into(), 64, 64).unwrap();
-        let field = field(&red, false, 0.0);
+        let field = field(&red, false, 0.0, Level::Record);
         assert_eq!(field.dimensions(), (FIELD_DRAWN, FIELD_DRAWN));
         let [b, g, r, alpha] = field.get_pixel(FIELD_DRAWN / 2, FIELD_DRAWN / 2).0;
         assert!(r > 190 && g < 64 && b < 64, "red {r} green {g} blue {b}");
@@ -1229,13 +1248,19 @@ mod tests {
             (solid(240, 230, 200), true, 0.5),
             (solid(10, 10, 12), false, 0.0),
         ] {
-            let field = field(&sleeve, dark, hold);
-            let baked = bake(&sleeve, dark, hold);
+            let level = if hold < 1.0 {
+                Level::Bright
+            } else {
+                Level::Record
+            };
+            let field = field(&sleeve, dark, hold, level);
+            let baked = bake(&sleeve, dark, hold, level);
             let ground = Palette::of(dark).bg.channels();
             let w = field.get_pixel(FIELD_DRAWN / 2, FIELD_DRAWN / 2).0;
             let o = baked.get_pixel(OUT / 2, OUT / 2).0;
             for (c, g) in [(0, 2), (1, 1), (2, 0)] {
-                let mixed = ground[c] as f64 + (w[g] as f64 - ground[c] as f64) * STRENGTH as f64;
+                let mixed =
+                    ground[c] as f64 + (w[g] as f64 - ground[c] as f64) * level.strength() as f64;
                 assert!(
                     (mixed - o[g] as f64).abs() <= 2.0,
                     "{dark} {hold}: channel {c} field {mixed} bake {}",
@@ -1256,29 +1281,52 @@ mod tests {
 
     #[test]
     fn baked_red_stays_red_in_bgra() {
-        let baked = bake(&solid(220, 20, 20), true, 1.0);
+        let baked = bake(&solid(220, 20, 20), true, 1.0, Level::Record);
         // The middle of the texture, whatever size it is baked at.
         let [b, _, r, a] = baked.get_pixel(baked.width() / 2, baked.height() / 2).0;
         assert!(r > b, "red {r} blue {b}");
         assert_eq!(a, 255);
     }
 
+    /// The palette each level draws text in, over the most the level allows:
+    /// a white picture in dark mode, a black one in light.
     #[test]
-    fn a_white_sleeve_is_held_under_the_dark_limit_and_light_over_its() {
-        // Over bg at 0.6, every sample stays dim enough for muted text.
-        let dark = bake(&solid(255, 255, 255), true, 1.0);
-        let muted = 0.2831;
-        let contrast = (muted + 0.05) / (y(dark.get_pixel(10, 10).0) + 0.05);
-        assert!(contrast >= 4.5, "contrast {contrast}");
-        // Over white at 0.6, as light as `surface` (Y 0.888) at least.
-        let light = bake(&solid(0, 0, 0), false, 1.0);
+    fn text_reads_over_the_wash_at_either_level() {
+        for level in [Level::Record, Level::Bright] {
+            for dark in [true, false] {
+                let v = if dark { 255 } else { 0 };
+                let baked = bake(&solid(v, v, v), dark, 1.0, level);
+                let ground = y(baked.get_pixel(10, 10).0);
+                let palette = Palette::for_look(dark, false).over(level, dark);
+                for (name, text) in [
+                    ("ink", palette.ink),
+                    ("strong", palette.strong),
+                    ("muted", palette.muted),
+                    ("bad", palette.bad),
+                ] {
+                    // kōan's `bad` in light mode is told apart by its hue.
+                    let least = if name == "bad" && level == Level::Record {
+                        4.2
+                    } else {
+                        4.5
+                    };
+                    let text = super::super::accent::oklch::luminance(
+                        text.channels().map(|v| v as f64 / 255.0),
+                    );
+                    let ratio = (text.max(ground) + 0.05) / (text.min(ground) + 0.05);
+                    assert!(ratio >= least, "{name}, {level:?}, dark {dark}: {ratio:.2}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_records_light_wash_is_no_darker_than_a_surface() {
+        let light = bake(&solid(0, 0, 0), false, 1.0, Level::Record);
         let surface = super::super::accent::oklch::luminance(
             Palette::LIGHT.surface.channels().map(|v| v as f64 / 255.0),
         );
-        assert!(
-            y(light.get_pixel(10, 10).0) >= surface - 0.005,
-            "light wash too dark"
-        );
+        assert!(y(light.get_pixel(10, 10).0) >= surface - 0.005);
     }
 
     /// A level between two of 8 bits comes out as a mix of both that
@@ -1316,8 +1364,27 @@ mod tests {
         Texture {
             image: Arc::new(RenderImage::new(SmallVec::from_elem(frame, 1))),
             generation,
-            dark: false,
-            hold: 0,
+            colouring: Colouring {
+                dark: false,
+                hold: 0,
+                level: Level::Record,
+            },
+        }
+    }
+
+    /// What shows with `layers` opacities `at`, as red: each record a colour
+    /// of its own, over a ground of 0.
+    fn shows(wash: &Wash, at: Instant, colour: impl Fn(u64) -> f32) -> f32 {
+        wash.layers.iter().fold(0.0, |under, layer| {
+            let opacity = layer.opacity.at(at);
+            under + (colour(layer.texture.generation) - under) * opacity
+        })
+    }
+
+    /// The clock moved on by `by`, for every record on screen.
+    fn pass(wash: &mut Wash, by: Duration) {
+        for layer in &mut wash.layers {
+            layer.opacity.started = layer.opacity.started.map(|at| at - by);
         }
     }
 
@@ -1329,19 +1396,58 @@ mod tests {
         let mut wash = Wash::new();
         wash.install(Some(texture(1)));
         wash.install(Some(texture(2)));
-        let ramp = wash.current.as_ref().unwrap().opacity;
+        let ramp = wash.layers[1].opacity;
         let mut dark = texture(2);
-        dark.dark = true;
+        dark.colouring.dark = true;
         wash.recolour(dark);
-        let current = wash.current.as_ref().unwrap();
-        assert!(current.texture.dark);
-        assert_eq!(current.opacity.started, ramp.started);
-        assert_eq!(current.opacity.to, ramp.to);
-        assert_eq!(
-            wash.previous.as_ref().map(|l| l.texture.generation),
-            Some(1)
-        );
+        let [under, top] = &wash.layers[..] else {
+            panic!("two records show");
+        };
+        assert!(top.texture.colouring.dark);
+        assert_eq!(top.opacity.started, ramp.started);
+        assert_eq!(top.opacity.to, ramp.to);
+        assert_eq!(under.texture.generation, 1);
         assert_eq!(wash.released.len(), 1);
+    }
+
+    /// Records arriving one after another, each part-way through the last
+    /// one's dissolve: neither the colour nor the pace it changes at jumps
+    /// as one arrives, and all of them are gone once the last has come whole.
+    #[test]
+    fn interrupted_it_carries_on_from_what_shows() {
+        let colour = |generation| [0.2, 0.9, 0.1, 0.7][generation as usize - 1];
+        let step = Duration::from_millis(20);
+        let mut wash = Wash::new();
+        wash.install(Some(texture(1)));
+        pass(&mut wash, EASE);
+        for generation in 2..=4 {
+            let now = Instant::now();
+            let before = shows(&wash, now, colour);
+            let pace = shows(&wash, now + step, colour) - before;
+            wash.install(Some(texture(generation)));
+            assert!((shows(&wash, now, colour) - before).abs() < 1e-3);
+            let after = shows(&wash, now + step, colour) - shows(&wash, now, colour);
+            assert!((after - pace).abs() < 2e-3, "{generation}: {pace} {after}");
+            pass(&mut wash, EASE * 2 / 5);
+        }
+        pass(&mut wash, EASE);
+        wash.prune(Instant::now());
+        let left: Vec<u64> = wash.layers.iter().map(|l| l.texture.generation).collect();
+        assert_eq!(left, [4]);
+        assert_eq!(wash.released.len(), 3);
+    }
+
+    /// One record just starting in holds the next off, for no longer than
+    /// the gap between two.
+    #[test]
+    fn a_record_waits_for_the_last_to_start_in() {
+        let mut wash = Wash::new();
+        assert!(wash.held_off(Instant::now()).is_none());
+        wash.install(Some(texture(1)));
+        let wait = wash.held_off(Instant::now()).expect("it has just started");
+        assert!(wait <= APART);
+        pass(&mut wash, APART + Duration::from_millis(1));
+        assert!(wash.held_off(Instant::now()).is_none());
     }
 
     /// Taking the wash off while a record dissolves in fades what shows from
@@ -1351,28 +1457,26 @@ mod tests {
     fn taken_off_mid_dissolve_it_fades_from_where_it_stands() {
         let mut wash = Wash::new();
         wash.install(Some(texture(1)));
+        pass(&mut wash, EASE);
         wash.install(Some(texture(2)));
-        let now = Instant::now();
-        // Half-way in.
-        if let Some(current) = wash.current.as_mut() {
-            current.opacity.started = Some(now - EASE / 2);
-        }
-        let coming = wash.current.as_ref().unwrap().opacity.at(now);
+        pass(&mut wash, EASE / 2);
+        let coming = wash.layers[1].opacity.at(Instant::now());
         assert!(coming > 0.2 && coming < 0.8);
 
         wash.install(None);
-        let current = wash
-            .current
-            .as_ref()
-            .expect("the record coming in still shows");
-        let previous = wash.previous.as_ref().expect("and the one under it");
         let then = Instant::now();
+        let [under, top] = &wash.layers[..] else {
+            panic!("both still show");
+        };
         assert!(
-            (current.opacity.at(then) - coming).abs() < 0.05,
+            (top.opacity.at(then) - coming).abs() < 0.05,
             "no jump to the newer record"
         );
-        assert!(previous.opacity.at(then) > 0.95);
-        assert_eq!((current.opacity.to, previous.opacity.to), (0.0, 0.0));
+        assert!(under.opacity.at(then) > 0.95);
+        assert_eq!((top.opacity.to, under.opacity.to), (0.0, 0.0));
+        pass(&mut wash, EASE);
+        wash.prune(Instant::now());
+        assert!(wash.layers.is_empty());
     }
 
     #[test]

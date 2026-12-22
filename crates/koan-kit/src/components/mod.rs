@@ -38,6 +38,7 @@ mod copy;
 mod cover;
 mod dense;
 mod details;
+mod disclosure;
 mod drag;
 mod empty;
 mod fade;
@@ -134,13 +135,15 @@ pub use chain::{ChainEnd, ChainJoin, ChainLink, ChainSlot, ChainStage};
 pub use collection::{Collection, CollectionSection, CollectionWidth};
 pub use command_bar::{CommandBar, CommandField, CommandResults, CommandSection};
 pub use control_group::ControlGroup;
-pub use copy::{CopyButton, CopyText};
+pub use copy::{CopyButton, CopyField, CopyText};
 pub use cover::{Cover, CoverArt, Mosaic};
 pub use dense::{Align, Column, DenseRow, DenseTable};
 pub use details::DetailGroup;
+pub use disclosure::Disclosure;
 pub use drag::{DragChip, DropTarget, INSERTION, landed};
 pub use gesture::{GESTURE, Gesture, Heading, raster as gesture_raster};
 pub use list_keys::{LIST_CONTEXT, ListCursor, Moved};
+pub(crate) use program::compile_ahead as compile_shaders_ahead;
 pub use slot::{ColorSlot, install as install_color_slots, present_now};
 pub use track::{TrackCurve, spring_length, track_at};
 /// The list keys' actions, by name: `list_actions::Down`.
@@ -174,8 +177,8 @@ pub use guide::{Check, CheckItem, ChoiceCards, Steps};
 pub use heart::Heart;
 pub use insets::{
     Clear, Frost, KoanFrosted, KoanInsets, bar_inset, bar_probe, bounds_probe, foot_inset,
-    foot_probe, keep_clear, page_shown, report_scroll_edges, set_bar_inset, set_foot_inset,
-    system_insets,
+    foot_probe, keep_clear, over_pages, page_shown, report_scroll_edges, set_bar_inset,
+    set_foot_inset, system_insets,
 };
 pub use inspector::{Inspector, plain_text};
 pub use layer::{AnimatedLayer, LAYER};
@@ -219,7 +222,7 @@ pub use sparkline::Sparkline;
 pub use spinner::Spinner;
 pub use split::SplitView;
 pub use stack::{PageStack, Stacked};
-pub use status::StatusBlock;
+pub use status::{Status, StatusBlock};
 pub use stepper::Stepper;
 pub use suggestions::{SuggestionHeading, SuggestionPanel, SuggestionRow};
 pub use table::{ROW_GROUP, RowNumber, TableRow, table_list};
@@ -450,21 +453,33 @@ pub(crate) fn ease(
     value
 }
 
-/// The keyboard's focus ring, 2 points of accent standing 4 outside the
+/// How far a focus ring's inner edge stands off its control.
+const RING_STANDOFF: gpui::Pixels = px(2.0);
+
+/// How far the focus ring reaches outside its control: the room a container
+/// that clips leaves at its edge for a control standing there.
+pub(crate) fn ring_reach() -> gpui::Pixels {
+    RING_STANDOFF + MARK
+}
+
+/// The keyboard's focus ring, 2 points of accent standing 2 outside the
 /// control, drawn over it as its last child. The control is `relative`.
 pub(crate) fn ring(handle: &FocusHandle, look: &Look, window: &Window) -> Option<Div> {
     let focused = handle.is_focused(window) && window.last_input_was_keyboard();
-    focused.then(|| {
-        let standoff = px(-4.0);
-        div()
-            .absolute()
-            .top(standoff)
-            .left(standoff)
-            .right(standoff)
-            .bottom(standoff)
-            .border(MARK)
-            .border_color(look.accent.hsla())
-    })
+    focused.then(|| ring_around(look))
+}
+
+/// The focus ring itself, around whatever it is the last child of.
+pub(crate) fn ring_around(look: &Look) -> Div {
+    let reach = -ring_reach();
+    div()
+        .absolute()
+        .top(reach)
+        .left(reach)
+        .right(reach)
+        .bottom(reach)
+        .border(MARK)
+        .border_color(look.accent.hsla())
 }
 
 /// A keyboard stop kept under `id`, for a control a page draws itself: its

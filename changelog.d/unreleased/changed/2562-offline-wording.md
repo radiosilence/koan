@@ -1,0 +1,1 @@
+- **Save is now Offline.** Keeping music on a device is called offlining it: Offline, Offlined and Unoffline replace Save, Saved and Unsave in the menus, on the page that lists it and in Settings, in every app. The disk icons stay, and presets, playlists and patterns are still saved.
