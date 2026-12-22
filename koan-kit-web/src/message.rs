@@ -1,9 +1,11 @@
 //! What a page says about itself: a [`Notice`] in place, a [`Flash`] over the page, an [`Empty`] state where a list
 //! would be.
 
+use std::fmt;
+
 use askama::Template;
 
-use crate::arg::{Content, Markup, Text};
+use crate::arg::{Content, Markup, Text, address};
 use crate::attrs::{Attrs, assert_on_origin, component};
 use crate::button::Button;
 use crate::icon::Glyph;
@@ -166,8 +168,8 @@ impl<'a> Flash<'a> {
 
     /// A link after the words, to `href`, saying `label`: "open that album". A flash with a link stays, since it would
     /// otherwise fade from under the pointer.
-    pub fn link(mut self, href: impl Into<Text<'a>>, label: impl Into<Text<'a>>) -> Self {
-        self.link = Some((href.into(), label.into()));
+    pub fn link(mut self, href: impl fmt::Display, label: impl Into<Text<'a>>) -> Self {
+        self.link = Some((address(href), label.into()));
         self
     }
 

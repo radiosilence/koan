@@ -7,11 +7,13 @@
 //! its tone through signals, the sheet asks, and its yes sends the button's request. One per page, so a list of a
 //! thousand rows carries no thousand dialogs.
 
+use std::fmt;
+
 use askama::Template;
 use askama_datastar::{ElementPatchMode, Html, PatchElements, PatchSignals};
 use axum::response::sse::Event;
 
-use crate::arg::{Content, Markup, Text};
+use crate::arg::{Content, Markup, Text, address};
 use crate::attrs::{Attrs, component, css_ident, render};
 use crate::button::Button;
 use crate::slot::Wrap;
@@ -88,8 +90,8 @@ impl<'a> Sheet<'a> {
     /// on a body not yet there. If the read is answered with an error, or cannot be sent twice in a row, the sheet
     /// closes, and a [`Flash::region`](crate::Flash::region) told [`failed`](crate::Flash::failed) or
     /// [`unreachable`](crate::Flash::unreachable) says so.
-    pub fn loads(mut self, url: impl Into<Text<'a>>) -> Self {
-        self.loads = url.into();
+    pub fn loads(mut self, url: impl fmt::Display) -> Self {
+        self.loads = address(url);
         self
     }
 
@@ -262,8 +264,8 @@ impl Confirm<'_> {
     /// When `href` is not a path on this origin: it must start with `/`, and not with `//` or `/\\`, which a browser
     /// reads as another host, and hold no whitespace or control character, which a browser strips before reading it,
     /// so `/\t/host` would be `//host`.
-    pub fn go<'h>(href: impl Into<Text<'h>>) -> PatchElements {
-        askama_datastar::go(href.into().as_str())
+    pub fn go(href: impl fmt::Display) -> PatchElements {
+        askama_datastar::go(&href.to_string())
     }
 }
 

@@ -5,7 +5,7 @@ use std::fmt;
 
 use askama::Template;
 
-use crate::arg::{Content, Flag, Markup, Text};
+use crate::arg::{Content, Flag, Markup, Text, address};
 use crate::attrs::{Attrs, component, css_ident, render};
 use crate::icon;
 use crate::slot::Wrap;
@@ -199,8 +199,8 @@ impl<'a> Disclosure<'a> {
 
     /// Fetches its body from `url` the first time it opens, showing `placeholder` until then. It needs an
     /// [`id`](Self::id) for the answer to find it.
-    pub fn loads(mut self, url: impl Into<Text<'a>>, placeholder: impl Into<Content<'a>>) -> Self {
-        self.loads = url.into();
+    pub fn loads(mut self, url: impl fmt::Display, placeholder: impl Into<Content<'a>>) -> Self {
+        self.loads = address(url);
         self.body = placeholder.into();
         self
     }

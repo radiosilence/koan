@@ -1,8 +1,10 @@
 //! A [`Card`]: one thing on a panel of its own.
 
+use std::fmt;
+
 use askama::Template;
 
-use crate::arg::{Content, Markup, Text};
+use crate::arg::{Content, Markup, Text, address};
 use crate::attrs::{Attrs, component};
 use crate::slot::Wrap;
 use crate::status::{Status, Tone};
@@ -53,8 +55,8 @@ impl<'a> Card<'a> {
     }
 
     /// Where its title leads: a page of its own.
-    pub fn href(mut self, href: impl Into<Text<'a>>) -> Self {
-        self.href = href.into();
+    pub fn href(mut self, href: impl fmt::Display) -> Self {
+        self.href = address(href);
         self
     }
 
@@ -66,8 +68,8 @@ impl<'a> Card<'a> {
 
     /// What its title is within, a link before it and a slash after; each call goes a level further in:
     /// `kit::Card::new("Untrue").within("Music", "/music").within("Burial", "/music/burial")`.
-    pub fn within(mut self, label: impl Into<Text<'a>>, href: impl Into<Text<'a>>) -> Self {
-        self.within.push((label.into(), href.into()));
+    pub fn within(mut self, label: impl Into<Text<'a>>, href: impl fmt::Display) -> Self {
+        self.within.push((label.into(), address(href)));
         self
     }
 

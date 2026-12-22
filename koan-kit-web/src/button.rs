@@ -9,7 +9,7 @@
 use std::fmt;
 
 use crate::action::{Busy, Method};
-use crate::arg::{Flag, Text};
+use crate::arg::{Flag, Text, address};
 use crate::attrs::{Attrs, attribute, component};
 use crate::icon::Glyph;
 use crate::sheet::{CONFIRM_ID, OPEN_CONFIRM};
@@ -248,10 +248,10 @@ impl<'a> Button<'a> {
     /// Posts to `url` when pressed, busy while its request runs. The URL travels in `data-url` and the expression
     /// that sends it is the kit's own, so nothing in the URL reaches script. The route sits behind
     /// `require_datastar_on_post`.
-    pub fn post(mut self, url: impl Into<Text<'a>>) -> Self {
+    pub fn post(mut self, url: impl fmt::Display) -> Self {
         self.act = Act::Request {
             method: Method::Post,
-            url: url.into(),
+            url: address(url),
             ask: self.take_ask(),
         };
         self
@@ -263,11 +263,11 @@ impl<'a> Button<'a> {
     /// # Panics
     ///
     /// When a question was given: a question guards a change, and a GET changes nothing.
-    pub fn get(mut self, url: impl Into<Text<'a>>) -> Self {
+    pub fn get(mut self, url: impl fmt::Display) -> Self {
         self.refuse_pending("reads with .get()");
         self.act = Act::Request {
             method: Method::Get,
-            url: url.into(),
+            url: address(url),
             ask: None,
         };
         self
@@ -363,9 +363,23 @@ impl<'a> Button<'a> {
     /// # Panics
     ///
     /// When a question was given: a link goes before anything could ask it.
-    pub fn href(mut self, href: impl Into<Text<'a>>) -> Self {
+    pub fn href(mut self, href: impl fmt::Display) -> Self {
         self.refuse_pending("is a link");
-        self.act = Act::Link(href.into());
+        self.act = Act::Link(address(href));
+        self
+    }
+
+    /// Leaves the page where it is as it loads, for a tab or a row that opens: `data-visit="stay"`, which is for whatever
+    /// follows the page's links, as askamastar's `<body>` does. The kit's own [`in_place`](Self::in_place) does not read it.
+    pub fn stay(mut self) -> Self {
+        self.attrs.add_data("visit", "stay".into());
+        self
+    }
+
+    /// Goes on with the list it ends, and may be followed by itself as it comes near: `data-visit="more"`, read as
+    /// [`stay`](Self::stay) is.
+    pub fn more(mut self) -> Self {
+        self.attrs.add_data("visit", "more".into());
         self
     }
 

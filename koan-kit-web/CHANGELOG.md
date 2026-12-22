@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.27.0
+
+### Added
+
+- **`stay` and `more`:** on `Link` and `Button`, and `stay` on `Tabs`, for a page whose links something else follows, such as askamastar: a tab that leaves the page where it is, and a list that goes on. They write `data-visit`.
+
+### Changed
+
+- **An address is anything that displays as one.** `post`, `get`, `href`, `loads` and the rest take `impl Display`, so a router's typed address passes as it is, with no `.to_string()`. An `Option` no longer does.
+
 ## 0.26.0
 
 ### Added

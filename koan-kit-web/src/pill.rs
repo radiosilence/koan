@@ -1,8 +1,10 @@
 //! A thing named in a collection: [`Pill`].
 
+use std::fmt;
+
 use askama::Template;
 
-use crate::arg::Text;
+use crate::arg::{Text, address};
 use crate::attrs::{Attrs, component};
 use crate::icon::Glyph;
 
@@ -22,10 +24,10 @@ pub struct Pill<'a> {
 
 impl<'a> Pill<'a> {
     /// `name`, going to `href`.
-    pub fn new(name: impl Into<Text<'a>>, href: impl Into<Text<'a>>) -> Self {
+    pub fn new(name: impl Into<Text<'a>>, href: impl fmt::Display) -> Self {
         Self {
             name: name.into(),
-            href: href.into(),
+            href: address(href),
             icon: None,
             attrs: Attrs::default(),
         }
