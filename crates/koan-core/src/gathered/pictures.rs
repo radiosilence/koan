@@ -422,10 +422,12 @@ fn remove(pool: &Pool, store: &dyn Store, keys: &[String]) -> Result<(), KeepErr
 /// removed.
 fn reconcile(pool: &Pool, store: &dyn Store) -> Result<(), KeepError> {
     let recorded = keys(pool)?;
+    // It may be written before the store has been read through.
+    let writing = Writing::now().clone();
     let there: HashSet<String> = store.list()?.into_iter().filter(|k| is_key(k)).collect();
     let gone: Vec<&String> = recorded
         .difference(&there)
-        .filter(|key| !Writing::is(key))
+        .filter(|key| !Writing::is(key) && writing.as_ref() != Some(key))
         .collect();
     for key in &gone {
         forget(pool, key)?;

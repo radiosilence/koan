@@ -502,6 +502,37 @@ mod tests {
         assert!(store.read(&one).unwrap().is_some());
     }
 
+    /// With room for a few, each artist has one before any has more.
+    #[test]
+    fn it_goes_over_the_library_in_rounds() {
+        let library = library(vec![picture("a", "low-1"), picture("a", "head")]);
+        let conn = &library.1.get().unwrap().conn;
+        conn.execute(
+            "INSERT INTO artists (id, name, uid) VALUES (2, 'Burial', 'burial')",
+            [],
+        )
+        .unwrap();
+        let pictures = (0..8).map(|n| picture("a", &format!("burial-{n}")));
+        let answer = Gathered {
+            pictures: pictures.collect(),
+            complete: true,
+            ..Default::default()
+        };
+        rows::store_gathered(conn, GatheredKind::Artist, "burial", &answer, 1).unwrap();
+        let ahead = held_addresses(conn).unwrap().ahead;
+        let at = |name: &str| {
+            let url = format!("https://a/{name}");
+            ahead.iter().position(|a| *a == url).unwrap()
+        };
+        assert_eq!([at("burial-0"), at("head")], [0, 1]);
+        assert!(
+            at("low-1") < at("burial-6"),
+            "what is seen on opening first"
+        );
+        assert_eq!(at("head-large"), ahead.len() - 1);
+        assert_eq!(ahead.len(), 11);
+    }
+
     #[test]
     fn it_stops_short_of_the_limit() {
         let library = library(vec![picture("a", "one"), picture("a", "two")]);

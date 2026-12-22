@@ -528,7 +528,7 @@ Where the pictures on artists' pages are kept once somebody has looked at them. 
 
 `max_bytes` is 5 GB on a headless server and 500 MB on a device. Past it the pictures seen longest ago are dropped, and fetched again if they are looked at.
 
-A server with a metamuse also keeps pictures before anybody looks: the small rendition of each, and the full size of the one that heads an artist's page. It asks each site for one a second at most, takes up to half of the server's line, leaves a site that refuses alone for an hour, and stops at four fifths of `max_bytes`, so that the rest is for what people open. What nobody has seen is dropped first, and what has not been listed for any artist for a week is removed.
+A server with a metamuse also keeps pictures before anybody looks: the small rendition of each, and the full size of the one that heads an artist's page. It goes over the library in rounds, since there may not be room for everything: one for each artist, then the few a page opens with, then the rest, and the full sizes last. It asks each site for one a second at most, takes up to half of the server's line, leaves a site that refuses alone for an hour, and stops at four fifths of `max_bytes`, so that the rest is for what people open. What nobody has seen is dropped first, and what has not been listed for any artist for a week is removed.
 
 ---
 

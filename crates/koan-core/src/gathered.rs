@@ -655,25 +655,42 @@ fn heads(p: &GatheredPicture, heading: &str) -> bool {
 /// Where the pictures of every artist are.
 #[derive(Default)]
 struct Held {
-    /// Those to keep before they are asked for, the newest artists' first.
+    /// Those to keep before they are asked for, in rounds over the library since
+    /// there is not room for all: each artist has one before any has more.
     ahead: Vec<String>,
     /// All that may be asked for.
     every: Vec<String>,
 }
 
+/// How many of an artist's pictures their page shows before it is scrolled.
+const OPENING: usize = 6;
+
 fn held_addresses(conn: &rusqlite::Connection) -> Result<Held, DbError> {
     let mut held = Held::default();
+    let [mut first, mut opening, mut rest, mut whole] = [const { Vec::new() }; 4];
     store::each_artist(conn, |gathered, here, heading| {
-        for p in listed(gathered.pictures) {
-            if here {
-                if heading.as_deref().is_some_and(|heading| heads(&p, heading)) {
-                    held.ahead.push(p.large());
-                }
-                held.ahead.push(p.small().to_owned());
-            }
+        let heads = |p: &GatheredPicture| heading.as_deref().is_some_and(|at| heads(p, at));
+        let mut pictures: Vec<_> = listed(gathered.pictures).collect();
+        // As the page has them.
+        pictures.sort_by_key(|p| !heads(p));
+        for (n, p) in pictures.iter().enumerate() {
             held.every.extend([p.small().to_owned(), p.large()]);
+            if !here {
+                continue;
+            }
+            let round = match n {
+                0 => &mut first,
+                1..OPENING => &mut opening,
+                _ => &mut rest,
+            };
+            round.push(p.small().to_owned());
+            // As large as twenty small ones.
+            if heads(p) {
+                whole.push(p.large());
+            }
         }
     })?;
+    held.ahead = [first, opening, rest, whole].concat();
     Ok(held)
 }
 
