@@ -205,6 +205,7 @@ impl AlbumPage {
                         Ok(Some(now)) => {
                             if now != id {
                                 this.album_id = now;
+                                this.gather(cx);
                                 this.lib.nav.update(cx, |nav, cx| {
                                     nav.relink(Page::Album(id), Page::Album(now), cx)
                                 });
@@ -276,9 +277,13 @@ impl AlbumPage {
 
     /// Reviews and controversies, as they come: never waited on.
     fn gather(&mut self, cx: &mut Context<Self>) {
-        let (engine, id) = (self.lib.engine.clone(), self.album_id);
+        let engine = self.lib.engine.clone();
         self._gather = Some(cx.spawn(async move |this, cx| {
             for _ in 0..gathered::ASKS {
+                // Read each time: a sync can move the record to another id.
+                let Ok(id) = this.read_with(cx, |this, _| this.album_id) else {
+                    return;
+                };
                 let found = match engine.clone().album_gathered(id).await {
                     Ok(found) => found,
                     Err(e) => {
@@ -288,8 +293,10 @@ impl AlbumPage {
                 };
                 let complete = found.complete;
                 let shown = this.update(cx, |this, cx| {
-                    this.extras.found = found;
-                    cx.notify();
+                    if this.album_id == id {
+                        this.extras.found = found;
+                        cx.notify();
+                    }
                 });
                 if complete || shown.is_err() {
                     return;

@@ -403,6 +403,8 @@ impl ArtistPage {
             if fetched.has_image && !had_photo {
                 let art = Art::Artist(self.artist_id);
                 self.lib.covers.update(cx, |c, _| c.photo_found(art));
+                // Which of the pictures heads the page is known only now.
+                self.gather(cx);
                 // The window wears the photo too, easing over from
                 // the playing record's colours.
                 crate::root::ShownRecord::photo_found(self.artist_id, cx);

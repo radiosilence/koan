@@ -20,7 +20,7 @@ const REVIEWS: usize = 6;
 /// The widest text runs, as the page's own text.
 const MEASURE: f32 = 680.0;
 /// Text longer than this opens clamped.
-const CLAMP: usize = 300;
+const CLAMP: usize = 160;
 
 /// A page asks again while sources have yet to answer: this many times, this
 /// far apart, each held for some seconds by the engine too.
@@ -215,7 +215,6 @@ pub fn pictures(
     let aspects: Vec<f32> = shown.iter().map(|(_, p)| banded(p)).collect();
     let rows = rows(&aspects, width, target, gap, most);
     let height = rows.iter().map(|(_, h)| h).sum::<f32>() + gap * (rows.len() - 1) as f32;
-    let scale = window.scale_factor();
     let count = all.len();
     let band = Stack::column()
         .space(Space::S)
@@ -223,8 +222,7 @@ pub fn pictures(
             Stack::row()
                 .space(Space::S)
                 .children(shown[range].iter().map(|&(at, picture)| {
-                    let art =
-                        crate::pictures::art(picture.id, false, crate::pictures::SMALL, scale, cx);
+                    let art = crate::pictures::art(picture.id, false, cx);
                     let frame = Size {
                         width: Pixels::from(banded(picture) * high),
                         height: Pixels::from(high),
@@ -264,7 +262,9 @@ pub fn controversies(
         return None;
     }
     let whole = extras.all_controversies;
-    let long = all.iter().any(|c| c.text.len() > CLAMP);
+    // Only what is offered whole under "more" is cut short.
+    let long = |c: &Controversy| c.text.len() > CLAMP || c.text.contains('\n');
+    let cut = !whole && all.iter().any(long);
     let accounts = all.iter().enumerate().map(|(i, account)| {
         let url = account.url.clone();
         let mut text = Text::new(Type::Control)
@@ -272,7 +272,7 @@ pub fn controversies(
             .w_full()
             .min_w_0()
             .child(account.text.replace('\n', "\n\n"));
-        if !whole {
+        if !whole && long(account) {
             text = text.line_clamp(4);
         }
         // A heading that only repeats the section's says nothing.
@@ -298,7 +298,7 @@ pub fn controversies(
         .space(Space::M)
         .max_w(p.look.spaced(MEASURE))
         .children(accounts)
-        .when(long && !whole, |d| {
+        .when(cut, |d| {
             d.child(more("controversies-more", "more".to_owned(), on_more))
         });
     Some(section("controversies", "controversies", body))

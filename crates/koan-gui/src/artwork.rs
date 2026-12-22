@@ -13,6 +13,7 @@
 //! placeholder holds its place.
 
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use koan_kit::app::platform::TouchPhase;
 use koan_kit::app::*;
@@ -53,9 +54,20 @@ pub struct Artwork {
     /// What held the keyboard before the viewer took it, given it back on
     /// closing.
     before: Option<FocusHandle>,
-    /// How far the swipe under way has gone; none once it has done something.
-    swipe: Option<Point<Pixels>>,
+    swipe: Option<Swipe>,
 }
+
+/// The swipe under way.
+struct Swipe {
+    gone: Point<Pixels>,
+    /// When it last moved. Linux says neither when a swipe starts nor when it
+    /// ends, so one is over after `PAUSE` without a step.
+    moved: Instant,
+    /// It has done its one thing, however far it carries on.
+    spent: bool,
+}
+
+const PAUSE: Duration = Duration::from_millis(200);
 
 struct ArtworkHandle(Entity<Artwork>);
 
@@ -146,20 +158,28 @@ fn beside(at: usize, by: isize, len: usize) -> usize {
 }
 
 fn swiped(e: &ScrollEvent, window: &mut Window, cx: &mut App) {
+    // A wheel's notches are no swipe.
+    if !e.delta.precise() {
+        return;
+    }
     let step = e.delta.pixel_delta(window.line_height());
     let gone = artwork(cx).update(cx, |a, _| {
-        if e.touch_phase == TouchPhase::Started {
-            a.swipe = Some(Point::default());
-        }
-        let gone = a.swipe.as_mut()?;
-        *gone += step;
-        let gone = *gone;
-        let (x, y) = (f32::from(gone.x), f32::from(gone.y));
-        let done = (x.abs() > TURN && x.abs() > y.abs()) || (y > CLOSE && y > x.abs());
-        // One swipe does one thing, however far it carries on.
-        if done || e.touch_phase == TouchPhase::Ended {
-            a.swipe = None;
-        }
+        let now = Instant::now();
+        let under_way = a.swipe.take().filter(|s| {
+            e.touch_phase != TouchPhase::Started && now.duration_since(s.moved) < PAUSE
+        });
+        let mut swipe = under_way.unwrap_or(Swipe {
+            gone: Point::default(),
+            moved: now,
+            spent: false,
+        });
+        swipe.gone += step;
+        swipe.moved = now;
+        let (x, y) = (f32::from(swipe.gone.x), f32::from(swipe.gone.y));
+        let far = (x.abs() > TURN && x.abs() > y.abs()) || (y > CLOSE && y > x.abs());
+        let done = far && !swipe.spent;
+        swipe.spent |= far;
+        a.swipe = Some(swipe);
         done.then_some((x, y))
     });
     match gone {
@@ -248,11 +268,23 @@ fn pictured(
 ) -> Option<Viewer> {
     let picture = all.get(at)?;
     let viewport = window.viewport_size();
-    let longest = f32::from(viewport.width.max(viewport.height));
-    let scale = window.scale_factor();
-    let small = |id, cx: &mut App| pictures::art(id, false, pictures::SMALL, scale, cx);
+    let small = |id, cx: &mut App| pictures::art(id, false, cx);
+    // Either side is fetched ahead, so turning shows it at once. Before the
+    // one shown, which the cache then lets go last.
+    let turns: &[isize] = if all.len() > 1 { &[-1, 1] } else { &[] };
+    for by in turns {
+        if let Some(next) = all.get(beside(at, *by, all.len())) {
+            pictures::art(next.id, true, cx);
+        }
+    }
     // The small one, already here from the page, stands in for the whole.
-    let art = match pictures::art(picture.id, true, longest, scale, cx) {
+    let whole = pictures::art(picture.id, true, cx);
+    // Without a width from the source, the picture itself says.
+    let widest = picture
+        .width
+        .map(|w| w as f32)
+        .or(pictures::pixels(&whole).map(|(w, _)| w));
+    let art = match whole {
         whole @ CoverArt::Image(_) => whole,
         CoverArt::Missing => small(picture.id, cx),
         waiting => match small(picture.id, cx) {
@@ -260,13 +292,10 @@ fn pictured(
             _ => waiting,
         },
     };
-    // Either side is fetched ahead, so turning shows it at once.
-    for by in [1, -1] {
-        if let Some(next) = all.get(beside(at, by, all.len())) {
-            pictures::art(next.id, true, longest, scale, cx);
-        }
-    }
-    let aspect = pictures::aspect(&art).or(picture.aspect).unwrap_or(1.0);
+    let aspect = pictures::pixels(&art)
+        .map(|(w, h)| w / h)
+        .or(picture.aspect)
+        .unwrap_or(1.0);
     let url = picture.url.clone();
     let mut detail = picture.credit.clone();
     if all.len() > 1 {
@@ -274,9 +303,8 @@ fn pictured(
     }
     let viewer = Viewer::new("picture-viewer", art, title)
         .aspect(aspect)
-        .when_some(picture.width, |d, width| {
-            d.widest(Pixels::from(width as f32))
-        })
+        // A point to a pixel at most: small old photographs stay small.
+        .when_some(widest, |d, widest| d.widest(Pixels::from(widest)))
         .detail(detail)
         .foot(
             Button::new("picture-source", ButtonKind::Compact)

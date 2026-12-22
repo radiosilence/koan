@@ -76,17 +76,14 @@ pub struct Picture {
 /// Pictures of the artist, the one that heads their page first, and what
 /// controversies are written up.
 pub fn artist(pool: &Pool, artist_id: i64) -> Result<Found, GatheredError> {
-    let (subject, held) = {
-        let db = pool.get()?;
-        (
-            artist_info::subject(&db.conn, artist_id)?,
-            artist_info::cached(&db.conn, artist_id)?,
-        )
-    };
+    let subject = artist_info::subject(&pool.get()?.conn, artist_id)?;
     let Some(subject) = subject else {
         return Ok(nothing());
     };
     let gathered = ask(&About::Artist(subject.who()))?;
+    // Read after the answer: on a first visit the photograph is found while
+    // this waits.
+    let held = artist_info::cached(&pool.get()?.conn, artist_id)?;
     let heading = held.and_then(|held| held.image_url);
     Ok(found(gathered, heading.as_deref()))
 }
@@ -128,6 +125,20 @@ fn ask(about: &About) -> Result<Gathered, GatheredError> {
     Ok(metamuse::gathered(own, about, PATIENCE)?)
 }
 
+/// What an address says of which picture it is, whoever gave it out: Commons
+/// adds a query of its own, and a rendition's width before the file's name.
+fn identity(url: &str) -> &str {
+    let url = url.split('?').next().unwrap_or(url);
+    if !url.contains(".wikimedia.org/") {
+        return url;
+    }
+    let name = url.rsplit('/').next().unwrap_or(url);
+    match name.split_once("px-") {
+        Some((width, name)) if width.bytes().all(|b| b.is_ascii_digit()) => name,
+        _ => name,
+    }
+}
+
 /// `gathered` as a page shows it, `heading` being where its own picture is.
 fn found(gathered: Gathered, heading: Option<&str>) -> Found {
     let mut seen = HashSet::new();
@@ -149,7 +160,10 @@ fn found(gathered: Gathered, heading: Option<&str>) -> Found {
                     (Some(w), Some(h)) if w > 0 && h > 0 => Some(w as f32 / h as f32),
                     _ => None,
                 },
-                heading: heading == Some(p.small()) || heading == Some(p.url.as_str()),
+                heading: heading.is_some_and(|heading| {
+                    let heading = identity(heading);
+                    heading == identity(p.small()) || heading == identity(&p.url)
+                }),
                 credit: p.credited(),
                 url: p.url,
             }
@@ -185,6 +199,17 @@ fn picture_id(url: &str) -> i64 {
         .fold(0, |id, byte| (id << 8) | i64::from(*byte))
 }
 
+/// Over https alone, redirects included, and with time for a large picture on
+/// a slow line.
+static CLIENT: LazyLock<reqwest::blocking::Client> = LazyLock::new(|| {
+    reqwest::blocking::Client::builder()
+        .user_agent(wikimedia::USER_AGENT)
+        .https_only(true)
+        .timeout(Duration::from_secs(60))
+        .build()
+        .expect("a client with no certificates of its own")
+});
+
 /// The picture's bytes from its source, `whole` or as the small rendition.
 /// `None` for one not given out since
 /// the process started. Hits the network; the caller caches it.
@@ -198,7 +223,7 @@ pub fn picture(id: i64, whole: bool) -> Result<Option<Vec<u8>>, GatheredError> {
         return Ok(None);
     };
     let url = if whole { large } else { small };
-    let answer = wikimedia::client().get(url).send()?.error_for_status()?;
+    let answer = CLIENT.get(url).send()?.error_for_status()?;
     let mut bytes = Vec::new();
     answer.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_BYTES {
@@ -247,6 +272,16 @@ mod tests {
         assert_eq!(picture.id, picture_id("https://i/960px-a.jpg"));
         let known = PICTURES.lock().unwrap();
         assert_eq!(known[&picture.id].1, "https://i/3840px-a.jpg");
+    }
+
+    #[test]
+    fn a_commons_picture_is_known_by_its_file_whatever_its_address() {
+        let stored = "https://thumb.wikimedia.org/a/a1/X.jpg/960px-X.jpg?utm_source=commons";
+        assert_eq!(identity(stored), "X.jpg");
+        assert_eq!(identity("https://upload.wikimedia.org/a/a1/X.jpg"), "X.jpg");
+        // Deezer's differ only before the name.
+        let deezer = "https://cdn-images.dzcdn.net/images/artist/0d/500x500-0.jpg";
+        assert_eq!(identity(deezer), deezer);
     }
 
     #[test]

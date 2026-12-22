@@ -7,7 +7,7 @@
 use serde::Deserialize;
 use thiserror::Error;
 
-const USER_AGENT: &str = concat!(
+pub(crate) const USER_AGENT: &str = concat!(
     "koan/",
     env!("CARGO_PKG_VERSION"),
     " (https://github.com/radiosilence/koan)"

@@ -1267,7 +1267,8 @@ impl Render for TouchShell {
             // back only once the platform says the swipe went far enough.
             .on_back_gesture(cx.listener(|this, event: &BackGestureEvent, window, cx| {
                 // Now Playing covers the page: the page underneath stays put.
-                if this.now_playing.is_some() {
+                // So does the artwork viewer, whose own swipes turn pictures.
+                if this.now_playing.is_some() || crate::artwork::is_showing(cx) {
                     return;
                 }
                 PageStack::gesture(this, event, window, cx);

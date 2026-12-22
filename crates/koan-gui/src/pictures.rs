@@ -8,6 +8,7 @@ use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
 use std::io::Cursor;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use koan_kit::app::image::RenderImage;
 use koan_kit::app::*;
@@ -20,26 +21,27 @@ use crate::engine::engine;
 const IN_FLIGHT: usize = 4;
 /// What decoded pictures may hold. Past it the one drawn longest ago goes.
 const KEPT_BYTES: usize = 160 << 20;
-/// The longest side a picture is decoded at, within every GPU's textures.
-const LONGEST: u32 = 4096;
-/// The longest side, in points, of a picture in a page's band.
-pub const SMALL: f32 = 480.0;
-/// Longest sides are asked for in steps, so a window being resized decodes
-/// its picture again only now and then.
-const STEP: u32 = 512;
+/// The longest side a picture is decoded at, whole and in a page's band. One
+/// size each, whatever the window's, so resizing it fetches nothing again;
+/// three whole ones, the most the viewer wants at once, fit `KEPT_BYTES`.
+const WHOLE: u32 = 3072;
+const SMALL: u32 = 1024;
+/// How long until a fetch that failed is tried again.
+const RETRY: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Key {
     id: i64,
     /// The original, rather than the small rendition the band is made of.
     whole: bool,
-    longest: u32,
 }
 
 enum Held {
     Loading,
     Ready(Arc<RenderImage>, Cell<u64>),
+    /// There is none, or it would not decode.
     Missing,
+    Failed(Instant),
 }
 
 #[derive(Default)]
@@ -64,15 +66,9 @@ pub fn pictures(cx: &mut App) -> Entity<Pictures> {
     entity
 }
 
-/// `id` no longer than `longest` points a side on a display of `scale`, asked
-/// for if it is not here.
-pub fn art(id: i64, whole: bool, longest: f32, scale: f32, cx: &mut App) -> CoverArt {
-    let pixels = (longest * scale).ceil().max(1.0) as u32;
-    let key = Key {
-        id,
-        whole,
-        longest: (pixels.div_ceil(STEP) * STEP).min(LONGEST),
-    };
+/// The picture `id`, asked for if it is not here.
+pub fn art(id: i64, whole: bool, cx: &mut App) -> CoverArt {
+    let key = Key { id, whole };
     let pictures = pictures(cx);
     let held = pictures.read(cx);
     match held.held.get(&key) {
@@ -83,7 +79,8 @@ pub fn art(id: i64, whole: bool, longest: f32, scale: f32, cx: &mut App) -> Cove
         }
         Some(Held::Loading) => return CoverArt::Loading,
         Some(Held::Missing) => return CoverArt::Missing,
-        None => {}
+        Some(Held::Failed(at)) if at.elapsed() < RETRY => return CoverArt::Missing,
+        Some(Held::Failed(_)) | None => {}
     }
     pictures.update(cx, |pictures, cx| {
         pictures.held.insert(key, Held::Loading);
@@ -93,13 +90,13 @@ pub fn art(id: i64, whole: bool, longest: f32, scale: f32, cx: &mut App) -> Cove
     CoverArt::Loading
 }
 
-/// The shape of a picture that has landed, in its own pixels.
-pub fn aspect(art: &CoverArt) -> Option<f32> {
+/// The width and height of a picture that has landed, as decoded.
+pub fn pixels(art: &CoverArt) -> Option<(f32, f32)> {
     let CoverArt::Image(image) = art else {
         return None;
     };
     let size = image.size(0);
-    Some(size.width.0 as f32 / size.height.0.max(1) as f32)
+    Some((size.width.0 as f32, size.height.0.max(1) as f32))
 }
 
 impl Pictures {
@@ -113,24 +110,32 @@ impl Pictures {
             cx.spawn(async move |this, cx| {
                 let image = background
                     .spawn(async move {
-                        match fetch.await {
-                            Ok(found) => found.and_then(|p| decode(&p.data, key.longest)),
-                            Err(e) => {
-                                log::info!("picture {}: {e}", key.id);
-                                None
-                            }
-                        }
+                        let longest = if key.whole { WHOLE } else { SMALL };
+                        let found = fetch.await?;
+                        Ok::<_, koan_runtime::KoanError>(
+                            found.and_then(|p| decode(&p.data, longest)),
+                        )
                     })
                     .await;
                 this.update(cx, |this, cx| {
                     this.running -= 1;
                     let held = match image {
-                        Some(image) => {
+                        Ok(Some(image)) => {
                             this.bytes += bytes(&image);
                             this.tick.set(this.tick.get() + 1);
                             Held::Ready(Arc::new(image), Cell::new(this.tick.get()))
                         }
-                        None => Held::Missing,
+                        Ok(None) => Held::Missing,
+                        Err(e) => {
+                            log::info!("picture {}: {e}", key.id);
+                            // Drawn again once the wait is up, to ask again.
+                            cx.spawn(async move |this, cx| {
+                                cx.background_executor().timer(RETRY).await;
+                                this.update(cx, |_, cx| cx.notify()).ok();
+                            })
+                            .detach();
+                            Held::Failed(Instant::now())
+                        }
                     };
                     this.held.insert(key, held);
                     this.evict(cx);
