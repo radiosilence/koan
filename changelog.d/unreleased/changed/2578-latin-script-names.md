@@ -1,0 +1,1 @@
+- **An artist named in two scripts is listed under the Latin one.** An artist first scanned as "Пётр Ильич Чайковский" takes the name "Pyotr Ilyich Tchaikovsky" from the first file that credits them by it, instead of keeping the other for good.
