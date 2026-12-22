@@ -11,7 +11,7 @@
     {%- if !close.is_empty() || !actions.is_empty() %}
     <div class="actions">
       {%- if !close.is_empty() %}
-      <button type="button" class="compact" commandfor="{{ attrs.id() }}" command="close"{% if !self.body_takes_focus() %} autofocus{% endif %}>{{ close }}</button>
+      <button type="button" commandfor="{{ attrs.id() }}" command="close"{% if !self.body_takes_focus() %} autofocus{% endif %}>{{ close }}</button>
       {%- endif %}
       {%- for action in actions %}
       {{ action }}
