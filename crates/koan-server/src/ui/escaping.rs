@@ -68,6 +68,39 @@ async fn every_answer_escapes_what_people_and_servers_control_exactly_once() {
             .artist_id
             .unwrap()
     };
+    {
+        use koan_core::db::queries::gathered::{GatheredKind, gathered_uid, store_gathered};
+        let db = Database::open(&f.dir.path().join("koan.db")).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO artist_info (artist_id, bio, bio_url, fetched_at) VALUES (?1, ?2, ?3, 1)",
+                (artist, HOSTILE, format!("https://{HOSTILE}/")),
+            )
+            .unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO album_info (album_id, about, url, source, fetched_at)
+                 VALUES (?1, ?2, ?3, ?2, 1)",
+                (album, HOSTILE, format!("https://x/{HOSTILE}")),
+            )
+            .unwrap();
+        let link = format!("https://x/{HOSTILE}");
+        let gathered = serde_json::from_value(serde_json::json!({
+            "review": [
+                { "publication": HOSTILE, "url": link, "rating": HOSTILE, "author": HOSTILE,
+                  "publishedAt": HOSTILE, "excerpt": HOSTILE },
+                { "publication": HOSTILE, "url": link, "rating": HOSTILE },
+            ],
+            "picture": [{ "url": link, "source": HOSTILE, "credit": HOSTILE, "licence": HOSTILE }],
+            "controversy": [{ "heading": HOSTILE, "text": HOSTILE, "source": HOSTILE, "url": link }],
+            "complete": true,
+        }))
+        .unwrap();
+        for (kind, id) in [(GatheredKind::Artist, artist), (GatheredKind::Album, album)] {
+            let uid = gathered_uid(&db.conn, kind, id, false).unwrap().unwrap();
+            store_gathered(&db.conn, kind, &uid, &gathered, 1).unwrap();
+        }
+    }
     let guard = Guard::new(&[HOSTILE])
         .templates(concat!(env!("CARGO_MANIFEST_DIR"), "/templates"))
         .unwrap()

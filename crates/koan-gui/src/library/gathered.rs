@@ -6,6 +6,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
+use koan_core::gathered::{quotation, stars};
 use koan_kit::app::*;
 use koan_runtime::{Controversy, Gathered, Picture, Review};
 
@@ -18,8 +19,6 @@ use crate::theme::{Look, Space, Tone};
 /// What the reviews open with: those quoted, and those that are a score.
 const QUOTES: usize = 4;
 const SCORES: usize = 6;
-/// The most characters of a quotation.
-const QUOTED: usize = 200;
 /// The widest text runs, as the page's own text.
 const MEASURE: f32 = 680.0;
 /// Text longer than this opens clamped.
@@ -164,24 +163,6 @@ pub fn reviews(
     Some(section("reviews", "reviews", body))
 }
 
-/// A score as stars where it is out of four or five, as those are printed;
-/// any other, a grade or marks out of ten or a hundred, stays as it was given.
-fn stars(rating: &str) -> Option<String> {
-    let (score, best) = rating.split_once('/')?;
-    let (score, best): (f32, f32) = (score.trim().parse().ok()?, best.trim().parse().ok()?);
-    let halves = score * 2.0;
-    if !(best == 4.0 || best == 5.0) || !(0.0..=best).contains(&score) || halves.fract() != 0.0 {
-        return None;
-    }
-    let (full, half) = (score as usize, halves as usize % 2);
-    Some(format!(
-        "{}{}{}",
-        "★".repeat(full),
-        "½".repeat(half),
-        "☆".repeat(best as usize - full - half)
-    ))
-}
-
 /// `starred` is the larger role: a star fills less of its line than a figure.
 fn verdict(review: &Review, starred: Type, printed: Type) -> Option<Stateful<Div>> {
     let rating = review.rating.as_deref()?;
@@ -197,32 +178,6 @@ fn verdict(review: &Review, starred: Type, printed: Type) -> Option<Stateful<Div
             .flex_none()
             .child(Text::new(role).tone(Tone::Strong).child(shown)),
     )
-}
-
-/// In quotation marks of its own, whatever it came with. One too long for a
-/// poster ends at a sentence, or failing that at a word. One taken from the
-/// middle of a sentence says so.
-fn quotation(words: &str) -> String {
-    let bare = words.trim().trim_matches(['"', '“', '”']);
-    let open = if bare.starts_with(char::is_lowercase) {
-        "“…"
-    } else {
-        "“"
-    };
-    let Some((most, _)) = bare.char_indices().nth(QUOTED) else {
-        return format!("{open}{bare}”");
-    };
-    let opening = &bare[..most];
-    let sentence = opening
-        .rmatch_indices(['.', '!', '?'])
-        .map(|(at, _)| at + 1)
-        .find(|end| bare[*end..].starts_with(char::is_whitespace));
-    if let Some(end) = sentence.filter(|end| *end > most / 4) {
-        return format!("{open}{}”", &bare[..end]);
-    }
-    let word = opening.rfind(char::is_whitespace).unwrap_or(most);
-    let cut = opening[..word].trim_end_matches(|c: char| !c.is_alphanumeric());
-    format!("{open}{cut}…”")
 }
 
 /// Who said it: the publication, leading to the review, then the critic and
@@ -388,33 +343,6 @@ pub fn controversies(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn stars_are_for_scores_printed_as_stars() {
-        assert_eq!(stars("4/5").as_deref(), Some("★★★★☆"));
-        assert_eq!(stars("3.5/4").as_deref(), Some("★★★½"));
-        assert_eq!(stars("0/5").as_deref(), Some("☆☆☆☆☆"));
-        for as_given in ["8.1/10", "B+", "6/5", "4.2/5", "85/100", "NaN/5"] {
-            assert_eq!(stars(as_given), None, "{as_given}");
-        }
-    }
-
-    #[test]
-    fn a_quotation_is_marked_once() {
-        assert_eq!(quotation(" \"Well good\" "), "“Well good”");
-        assert_eq!(quotation("Well good"), "“Well good”");
-        assert_eq!(quotation("is well good"), "“…is well good”");
-    }
-
-    #[test]
-    fn a_long_quotation_ends_at_a_sentence_or_a_word() {
-        let sentence = "It is brimming with genuine emotion, and with rather more words than that.";
-        let long = format!("{sentence} {}", "é and ".repeat(60));
-        assert_eq!(quotation(&long), format!("“{sentence}”"));
-        let run_on = quotation(&"énorme, ".repeat(60));
-        assert!(run_on.ends_with("énorme…”"), "{run_on}");
-        assert!(run_on.chars().count() <= QUOTED + 4);
-    }
 
     #[test]
     fn a_band_fills_its_rows_and_never_grows_past_its_height() {

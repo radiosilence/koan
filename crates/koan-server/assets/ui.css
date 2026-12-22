@@ -357,11 +357,17 @@
   .h-11 {
     height: calc(var(--spacing) * 11);
   }
+  .h-40 {
+    height: calc(var(--spacing) * 40);
+  }
   .h-\[calc\(var\(--bar-h\)\+env\(safe-area-inset-bottom\)\)\] {
     height: calc(var(--bar-h) + env(safe-area-inset-bottom));
   }
   .w-\(--side-w\) {
     width: var(--side-w);
+  }
+  .w-0 {
+    width: 0px;
   }
   .w-\[4\.5em\] {
     width: 4.5em;
@@ -384,6 +390,9 @@
   .max-w-\[360px\] {
     max-width: 360px;
   }
+  .max-w-\[680px\] {
+    max-width: 680px;
+  }
   .max-w-form {
     max-width: var(--container-form);
   }
@@ -398,6 +407,9 @@
   }
   .min-w-\[8em\] {
     min-width: 8em;
+  }
+  .min-w-full {
+    min-width: 100%;
   }
   .flex-1 {
     flex: 1;
@@ -422,6 +434,9 @@
   }
   .flex-wrap {
     flex-wrap: wrap;
+  }
+  .content-start {
+    align-content: flex-start;
   }
   .items-baseline {
     align-items: baseline;
@@ -513,6 +528,9 @@
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--bg) 85%, transparent);
     }
+  }
+  .object-cover {
+    object-fit: cover;
   }
   .p-4 {
     padding: calc(var(--spacing) * 4);
@@ -3408,6 +3426,15 @@
     grid-template-columns: repeat(auto-fill,minmax(160px,1fr));
     column-gap: 18px;
     row-gap: 22px;
+  }
+  .reviews {
+    margin: 0px;
+    display: grid;
+    list-style-type: none;
+    grid-template-columns: repeat(auto-fill,minmax(min(340px, 100%),1fr));
+    column-gap: calc(var(--spacing) * 6);
+    row-gap: calc(var(--spacing) * 5);
+    padding: 0px;
   }
   .hero {
     margin-bottom: calc(var(--spacing) * 6);

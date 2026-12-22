@@ -13,6 +13,7 @@ use super::{Body, Page, Refusal, Section};
 use crate::auth::AuthUser;
 use crate::html::{Html, Render};
 use crate::share::{blocking, duration};
+use crate::ui::parts::about::Subject;
 use crate::ui::parts::covers::Versions;
 use crate::ui::parts::credit::{Credit, Credits};
 use crate::ui::parts::heart::Hearts;
@@ -36,6 +37,7 @@ struct AlbumPage<'a> {
     heart: Html,
     /// Each row, after its disc's heading where the album has several discs.
     rows: Vec<(Option<i32>, Html)>,
+    about: Html,
 }
 
 impl AlbumPage<'_> {
@@ -54,7 +56,7 @@ impl Page for Album {
 
     async fn body(s: &UiState, user: &AuthUser, Path(id): Path<i64>) -> Result<Body, Refusal> {
         let (st, who) = (s.clone(), user.clone());
-        let ((album, credit, heart, n, total), rows, versions) = blocking(move || {
+        let ((album, credit, heart, n, total), rows, versions, about) = blocking(move || {
             let db = open(&st.pool)?;
             let Some(album) = queries::get_album(&db.conn, id).logged()? else {
                 return Some(Err(Refusal::NotFound));
@@ -100,6 +102,7 @@ impl Page for Album {
                 (album, credit, heart, tracks.len(), total),
                 drawn,
                 versions,
+                Subject::Album(id).opened(&st),
             )))
         })
         .await
@@ -122,6 +125,7 @@ impl Page for Album {
             share: may_edit(user).then(Shared::empty),
             heart,
             rows,
+            about,
         };
         Ok(Body::of(album.title.clone(), &view))
     }
