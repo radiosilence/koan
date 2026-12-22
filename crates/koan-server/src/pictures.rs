@@ -18,6 +18,9 @@ use tokio::runtime::Handle;
 /// How long a bucket that failed is left alone. Pictures come from their sources
 /// meanwhile, and nobody waits to find that it is still down.
 const REST: Duration = Duration::from_secs(60);
+/// Somebody waits for a read. A write is large, and nobody does.
+const READ: Duration = Duration::from_secs(20);
+const WRITE: Duration = Duration::from_secs(2 * 60);
 /// What memory holds.
 const NEAR_BYTES: usize = 64 << 20;
 /// The largest of them: a full-size one would put out a page of the small.
@@ -61,6 +64,7 @@ impl Near {
 /// Keep pictures in the bucket the configuration names, if it names one. On the
 /// runtime that is to talk to it.
 pub(crate) fn set_up() {
+    koan_core::gathered::pictures::serve();
     let config = &Config::cached().pictures;
     if config.bucket.trim().is_empty() {
         return;
@@ -93,7 +97,7 @@ fn open(config: &PicturesConfig) -> object_store::Result<Box<dyn ObjectStore>> {
         .with_client_options(
             ClientOptions::new()
                 .with_connect_timeout(Duration::from_secs(3))
-                .with_timeout(Duration::from_secs(20))
+                .with_timeout(WRITE)
                 .with_allow_http(endpoint.starts_with("http://")),
         );
     if !endpoint.is_empty() {
@@ -118,23 +122,34 @@ impl Bucket {
     /// `None` where there is no such picture.
     fn ask<T>(
         &self,
+        patience: Duration,
         asked: impl Future<Output = object_store::Result<T>>,
     ) -> io::Result<Option<T>> {
-        let resting = || self.resting.lock().unwrap_or_else(PoisonError::into_inner);
-        if resting().is_some_and(|until| Instant::now() < until) {
-            return Err(io::Error::other("the bucket failed a moment ago"));
+        let resting = *self.resting.lock().unwrap_or_else(PoisonError::into_inner);
+        if resting.is_some_and(|until| Instant::now() < until) {
+            return Err(io::Error::new(
+                io::ErrorKind::NotConnected,
+                "the bucket failed a moment ago",
+            ));
         }
-        match self.runtime.block_on(asked) {
-            Ok(answer) => Ok(Some(answer)),
-            Err(object_store::Error::NotFound { .. }) => Ok(None),
-            Err(e) => {
-                *resting() = Some(Instant::now() + REST);
-                Err(io::Error::other(e))
-            }
-        }
+        let answer = self
+            .runtime
+            .block_on(async { tokio::time::timeout(patience, asked).await });
+        let failure = match answer {
+            Ok(Ok(answer)) => return Ok(Some(answer)),
+            Ok(Err(object_store::Error::NotFound { .. })) => return Ok(None),
+            Ok(Err(e)) => io::Error::other(e),
+            Err(_) => io::ErrorKind::TimedOut.into(),
+        };
+        self.rest();
+        Err(failure)
     }
 
-    fn near(&self) -> std::sync::MutexGuard<'_, Near> {
+    fn rest(&self) {
+        *self.resting.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now() + REST);
+    }
+
+    fn memory(&self) -> std::sync::MutexGuard<'_, Near> {
         self.near.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -144,28 +159,40 @@ fn path(key: &str) -> Path {
 }
 
 impl Store for Bucket {
+    fn quick(&self) -> bool {
+        false
+    }
+
+    fn near(&self, key: &str) -> Option<Vec<u8>> {
+        self.memory().held.get(key).map(|bytes| bytes.to_vec())
+    }
+
+    fn hold(&self, key: &str, bytes: &[u8]) {
+        self.memory().put(key, bytes);
+    }
+
     fn read(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
-        if let Some(bytes) = self.near().held.get(key) {
-            return Ok(Some(bytes.to_vec()));
-        }
         let read = async { self.bucket.get(&path(key)).await?.bytes().await };
-        let Some(bytes) = self.ask(read)? else {
+        let Some(bytes) = self.ask(READ, read)? else {
             return Ok(None);
         };
-        self.near().put(key, &bytes);
+        self.memory().put(key, &bytes);
         Ok(Some(bytes.into()))
     }
 
     fn write(&self, key: &str, bytes: &[u8]) -> io::Result<()> {
         let path = path(key);
-        self.ask(self.bucket.put(&path, bytes.to_vec().into()))?;
-        self.near().put(key, bytes);
+        let put = self.bucket.put(&path, bytes.to_vec().into());
+        if self.ask(WRITE, put)?.is_none() {
+            self.rest();
+            return Err(io::Error::other("there is no such bucket"));
+        }
         Ok(())
     }
 
     fn remove(&self, key: &str) -> io::Result<()> {
-        self.near().remove(key);
-        self.ask(self.bucket.delete(&path(key)))?;
+        self.memory().remove(key);
+        self.ask(READ, self.bucket.delete(&path(key)))?;
         Ok(())
     }
 }
@@ -181,14 +208,12 @@ mod tests {
             assert_eq!(bucket.read("abc").unwrap(), None);
             bucket.write("abc", b"a").unwrap();
             assert_eq!(bucket.read("abc").unwrap().as_deref(), Some(&b"a"[..]));
-            // From the bucket itself, after a restart.
-            bucket.near().remove("abc");
-            assert_eq!(bucket.read("abc").unwrap().as_deref(), Some(&b"a"[..]));
-            assert_eq!(bucket.near().bytes, 1);
+            assert_eq!(bucket.near("abc").as_deref(), Some(&b"a"[..]));
+            assert_eq!(bucket.memory().bytes, 1);
             bucket.remove("abc").unwrap();
             bucket.remove("abc").unwrap();
             assert_eq!(bucket.read("abc").unwrap(), None);
-            assert_eq!(bucket.near().bytes, 0);
+            assert_eq!(bucket.memory().bytes, 0);
         })
         .await
         .unwrap();

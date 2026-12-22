@@ -8,6 +8,8 @@
 use std::collections::HashMap;
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, RwLock};
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -38,8 +40,19 @@ const TABLE: &str = "
 
 /// Where the bytes are. Called from threads that may block.
 pub trait Store: Send + Sync {
+    /// Whether it is worth waiting for a write.
+    fn quick(&self) -> bool {
+        true
+    }
+    /// The picture, where it is at hand without reading.
+    fn near(&self, _key: &str) -> Option<Vec<u8>> {
+        None
+    }
+    /// Have one at hand, whether or not it comes to be written.
+    fn hold(&self, _key: &str, _bytes: &[u8]) {}
     /// `None` where there is no such picture.
     fn read(&self, key: &str) -> io::Result<Option<Vec<u8>>>;
+    /// `NotConnected` where it was not even tried.
     fn write(&self, key: &str, bytes: &[u8]) -> io::Result<()>;
     /// No error where there was none.
     fn remove(&self, key: &str) -> io::Result<()>;
@@ -92,15 +105,20 @@ fn store() -> Arc<dyn Store> {
     set.unwrap_or_else(|| Arc::new(Folder(crate::places::cache().join("pictures"))))
 }
 
+static SERVES: AtomicBool = AtomicBool::new(false);
+
+/// This process is a server's, with a server's room for them.
+pub fn serve() {
+    SERVES.store(true, Ordering::Relaxed);
+}
+
 fn limit() -> u64 {
-    Config::cached()
-        .pictures
-        .max_bytes
-        .unwrap_or(if super::fill::asks() {
-            SERVER_LIMIT
-        } else {
-            DEVICE_LIMIT
-        })
+    let unsaid = if SERVES.load(Ordering::Relaxed) {
+        SERVER_LIMIT
+    } else {
+        DEVICE_LIMIT
+    };
+    Config::cached().pictures.max_bytes.unwrap_or(unsaid)
 }
 
 fn key(url: &str) -> String {
@@ -123,12 +141,12 @@ static ROOM: Mutex<()> = Mutex::new(());
 
 /// The picture at `url`, by `fetch` where it is not kept.
 pub(super) fn picture(pool: &Pool, url: &str, fetch: impl FnOnce() -> Outcome) -> Outcome {
-    picture_in(pool, &*store(), limit(), url, fetch)
+    picture_in(pool, &store(), limit(), url, fetch)
 }
 
 fn picture_in(
     pool: &Pool,
-    store: &dyn Store,
+    store: &Arc<dyn Store>,
     limit: u64,
     url: &str,
     fetch: impl FnOnce() -> Outcome,
@@ -136,9 +154,44 @@ fn picture_in(
     let key = key(url);
     let asked = || ASKED.lock().unwrap_or_else(PoisonError::into_inner);
     let mine = asked().entry(key.clone()).or_default().clone();
+    let mut missing = false;
     let outcome = mine
-        .get_or_init(|| look(pool, store, limit, &key, fetch))
+        .get_or_init(|| {
+            if let Some(bytes) = store.near(&key) {
+                if let Ok(Some((_, seen))) = row(pool, &key) {
+                    touch(pool, &key, seen);
+                }
+                return Ok(Some(bytes));
+            }
+            match kept(pool, &**store, &key) {
+                Ok(Some(bytes)) => return Ok(Some(bytes)),
+                Ok(None) => missing = true,
+                // It may well be there, so it is not written again.
+                Err(e) => log::warn!("a kept picture: {e}"),
+            }
+            let fetched = fetch();
+            if let Ok(Some(bytes)) = &fetched {
+                store.hold(&key, bytes);
+            }
+            fetched
+        })
         .clone();
+    // Not keeping one costs a fetch the next time, and nothing now.
+    if missing && let Ok(Some(bytes)) = &outcome {
+        if store.quick() {
+            if let Err(e) = keep(pool, &**store, limit, &key, bytes) {
+                log::warn!("keeping a picture: {e}");
+            }
+        } else {
+            keep_later(Later {
+                database: pool.path().to_owned(),
+                store: store.clone(),
+                limit,
+                key: key.clone(),
+                bytes: bytes.clone(),
+            });
+        }
+    }
     let mut asked = asked();
     if asked.get(&key).is_some_and(|now| Arc::ptr_eq(now, &mine)) {
         asked.remove(&key);
@@ -146,30 +199,44 @@ fn picture_in(
     outcome
 }
 
-/// Not keeping one costs a fetch the next time, and nothing now.
-fn look(
-    pool: &Pool,
-    store: &dyn Store,
+/// One to write to a store that is slow, which nobody waits for.
+struct Later {
+    database: PathBuf,
+    store: Arc<dyn Store>,
     limit: u64,
-    key: &str,
-    fetch: impl FnOnce() -> Outcome,
-) -> Outcome {
-    match kept(pool, store, key) {
-        Ok(Some(bytes)) => Ok(Some(bytes)),
-        Ok(None) => {
-            let fetched = fetch();
-            if let Ok(Some(bytes)) = &fetched
-                && let Err(e) = keep(pool, store, limit, key, bytes)
-            {
-                log::warn!("keeping a picture: {e}");
-            }
-            fetched
-        }
-        // It may well be there, so it is not written again.
-        Err(e) => {
-            log::warn!("a kept picture: {e}");
-            fetch()
-        }
+    key: String,
+    bytes: Vec<u8>,
+}
+
+/// The most that wait to be written. Past it they are not kept this time.
+const MOST_LATER: usize = 16;
+
+fn keep_later(later: Later) {
+    static WRITER: LazyLock<Option<SyncSender<Later>>> = LazyLock::new(|| {
+        let (tx, rx) = sync_channel::<Later>(MOST_LATER);
+        std::thread::Builder::new()
+            .name("koan-keep".into())
+            .spawn(move || {
+                let mut pool: Option<Pool> = None;
+                for later in rx {
+                    let pool = match pool.take().filter(|p| p.path() == later.database) {
+                        Some(open) => pool.insert(open),
+                        None => pool.insert(Pool::new(later.database)),
+                    };
+                    let store = &*later.store;
+                    if let Err(e) = keep(pool, store, later.limit, &later.key, &later.bytes) {
+                        log::warn!("keeping a picture: {e}");
+                    }
+                }
+            })
+            .inspect_err(|e| log::warn!("could not start keeping pictures: {e}"))
+            .ok()
+            .map(|_| tx)
+    });
+    if let Some(writer) = &*WRITER
+        && writer.try_send(later).is_err()
+    {
+        log::debug!("too many pictures to keep at once");
     }
 }
 
@@ -183,17 +250,36 @@ enum KeepError {
     Store(#[from] io::Error),
 }
 
-fn kept(pool: &Pool, store: &dyn Store, key: &str) -> Result<Option<Vec<u8>>, KeepError> {
+/// The size of a kept picture, and when it was last seen.
+fn row(pool: &Pool, key: &str) -> Result<Option<(i64, i64)>, KeepError> {
+    let db = pool.get()?;
+    db.conn.execute_batch(TABLE)?;
+    Ok(db
+        .conn
+        .prepare_cached("SELECT size, seen_at FROM kept_pictures WHERE key = ?1")?
+        .query_row([key], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?)
+}
+
+/// It is seen now, and was at `seen`. Failing costs only its place in the order.
+fn touch(pool: &Pool, key: &str, seen: i64) {
     let now = crate::clock::unix_secs();
-    let row: Option<(i64, i64)> = {
-        let db = pool.get()?;
-        db.conn.execute_batch(TABLE)?;
-        db.conn
-            .prepare_cached("SELECT size, seen_at FROM kept_pictures WHERE key = ?1")?
-            .query_row([key], |r| Ok((r.get(0)?, r.get(1)?)))
-            .optional()?
-    };
-    let Some((size, seen)) = row else {
+    if now - seen <= SEEN_EVERY {
+        return;
+    }
+    let touched = pool.get().map_err(KeepError::from).and_then(|db| {
+        Ok(db.conn.execute(
+            "UPDATE kept_pictures SET seen_at = ?2 WHERE key = ?1",
+            params![key, now],
+        )?)
+    });
+    if let Err(e) = touched {
+        log::debug!("a kept picture was seen: {e}");
+    }
+}
+
+fn kept(pool: &Pool, store: &dyn Store, key: &str) -> Result<Option<Vec<u8>>, KeepError> {
+    let Some((size, seen)) = row(pool, key)? else {
         return Ok(None);
     };
     // With no connection held: a bucket is a round trip away. One cut short, as
@@ -201,11 +287,8 @@ fn kept(pool: &Pool, store: &dyn Store, key: &str) -> Result<Option<Vec<u8>>, Ke
     let bytes = store.read(key)?.filter(|b| b.len() as i64 == size);
     if bytes.is_none() {
         forget(pool, key)?;
-    } else if now - seen > SEEN_EVERY {
-        pool.get()?.conn.execute(
-            "UPDATE kept_pictures SET seen_at = ?2 WHERE key = ?1",
-            params![key, now],
-        )?;
+    } else {
+        touch(pool, key, seen);
     }
     Ok(bytes)
 }
@@ -239,9 +322,15 @@ fn keep(
         over(&db.conn, limit, key)?
     };
     if let Err(e) = store.write(key, bytes) {
-        // Counted, it would push out what is there.
-        let _ = store.remove(key);
-        forget(pool, key)?;
+        // Counted, it would push out what is there. Where some of it may be there
+        // and cannot be cleared, it is the first to go instead.
+        if e.kind() == ErrorKind::NotConnected || store.remove(key).is_ok() {
+            forget(pool, key)?;
+        } else {
+            pool.get()?
+                .conn
+                .execute("UPDATE kept_pictures SET seen_at = 0 WHERE key = ?1", [key])?;
+        }
         return Err(e.into());
     }
     for key in too_many {
@@ -250,6 +339,9 @@ fn keep(
     }
     Ok(())
 }
+
+/// The most let go to make room for one.
+const MOST_GONE: usize = 200;
 
 /// Those to let go for the rest to fit in `limit`, never `newest`.
 fn over(conn: &Connection, limit: u64, newest: &str) -> rusqlite::Result<Vec<String>> {
@@ -267,6 +359,7 @@ fn over(conn: &Connection, limit: u64, newest: &str) -> rusqlite::Result<Vec<Str
         conn.prepare("SELECT key, size FROM kept_pictures WHERE key <> ?1 ORDER BY seen_at, key")?;
     let mut rows = oldest.query([newest])?;
     while excess > 0
+        && gone.len() < MOST_GONE
         && let Some(row) = rows.next()?
     {
         gone.push(row.get(0)?);
@@ -286,7 +379,8 @@ mod tests {
     struct Kept {
         dir: tempfile::TempDir,
         pool: Pool,
-        store: Folder,
+        folder: Folder,
+        store: Arc<dyn Store>,
     }
 
     impl Kept {
@@ -296,7 +390,8 @@ mod tests {
             let db = crate::db::connection::Database::open(&path).unwrap();
             crate::db::schema::create_tables(&db.conn).unwrap();
             Self {
-                store: Folder(dir.path().join("pictures")),
+                folder: Folder(dir.path().join("pictures")),
+                store: Arc::new(Folder(dir.path().join("pictures"))),
                 pool: Pool::new(path),
                 dir,
             }
@@ -361,7 +456,7 @@ mod tests {
     fn one_cut_short_is_fetched_again() {
         let kept = Kept::new();
         kept.ask(99, "a", Some(b"abc")).unwrap();
-        std::fs::write(kept.store.path(&key(&kept.url("a"))), b"a").unwrap();
+        std::fs::write(kept.folder.path(&key(&kept.url("a"))), b"a").unwrap();
         assert_eq!(kept.ask(99, "a", None), Err(down()));
         kept.ask(99, "a", Some(b"abc")).unwrap();
         assert_eq!(kept.ask(99, "a", None), Ok(Some(b"abc".to_vec())));
@@ -379,11 +474,12 @@ mod tests {
                 Err(ErrorKind::StorageFull.into())
             }
             fn remove(&self, _: &str) -> io::Result<()> {
-                Err(ErrorKind::StorageFull.into())
+                Ok(())
             }
         }
         let kept = Kept::new();
-        let shown = picture_in(&kept.pool, &Full, 99, &kept.url("a"), || Ok(Some(vec![1])));
+        let full: Arc<dyn Store> = Arc::new(Full);
+        let shown = picture_in(&kept.pool, &full, 99, &kept.url("a"), || Ok(Some(vec![1])));
         assert_eq!(shown, Ok(Some(vec![1])));
         let rows = kept.pool.get().unwrap().conn.query_row(
             "SELECT COUNT(*) FROM kept_pictures",
@@ -413,5 +509,64 @@ mod tests {
             }
         });
         assert_eq!(fetches.into_inner(), 1);
+    }
+
+    /// Whoever looks at one waits for its site, and not for a slow store.
+    #[test]
+    fn nobody_waits_for_a_slow_store() {
+        struct Slow {
+            open: Mutex<std::sync::mpsc::Receiver<()>>,
+            written: std::sync::mpsc::Sender<String>,
+        }
+        impl Store for Slow {
+            fn quick(&self) -> bool {
+                false
+            }
+            fn read(&self, _: &str) -> io::Result<Option<Vec<u8>>> {
+                Ok(None)
+            }
+            fn write(&self, key: &str, _: &[u8]) -> io::Result<()> {
+                self.open.lock().unwrap().recv().unwrap();
+                self.written.send(key.into()).unwrap();
+                Ok(())
+            }
+            fn remove(&self, _: &str) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let (open, opened) = std::sync::mpsc::channel();
+        let (written, writes) = std::sync::mpsc::channel();
+        let slow: Arc<dyn Store> = Arc::new(Slow {
+            open: Mutex::new(opened),
+            written,
+        });
+        let kept = Kept::new();
+        let url = kept.url("a");
+        let shown = picture_in(&kept.pool, &slow, 99, &url, || Ok(Some(vec![1])));
+        assert_eq!(shown, Ok(Some(vec![1])));
+        assert!(writes.try_recv().is_err());
+        open.send(()).unwrap();
+        let wait = std::time::Duration::from_secs(20);
+        assert_eq!(writes.recv_timeout(wait).unwrap(), key(&url));
+    }
+
+    /// What may have been written in part stays counted, and goes first.
+    #[test]
+    fn one_that_failed_and_cannot_be_cleared_goes_first() {
+        struct Down;
+        impl Store for Down {
+            fn read(&self, _: &str) -> io::Result<Option<Vec<u8>>> {
+                Err(ErrorKind::TimedOut.into())
+            }
+            fn write(&self, _: &str, _: &[u8]) -> io::Result<()> {
+                Err(ErrorKind::TimedOut.into())
+            }
+            fn remove(&self, _: &str) -> io::Result<()> {
+                Err(ErrorKind::TimedOut.into())
+            }
+        }
+        let kept = Kept::new();
+        assert!(keep(&kept.pool, &Down, 99, "k", b"abc").is_err());
+        assert_eq!(row(&kept.pool, "k").unwrap(), Some((3, 0)));
     }
 }

@@ -93,8 +93,9 @@ export const KoanConfSchema = z.strictObject({
     .optional(),
   /**
    * An S3 bucket to keep pictures of artists in, so that they outlive the pod.
-   * Without one they are in its cache. It needs no public access. The key is
-   * kept in a Secret.
+   * Without one they are in its cache. Its endpoint has to be a public
+   * address, for the network policy lets koan reach no private one. The bucket
+   * itself needs no public access. The key is kept in a Secret.
    */
   pictures: z
     .strictObject({

@@ -240,7 +240,7 @@ kōan's apps ask these for an artist synced from a server listing the extension,
 
 The pictures [`koanGatheredFeed`](#koangatheredfeed) lists for an artist, from the server's own copies, so that a device asks none of the sites they are from.
 
-`/rest/koanPicture` (role `user`) answers an image, of the type its bytes say. A picture nobody has looked at yet is fetched from its source first. Not found (`70`) is a picture not listed for the artist, or one that is no image.
+`/rest/koanPicture`, for any signed-in account, answers an image, of the type its bytes say. A picture nobody has looked at yet is fetched from its source first. Not found (`70`) is a picture not listed for the artist, or one that is no image.
 
 | Parameter | |
 |-------|---|
