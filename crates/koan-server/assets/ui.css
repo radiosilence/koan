@@ -2859,6 +2859,7 @@
     scrollbar-width: none;
   }
   dialog.viewer > ul > li {
+    position: relative;
     display: grid;
     width: 100%;
     height: 100%;
@@ -2866,6 +2867,20 @@
     place-items: center;
     scroll-snap-align: start;
     scroll-snap-stop: always;
+  }
+  dialog.viewer li[data-shown] > .spinner {
+    display: none;
+  }
+  dialog.viewer > .said {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
   }
   dialog.viewer figure {
     margin: 0px;
