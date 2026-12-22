@@ -101,6 +101,9 @@ pub struct KoanTheme {
     /// Windows held to one appearance whatever the system's, as the theme
     /// sheet holds its two.
     pinned: HashMap<WindowId, bool>,
+    /// The appearance of what is being drawn now, where it stands on a
+    /// picture and not on the window's ground (`drawn_on`).
+    drawn_on: std::cell::Cell<Option<bool>>,
     /// The hidden rainbow appearance, while it is drawn, and whether in
     /// brat's palette: what may carry the palette as a gradient (a progress
     /// fill, the chosen tab) does.
@@ -131,6 +134,7 @@ impl Default for KoanTheme {
             opaque: false,
             system_text: 1.0,
             pinned: HashMap::new(),
+            drawn_on: Default::default(),
             prism: None,
         }
     }
@@ -488,6 +492,20 @@ struct MotionObservers<const N: usize>(
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 impl<const N: usize> Global for MotionObservers<N> {}
+
+/// Runs `draw` with every `Look` taken in it dark or light, whatever the
+/// window's; with `None`, the window's own.
+pub(crate) fn drawn_on<R>(
+    dark: Option<bool>,
+    window: &mut Window,
+    cx: &mut App,
+    draw: impl FnOnce(&mut Window, &mut App) -> R,
+) -> R {
+    let was = cx.global::<KoanTheme>().drawn_on.replace(dark);
+    let drawn = draw(window, cx);
+    cx.global::<KoanTheme>().drawn_on.set(was);
+    drawn
+}
 
 /// Holds a window to one appearance whatever the system's, or lets it follow
 /// the system again with `None`.
@@ -903,9 +921,12 @@ impl Look {
     pub fn of(window: &Window, cx: &App) -> Look {
         let theme = cx.global::<KoanTheme>();
         let dark = theme
-            .pinned
-            .get(&window.window_handle().window_id())
-            .copied()
+            .drawn_on
+            .get()
+            .or_else(|| {
+                let id = window.window_handle().window_id();
+                theme.pinned.get(&id).copied()
+            })
             .unwrap_or_else(|| is_dark(window.appearance()));
         let contrast = theme.contrast;
         let surround = Surround::of(theme);

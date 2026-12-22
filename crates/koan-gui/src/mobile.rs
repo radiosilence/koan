@@ -1172,7 +1172,7 @@ impl Render for TouchShell {
         let under = behind.map(|(behind, behind_root)| {
             let bar = self.bar(behind, behind_root, false, window, cx);
             let page = self.under(behind, window, cx);
-            under_bar(bar, page, None, false, insets.top, cx).into_any_element()
+            under_bar(bar, page, None, false, insets.top, window, cx).into_any_element()
         });
         let stage = {
             let pull = crate::library::activity::pull_to_sync(
@@ -1195,6 +1195,7 @@ impl Render for TouchShell {
                 Some(notices),
                 true,
                 insets.top,
+                window,
                 cx,
             )
         };
@@ -1325,13 +1326,14 @@ fn under_bar(
     notices: Option<Div>,
     live: bool,
     status: Pixels,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     div()
         .relative()
         .size_full()
         .child(page)
-        .child(
+        .child(crate::components::OnPicture::bar(
             div()
                 .id("phone-bar")
                 .absolute()
@@ -1346,6 +1348,8 @@ fn under_bar(
                 .when(live, |d| d.child(crate::components::bar_probe()))
                 .child(bar)
                 .children(notices),
-        )
+            window,
+            cx,
+        ))
         .into_any_element()
 }

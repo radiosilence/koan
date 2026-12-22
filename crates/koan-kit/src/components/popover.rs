@@ -152,7 +152,7 @@ impl RenderOnce for OpensPanel {
                             .occlude()
                             .on_mouse_down_out(move |_, window, cx| out(window, cx))
                             .on_action(move |_: &ClosePanel, window, cx| escape(window, cx))
-                            .child(content),
+                            .child(super::OnPicture::off(content)),
                     ),
                 )
                 .with_priority(1),
