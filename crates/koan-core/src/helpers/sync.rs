@@ -38,9 +38,9 @@ pub enum Walk {
     /// say (`koanChanges`), and elsewhere walk it only if the server's library
     /// has moved since the last complete walk.
     IfChanged,
-    /// A listing pulled to refresh it: as `IfChanged` where the server can say
-    /// what changed, and as `Always` elsewhere, since somebody asked and the
-    /// date a server gives may not move with its library.
+    /// A listing pulled to refresh it: fetch what changed where the server
+    /// says, and walk it wherever that is not learned, since somebody asked
+    /// and the date a server gives may not move with its library.
     Refresh,
 }
 
