@@ -199,11 +199,17 @@ fn verdict(review: &Review, starred: Type, printed: Type) -> Option<Stateful<Div
 }
 
 /// In quotation marks of its own, whatever it came with. One too long for a
-/// poster ends at a sentence, or failing that at a word.
+/// poster ends at a sentence, or failing that at a word. One taken from the
+/// middle of a sentence says so.
 fn quotation(words: &str) -> String {
     let bare = words.trim().trim_matches(['"', '“', '”']);
+    let open = if bare.starts_with(char::is_lowercase) {
+        "“…"
+    } else {
+        "“"
+    };
     let Some((most, _)) = bare.char_indices().nth(QUOTED) else {
-        return format!("“{bare}”");
+        return format!("{open}{bare}”");
     };
     let opening = &bare[..most];
     let sentence = opening
@@ -211,11 +217,11 @@ fn quotation(words: &str) -> String {
         .map(|(at, _)| at + 1)
         .find(|end| bare[*end..].starts_with(char::is_whitespace));
     if let Some(end) = sentence.filter(|end| *end > most / 4) {
-        return format!("“{}”", &bare[..end]);
+        return format!("{open}{}”", &bare[..end]);
     }
     let word = opening.rfind(char::is_whitespace).unwrap_or(most);
     let cut = opening[..word].trim_end_matches(|c: char| !c.is_alphanumeric());
-    format!("“{cut}…”")
+    format!("{open}{cut}…”")
 }
 
 /// Who said it: the publication, leading to the review, then the critic and
@@ -394,8 +400,9 @@ mod tests {
 
     #[test]
     fn a_quotation_is_marked_once() {
-        assert_eq!(quotation(" \"well good\" "), "“well good”");
-        assert_eq!(quotation("well good"), "“well good”");
+        assert_eq!(quotation(" \"Well good\" "), "“Well good”");
+        assert_eq!(quotation("Well good"), "“Well good”");
+        assert_eq!(quotation("is well good"), "“…is well good”");
     }
 
     #[test]
@@ -405,7 +412,7 @@ mod tests {
         assert_eq!(quotation(&long), format!("“{sentence}”"));
         let run_on = quotation(&"énorme, ".repeat(60));
         assert!(run_on.ends_with("énorme…”"), "{run_on}");
-        assert!(run_on.chars().count() <= QUOTED + 3);
+        assert!(run_on.chars().count() <= QUOTED + 4);
     }
 
     #[test]
