@@ -21,7 +21,7 @@ fn build() -> String {
 }
 
 /// A version as clients hold it: this build, then the change it was at.
-fn version(at: &queries::ChangePoint) -> String {
+pub(crate) fn library_version(at: &queries::ChangePoint) -> String {
     format!("{}:{}:{}", build(), at.seq, at.mark)
 }
 
@@ -60,7 +60,7 @@ pub(in crate::subsonic) async fn koan_changes(
                 None => None,
             };
             let node = XmlNode::new(Tag::KoanChanges)
-                .attr("version", &version(&now))
+                .attr("version", &library_version(&now))
                 .attr_int("lastModified", last_modified)
                 .attr_bool("full", changes.is_none())
                 .attr_int("songs", queries::published_songs(&db.conn).map_err(failed)?);
@@ -68,21 +68,32 @@ pub(in crate::subsonic) async fn koan_changes(
                 return Ok(b.child(node));
             };
 
-            let albums = if changes.albums.is_empty() {
+            let mut tracks =
+                queries::tracks_for_albums(&db.conn, &changes.albums).map_err(failed)?;
+            // A song sent alone comes on its album, none of whose others are
+            // there: a client places a song by the album it is on.
+            for song in queries::tracks_by_ids(&db.conn, &changes.songs).map_err(failed)? {
+                if let Some(album) = song.album_id {
+                    tracks.entry(album).or_default().push(song);
+                }
+            }
+            let mut named = changes.albums;
+            named.extend(tracks.keys());
+            named.sort_unstable();
+            named.dedup();
+            let albums = if named.is_empty() {
                 Vec::new()
             } else {
                 queries::list_albums(
                     &db.conn,
                     &queries::AlbumQuery {
-                        ids: Some(&changes.albums),
+                        ids: Some(&named),
                         order: queries::AlbumOrder::Id,
                         ..Default::default()
                     },
                 )
                 .map_err(failed)?
             };
-            let mut tracks =
-                queries::tracks_for_albums(&db.conn, &changes.albums).map_err(failed)?;
             let songs = song_extras(db, caller, tracks.values().flatten())?;
             let extras = album_extras(db, caller.user_id, &albums, None)?;
             // With the artist of each album sent, who may be new to the
@@ -261,37 +272,41 @@ mod tests {
                 meta.album_artist = Some(artist.into());
                 queries::upsert_track(&server_db.conn, &meta).unwrap();
             };
-            let steps: [(&str, &dyn Fn()); 9] = [
-                ("an album by a new artist", &|| {
+            // With how many songs each sends.
+            let steps: [(&str, usize, &dyn Fn()); 10] = [
+                ("an album by a new artist", 2, &|| {
                     add("/music/n1.flac", "One", "New", "New Artist", 1);
                     add(&two_path, "Two", "New", "New Artist", 2);
                 }),
-                ("a song retitled", &|| {
+                ("a song retitled", 1, &|| {
                     add("/music/n1.flac", "One Again", "New", "New Artist", 1)
                 }),
-                ("a song moved to another album", &|| {
+                ("a song moved to another album", 3, &|| {
                     add(&two_path, "Two", "Alpha", "Test Artist", 2)
                 }),
-                ("an album left empty by a move", &|| {
+                ("an album left empty by a move", 2, &|| {
                     add("/music/n1.flac", "One Again", "Beta", "Test Artist", 2)
                 }),
-                ("an artist's metadata", &|| {
+                ("an artist's metadata", 0, &|| {
                     sql("UPDATE artists SET sort_name = 'artist, test', mbid = 'm1' WHERE name = 'Test Artist'")
                 }),
-                ("an album's metadata", &|| {
+                ("an album's metadata", 2, &|| {
                     sql("UPDATE albums SET label = 'Hyperdub', mbid = 'm2' WHERE title = 'Alpha'")
                 }),
-                ("a song removed", &|| {
+                ("a song renumbered", 1, &|| {
+                    sql("UPDATE tracks SET track_number = 9 WHERE title = 'One Again'")
+                }),
+                ("a song removed", 1, &|| {
                     queries::remove_stale_tracks(&server_db.conn, &two, true).unwrap();
                 }),
-                ("an album of one song", &|| {
+                ("an album of one song", 1, &|| {
                     add(&solo_path, "Only", "Solo", "Solo Artist", 1)
                 }),
-                ("an album and its artist gone with it", &|| {
+                ("an album and its artist gone with it", 0, &|| {
                     queries::remove_stale_tracks(&server_db.conn, &solo, true).unwrap();
                 }),
             ];
-            for (i, (what, change)) in steps.into_iter().enumerate() {
+            for (i, (what, songs, change)) in steps.into_iter().enumerate() {
                 let before = cursor();
                 change();
                 let applied = koan_core::remote::sync::sync_changes(
@@ -303,12 +318,37 @@ mod tests {
                     &std::sync::atomic::AtomicBool::new(false),
                 )
                 .unwrap();
-                assert!(applied.is_some(), "{what}: applied without a walk");
+                let applied = applied.unwrap_or_else(|| panic!("{what}: not without a walk"));
+                assert_eq!(applied.tracks_synced, songs, "{what}: songs sent");
                 assert_ne!(cursor(), before, "{what}: moved on");
                 let fresh = open(&fresh_dir.join(format!("fresh{i}.db")));
                 sync(&fresh, Walk::Always);
                 assert_eq!(library(&ours), library(&fresh), "{what}");
             }
+
+            // Told where the library is, a device there already does nothing,
+            // and one behind catches up.
+            let follow = |version: &str| {
+                koan_core::helpers::follow_library(&ours, &client, version, &url, "testuser")
+                    .unwrap()
+            };
+            let now = || library_version(&queries::latest_change(&server_db.conn).unwrap());
+            assert!(!follow(&now()), "there already");
+            let missed = now();
+            for change in [
+                "UPDATE artists SET sort_name = 'test' WHERE name = 'Test Artist'",
+                "UPDATE tracks SET title = 'Two Again' WHERE title = 'One Again'",
+                "UPDATE albums SET label = 'Planet Mu', sort_name = 'a' WHERE title = 'Alpha'",
+            ] {
+                sql(change);
+                assert!(follow(&now()), "{change}");
+                assert_eq!(cursor(), Some(now()), "{change}");
+            }
+            follow(&missed);
+            assert_eq!(cursor(), Some(now()), "late news takes nothing back");
+            let fresh = open(&fresh_dir.join("followed.db"));
+            sync(&fresh, Walk::Always);
+            assert_eq!(library(&ours), library(&fresh), "followed");
         })
         .await
         .unwrap();

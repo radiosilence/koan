@@ -1,0 +1,1 @@
+- **A correction on the server reaches apps that already had the old value.** An artist's sort name or an album's label, once an app held one, was never replaced by a corrected one. It now is, unless the app has files of its own for that artist or album.

@@ -15,9 +15,18 @@ The Rust types are `LinkCommand` and `LinkReport` in `koan_core::remote::link`, 
 | `device` | A stable id for the device. Without one, each connection is a device of its own, and the server keeps nothing of it once it closes: no commands wait for it, and it cannot be woken |
 | `devices=1` | Send this link the account's devices and shares ([Devices](#devices)) |
 | `acks=1` | This device answers commands sent with an id ([Acks](#acks)) |
+| `library=1` | Tell this link where the library is, with `libraryVersion`, in place of a `sync` each time it moves ([The library](#the-library)) |
 | `deviceKey` | Base64 of the device's 32-byte Ed25519 public key (`koanDeviceKeys`). Kept only when the link signs in with an API key, on that key's row; passing it at all asks for `deviceKeys` |
 
-A new link from the same `device` replaces the old one. The server closes a link when its account changes in a way that could narrow what it may do: its role, its password, its deletion, or a key or app password revoked. The client reconnects, as after any close, and is authenticated afresh. The server drops a link it has heard nothing from for 100 seconds, so a client pings while idle. It also drops a link that stops reading: one whose frame has not gone out within 10 seconds, or that has 1,024 messages waiting. Levels are dropped rather than queued for a link that far behind. A device that relinks syncs as after any reconnect.
+A new link from the same `device` replaces the old one. The server closes a link when its account changes in a way that could narrow what it may do: its role, its password, its deletion, or a key or app password revoked. The client reconnects, as after any close, and is authenticated afresh. The server drops a link it has heard nothing from for 100 seconds, so a client pings while idle. It also drops a link that stops reading: one whose frame has not gone out within 10 seconds, or that has 1,024 messages waiting. Levels are dropped rather than queued for a link that far behind.
+
+### The library
+
+A link opened with `library=1` is sent `libraryVersion` when it opens and whenever the library moves. It names a version and nothing of what changed. A device whose copy is of that version does nothing; any other asks [`koanChanges`](server-extensions.md#koanchanges) what changed since its own. A device that was linked all along and one that was away therefore do the same, and a message that is lost with its connection, repeated or late does no harm: the next one, or the next link, says where the library is again.
+
+The server marks the link as following before it reads the version it sends first, so no change falls between the two. It waits for writes to stop for a second before telling anyone, and a minute at most, so a scan is told of in a few messages. Versions are opaque and have no order: a device compares for equality only.
+
+A link without the parameter is sent `sync`, and a device that is away has one waiting. Neither is told of a change to an artist's MusicBrainz id or sort name alone, which would wake a phone for nothing it shows.
 
 ## Messages
 
@@ -61,6 +70,7 @@ A field marked `?` may be absent, and senders leave most of them out when they h
 | `shares` | `grantees`, `accounts?`, `error?` | The accounts this device lets control it, every account to choose from, and why the last change was refused ([Shares](#shares)) |
 | `shared` | `command` | A command from another account this device is shared with |
 | `forgotten` | `device` | That device was removed from the account |
+| `libraryVersion` | `version` | Where the library is now ([The library](#the-library)) |
 | `historyChanged` | | The account's play history moved; read `koanHistory` |
 | `dspProfilesChanged` | | The account's EQ profiles moved; read `koanDspProfiles` |
 | `levels` | `from`, `f` | A frame of audio levels from a device this one watches |

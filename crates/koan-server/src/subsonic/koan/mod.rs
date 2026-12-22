@@ -14,6 +14,7 @@ mod scrobbling;
 mod sharing;
 
 pub(super) use accounts::*;
+pub(crate) use changes::library_version;
 pub(super) use changes::*;
 pub(super) use dsp::*;
 pub(super) use history::*;

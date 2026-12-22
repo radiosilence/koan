@@ -1305,7 +1305,6 @@ impl MutationRoot {
             let cfg = Config::cached();
             let client = koan_core::helpers::subsonic_client(&cfg)
                 .ok_or_else(|| "remote not configured".to_string())?;
-            crate::clients::changed_if_library_moved(&db.conn);
             let synced = koan_core::helpers::sync_remote(
                 &db,
                 &client,
@@ -1314,7 +1313,6 @@ impl MutationRoot {
                 &cfg.remote.username,
                 &|p| job.progress(p.done, p.total, describe_sync(p)),
             );
-            crate::clients::changed_if_library_moved(&db.conn);
             let synced = synced.map_err(|e| e.to_string())?;
             if synced.library.is_complete() {
                 Ok("remote sync complete".to_string())

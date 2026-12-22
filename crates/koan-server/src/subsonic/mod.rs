@@ -36,7 +36,7 @@ mod covers;
 mod error;
 mod ids;
 mod interaction;
-mod koan;
+pub(crate) mod koan;
 mod params;
 mod playlists;
 mod prologue;

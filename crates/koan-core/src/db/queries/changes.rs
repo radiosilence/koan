@@ -8,6 +8,11 @@
 //! no longer names one has been removed, so one deleted and added again under
 //! the same uid is not.
 //!
+//! Its `kind` is the row's, and how far the change reaches: a `song` or an
+//! `artist-detail` is sent alone, where a `track`, an `album` or an `artist`
+//! takes with it the albums whose other songs are published differently for
+//! it.
+//!
 //! Every entry carries a random `mark`. A version is an entry's `seq` with
 //! its mark, so one from a database since restored from a backup, or
 //! replaced, matches nothing here even where the numbers have come round
@@ -25,16 +30,24 @@ const KEPT: i64 = 50_000;
 /// cheaper for both sides.
 const MOST_SONGS: usize = 5_000;
 
-/// What a server publishes of each kind of row; see koan-server's
-/// `subsonic/convert.rs`. A column missing here changes unseen.
-const PUBLISHED: [(&str, &str, &[&str]); 3] = [
-    (
-        "tracks",
-        "track",
-        &[
-            "uid",
-            "album_id",
-            "artist_id",
+/// What a server publishes of each kind of row, by how far a change to it
+/// reaches; see koan-server's `subsonic/convert.rs`. A column missing here
+/// changes unseen.
+const PUBLISHED: [Published; 5] = [
+    // An album's genres and credits come of its songs', and a client reads
+    // the songs that name no genre by their album's.
+    Published {
+        table: "tracks",
+        kind: "track",
+        trigger: "tracks",
+        columns: &["uid", "album_id", "artist_id", "genre", "credits"],
+    },
+    // Of the song and nothing else.
+    Published {
+        table: "tracks",
+        kind: "song",
+        trigger: "songs",
+        columns: &[
             "disc",
             "track_number",
             "title",
@@ -44,16 +57,16 @@ const PUBLISHED: [(&str, &str, &[&str]); 3] = [
             "bit_depth",
             "channels",
             "bitrate",
-            "genre",
             "path",
             "mbid",
-            "credits",
         ],
-    ),
-    (
-        "albums",
-        "album",
-        &[
+    },
+    // A client keeps an album's facts with each of its songs.
+    Published {
+        table: "albums",
+        kind: "album",
+        trigger: "albums",
+        columns: &[
             "uid",
             "title",
             "artist_id",
@@ -64,9 +77,33 @@ const PUBLISHED: [(&str, &str, &[&str]); 3] = [
             "sort_name",
             "release_types",
         ],
-    ),
-    ("artists", "artist", &["uid", "name", "mbid", "sort_name"]),
+    },
+    // Named by every song and album of theirs.
+    Published {
+        table: "artists",
+        kind: "artist",
+        trigger: "artists",
+        columns: &["uid", "name"],
+    },
+    // Listed with the artist alone.
+    Published {
+        table: "artists",
+        kind: ARTIST_DETAIL,
+        trigger: "artist_details",
+        columns: &["mbid", "sort_name"],
+    },
 ];
+
+/// The kind of an entry for what only an artist's own row carries.
+const ARTIST_DETAIL: &str = "artist-detail";
+
+struct Published {
+    table: &'static str,
+    kind: &'static str,
+    /// What its triggers' names start with.
+    trigger: &'static str,
+    columns: &'static [&'static str],
+}
 
 /// Drop the log's triggers, ahead of an upgrade's migrations: a column one of
 /// them names could not be dropped, and what a migration rewrites is not news
@@ -77,10 +114,12 @@ pub(crate) fn stop_change_log(conn: &Connection) -> rusqlite::Result<()> {
             "library_changes_kept",
             "tracks_added",
             "tracks_changed",
+            "songs_changed",
             "albums_added",
             "albums_changed",
             "artists_added",
             "artists_changed",
+            "artist_details_changed",
             "tracks_renamed_uid",
             "tracks_left_album",
             "tracks_removed",
@@ -106,15 +145,26 @@ pub(crate) fn restart_change_log(conn: &Connection) -> rusqlite::Result<()> {
              WHEN NEW.seq % 1000 = 0
              BEGIN DELETE FROM library_changes WHERE seq <= NEW.seq - {KEPT}; END;"
     ))?;
-    for (table, kind, columns) in PUBLISHED {
+    for table in ["tracks", "albums", "artists"] {
+        let kind = table.trim_end_matches('s');
+        conn.execute_batch(&format!(
+            "CREATE TRIGGER {table}_added AFTER INSERT ON {table} WHEN NEW.uid IS NOT NULL
+                 BEGIN INSERT INTO library_changes (kind, uid) VALUES ('{kind}', NEW.uid); END;"
+        ))?;
+    }
+    for Published {
+        table,
+        kind,
+        trigger,
+        columns,
+    } in PUBLISHED
+    {
         let moved: Vec<String> = columns
             .iter()
             .map(|c| format!("OLD.{c} IS NOT NEW.{c}"))
             .collect();
         conn.execute_batch(&format!(
-            "CREATE TRIGGER {table}_added AFTER INSERT ON {table} WHEN NEW.uid IS NOT NULL
-                 BEGIN INSERT INTO library_changes (kind, uid) VALUES ('{kind}', NEW.uid); END;
-             CREATE TRIGGER {table}_changed AFTER UPDATE OF {columns} ON {table}
+            "CREATE TRIGGER {trigger}_changed AFTER UPDATE OF {columns} ON {table}
                  WHEN NEW.uid IS NOT NULL AND ({moved})
                  BEGIN INSERT INTO library_changes (kind, uid) VALUES ('{kind}', NEW.uid); END;",
             columns = columns.join(", "),
@@ -160,12 +210,27 @@ pub fn latest_change(conn: &Connection) -> Result<ChangePoint, DbError> {
         })?)
 }
 
+/// Whether anything a page shows changed after `since`: a song, an album or an
+/// artist's name, rather than only what is kept of an artist beside them. True
+/// where the log no longer reaches back to it.
+pub fn shown_since(conn: &Connection, since: &ChangePoint) -> Result<bool, DbError> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT NOT EXISTS (SELECT 1 FROM library_changes WHERE seq = ?1 AND mark = ?2)
+                 OR EXISTS (SELECT 1 FROM library_changes WHERE seq > ?1 AND kind <> ?3)",
+        )?
+        .query_row(params![since.seq, since.mark, ARTIST_DETAIL], |r| r.get(0))?)
+}
+
 /// What to send a client to bring its copy up to date.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct LibraryChanges {
     /// Albums to send whole: changed themselves, or a track or an artist of
-    /// theirs was.
+    /// theirs was in a way their other songs are published differently for.
     pub albums: Vec<i64>,
+    /// Songs to send without the rest of their album, none of them on one of
+    /// `albums`.
+    pub songs: Vec<i64>,
     /// Artists changed.
     pub artists: Vec<i64>,
     /// The uids of tracks no longer in the library.
@@ -202,10 +267,15 @@ pub fn library_changes(
         )?
         .query_map([since.seq], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    let artists = named(
+    let renamed = named(
         "SELECT id FROM artists WHERE uid IN
              (SELECT uid FROM library_changes WHERE seq > ?1 AND kind = 'artist')",
     )?;
+    let artists = named(&format!(
+        "SELECT id FROM artists WHERE uid IN
+             (SELECT uid FROM library_changes
+               WHERE seq > ?1 AND kind IN ('artist', '{ARTIST_DETAIL}'))"
+    ))?;
     let mut albums = named(
         "SELECT id FROM albums WHERE uid IN
              (SELECT uid FROM library_changes WHERE seq > ?1 AND kind = 'album')
@@ -213,7 +283,7 @@ pub fn library_changes(
          SELECT album_id FROM tracks WHERE album_id IS NOT NULL AND uid IN
              (SELECT uid FROM library_changes WHERE seq > ?1 AND kind = 'track')",
     )?;
-    // A song names its artists and its album's, so a change to one is a
+    // A song names its artists and its album's, so a new name for one is a
     // change to every album they are on.
     let theirs: Vec<i64> = conn
         .prepare_cached(
@@ -225,21 +295,31 @@ pub fn library_changes(
              UNION SELECT t.album_id FROM track_credits c JOIN tracks t ON t.id = c.track_id
                     WHERE c.artist_id IN changed AND t.album_id IS NOT NULL",
         )?
-        .query_map([json_list(&artists)], |r| r.get(0))?
+        .query_map([json_list(&renamed)], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     albums.extend(theirs);
     albums.sort_unstable();
     albums.dedup();
-    let songs: i64 = conn
+    let songs: Vec<i64> = conn
+        .prepare_cached(
+            "SELECT id FROM tracks
+              WHERE uid IN (SELECT uid FROM library_changes WHERE seq > ?1 AND kind = 'song')
+                AND album_id IS NOT NULL
+                AND album_id NOT IN (SELECT value FROM json_each(?2))",
+        )?
+        .query_map(params![since.seq, json_list(&albums)], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let on_albums: i64 = conn
         .prepare_cached(
             "SELECT COUNT(*) FROM tracks WHERE album_id IN (SELECT value FROM json_each(?1))",
         )?
         .query_row([json_list(&albums)], |r| r.get(0))?;
-    if songs as usize + removed.len() > MOST_SONGS {
+    if on_albums as usize + songs.len() + removed.len() > MOST_SONGS {
         return Ok(None);
     }
     Ok(Some(LibraryChanges {
         albums,
+        songs,
         artists,
         removed,
     }))
@@ -312,7 +392,45 @@ mod tests {
         .unwrap();
         let changes = since(&conn, &at);
         assert_eq!(changes.artists.len(), 1);
+        assert_eq!(changes.albums, [0; 0], "no song or album says it");
+        assert!(!shown_since(&conn, &at).unwrap());
+
+        conn.execute(
+            "UPDATE artists SET name = 'William Bevan' WHERE name = 'Burial'",
+            [],
+        )
+        .unwrap();
+        let changes = since(&conn, &at);
+        assert_eq!(changes.artists.len(), 1);
         assert_eq!(changes.albums.len(), 2, "every album of theirs");
+        assert!(shown_since(&conn, &at).unwrap());
+    }
+
+    /// What is a song's own is sent without its album; what its album's other
+    /// songs are published by is sent with them.
+    #[test]
+    fn an_edit_takes_with_it_only_what_it_changes() {
+        let conn = test_db();
+        let song = add(&conn, "Archangel", "Untrue");
+        add(&conn, "Near Dark", "Untrue");
+        let other = add(&conn, "Distant Lights", "Burial");
+        let edit = |sql: &str, id: i64| {
+            conn.execute(&format!("UPDATE tracks SET {sql} WHERE id = ?1"), [id])
+                .unwrap();
+        };
+
+        let at = latest_change(&conn).unwrap();
+        edit("title = 'Archangel (Edit)', bitrate = 9", song);
+        let changes = since(&conn, &at);
+        assert_eq!(changes.songs, [song]);
+        assert_eq!(changes.albums, [0; 0]);
+        assert_eq!(changes.artists, [0; 0]);
+
+        edit("genre = 'Garage'", song);
+        edit("track_number = 7", other);
+        let changes = since(&conn, &at);
+        assert_eq!(changes.albums, [album_of(&conn, song)]);
+        assert_eq!(changes.songs, [other], "the other went with its album");
     }
 
     /// Downloads, plays and a write that changes nothing are not the
@@ -380,7 +498,7 @@ mod tests {
         let at = latest_change(&conn).unwrap();
         conn.execute("UPDATE tracks SET title = 'Other' WHERE id = ?1", [track])
             .unwrap();
-        assert_eq!(since(&conn, &at).albums, [album_of(&conn, track)]);
+        assert_eq!(since(&conn, &at).songs, [track]);
     }
 
     #[test]

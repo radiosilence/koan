@@ -73,9 +73,9 @@ pub fn cmd_serve(
         // to have queued when it arrived.
         if let koan_core::helpers::WatchScan::Finished(_) = scan {
             crate::clients::fulfil_from(&watched);
-            if let Ok(db) = koan_core::db::connection::Database::open_existing(&watched) {
-                crate::clients::changed_if_library_moved(&db.conn);
-            }
+            // Another process may have scanned the same library, and told
+            // only itself.
+            koan_core::signal::library_written().bump();
         }
     });
 
@@ -504,12 +504,14 @@ impl ApiServer {
         let serving = stop.clone();
         let serving_key = host_key.clone();
         let kept_policy = browser_policy.clone();
+        let feed = pool.clone();
         let thread = std::thread::Builder::new()
             .name("koan-api".into())
             .spawn(move || {
                 let stop = serving;
                 rt.block_on(async {
                     let links = tokio_util::task::TaskTracker::new();
+                    tokio::spawn(crate::clients::follow_library(feed, stop.clone()));
                     if !embedded {
                         let stop = stop.clone();
                         tokio::spawn(async move {

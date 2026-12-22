@@ -1,0 +1,1 @@
+- **A linked app no longer misses a change to the library.** The server tells an app where its library is each time the app connects, and again within seconds of any change, so one made while the app was connecting, or while its connection was lost, is caught up on at once. An edit to one song now sends that song rather than its whole album.

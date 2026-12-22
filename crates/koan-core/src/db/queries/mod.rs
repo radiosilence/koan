@@ -34,7 +34,9 @@ pub use artists::*;
 pub use auth::LOCAL_USER;
 pub use batch::*;
 pub use bookmarks::*;
-pub use changes::{ChangePoint, LibraryChanges, latest_change, library_changes, published_songs};
+pub use changes::{
+    ChangePoint, LibraryChanges, latest_change, library_changes, published_songs, shown_since,
+};
 pub use extras::*;
 pub use favourites::*;
 pub use history::*;

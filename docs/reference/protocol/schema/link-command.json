@@ -1124,6 +1124,22 @@
     {
       "properties": {
         "type": {
+          "const": "libraryVersion",
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "version"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "type": {
           "const": "historyChanged",
           "type": "string"
         }

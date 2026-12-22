@@ -433,8 +433,9 @@ pub fn all_artists(conn: &Connection) -> Result<Vec<ArtistRow>, DbError> {
 
 /// Record what the server knows about an artist beyond its name.
 ///
-/// Fills blanks rather than overwriting: a local scan may have set a sort name
-/// from tags, and the server's should not clobber it. Matched on `remote_id`,
+/// The server's word replaces what is held, so a correction there arrives here,
+/// except for an artist with files on this device: a scan may have set a sort
+/// name from their tags, and only blanks are filled. Matched on `remote_id`,
 /// which the artist already has from the track upserts.
 pub fn enrich_remote_artist(
     conn: &Connection,
@@ -443,9 +444,15 @@ pub fn enrich_remote_artist(
     sort_name: Option<&str>,
 ) -> Result<(), DbError> {
     conn.execute(
-        "UPDATE artists SET
-             mbid      = COALESCE(mbid, ?2),
-             sort_name = COALESCE(sort_name, ?3)
+        "WITH here(files) AS MATERIALIZED (
+             SELECT EXISTS (SELECT 1 FROM artists a JOIN tracks t ON t.artist_id = a.id
+                             WHERE a.remote_id = ?1 AND t.path IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM artists a JOIN albums al ON al.artist_id = a.id
+                              JOIN tracks t ON t.album_id = al.id
+                             WHERE a.remote_id = ?1 AND t.path IS NOT NULL))
+         UPDATE artists SET
+             mbid      = IIF((SELECT files FROM here), COALESCE(mbid, ?2), COALESCE(?2, mbid)),
+             sort_name = IIF((SELECT files FROM here), COALESCE(sort_name, ?3), COALESCE(?3, sort_name))
          WHERE remote_id = ?1",
         params![remote_id, mbid, sort_name],
     )?;

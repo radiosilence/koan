@@ -177,6 +177,15 @@ pub enum LinkCommand {
     Forgotten {
         device: String,
     },
+    /// Where the server's library is, as `koanChanges` names it. News, as
+    /// `Devices` is, to a link that asked for it (`library=1`): sent when it
+    /// opens and whenever the library moves. A device whose copy is of that
+    /// version has nothing to do; any other asks what changed since its own
+    /// (`helpers::follow_library`), so one lost, repeated or late does no
+    /// harm.
+    LibraryVersion {
+        version: String,
+    },
     /// The account's play history on the server moved: a play recorded or
     /// forgotten on one of its devices. The device reads what changed
     /// (`remote::history::sync`).
@@ -276,6 +285,7 @@ impl LinkCommand {
             | Self::Shares { .. }
             | Self::Shared { .. }
             | Self::Forgotten { .. }
+            | Self::LibraryVersion { .. }
             | Self::HistoryChanged
             | Self::DspProfilesChanged
             | Self::Levels { .. }
@@ -296,7 +306,8 @@ impl LinkCommand {
 
     /// Whether a client may have the server relay this to another device:
     /// the commands one device gives another. The server's own news (the
-    /// device list, the device keys, shares, forgettings, history) it alone
+    /// device list, the device keys, shares, forgettings, history, where its
+    /// library is) it alone
     /// originates; relayed, a forged copy would read as the server's. Levels
     /// go only between live links, by their own route. Exhaustive, so a new
     /// variant is relayable only once someone decides it is.
@@ -335,6 +346,7 @@ impl LinkCommand {
             | Self::Shares { .. }
             | Self::Shared { .. }
             | Self::Forgotten { .. }
+            | Self::LibraryVersion { .. }
             | Self::HistoryChanged
             | Self::DspProfilesChanged
             | Self::WatchLevels { .. }
@@ -390,6 +402,7 @@ impl LinkCommand {
             | Self::Devices { .. }
             | Self::DeviceKeys { .. }
             | Self::Forgotten { .. }
+            | Self::LibraryVersion { .. }
             | Self::HistoryChanged
             | Self::DspProfilesChanged
             | Self::Levels { .. }
@@ -524,6 +537,7 @@ impl LinkCommand {
             | Self::DeviceKeys { .. }
             | Self::Shares { .. }
             | Self::Forgotten { .. }
+            | Self::LibraryVersion { .. }
             | Self::HistoryChanged
             | Self::DspProfilesChanged
             | Self::WatchLevels { .. }
@@ -1265,6 +1279,9 @@ fn link_url(auth: &SubsonicAuth, identity: &LinkIdentity) -> Result<String, Stri
         // Answer commands sent with an id. A server that predates it ignores
         // it, and relays none.
         ("acks", "1"),
+        // Say where the library is, on linking and as it moves. A server that
+        // predates it sends a `Sync` when it moves instead.
+        ("library", "1"),
         ("deviceKey", device_key.as_str()),
     ] {
         if v.is_empty() {
@@ -1614,6 +1631,27 @@ pub fn sync(db: &crate::db::connection::Database, walk: crate::helpers::Walk) {
         Ok(_) => {}
         Err(crate::remote::sync::SyncError::Cancelled) => log::info!("link: sync cancelled"),
         Err(e) => log::warn!("link: sync failed: {e}"),
+    }
+}
+
+/// Bring this copy to where the configured server says its library is. True
+/// when anything here changed.
+pub(crate) fn follow_library(db: &crate::db::connection::Database, version: &str) -> bool {
+    let cfg = Config::cached();
+    let Some(client) = subsonic_client(&cfg) else {
+        return false;
+    };
+    let (url, username) = (&cfg.remote.url, &cfg.remote.username);
+    match crate::helpers::follow_library(db, &client, version, url, username) {
+        Ok(changed) => changed,
+        Err(crate::remote::sync::SyncError::Cancelled) => {
+            log::info!("link: sync cancelled");
+            false
+        }
+        Err(e) => {
+            log::warn!("link: sync failed: {e}");
+            true
+        }
     }
 }
 
@@ -2182,6 +2220,9 @@ mod device_key_tests {
             LinkCommand::Devices { devices: vec![] },
             LinkCommand::HistoryChanged,
             LinkCommand::DspProfilesChanged,
+            LinkCommand::LibraryVersion {
+                version: "v".into(),
+            },
             LinkCommand::Shared {
                 command: Box::new(LinkCommand::Pause),
             },

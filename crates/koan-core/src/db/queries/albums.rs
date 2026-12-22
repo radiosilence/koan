@@ -873,8 +873,9 @@ pub fn all_albums(conn: &Connection) -> Result<Vec<AlbumRow>, DbError> {
 /// properties of the release, and the server hands all three over in the same
 /// response the sync already paged through.
 ///
-/// Fills blanks rather than overwriting, so a locally-scanned album keeps what
-/// its tags said.
+/// The server's word replaces what is held, so a correction there arrives here,
+/// except on an album with files on this device, which keeps what their tags
+/// said and has only its blanks filled.
 pub fn enrich_remote_album(
     conn: &Connection,
     remote_id: &str,
@@ -884,11 +885,14 @@ pub fn enrich_remote_album(
     label: Option<&str>,
 ) -> Result<(), DbError> {
     conn.execute(
-        "UPDATE albums SET
-             mbid         = COALESCE(mbid, ?2),
-             sort_name    = COALESCE(sort_name, ?3),
-             total_tracks = COALESCE(total_tracks, ?4),
-             label        = COALESCE(label, ?5)
+        "WITH here(files) AS MATERIALIZED (
+             SELECT EXISTS (SELECT 1 FROM albums al JOIN tracks t ON t.album_id = al.id
+                             WHERE al.remote_id = ?1 AND t.path IS NOT NULL))
+         UPDATE albums SET
+             mbid         = IIF((SELECT files FROM here), COALESCE(mbid, ?2), COALESCE(?2, mbid)),
+             sort_name    = IIF((SELECT files FROM here), COALESCE(sort_name, ?3), COALESCE(?3, sort_name)),
+             total_tracks = IIF((SELECT files FROM here), COALESCE(total_tracks, ?4), COALESCE(?4, total_tracks)),
+             label        = IIF((SELECT files FROM here), COALESCE(label, ?5), COALESCE(?5, label))
          WHERE remote_id = ?1",
         params![remote_id, mbid, sort_name, total_tracks, label],
     )?;
