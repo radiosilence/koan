@@ -51,6 +51,7 @@ const ALBUMS: &str = "query($which: [AlbumRef!]!, $wait: Int!) {
 
 const GATHERED_ARTIST: &str = "query($about: [ArtistRef!]!, $wait: Int!) {
   found: artists(refs: $about, waitMs: $wait) {
+    status
     retryAfterMs
     entity: artist {
       mbid
@@ -64,13 +65,23 @@ const GATHERED_ARTIST: &str = "query($about: [ArtistRef!]!, $wait: Int!) {
 
 const GATHERED_ALBUM: &str = "query($about: [AlbumRef!]!, $wait: Int!) {
   found: albums(refs: $about, waitMs: $wait) {
+    status
     retryAfterMs
     entity: album {
+      mbid: releaseGroupMbid
       unavailable
       descriptions { text source url }
       reviews { publication url rating author publishedAt excerpt text }
       controversies { heading text source url }
     }
+  }
+}";
+
+const CHANGES: &str = "query($after: String, $first: Int) {
+  changes(after: $after, first: $first) {
+    changed { kind mbid asked { name artist title releaseMbid } }
+    position
+    more
   }
 }";
 
@@ -89,6 +100,11 @@ pub enum MetamuseError {
     Key,
     #[error("it refused the question: {0}")]
     Refused(String),
+    /// Nothing is wrong with the question, which is asked again later.
+    #[error("it could not answer: {0}")]
+    Failed(String),
+    #[error("it no longer knows the position its changes were read to")]
+    PositionUnknown,
 }
 
 /// Without the address, which a server's accounts may not all see.
@@ -226,12 +242,30 @@ pub struct Gathered {
     /// The photograph that heads an artist's page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub portrait: Option<Portrait>,
-    /// Whom metamuse took the artist to be. Beside the answer and not in the
-    /// library, whose ids are those the music is tagged with.
+    /// Whom metamuse took the artist to be, or the album's release group: what
+    /// it lists later changes under. Beside the answer and not in the library,
+    /// whose ids are those the music is tagged with.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mbid: Option<String>,
     /// False while sources have yet to answer.
     pub complete: bool,
+    /// Of an answer straight from metamuse, and not kept.
+    #[serde(skip)]
+    pub standing: Standing,
+}
+
+/// How far metamuse had got with what it was asked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Standing {
+    #[default]
+    Ready,
+    /// Some sources have answered.
+    Partial,
+    Pending,
+    /// It does not know who or what is meant.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -359,6 +393,8 @@ struct GatheredAnswer {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GatheredLookup {
+    #[serde(default)]
+    status: Standing,
     retry_after_ms: Option<u64>,
     entity: Option<GatheredEntity>,
 }
@@ -396,6 +432,13 @@ struct Response<T> {
 #[derive(Deserialize)]
 struct Refusal {
     message: String,
+    #[serde(default)]
+    extensions: Extensions,
+}
+
+#[derive(Deserialize, Default)]
+struct Extensions {
+    code: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -659,7 +702,54 @@ fn read_gathered(lookup: GatheredLookup) -> Gathered {
             .collect(),
         controversies: entity.controversies,
         complete: lookup.retry_after_ms.is_none(),
+        standing: lookup.status,
     }
+}
+
+/// What metamuse says of something whose answer has changed: the id it is
+/// known by, or the words or release it was asked about by.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct Changed {
+    pub kind: String,
+    pub mbid: Option<String>,
+    pub asked: Option<AskedBy>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct AskedBy {
+    pub name: Option<String>,
+    pub artist: Option<String>,
+    pub title: Option<String>,
+    pub release_mbid: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Changes {
+    pub changed: Vec<Changed>,
+    pub position: String,
+    pub more: bool,
+}
+
+/// The most changes taken at a time.
+const MOST_CHANGES: usize = 500;
+
+/// What has changed since `after`; without one nothing, and the position to
+/// begin from. Refused by a metamuse from before 0.8.
+pub(crate) fn changes(
+    service: &MetamuseConfig,
+    after: Option<&str>,
+) -> Result<Changes, MetamuseError> {
+    #[derive(Deserialize)]
+    struct Answer {
+        changes: Changes,
+    }
+    let answer: Answer = ask(
+        service,
+        &json!({ "query": CHANGES, "variables": { "after": after, "first": MOST_CHANGES } }),
+    )?;
+    Ok(answer.changes)
 }
 
 /// As `albums`, for one.
@@ -902,16 +992,25 @@ fn ask<T: serde::de::DeserializeOwned>(
     ) {
         return Err(MetamuseError::Key);
     }
-    let response: Response<T> = response.error_for_status()?.json()?;
-    match response.data {
-        Some(data) => Ok(data),
-        None => Err(MetamuseError::Refused(
-            response
-                .errors
-                .into_iter()
-                .next()
-                .map_or_else(|| "it gave no answer".into(), |e| e.message),
-        )),
+    let response: Response<serde_json::Value> = response.error_for_status()?.json()?;
+    let unknown = |e: &Refusal| e.extensions.code.as_deref() == Some("POSITION_UNKNOWN");
+    if response.errors.iter().any(unknown) {
+        return Err(MetamuseError::PositionUnknown);
+    }
+    match response.data.filter(|data| !data.is_null()) {
+        Some(data) => {
+            serde_json::from_value(data).map_err(|e| MetamuseError::Failed(e.to_string()))
+        }
+        None => {
+            let first = response.errors.into_iter().next();
+            let why = first.map_or_else(|| "it gave no answer".into(), |e| e.message);
+            // How it words a fault of its own.
+            Err(if why.ends_with("try again") {
+                MetamuseError::Failed(why)
+            } else {
+                MetamuseError::Refused(why)
+            })
+        }
     }
 }
 

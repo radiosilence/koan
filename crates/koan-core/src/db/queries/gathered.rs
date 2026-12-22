@@ -39,6 +39,89 @@ pub(crate) const GATHERED_TABLES: &str = "
     );
 ";
 
+/// How far metamuse's own list of changes has been read, and at which address.
+const POSITION_TABLE: &str = "
+    CREATE TABLE IF NOT EXISTS metamuse_position (
+        id        INTEGER PRIMARY KEY CHECK (id = 1),
+        url       TEXT NOT NULL,
+        position  TEXT NOT NULL
+    );
+";
+
+/// Where the list of the metamuse at `url` has been read to. Makes the table,
+/// since a database already at this version is given no new ones.
+pub fn metamuse_position(conn: &Connection, url: &str) -> Result<Option<String>, DbError> {
+    conn.execute_batch(POSITION_TABLE)?;
+    Ok(conn
+        .prepare_cached("SELECT position FROM metamuse_position WHERE url = ?1")?
+        .query_row([url], |r| r.get(0))
+        .optional()?)
+}
+
+pub fn set_metamuse_position(conn: &Connection, url: &str, position: &str) -> Result<(), DbError> {
+    conn.prepare_cached("INSERT OR REPLACE INTO metamuse_position VALUES (1, ?1, ?2)")?
+        .execute([url, position])?;
+    Ok(())
+}
+
+/// True where there was one.
+pub fn forget_metamuse_position(conn: &Connection) -> Result<bool, DbError> {
+    Ok(conn.execute("DELETE FROM metamuse_position", [])? > 0)
+}
+
+/// Have everything held asked about again, in its turn.
+pub fn ask_all_again(conn: &Connection) -> Result<(), DbError> {
+    conn.execute("UPDATE gathered SET asked_at = 0 WHERE asked_at <> 0", [])?;
+    Ok(())
+}
+
+/// Have this one asked about again. What is held stands until then.
+pub fn ask_again(conn: &Connection, kind: GatheredKind, uid: &str) -> Result<(), DbError> {
+    conn.prepare_cached("UPDATE gathered SET asked_at = 0 WHERE kind = ?1 AND uid = ?2")?
+        .execute([kind.as_str(), uid])?;
+    Ok(())
+}
+
+/// What one of those held may be listed as changed by.
+#[derive(Debug)]
+pub struct GatheredNames {
+    pub uid: String,
+    /// The artist's name, or the album's artist's.
+    pub artist: String,
+    pub title: Option<String>,
+    /// The library's id, a release's for an album, and the one it was answered
+    /// under.
+    pub ids: [Option<String>; 2],
+}
+
+pub fn gathered_names(
+    conn: &Connection,
+    kind: GatheredKind,
+) -> Result<Vec<GatheredNames>, DbError> {
+    let sql = match kind {
+        GatheredKind::Artist => {
+            "SELECT e.uid, e.name, NULL, e.mbid, json_extract(g.body, '$.mbid')
+               FROM artists e JOIN gathered g ON g.kind = 'artist' AND g.uid = e.uid"
+        }
+        GatheredKind::Album => {
+            "SELECT e.uid, a.name, e.title, e.mbid, json_extract(g.body, '$.mbid')
+               FROM albums e JOIN artists a ON a.id = e.artist_id
+               JOIN gathered g ON g.kind = 'album' AND g.uid = e.uid"
+        }
+    };
+    Ok(conn
+        .prepare_cached(sql)?
+        .query_map([], |r| {
+            Ok(GatheredNames {
+                uid: r.get(0)?,
+                artist: r.get(1)?,
+                title: r.get(2)?,
+                ids: [r.get(3)?, r.get(4)?],
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
 /// Who or what a row is about was asked by these, so the answer may be about
 /// another once one changes. It is shown until the next has come.
 const ASKED_BY: [(&str, &str, &str); 2] = [
@@ -182,6 +265,14 @@ pub fn store_gathered(
               WHERE kind = ?1 AND uid = ?2",
         )?
         .execute(params![kind.as_str(), uid, now, gathered.complete, ASKS])?;
+        // Whom it is about may be known only now, which a page does not show.
+        if gathered.mbid.is_some() && held.as_ref().is_some_and(|h| h.mbid != gathered.mbid) {
+            conn.prepare_cached(
+                "UPDATE gathered SET body = json_set(body, '$.mbid', ?3)
+                  WHERE kind = ?1 AND uid = ?2",
+            )?
+            .execute(params![kind.as_str(), uid, gathered.mbid])?;
+        }
         return Ok(false);
     }
     let body = serde_json::to_string(gathered)
@@ -801,5 +892,28 @@ mod tests {
         };
         assert_eq!(at.to_string().parse(), Ok(at));
         assert_eq!("".parse::<GatheredPosition>(), Err(()));
+    }
+
+    /// A page does not show it, so it is no news to a copy.
+    #[test]
+    fn an_id_learnt_later_is_kept_without_being_news() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::create_tables(&conn).unwrap();
+        let store = |g: &Gathered| store_gathered(&conn, GatheredKind::Album, "x", g, 1).unwrap();
+        assert!(store(&saying("x", true)));
+        let known = Gathered {
+            mbid: Some("rg".into()),
+            ..saying("x", true)
+        };
+        assert!(!store(&known));
+        assert_eq!(
+            gathered_of(&conn, GatheredKind::Album, "x").unwrap(),
+            Some(known)
+        );
+        assert!(!store(&saying("x", true)));
+        let held = gathered_of(&conn, GatheredKind::Album, "x")
+            .unwrap()
+            .unwrap();
+        assert_eq!(held.mbid.as_deref(), Some("rg"));
     }
 }
