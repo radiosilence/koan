@@ -15,8 +15,9 @@ use crate::components::{Cover, FadeIn, SectionHeading};
 use crate::components::{Stack, Text};
 use crate::theme::{Look, Space, Tone};
 
-/// What the reviews open with.
-const REVIEWS: usize = 6;
+/// What the reviews open with: those quoted, and those that are a score.
+const QUOTES: usize = 4;
+const SCORES: usize = 6;
 /// The widest text runs, as the page's own text.
 const MEASURE: f32 = 680.0;
 /// Text longer than this opens clamped.
@@ -94,71 +95,124 @@ pub fn reviews(
     if all.is_empty() {
         return None;
     }
-    let shown = if extras.all_reviews {
-        all.len()
-    } else {
-        REVIEWS.min(all.len())
+    // Those with words lead, as on a film's poster; the rest are a list of
+    // scores.
+    let (quoted, scored): (Vec<_>, Vec<_>) = all
+        .iter()
+        .enumerate()
+        .partition(|(_, review)| review.excerpt.is_some());
+    let most = |of: &[(usize, &Review)], few: usize| {
+        if extras.all_reviews {
+            of.len()
+        } else {
+            few.min(of.len())
+        }
     };
-    let rows = all.iter().take(shown).enumerate().map(|(i, review)| {
-        let url = review.url.clone();
-        let named = Stack::row()
-            .space(Space::S)
-            .flex_1()
-            .min_w_0()
+    let (quotes, scores) = (most(&quoted, QUOTES), most(&scored, SCORES));
+    let left = all.len() - quotes - scores;
+    let across_page = |gap_y: Space, cells: Vec<Stack>| {
+        div()
+            .flex()
             .flex_wrap()
-            .items_baseline()
-            .child(
-                link(("review", i), review.publication.clone())
-                    .on_click(move |_, _, cx| cx.open_url(&url)),
-            )
-            .when_some(byline(review), |d, by| {
-                d.child(Text::new(Type::Fine).tone(Tone::Muted).child(by))
-            });
-        Stack::column()
-            .space(Space::Xs)
-            .w(across)
-            .child(
-                Stack::row()
-                    .space(Space::M)
-                    .w_full()
-                    .items_baseline()
-                    .type_role(Type::Control)
-                    .child(named)
-                    .when_some(review.rating.clone(), |d, rating| {
-                        d.child(
-                            Text::new(Type::TitleSmall)
-                                .tone(Tone::Strong)
-                                .flex_none()
-                                .child(rating),
-                        )
-                    }),
-            )
-            .when_some(review.excerpt.clone(), |d, excerpt| {
-                d.child(
-                    Text::new(Type::Fine)
-                        .tone(Tone::Muted)
+            .w(room)
+            .gap_x(gap)
+            .gap_y(p.look.space(gap_y))
+            .children(cells)
+    };
+    let quotes: Vec<Stack> = quoted[..quotes]
+        .iter()
+        .map(|(i, review)| {
+            Stack::column()
+                .space(Space::S)
+                .w(across)
+                .children(verdict(review, Type::TitleSmall))
+                .children(review.excerpt.as_deref().map(|words| {
+                    Text::new(Type::Body)
                         .w_full()
-                        .line_clamp(3)
-                        .child(excerpt),
-                )
-            })
-    });
+                        .line_clamp(4)
+                        .child(quotation(words))
+                }))
+                .child(credit(*i, review))
+        })
+        .collect();
+    let scores: Vec<Stack> = scored[..scores]
+        .iter()
+        .map(|(i, review)| {
+            Stack::row()
+                .space(Space::M)
+                .w(across)
+                .items_baseline()
+                .justify_between()
+                .child(credit(*i, review))
+                .children(verdict(review, Type::Control))
+        })
+        .collect();
     let body = Stack::column()
-        .space(Space::M)
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .w(room)
-                .gap_x(gap)
-                .gap_y(p.look.space(Space::L))
-                .children(rows),
-        )
-        .when(shown < all.len(), |d| {
-            let label = format!("{} more", all.len() - shown);
-            d.child(more("reviews-more", label, on_more))
+        .space(Space::L)
+        .when(!quotes.is_empty(), |d| {
+            d.child(across_page(Space::Xl, quotes))
+        })
+        .when(!scores.is_empty(), |d| {
+            d.child(across_page(Space::M, scores))
+        })
+        .when(left > 0, |d| {
+            d.child(more("reviews-more", format!("{left} more"), on_more))
         });
     Some(section("reviews", "reviews", body))
+}
+
+/// A score as stars where it is out of four or five, as those are printed;
+/// any other, a grade or marks out of ten or a hundred, stays as it was given.
+fn stars(rating: &str) -> Option<String> {
+    let (score, best) = rating.split_once('/')?;
+    let (score, best): (f32, f32) = (score.trim().parse().ok()?, best.trim().parse().ok()?);
+    let halves = score * 2.0;
+    if !(best == 4.0 || best == 5.0) || !(0.0..=best).contains(&score) || halves.fract() != 0.0 {
+        return None;
+    }
+    let (full, half) = (score as usize, halves as usize % 2);
+    Some(format!(
+        "{}{}{}",
+        "★".repeat(full),
+        "½".repeat(half),
+        "☆".repeat(best as usize - full - half)
+    ))
+}
+
+fn verdict(review: &Review, role: Type) -> Option<Stateful<Div>> {
+    let rating = review.rating.as_deref()?;
+    let shown = stars(rating).unwrap_or_else(|| rating.to_owned());
+    Some(
+        div()
+            .id(SharedString::from(format!("verdict-{}", review.url)))
+            .role(a11y::Role::Label)
+            .aria_label(rating.to_owned())
+            .flex_none()
+            .child(Text::new(role).tone(Tone::Strong).child(shown)),
+    )
+}
+
+/// In quotation marks of its own, whatever it came with.
+fn quotation(words: &str) -> String {
+    let bare = words.trim().trim_matches(['"', '“', '”']);
+    format!("“{bare}”")
+}
+
+/// Who said it: the publication, leading to the review, then the critic and
+/// the year.
+fn credit(i: usize, review: &Review) -> Stack {
+    let url = review.url.clone();
+    Stack::row()
+        .space(Space::S)
+        .min_w_0()
+        .flex_wrap()
+        .items_baseline()
+        .type_role(Type::Control)
+        .child(
+            link(("review", i), review.publication.clone())
+                .on_click(move |_, _, cx| cx.open_url(&url)),
+        )
+        .children(byline(review).map(|by| Text::new(Type::Fine).tone(Tone::Muted).child(by)))
 }
 
 /// How a band sets pictures of `aspects` across `width`: rows filled edge to
@@ -307,6 +361,22 @@ pub fn controversies(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stars_are_for_scores_printed_as_stars() {
+        assert_eq!(stars("4/5").as_deref(), Some("★★★★☆"));
+        assert_eq!(stars("3.5/4").as_deref(), Some("★★★½"));
+        assert_eq!(stars("0/5").as_deref(), Some("☆☆☆☆☆"));
+        for as_given in ["8.1/10", "B+", "6/5", "4.2/5", "85/100", "NaN/5"] {
+            assert_eq!(stars(as_given), None, "{as_given}");
+        }
+    }
+
+    #[test]
+    fn a_quotation_is_marked_once() {
+        assert_eq!(quotation(" \"well good\" "), "“well good”");
+        assert_eq!(quotation("well good"), "“well good”");
+    }
 
     #[test]
     fn a_band_fills_its_rows_and_never_grows_past_its_height() {
