@@ -207,7 +207,7 @@ pub(super) async fn get_artist_info2(
                     .ok_or_else(|| SubsonicError::not_found("Artist"))?;
                 (artist_id, mbid)
             };
-            // No connection is held while MusicBrainz and Wikimedia answer.
+            // No connection is held while metamuse answers.
             let look = if params.refreshes() {
                 koan_core::artist_info::refresh_by_id
             } else {

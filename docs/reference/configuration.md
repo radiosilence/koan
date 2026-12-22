@@ -503,12 +503,11 @@ Connecting also needs `server.url` (above), since Last.fm sends the person back 
 [metamuse]
 url = "https://metamuse.example.com"
 key = "..."   # a secret; leave it out where metamuse asks for none
-only = true   # false to ask MusicBrainz and Wikimedia where metamuse falls short
 ```
 
-A [metamuse](https://github.com/radiosilence/metamuse) service to look artists and albums up at, as `KOAN_METAMUSE__URL`, `KOAN_METAMUSE__KEY` and `KOAN_METAMUSE__ONLY` too. Biographies and photographs then come from it alone: from whichever of its sources has them, and an artist it cannot be asked about is asked about again later. With `only = false`, its Wikipedia text and Wikimedia photographs are used, and MusicBrainz and Wikimedia are asked directly where it cannot be reached or does not have both in time. What was looked up before is kept until it is next due. Lyrics and scrobbling are not affected. An artist is asked about by MusicBrainz id where their tags or records carry one. Without one, a page asks by name with the titles of up to three of their records, which tell apart artists who share a name. Without `url`, MusicBrainz and Wikimedia are always asked directly. What is written about albums comes from metamuse alone, so without `url` a record's page has none.
+A [metamuse](https://github.com/radiosilence/metamuse) service to look artists and albums up at, as `KOAN_METAMUSE__URL` and `KOAN_METAMUSE__KEY` too. Biographies, photographs and what is written about albums come from it alone, from whichever of its sources has them, and what it has not found yet is asked for again later. Without `url` nothing is looked up, and what was found before is kept. Lyrics and scrobbling are not affected. An artist is asked about by MusicBrainz id where their tags carry one. Without one, a page asks by name with the titles of up to three of their records, which tell apart artists who share a name.
 
-On a server it serves every device signed in to it: an admin can set it, `only` included, from the desktop app, in Settings → Integrations, and the server asks for the devices, so the key stays on the server and `url` need only be reachable from there. A `[metamuse]` in an app's own configuration is not used while it is signed in to a server that keeps one. Set through the environment, it can be changed only there.
+On a server it serves every device signed in to it: an admin can set it from the desktop app, in Settings → Integrations, and the server asks for the devices, so the key stays on the server and `url` need only be reachable from there. A `[metamuse]` in an app's own configuration is not used while it is signed in to a server that keeps one. Set through the environment, it can be changed only there.
 
 ---
 

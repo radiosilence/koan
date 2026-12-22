@@ -8,7 +8,7 @@ use koan_core::remote::metamuse::{self, Who};
 
 use super::*;
 
-/// An app waits on the answer, and looks the artist up itself without one.
+/// An app waits on the answer, and asks again where there is none yet.
 const PATIENCE: std::time::Duration = std::time::Duration::from_secs(6);
 
 fn may_change(caller: &Caller) -> bool {
@@ -21,7 +21,6 @@ fn metamuse_node(caller: &Caller) -> XmlNode {
     XmlNode::new(Tag::KoanMetamuse)
         .attr_bool("connected", held.is_set())
         .attr_bool("mayChange", mine)
-        .attr_bool("only", held.only)
         .attr_opt(
             "url",
             Some(held.url.trim()).filter(|u| mine && !u.is_empty()),
@@ -75,32 +74,6 @@ pub(in crate::subsonic) async fn koan_metamuse_disconnect(
         let auth = RawParams::parse(raw.as_deref()).auth();
         respond(&state, &auth, |caller, b| {
             set(&state, caller, "", "")?;
-            Ok(b.child(metamuse_node(caller)))
-        })
-    })
-    .await
-}
-
-/// Whether the server and its devices ask nothing but metamuse. Admins only.
-pub(in crate::subsonic) async fn koan_metamuse_only(
-    State(state): State<Arc<AppState>>,
-    RawQuery(raw): RawQuery,
-) -> Response {
-    offload_response(move || {
-        let params = RawParams::parse(raw.as_deref());
-        respond(&state, &params.auth(), |caller, b| {
-            if !may_change(caller) {
-                return Err(SubsonicError::not_authorized());
-            }
-            let on = match params.get("on") {
-                Some("true") => true,
-                Some("false") => false,
-                _ => return Err(SubsonicError::missing_param("on")),
-            };
-            metamuse::set_only_here(on).map_err(|e| SubsonicError::generic(e.to_string()))?;
-            if !on {
-                ask_again(&state);
-            }
             Ok(b.child(metamuse_node(caller)))
         })
     })
@@ -161,9 +134,8 @@ fn which(params: &RawParams) -> Result<metamuse::Album, SubsonicError> {
 /// What metamuse says of any artist, by `mbid` or by `name` with `album`s of
 /// theirs, for music that is on the caller's device and not here. Answers as
 /// `getArtistInfo2`, with the photograph's own address since the server keeps
-/// none, and empty where there is no metamuse. Where others may be asked, empty
-/// too unless it has both. Where metamuse is alone, what it has, or an error
-/// while it is still looking.
+/// none, and empty where there is no metamuse. An error while it is still
+/// looking and has nothing yet.
 pub(in crate::subsonic) async fn koan_metamuse_artist(
     State(state): State<Arc<AppState>>,
     RawQuery(raw): RawQuery,
@@ -175,37 +147,22 @@ pub(in crate::subsonic) async fn koan_metamuse_artist(
             let who = who(&params, &albums)?;
             let service = &Config::cached().metamuse;
             let refresh = params.get("refresh") == Some("true");
-            if service.is_only() {
-                let known = metamuse::known(service, who, PATIENCE, refresh)
-                    .map_err(|e| SubsonicError::generic(format!("metamuse: {e}")))?;
-                if known.unfinished && known.bio.is_none() && known.image_url.is_none() {
-                    return Err(SubsonicError::still_looking());
-                }
-                let info = ArtistInfo {
-                    bio: known.bio,
-                    bio_url: known.bio_url,
-                    image_url: known.image_url,
-                    image_credit: known.image_credit,
-                    fetched_at: 0,
-                };
-                return Ok(b.child(artist_info_node(&info, known.mbid.as_deref(), false)));
+            if !service.is_set() {
+                return Ok(b.child(artist_info_node(&ArtistInfo::default(), None, false)));
             }
-            let answer = if service.is_set() {
-                metamuse::artist(service, who, PATIENCE, refresh)
-                    .map_err(|e| SubsonicError::generic(format!("metamuse: {e}")))?
-            } else {
-                metamuse::Answer::default()
+            let known = metamuse::artist(service, who, PATIENCE, refresh)
+                .map_err(|e| SubsonicError::generic(format!("metamuse: {e}")))?;
+            if known.unfinished && known.bio.is_none() && known.image_url.is_none() {
+                return Err(SubsonicError::still_looking());
+            }
+            let info = ArtistInfo {
+                bio: known.bio,
+                bio_url: known.bio_url,
+                image_url: known.image_url,
+                image_credit: known.image_credit,
+                fetched_at: 0,
             };
-            let info = answer
-                .artist
-                .map_or_else(ArtistInfo::default, |a| ArtistInfo {
-                    bio: Some(a.bio),
-                    bio_url: Some(a.bio_url).filter(|url| !url.is_empty()),
-                    image_url: Some(a.image_url),
-                    image_credit: a.image_credit,
-                    fetched_at: 0,
-                });
-            Ok(b.child(artist_info_node(&info, answer.mbid.as_deref(), false)))
+            Ok(b.child(artist_info_node(&info, known.mbid.as_deref(), false)))
         })
     })
     .await
@@ -320,11 +277,9 @@ mod tests {
         let held = &v["subsonic-response"]["koanMetamuse"];
         assert_eq!(held["connected"], false, "{body}");
         assert_eq!(held["mayChange"], false, "{body}");
-        assert_eq!(held["only"], true, "{body}");
         for (path, form) in [
             ("koanMetamuseConnect", "url=http%3A%2F%2F127.0.0.1%3A1"),
             ("koanMetamuseDisconnect", ""),
-            ("koanMetamuseOnly", "on=false"),
         ] {
             let body = post_form(app.clone(), &format!("/rest/{path}?{MATE}"), form).await;
             assert!(body.contains("\"code\":50"), "{path}: {body}");

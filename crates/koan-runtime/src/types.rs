@@ -1332,7 +1332,7 @@ pub struct ImportSummary {
     pub errors: Vec<String>,
 }
 
-/// An artist beyond the library: the opening of their Wikipedia article and
+/// An artist beyond the library: what has been written about them and
 /// whether there is a photograph to ask for.
 #[derive(Debug, Clone)]
 pub struct ArtistInfo {
@@ -2743,9 +2743,6 @@ pub struct Metamuse {
     pub on_server: bool,
     /// Whether this account may change it.
     pub may_change: bool,
-    /// Whether nothing else is asked about artists. `None` where the server is
-    /// too old to have the choice.
-    pub only: Option<bool>,
 }
 
 /// A scanned folder, and what it contributed.

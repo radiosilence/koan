@@ -140,11 +140,10 @@ The [metamuse](../configuration.md#metamuse) service the server looks artists an
 
 | Endpoint | Parameters | Answer |
 |----------|------------|--------|
-| `koanMetamuse` | | `koanMetamuse` with `connected`, `mayChange`, `only`, and to an admin `url`. `only` is whether the server and its apps look artists up nowhere else; a server without `koanMetamuseOnly` leaves it out |
+| `koanMetamuse` | | `koanMetamuse` with `connected`, `mayChange`, and to an admin `url` |
 | `koanMetamuseConnect` (**POST**, admins) | `url` and `key`, in the body only | as `koanMetamuse`. The address and key are tried first |
 | `koanMetamuseDisconnect` (**POST**, admins) | | as `koanMetamuse` |
-| `koanMetamuseOnly` (**POST**, admins) | `on`, `true` or `false` | as `koanMetamuse` |
-| `koanMetamuseArtist` | `mbid`, or `name` with up to three `album` titles | as `getArtistInfo2`, for an artist the server need not hold. `musicBrainzId` is who the name was taken for, `largeImageUrl` is the photograph at its source, and `koanImage` is false. Empty where the server has no metamuse. Where `only` is false, empty too unless it has both a biography and a photograph; where it is true, whatever it has, or error `46` while it is still looking |
+| `koanMetamuseArtist` | `mbid`, or `name` with up to three `album` titles | as `getArtistInfo2`, for an artist the server need not hold. `musicBrainzId` is who the name was taken for, `largeImageUrl` is the photograph at its source, and `koanImage` is false. Empty where the server has no metamuse, and error `46` while it is still looking and has nothing yet |
 | `koanMetamuseAlbum` | `releaseGroup`, `mbid` (a release's), or `artist` and `title` | as `getAlbumInfo2`, for an album the server need not hold. Only on a server that also lists `koanAlbumInfo`. An error where the server has no metamuse, or it is still looking |
 
 The key is never sent back. Changing it takes an account's password or an API key, not an app password.
@@ -197,19 +196,19 @@ Profiles deleted in the last thirty days, which the server keeps. The same crede
 
 ### `koanArtistInfo`
 
-Artist biographies and photographs the server resolves for its whole library ahead of time, so a client draws an artist page without asking MusicBrainz and Wikimedia itself, and every device sees the same answer.
+Artist biographies and photographs the server resolves for its whole library ahead of time, so a client draws an artist page without waiting, and every device sees the same answer.
 
-The server finds an artist through their MusicBrainz id, or one of their records' release ids, then the Wikidata item MusicBrainz links them to, the Wikipedia article and the Commons image Wikidata names. It never searches by name. It walks the library's artists with such an id that it has not looked up, newest records first, after each scan and daily, at about one artist every few seconds; what it found is looked up again after 30 days, an artist it found nothing for after 7. An artist the walk has not reached is looked up when a client asks.
+The server asks its [metamuse](../configuration.md#metamuse) by the artist's MusicBrainz id, or by name with the titles of their records. It walks the artists with an id, their own or a release's, that it has not looked up, newest records first, after each scan and daily; what it found is looked up again after 30 days, and after 7 where it lacks the text or the photograph. An artist the walk has not reached is looked up when a client asks. A server with no metamuse looks nothing up.
 
-`getArtistInfo2` (role `user`, Subsonic's `id`) answers `artistInfo2` with Subsonic's `biography` (plain text, the article's opening), `musicBrainzId`, and `smallImageUrl`, `mediumImageUrl` and `largeImageUrl`, each the Commons address of the photograph, and koan's:
+`getArtistInfo2` (role `user`, Subsonic's `id`) answers `artistInfo2` with Subsonic's `biography` (plain text), `musicBrainzId`, and `smallImageUrl`, `mediumImageUrl` and `largeImageUrl`, each the photograph's address at its source, and koan's:
 
 | Field | |
 |-------|---|
-| `koanBioUrl` | the article the biography opens |
+| `koanBioUrl` | the page the biography is from |
 | `koanImageCredit` | the photographer and licence, which the licence asks to be shown with it |
 | `koanImage` | whether `koanArtistImage` has a photograph for the artist |
 
-An artist nothing was found for is an `artistInfo2` with `koanImage` false and nothing else. A lookup that failed (MusicBrainz or Wikimedia unreachable, with nothing held) is an error (`0`), so a client does not remember it as nothing found.
+An artist nothing was found for is an `artistInfo2` with `koanImage` false and nothing else. So is every artist not already held, where the server has no metamuse. A lookup that failed (metamuse unreachable, with nothing held) is an error (`0`), so a client does not remember it as nothing found.
 
 `/rest/koanArtistImage` (role `user`, `id`) answers the photograph as the server keeps it, an image type by its bytes, or not found (`70`) when the artist has none.
 

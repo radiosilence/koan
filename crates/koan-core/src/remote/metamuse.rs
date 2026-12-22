@@ -15,7 +15,7 @@ use serde_json::json;
 use thiserror::Error;
 
 use crate::config::{Config, ConfigError, MetamuseConfig};
-use crate::remote::client::{SubsonicAuth, SubsonicClient, SubsonicError};
+use crate::remote::client::{SubsonicClient, SubsonicError};
 
 /// The longest metamuse is asked to hold a request while its sources answer.
 const HOLD: Duration = Duration::from_secs(8);
@@ -115,20 +115,9 @@ impl Who<'_> {
     }
 }
 
-/// What metamuse made of the question.
+/// What metamuse has of an artist.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Answer {
-    /// Who it took the artist to be, known before anything about them is.
-    pub mbid: Option<String>,
-    /// `None` unless it has both a biography and a photograph: a gap may be a
-    /// source of its own that failed, which its answer does not say, and only
-    /// looking elsewhere tells that from an artist nobody has written about.
-    pub artist: Option<Artist>,
-}
-
-/// What metamuse has of an artist, for where nobody else is asked.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Known {
+pub struct Artist {
     pub mbid: Option<String>,
     pub bio: Option<String>,
     pub bio_url: Option<String>,
@@ -136,14 +125,6 @@ pub struct Known {
     pub image_credit: Option<String>,
     /// Sources have yet to answer, and one may better this.
     pub unfinished: bool,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Artist {
-    pub bio: String,
-    pub bio_url: String,
-    pub image_url: String,
-    pub image_credit: Option<String>,
 }
 
 /// An album, by everything known of it. metamuse goes by the most exact.
@@ -400,76 +381,16 @@ struct Image {
     licence: Option<String>,
 }
 
-/// The artist's biography and photograph, waited for up to `patience` while
-/// metamuse is still finding them. With `refresh` its sources are asked again,
-/// and what it held before they answer is not given.
+/// Everything metamuse has of the artist, waited for up to `patience` while
+/// its sources have yet to answer and it lacks what it prefers to any other.
+/// With `refresh`
+/// they are asked again, and nothing is given before they have all answered.
 pub fn artist(
     service: &MetamuseConfig,
     who: Who,
     patience: Duration,
     refresh: bool,
-) -> Result<Answer, MetamuseError> {
-    let who = who.asked();
-    let mut known = Answer::default();
-    let mut query = if refresh {
-        afresh(ARTIST)
-    } else {
-        ARTIST.to_owned()
-    };
-    let until = Instant::now() + patience;
-    loop {
-        let left = until.saturating_duration_since(Instant::now());
-        let answer = ask::<Artists>(
-            service,
-            &json!({ "query": query, "variables": {
-                "who": [who],
-                "wait": u64::try_from(left.min(HOLD).as_millis()).unwrap_or(0),
-            } }),
-        );
-        let answer = match answer {
-            Ok(answer) => answer,
-            // Who it is was the harder half, and does not change.
-            Err(e) if known.mbid.is_some() => {
-                log::info!("metamuse, asked again: {e}");
-                return Ok(known);
-            }
-            Err(e) => return Err(e),
-        };
-        // Said once; metamuse is then looking.
-        ARTIST.clone_into(&mut query);
-        let Some(lookup) = answer.artists.into_iter().next() else {
-            return Ok(known);
-        };
-        if let Some(found) = lookup.artist {
-            // Who a name was taken for is asked again too.
-            if !refresh || lookup.retry_after_ms.is_none() {
-                known.mbid = Some(found.mbid.clone());
-                known.artist = read(found);
-            }
-        }
-        let Some(pause) = lookup.retry_after_ms.map(Duration::from_millis) else {
-            return Ok(known);
-        };
-        if known.artist.is_some() {
-            return Ok(known);
-        }
-        let pause = pause.max(Duration::from_secs(1));
-        if Instant::now() + pause >= until {
-            return Ok(known);
-        }
-        std::thread::sleep(pause);
-    }
-}
-
-/// Everything metamuse has of the artist, waited for up to `patience` while
-/// its sources have yet to answer and it lacks what it prefers to any other.
-/// `refresh` as for `artist`: nothing is given before they have all answered.
-pub fn known(
-    service: &MetamuseConfig,
-    who: Who,
-    patience: Duration,
-    refresh: bool,
-) -> Result<Known, MetamuseError> {
+) -> Result<Artist, MetamuseError> {
     let who = who.asked();
     let mut query = if refresh {
         afresh(ARTIST)
@@ -488,10 +409,10 @@ pub fn known(
         )?;
         ARTIST.clone_into(&mut query);
         let Some(lookup) = answer.artists.into_iter().next() else {
-            return Ok(Known::default());
+            return Ok(Artist::default());
         };
         let retry = lookup.retry_after_ms.map(Duration::from_millis);
-        let (known, best) = lookup.artist.map(read_known).unwrap_or_default();
+        let (known, best) = lookup.artist.map(read).unwrap_or_default();
         let Some(retry) = retry else {
             return Ok(known);
         };
@@ -500,8 +421,8 @@ pub fn known(
         }
         let pause = retry.max(Duration::from_secs(1));
         if Instant::now() + pause >= until {
-            let known = if refresh { Known::default() } else { known };
-            return Ok(Known {
+            let known = if refresh { Artist::default() } else { known };
+            return Ok(Artist {
                 unfinished: true,
                 ..known
             });
@@ -513,7 +434,7 @@ pub fn known(
 /// The first biography, by metamuse's order of preference, and a photograph:
 /// the one Wikidata names for the artist before any other. True where neither
 /// can be bettered.
-fn read_known(found: Found) -> (Known, bool) {
+fn read(found: Found) -> (Artist, bool) {
     let bio = found
         .biographies
         .into_iter()
@@ -527,7 +448,7 @@ fn read_known(found: Found) -> (Known, bool) {
     let photo = photos.into_iter().next();
     let best = bio.as_ref().is_some_and(|t| t.source == BEST_SOURCE)
         && photo.as_ref().is_some_and(|i| i.source == COMMONS);
-    let mut known = Known {
+    let mut known = Artist {
         mbid: Some(found.mbid),
         ..Default::default()
     };
@@ -703,9 +624,6 @@ pub struct Setting {
     pub on_server: bool,
     /// Whether it can be changed from here: on a server, by an admin.
     pub may_change: bool,
-    /// Whether nothing else is asked. `None` on a server too old to say, which
-    /// asks elsewhere where metamuse falls short.
-    pub only: Option<bool>,
 }
 
 #[derive(Debug, Error)]
@@ -742,7 +660,6 @@ pub fn setting() -> Result<Setting, SetError> {
             connected: held.connected,
             on_server: true,
             may_change: held.may_change,
-            only: held.only,
         });
     }
     let held = &Config::cached().metamuse;
@@ -751,80 +668,7 @@ pub fn setting() -> Result<Setting, SetError> {
         connected: held.is_set(),
         on_server: false,
         may_change: true,
-        only: Some(held.only),
     })
-}
-
-/// The server last asked whether it keeps to metamuse, what it is taken to
-/// have said, and when it was asked.
-static KEEPS_TO_IT: parking_lot::Mutex<Option<(SubsonicAuth, bool, Instant)>> =
-    parking_lot::Mutex::new(None);
-/// How long that answer is gone by.
-const SAID_FOR: Duration = Duration::from_secs(60);
-
-/// Whether artists are looked up nowhere but at metamuse: as the signed-in
-/// server says, where it keeps metamuse, and otherwise as this device is set.
-///
-/// True as well while the server has not been heard from, since what it wants
-/// is then unknown. Asks the server at most once a minute.
-pub fn only() -> bool {
-    only_since(SAID_FOR)
-}
-
-/// `only`, going by an answer the server gave no longer ago than `within`.
-pub fn only_since(within: Duration) -> bool {
-    let cfg = Config::cached();
-    let own = cfg.metamuse.is_only();
-    if !cfg.remote.enabled {
-        return own;
-    }
-    let Some(server) = crate::helpers::subsonic_client(&cfg) else {
-        return own;
-    };
-    match crate::remote::profile::probed(server.auth()) {
-        None => return true,
-        Some(profile) if profile.extensions_unread => return true,
-        Some(profile) if !profile.offers(crate::remote::profile::METAMUSE) => return own,
-        Some(_) => {}
-    }
-    let last = KEEPS_TO_IT
-        .lock()
-        .clone()
-        .filter(|(of, _, _)| of == server.auth());
-    if let Some((_, only, at)) = &last
-        && at.elapsed() < within
-    {
-        return *only;
-    }
-    let only = match server.koan_metamuse() {
-        Ok(held) => held.connected && held.only.unwrap_or(false),
-        Err(e) => {
-            log::info!("asking the server about metamuse: {e}");
-            last.is_none_or(|(_, only, _)| only)
-        }
-    };
-    // A failure too: a server out of reach would be waited for every time.
-    *KEEPS_TO_IT.lock() = Some((server.auth().clone(), only, Instant::now()));
-    only
-}
-
-/// Has nothing but metamuse asked, or no longer: by the server and its devices
-/// where it keeps metamuse, and otherwise by this one.
-pub fn set_only(only: bool) -> Result<(), SetError> {
-    match keeper() {
-        Some(server) => server.koan_metamuse_only(only)?,
-        None => set_only_here(only)?,
-    }
-    *KEEPS_TO_IT.lock() = None;
-    Ok(())
-}
-
-pub fn set_only_here(only: bool) -> Result<(), SetError> {
-    if std::env::var_os("KOAN_METAMUSE__ONLY").is_some() {
-        return Err(SetError::Environment);
-    }
-    Config::persist(|cfg| cfg.metamuse.only = only)?;
-    Ok(())
 }
 
 /// Keeps `url` and `key`, on the server where it keeps them and otherwise on
@@ -838,7 +682,6 @@ pub fn set(url: &str, key: &str) -> Result<(), SetError> {
     } else {
         server.koan_metamuse_connect(url, key)?;
     }
-    *KEEPS_TO_IT.lock() = None;
     Ok(())
 }
 
@@ -858,12 +701,7 @@ pub fn set_here(url: &str, key: &str) -> Result<(), SetError> {
     if held.is_some() {
         wanted.key.clear();
     }
-    Config::persist(|cfg| {
-        cfg.metamuse = MetamuseConfig {
-            only: cfg.metamuse.only,
-            ..wanted
-        }
-    })?;
+    Config::persist(|cfg| cfg.metamuse = wanted)?;
     Ok(())
 }
 
@@ -883,7 +721,6 @@ fn wanted(url: &str, key: &str, held: Option<&str>) -> Result<MetamuseConfig, Se
     Ok(MetamuseConfig {
         url: format!("{scheme}{url}"),
         key: key.to_owned(),
-        ..Default::default()
     })
 }
 
@@ -945,26 +782,6 @@ fn client() -> reqwest::blocking::Client {
                 .unwrap_or_else(|_| reqwest::blocking::Client::new())
         });
     CLIENT.clone()
-}
-
-/// The opening of the Wikipedia article and the first photograph from Commons,
-/// which is the one Wikidata names for the artist: what the pages say they
-/// show, each with the credit its licence asks for.
-fn read(found: Found) -> Option<Artist> {
-    let bio = found
-        .biographies
-        .into_iter()
-        .find(|t| t.source == "Wikipedia" && !t.text.trim().is_empty())?;
-    let photo = found
-        .images
-        .into_iter()
-        .find(|i| i.kind == "PHOTO" && i.source == COMMONS)?;
-    Some(Artist {
-        bio: bio.text,
-        bio_url: bio.url,
-        image_url: photo.thumbnail_url.unwrap_or(photo.url),
-        image_credit: credit(photo.credit, photo.licence),
-    })
 }
 
 fn credit(author: Option<String>, licence: Option<String>) -> Option<String> {
@@ -1050,7 +867,6 @@ mod tests {
         let service = MetamuseConfig {
             url: format!("{url}/"),
             key: "a-key".into(),
-            ..Default::default()
         };
         assert_eq!(
             artist(
@@ -1060,14 +876,13 @@ mod tests {
                 false
             )
             .unwrap(),
-            Answer {
+            Artist {
                 mbid: Some("an-id".into()),
-                artist: Some(Artist {
-                    bio: "A band.".into(),
-                    bio_url: "https://en.wikipedia.org/wiki/X".into(),
-                    image_url: "https://i/photo?small".into(),
-                    image_credit: Some("Ann · CC BY 3.0".into()),
-                }),
+                bio: Some("A band.".into()),
+                bio_url: Some("https://en.wikipedia.org/wiki/X".into()),
+                image_url: Some("https://i/photo?small".into()),
+                image_credit: Some("Ann · CC BY 3.0".into()),
+                unfinished: false,
             }
         );
         let sent = served.join().unwrap();
@@ -1077,7 +892,7 @@ mod tests {
     }
 
     #[test]
-    fn asked_alone_it_gives_what_it_has_once_every_source_has_answered() {
+    fn an_artist_is_given_as_known_once_every_source_has_answered() {
         let bio =
             r#"{"text":"A duo.","source":"Discogs","url":"https://www.discogs.com/artist/1"}"#;
         let deezer = image("https://i/deezer", "PHOTO", "Deezer");
@@ -1094,7 +909,7 @@ mod tests {
             url,
             ..Default::default()
         };
-        let ask = || known(&service, Who::Id("x"), Duration::from_secs(20), false).unwrap();
+        let ask = || artist(&service, Who::Id("x"), Duration::from_secs(20), false).unwrap();
         let found = ask();
         assert_eq!(found.bio.as_deref(), Some("A duo."));
         assert_eq!(found.image_url.as_deref(), Some("https://i/deezer?small"));
@@ -1102,12 +917,12 @@ mod tests {
         let found = ask();
         assert_eq!(found.bio.as_deref(), Some("A duo."));
         assert!(found.unfinished, "a better one may come");
-        assert_eq!(ask(), Known::default(), "nobody has heard of them");
+        assert_eq!(ask(), Artist::default(), "nobody has heard of them");
         served.join().unwrap();
     }
 
     #[test]
-    fn asked_alone_it_does_not_wait_for_what_cannot_be_bettered() {
+    fn what_cannot_be_bettered_is_not_waited_for() {
         let images = [
             image("https://i/deezer", "PHOTO", "Deezer"),
             image("https://i/commons", "PHOTO", "Wikimedia Commons"),
@@ -1118,7 +933,7 @@ mod tests {
             url,
             ..Default::default()
         };
-        let found = known(&service, Who::Id("x"), Duration::from_secs(20), false).unwrap();
+        let found = artist(&service, Who::Id("x"), Duration::from_secs(20), false).unwrap();
         assert_eq!(found.image_url.as_deref(), Some("https://i/commons?small"));
         served.join().unwrap();
     }
@@ -1136,7 +951,6 @@ mod tests {
         let service = MetamuseConfig {
             url,
             key: String::new(),
-            ..Default::default()
         };
         let asked = Album {
             title: "One".into(),
@@ -1172,7 +986,6 @@ mod tests {
         let service = MetamuseConfig {
             url,
             key: String::new(),
-            ..Default::default()
         };
         let too_long = "9".repeat(MAX_NAME + 1);
         let asked = ["One", "Two", &too_long].map(|title| Album {
@@ -1198,33 +1011,6 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_with_a_gap_is_no_answer() {
-        let deezer = image("https://i/x", "PHOTO", "Deezer");
-        for reply in [
-            r#"{"data":{"artists":[{"retryAfterMs":null,"artist":null}]}}"#.into(),
-            lookup("null", BIO, ""),
-            lookup("null", BIO, &deezer),
-            lookup(
-                "null",
-                "",
-                &image("https://i/x", "PHOTO", "Wikimedia Commons"),
-            ),
-            // Longer than there is to wait.
-            lookup("60000", BIO, ""),
-        ] {
-            let (url, served) = serve(vec![(200, reply)]);
-            let service = MetamuseConfig {
-                url,
-                key: String::new(),
-                ..Default::default()
-            };
-            let answer = artist(&service, Who::Id("x"), Duration::from_secs(5), false).unwrap();
-            assert_eq!(answer.artist, None);
-            served.join().unwrap();
-        }
-    }
-
-    #[test]
     fn what_was_gathered_is_read_without_lettering_or_whole_reviews() {
         let long = "word ".repeat(200);
         let reply = format!(
@@ -1243,7 +1029,6 @@ mod tests {
         let service = MetamuseConfig {
             url,
             key: String::new(),
-            ..Default::default()
         };
         let wait = Duration::from_secs(1);
         let album = Album::default();
@@ -1264,7 +1049,6 @@ mod tests {
         let service = MetamuseConfig {
             url,
             key: String::new(),
-            ..Default::default()
         };
         let albums = ["Trust", "Hey What", "Ones and Sixes", "C'mon"].map(String::from);
         let who = Who::Named {
@@ -1288,28 +1072,15 @@ mod tests {
         let service = MetamuseConfig {
             url,
             key: String::new(),
-            ..Default::default()
         };
         let who = Who::Named {
             name: "Low",
             albums: &[],
         };
         let answer = artist(&service, who, Duration::from_secs(5), true).unwrap();
-        assert_eq!((answer.mbid, answer.artist), (None, None));
+        assert_eq!((answer.mbid, answer.bio), (None, None));
+        assert!(answer.unfinished);
         served.join().unwrap();
-    }
-
-    #[test]
-    fn who_an_artist_is_outlasts_a_failure_to_say_more() {
-        let (url, _served) = serve(vec![(200, lookup("10", "", "")), (502, "{}".into())]);
-        let service = MetamuseConfig {
-            url,
-            key: String::new(),
-            ..Default::default()
-        };
-        let answer = artist(&service, Who::Id("x"), Duration::from_secs(20), false).unwrap();
-        assert_eq!(answer.mbid.as_deref(), Some("an-id"));
-        assert_eq!(answer.artist, None);
     }
 
     #[test]
@@ -1320,7 +1091,6 @@ mod tests {
             let service = MetamuseConfig {
                 url,
                 key: String::new(),
-                ..Default::default()
             };
             let said = check(&service).unwrap_err().to_string();
             assert!(
@@ -1353,7 +1123,6 @@ mod tests {
         let service = MetamuseConfig {
             url,
             key: "nope".into(),
-            ..Default::default()
         };
         assert!(matches!(check(&service), Err(MetamuseError::Key)));
         assert!(matches!(check(&service), Err(MetamuseError::Refused(_))));

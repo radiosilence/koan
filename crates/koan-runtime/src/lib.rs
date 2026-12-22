@@ -2214,7 +2214,7 @@ impl KoanEngine {
         .await
     }
 
-    /// The cache while fresh, otherwise MusicBrainz, Wikidata and Wikipedia.
+    /// The cache while fresh, otherwise the server or metamuse.
     /// Seconds on a miss; an artist nothing can be found for is the normal
     /// case, and an error a lookup that failed. `None` for one never looked up,
     /// as "Various Artists".
@@ -2272,24 +2272,7 @@ impl KoanEngine {
                 connected: held.connected,
                 on_server: held.on_server,
                 may_change: held.may_change,
-                only: held.only,
             })
-        })
-        .await
-    }
-
-    /// Has artists looked up nowhere but at metamuse, or no longer. Kept where
-    /// [`Self::metamuse`] says.
-    pub async fn set_metamuse_only(self: Arc<Self>, only: bool) -> Result<(), KoanError> {
-        offload::offload(move || {
-            koan_core::remote::metamuse::set_only(only).map_err(metamuse_error)?;
-            if !only
-                && let Err(e) =
-                    koan_core::artist_info::ask_misses_again(koan_core::db::pool::shared())
-            {
-                log::warn!("asking again for the artists not found: {e}");
-            }
-            Ok(())
         })
         .await
     }

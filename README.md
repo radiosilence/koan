@@ -115,7 +115,7 @@ To run a server, play from Navidrome, or move off it, see the [documentation](ht
 - **Local files and a Subsonic or Navidrome server in one library**, with favourites and playlists synced both ways. Compilations stay one album, and one artist is one artist whatever the case or Unicode form.
 - **Smart playlists**, including Navidrome's `.nsp` files and `.m3u` files in the library folders. See [Smart playlists](https://koan.rocks/docs/smart-playlists/).
 - **Play history and Recently played**, shared between an account's devices.
-- **Synced lyrics** from LRCLIB, and artist biographies and photos from Wikipedia.
+- **Synced lyrics** from LRCLIB, and and biographies, photos and reviews from a [metamuse](https://github.com/radiosilence/metamuse) service.
 - **Search** with SQLite FTS5, and an album-grouped queue with 100 levels of undo that survives restarts.
 - **File organisation** with foobar2000-compatible format strings (59 `$functions()`), every move previewed first. kōan never writes your tags.
 
