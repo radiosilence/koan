@@ -10,14 +10,26 @@ pub(crate) const OPEN: &str = "evt.command == 'show-modal' && (n => requestAnima
 el.firstElementChild.children[n]?.scrollIntoView({behavior: 'instant', inline: 'start', block: 'nearest'})))\
 (+(evt.source?.dataset.slide ?? 0))";
 
-/// The arrow keys turn to the next and the one before.
-pub(crate) const KEYS: &str = "['ArrowLeft', 'ArrowRight'].includes(evt.key) && (evt.preventDefault(), evt.stopPropagation(), \
+/// A slide whose picture has come, or will not.
+pub(crate) const SHOWN: &str = "el.closest('li').setAttribute('data-shown', '')";
+
+/// A picture that cannot be had is shown small, or not at all.
+pub(crate) const FAILED: &str = "el.dataset.small && el.getAttribute('src') != el.dataset.small \
+? (el.src = el.dataset.small) : (el.hidden = true, el.closest('li').setAttribute('data-shown', ''))";
+
+/// Once a turn has ended, the next starts from where it stands, and a screen reader is told what is shown.
+pub(crate) const SETTLED: &str = "el._kitto = undefined, el.parentElement.querySelector('.said').textContent = \
+el.children[Math.round(el.scrollLeft / el.clientWidth)]?.querySelector('img').alt ?? ''";
+
+/// The arrow keys turn to the next and the one before. With a modifier they are the browser's.
+pub(crate) const KEYS: &str = "!(evt.altKey || evt.ctrlKey || evt.metaKey || evt.shiftKey) && ['ArrowLeft', 'ArrowRight'].includes(evt.key) && (evt.preventDefault(), evt.stopPropagation(), \
 el.querySelector(evt.key == 'ArrowLeft' ? ':scope > .back' : ':scope > .on')?.click())";
 
 /// A picture in a [`Viewer`]: its address, and what is said under it.
 #[derive(Clone, Debug)]
 pub struct Slide<'a> {
     src: Text<'a>,
+    small: Text<'a>,
     alt: Text<'a>,
     caption: Content<'a>,
 }
@@ -27,12 +39,19 @@ impl<'a> Slide<'a> {
     pub fn new(src: impl Into<Text<'a>>) -> Self {
         Self {
             src: src.into(),
+            small: Text::default(),
             alt: Text::default(),
             caption: Content::default(),
         }
     }
 
-    /// What it shows, for somebody who cannot see it.
+    /// The same picture, small, for when the full size cannot be had.
+    pub fn small(mut self, small: impl Into<Text<'a>>) -> Self {
+        self.small = small.into();
+        self
+    }
+
+    /// What it shows, or which of them it is, for somebody who cannot see it. It is read out as the picture is turned to.
     pub fn alt(mut self, alt: impl Into<Text<'a>>) -> Self {
         self.alt = alt.into();
         self
@@ -97,11 +116,13 @@ impl<'a> Viewer<'a> {
         self
     }
 
+    /// Counted from the slide a turn under way is going to, so a quick second press goes one further.
     fn step(&self, on: bool) -> String {
-        let sign = if on { "" } else { "-" };
+        let by = if on { "+ 1" } else { "- 1" };
         format!(
-            "(r => r.scrollBy({{left: {sign}r.clientWidth, behavior: \
-matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'}}))(el.closest('dialog').firstElementChild)"
+            "(r => (r._kitto = Math.min(r.children.length - 1, Math.max(0, \
+(r._kitto ?? Math.round(r.scrollLeft / r.clientWidth)) {by})), r.scrollTo({{left: r._kitto * r.clientWidth, behavior: \
+matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'}})))(el.closest('dialog').firstElementChild)"
         )
     }
 }
@@ -115,7 +136,10 @@ mod tests {
     #[test]
     fn a_viewer_has_a_slide_for_each_picture_and_a_way_out() {
         let html = Viewer::new("seen", "Low")
-            .slides([Slide::new("/1").caption("by <A>"), Slide::new("/2")])
+            .slides([
+                Slide::new("/1").small("/1s").caption("by <A>"),
+                Slide::new("/2"),
+            ])
             .to_string();
         assert_eq!(html.matches("<figure>").count(), 2, "{html}");
         assert!(html.contains("by &#60;A&#62;"), "{html}");
@@ -124,7 +148,10 @@ mod tests {
             "{html}"
         );
         assert!(html.contains("data-preserve-attr=\"open\""), "{html}");
-        assert!(!OPEN.contains('"') && !KEYS.contains('"'));
+        assert_eq!(html.matches("data-small=").count(), 1, "{html}");
+        for script in [OPEN, KEYS, SHOWN, FAILED, SETTLED] {
+            assert!(!script.contains('"'), "{script}");
+        }
     }
 
     #[test]

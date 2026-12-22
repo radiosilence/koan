@@ -178,12 +178,15 @@ impl About {
 
     /// The pictures full size, over the page.
     fn viewer(&self) -> kit::Viewer<'_> {
-        let slides = self.pictures.iter().map(|p| {
+        let count = self.pictures.len();
+        let slides = self.pictures.iter().enumerate().map(|(n, p)| {
             let credit = Credit {
                 url: &p.url,
                 credit: &p.credit,
             };
             kit::Slide::new(format!("{}?whole=true", paths::picture(p.id)))
+                .small(paths::picture(p.id))
+                .alt(format!("Picture {} of {count}", n + 1))
                 .caption(kit::Markup::render(&credit).logged().unwrap_or_default())
         });
         kit::Viewer::new(self.id("viewer"), "Pictures").slides(slides)
@@ -224,10 +227,7 @@ impl About {
 
 /// Whose a picture is, leading to where it is from.
 #[derive(Template)]
-#[template(
-    source = r#"<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ credit }}</a>"#,
-    ext = "html"
-)]
+#[template(path = "parts/credited.html")]
 struct Credit<'a> {
     url: &'a str,
     credit: &'a str,

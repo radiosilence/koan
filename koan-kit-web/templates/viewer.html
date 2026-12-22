@@ -1,9 +1,10 @@
 {#- Pictures over the page, one at a time: a row each of whose slides fills the window, so a swipe is the browser's own scroll. The
-    button that opens it names the slide in `data-slide`. A page patched beneath it leaves it open. -#}
+    button that opens it names the slide in `data-slide`. A page patched beneath it leaves it open. The ensō
+    turns until a picture has come; one that does not is replaced by its small rendition. -#}
 <dialog class="viewer{{ attrs.classes() }}" closedby="any" aria-label="{{ label }}"{{ attrs }} data-preserve-attr="open" data-on:command="{{ crate::viewer::OPEN }}" data-on:keydown="{{ crate::viewer::KEYS }}" data-on:click="evt.target.matches('li, figure') &amp;&amp; el.close()">
-  <ul>
+  <ul data-on:scrollend="{{ crate::viewer::SETTLED }}">
     {%- for slide in slides %}
-    <li><figure><img src="{{ slide.src }}" alt="{{ slide.alt }}" loading="lazy" decoding="async"><figcaption>{{ slide.caption }}</figcaption></figure></li>
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="{{ slide.src }}" alt="{{ slide.alt }}" loading="lazy" decoding="async"{% if let Some(small) = slide.small.present() %} data-small="{{ small }}"{% endif %} data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; {{ crate::viewer::SHOWN }}" data-on:load="{{ crate::viewer::SHOWN }}" data-on:error="{{ crate::viewer::FAILED }}"><figcaption>{{ slide.caption }}</figcaption></figure></li>
     {%- endfor %}
   </ul>
   {%- if slides.len() > 1 %}
@@ -11,4 +12,5 @@
   <button type="button" class="icon-button on" aria-label="{{ on }}" data-on:click="{{ self.step(true) }}">{{ crate::icon::CHEVRON_RIGHT.svg(24) }}</button>
   {%- endif %}
   <button type="button" class="icon-button close" aria-label="{{ close }}" commandfor="{{ attrs.id() }}" command="close" autofocus>{{ crate::icon::CLOSE.svg(24) }}</button>
+  <p class="said" aria-live="polite" data-ignore-morph></p>
 </dialog>

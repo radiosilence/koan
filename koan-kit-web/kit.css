@@ -1510,9 +1510,17 @@
   }
 
   dialog.viewer > ul > li {
-    @apply grid size-full flex-none place-items-center;
+    @apply relative grid size-full flex-none place-items-center;
     scroll-snap-align: start;
     scroll-snap-stop: always;
+  }
+
+  dialog.viewer li[data-shown] > .spinner {
+    @apply hidden;
+  }
+
+  dialog.viewer > .said {
+    @apply sr-only;
   }
 
   dialog.viewer figure {

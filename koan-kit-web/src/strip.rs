@@ -93,6 +93,11 @@ mod tests {
         assert!(html.contains("<li>a</li></ul>"), "{html}");
         assert!(html.contains("aria-label=\"zurück\""), "{html}");
         assert!(html.contains("aria-label=\"weiter\""), "{html}");
+        assert!(
+            html.contains("hidden data-preserve-attr=\"hidden\""),
+            "{html}"
+        );
+        assert_eq!(html.matches("data-preserve-attr=\"disabled\"").count(), 2);
         assert!(!WATCH.contains('"'), "it sits in a double-quoted attribute");
     }
 }

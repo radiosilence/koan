@@ -525,6 +525,8 @@ document.addEventListener("change", (e) => {
 // A cover that is not there leaves an empty tile rather than a broken image.
 document.addEventListener("error", (e) => {
   if (!(e.target instanceof HTMLImageElement)) return;
+  // The viewer shows its own small rendition instead.
+  if (e.target.closest("dialog.viewer")) return;
   e.target.classList.add("missing");
   // With no source the image draws as its own empty box, not a broken icon.
   e.target.removeAttribute("src");
