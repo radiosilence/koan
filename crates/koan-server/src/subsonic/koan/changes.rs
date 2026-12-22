@@ -338,6 +338,7 @@ mod tests {
             for change in [
                 "UPDATE artists SET sort_name = 'test' WHERE name = 'Test Artist'",
                 "UPDATE tracks SET title = 'Two Again' WHERE title = 'One Again'",
+                "UPDATE albums SET label = 'Planet Mu', sort_name = 'a' WHERE title = 'Alpha'",
             ] {
                 sql(change);
                 assert!(follow(&now()), "{change}");
