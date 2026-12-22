@@ -21,10 +21,6 @@ pub enum SyncError {
     /// another. What was written stays; nothing is recorded as synced.
     #[error("the sync was cancelled")]
     Cancelled,
-    /// Another process has been syncing this library for as long as this one
-    /// waits. Nothing was asked or written.
-    #[error("another kōan is syncing this library; try again when it has finished")]
-    Busy,
 }
 
 /// A server and an account on it, as syncs are told apart: by address
@@ -114,6 +110,25 @@ pub(crate) fn restore_left(left: Vec<Account>) {
 struct Watch<'a> {
     progress: &'a (dyn Fn(SyncProgress) + Sync),
     cancel: &'a AtomicBool,
+    shared: Shared<'a>,
+}
+
+/// The server and account of a walk another process's sync may overlap.
+type Shared<'a> = Option<(&'a str, &'a str)>;
+
+/// Say that a walk another sync may overlap wrote here: an empty
+/// `library_cursor`, which is no version. In the transaction of each write,
+/// so neither a version recorded before it nor one recorded after covers it.
+/// A walk that starts later clears it, having every row still to write.
+fn mark_shared(db: &Database, shared: Shared) -> rusqlite::Result<()> {
+    if let Some((url, username)) = shared {
+        db.conn.execute(
+            "INSERT INTO remote_servers (url, username, library_cursor) VALUES (?1, ?2, '')
+             ON CONFLICT(url) DO UPDATE SET library_cursor = ''",
+            params![url, username],
+        )?;
+    }
+    Ok(())
 }
 
 fn check(cancel: &AtomicBool) -> Result<(), SyncError> {
@@ -218,7 +233,7 @@ pub fn library_cursor(db: &Database, url: &str) -> Option<String> {
     db.conn
         .query_row(
             "SELECT library_cursor FROM remote_servers
-              WHERE url = ?1 AND library_version IS NOT NULL",
+              WHERE url = ?1 AND library_version IS NOT NULL AND library_cursor <> ''",
             params![url],
             |row| row.get::<_, Option<String>>(0),
         )
@@ -419,7 +434,12 @@ pub fn record_exact_walk(db: &Database, client: &SubsonicClient, url: &str, befo
         );
         return;
     }
-    if let Err(e) = set_library_cursor(db, url, before) {
+    // Not over the mark of a sync this one overlapped (`mark_shared`).
+    if let Err(e) = db.conn.execute(
+        "UPDATE remote_servers SET library_cursor = ?2
+          WHERE url = ?1 AND library_cursor IS NULL",
+        params![url, before],
+    ) {
         log::warn!("could not record the version walked: {e}");
     }
 }
@@ -490,6 +510,21 @@ pub fn sync_library(
     progress: &(dyn Fn(SyncProgress) + Sync),
     cancel: &AtomicBool,
 ) -> Result<SyncResult, SyncError> {
+    walk(db, client, server_url, username, progress, cancel, true)
+}
+
+/// [`sync_library`]. `sole` is whether no other process can be syncing this
+/// database: see [`mark_shared`].
+pub(crate) fn walk(
+    db: &Database,
+    client: &SubsonicClient,
+    server_url: &str,
+    username: &str,
+    progress: &(dyn Fn(SyncProgress) + Sync),
+    cancel: &AtomicBool,
+    sole: bool,
+) -> Result<SyncResult, SyncError> {
+    let shared = (!sole).then_some((server_url, username));
     let mut result = SyncResult::default();
     log::info!("syncing the library from {server_url}");
 
@@ -528,7 +563,11 @@ pub fn sync_library(
             total,
             &mut result,
             &mut song_ids,
-            &Watch { progress, cancel },
+            &Watch {
+                progress,
+                cancel,
+                shared,
+            },
         )?;
     if !walked {
         let all: Vec<&SubsonicAlbum> = albums.iter().collect();
@@ -539,7 +578,11 @@ pub fn sync_library(
             total,
             &mut result,
             &mut song_ids,
-            &Watch { progress, cancel },
+            &Watch {
+                progress,
+                cancel,
+                shared,
+            },
         )?;
     }
 
@@ -554,7 +597,7 @@ pub fn sync_library(
         done: 0,
         total: Some(artists.len() as u64),
     });
-    write_artists(db, &artists, &mut result);
+    write_artists(db, shared, &artists, &mut result);
 
     check(cancel)?;
     progress(SyncProgress {
@@ -608,6 +651,8 @@ pub fn sync_library(
         Ok(n) => log::info!("{n} undated albums dated from their tracks"),
         Err(e) => log::warn!("failed to date undated albums: {e}"),
     }
+    // For the removals and dates above.
+    mark_shared(db, shared).map_err(crate::db::connection::DbError::from)?;
 
     if result.is_complete() {
         update_last_sync(db, server_url, username, sync_start)?;
@@ -745,7 +790,11 @@ fn sync_all_songs(
     song_ids: &mut HashSet<String>,
     watch: &Watch,
 ) -> Result<bool, SyncError> {
-    let Watch { progress, cancel } = *watch;
+    let Watch {
+        progress,
+        cancel,
+        shared,
+    } = *watch;
     check(cancel)?;
     let first = match client.all_songs_page(PAGE_SIZE, 0) {
         Ok(songs) if !songs.is_empty() => songs,
@@ -768,7 +817,7 @@ fn sync_all_songs(
         check(cancel)?;
         let batch = group_by_album(songs, &by_id);
         albums_seen.extend(batch.iter().map(|a| a.id.clone()));
-        write_albums(db, client, &batch, result, song_ids)?;
+        write_albums(db, client, shared, &batch, result, song_ids)?;
         progress(SyncProgress {
             phase: SyncPhase::Tracks,
             done: song_ids.len() as u64,
@@ -932,7 +981,11 @@ fn sync_by_album(
     song_ids: &mut HashSet<String>,
     watch: &Watch,
 ) -> Result<(), SyncError> {
-    let Watch { progress, cancel } = *watch;
+    let Watch {
+        progress,
+        cancel,
+        shared,
+    } = *watch;
     for batch in albums.chunks(ALBUM_BATCH) {
         check(cancel)?;
         let failures = AtomicUsize::new(0);
@@ -954,7 +1007,7 @@ fn sync_by_album(
         result.albums_failed += failures.into_inner();
         result.albums_synced += fetched.len();
 
-        write_albums(db, client, &fetched, result, song_ids)?;
+        write_albums(db, client, shared, &fetched, result, song_ids)?;
         progress(SyncProgress {
             phase: SyncPhase::Tracks,
             done: song_ids.len() as u64,
@@ -973,9 +1026,15 @@ fn sync_by_album(
 ///
 /// Best-effort: a library that synced its tracks fine should not fail because
 /// one artist row could not be updated.
-fn write_artists(db: &Database, artists: &[SubsonicArtist], result: &mut SyncResult) {
+fn write_artists(
+    db: &Database,
+    shared: Shared,
+    artists: &[SubsonicArtist],
+    result: &mut SyncResult,
+) {
     let written = || -> Result<(usize, usize), crate::db::connection::DbError> {
         let tx = queries::write_transaction(&db.conn)?;
+        mark_shared(db, shared)?;
         let enriched = enrich_artists(db, artists)?;
         tx.commit()?;
         Ok(enriched)
@@ -1039,12 +1098,14 @@ fn enrich_artists(
 fn write_albums(
     db: &Database,
     client: &SubsonicClient,
+    shared: Shared,
     albums: &[SubsonicAlbumFull],
     result: &mut SyncResult,
     song_ids: &mut HashSet<String>,
 ) -> Result<(), SyncError> {
     use crate::db::connection::DbError;
     let tx = queries::write_transaction(&db.conn).map_err(DbError::from)?;
+    mark_shared(db, shared).map_err(DbError::from)?;
     write_albums_within(db, client, albums, result, song_ids)?;
     tx.commit().map_err(DbError::from)?;
     queries::library_written();
@@ -1274,7 +1335,7 @@ mod tests {
             .map(|a| serde_json::from_value(a.clone()).unwrap())
             .collect();
         let mut result = SyncResult::default();
-        write_albums(db, &client, &albums, &mut result, &mut HashSet::new()).unwrap();
+        write_albums(db, &client, None, &albums, &mut result, &mut HashSet::new()).unwrap();
         assert_eq!(result.tracks_failed, 0);
     }
 
@@ -3089,49 +3150,6 @@ mod tests {
         assert_eq!(told.cursor(), None);
     }
 
-    /// The system lets a lock go with the process, however it ends.
-    #[test]
-    fn a_process_killed_while_syncing_does_not_block_the_next() {
-        let told = Told::synced(StubState::default());
-        let ready = told._dir.path().join("ready");
-        let mut child = spawn_until(child_process("hold_child", &told, &ready), &ready);
-        let hold = || {
-            crate::helpers::LibraryHold::take(
-                &told.db,
-                &AtomicBool::new(false),
-                Duration::from_millis(300),
-            )
-        };
-        assert!(matches!(hold(), Err(SyncError::Busy)), "held");
-        child.kill().unwrap();
-        child.wait().unwrap();
-        assert!(hold().is_ok());
-        told.sync().unwrap();
-    }
-
-    #[test]
-    #[ignore = "run by a_process_killed_while_syncing_does_not_block_the_next"]
-    fn hold_child() {
-        let db = Database::open(std::path::Path::new(&std::env::var("SYNC_DB").unwrap())).unwrap();
-        let _held = crate::helpers::LibraryHold::take(&db, &AtomicBool::new(false), Duration::ZERO)
-            .unwrap();
-        std::fs::write(std::env::var("SYNC_READY").unwrap(), "").unwrap();
-        std::thread::sleep(Duration::from_secs(600));
-    }
-
-    /// Signing out does not wait for the other process.
-    #[test]
-    fn a_cancelled_sync_stops_waiting_for_another_process() {
-        use crate::helpers::LibraryHold;
-        let told = Told::synced(StubState::default());
-        let limit = Duration::from_secs(600);
-        let _held = LibraryHold::take(&told.db, &AtomicBool::new(false), limit).unwrap();
-        assert!(matches!(
-            LibraryHold::take(&told.db, &AtomicBool::new(true), limit),
-            Err(SyncError::Cancelled)
-        ));
-    }
-
     /// With no lock to be had, a library is synced as from a server that
     /// cannot say what changed: by its date, and claiming no version.
     #[test]
@@ -3149,72 +3167,102 @@ mod tests {
         assert_eq!(told.walks(), walks + 1);
     }
 
-    /// A sync asked for in another process while this one walks waits for it,
-    /// and then asks what changed since the version it recorded.
+    /// A sync while another process walks does not wait for it, and finds what
+    /// it was for. It ends first, and the walk that had the lock records the
+    /// library's date and no version, so the next sync has nothing to do.
     #[test]
-    fn two_processes_told_to_sync_walk_once_between_them() {
+    fn a_sync_during_another_process_s_walk_leaves_it_no_version() {
         let told = Told::synced(StubState::default());
         told.moves("v2", None);
-        let walks = told.walks();
-        let ready = told._dir.path().join("ready");
-        let child = child_process("sync_child", &told, &ready);
-        let started = Arc::new(Mutex::new(None));
-        let kept = started.clone();
+        let mut child = child_process(&told);
         *told.state.on_songs.lock().unwrap() = Some(Box::new(move || {
-            *kept.lock().unwrap() = Some(spawn_until(child, &ready));
-            // From saying so to asking is a few statements.
-            std::thread::sleep(Duration::from_secs(2));
+            assert!(child.status().unwrap().success());
         }));
         told.sync_as(crate::helpers::Walk::Always).unwrap();
-        let mut child = started.lock().unwrap().take().unwrap();
-        assert!(child.wait().unwrap().success());
-        assert_eq!(told.walks(), walks + 1);
-        assert_eq!(told.cursor().as_deref(), Some("v2"));
+        assert_eq!(told.cursor(), None);
+        assert_eq!(library_version(&told.db, &told.server.url()), Some(2_000));
+
+        let walks = told.walks();
+        told.sync().unwrap();
+        assert_eq!(told.walks(), walks);
+    }
+
+    /// The other order: a page it fetched is written after another process
+    /// has walked a library that moved, and takes the version recorded.
+    #[test]
+    fn a_page_written_after_another_process_s_walk_takes_its_version() {
+        let told = Told::synced(StubState::default());
+        told.moves("v2", None);
+        let db_path = std::path::PathBuf::from(told.db.conn.path().unwrap());
+        let held = crate::helpers::try_lock_beside(&db_path, "sync.lock").unwrap();
+        assert!(held.is_some());
+        let (other, state) = (told.elsewhere(), told.state.clone());
+        let (url, auth) = (told.server.url(), told.client.auth().clone());
+        *told.state.on_songs.lock().unwrap() = Some(Box::new(move || {
+            drop(held);
+            state.albums.lock().unwrap()[1].1 = "Renamed".into();
+            *state.version.lock().unwrap() = "v3".into();
+            *state.library_modified.lock().unwrap() = Some(3_000);
+            crate::helpers::sync_remote(
+                &other,
+                &SubsonicClient::from_auth(auth),
+                crate::helpers::Walk::Always,
+                &url,
+                "u",
+                &|_| {},
+            )
+            .unwrap();
+            assert_eq!(library_cursor(&other, &url).as_deref(), Some("v3"));
+        }));
+        assert!(child_process(&told).status().unwrap().success());
+        assert_eq!(told.cursor(), None);
+
+        told.sync().unwrap();
+        assert_eq!(told.cursor().as_deref(), Some("v3"), "walked again, alone");
     }
 
     #[test]
-    #[ignore = "run by two_processes_told_to_sync_walk_once_between_them"]
+    #[ignore = "run in a process of its own by the tests above"]
     fn sync_child() {
         let var = |name| std::env::var(name).unwrap();
         let db = Database::open(std::path::Path::new(&var("SYNC_DB"))).unwrap();
         let url = var("SYNC_URL");
         let client = SubsonicClient::new(&url, "u", "p");
-        std::fs::write(var("SYNC_READY"), "").unwrap();
+        let walk = crate::helpers::Walk::IfChanged;
+        let synced = crate::helpers::sync_remote(&db, &client, walk, &url, "u", &|_| {}).unwrap();
+        assert_eq!(synced.library.tracks_synced, 3);
+    }
+
+    /// This test binary, to run `sync_child` over `told`'s library.
+    fn child_process(told: &Told) -> std::process::Command {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args(["--exact", "--ignored", "remote::sync::tests::sync_child"])
+            .env("KOAN_CONFIG_DIR", told._dir.path())
+            .env("SYNC_DB", told.db.conn.path().unwrap())
+            .env("SYNC_URL", told.server.url());
+        child
+    }
+
+    /// The list that could not be read is read by the next sync.
+    #[test]
+    fn a_sync_reads_the_extensions_left_unread() {
+        use crate::remote::profile::{CHANGES, for_auth};
+        let told = Told::synced(StubState::default());
+        let client = SubsonicClient::new(&told.server.url(), "u", "a fourth");
+        *told.state.extensions_status.lock().unwrap() = Some(503);
+        assert!(!for_auth(client.auth()).unwrap().offers(CHANGES));
+        *told.state.extensions_status.lock().unwrap() = None;
         crate::helpers::sync_remote(
-            &db,
+            &told.db,
             &client,
-            crate::helpers::Walk::Always,
-            &url,
+            crate::helpers::Walk::IfChanged,
+            &told.server.url(),
             "u",
             &|_| {},
         )
         .unwrap();
-        assert_eq!(library_cursor(&db, &url).as_deref(), Some("v2"));
-    }
-
-    /// This test binary, to run one ignored test over `told`'s library.
-    fn child_process(test: &str, told: &Told, ready: &std::path::Path) -> std::process::Command {
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
-        child
-            .args(["--exact", "--ignored", "--quiet"])
-            .arg(format!("remote::sync::tests::{test}"))
-            .env("KOAN_CONFIG_DIR", told._dir.path())
-            .env("SYNC_DB", told.db.conn.path().unwrap())
-            .env("SYNC_URL", told.server.url())
-            .env("SYNC_READY", ready);
-        child
-    }
-
-    fn spawn_until(
-        mut child: std::process::Command,
-        ready: &std::path::Path,
-    ) -> std::process::Child {
-        let mut child = child.spawn().unwrap();
-        while !ready.exists() {
-            assert!(child.try_wait().unwrap().is_none(), "ended early");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        child
+        assert!(for_auth(client.auth()).unwrap().offers(CHANGES));
     }
 
     /// What changed is not applied between two pages of another process's

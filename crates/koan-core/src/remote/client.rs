@@ -773,7 +773,7 @@ impl SubsonicClient {
 
     /// The extensions the server lists: none, from one that answers with no
     /// list. An error only where it could not answer now.
-    fn extensions(&self) -> Result<Vec<(String, Vec<i64>)>, SubsonicError> {
+    pub(crate) fn extensions(&self) -> Result<Vec<(String, Vec<i64>)>, SubsonicError> {
         let url = format!("{}/rest/getOpenSubsonicExtensions", self.auth.base_url);
         let resp = self.http().get(&url).query(&self.auth_params()?).send()?;
         let status = resp.status();

@@ -14,7 +14,15 @@ use super::*;
 /// it. The kernel drops the lock when the process ends, however it ends, so a
 /// killed server cannot keep it.
 pub fn try_watch_lock(db_path: &Path) -> std::io::Result<Option<std::fs::File>> {
-    let file = watch_lock_file(db_path)?;
+    try_lock_beside(db_path, "watch.lock")
+}
+
+/// Lock `name` beside the database, or `None` while another has it locked.
+pub(crate) fn try_lock_beside(
+    db_path: &Path,
+    name: &str,
+) -> std::io::Result<Option<std::fs::File>> {
+    let file = lock_file(db_path, name)?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
         Err(std::fs::TryLockError::WouldBlock) => Ok(None),
@@ -25,17 +33,17 @@ pub fn try_watch_lock(db_path: &Path) -> std::io::Result<Option<std::fs::File>> 
 /// [`try_watch_lock`], waiting as long as another process holds it. The
 /// kernel wakes the waiter when the holder lets go; nothing polls.
 pub fn watch_lock(db_path: &Path) -> std::io::Result<std::fs::File> {
-    let file = watch_lock_file(db_path)?;
+    let file = lock_file(db_path, "watch.lock")?;
     file.lock()?;
     Ok(file)
 }
 
-fn watch_lock_file(db_path: &Path) -> std::io::Result<std::fs::File> {
+fn lock_file(db_path: &Path, name: &str) -> std::io::Result<std::fs::File> {
     std::fs::File::options()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(db_path.with_file_name("watch.lock"))
+        .open(db_path.with_file_name(name))
 }
 
 /// What the library watch reports about a scan it runs.
@@ -486,9 +494,6 @@ pub fn spawn_auto_sync(
                         ),
                         Err(crate::remote::sync::SyncError::Cancelled) => {
                             log::info!("auto sync cancelled")
-                        }
-                        Err(e @ crate::remote::sync::SyncError::Busy) => {
-                            log::info!("auto sync left for later: {e}")
                         }
                         Err(e) => log::warn!("auto sync failed: {e}"),
                     }

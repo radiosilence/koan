@@ -4,10 +4,8 @@
 //! a client decides what to offer from that list rather than from the server
 //! calling itself koan: a koan server older than an extension does not list it,
 //! and a server that is not koan can list one (the hub puts devices in front of
-//! Navidrome). Probed once per sign-in and kept; one whose extension list could
-//! not be read is asked again after a minute.
-
-use std::time::{Duration, Instant};
+//! Navidrome). Probed once per sign-in and kept; an extension list that
+//! could not be read is asked for again by the next sync.
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -121,7 +119,7 @@ pub struct ServerProfile {
     /// Each extension's name and the versions offered.
     pub extensions: Vec<(String, Vec<i64>)>,
     /// The list could not be read, so `extensions` being empty says nothing.
-    /// It is asked for again after `REREAD`.
+    /// The next sync asks for it again.
     #[serde(default)]
     pub extensions_unread: bool,
     /// The address the server says it is reached at, its `server.url`, from
@@ -146,21 +144,15 @@ impl ServerProfile {
     }
 }
 
-/// How long a profile without its extension list is kept before the server is
-/// asked again. Not on every call: a probe can take as long as a request is
-/// given, with a sync or a person waiting on it.
-const REREAD: Duration = Duration::from_secs(60);
-
-/// The last profile probed, whose credentials it was for, and until when it is
-/// to be trusted without asking again: `None` for good.
-static PROFILE: Mutex<Option<(SubsonicAuth, ServerProfile, Option<Instant>)>> = Mutex::new(None);
+/// The last profile probed, whose credentials it was for, and whether it is
+/// still to be trusted without asking again.
+static PROFILE: Mutex<Option<(SubsonicAuth, ServerProfile, bool)>> = Mutex::new(None);
 
 /// The profile of the server `auth` signs in to, probing it on first ask.
 /// `None` while it cannot be reached; asked again next time.
 pub fn for_auth(auth: &SubsonicAuth) -> Option<ServerProfile> {
-    if let Some((held, profile, until)) = PROFILE.lock().as_ref()
+    if let Some((held, profile, true)) = PROFILE.lock().as_ref()
         && held == auth
-        && until.is_none_or(|until| Instant::now() < until)
     {
         return Some(profile.clone());
     }
@@ -181,10 +173,28 @@ pub fn for_auth(auth: &SubsonicAuth) -> Option<ServerProfile> {
         profile.version.as_deref().unwrap_or(""),
         profile.extensions.len()
     );
-    let until = profile.extensions_unread.then(|| Instant::now() + REREAD);
-    *PROFILE.lock() = Some((auth.clone(), profile.clone(), until));
+    *PROFILE.lock() = Some((auth.clone(), profile.clone(), true));
     adopt_url(auth, profile.url.as_deref());
     crate::remote::devices::touch();
+    Some(profile)
+}
+
+/// [`for_auth`], reading an extension list that could not be read before. Only
+/// a sync does: it waits on the server anyway, and one runs at a time.
+pub fn for_sync(client: &crate::remote::client::SubsonicClient) -> Option<ServerProfile> {
+    let auth = client.auth();
+    let unread = probed(auth).filter(|p| p.extensions_unread);
+    let Some(mut profile) = unread else {
+        return for_auth(auth);
+    };
+    if let Ok(extensions) = client.extensions() {
+        profile.extensions = extensions;
+        profile.extensions_unread = false;
+        if let Some((_, held, _)) = PROFILE.lock().as_mut().filter(|(held, ..)| held == auth) {
+            *held = profile.clone();
+        }
+        crate::remote::devices::touch();
+    }
     Some(profile)
 }
 
@@ -207,7 +217,7 @@ fn adopt_url(auth: &SubsonicAuth, url: Option<&str>) {
 /// What was found stays on show until then.
 pub fn forget() {
     if let Some(held) = PROFILE.lock().as_mut() {
-        held.2 = Some(Instant::now());
+        held.2 = false;
     }
 }
 
