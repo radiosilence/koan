@@ -1,0 +1,1 @@
+- **The phone walk drags a song in every list.** Its `carry` steps lift a song in the queue, in a playlist and with the selection bar up, and say when none was lifted.

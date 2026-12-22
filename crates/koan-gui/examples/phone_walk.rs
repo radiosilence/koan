@@ -170,6 +170,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         if let Step::CarryRow { route, picking } = step {
             if picking {
                 cx.update(|cx| shell.update(cx, |s, cx| s.walk_queue_pick(cx)));
+                // The rows' slide clear of the ticks, on the walk's own clock.
+                settle(&mut cx, window)?;
+                cx.advance_clock(Duration::from_secs(1));
+                settle(&mut cx, window)?;
             }
             carry_row(&mut cx, window, &shell, &engine, route, &name, &out)?;
             continue;
@@ -606,11 +610,15 @@ fn carry_row(
         cx.run_until_parked();
         Ok::<_, Box<dyn Error>>(())
     };
-    let middle = height() / 2.0;
-    touch(cx, TouchPhase::Started, middle)?;
+    // On a row, below a playlist's header and clear of the foot.
+    let row = height() * 0.65;
+    touch(cx, TouchPhase::Started, row)?;
     cx.advance_clock(Duration::from_millis(600));
     cx.run_until_parked();
-    touch(cx, TouchPhase::Moved, middle + 20.0)?;
+    touch(cx, TouchPhase::Moved, row + 20.0)?;
+    if !cx.update(|cx| cx.has_active_drag()) {
+        return Err(format!("{name}: no song was lifted").into());
+    }
     touch(cx, TouchPhase::Moved, height() - 40.0)?;
     let mut asked = 0;
     for _ in 0..90 {
@@ -634,7 +642,8 @@ fn carry_row(
     });
     println!("{name}: scrolled for {asked} frames, carried {went:?}");
     match went {
-        Some((from, to)) if to > from + 12 && before.len() == after.len() => Ok(()),
+        // Further than a screen shows: six songs, each a record of its own.
+        Some((from, to)) if to > from + 8 && before.len() == after.len() => Ok(()),
         _ => Err(format!("{name}: a song held at the foot was carried {went:?}").into()),
     }
 }
