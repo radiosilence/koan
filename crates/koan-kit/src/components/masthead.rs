@@ -72,7 +72,7 @@ impl Masthead {
 fn covering(aspect: f32, room: Size<Pixels>) -> Bounds<Pixels> {
     let width = room.width.max(room.height * aspect);
     let height = width / aspect;
-    let cut = (height - room.height) * 0.2;
+    let cut = (height - room.height) * 0.1;
     Bounds {
         origin: point((room.width - width) / 2.0, -cut),
         size: size(width, height),
@@ -215,7 +215,7 @@ mod tests {
         let room = size(px(900.0), px(300.0));
         let tall = covering(1.5, room);
         assert_eq!(tall.size, size(px(900.0), px(600.0)));
-        assert_eq!(tall.origin, point(px(0.0), px(-60.0)));
+        assert_eq!(tall.origin, point(px(0.0), px(-30.0)));
         let wide = covering(6.0, room);
         assert_eq!(wide.size, size(px(1800.0), px(300.0)));
         assert_eq!(wide.origin.x, px(-450.0));
