@@ -172,7 +172,7 @@ mod tests {
                 && html.contains("data-visit=\"stay\""),
             "{html}"
         );
-        let html = Link::new("Untrue", &&String::from("/albums/7"))
+        let html = Link::new("Untrue", "/albums/7".to_owned())
             .more()
             .to_string();
         assert!(html.contains("data-visit=\"more\""), "{html}");
