@@ -528,6 +528,8 @@ Where the pictures on artists' pages are kept once somebody has looked at them. 
 
 `max_bytes` is 5 GB on a server with a [metamuse](#metamuse) and 500 MB elsewhere. Past it the pictures seen longest ago are dropped, and fetched again if they are looked at.
 
+A server with a metamuse also keeps pictures before anybody looks: the small rendition of each, and the full size of the one that heads an artist's page. It asks each site for one a second, leaves a site that refuses alone for an hour, and stops at four fifths of `max_bytes`, so that the rest is for what people open. What nobody has seen is dropped first, and what is no longer listed for an artist is removed.
+
 ---
 
 ## `[mcp]`

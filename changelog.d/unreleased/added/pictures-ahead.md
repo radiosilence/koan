@@ -1,0 +1,1 @@
+- **Galleries fill before they are opened.** A server with a metamuse fetches the small rendition of every picture of its artists, and the full size of the one that heads each page, at one a second for each site and up to four fifths of `pictures.max_bytes`. Pictures that are no longer listed for an artist are removed.

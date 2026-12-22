@@ -30,7 +30,9 @@ use crate::db::connection::DbError;
 use crate::db::pool::Pool;
 use crate::db::queries::gathered::{self as store, GatheredKind};
 use crate::remote::client::{SubsonicClient, SubsonicError};
-use crate::remote::metamuse::{self, About, Controversy, Gathered, MetamuseError, Review};
+use crate::remote::metamuse::{
+    self, About, Controversy, Gathered, GatheredPicture, MetamuseError, Review,
+};
 use crate::remote::photo;
 use crate::{album_info, artist_info};
 
@@ -593,14 +595,8 @@ fn identity(url: &str) -> &str {
 /// `gathered` as a page shows it, `heading` being where its own picture is, and
 /// `of` the artist's id at the server that keeps it, if one does.
 fn found(gathered: Gathered, heading: Option<&str>, of: Option<&str>) -> Found {
-    let mut seen = HashSet::new();
     let mut known = PICTURES.lock().unwrap_or_else(|e| e.into_inner());
-    let mut pictures: Vec<Picture> = gathered
-        .pictures
-        .into_iter()
-        .filter(|p| p.small().starts_with("https://") && p.url.starts_with("https://"))
-        .filter(|p| seen.insert(p.url.clone()))
-        .take(MAX_PICTURES)
+    let mut pictures: Vec<Picture> = shown(gathered.pictures)
         .map(|p| {
             let id = picture_id(p.small());
             let at = Address {
@@ -617,10 +613,7 @@ fn found(gathered: Gathered, heading: Option<&str>, of: Option<&str>) -> Found {
                     (Some(w), Some(h)) if w > 0 && h > 0 => Some(w as f32 / h as f32),
                     _ => None,
                 },
-                heading: heading.is_some_and(|heading| {
-                    let heading = identity(heading);
-                    heading == identity(p.small()) || heading == identity(&p.url)
-                }),
+                heading: heading.is_some_and(|heading| heads(&p, heading)),
                 credit: p.credited(),
                 url: p.url,
             }
@@ -642,6 +635,44 @@ fn found(gathered: Gathered, heading: Option<&str>, of: Option<&str>) -> Found {
             .collect(),
         complete: gathered.complete,
     }
+}
+
+fn shown(pictures: Vec<GatheredPicture>) -> impl Iterator<Item = GatheredPicture> {
+    let mut seen = HashSet::new();
+    pictures
+        .into_iter()
+        .filter(|p| p.small().starts_with("https://") && p.url.starts_with("https://"))
+        .filter(move |p| seen.insert(p.url.clone()))
+        .take(MAX_PICTURES)
+}
+
+/// Whether it is the photograph at `heading`.
+fn heads(p: &GatheredPicture, heading: &str) -> bool {
+    let heading = identity(heading);
+    heading == identity(p.small()) || heading == identity(&p.url)
+}
+
+/// Where the pictures of every artist are.
+#[derive(Default)]
+struct Held {
+    /// Those to keep before they are asked for, the newest artists' first.
+    ahead: Vec<String>,
+    /// All that may be asked for.
+    every: Vec<String>,
+}
+
+fn held_addresses(conn: &rusqlite::Connection) -> Result<Held, DbError> {
+    let mut held = Held::default();
+    store::each_artist(conn, |gathered, heading| {
+        for p in shown(gathered.pictures) {
+            if heading.as_deref().is_some_and(|heading| heads(&p, heading)) {
+                held.ahead.push(p.large());
+            }
+            held.ahead.push(p.small().to_owned());
+            held.every.extend([p.small().to_owned(), p.large()]);
+        }
+    })?;
+    Ok(held)
 }
 
 /// Where a picture is.
@@ -726,7 +757,6 @@ fn from_source(url: &str, whole: bool) -> Result<Vec<u8>, GatheredError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::remote::metamuse::GatheredPicture;
 
     fn at(url: &str, small: Option<&str>) -> GatheredPicture {
         GatheredPicture {

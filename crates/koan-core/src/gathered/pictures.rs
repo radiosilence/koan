@@ -5,7 +5,9 @@
 //! Past the limit, what was seen longest ago goes. The bytes are in a `Store`:
 //! a folder, or what a server puts in its place.
 
-use std::collections::HashMap;
+pub(super) mod ahead;
+
+use std::collections::{HashMap, HashSet};
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, RwLock};
@@ -13,9 +15,11 @@ use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, RwLock};
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
+use super::GatheredError;
 use crate::config::Config;
 use crate::db::connection::DbError;
 use crate::db::pool::Pool;
+use crate::index::folder_art::image_mime;
 
 /// What a server keeps, and what a device does, where the configuration does
 /// not say.
@@ -92,7 +96,8 @@ fn store() -> Arc<dyn Store> {
     set.unwrap_or_else(|| Arc::new(Folder(crate::places::cache().join("pictures"))))
 }
 
-fn limit() -> u64 {
+/// The most they may take, in bytes.
+pub fn limit() -> u64 {
     Config::cached()
         .pictures
         .max_bytes
@@ -123,7 +128,8 @@ static ROOM: Mutex<()> = Mutex::new(());
 
 /// The picture at `url`, by `fetch` where it is not kept.
 pub(super) fn picture(pool: &Pool, url: &str, fetch: impl FnOnce() -> Outcome) -> Outcome {
-    picture_in(pool, &*store(), limit(), url, fetch)
+    let now = crate::clock::unix_secs();
+    picture_in(pool, &*store(), limit(), url, now, fetch)
 }
 
 fn picture_in(
@@ -131,13 +137,14 @@ fn picture_in(
     store: &dyn Store,
     limit: u64,
     url: &str,
+    seen_at: i64,
     fetch: impl FnOnce() -> Outcome,
 ) -> Outcome {
     let key = key(url);
     let asked = || ASKED.lock().unwrap_or_else(PoisonError::into_inner);
     let mine = asked().entry(key.clone()).or_default().clone();
     let outcome = mine
-        .get_or_init(|| look(pool, store, limit, &key, fetch))
+        .get_or_init(|| look(pool, store, limit, &key, seen_at, fetch))
         .clone();
     let mut asked = asked();
     if asked.get(&key).is_some_and(|now| Arc::ptr_eq(now, &mine)) {
@@ -152,6 +159,7 @@ fn look(
     store: &dyn Store,
     limit: u64,
     key: &str,
+    seen_at: i64,
     fetch: impl FnOnce() -> Outcome,
 ) -> Outcome {
     match kept(pool, store, key) {
@@ -159,7 +167,7 @@ fn look(
         Ok(None) => {
             let fetched = fetch();
             if let Ok(Some(bytes)) = &fetched
-                && let Err(e) = keep(pool, store, limit, key, bytes)
+                && let Err(e) = keep(pool, store, limit, key, seen_at, bytes)
             {
                 log::warn!("keeping a picture: {e}");
             }
@@ -222,6 +230,7 @@ fn keep(
     store: &dyn Store,
     limit: u64,
     key: &str,
+    seen_at: i64,
     bytes: &[u8],
 ) -> Result<(), KeepError> {
     if bytes.len() as u64 > limit {
@@ -234,7 +243,7 @@ fn keep(
         db.conn.execute_batch(TABLE)?;
         db.conn.execute(
             "INSERT OR REPLACE INTO kept_pictures (key, size, seen_at) VALUES (?1, ?2, ?3)",
-            params![key, bytes.len() as i64, crate::clock::unix_secs()],
+            params![key, bytes.len() as i64, seen_at],
         )?;
         over(&db.conn, limit, key)?
     };
@@ -244,11 +253,68 @@ fn keep(
         forget(pool, key)?;
         return Err(e.into());
     }
-    for key in too_many {
-        store.remove(&key)?;
-        forget(pool, &key)?;
+    remove(pool, store, &too_many)
+}
+
+/// With `ROOM` held.
+fn remove(pool: &Pool, store: &dyn Store, keys: &[String]) -> Result<(), KeepError> {
+    for key in keys {
+        store.remove(key)?;
+        forget(pool, key)?;
     }
     Ok(())
+}
+
+fn let_go(pool: &Pool, store: &dyn Store, keys: &[String]) -> Result<(), KeepError> {
+    let _room = ROOM.lock().unwrap_or_else(PoisonError::into_inner);
+    remove(pool, store, keys)
+}
+
+/// Keep the picture at `url` as one nobody has seen. False where there is no
+/// picture there; the outer error is the store's or the database's.
+fn keep_ahead(
+    pool: &Pool,
+    store: &dyn Store,
+    limit: u64,
+    url: &str,
+    fetch: impl FnOnce() -> Result<Option<Vec<u8>>, GatheredError>,
+) -> Result<Result<bool, GatheredError>, KeepError> {
+    let mut failure = None;
+    let outcome = picture_in(pool, store, limit, url, 0, || {
+        let picture = |bytes: &Vec<u8>| cfg!(test) || image_mime(bytes).is_some();
+        fetch().map(|bytes| bytes.filter(picture)).map_err(|e| {
+            let why = e.to_string();
+            failure = Some(e);
+            why
+        })
+    });
+    Ok(match (failure, outcome) {
+        (Some(e), _) => Err(e),
+        // As whoever asked at the same moment was told.
+        (None, Err(why)) => Err(GatheredError::Picture(why)),
+        (None, Ok(None)) => Ok(false),
+        (None, Ok(Some(_))) if keys(pool)?.contains(&key(url)) => Ok(true),
+        (None, Ok(Some(_))) => return Err(io::Error::other("it could not be stored").into()),
+    })
+}
+
+fn keys(pool: &Pool) -> Result<HashSet<String>, KeepError> {
+    let db = pool.get()?;
+    db.conn.execute_batch(TABLE)?;
+    let mut keys = db.conn.prepare_cached("SELECT key FROM kept_pictures")?;
+    let keys = keys.query_map([], |r| r.get(0))?;
+    Ok(keys.collect::<rusqlite::Result<_>>()?)
+}
+
+/// How many are kept, and how many bytes they are.
+pub fn total(pool: &Pool) -> Result<(u64, u64), DbError> {
+    let db = pool.get()?;
+    db.conn.execute_batch(TABLE)?;
+    let sums = "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM kept_pictures";
+    let (count, bytes): (i64, i64) = db
+        .conn
+        .query_row(sums, [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok((count.unsigned_abs(), bytes.unsigned_abs()))
 }
 
 /// Those to let go for the rest to fit in `limit`, never `newest`.
@@ -309,7 +375,8 @@ mod tests {
 
         /// Without a `site` it is not to be asked.
         fn ask(&self, limit: u64, name: &str, site: Option<&[u8]>) -> Outcome {
-            picture_in(&self.pool, &self.store, limit, &self.url(name), || {
+            let now = crate::clock::unix_secs();
+            picture_in(&self.pool, &self.store, limit, &self.url(name), now, || {
                 site.map(|bytes| Some(bytes.to_vec())).ok_or_else(down)
             })
         }
@@ -383,7 +450,9 @@ mod tests {
             }
         }
         let kept = Kept::new();
-        let shown = picture_in(&kept.pool, &Full, 99, &kept.url("a"), || Ok(Some(vec![1])));
+        let shown = picture_in(&kept.pool, &Full, 99, &kept.url("a"), 1, || {
+            Ok(Some(vec![1]))
+        });
         assert_eq!(shown, Ok(Some(vec![1])));
         let rows = kept.pool.get().unwrap().conn.query_row(
             "SELECT COUNT(*) FROM kept_pictures",
@@ -400,7 +469,7 @@ mod tests {
         std::thread::scope(|scope| {
             for _ in 0..4 {
                 scope.spawn(|| {
-                    let asked = picture_in(&kept.pool, &kept.store, 99, "https://slow", || {
+                    let asked = picture_in(&kept.pool, &kept.store, 99, "https://slow", 1, || {
                         fetches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                         // Until the others are waiting, this one among them.
                         while Arc::strong_count(&ASKED.lock().unwrap()[&key("https://slow")]) < 5 {

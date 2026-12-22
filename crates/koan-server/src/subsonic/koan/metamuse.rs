@@ -16,9 +16,13 @@ fn may_change(caller: &Caller) -> bool {
     caller.role == Role::Admin && caller.may_manage_credentials().is_ok()
 }
 
-fn metamuse_node(caller: &Caller) -> XmlNode {
+fn metamuse_node(state: &AppState, caller: &Caller) -> XmlNode {
     let held = &Config::cached().metamuse;
     let mine = may_change(caller);
+    let pictures = mine
+        .then(|| koan_core::gathered::pictures::total(&state.pool).ok())
+        .flatten();
+    let number = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
     XmlNode::new(Tag::KoanMetamuse)
         .attr_bool("connected", held.is_set())
         .attr_bool("mayChange", mine)
@@ -26,6 +30,8 @@ fn metamuse_node(caller: &Caller) -> XmlNode {
             "url",
             Some(held.url.trim()).filter(|u| mine && !u.is_empty()),
         )
+        .attr_opt("pictures", pictures.map(|(count, _)| number(count)))
+        .attr_opt("pictureBytes", pictures.map(|(_, bytes)| number(bytes)))
 }
 
 /// Whether the server has a metamuse, and to an admin where.
@@ -35,11 +41,9 @@ pub(in crate::subsonic) async fn koan_metamuse(
 ) -> Response {
     offload_response(move || {
         let auth = RawParams::parse(raw.as_deref()).auth();
-        respond(
-            &state,
-            &auth,
-            |caller, b| Ok(b.child(metamuse_node(caller))),
-        )
+        respond(&state, &auth, |caller, b| {
+            Ok(b.child(metamuse_node(&state, caller)))
+        })
     })
     .await
 }
@@ -61,7 +65,7 @@ pub(in crate::subsonic) async fn koan_metamuse_connect(
                 .filter(|url| !url.trim().is_empty())
                 .ok_or_else(|| SubsonicError::missing_param("url"))?;
             set(&state, caller, url, form.get("key").unwrap_or_default())?;
-            Ok(b.child(metamuse_node(caller)))
+            Ok(b.child(metamuse_node(&state, caller)))
         })
     })
     .await
@@ -75,7 +79,7 @@ pub(in crate::subsonic) async fn koan_metamuse_disconnect(
         let auth = RawParams::parse(raw.as_deref()).auth();
         respond(&state, &auth, |caller, b| {
             set(&state, caller, "", "")?;
-            Ok(b.child(metamuse_node(caller)))
+            Ok(b.child(metamuse_node(&state, caller)))
         })
     })
     .await
