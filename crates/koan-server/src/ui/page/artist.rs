@@ -83,7 +83,7 @@ impl Page for Artist {
                 hearts.as_ref().map(|h| h.artist(artist.id)),
                 draw(&albums),
                 draw(&features),
-                Subject::Artist(id).opened(&st)?,
+                Subject::Artist(id).opened(&st),
             )))
         })
         .await

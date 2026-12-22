@@ -71,7 +71,8 @@ impl Boot {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub(super) struct Seen {
     boot: String,
-    counts: [u64; TOPICS],
+    /// One for each topic, or fewer from a page an older build drew.
+    counts: Vec<u64>,
 }
 
 impl Seen {
@@ -79,7 +80,7 @@ impl Seen {
     pub(super) fn now(s: &UiState) -> Self {
         Self {
             boot: s.boot.0.to_string(),
-            counts: [
+            counts: vec![
                 *s.jobs.subscribe().borrow(),
                 *s.covers.subscribe().borrow(),
                 *gathered_written().subscribe().borrow(),
@@ -97,7 +98,7 @@ impl Seen {
     fn moved_since(&self, drawn: Option<&Seen>) -> [bool; TOPICS] {
         match drawn {
             Some(d) if d.boot == self.boot => {
-                std::array::from_fn(|i| d.counts[i] != self.counts[i])
+                std::array::from_fn(|i| d.counts.get(i) != self.counts.get(i))
             }
             _ => [true; TOPICS],
         }
@@ -190,7 +191,7 @@ impl Sources {
         let mut gathered = gathered_written().subscribe();
         let now = Seen {
             boot: s.boot.0.to_string(),
-            counts: [
+            counts: vec![
                 *jobs.borrow_and_update(),
                 *covers.borrow_and_update(),
                 *gathered.borrow_and_update(),
@@ -219,7 +220,7 @@ impl Sources {
         }
         let now = Seen {
             boot: self.boot.clone(),
-            counts: [
+            counts: vec![
                 *self.jobs.borrow_and_update(),
                 *self.covers.borrow_and_update(),
                 *self.gathered.borrow_and_update(),
@@ -283,4 +284,25 @@ fn run<L: Live>(s: UiState, mut page: L, shown: Shown) -> Response {
         }
     };
     askama_datastar::stream(events)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One left open while the server was upgraded: it still says where it is,
+    /// and is drawn whole.
+    #[test]
+    fn a_page_an_older_build_drew_is_drawn_again() {
+        let shown: Shown = serde_json::from_value(serde_json::json!({
+            "url": "/library", "seen": { "boot": "before", "counts": [1, 2] },
+        }))
+        .unwrap();
+        assert_eq!(shown.url, "/library");
+        let now = Seen {
+            boot: "now".into(),
+            counts: vec![0; TOPICS],
+        };
+        assert_eq!(now.moved_since(shown.seen.as_ref()), [true; TOPICS]);
+    }
 }

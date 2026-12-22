@@ -3,7 +3,12 @@
 //! to where it is from. Drawn from what the server holds, so a page waits for
 //! nobody; its live stream sends the region again as more is gathered.
 
+use std::hash::{DefaultHasher, Hash, Hasher as _};
+use std::num::NonZeroUsize;
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
+
 use askama::Template;
+use axum::body::Bytes;
 use axum::extract::Path;
 use axum::response::Response;
 use koan_core::db::queries::gathered::GatheredKind;
@@ -11,6 +16,7 @@ use koan_core::gathered::{self, Found, Picture, quotation, stars};
 use koan_core::remote::metamuse::Review;
 use koan_core::{album_info, artist_info};
 use koan_kit_web as kit;
+use lru::LruCache;
 
 use crate::html::{Html, Render};
 use crate::share::blocking;
@@ -50,14 +56,17 @@ impl Subject {
     }
 
     /// The region for a page being opened: what it lacks is asked for ahead
-    /// of the rest of the library.
-    pub(in crate::ui) fn opened(self, s: &UiState) -> Option<Html> {
+    /// of the rest of the library. Empty where it cannot be read, since the
+    /// records and tracks of the page are worth showing without it.
+    pub(in crate::ui) fn opened(self, s: &UiState) -> Html {
         let (kind, id) = self.key();
-        let (html, complete) = self.draw(s)?;
+        let Some((html, complete)) = self.draw(s) else {
+            return About::new(self, None, Found::default()).html();
+        };
         if !complete {
-            gathered::want(&s.pool, kind, id).logged()?;
+            gathered::want(&s.pool, kind, id).logged();
         }
-        Some(html)
+        html
     }
 
     /// The region as it stands.
@@ -85,7 +94,7 @@ impl Subject {
         let (kind, id) = self.key();
         let found = gathered::held(&s.pool, kind, id).logged()?;
         let complete = found.complete;
-        Some((About::new(text, found).html(), complete))
+        Some((About::new(self, text, found).html(), complete))
     }
 }
 
@@ -112,6 +121,9 @@ impl Written {
 }
 
 struct Account {
+    /// Its own on this page and across pages: what is open stays so as the
+    /// region is drawn again, and opens nothing on the next page.
+    id: String,
     heading: String,
     text: Written,
 }
@@ -132,6 +144,8 @@ impl<T> Few<T> {
 #[derive(Template)]
 #[template(path = "parts/about.html")]
 struct About {
+    /// What the ids of this page's parts begin with.
+    key: String,
     text: Option<Written>,
     pictures: Few<Picture>,
     /// Reviews with words to quote, then those that are a score alone.
@@ -141,7 +155,11 @@ struct About {
 }
 
 impl About {
-    fn new(text: Option<Written>, found: Found) -> Self {
+    fn new(subject: Subject, text: Option<Written>, found: Found) -> Self {
+        let key = match subject {
+            Subject::Artist(id) => format!("about-artist-{id}"),
+            Subject::Album(id) => format!("about-album-{id}"),
+        };
         let (quoted, scored) = found.reviews.into_iter().partition(|r| r.excerpt.is_some());
         Self {
             text: text.filter(|t| !t.paragraphs.is_empty()),
@@ -152,10 +170,12 @@ impl About {
                 .controversies
                 .into_iter()
                 .map(|c| Account {
+                    id: format!("{key}-{:x}", hash(&(&c.heading, &c.url))),
                     heading: c.heading,
                     text: Written::new(c.text, Some(c.url), Some(c.source)),
                 })
                 .collect(),
+            key,
         }
     }
 
@@ -177,8 +197,8 @@ impl About {
         format!("{count} more")
     }
 
-    fn controversy_id(&self, n: &usize) -> String {
-        format!("about-controversy-{n}")
+    fn id(&self, part: &str) -> String {
+        format!("{}-{part}", self.key)
     }
 
     fn quotation(&self, words: &str) -> String {
@@ -202,16 +222,56 @@ impl About {
     }
 }
 
+fn hash(of: &impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    of.hash(&mut hasher);
+    hasher.finish()
+}
+
+type Passed = Option<(Bytes, &'static str)>;
+
+/// Pictures lately passed on, and those being fetched, which everyone who asks
+/// for one waits on together.
+struct Pictures(Mutex<LruCache<i64, Arc<OnceLock<Passed>>>>);
+
+/// The largest kept: small renditions are a tenth of it.
+const KEPT_BYTES: usize = 1024 * 1024;
+
+static PICTURES_KEPT: LazyLock<Pictures> = LazyLock::new(Pictures::new);
+
+impl Pictures {
+    fn new() -> Self {
+        let most = NonZeroUsize::new(256).unwrap_or(NonZeroUsize::MIN);
+        Self(Mutex::new(LruCache::new(most)))
+    }
+
+    fn held(&self) -> MutexGuard<'_, LruCache<i64, Arc<OnceLock<Passed>>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The picture, by `fetch` unless it is held. A failure is not kept.
+    fn get(&self, id: i64, fetch: impl FnOnce() -> Passed) -> Passed {
+        let slot = self.held().get_or_insert(id, Default::default).clone();
+        let passed = slot.get_or_init(fetch).clone();
+        if passed.as_ref().is_none_or(|(b, _)| b.len() > KEPT_BYTES) {
+            self.held().pop(&id);
+        }
+        passed
+    }
+}
+
 /// A picture a page was drawn with, passed on from its source, so a browser
 /// asks nobody but this server. Only what is a picture by its bytes: a source
 /// could send anything.
 pub(in crate::ui) async fn picture(Path(id): Path<i64>) -> Response {
     let found = blocking(move || {
-        let bytes = gathered::picture(id, false)
-            .inspect_err(|e| log::info!("web UI: picture {id}: {e}"))
-            .ok()??;
-        let kind = koan_core::index::folder_art::image_mime(&bytes)?;
-        Some((bytes, kind))
+        PICTURES_KEPT.get(id, || {
+            let bytes = gathered::picture(id, false)
+                .inspect_err(|e| log::info!("web UI: picture {id}: {e}"))
+                .ok()??;
+            let kind = koan_core::index::folder_art::image_mime(&bytes)?;
+            Some((bytes.into(), kind))
+        })
     })
     .await;
     let (bytes, kind) = found.unzip();
@@ -286,7 +346,9 @@ mod tests {
         };
         store(&f, GatheredKind::Album, f.album_id, &gathered);
         let html = page(&f, &url).await;
-        let (first, rest) = html.split_once("about-reviews").expect("more");
+        let (first, rest) = html
+            .split_once(&format!("about-album-{}-reviews", f.album_id))
+            .expect("more");
         assert_eq!(first.matches("“Well good”").count(), QUOTES, "{html}");
         assert_eq!(rest.matches("“Well good”").count(), 2, "{html}");
         assert!(first.contains("★★★★☆") && first.contains("B+"), "{html}");
@@ -380,6 +442,54 @@ mod tests {
         };
         let arrived = tokio::time::timeout(std::time::Duration::from_secs(10), read).await;
         assert_eq!(arrived, Ok(true));
+    }
+
+    /// The rest of the page is worth having without it.
+    #[tokio::test]
+    async fn a_page_opens_when_what_is_written_cannot_be_read() {
+        let f = setup(true);
+        let gathered = Gathered::finished();
+        store(&f, GatheredKind::Album, f.album_id, &gathered);
+        let db = Database::open(&f.dir.path().join("koan.db")).unwrap();
+        db.conn
+            .execute("UPDATE gathered SET body = 'x'", [])
+            .unwrap();
+        let html = page(&f, &format!("/album/{}", f.album_id)).await;
+        assert!(html.contains(r#"<div id="about">"#), "{html}");
+        assert!(!html.contains("unavailable"), "{html}");
+    }
+
+    #[test]
+    fn a_controversy_is_known_by_what_it_is_and_whose() {
+        let ids = |subject, headings: &[&str]| -> Vec<String> {
+            let controversies = headings.iter().map(|h| Controversy {
+                heading: (*h).into(),
+                text: "It happened.".into(),
+                source: "S".into(),
+                url: "https://s".into(),
+            });
+            let found = Found {
+                controversies: controversies.collect(),
+                ..Default::default()
+            };
+            let about = About::new(subject, None, found);
+            about.controversies.into_iter().map(|c| c.id).collect()
+        };
+        let one = ids(Subject::Artist(1), &["A"]);
+        assert_eq!(ids(Subject::Artist(1), &["B", "A"])[1..], one[..]);
+        assert_ne!(ids(Subject::Artist(2), &["A"]), one);
+    }
+
+    #[test]
+    fn a_picture_is_fetched_once_and_a_failure_again() {
+        let pictures = Pictures::new();
+        let good = || Some((Bytes::from_static(b"p"), "image/png"));
+        assert_eq!(pictures.get(1, || None), None);
+        assert_eq!(pictures.get(1, good), good());
+        assert_eq!(pictures.get(1, || panic!("held")), good());
+        let large = || Some((vec![0; KEPT_BYTES + 1].into(), "image/png"));
+        assert!(pictures.get(2, large).is_some());
+        assert_eq!(pictures.get(2, good), good(), "too large to keep");
     }
 
     #[tokio::test]

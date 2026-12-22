@@ -102,7 +102,7 @@ impl Page for Album {
                 (album, credit, heart, tracks.len(), total),
                 drawn,
                 versions,
-                Subject::Album(id).opened(&st)?,
+                Subject::Album(id).opened(&st),
             )))
         })
         .await

@@ -592,7 +592,13 @@ pub fn picture(id: i64, whole: bool) -> Result<Option<Vec<u8>>, GatheredError> {
         return Ok(None);
     };
     let url = if whole { large } else { small };
-    let answer = CLIENT.get(url).send()?.error_for_status()?;
+    // A page waits on the small one, which is small.
+    let patience = Duration::from_secs(if whole { 60 } else { 15 });
+    let answer = CLIENT
+        .get(url)
+        .timeout(patience)
+        .send()?
+        .error_for_status()?;
     let mut bytes = Vec::new();
     answer.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_BYTES {
