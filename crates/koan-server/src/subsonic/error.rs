@@ -14,6 +14,8 @@ pub(super) enum SubsonicErrorCode {
     /// sent without a good second factor. `koanSignIn` takes one as `code`;
     /// nothing else does, so other requests sign in with a key instead.
     SecondFactor = 45,
+    /// koan's own: metamuse is still looking, and asking again waits for it.
+    StillLooking = 46,
     NotAuthorized = 50,
     NotFound = 70,
 }
@@ -130,6 +132,10 @@ impl SubsonicError {
     /// the client told only that it happened. SQLite's errors quote the
     /// failing statement and I/O errors quote absolute paths, a map of the
     /// host for whoever asked; GraphQL's `internal_error` keeps the same rule.
+    pub(super) fn still_looking() -> Self {
+        Self::new(SubsonicErrorCode::StillLooking, "metamuse is still looking")
+    }
+
     pub(super) fn internal(cause: impl std::fmt::Display) -> Self {
         log::error!("subsonic: {cause}");
         Self::new(SubsonicErrorCode::Generic, "Internal error")

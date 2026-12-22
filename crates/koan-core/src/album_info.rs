@@ -23,7 +23,7 @@ use crate::artist_info::{self, Ended};
 use crate::config::Config;
 use crate::db::connection::DbError;
 use crate::db::pool::Pool;
-use crate::remote::client::{SubsonicAlbumInfo, SubsonicClient, SubsonicError};
+use crate::remote::client::{STILL_LOOKING, SubsonicAlbumInfo, SubsonicClient, SubsonicError};
 use crate::remote::metamuse::{self, MetamuseError, Written};
 
 /// How long the best answer there is holds. metamuse keeps its own and
@@ -37,6 +37,9 @@ const DAY: i64 = 24 * 60 * 60;
 
 /// How long metamuse is waited for with somebody at the page.
 const PATIENCE: Duration = Duration::from_secs(6);
+/// How long a refresh is, in all: every source is asked again, some of them
+/// one after another.
+const REFRESH_PATIENCE: Duration = Duration::from_secs(60);
 /// Albums the walk asks about at once, and how long it gives them. metamuse
 /// spends a few seconds of MusicBrainz's time on each it has not met.
 const BATCH: usize = 50;
@@ -131,6 +134,36 @@ pub fn cached(conn: &Connection, album_id: i64) -> rusqlite::Result<Option<Album
 /// `artist_info::fetch` does, so that no connection is held while the network
 /// answers.
 pub fn fetch(pool: &Pool, album_id: i64) -> Result<Option<AlbumInfo>, AlbumInfoError> {
+    look(pool, album_id, false)
+}
+
+/// Has the album looked up again whatever is held, by the server and metamuse
+/// too, for somebody who asked for it. An error leaves what is held.
+pub fn refresh(pool: &Pool, album_id: i64) -> Result<Option<AlbumInfo>, AlbumInfoError> {
+    let until = std::time::Instant::now() + REFRESH_PATIENCE;
+    loop {
+        match look(pool, album_id, true) {
+            // metamuse starts no source over that it has just asked, so asking
+            // again only waits for the rest.
+            Err(
+                AlbumInfoError::Unfinished
+                | AlbumInfoError::Server(SubsonicError::Api {
+                    code: STILL_LOOKING,
+                    ..
+                }),
+            ) if std::time::Instant::now() < until => std::thread::sleep(Duration::from_secs(1)),
+            answer => return answer,
+        }
+    }
+}
+
+/// `refresh` for a client of this server, which asks again itself while the
+/// answer is that metamuse is still looking.
+pub fn refresh_once(pool: &Pool, album_id: i64) -> Result<Option<AlbumInfo>, AlbumInfoError> {
+    look(pool, album_id, true)
+}
+
+fn look(pool: &Pool, album_id: i64, refresh: bool) -> Result<Option<AlbumInfo>, AlbumInfoError> {
     let now = crate::clock::unix_secs();
     let (held, subject, served) = {
         let db = pool.get()?;
@@ -141,6 +174,7 @@ pub fn fetch(pool: &Pool, album_id: i64) -> Result<Option<AlbumInfo>, AlbumInfoE
         )
     };
     if let Some(held) = &held
+        && !refresh
         && !held.is_stale(now)
     {
         return Ok(Some(held.clone()));
@@ -149,17 +183,19 @@ pub fn fetch(pool: &Pool, album_id: i64) -> Result<Option<AlbumInfo>, AlbumInfoE
         return Ok(None);
     };
     if let Some((client, id)) = &served {
-        match client.get_album_info2(id) {
+        match client.get_album_info2(id, refresh) {
+            Ok(answer) if answer.koan_asked == Some(false) => return Ok(held),
             Ok(answer) => {
                 let info = AlbumInfo::from_server(answer, now);
                 store(&pool.get()?.conn, album_id, &info)?;
                 return Ok(Some(info));
             }
+            Err(e) if refresh => return Err(e.into()),
             // Asked of metamuse instead, as for an album only this device has.
             Err(e) => log::info!("album info for {album_id} from the server: {e}"),
         }
     }
-    match look_up(subject, now) {
+    match look_up(subject, now, refresh) {
         Ok(Some(info)) => {
             store(&pool.get()?.conn, album_id, &info)?;
             Ok(Some(info))
@@ -168,8 +204,8 @@ pub fn fetch(pool: &Pool, album_id: i64) -> Result<Option<AlbumInfo>, AlbumInfoE
         Err(e) => {
             log::info!("album info for {album_id}: {e}");
             match held {
-                Some(held) => Ok(Some(held)),
-                None => Err(e),
+                Some(held) if !refresh => Ok(Some(held)),
+                _ => Err(e),
             }
         }
     }
@@ -183,16 +219,16 @@ fn keeper() -> Option<Arc<SubsonicClient>> {
 
 /// From the server's metamuse, or this device's where no server keeps one.
 /// `None` where there is none.
-fn look_up(subject: Subject, now: i64) -> Result<Option<AlbumInfo>, AlbumInfoError> {
+fn look_up(subject: Subject, now: i64, refresh: bool) -> Result<Option<AlbumInfo>, AlbumInfoError> {
     let own = &Config::cached().metamuse;
     if let Some(server) = keeper() {
-        let answer = server.koan_metamuse_album(&subject.identified())?;
+        let answer = server.koan_metamuse_album(&subject.identified(), refresh)?;
         return Ok(Some(AlbumInfo::from_server(answer, now)));
     }
     if !own.is_set() {
         return Ok(None);
     }
-    let written = metamuse::album(own, subject.identified(), PATIENCE)?;
+    let written = metamuse::album(own, subject.identified(), PATIENCE, refresh)?;
     AlbumInfo::from_metamuse(written, now)
         .map(Some)
         .ok_or(AlbumInfoError::Unfinished)
@@ -373,7 +409,7 @@ fn look_up_ahead(
         ids.push(album_id);
         asked.push(subject.identified());
     }
-    let written = metamuse::albums(service, &asked, WALK_PATIENCE, artist_info::may_walk)?;
+    let written = metamuse::albums(service, &asked, WALK_PATIENCE, false, artist_info::may_walk)?;
     let now = crate::clock::unix_secs();
     let mut left = 0;
     for (album_id, written) in ids.into_iter().zip(written) {

@@ -79,6 +79,7 @@ pub struct ArtistPage {
     _arrived: Option<Task<()>>,
     /// The biography is being looked up.
     looking_up: bool,
+    look_again: chrome::LookAgain,
     loaded_version: Option<u64>,
     request: u64,
     _load: Option<Task<()>>,
@@ -152,6 +153,7 @@ impl ArtistPage {
             bio_arriving: false,
             _arrived: None,
             looking_up: true,
+            look_again: chrome::LookAgain::Idle,
             loaded_version: None,
             request: 0,
             _load: None,
@@ -238,44 +240,75 @@ impl ArtistPage {
     fn enrich(&mut self, cx: &mut Context<Self>) {
         let (engine, id) = (self.lib.engine.clone(), self.artist_id);
         self._enrich = Some(cx.spawn(async move |this, cx| {
-            let fetched = engine.fetch_artist_info(id).await.ok().flatten();
-            this.update(cx, |this, cx| {
-                this.looking_up = false;
-                if let Some(fetched) = fetched {
-                    let (had_photo, had_bio) = this
-                        .info
-                        .as_ref()
-                        .map_or((false, false), |i| (i.has_image, i.bio.is_some()));
-                    let drawn = this.record.is_some();
-                    this.photo_arriving |= fetched.has_image && !had_photo && drawn;
-                    if fetched.has_image && !had_photo {
-                        let art = Art::Artist(this.artist_id);
-                        this.lib.covers.update(cx, |c, _| c.photo_found(art));
-                        // The window wears the photo too, easing over from
-                        // the playing record's colours.
-                        crate::root::ShownRecord::photo_found(this.artist_id, cx);
-                    }
-                    this.bio_arriving |= fetched.bio.is_some() && !had_bio && drawn;
-                    if this.photo_arriving || this.bio_arriving {
-                        let timer = cx.background_executor().timer(Motion::NORMAL);
-                        this._arrived = Some(cx.spawn(async move |this, cx| {
-                            timer.await;
-                            this.update(cx, |this, _| {
-                                this.photo_arriving = false;
-                                this.bio_arriving = false;
-                            })
-                            .ok();
-                        }));
-                    }
-                    this.info = Some(fetched);
-                    this.list.remeasure_items(0..1);
-                }
-                let last = this.items.len();
-                this.list.remeasure_items(last.saturating_sub(1)..last);
-                cx.notify();
-            })
-            .ok();
+            let found = engine.fetch_artist_info(id).await;
+            this.update(cx, |this, cx| this.answered(found, cx)).ok();
         }));
+    }
+
+    fn look_again(&mut self, cx: &mut Context<Self>) {
+        self.look_again = chrome::LookAgain::Looking;
+        self.about_changed(cx);
+        let (engine, id) = (self.lib.engine.clone(), self.artist_id);
+        self._enrich = Some(cx.spawn(async move |this, cx| {
+            let found = engine.refresh_artist_info(id).await;
+            this.update(cx, |this, cx| this.answered(found, cx)).ok();
+        }));
+    }
+
+    fn answered(
+        &mut self,
+        found: Result<Option<ArtistInfo>, koan_runtime::KoanError>,
+        cx: &mut Context<Self>,
+    ) {
+        self.look_again = match &found {
+            Ok(_) => chrome::LookAgain::Idle,
+            Err(e) => {
+                log::info!("looking artist {} up: {e}", self.artist_id);
+                chrome::LookAgain::Failed
+            }
+        };
+        self.enriched(found.ok().flatten(), cx);
+    }
+
+    /// The last item's height may have changed.
+    fn about_changed(&mut self, cx: &mut Context<Self>) {
+        let last = self.items.len();
+        self.list.remeasure_items(last.saturating_sub(1)..last);
+        cx.notify();
+    }
+
+    fn enriched(&mut self, fetched: Option<ArtistInfo>, cx: &mut Context<Self>) {
+        self.looking_up = false;
+        if let Some(fetched) = fetched {
+            let (had_photo, had_bio) = self
+                .info
+                .as_ref()
+                .map_or((false, false), |i| (i.has_image, i.bio.is_some()));
+            let drawn = self.record.is_some();
+            self.photo_arriving |= fetched.has_image && !had_photo && drawn;
+            if fetched.has_image && !had_photo {
+                let art = Art::Artist(self.artist_id);
+                self.lib.covers.update(cx, |c, _| c.photo_found(art));
+                // The window wears the photo too, easing over from
+                // the playing record's colours.
+                crate::root::ShownRecord::photo_found(self.artist_id, cx);
+            }
+            self.bio_arriving |= fetched.bio.is_some() && !had_bio && drawn;
+            if self.photo_arriving || self.bio_arriving {
+                let timer = cx.background_executor().timer(Motion::NORMAL);
+                self._arrived = Some(cx.spawn(async move |this, cx| {
+                    timer.await;
+                    this.update(cx, |this, _| {
+                        this.photo_arriving = false;
+                        this.bio_arriving = false;
+                    })
+                    .ok();
+                }));
+            }
+            self.info = Some(fetched);
+            self.list.remeasure_items(0..1);
+        }
+        self.about_changed(cx);
     }
 
     /// The items for `record` cut into rows of `grid`.
@@ -760,13 +793,32 @@ impl ArtistPage {
     }
 
     /// The article's opening, under "about" after the records, as the Mac's
-    /// page has it; a spinner while it is looked up; nothing when there is
+    /// page has it; a spinner while it is looked up; word of it when there is
     /// none.
     fn about(&mut self, p: &Paint, cx: &mut Context<Self>) -> AnyElement {
         let id = self.artist_id;
+        let again = chrome::look_again(
+            self.look_again,
+            p,
+            cx.listener(|this, _, _, cx| this.look_again(cx)),
+        );
         let Some(bio) = self.info.as_ref().and_then(|i| i.bio.clone()) else {
-            if !self.looking_up {
+            // Nobody was asked, as for "Various Artists".
+            if !self.looking_up && self.info.is_none() && self.look_again == chrome::LookAgain::Idle
+            {
                 return div().into_any_element();
+            }
+            if !self.looking_up {
+                return Stack::row()
+                    .inset_top(Space::L)
+                    .space(Space::M)
+                    .type_role(Type::Fine)
+                    .tone(Tone::Muted)
+                    .when(self.info.is_some(), |d| {
+                        d.child("nothing found about this artist")
+                    })
+                    .child(again)
+                    .into_any_element();
             }
             return Stack::row()
                 .inset_top(Space::L)
@@ -822,7 +874,8 @@ impl ArtistPage {
             })
             .when_some(info.and_then(|i| i.image_credit.clone()), |d, credit| {
                 d.child(format!("photo: {credit}"))
-            });
+            })
+            .child(again);
         div()
             .w_full()
             .pb(RowMetrics::page_top(&p.look))

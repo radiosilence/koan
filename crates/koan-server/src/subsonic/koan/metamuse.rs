@@ -119,8 +119,9 @@ pub(in crate::subsonic) async fn koan_metamuse_artist(
                 (None, None) => return Err(SubsonicError::missing_param("mbid")),
             };
             let service = &Config::cached().metamuse;
+            let refresh = params.get("refresh") == Some("true");
             let answer = if service.is_set() {
-                metamuse::artist(service, who, PATIENCE)
+                metamuse::artist(service, who, PATIENCE, refresh)
                     .map_err(|e| SubsonicError::generic(format!("metamuse: {e}")))?
             } else {
                 metamuse::Answer::default()
@@ -165,12 +166,13 @@ pub(in crate::subsonic) async fn koan_metamuse_album(
             }
             let service = &Config::cached().metamuse;
             if !service.is_set() {
-                return Err(SubsonicError::generic("this server has no metamuse"));
+                return Err(SubsonicError::not_found("metamuse"));
             }
-            let written = metamuse::album(service, album, PATIENCE)
+            let refresh = params.get("refresh") == Some("true");
+            let written = metamuse::album(service, album, PATIENCE, refresh)
                 .map_err(|e| SubsonicError::generic(format!("metamuse: {e}")))?;
-            let info = AlbumInfo::from_metamuse(written, 0)
-                .ok_or_else(|| SubsonicError::generic("metamuse is still looking"))?;
+            let info =
+                AlbumInfo::from_metamuse(written, 0).ok_or_else(SubsonicError::still_looking)?;
             Ok(b.child(album_info_node(info, None)))
         })
     })

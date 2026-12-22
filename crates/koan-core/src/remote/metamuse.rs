@@ -47,6 +47,13 @@ const ALBUMS: &str = "query($which: [AlbumRef!]!, $wait: Int!) {
   }
 }";
 
+/// `query`, having metamuse ask its sources again for what they were not asked
+/// in the last ten minutes. Asked for only then, since one from before 0.4
+/// refuses a question that mentions it.
+fn afresh(query: &str) -> String {
+    query.replace("waitMs: $wait", "waitMs: $wait, refresh: true")
+}
+
 #[derive(Debug, Error)]
 pub enum MetamuseError {
     #[error("{0}")]
@@ -182,11 +189,13 @@ struct Image {
 }
 
 /// The artist's biography and photograph, waited for up to `patience` while
-/// metamuse is still finding them.
+/// metamuse is still finding them. With `refresh` its sources are asked again,
+/// and what it held before they answer is not given.
 pub fn artist(
     service: &MetamuseConfig,
     who: Who,
     patience: Duration,
+    refresh: bool,
 ) -> Result<Answer, MetamuseError> {
     let who = match who {
         Who::Id(mbid) => json!({ "mbid": mbid }),
@@ -195,12 +204,17 @@ pub fn artist(
         }
     };
     let mut known = Answer::default();
+    let mut query = if refresh {
+        afresh(ARTIST)
+    } else {
+        ARTIST.to_owned()
+    };
     let until = Instant::now() + patience;
     loop {
         let left = until.saturating_duration_since(Instant::now());
         let answer = ask::<Artists>(
             service,
-            &json!({ "query": ARTIST, "variables": {
+            &json!({ "query": query, "variables": {
                 "who": [who],
                 "wait": u64::try_from(left.min(HOLD).as_millis()).unwrap_or(0),
             } }),
@@ -214,12 +228,17 @@ pub fn artist(
             }
             Err(e) => return Err(e),
         };
+        // Said once; metamuse is then looking.
+        ARTIST.clone_into(&mut query);
         let Some(lookup) = answer.artists.into_iter().next() else {
             return Ok(known);
         };
         if let Some(found) = lookup.artist {
-            known.mbid = Some(found.mbid.clone());
-            known.artist = read(found);
+            // Who a name was taken for is asked again too.
+            if !refresh || lookup.retry_after_ms.is_none() {
+                known.mbid = Some(found.mbid.clone());
+                known.artist = read(found);
+            }
         }
         let Some(pause) = lookup.retry_after_ms.map(Duration::from_millis) else {
             return Ok(known);
@@ -240,23 +259,30 @@ pub fn album(
     service: &MetamuseConfig,
     album: Album,
     patience: Duration,
+    refresh: bool,
 ) -> Result<Written, MetamuseError> {
-    let written = albums(service, &[album], patience, || true)?;
+    let written = albums(service, &[album], patience, refresh, || true)?;
     Ok(written.into_iter().next().unwrap_or(Written::Unfinished))
 }
 
 /// What is written about each album, in order, waited for up to `patience` and
-/// for as long as `go_on` says to.
+/// for as long as `go_on` says to. With `refresh`, as for `artist`.
 pub fn albums(
     service: &MetamuseConfig,
     albums: &[Album],
     patience: Duration,
+    refresh: bool,
     go_on: impl Fn() -> bool,
 ) -> Result<Vec<Written>, MetamuseError> {
     let mut written = vec![Written::Unfinished; albums.len()];
     let mut left: Vec<usize> = (0..albums.len()).collect();
     let until = Instant::now() + patience;
     let mut answered = false;
+    let mut query = if refresh {
+        afresh(ALBUMS)
+    } else {
+        ALBUMS.to_owned()
+    };
     while !left.is_empty() && go_on() {
         let name = |name: &str| (name.chars().count() <= MAX_NAME).then(|| name.to_owned());
         let which: Vec<_> = left
@@ -274,7 +300,7 @@ pub fn albums(
         let wait = until.saturating_duration_since(Instant::now()).min(HOLD);
         let answer = ask::<Albums>(
             service,
-            &json!({ "query": ALBUMS, "variables": {
+            &json!({ "query": query, "variables": {
                 "which": which,
                 "wait": u64::try_from(wait.as_millis()).unwrap_or(0),
             } }),
@@ -289,11 +315,12 @@ pub fn albums(
             Err(e) => return Err(e),
         };
         answered = true;
+        ALBUMS.clone_into(&mut query);
         let mut pause: Option<Duration> = None;
         let mut still = Vec::new();
         for (i, lookup) in left.iter().copied().zip(answer.albums) {
             let retry = lookup.retry_after_ms.map(Duration::from_millis);
-            match (read_album(lookup), retry) {
+            match (read_album(lookup, refresh), retry) {
                 (Written::Unfinished, retry) => {
                     pause = pause.max(retry);
                     still.push(i);
@@ -316,15 +343,18 @@ pub fn albums(
 }
 
 /// The first text, by metamuse's order of preference. Until it has heard from
-/// every source a better one may come, though none is put before Wikipedia.
-fn read_album(lookup: AlbumLookup) -> Written {
+/// every source a better one may come, though none is put before Wikipedia, and
+/// with `refresh` even that may be what it held before.
+fn read_album(lookup: AlbumLookup, refresh: bool) -> Written {
     let text = lookup.album.and_then(|a| {
         a.descriptions
             .into_iter()
             .find(|t| !t.text.trim().is_empty())
     });
     match text {
-        Some(text) if lookup.retry_after_ms.is_none() || text.source == BEST_SOURCE => {
+        Some(text)
+            if lookup.retry_after_ms.is_none() || (text.source == BEST_SOURCE && !refresh) =>
+        {
             Written::Text(text)
         }
         None if lookup.retry_after_ms.is_none() => Written::Nothing,
@@ -605,7 +635,13 @@ mod tests {
             key: "a-key".into(),
         };
         assert_eq!(
-            artist(&service, Who::Id("some-mbid"), Duration::from_secs(20)).unwrap(),
+            artist(
+                &service,
+                Who::Id("some-mbid"),
+                Duration::from_secs(20),
+                false
+            )
+            .unwrap(),
             Answer {
                 mbid: Some("an-id".into()),
                 artist: Some(Artist {
@@ -620,6 +656,30 @@ mod tests {
         assert!(sent[1].starts_with("post /graphql "));
         assert!(sent[1].contains("authorization: bearer a-key"));
         assert!(sent[1].contains("some-mbid"));
+    }
+
+    #[test]
+    fn a_refresh_is_asked_for_once_and_waits_out_what_was_held() {
+        let row = |retry: &str, text: &str| {
+            let body = format!(
+                r#"{{"data":{{"albums":[{{"retryAfterMs":{retry},"album":{{"descriptions":
+                    [{{"text":"{text}","source":"Wikipedia","url":"u"}}]}}}}]}}}}"#
+            );
+            (200, body)
+        };
+        let (url, served) = serve(vec![row("10", "Old."), row("null", "New.")]);
+        let service = MetamuseConfig {
+            url,
+            key: String::new(),
+        };
+        let asked = Album {
+            title: "One".into(),
+            ..Default::default()
+        };
+        let written = album(&service, asked, Duration::from_secs(20), true).unwrap();
+        assert!(matches!(written, Written::Text(text) if text.text == "New."));
+        let sent = served.join().unwrap();
+        assert!(sent[0].contains("refresh: true") && !sent[1].contains("refresh: true"));
     }
 
     #[test]
@@ -652,7 +712,7 @@ mod tests {
             title: title.into(),
             ..Default::default()
         });
-        let written = albums(&service, &asked, Duration::from_secs(20), || true).unwrap();
+        let written = albums(&service, &asked, Duration::from_secs(20), false, || true).unwrap();
         let by = |source: &str| {
             Written::Text(Text {
                 text: "A record.".into(),
@@ -690,7 +750,7 @@ mod tests {
                 url,
                 key: String::new(),
             };
-            let answer = artist(&service, Who::Id("x"), Duration::from_secs(5)).unwrap();
+            let answer = artist(&service, Who::Id("x"), Duration::from_secs(5), false).unwrap();
             assert_eq!(answer.artist, None);
             served.join().unwrap();
         }
@@ -708,7 +768,7 @@ mod tests {
             name: "Low",
             albums: &albums,
         };
-        let answer = artist(&service, who, Duration::from_secs(5)).unwrap();
+        let answer = artist(&service, who, Duration::from_secs(5), false).unwrap();
         assert_eq!(answer.mbid.as_deref(), Some("an-id"));
         let sent = &served.join().unwrap()[0];
         assert!(sent.contains(r#""name":"Low""#), "{sent}");
@@ -719,13 +779,30 @@ mod tests {
     }
 
     #[test]
+    fn a_refresh_does_not_take_who_was_held_for_a_name() {
+        // Longer than there is to wait, so the held match is all there is.
+        let (url, served) = serve(vec![(200, lookup("60000", BIO, ""))]);
+        let service = MetamuseConfig {
+            url,
+            key: String::new(),
+        };
+        let who = Who::Named {
+            name: "Low",
+            albums: &[],
+        };
+        let answer = artist(&service, who, Duration::from_secs(5), true).unwrap();
+        assert_eq!((answer.mbid, answer.artist), (None, None));
+        served.join().unwrap();
+    }
+
+    #[test]
     fn who_an_artist_is_outlasts_a_failure_to_say_more() {
         let (url, _served) = serve(vec![(200, lookup("10", "", "")), (502, "{}".into())]);
         let service = MetamuseConfig {
             url,
             key: String::new(),
         };
-        let answer = artist(&service, Who::Id("x"), Duration::from_secs(20)).unwrap();
+        let answer = artist(&service, Who::Id("x"), Duration::from_secs(20), false).unwrap();
         assert_eq!(answer.mbid.as_deref(), Some("an-id"));
         assert_eq!(answer.artist, None);
     }

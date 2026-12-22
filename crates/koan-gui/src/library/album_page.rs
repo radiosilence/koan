@@ -2,7 +2,8 @@
 //! play, the one prominent action; then its tracks, under a heading per disc
 //! where the record numbers by disc; then what has been written about it,
 //! under "about". Most records have nothing written about them, so the page
-//! says nothing of looking: the text fades in below the tracks if it comes.
+//! says nothing of looking: the text fades in below the tracks if it comes, and
+//! otherwise a line there has it looked up again.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -78,6 +79,7 @@ pub struct AlbumPage {
     info: Option<AlbumInfo>,
     /// The text shown whole rather than its opening.
     expanded: bool,
+    look_again: chrome::LookAgain,
     _enrich: Option<Task<()>>,
     album: Option<Album>,
     tracks: Vec<Track>,
@@ -132,6 +134,7 @@ impl AlbumPage {
             album_id,
             info: None,
             expanded: false,
+            look_again: chrome::LookAgain::Idle,
             _enrich: None,
             album: None,
             tracks: Vec::new(),
@@ -265,9 +268,50 @@ impl AlbumPage {
         }));
     }
 
+    fn look_again(&mut self, cx: &mut Context<Self>) {
+        self.look_again = chrome::LookAgain::Looking;
+        cx.notify();
+        let (engine, id) = (self.lib.engine.clone(), self.album_id);
+        self._enrich = Some(cx.spawn(async move |this, cx| {
+            let found = engine.refresh_album_info(id).await;
+            this.update(cx, |this, cx| {
+                this.look_again = match found {
+                    Ok(found) => {
+                        this.info = found.or(this.info.take());
+                        chrome::LookAgain::Idle
+                    }
+                    Err(e) => {
+                        log::info!("looking album {id} up again: {e}");
+                        chrome::LookAgain::Failed
+                    }
+                };
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    /// Nothing where nobody could be asked.
     fn about(&self, p: &Paint, cx: &mut Context<Self>) -> Option<AnyElement> {
         let info = self.info.as_ref()?;
-        let about = info.about.as_ref()?;
+        let again = chrome::look_again(
+            self.look_again,
+            p,
+            cx.listener(|this, _, _, cx| this.look_again(cx)),
+        );
+        let Some(about) = info.about.as_ref() else {
+            return Some(
+                Stack::row()
+                    .page_margins()
+                    .inset_top(Space::L)
+                    .space(Space::M)
+                    .type_role(Type::Fine)
+                    .tone(Tone::Muted)
+                    .child("nothing found about this record")
+                    .child(again)
+                    .into_any_element(),
+            );
+        };
         let clamped = about.len() > ABOUT_CLAMP && !self.expanded;
         let mut text = Text::new(Type::Control)
             .tone(Tone::Muted)
@@ -307,7 +351,8 @@ impl AlbumPage {
                             .on_click(move |_, _, cx| cx.open_url(&url)),
                     )
                 },
-            );
+            )
+            .child(again);
         Some(
             Stack::block()
                 .page_margins()

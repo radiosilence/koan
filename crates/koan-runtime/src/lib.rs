@@ -2216,18 +2216,48 @@ impl KoanEngine {
 
     /// The cache while fresh, otherwise MusicBrainz, Wikidata and Wikipedia.
     /// Seconds on a miss; an artist nothing can be found for is the normal
-    /// case, not an error.
+    /// case, and an error a lookup that failed. `None` for one never looked up,
+    /// as "Various Artists".
     pub async fn fetch_artist_info(
         self: Arc<Self>,
         artist_id: i64,
     ) -> Result<Option<ArtistInfo>, KoanError> {
         offload::offload(move || {
-            Ok(
-                koan_core::artist_info::fetch(koan_core::db::pool::shared(), artist_id)
-                    .ok()
-                    .flatten()
-                    .map(ArtistInfo::from),
-            )
+            koan_core::artist_info::fetch(koan_core::db::pool::shared(), artist_id)
+                .map(|info| info.map(ArtistInfo::from))
+                .map_err(|e| KoanError::Remote {
+                    message: e.to_string(),
+                })
+        })
+        .await
+    }
+
+    /// Looks the artist up again whatever is held. Seconds, or a minute.
+    pub async fn refresh_artist_info(
+        self: Arc<Self>,
+        artist_id: i64,
+    ) -> Result<Option<ArtistInfo>, KoanError> {
+        offload::offload(move || {
+            koan_core::artist_info::refresh(koan_core::db::pool::shared(), artist_id)
+                .map(|info| info.map(ArtistInfo::from))
+                .map_err(|e| KoanError::Remote {
+                    message: e.to_string(),
+                })
+        })
+        .await
+    }
+
+    /// As `refresh_artist_info`, for what is written about an album.
+    pub async fn refresh_album_info(
+        self: Arc<Self>,
+        album_id: i64,
+    ) -> Result<Option<AlbumInfo>, KoanError> {
+        offload::offload(move || {
+            koan_core::album_info::refresh(koan_core::db::pool::shared(), album_id)
+                .map(|info| info.map(AlbumInfo::from))
+                .map_err(|e| KoanError::Remote {
+                    message: e.to_string(),
+                })
         })
         .await
     }

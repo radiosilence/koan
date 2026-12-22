@@ -113,6 +113,7 @@ const EXTENSIONS: &[(&str, &[i64])] = &[
     (koan_core::remote::profile::COVERS, &[1]),
     (koan_core::remote::profile::ARTIST_INFO, &[1]),
     (koan_core::remote::profile::ALBUM_INFO, &[1]),
+    (koan_core::remote::profile::INFO_REFRESH, &[1]),
     (koan_core::remote::profile::CHANGES, &[1]),
     (koan_core::remote::profile::METAMUSE, &[1]),
 ];

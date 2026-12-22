@@ -57,6 +57,7 @@ tags! {
     KoanHistory = "koanHistory",
     KoanImage = "koanImage",
     KoanImageCredit = "koanImageCredit",
+    KoanAsked = "koanAsked",
     KoanNotesSource = "koanNotesSource",
     KoanNotesUrl = "koanNotesUrl",
     KoanMetamuse = "koanMetamuse",
