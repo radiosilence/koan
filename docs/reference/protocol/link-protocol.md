@@ -16,6 +16,7 @@ The Rust types are `LinkCommand` and `LinkReport` in `koan_core::remote::link`, 
 | `devices=1` | Send this link the account's devices and shares ([Devices](#devices)) |
 | `acks=1` | This device answers commands sent with an id ([Acks](#acks)) |
 | `library=1` | Tell this link where the library is, with `libraryVersion`, in place of a `sync` each time it moves ([The library](#the-library)) |
+| `gathered=1` | Tell this link how far the server has got in what it gathers about artists and albums, with `gatheredVersion` ([What is gathered](#what-is-gathered)) |
 | `deviceKey` | Base64 of the device's 32-byte Ed25519 public key (`koanDeviceKeys`). Kept only when the link signs in with an API key, on that key's row; passing it at all asks for `deviceKeys` |
 
 A new link from the same `device` replaces the old one. The server closes a link when its account changes in a way that could narrow what it may do: its role, its password, its deletion, or a key or app password revoked. The client reconnects, as after any close, and is authenticated afresh. The server drops a link it has heard nothing from for 100 seconds, so a client pings while idle. It also drops a link that stops reading: one whose frame has not gone out within 10 seconds, or that has 1,024 messages waiting. Levels are dropped rather than queued for a link that far behind.
@@ -27,6 +28,12 @@ A link opened with `library=1` is sent `libraryVersion` when it opens and whenev
 The server marks the link as following before it reads the version it sends first, so no change falls between the two. It waits for writes to stop for a second before telling anyone, and a minute at most, so a scan is told of in a few messages. Versions are opaque and have no order: a device compares for equality only.
 
 A link without the parameter is sent `sync`, and a device that is away has one waiting. Neither is told of a change to an artist's MusicBrainz id or sort name alone, which would wake a phone for nothing it shows.
+
+### What is gathered
+
+A link opened with `gathered=1` is sent `gatheredVersion` when it opens and as the server stores more reviews, pictures and controversies. As `libraryVersion` does, it names a version and nothing else, and a device not at that version asks [`koanGatheredChanges`](server-extensions.md#koangatheredfeed) for what follows its own. The two are followed apart, so neither causes the other to be read again.
+
+It is sent at once when a page somewhere waits for what was stored, and otherwise once a minute at most. A device that is away is not woken for it.
 
 ## Messages
 
@@ -71,6 +78,7 @@ A field marked `?` may be absent, and senders leave most of them out when they h
 | `shared` | `command` | A command from another account this device is shared with |
 | `forgotten` | `device` | That device was removed from the account |
 | `libraryVersion` | `version` | Where the library is now ([The library](#the-library)) |
+| `gatheredVersion` | `version` | How far the server has got in what it gathers about artists and albums ([What is gathered](#what-is-gathered)) |
 | `historyChanged` | | The account's play history moved; read `koanHistory` |
 | `dspProfilesChanged` | | The account's EQ profiles moved; read `koanDspProfiles` |
 | `levels` | `from`, `f` | A frame of audio levels from a device this one watches |

@@ -2,10 +2,18 @@
 //! their pages open with (`artist_info`, `album_info`): reviews, further
 //! pictures, controversies.
 //!
-//! Asked for as a page opens and kept nowhere here. metamuse holds it already
-//! and answers at once with what it has, and a second copy would only go stale.
-//! The question goes to the signed-in server where that keeps metamuse
-//! (`koanGathered`), else to this device's own.
+//! A koan server asks metamuse about its whole library ahead of time (`fill`)
+//! and keeps the answers (`queries::gathered`). A device signed in to it holds
+//! a copy, brought up to date as the server says there is more (`follow`), and
+//! a page is drawn from that. Where the copy has nothing, or not all, the
+//! server is asked for that one: it answers at once with what it holds, looks
+//! for the rest, and what it finds comes as any other change.
+//!
+//! Music no such server holds is asked about as its page opens and kept
+//! nowhere: through the server where it keeps metamuse (`koanGathered`), else
+//! of this device's own.
+
+pub mod fill;
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -18,7 +26,8 @@ use thiserror::Error;
 use crate::config::Config;
 use crate::db::connection::DbError;
 use crate::db::pool::Pool;
-use crate::remote::client::SubsonicError;
+use crate::db::queries::gathered::{self as store, GatheredKind};
+use crate::remote::client::{SubsonicClient, SubsonicError};
 use crate::remote::metamuse::{self, About, Controversy, Gathered, MetamuseError, Review};
 use crate::remote::wikimedia;
 use crate::{album_info, artist_info};
@@ -76,6 +85,11 @@ pub struct Picture {
 /// Pictures of the artist, the one that heads their page first, and what
 /// controversies are written up.
 pub fn artist(pool: &Pool, artist_id: i64) -> Result<Found, GatheredError> {
+    if let Some(gathered) = kept(pool, GatheredKind::Artist, artist_id)? {
+        let held = artist_info::cached(&pool.get()?.conn, artist_id)?;
+        let heading = held.and_then(|held| held.image_url);
+        return Ok(found(gathered, heading.as_deref()));
+    }
     let subject = artist_info::subject(&pool.get()?.conn, artist_id)?;
     let Some(subject) = subject else {
         return Ok(nothing());
@@ -90,6 +104,11 @@ pub fn artist(pool: &Pool, artist_id: i64) -> Result<Found, GatheredError> {
 
 /// Reviews of the album. Its cover is the library's own, so no pictures.
 pub fn album(pool: &Pool, album_id: i64) -> Result<Found, GatheredError> {
+    if let Some(gathered) = kept(pool, GatheredKind::Album, album_id)? {
+        let mut found = found(gathered, None);
+        found.pictures.clear();
+        return Ok(found);
+    }
     let subject = album_info::subject(&pool.get()?.conn, album_id)?;
     let Some(subject) = subject else {
         return Ok(nothing());
@@ -97,6 +116,102 @@ pub fn album(pool: &Pool, album_id: i64) -> Result<Found, GatheredError> {
     let mut found = found(ask(&About::Album(&subject.identified()))?, None);
     found.pictures.clear();
     Ok(found)
+}
+
+/// What this copy, or else the server it is of, holds. `None` for music that is
+/// not from a server keeping it, and where this machine is not that server.
+fn kept(pool: &Pool, kind: GatheredKind, id: i64) -> Result<Option<Gathered>, GatheredError> {
+    let server = metamuse::keeper().filter(|server| {
+        crate::remote::profile::probed(server.auth())
+            .is_some_and(|p| p.offers(crate::remote::profile::GATHERED_FEED))
+    });
+    let Some(uid) = store::gathered_uid(&pool.get()?.conn, kind, id, server.is_some())? else {
+        return Ok(None);
+    };
+    let held = store::gathered_of(&pool.get()?.conn, kind, &uid)?;
+    let Some(server) = server else {
+        return Ok(held.filter(|held| held.complete));
+    };
+    if let Some(held) = &held
+        && held.complete
+    {
+        return Ok(Some(held.clone()));
+    }
+    match (server.koan_gathered_of(&uid), held) {
+        // Not this one, as when the copy is behind the server's library.
+        (Err(SubsonicError::Api { .. }), None) => Ok(None),
+        (Err(e), None) => Err(e.into()),
+        (Err(_), Some(held)) => Ok(Some(held)),
+        // The copy may be ahead: it was brought up to date meanwhile.
+        (Ok(now), Some(held)) if now.is_empty() && !now.complete => Ok(Some(held)),
+        (Ok(now), _) => Ok(Some(now)),
+    }
+}
+
+/// Bring this copy of what `client`'s server gathered to `version`, where the
+/// server says it is. True when anything was read.
+///
+/// Each page is kept with the position it ends on, so one cut short goes on
+/// from there.
+pub fn follow(
+    pool: &Pool,
+    client: &SubsonicClient,
+    url: &str,
+    version: &str,
+) -> Result<bool, GatheredError> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut since = store::gathered_cursor(&pool.get()?.conn, url)?;
+    if since.as_deref() == Some(version) {
+        return Ok(false);
+    }
+    let mut any = false;
+    loop {
+        let page = client.koan_gathered_changes(since.as_deref())?;
+        let now = crate::clock::unix_secs();
+        {
+            let db = pool.get()?;
+            let tx = rusqlite::Transaction::new_unchecked(
+                &db.conn,
+                rusqlite::TransactionBehavior::Immediate,
+            )?;
+            for entry in &page.entry {
+                // A kind from a later server is passed over.
+                if let Some(kind) = GatheredKind::parse(&entry.kind) {
+                    any |= store::store_gathered(&tx, kind, &entry.id, &entry.gathered, now)?;
+                }
+            }
+            store::set_gathered_cursor(&tx, url, page.version.as_deref())?;
+            tx.commit()?;
+        }
+        if !page.entry.is_empty() {
+            crate::signal::gathered_written().bump();
+        }
+        if !page.more || page.version == since {
+            return Ok(any);
+        }
+        since = page.version;
+    }
+}
+
+/// `follow`, of the server this device is signed in to.
+pub(crate) fn follow_in_background(version: String) {
+    let spawned = std::thread::Builder::new()
+        .name("koan-gathered".into())
+        .spawn(move || {
+            crate::qos::set_current(crate::qos::Qos::Background);
+            let cfg = Config::cached();
+            let Some(client) = crate::helpers::subsonic_client(&cfg) else {
+                return;
+            };
+            let pool = crate::db::pool::shared();
+            if let Err(e) = follow(pool, &client, &cfg.remote.url, &version) {
+                log::info!("reading what the server gathered: {e}");
+            }
+        });
+    if let Err(e) = spawned {
+        log::warn!("reading what the server gathered: {e}");
+    }
 }
 
 fn nothing() -> Found {

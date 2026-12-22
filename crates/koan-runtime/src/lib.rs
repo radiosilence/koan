@@ -2326,9 +2326,10 @@ impl KoanEngine {
         .await
     }
 
-    /// Pictures of the artist and controversies about them, as metamuse has
-    /// them now. Hits the network, and holds for some seconds while sources
-    /// answer; empty with no metamuse.
+    /// Pictures of the artist and controversies about them, as far as they are
+    /// known now: from this device where all of it is here, else from the
+    /// server, which looks for the rest. Not `complete` until it has it, which
+    /// `gathered_moved` waits for. Empty with no metamuse.
     pub async fn artist_gathered(self: Arc<Self>, artist_id: i64) -> Result<Gathered, KoanError> {
         offload::offload(move || {
             koan_core::gathered::artist(koan_core::db::pool::shared(), artist_id)
@@ -2346,6 +2347,21 @@ impl KoanEngine {
                 .map_err(gathered_error)
         })
         .await
+    }
+
+    /// Returns once more is gathered about any artist or album, or after
+    /// `at_most`, for a page whose answer was not complete to ask again.
+    pub async fn gathered_moved(self: Arc<Self>, seen: u64, at_most: std::time::Duration) {
+        offload::offload(move || {
+            koan_core::signal::gathered_written().wait_until(seen, at_most);
+        })
+        .await
+    }
+
+    /// What `gathered_moved` takes, read before asking, so that what comes
+    /// between the two is not waited for.
+    pub fn gathered_generation(&self) -> u64 {
+        koan_core::signal::gathered_written().generation()
     }
 
     /// One of the pictures `artist_gathered` listed, from its source: `whole`,

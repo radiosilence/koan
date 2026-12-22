@@ -280,6 +280,7 @@ impl AlbumPage {
         let engine = self.lib.engine.clone();
         self._gather = Some(cx.spawn(async move |this, cx| {
             for _ in 0..gathered::ASKS {
+                let seen = engine.gathered_generation();
                 // Read each time: a sync can move the record to another id.
                 let Ok(id) = this.read_with(cx, |this, _| this.album_id) else {
                     return;
@@ -301,7 +302,7 @@ impl AlbumPage {
                 if complete || shown.is_err() {
                     return;
                 }
-                cx.background_executor().timer(gathered::PAUSE).await;
+                engine.clone().gathered_moved(seen, gathered::PAUSE).await;
             }
         }));
     }

@@ -205,6 +205,17 @@ impl Gathered {
             ..Default::default()
         }
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.reviews.is_empty() && self.pictures.is_empty() && self.controversies.is_empty()
+    }
+
+    /// Whether `other` holds the same, complete or not.
+    pub fn says_the_same(&self, other: &Self) -> bool {
+        self.reviews == other.reviews
+            && self.pictures == other.pictures
+            && self.controversies == other.controversies
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -458,18 +469,50 @@ pub fn gathered(
         About::Artist(who) => (GATHERED_ARTIST, who.asked()),
         About::Album(album) => (GATHERED_ALBUM, album.asked()),
     };
+    let found = gathered_page(service, query, &[about], wait)?;
+    Ok(found.into_iter().next().unwrap_or_else(Gathered::finished))
+}
+
+/// As `gathered`, about up to `MOST_REFS` artists, in order and not waited for.
+pub fn gathered_artists(
+    service: &MetamuseConfig,
+    who: &[Who],
+) -> Result<Vec<Gathered>, MetamuseError> {
+    let about: Vec<_> = who.iter().map(Who::asked).collect();
+    gathered_page(service, GATHERED_ARTIST, &about, Duration::ZERO)
+}
+
+/// As `gathered_artists`, about albums.
+pub fn gathered_albums(
+    service: &MetamuseConfig,
+    albums: &[Album],
+) -> Result<Vec<Gathered>, MetamuseError> {
+    let about: Vec<_> = albums.iter().map(Album::asked).collect();
+    gathered_page(service, GATHERED_ALBUM, &about, Duration::ZERO)
+}
+
+/// The most artists or albums metamuse takes in one question.
+pub const MOST_REFS: usize = 100;
+
+fn gathered_page(
+    service: &MetamuseConfig,
+    query: &str,
+    about: &[serde_json::Value],
+    wait: Duration,
+) -> Result<Vec<Gathered>, MetamuseError> {
     let answer = ask::<GatheredAnswer>(
         service,
         &json!({ "query": query, "variables": {
-            "about": [about],
+            "about": about,
             "wait": u64::try_from(wait.min(HOLD).as_millis()).unwrap_or(0),
         } }),
     )?;
-    let Some(lookup) = answer.found.into_iter().next() else {
-        return Ok(Gathered::finished());
-    };
+    Ok(answer.found.into_iter().map(read_gathered).collect())
+}
+
+fn read_gathered(lookup: GatheredLookup) -> Gathered {
     let entity = lookup.entity.unwrap_or_default();
-    Ok(Gathered {
+    Gathered {
         reviews: entity
             .reviews
             .into_iter()
@@ -495,7 +538,7 @@ pub fn gathered(
             .collect(),
         controversies: entity.controversies,
         complete: lookup.retry_after_ms.is_none(),
-    })
+    }
 }
 
 /// As `albums`, for one.

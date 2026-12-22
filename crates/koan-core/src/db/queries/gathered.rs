@@ -1,0 +1,557 @@
+//! What metamuse has gathered about each artist and album, kept so that a
+//! page opens with it, and numbered so that a synced copy can follow it.
+//!
+//! A row holds the latest answer alone, "nothing" included, with the number it
+//! was stored under. A copy asks for the rows numbered after its position, a
+//! page at a time and lowest first: a row stored again while it reads takes a
+//! higher number, and so is met later rather than missed.
+//!
+//! Numbers fall into eras, one for each time a server starts writing, each
+//! with a random mark. A database restored from a backup hands out again the
+//! numbers it had given since, but in a new era, so a position from the lost
+//! one is recognised and its holder starts from the beginning.
+
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use crate::db::connection::DbError;
+use crate::remote::metamuse::Gathered;
+
+pub(crate) const GATHERED_TABLES: &str = "
+    CREATE TABLE IF NOT EXISTS gathered (
+        kind      TEXT NOT NULL,
+        uid       TEXT NOT NULL,
+        body      TEXT NOT NULL,
+        complete  INTEGER NOT NULL,
+        asked_at  INTEGER NOT NULL,
+        -- 0 while there is nothing to say of it but that it was asked.
+        seq       INTEGER NOT NULL,
+        PRIMARY KEY (kind, uid)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_gathered_seq ON gathered(seq);
+    CREATE TABLE IF NOT EXISTS gathered_eras (
+        id     INTEGER PRIMARY KEY,
+        mark   TEXT NOT NULL DEFAULT (lower(hex(randomblob(8)))),
+        -- The last number given before it, and the last given in it.
+        after  INTEGER NOT NULL,
+        last   INTEGER NOT NULL
+    );
+";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GatheredKind {
+    Artist,
+    Album,
+}
+
+impl GatheredKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Artist => "artist",
+            Self::Album => "album",
+        }
+    }
+
+    pub fn parse(kind: &str) -> Option<Self> {
+        match kind {
+            "artist" => Some(Self::Artist),
+            "album" => Some(Self::Album),
+            _ => None,
+        }
+    }
+}
+
+/// How far a copy has read, as `seq:mark`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GatheredPosition {
+    pub seq: i64,
+    pub mark: String,
+}
+
+impl std::fmt::Display for GatheredPosition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}:{}", self.seq, self.mark)
+    }
+}
+
+impl std::str::FromStr for GatheredPosition {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, ()> {
+        let (seq, mark) = s.split_once(':').ok_or(())?;
+        Ok(Self {
+            seq: seq.parse().map_err(|_| ())?,
+            mark: mark.to_owned(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GatheredRow {
+    pub kind: GatheredKind,
+    pub uid: String,
+    pub gathered: Gathered,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GatheredPage {
+    pub rows: Vec<GatheredRow>,
+    /// Where this page ends, to ask again from.
+    pub position: Option<GatheredPosition>,
+    pub more: bool,
+}
+
+/// Number what is stored from now on in an era of its own. For a server, as
+/// it starts.
+pub fn begin_gathered_era(conn: &Connection) -> Result<(), DbError> {
+    conn.execute(
+        "INSERT INTO gathered_eras (after, last)
+         SELECT last, last FROM (SELECT COALESCE(MAX(last), 0) AS last FROM gathered_eras)",
+        [],
+    )?;
+    // One in which nothing was numbered marks no position.
+    conn.execute(
+        "DELETE FROM gathered_eras
+          WHERE after = last AND id < (SELECT MAX(id) FROM gathered_eras)",
+        [],
+    )?;
+    Ok(())
+}
+
+/// Keep `gathered` as the latest about `uid`. True when that is news, which
+/// alone gives the row a new number: it says something else than what was
+/// held, or that there is no more to come.
+///
+/// Nothing yet, from sources still to answer, is not news and replaces
+/// nothing: it records only that they were asked.
+///
+/// Several statements: run in a transaction.
+pub fn store_gathered(
+    conn: &Connection,
+    kind: GatheredKind,
+    uid: &str,
+    gathered: &Gathered,
+    now: i64,
+) -> Result<bool, DbError> {
+    let held = conn
+        .prepare_cached("SELECT body, complete FROM gathered WHERE kind = ?1 AND uid = ?2")?
+        .query_row(params![kind.as_str(), uid], |r| {
+            Ok(Gathered {
+                complete: r.get(1)?,
+                ..read_body(r, 0)?
+            })
+        })
+        .optional()?;
+    let nothing_yet = !gathered.complete && gathered.is_empty();
+    let news = match &held {
+        _ if nothing_yet => false,
+        Some(held) => !held.says_the_same(gathered) || (gathered.complete && !held.complete),
+        None => true,
+    };
+    if !news && held.is_some() {
+        conn.prepare_cached(
+            "UPDATE gathered SET asked_at = ?3, complete = ?4 WHERE kind = ?1 AND uid = ?2",
+        )?
+        .execute(params![kind.as_str(), uid, now, gathered.complete])?;
+        return Ok(false);
+    }
+    let body = serde_json::to_string(gathered)
+        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+    let next = "UPDATE gathered_eras SET last = last + 1
+                 WHERE id = (SELECT MAX(id) FROM gathered_eras) RETURNING last";
+    let numbered = |conn: &Connection| -> rusqlite::Result<Option<i64>> {
+        conn.prepare_cached(next)?
+            .query_row([], |r| r.get(0))
+            .optional()
+    };
+    let seq = if !news {
+        0
+    } else if let Some(seq) = numbered(conn)? {
+        seq
+    } else {
+        begin_gathered_era(conn)?;
+        numbered(conn)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?
+    };
+    conn.prepare_cached(
+        "INSERT INTO gathered (kind, uid, body, complete, asked_at, seq)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(kind, uid) DO UPDATE SET
+             body = excluded.body, complete = excluded.complete,
+             asked_at = excluded.asked_at, seq = excluded.seq",
+    )?
+    .execute(params![
+        kind.as_str(),
+        uid,
+        body,
+        gathered.complete,
+        now,
+        seq
+    ])?;
+    Ok(news)
+}
+
+/// The uids most due a question, at most `limit`: those never asked about,
+/// the latest added first, then those unfinished since `unfinished`, and those
+/// whose answer may have been bettered since `finished`.
+pub fn gathered_due(
+    conn: &Connection,
+    kind: GatheredKind,
+    unfinished: i64,
+    finished: i64,
+    limit: usize,
+) -> Result<Vec<String>, DbError> {
+    let (table, added) = match kind {
+        GatheredKind::Artist => (
+            "artists",
+            "(SELECT MAX(al.added_at) FROM albums al WHERE al.artist_id = e.id)",
+        ),
+        GatheredKind::Album => ("albums", "e.added_at"),
+    };
+    Ok(conn
+        .prepare_cached(&format!(
+            "SELECT e.uid FROM {table} e
+               LEFT JOIN gathered g ON g.kind = ?1 AND g.uid = e.uid
+              WHERE e.uid IS NOT NULL
+                AND (g.uid IS NULL OR g.asked_at < IIF(g.complete, ?3, ?2))
+              ORDER BY g.uid IS NOT NULL, g.complete, g.asked_at, {added} DESC
+              LIMIT ?4"
+        ))?
+        .query_map(
+            params![kind.as_str(), unfinished, finished, limit as i64],
+            |r| r.get(0),
+        )?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// The row `uid` names now.
+pub fn gathered_subject(
+    conn: &Connection,
+    kind: GatheredKind,
+    uid: &str,
+) -> Result<Option<i64>, DbError> {
+    let sql = match kind {
+        GatheredKind::Artist => "SELECT id FROM artists WHERE uid = ?1",
+        GatheredKind::Album => "SELECT id FROM albums WHERE uid = ?1",
+    };
+    Ok(conn
+        .prepare_cached(sql)?
+        .query_row([uid], |r| r.get(0))
+        .optional()?)
+}
+
+/// What `id` is kept under: with `remote`, the id its server gives it.
+pub fn gathered_uid(
+    conn: &Connection,
+    kind: GatheredKind,
+    id: i64,
+    remote: bool,
+) -> Result<Option<String>, DbError> {
+    let table = match kind {
+        GatheredKind::Artist => "artists",
+        GatheredKind::Album => "albums",
+    };
+    let column = if remote { "remote_id" } else { "uid" };
+    Ok(conn
+        .prepare_cached(&format!("SELECT {column} FROM {table} WHERE id = ?1"))?
+        .query_row([id], |r| r.get(0))
+        .optional()?
+        .flatten())
+}
+
+/// How far this copy has read what the server at `url` gathered.
+pub fn gathered_cursor(conn: &Connection, url: &str) -> Result<Option<String>, DbError> {
+    Ok(conn
+        .prepare_cached("SELECT gathered_cursor FROM remote_servers WHERE url = ?1")?
+        .query_row([url], |r| r.get(0))
+        .optional()?
+        .flatten())
+}
+
+/// Nothing is kept for a server never synced from, which is read again.
+pub fn set_gathered_cursor(
+    conn: &Connection,
+    url: &str,
+    cursor: Option<&str>,
+) -> Result<(), DbError> {
+    conn.prepare_cached("UPDATE remote_servers SET gathered_cursor = ?2 WHERE url = ?1")?
+        .execute(params![url, cursor])?;
+    Ok(())
+}
+
+/// Drop what is held about artists and albums no longer in the library.
+pub fn prune_gathered(conn: &Connection) -> Result<usize, DbError> {
+    Ok(conn.execute(
+        "DELETE FROM gathered WHERE NOT EXISTS (
+             SELECT 1 FROM artists a WHERE gathered.kind = 'artist' AND a.uid = gathered.uid
+             UNION ALL
+             SELECT 1 FROM albums a WHERE gathered.kind = 'album' AND a.uid = gathered.uid)",
+        [],
+    )?)
+}
+
+/// What is held about `uid`; `None` where nobody has asked yet.
+pub fn gathered_of(
+    conn: &Connection,
+    kind: GatheredKind,
+    uid: &str,
+) -> Result<Option<Gathered>, DbError> {
+    Ok(conn
+        .prepare_cached("SELECT body FROM gathered WHERE kind = ?1 AND uid = ?2")?
+        .query_row(params![kind.as_str(), uid], |r| read_body(r, 0))
+        .optional()?)
+}
+
+/// The latest number given; `None` before the first.
+pub fn gathered_position(conn: &Connection) -> Result<Option<GatheredPosition>, DbError> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT last, mark FROM gathered_eras WHERE last > after ORDER BY id DESC LIMIT 1",
+        )?
+        .query_row([], position)
+        .optional()?)
+}
+
+/// Up to `limit` rows after `since`, or from the beginning where that is not a
+/// position this database gave.
+///
+/// Several reads: run in a transaction.
+pub fn gathered_after(
+    conn: &Connection,
+    since: Option<&GatheredPosition>,
+    limit: usize,
+) -> Result<GatheredPage, DbError> {
+    let known = match since {
+        Some(since) => conn
+            .prepare_cached(
+                "SELECT 1 FROM gathered_eras WHERE mark = ?1 AND after < ?2 AND last >= ?2",
+            )?
+            .query_row(params![since.mark, since.seq], |_| Ok(()))
+            .optional()?
+            .map(|()| since),
+        None => None,
+    };
+    let mut rows: Vec<(i64, GatheredRow)> = conn
+        .prepare_cached(
+            "SELECT seq, kind, uid, body FROM gathered WHERE seq > ?1 ORDER BY seq LIMIT ?2",
+        )?
+        .query_map(params![known.map_or(0, |k| k.seq), limit as i64 + 1], |r| {
+            let kind: String = r.get(1)?;
+            Ok((
+                r.get(0)?,
+                GatheredRow {
+                    kind: GatheredKind::parse(&kind).ok_or_else(|| {
+                        rusqlite::Error::InvalidColumnType(
+                            1,
+                            "kind".into(),
+                            rusqlite::types::Type::Text,
+                        )
+                    })?,
+                    uid: r.get(2)?,
+                    gathered: read_body(r, 3)?,
+                },
+            ))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let more = rows.len() > limit;
+    rows.truncate(limit);
+    let position = match rows.last() {
+        Some((seq, _)) if more => conn
+            .prepare_cached("SELECT ?1, mark FROM gathered_eras WHERE after < ?1 AND last >= ?1")?
+            .query_row([seq], position)
+            .optional()?,
+        // The last row may since have been removed, or numbered again.
+        _ => gathered_position(conn)?,
+    };
+    Ok(GatheredPage {
+        rows: rows.into_iter().map(|(_, row)| row).collect(),
+        position,
+        more,
+    })
+}
+
+fn position(r: &Row) -> rusqlite::Result<GatheredPosition> {
+    Ok(GatheredPosition {
+        seq: r.get(0)?,
+        mark: r.get(1)?,
+    })
+}
+
+fn read_body(r: &Row, column: usize) -> rusqlite::Result<Gathered> {
+    let body: String = r.get(column)?;
+    serde_json::from_str(&body).map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(column, rusqlite::types::Type::Text, Box::new(e))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GatheredKind::{Album, Artist};
+    use super::*;
+    use crate::remote::metamuse::Controversy;
+
+    fn db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(GATHERED_TABLES).unwrap();
+        conn
+    }
+
+    fn saying(text: &str, complete: bool) -> Gathered {
+        Gathered {
+            controversies: vec![Controversy {
+                heading: "H".into(),
+                text: text.into(),
+                source: "S".into(),
+                url: "https://s".into(),
+            }],
+            complete,
+            ..Default::default()
+        }
+    }
+
+    fn uids(page: &GatheredPage) -> Vec<&str> {
+        page.rows.iter().map(|r| r.uid.as_str()).collect()
+    }
+
+    /// Everything from `since` on, a page at a time.
+    fn follow(
+        conn: &Connection,
+        mut since: Option<GatheredPosition>,
+    ) -> (Vec<String>, Option<GatheredPosition>) {
+        let mut read = Vec::new();
+        loop {
+            let page = gathered_after(conn, since.as_ref(), 2).unwrap();
+            read.extend(page.rows.into_iter().map(|r| r.uid));
+            since = page.position;
+            if !page.more {
+                return (read, since);
+            }
+        }
+    }
+
+    #[test]
+    fn a_copy_reads_what_was_stored_after_its_position() {
+        let conn = db();
+        assert_eq!(gathered_position(&conn).unwrap(), None);
+        assert_eq!(gathered_after(&conn, None, 9).unwrap().position, None);
+        for uid in ["a", "b", "c", "d", "e"] {
+            assert!(store_gathered(&conn, Artist, uid, &saying(uid, true), 1).unwrap());
+        }
+        let (read, at) = follow(&conn, None);
+        assert_eq!(read, ["a", "b", "c", "d", "e"]);
+        assert_eq!(at, gathered_position(&conn).unwrap());
+        assert_eq!(follow(&conn, at.clone()).0, [""; 0]);
+
+        assert!(!store_gathered(&conn, Artist, "b", &saying("b", true), 2).unwrap());
+        assert_eq!(follow(&conn, at.clone()).0, [""; 0], "nothing new was said");
+        // An album of the same id is another row.
+        assert!(store_gathered(&conn, Album, "b", &Gathered::finished(), 2).unwrap());
+        assert!(store_gathered(&conn, Artist, "a", &saying("better", true), 2).unwrap());
+        assert_eq!(follow(&conn, at).0, ["b", "a"]);
+        assert_eq!(
+            gathered_of(&conn, Album, "b").unwrap(),
+            Some(Gathered::finished()),
+            "finding nothing is an answer"
+        );
+        assert_eq!(gathered_of(&conn, Album, "z").unwrap(), None);
+    }
+
+    #[test]
+    fn nothing_yet_is_not_news_and_replaces_nothing() {
+        let conn = db();
+        let nothing_yet = Gathered::default();
+        assert!(!store_gathered(&conn, Artist, "a", &nothing_yet, 1).unwrap());
+        assert_eq!(follow(&conn, None).0, [""; 0]);
+        assert_eq!(gathered_of(&conn, Artist, "a").unwrap(), Some(nothing_yet));
+
+        assert!(store_gathered(&conn, Artist, "a", &saying("a", false), 2).unwrap());
+        assert!(!store_gathered(&conn, Artist, "a", &Gathered::default(), 3).unwrap());
+        assert_eq!(
+            gathered_of(&conn, Artist, "a").unwrap(),
+            Some(saying("a", false))
+        );
+        // That there is no more to come is news. That it is asked again is not.
+        assert!(store_gathered(&conn, Artist, "a", &saying("a", true), 4).unwrap());
+        assert!(!store_gathered(&conn, Artist, "a", &saying("a", false), 5).unwrap());
+    }
+
+    #[test]
+    fn what_was_never_asked_about_is_due_before_what_is_to_be_asked_again() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::create_tables(&conn).unwrap();
+        for name in ["new", "looking", "looked", "done", "old"] {
+            conn.execute("INSERT INTO artists (name, uid) VALUES (?1, ?1)", [name])
+                .unwrap();
+        }
+        for (uid, complete, asked) in [
+            ("looking", false, 90),
+            ("looked", false, 50),
+            ("done", true, 50),
+            ("old", true, 5),
+            ("gone", true, 50),
+        ] {
+            store_gathered(&conn, Artist, uid, &saying(uid, complete), asked).unwrap();
+        }
+        let due = |limit| gathered_due(&conn, Artist, 80, 10, limit).unwrap();
+        assert_eq!(due(9), ["new", "looked", "old"]);
+        assert_eq!(due(1), ["new"]);
+        assert_eq!(gathered_due(&conn, Album, 80, 10, 9).unwrap(), [""; 0]);
+
+        assert_eq!(prune_gathered(&conn).unwrap(), 1);
+        assert_eq!(gathered_of(&conn, Artist, "gone").unwrap(), None);
+    }
+
+    #[test]
+    fn a_row_stored_again_between_pages_is_not_missed() {
+        let conn = db();
+        for uid in ["a", "b", "c"] {
+            store_gathered(&conn, Artist, uid, &saying(uid, false), 1).unwrap();
+        }
+        let first = gathered_after(&conn, None, 2).unwrap();
+        assert_eq!((uids(&first), first.more), (vec!["a", "b"], true));
+        // Both the row the page ended on and one it had yet to reach.
+        store_gathered(&conn, Artist, "b", &saying("b2", true), 2).unwrap();
+        store_gathered(&conn, Artist, "c", &saying("c2", true), 2).unwrap();
+        assert_eq!(follow(&conn, first.position).0, ["b", "c"]);
+    }
+
+    #[test]
+    fn a_number_is_not_given_twice_though_its_row_is_gone() {
+        let conn = db();
+        store_gathered(&conn, Artist, "a", &saying("a", true), 1).unwrap();
+        let at = gathered_position(&conn).unwrap();
+        conn.execute("DELETE FROM gathered", []).unwrap();
+        store_gathered(&conn, Artist, "b", &saying("b", true), 1).unwrap();
+        assert_eq!(follow(&conn, at).0, ["b"]);
+    }
+
+    #[test]
+    fn a_position_outlives_a_restart_and_not_a_restored_backup() {
+        let conn = db();
+        begin_gathered_era(&conn).unwrap();
+        store_gathered(&conn, Artist, "a", &saying("a", true), 1).unwrap();
+        let backed_up = gathered_position(&conn).unwrap();
+        // Restarted twice, saying nothing between.
+        begin_gathered_era(&conn).unwrap();
+        begin_gathered_era(&conn).unwrap();
+        assert_eq!(follow(&conn, backed_up.clone()).0, [""; 0]);
+
+        // What was numbered next by the database this one was restored from.
+        let lost = backed_up.clone().map(|p| GatheredPosition {
+            seq: p.seq + 1,
+            ..p
+        });
+        assert_eq!(follow(&conn, lost.clone()).0, ["a"], "past the end");
+        store_gathered(&conn, Artist, "b", &saying("b", true), 1).unwrap();
+        assert_eq!(follow(&conn, lost).0, ["a", "b"], "in another era");
+        assert_eq!(follow(&conn, backed_up).0, ["b"]);
+    }
+
+    #[test]
+    fn a_position_reads_back_as_written() {
+        let at = GatheredPosition {
+            seq: 12,
+            mark: "ab".into(),
+        };
+        assert_eq!(at.to_string().parse(), Ok(at));
+        assert_eq!("".parse::<GatheredPosition>(), Err(()));
+    }
+}

@@ -186,6 +186,12 @@ pub enum LinkCommand {
     LibraryVersion {
         version: String,
     },
+    /// How far the server has got in what it gathers about artists and albums,
+    /// as `koanGatheredChanges` names it. To a link that asked (`gathered=1`),
+    /// and otherwise as `LibraryVersion`.
+    GatheredVersion {
+        version: String,
+    },
     /// The account's play history on the server moved: a play recorded or
     /// forgotten on one of its devices. The device reads what changed
     /// (`remote::history::sync`).
@@ -286,6 +292,7 @@ impl LinkCommand {
             | Self::Shared { .. }
             | Self::Forgotten { .. }
             | Self::LibraryVersion { .. }
+            | Self::GatheredVersion { .. }
             | Self::HistoryChanged
             | Self::DspProfilesChanged
             | Self::Levels { .. }
@@ -347,6 +354,7 @@ impl LinkCommand {
             | Self::Shared { .. }
             | Self::Forgotten { .. }
             | Self::LibraryVersion { .. }
+            | Self::GatheredVersion { .. }
             | Self::HistoryChanged
             | Self::DspProfilesChanged
             | Self::WatchLevels { .. }
@@ -403,6 +411,7 @@ impl LinkCommand {
             | Self::DeviceKeys { .. }
             | Self::Forgotten { .. }
             | Self::LibraryVersion { .. }
+            | Self::GatheredVersion { .. }
             | Self::HistoryChanged
             | Self::DspProfilesChanged
             | Self::Levels { .. }
@@ -538,6 +547,7 @@ impl LinkCommand {
             | Self::Shares { .. }
             | Self::Forgotten { .. }
             | Self::LibraryVersion { .. }
+            | Self::GatheredVersion { .. }
             | Self::HistoryChanged
             | Self::DspProfilesChanged
             | Self::WatchLevels { .. }
@@ -1282,6 +1292,8 @@ fn link_url(auth: &SubsonicAuth, identity: &LinkIdentity) -> Result<String, Stri
         // Say where the library is, on linking and as it moves. A server that
         // predates it sends a `Sync` when it moves instead.
         ("library", "1"),
+        // The same of what is gathered about artists and albums.
+        ("gathered", "1"),
         ("deviceKey", device_key.as_str()),
     ] {
         if v.is_empty() {
@@ -2221,6 +2233,9 @@ mod device_key_tests {
             LinkCommand::HistoryChanged,
             LinkCommand::DspProfilesChanged,
             LinkCommand::LibraryVersion {
+                version: "v".into(),
+            },
+            LinkCommand::GatheredVersion {
                 version: "v".into(),
             },
             LinkCommand::Shared {

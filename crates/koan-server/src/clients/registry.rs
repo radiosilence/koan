@@ -100,6 +100,7 @@ impl Registry {
             wants_devices,
             wants_keys: false,
             follows_library: false,
+            follows_gathered: false,
         });
         drop(entries);
         // What waited for this device while it was away is handed back for

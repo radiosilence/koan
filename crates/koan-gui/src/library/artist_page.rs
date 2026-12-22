@@ -299,6 +299,7 @@ impl ArtistPage {
         let (engine, id) = (self.lib.engine.clone(), self.artist_id);
         self._gather = Some(cx.spawn(async move |this, cx| {
             for _ in 0..gathered::ASKS {
+                let seen = engine.gathered_generation();
                 let found = match engine.clone().artist_gathered(id).await {
                     Ok(found) => found,
                     Err(e) => {
@@ -313,7 +314,7 @@ impl ArtistPage {
                 if complete || shown.is_err() {
                     return;
                 }
-                cx.background_executor().timer(gathered::PAUSE).await;
+                engine.clone().gathered_moved(seen, gathered::PAUSE).await;
             }
         }));
     }
