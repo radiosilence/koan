@@ -87,6 +87,37 @@ impl Record {
             on_device: album.on_device,
         }
     }
+
+    /// A record on the page of an artist it is by: its caption names who else
+    /// it is by, which is what tells one recording of a work from another.
+    /// The year leads, since a long credit is cut short at its end.
+    pub fn on_page_of(album: &Album, artist: i64) -> Self {
+        let mut record = Self::of(album);
+        record.credit = beside(record.credit, artist);
+        if !record.credit.is_empty()
+            && let Some(year) = record.year.take()
+        {
+            record.credit.insert(0, (format!("{year} · ").into(), None));
+            record.year_after = None;
+        }
+        record
+    }
+}
+
+/// `credit` without `artist` and the text joining them to the rest: empty
+/// where it names nobody else.
+fn beside(
+    mut credit: Vec<(SharedString, Option<i64>)>,
+    artist: i64,
+) -> Vec<(SharedString, Option<i64>)> {
+    if let Some(at) = credit.iter().position(|(_, id)| *id == Some(artist)) {
+        credit.drain(at.saturating_sub(1)..(at + 1).max(2).min(credit.len()));
+    }
+    if credit.iter().any(|(_, id)| id.is_some()) {
+        credit
+    } else {
+        Vec::new()
+    }
 }
 
 /// What a tile shows beyond its record. Compared on each frame, so a tile
@@ -554,5 +585,35 @@ fn on_device(on_device: Option<AlbumOnDevice>, arriving: bool) -> Option<f32> {
         }
         None if arriving => Some(0.0),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    /// `text` without the artist `id`, who is one of its linked names.
+    fn without(parts: &[(&str, Option<i64>)], id: i64) -> String {
+        let parts = parts.iter().map(|(t, id)| (t.to_string().into(), *id));
+        beside(parts.collect(), id)
+            .iter()
+            .map(|(t, _)| t.as_ref())
+            .collect()
+    }
+
+    #[test]
+    fn a_page_names_who_else_a_record_is_by() {
+        let elgar = [
+            ("Elgar", Some(1)),
+            (", ", None),
+            ("Vaughan Williams", Some(2)),
+            ("; ", None),
+            ("Kennedy", Some(3)),
+        ];
+        assert_eq!(without(&elgar, 1), "Vaughan Williams; Kennedy");
+        assert_eq!(without(&elgar, 2), "Elgar; Kennedy");
+        assert_eq!(without(&elgar, 3), "Elgar, Vaughan Williams");
+        assert_eq!(without(&[("Elgar", Some(1))], 1), "");
     }
 }

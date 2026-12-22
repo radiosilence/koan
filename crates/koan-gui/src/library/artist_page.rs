@@ -675,7 +675,7 @@ impl ArtistPage {
         albums: &[Album],
         first: usize,
         (start, total): (usize, usize),
-        show_artist: bool,
+        features: bool,
         grid: Grid,
         scale: f32,
         cx: &mut Context<Self>,
@@ -695,7 +695,13 @@ impl ArtistPage {
             let record = self
                 .records
                 .entry(album.id)
-                .or_insert_with(|| Rc::new(TileRecord::of(album)))
+                .or_insert_with(|| {
+                    Rc::new(if features {
+                        TileRecord::of(album)
+                    } else {
+                        TileRecord::on_page_of(album, self.artist_id)
+                    })
+                })
                 .clone();
             let item = Playable::Album(album.id);
             let selected = self.selection.contains(item);
@@ -718,7 +724,7 @@ impl ArtistPage {
                 starting: self.starting.contains(&album.id),
                 cursor: (self.keyed && self.cursor.at == Some(first + ix))
                     .then(|| self.spot.clone()),
-                show_artist,
+                show_artist: !record.credit.is_empty(),
                 side: grid.side,
                 sleeve,
                 drag,

@@ -1,0 +1,1 @@
+- **An artist's page says who else each record is by.** A tile there names the record's other artists after its year, so recordings of one work by different orchestras can be told apart on their composer's page.

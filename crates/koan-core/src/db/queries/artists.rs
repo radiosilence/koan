@@ -732,6 +732,63 @@ mod tests {
     }
 
     #[test]
+    fn an_artist_credited_in_latin_script_loses_a_name_in_another() {
+        use crate::db::queries::{Credit, Credits, sample_meta, upsert_track};
+        let credit = |name: &str, mbid: &str| Credit {
+            name: name.into(),
+            mbid: Some(mbid.into()),
+            remote_id: None,
+        };
+        let add = |db: &Database, n: i32, composer: &str| {
+            let list = vec![
+                credit(composer, "t"),
+                credit("Berliner Philharmoniker", "b"),
+            ];
+            let by = format!("{composer}; Berliner Philharmoniker");
+            let mut m = sample_meta("Waltz", &by, &format!("Album {n}"));
+            m.path = Some(format!("/music/{n}.flac"));
+            m.credits = Credits {
+                artists: list.clone(),
+                album_artists: list,
+            };
+            upsert_track(&db.conn, &m).unwrap();
+        };
+        let (cyrillic, latin) = ("Пётр Ильич Чайковский", "Pyotr Ilyich Tchaikovsky");
+        let names = |db: &Database| -> Vec<String> {
+            let all = all_artists(&db.conn).unwrap();
+            all.into_iter().map(|a| a.name).collect()
+        };
+
+        let db = test_db();
+        add(&db, 1, cyrillic);
+        let id = artist_id(&db, cyrillic);
+        add(&db, 2, latin);
+        assert_eq!(artist_id(&db, latin), id, "renamed, not added beside");
+        // A file that still has the other spelling does not bring it back.
+        add(&db, 3, cyrillic);
+        assert_eq!(artist_id(&db, latin), id);
+        assert_eq!(album_titles(&db, id).len(), 3);
+
+        // Where an artist of that name is there already, they are the one.
+        let db = test_db();
+        add(&db, 1, cyrillic);
+        let mut m = sample_meta("Waltz", latin, "Untagged");
+        m.path = Some("/music/untagged.mp3".into());
+        upsert_track(&db.conn, &m).unwrap();
+        let id = artist_id(&db, latin);
+        add(&db, 2, latin);
+        assert_eq!(artist_mbid(&db.conn, id).unwrap(), Some(Some("t".into())));
+        // The other spelling's record joins them once its file is retagged.
+        add(&db, 1, latin);
+        assert_eq!(album_titles(&db, id).len(), 3);
+        assert!(
+            !names(&db).iter().any(|n| n == cyrillic),
+            "{:?}",
+            names(&db)
+        );
+    }
+
+    #[test]
     fn spellings_that_differ_only_in_case_are_one_artist() {
         let db = stocked_db();
         let a = get_or_create_artist(&db.conn, "The Squire of Gothos", None).unwrap();
