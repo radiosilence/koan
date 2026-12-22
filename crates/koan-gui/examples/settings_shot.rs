@@ -3,8 +3,9 @@
 //! `SettingsEvidence`. No window is shown and nothing on the screen is read.
 //!
 //! It opens a real engine, so it refuses to run without a throwaway
-//! `KOAN_CONFIG_DIR`. Panes that need a server (Account, People,
-//! Integrations) are drawn when that configuration is signed in to one.
+//! `KOAN_CONFIG_DIR`. Panes that need a server (Account, People) are drawn
+//! when that configuration is signed in to one, as are the parts of
+//! Integrations the server does.
 //!
 //! KOAN_CONFIG_DIR=… cargo run -p koan-gui --example settings_shot -- target/settings
 
@@ -100,7 +101,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .settings()
                 .is_some_and(|s| s.remote_signed_in)
         });
-        if matches!(tab, Tab::Account | Tab::People | Tab::Integrations) && !signed_in {
+        if matches!(tab, Tab::Account | Tab::People) && !signed_in {
             continue;
         }
         shoot(&mut cx, tab, name)?;
