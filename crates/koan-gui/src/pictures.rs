@@ -38,6 +38,8 @@ struct Key {
 
 enum Held {
     Loading,
+    /// Asked for again, having failed.
+    Retrying,
     Ready(Arc<RenderImage>, Cell<u64>),
     /// There is none, or it would not decode.
     Missing,
@@ -77,17 +79,45 @@ pub fn art(id: i64, whole: bool, cx: &mut App) -> CoverArt {
             drawn.set(held.tick.get());
             return CoverArt::Image(image.clone());
         }
-        Some(Held::Loading) => return CoverArt::Loading,
+        Some(Held::Loading | Held::Retrying) => return CoverArt::Loading,
         Some(Held::Missing) => return CoverArt::Missing,
         Some(Held::Failed(at)) if at.elapsed() < RETRY => return CoverArt::Missing,
         Some(Held::Failed(_)) | None => {}
     }
+    let asked = match held.held.get(&key) {
+        Some(_) => Held::Retrying,
+        None => Held::Loading,
+    };
     pictures.update(cx, |pictures, cx| {
-        pictures.held.insert(key, Held::Loading);
+        pictures.held.insert(key, asked);
         pictures.waiting.push_back(key);
         pictures.pump(cx);
     });
     CoverArt::Loading
+}
+
+/// The picture `id` as it has landed, small or whole.
+pub fn landed(id: i64, cx: &mut App) -> Option<Arc<RenderImage>> {
+    [false, true]
+        .into_iter()
+        .find_map(|whole| match art(id, whole, cx) {
+            CoverArt::Image(image) => Some(image),
+            _ => None,
+        })
+}
+
+/// Whether room is worth keeping for the picture `id`: it has landed, or is
+/// on its way for the first time. One that failed is waited for no longer,
+/// though it is asked for again.
+pub fn expected(id: i64, cx: &mut App) -> bool {
+    [false, true].into_iter().any(|whole| {
+        art(id, whole, cx);
+        let held = &pictures(cx).read(cx).held;
+        matches!(
+            held.get(&Key { id, whole }),
+            Some(Held::Ready(..) | Held::Loading)
+        )
+    })
 }
 
 /// The width and height of a picture that has landed, as decoded.

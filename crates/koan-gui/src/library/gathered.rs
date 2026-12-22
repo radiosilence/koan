@@ -209,15 +209,6 @@ pub fn across(all: &[Picture]) -> Option<usize> {
     })
 }
 
-/// Whether the picture at `at` is there to draw, or still on its way.
-pub fn stands(all: &[Picture], at: usize, cx: &mut App) -> bool {
-    all.get(at).is_some_and(|p| {
-        [false, true]
-            .into_iter()
-            .any(|whole| !matches!(crate::pictures::art(p.id, whole, cx), CoverArt::Missing))
-    })
-}
-
 /// The picture at `at` across a page, `room` large. Opens the viewer.
 pub fn banner(
     all: &Rc<[Picture]>,

@@ -384,8 +384,8 @@ impl ArtistPage {
     /// Chooses the picture across the top of the page, passing by one that
     /// could not be fetched, and gives the window its colours.
     fn lead(&mut self, cx: &mut Context<Self>) {
-        let across =
-            gathered::across(&self.pictures).filter(|at| gathered::stands(&self.pictures, *at, cx));
+        let across = gathered::across(&self.pictures)
+            .filter(|at| crate::pictures::expected(self.pictures[*at].id, cx));
         if self.across.is_some() == across.is_some() {
             self.across = across;
         } else {
@@ -400,7 +400,7 @@ impl ArtistPage {
                 self.list.remeasure_items(0..1);
             }
         }
-        let picture = across.and_then(|at| self.pictures.get(at)).map(|p| p.id);
+        let picture = across.and_then(|at| crate::pictures::landed(self.pictures[at].id, cx));
         crate::root::ShownRecord::banner(self.artist_id, picture, cx);
     }
 
