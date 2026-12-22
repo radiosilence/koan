@@ -56,7 +56,7 @@ As SwiftUI's environment reaches a view: from one place, inherited, never passed
 
 The theme follows what the system asks for, read where the platform says it and again on its change notifications, never polled:
 
-- **Reduce Motion** (macOS, iOS): every transition, fade and ease lands at once, the wash and the spinner stand still, and an unknown amount of progress is a still arc. Low Power Mode does the same for decorative motion.
+- **Reduce Motion** (macOS, iOS): every transition, fade and ease lands at once, the wash and the spinner stand still, and an unknown amount of progress is a still arc. Low Power Mode does the same for decorative motion alone: what a finger lets go of settles as it always does.
 - **Increase Contrast** (macOS), Darker System Colors (iOS) and high contrast (the desktop portal's `contrast`, which GNOME sets): `Look` takes the contrast palettes (`Palette::DARK_CONTRAST`, `LIGHT_CONTRAST`), where every text token reaches 7:1 on `bg` and `surface` and `rule` 3:1; the accent is held to 7:1 on both grounds (`Shade::held`); rules are twice as thick (`Look::hairline`); and a picked row is outlined as well as filled. `every_text_token_reads_on_every_ground` checks the palettes.
 - **Reduce Transparency** (macOS, iOS): no wash, the window's ground in its place, and the veils behind sheets and the artwork viewer near opaque (`Look::veil`).
 - **Text size** (GNOME's `text-scaling-factor`, through the portal; iOS's Dynamic Type, as each category's body size over Large's 17 pt): the app's own text size multiplies it, so 100 % is the system's size (`Scale::at`). macOS has no system-wide size, and the app's setting is the control there.
@@ -130,7 +130,7 @@ Toolbar::new()
 
 ### Drag and drop (Mac: the drag image, the list's drop indicator)
 
-`DragChip::new(label).sleeve(art)` is what a drag shows under the pointer: the first record's sleeve, when the page knows one, and what is carried ("3 tracks", or the one thing's name). `.drop_highlight::<T>(look)` (`DropTarget`) lights a target in the accent while a drag of `T` is over it, and only then, so a drag over something that refuses it shows nothing. Between a list's rows, where a drop lands is the insertion line, `INSERTION` thick, in the accent.
+`DragChip::new(label).sleeve(art)` is what a drag shows under the pointer: the first record's sleeve, when the page knows one, and what is carried ("3 tracks", or the one thing's name). `.drop_highlight::<T>(look)` (`DropTarget`) lights a target in the accent while a drag of `T` is over it, and only then, so a drag over something that refuses it shows nothing. Between a list's rows, where a drop lands is the insertion line, `INSERTION` thick, in the accent. A page hears a drag's moves over the whole of itself and asks its list where a drop would go (`RowListState::gap_at`), and `RowListState::scroll_under_drag` scrolls the list while the drag is held near its top or foot, asking again after each step, since a finger held still sends no moves. A finger at the end of a phone's list is over the mini player or the tabs, so what a shell draws over its pages (`over_pages`) lets a drag through to them, and the gap is the nearest that shows.
 
 ### FilterField (Mac: `KoanSearchField`, the filter panel's field)
 

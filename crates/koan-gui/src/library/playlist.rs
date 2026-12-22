@@ -1133,27 +1133,6 @@ impl PlaylistPage {
         let line_below = dragging && row + 1 == count && self.drop_at == Some(count);
         let fillable = self.fillable();
         let drag = self.drag_of(row);
-        let aim = move |this: &mut Self,
-                        lands: Lands,
-                        position: Point<Pixels>,
-                        bounds: Bounds<Pixels>,
-                        cx: &mut Context<Self>| {
-            if !this.fillable() || !bounds.contains(&position) {
-                return;
-            }
-            let lower = position.y > bounds.center().y;
-            let at = match lands {
-                Lands::Row => Some(rows::insertion_point(row, lower)),
-                Lands::Nowhere(_) => None,
-            };
-            if this.drop_at != at {
-                this.drop_at = at;
-                if at.is_some() {
-                    cx.perform_haptic(HapticFeedback::Selection);
-                }
-                cx.notify();
-            }
-        };
         let list = self.list.clone();
         row_frame
             .selected(selected)
@@ -1182,19 +1161,7 @@ impl PlaylistPage {
             }))
             .on_drag(drag, |drag: &PlayableDrag, at, _, cx| drag.preview(at, cx))
             .when(fillable, |d| {
-                d.on_drag_move::<PlayableDrag>(cx.listener(
-                    move |this, e: &DragMoveEvent<PlayableDrag>, _, cx| {
-                        let lands = this.lands(e.drag(cx));
-                        aim(this, lands, e.event.position, e.bounds, cx)
-                    },
-                ))
-                .on_drag_move::<PlaylistDrag>(cx.listener(
-                    move |this, e: &DragMoveEvent<PlaylistDrag>, _, cx| {
-                        let lands = this.lands(&e.drag(cx).as_library());
-                        aim(this, lands, e.event.position, e.bounds, cx)
-                    },
-                ))
-                .on_drop(cx.listener(move |this, dragged: &PlayableDrag, _, cx| {
+                d.on_drop(cx.listener(move |this, dragged: &PlayableDrag, _, cx| {
                     let dest = this.drop_at.unwrap_or(row);
                     this.dropped(dragged, dest, cx);
                 }))
@@ -1267,21 +1234,39 @@ fn row_menu(menu: Menu, view: &Entity<PlaylistPage>, cx: &mut Context<Menu>) -> 
 }
 
 impl PlaylistPage {
-    /// A drag over the page that no row took: the queue's rule
-    /// (`queue::drag_over_page`) for where it lands.
+    /// `dragged` moved to `at`: the insertion line goes to the gap there, or
+    /// goes where `at` is outside the page or the playlist does not take it,
+    /// and near the list's ends the rows scroll under it.
     fn drag_over_page(
         &mut self,
+        dragged: &PlayableDrag,
         page: Bounds<Pixels>,
         at: Point<Pixels>,
-        count: usize,
+        window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(wanted) = crate::queue::drag_over_page(&self.list, page, at, count) else {
-            return;
-        };
-        if self.drop_at != wanted {
-            self.drop_at = wanted;
-            if wanted.is_some() {
+        if matches!(self.lands(dragged), Lands::Nowhere(_)) {
+            return self.aim(None, cx);
+        }
+        self.aim(page.contains(&at).then_some(at.y), cx);
+        let view = cx.weak_entity();
+        self.list.scroll_under_drag(
+            at,
+            page,
+            move |at, _, cx| {
+                view.update(cx, |this, cx| this.aim(Some(at.y), cx)).ok();
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// The insertion line moves to the gap at height `y`; none without one.
+    fn aim(&mut self, y: Option<Pixels>, cx: &mut Context<Self>) {
+        let gap = y.and_then(|y| self.list.gap_at(y, self.rows.len()));
+        if self.drop_at != gap {
+            self.drop_at = gap;
+            if gap.is_some() {
                 cx.perform_haptic(HapticFeedback::Selection);
             }
             cx.notify();
@@ -1394,13 +1379,15 @@ impl Render for PlaylistPage {
                 // it; in the blank around the rows it lands at the start or
                 // the end, as the queue's does.
                 .on_drag_move::<PlayableDrag>(cx.listener(
-                    move |this, e: &DragMoveEvent<PlayableDrag>, _, cx| {
-                        this.drag_over_page(e.bounds, e.event.position, count, cx)
+                    |this, e: &DragMoveEvent<PlayableDrag>, window, cx| {
+                        let dragged = e.drag(cx).clone();
+                        this.drag_over_page(&dragged, e.bounds, e.event.position, window, cx)
                     },
                 ))
                 .on_drag_move::<PlaylistDrag>(cx.listener(
-                    move |this, e: &DragMoveEvent<PlaylistDrag>, _, cx| {
-                        this.drag_over_page(e.bounds, e.event.position, count, cx)
+                    |this, e: &DragMoveEvent<PlaylistDrag>, window, cx| {
+                        let dragged = e.drag(cx).as_library();
+                        this.drag_over_page(&dragged, e.bounds, e.event.position, window, cx)
                     },
                 ))
         })

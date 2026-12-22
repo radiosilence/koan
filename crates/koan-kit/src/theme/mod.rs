@@ -629,6 +629,12 @@ impl KoanTheme {
         cx.refresh_windows();
     }
 
+    /// Low Power Mode as if the system had said so.
+    #[cfg(test)]
+    pub(crate) fn set_low_power(low_power: bool, cx: &mut App) {
+        cx.global_mut::<KoanTheme>().low_power = low_power;
+    }
+
     /// Whether glyphs show beside the labels that carry them, every window
     /// drawn again.
     pub fn set_icons(icons: bool, cx: &mut App) {

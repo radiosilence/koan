@@ -1,0 +1,1 @@
+- **A dragged song scrolls its list.** Holding a song at the top or foot of the queue or a playlist scrolls the list under it, faster the nearer the edge, so it can be moved further than the rows on screen.

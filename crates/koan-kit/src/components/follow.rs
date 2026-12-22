@@ -23,7 +23,7 @@
 //! rest.
 //!
 //! Under Reduce Motion a finger is still followed, and a release lands at
-//! once: the settle returns no wait.
+//! once: the settle returns no wait. Low Power Mode changes neither.
 
 use std::time::Duration;
 
@@ -33,7 +33,7 @@ use gpui::*;
 use super::layer::{AnimatedLayer, LAYER, standing};
 use super::physics::{Spring, rubber_band as rubber, rubber_band_travel as unrubber};
 use super::{Animated, AnimatedQuad, Ease, SHADED, ShaderProgram};
-use crate::theme::{KoanTheme, Motion};
+use crate::theme::Motion;
 
 /// How long after a finger's step what it moves is still presented at every
 /// refresh. A write alone is shown by the window's next present, which a
@@ -42,13 +42,24 @@ use crate::theme::{KoanTheme, Motion};
 /// display's rate, and one held still goes back to the drift's.
 const FOLLOWED: Duration = Duration::from_millis(100);
 
-/// Whether a settle moves, rather than landing at once.
+/// Whether a settle moves, rather than landing at once. Low Power Mode does
+/// not still it, unlike motion for its own sake (`KoanTheme::motion_allowed`):
+/// a page let go carries on from the finger, as iOS's own does.
 fn moves(cx: &App) -> bool {
-    SHADED
-        && match cx.try_global::<KoanTheme>() {
-            Some(_) => KoanTheme::motion_allowed(cx),
-            None => !cx.reduce_motion(),
-        }
+    SHADED && !cx.reduce_motion()
+}
+
+/// `child` as the layer a finger's tracks move, by `program`. Whether a
+/// release settles is said once, as it starts (`moves`): a layer that took
+/// its motion for decoration would land it in Low Power Mode.
+fn moved(
+    animated: &Animated,
+    child: impl IntoElement,
+    program: &'static ShaderProgram,
+) -> AnimatedLayer {
+    AnimatedLayer::new(animated, child)
+        .program(program)
+        .informative()
 }
 
 /// How long a settle started now takes: `Motion::SETTLE`, or nothing where
@@ -167,7 +178,7 @@ impl Follow {
     /// since a finger holds it still away from its place. Mounted only while
     /// a finger or a settle moves it.
     pub fn layer(&self, child: impl IntoElement) -> AnimatedLayer {
-        AnimatedLayer::new(&self.0, child).program(&LAYER)
+        moved(&self.0, child, &LAYER)
     }
 
     /// The uniforms the layer reads, for an element that draws it.
@@ -1154,7 +1165,7 @@ impl RenderOnce for SwipeAction {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         div()
             .relative()
-            .child(AnimatedLayer::new(&self.follow.0, self.action).program(&SWIPE_ACTION))
+            .child(moved(&self.follow.0, self.action, &SWIPE_ACTION))
             .child(self.follow.layer(self.row))
     }
 }
@@ -1320,7 +1331,7 @@ impl Push {
 
     /// The page in front, laid out over the whole stage.
     pub fn front(&self, child: impl IntoElement) -> AnimatedLayer {
-        AnimatedLayer::new(&self.0, child).program(&PUSH_FRONT)
+        moved(&self.0, child, &PUSH_FRONT)
     }
 
     /// The page under, laid out over the whole stage, under `veil` (its
@@ -1329,7 +1340,7 @@ impl Push {
     pub fn under(&self, child: impl IntoElement, veil: Hsla, fades: bool) -> AnimatedLayer {
         self.0.set_color(0, veil);
         self.0.set(4, if fades { 1.0 } else { 0.0 });
-        AnimatedLayer::new(&self.0, child).program(&PUSH_UNDER)
+        moved(&self.0, child, &PUSH_UNDER)
     }
 }
 
@@ -1566,6 +1577,34 @@ mod tests {
         drag(320., 60., 16, at, cx);
         assert_eq!(give(&page, cx).0, 0.0);
         assert!(offset(&page, cx).y < px(-20.), "{:?}", offset(&page, cx));
+    }
+
+    /// Low Power Mode stills decoration, not the way back of a page let go.
+    #[gpui::test]
+    fn a_page_let_go_in_low_power_mode_springs_back(cx: &mut TestAppContext) {
+        let (page, cx) = opened(3000., cx);
+        cx.update(|_, cx| crate::theme::KoanTheme::set_low_power(true, cx));
+        let at = Instant::now();
+        touch(TouchPhase::Started, 200., at, cx);
+        let at = drag(200., 260., 6, at, cx);
+        let pulled = page.read_with(cx, |page, _| page.elastic.follow.at().y);
+        assert!(pulled > 10., "{pulled}");
+        let lifted = Animated::now();
+        touch(TouchPhase::Ended, 260., at + FRAME * 10, cx);
+        let stands = |after: u64, cx: &mut VisualTestContext| {
+            page.read_with(cx, |page, _| {
+                let at = lifted + Duration::from_millis(after);
+                page.elastic.follow.animated().at(2, at)
+            })
+        };
+        assert!(
+            stands(0, cx) > pulled * 0.9,
+            "{} of {pulled}",
+            stands(0, cx)
+        );
+        let going = stands(150, cx);
+        assert!(going > 1. && going < pulled * 0.9, "{going} of {pulled}");
+        assert!(stands(5000, cx).abs() < 0.5, "{}", stands(5000, cx));
     }
 
     #[gpui::test]
