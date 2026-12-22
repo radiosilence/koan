@@ -94,6 +94,12 @@ The album browser shows its records as tiles, or as a list with the sleeve besid
 
 A record's page ends with what has been written about it, under "about", where anything has: the opening of its Wikipedia article, or else what another of [metamuse](../reference/configuration.md#metamuse)'s sources says, with a link to the page it is from. It needs a metamuse service, set in Settings → Integrations; without one the pages are as they were. A record is found by its MusicBrainz ids, which Picard and sift write into the files, and without them by its artist and title where only one record matches both.
 
+Under that come reviews, each with its score as printed, who wrote it and when, and any controversies written up. Each opens with a few and links every item to where it is from.
+
+An artist's page has a band of pictures under its header, and ends with their biography and any controversies. A picture, the one in the header included, opens over the window as large as it fits and as sharp as its source has it, with who made it and under what licence. The left and right arrows, the controls at the window's edges or a sideways swipe go from one to the next; Escape, a click or a swipe down closes; "original" opens it where it was published.
+
+Reviews, pictures and controversies come from metamuse as the page opens and are not kept, so there are none offline. The pictures themselves are fetched from the sites that publish them.
+
 The artist browser lists artists by name under a heading per initial, as a phone's contacts do, with names in scripts that have no capitals (Japanese, Chinese, Korean) under `#`; a search lists them by closest match and the Recently played filter by last played, until another order is chosen. Its sort menu also orders them flat by most records, most tracks or most recently added. The order chosen lasts until kōan quits, unlike the album and track sorts, which are remembered: each launch opens on the grouped list.
 
 ## The queue

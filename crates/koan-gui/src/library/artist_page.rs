@@ -18,12 +18,15 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use koan_kit::app::*;
-use koan_runtime::{Album, AlbumSort, Artist, ArtistInfo, BrowseFilter, ReleaseSection, Track};
+use koan_runtime::{
+    Album, AlbumSort, Artist, ArtistInfo, BrowseFilter, Gathered, Picture, ReleaseSection, Track,
+};
 // virtualised lists and their scroll state, which GPUI owns and koan-kit's rows sit in.
 use crate::components::{ListAlignment, ListOffset, ListState, list};
 
 use super::covers::{Art, Covers, Key, Priority, Sleeve, UPLOAD_BYTES_PER_FRAME};
 use super::drag::{Playable, PlayableDrag};
+use super::gathered::{self, Extras};
 use super::nav::{Anchor, Anchored, Heading, Page};
 use super::rows::{self, RowPart, RowState, TrackList};
 use super::selection::Selection;
@@ -51,6 +54,8 @@ struct Record {
 #[derive(Clone)]
 enum Item {
     Header,
+    /// The band of pictures, or nothing while there are none.
+    Pictures,
     Heading(SharedString, Heading),
     FeaturesHeading,
     /// A row of tiles: `albums[range]` of the records or the features.
@@ -84,6 +89,12 @@ pub struct ArtistPage {
     request: u64,
     _load: Option<Task<()>>,
     _enrich: Option<Task<()>>,
+    extras: Extras,
+    pictures: Rc<[Picture]>,
+    /// As `photo_arriving`, for the band.
+    pictures_arriving: bool,
+    _banded: Option<Task<()>>,
+    _gather: Option<Task<()>>,
     width: Rc<Cell<Option<Pixels>>>,
     /// The items, and the grid they were cut for.
     items: Rc<Vec<Item>>,
@@ -114,6 +125,7 @@ pub struct ArtistPage {
 impl ArtistPage {
     pub fn new(lib: Lib, artist_id: i64, _: &mut Window, cx: &mut Context<Self>) -> Self {
         let id = cx.entity_id();
+        let pictures = crate::pictures::pictures(cx);
         let subscriptions = vec![
             // Cached under the window, and draws the accent.
             crate::theme::observe_accent(cx),
@@ -122,6 +134,7 @@ impl ArtistPage {
                 cx.notify();
             }),
             cx.observe(&lib.covers, |_, _, cx| cx.notify()),
+            cx.observe(&pictures, |_, _, cx| cx.notify()),
             cx.subscribe(&lib.covers, |this, _, gone: &super::covers::Evicted, cx| {
                 let albums: HashSet<i64> = gone.albums.iter().copied().collect();
                 let tracks: HashSet<i64> = gone.tracks.iter().copied().collect();
@@ -158,6 +171,11 @@ impl ArtistPage {
             request: 0,
             _load: None,
             _enrich: None,
+            extras: Extras::default(),
+            pictures: Rc::new([]),
+            pictures_arriving: false,
+            _banded: None,
+            _gather: None,
             width: Rc::new(Cell::new(None)),
             items: Rc::new(Vec::new()),
             grid: None,
@@ -177,6 +195,7 @@ impl ArtistPage {
         };
         this.load(cx);
         this.enrich(cx);
+        this.gather(cx);
         this
     }
 
@@ -260,6 +279,7 @@ impl ArtistPage {
         found: Result<Option<ArtistInfo>, koan_runtime::KoanError>,
         cx: &mut Context<Self>,
     ) {
+        let again = self.look_again == chrome::LookAgain::Looking && found.is_ok();
         self.look_again = match &found {
             Ok(_) => chrome::LookAgain::Idle,
             Err(e) => {
@@ -268,9 +288,103 @@ impl ArtistPage {
             }
         };
         self.enriched(found.ok().flatten(), cx);
+        if again {
+            self.gather(cx);
+        }
     }
 
     /// The last item's height may have changed.
+    /// Further pictures and controversies, as they come: never waited on.
+    fn gather(&mut self, cx: &mut Context<Self>) {
+        let (engine, id) = (self.lib.engine.clone(), self.artist_id);
+        self._gather = Some(cx.spawn(async move |this, cx| {
+            for _ in 0..gathered::ASKS {
+                let found = match engine.clone().artist_gathered(id).await {
+                    Ok(found) => found,
+                    Err(e) => {
+                        log::info!("what is gathered of artist {id}: {e}");
+                        return;
+                    }
+                };
+                let complete = found.complete;
+                let shown = this.update(cx, |this, cx| {
+                    this.gathered(found, cx);
+                });
+                if complete || shown.is_err() {
+                    return;
+                }
+                cx.background_executor().timer(gathered::PAUSE).await;
+            }
+        }));
+    }
+
+    fn gathered(&mut self, mut found: Gathered, cx: &mut Context<Self>) {
+        let pictures = std::mem::take(&mut found.pictures);
+        self.extras.found = found;
+        if self.pictures.is_empty() && !pictures.is_empty() && self.record.is_some() {
+            self.pictures_arriving = true;
+            let timer = cx.background_executor().timer(Motion::NORMAL);
+            self._banded = Some(cx.spawn(async move |this, cx| {
+                timer.await;
+                this.update(cx, |this, _| this.pictures_arriving = false)
+                    .ok();
+            }));
+        }
+        self.pictures = pictures.into();
+        if self.items.len() > 1 {
+            self.list.remeasure_items(1..2);
+        }
+        self.about_changed(cx);
+    }
+
+    /// The last item: the biography, then any controversies.
+    fn ending(&mut self, p: &Paint, cx: &mut Context<Self>) -> AnyElement {
+        let about = self.about(p, cx);
+        let controversies = gathered::controversies(
+            &self.extras,
+            p,
+            cx.listener(|this, _, _, cx| {
+                this.extras.all_controversies = true;
+                this.about_changed(cx);
+            }),
+        );
+        let more = controversies.is_some();
+        div()
+            .w_full()
+            .child(about)
+            .children(controversies)
+            .when(more, |d| d.pb(RowMetrics::page_top(&p.look)))
+            .into_any_element()
+    }
+
+    fn band(
+        &mut self,
+        record: &Record,
+        grid: Grid,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let name = record.artist.as_ref().map(|a| a.name.clone());
+        let band = gathered::pictures(
+            &self.pictures,
+            name.unwrap_or_default().into(),
+            grid,
+            window,
+            cx,
+        );
+        let Some((band, size)) = band else {
+            return div().into_any_element();
+        };
+        let look = crate::theme::Look::of(window, cx);
+        div()
+            .pt(look.space(Space::S))
+            .child(
+                Reveal::new(("artist-band", self.artist_id as u64), size, band)
+                    .arriving(self.pictures_arriving),
+            )
+            .into_any_element()
+    }
+
     fn about_changed(&mut self, cx: &mut Context<Self>) {
         let last = self.items.len();
         self.list.remeasure_items(last.saturating_sub(1)..last);
@@ -313,7 +427,7 @@ impl ArtistPage {
 
     /// The items for `record` cut into rows of `grid`.
     fn cut(record: &Record, grid: Grid) -> Vec<Item> {
-        let mut items = vec![Item::Header];
+        let mut items = vec![Item::Header, Item::Pictures];
         let rows = |items: &mut Vec<Item>, features: bool, from: usize, len: usize| {
             let mut start = from;
             while start < from + len {
@@ -359,6 +473,10 @@ impl ArtistPage {
                 .list
                 .bounds_for_item(0)
                 .map_or(Pixels::from(HEADER_GUESS), |b| b.size.height),
+            Item::Pictures => self
+                .list
+                .bounds_for_item(1)
+                .map_or(Pixels::ZERO, |b| b.size.height),
             Item::Heading(..) | Item::FeaturesHeading => Self::heading_height(p),
             Item::Tiles { .. } => grid.row,
             Item::Track(_) => rows::art_height(p),
@@ -376,6 +494,7 @@ impl ArtistPage {
         let item = self.items.get(top.item_ix)?;
         let at = match item {
             Item::Header => Anchored::Header,
+            Item::Pictures => Anchored::Pictures,
             Item::Heading(_, heading) => Anchored::Heading(*heading),
             Item::FeaturesHeading => Anchored::Heading(Heading::Features),
             Item::Tiles { features, range } => {
@@ -403,6 +522,7 @@ impl ArtistPage {
     fn find(&self, record: &Record, anchor: Anchor) -> ListOffset {
         let item_ix = self.items.iter().position(|item| match (item, anchor.at) {
             (Item::Header, Anchored::Header) => true,
+            (Item::Pictures, Anchored::Pictures) => true,
             (Item::Heading(_, heading), Anchored::Heading(h)) => *heading == h,
             (Item::FeaturesHeading, Anchored::Heading(Heading::Features)) => true,
             (Item::Tiles { features, range }, Anchored::Album { id, features: f })
@@ -578,7 +698,8 @@ impl ArtistPage {
                 .pt(crate::components::bar_inset(window, cx))
                 .child(self.header(p, &record, grid, scale, window, cx))
                 .into_any_element(),
-            Item::About => self.about(p, cx),
+            Item::Pictures => self.band(&record, grid, window, cx),
+            Item::About => self.ending(p, cx),
             Item::Heading(title, _) => SectionHeading::new(title).into_any_element(),
             Item::FeaturesHeading => {
                 let items: Vec<Playable> = record
@@ -774,7 +895,8 @@ impl ArtistPage {
                         width: side,
                         height: side,
                     },
-                    Cover::new(art, side).id(("artist-photo-cover", id as u64)),
+                    self.opening(name.clone().into())
+                        .child(Cover::new(art, side).id(("artist-photo-cover", id as u64))),
                 )
                 .arriving(arriving)
             });
@@ -896,6 +1018,23 @@ impl ArtistPage {
     }
 
     /// The artist's photo, once it has been found and decoded.
+    /// What the header's photo sits in: a way into the viewer once the
+    /// picture is among those gathered.
+    fn opening(&self, name: SharedString) -> Stateful<Div> {
+        let photo = div().id("artist-photo-open");
+        let all = self.pictures.clone();
+        if !all.first().is_some_and(|p| p.heading) {
+            return photo;
+        }
+        photo
+            .role(a11y::Role::Button)
+            .aria_label("show pictures")
+            .cursor_pointer()
+            .on_click(move |_, window, cx| {
+                crate::artwork::show_pictures(all.clone(), 0, name.clone(), window, cx)
+            })
+    }
+
     fn photo(&mut self, side: Pixels, scale: f32, cx: &mut Context<Self>) -> Option<CoverArt> {
         if !self.info.as_ref().is_some_and(|i| i.has_image) {
             return None;
@@ -1359,6 +1498,7 @@ mod tests {
             .iter()
             .map(|i| match i {
                 Item::Header => "header".into(),
+                Item::Pictures => "pictures".into(),
                 Item::Heading(t, _) => format!("[{t}]"),
                 Item::FeaturesHeading => "[features]".into(),
                 Item::Tiles { range, .. } => format!("{}..{}", range.start, range.end),
@@ -1370,6 +1510,7 @@ mod tests {
             shape,
             [
                 "header",
+                "pictures",
                 "[Albums / Live Albums]",
                 "0..3",
                 "3..4",

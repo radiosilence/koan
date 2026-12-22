@@ -22,6 +22,7 @@ pub mod notice;
 pub mod organize;
 pub mod output_wait;
 pub mod paint;
+pub mod pictures;
 pub mod platform;
 pub mod queue;
 pub mod rainbow;

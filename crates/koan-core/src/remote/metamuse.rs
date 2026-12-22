@@ -10,7 +10,7 @@
 
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use thiserror::Error;
 
@@ -44,6 +44,26 @@ const ALBUMS: &str = "query($which: [AlbumRef!]!, $wait: Int!) {
   albums(refs: $which, waitMs: $wait) {
     retryAfterMs
     album { descriptions { text source url } }
+  }
+}";
+
+const GATHERED_ARTIST: &str = "query($about: [ArtistRef!]!, $wait: Int!) {
+  found: artists(refs: $about, waitMs: $wait) {
+    retryAfterMs
+    entity: artist {
+      images { url thumbnailUrl width height kind source credit licence }
+      controversies { heading text source url }
+    }
+  }
+}";
+
+const GATHERED_ALBUM: &str = "query($about: [AlbumRef!]!, $wait: Int!) {
+  found: albums(refs: $about, waitMs: $wait) {
+    retryAfterMs
+    entity: album {
+      reviews { publication url rating author publishedAt excerpt text }
+      controversies { heading text source url }
+    }
   }
 }";
 
@@ -82,6 +102,17 @@ pub enum Who<'a> {
     },
 }
 
+impl Who<'_> {
+    fn asked(&self) -> serde_json::Value {
+        match self {
+            Who::Id(mbid) => json!({ "mbid": mbid }),
+            Who::Named { name, albums } => {
+                json!({ "name": name, "albums": &albums[..albums.len().min(MAX_ALBUMS)] })
+            }
+        }
+    }
+}
+
 /// What metamuse made of the question.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Answer {
@@ -110,6 +141,32 @@ pub struct Album {
     pub title: String,
 }
 
+impl Album {
+    /// As a koan server's endpoints take it.
+    pub(crate) fn pairs(&self) -> Vec<(&'static str, String)> {
+        let ids = [
+            ("releaseGroup", &self.release_group),
+            ("mbid", &self.release),
+        ];
+        let mut pairs = vec![
+            ("artist", self.artist.clone()),
+            ("title", self.title.clone()),
+        ];
+        pairs.extend(ids.into_iter().filter_map(|(k, id)| Some((k, id.clone()?))));
+        pairs
+    }
+
+    fn asked(&self) -> serde_json::Value {
+        let name = |name: &str| (name.chars().count() <= MAX_NAME).then(|| name.to_owned());
+        json!({
+            "releaseGroupMbid": self.release_group,
+            "releaseMbid": self.release,
+            "artist": name(&self.artist),
+            "title": name(&self.title),
+        })
+    }
+}
+
 /// What metamuse has of what is written about an album.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Written {
@@ -117,6 +174,143 @@ pub enum Written {
     Nothing,
     /// Not known yet.
     Unfinished,
+}
+
+/// Who or what is asked about.
+#[derive(Debug, Clone, Copy)]
+pub enum About<'a> {
+    Artist(Who<'a>),
+    Album(&'a Album),
+}
+
+/// Everything beside the text a page opens with. Read alike from metamuse and
+/// from a server passing it on.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Gathered {
+    #[serde(rename = "review")]
+    pub reviews: Vec<Review>,
+    #[serde(rename = "picture")]
+    pub pictures: Vec<GatheredPicture>,
+    #[serde(rename = "controversy")]
+    pub controversies: Vec<Controversy>,
+    /// False while sources have yet to answer.
+    pub complete: bool,
+}
+
+impl Gathered {
+    pub fn finished() -> Self {
+        Self {
+            complete: true,
+            ..Default::default()
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Review {
+    pub publication: String,
+    pub url: String,
+    /// The verdict as printed: `B+`, `8/10`.
+    pub rating: Option<String>,
+    pub author: Option<String>,
+    /// ISO 8601, as precisely as it is known.
+    pub published_at: Option<String>,
+    /// A few lines of it, where they may be given.
+    pub excerpt: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Controversy {
+    pub heading: String,
+    pub text: String,
+    pub source: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GatheredPicture {
+    pub url: String,
+    pub thumbnail_url: Option<String>,
+    /// The original's, where the source says.
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub source: String,
+    pub credit: Option<String>,
+    pub licence: Option<String>,
+}
+
+impl GatheredPicture {
+    /// Where the smallest rendition worth showing is.
+    pub fn small(&self) -> &str {
+        self.thumbnail_url.as_deref().unwrap_or(&self.url)
+    }
+
+    /// Where to have it from to fill a screen. Commons keeps scans and
+    /// camera files of tens of megabytes, and makes a 3840-pixel rendition of
+    /// what is wider.
+    pub fn large(&self) -> String {
+        match &self.thumbnail_url {
+            Some(small) if self.width.is_some_and(|w| w > 3840) && small.contains("/960px-") => {
+                small.replace("/960px-", "/3840px-")
+            }
+            _ => self.url.clone(),
+        }
+    }
+
+    pub fn credited(&self) -> String {
+        let named = [&self.credit, &self.licence];
+        let named: Vec<&str> = named.into_iter().flatten().map(String::as_str).collect();
+        if named.is_empty() {
+            self.source.clone()
+        } else {
+            named.join(" · ")
+        }
+    }
+}
+
+/// The most of a review given in full that is shown.
+const EXCERPT: usize = 400;
+
+fn excerpt(text: &str) -> String {
+    let text = text.trim();
+    match text.char_indices().nth(EXCERPT) {
+        None => text.to_owned(),
+        Some((end, _)) => {
+            let cut = &text[..end];
+            let cut = cut.rsplit_once(char::is_whitespace).map_or(cut, |(c, _)| c);
+            format!("{cut}…")
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct GatheredAnswer {
+    found: Vec<GatheredLookup>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GatheredLookup {
+    retry_after_ms: Option<u64>,
+    entity: Option<GatheredEntity>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct GatheredEntity {
+    reviews: Vec<WholeReview>,
+    images: Vec<Image>,
+    controversies: Vec<Controversy>,
+}
+
+#[derive(Deserialize)]
+struct WholeReview {
+    #[serde(flatten)]
+    review: Review,
+    text: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -180,6 +374,10 @@ struct FoundAlbum {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Image {
+    #[serde(default)]
+    width: Option<i64>,
+    #[serde(default)]
+    height: Option<i64>,
     url: String,
     thumbnail_url: Option<String>,
     kind: String,
@@ -197,12 +395,7 @@ pub fn artist(
     patience: Duration,
     refresh: bool,
 ) -> Result<Answer, MetamuseError> {
-    let who = match who {
-        Who::Id(mbid) => json!({ "mbid": mbid }),
-        Who::Named { name, albums } => {
-            json!({ "name": name, "albums": &albums[..albums.len().min(MAX_ALBUMS)] })
-        }
-    };
+    let who = who.asked();
     let mut known = Answer::default();
     let mut query = if refresh {
         afresh(ARTIST)
@@ -254,6 +447,57 @@ pub fn artist(
     }
 }
 
+/// What metamuse has gathered beside the text, asked once and held for up to
+/// `wait` while its sources answer.
+pub fn gathered(
+    service: &MetamuseConfig,
+    about: &About,
+    wait: Duration,
+) -> Result<Gathered, MetamuseError> {
+    let (query, about) = match about {
+        About::Artist(who) => (GATHERED_ARTIST, who.asked()),
+        About::Album(album) => (GATHERED_ALBUM, album.asked()),
+    };
+    let answer = ask::<GatheredAnswer>(
+        service,
+        &json!({ "query": query, "variables": {
+            "about": [about],
+            "wait": u64::try_from(wait.min(HOLD).as_millis()).unwrap_or(0),
+        } }),
+    )?;
+    let Some(lookup) = answer.found.into_iter().next() else {
+        return Ok(Gathered::finished());
+    };
+    let entity = lookup.entity.unwrap_or_default();
+    Ok(Gathered {
+        reviews: entity
+            .reviews
+            .into_iter()
+            .map(|WholeReview { review, text }| Review {
+                excerpt: review.excerpt.or(text).map(|t| excerpt(&t)),
+                ..review
+            })
+            .collect(),
+        // Neither logos nor banners, which are lettering.
+        pictures: entity
+            .images
+            .into_iter()
+            .filter(|i| i.kind == "PHOTO" || i.kind == "BACKGROUND")
+            .map(|i| GatheredPicture {
+                url: i.url,
+                thumbnail_url: i.thumbnail_url,
+                width: i.width.or((i.kind == "BACKGROUND").then_some(16)),
+                height: i.height.or((i.kind == "BACKGROUND").then_some(9)),
+                source: i.source,
+                credit: i.credit,
+                licence: i.licence,
+            })
+            .collect(),
+        controversies: entity.controversies,
+        complete: lookup.retry_after_ms.is_none(),
+    })
+}
+
 /// As `albums`, for one.
 pub fn album(
     service: &MetamuseConfig,
@@ -284,18 +528,10 @@ pub fn albums(
         ALBUMS.to_owned()
     };
     while !left.is_empty() && go_on() {
-        let name = |name: &str| (name.chars().count() <= MAX_NAME).then(|| name.to_owned());
         let which: Vec<_> = left
             .iter()
             .filter_map(|&i| albums.get(i))
-            .map(|a| {
-                json!({
-                    "releaseGroupMbid": a.release_group,
-                    "releaseMbid": a.release,
-                    "artist": name(&a.artist),
-                    "title": name(&a.title),
-                })
-            })
+            .map(Album::asked)
             .collect();
         let wait = until.saturating_duration_since(Instant::now()).min(HOLD);
         let answer = ask::<Albums>(
@@ -754,6 +990,39 @@ mod tests {
             assert_eq!(answer.artist, None);
             served.join().unwrap();
         }
+    }
+
+    #[test]
+    fn what_was_gathered_is_read_without_lettering_or_whole_reviews() {
+        let long = "word ".repeat(200);
+        let reply = format!(
+            r#"{{"data":{{"found":[{{"retryAfterMs":1000,"entity":{{
+                "reviews":[{{"publication":"Q","url":"https://q","rating":"5/5","author":null,
+                             "publishedAt":"1997-07","excerpt":null,"text":"{long}"}}],
+                "controversies":[{{"heading":"H","text":"T","source":"Wikipedia","url":"https://w"}}]
+            }}}}]}}}}"#
+        );
+        let images = format!(
+            r#"{{"data":{{"found":[{{"retryAfterMs":null,"entity":{{"images":[{},{}]}}}}]}}}}"#,
+            image("https://i/a", "PHOTO", "Deezer"),
+            image("https://i/b", "LOGO", "TheAudioDB"),
+        );
+        let (url, served) = serve(vec![(200, reply), (200, images)]);
+        let service = MetamuseConfig {
+            url,
+            key: String::new(),
+        };
+        let wait = Duration::from_secs(1);
+        let album = Album::default();
+        let got = gathered(&service, &About::Album(&album), wait).unwrap();
+        assert!(!got.complete);
+        assert_eq!(got.controversies.len(), 1);
+        let shown = got.reviews[0].excerpt.as_deref().unwrap();
+        assert!(shown.ends_with("word…") && shown.chars().count() <= EXCERPT + 1);
+        let got = gathered(&service, &About::Artist(Who::Id("x")), wait).unwrap();
+        assert!(got.complete);
+        assert_eq!(got.pictures.len(), 1);
+        served.join().unwrap();
     }
 
     #[test]

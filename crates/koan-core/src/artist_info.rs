@@ -778,7 +778,7 @@ fn due(conn: &Connection, now: i64, skip_remote: bool) -> rusqlite::Result<Vec<i
 }
 
 /// What a lookup needs from the database, read before it goes to the network.
-struct Subject {
+pub(crate) struct Subject {
     name: String,
     mbid: Option<String>,
     /// One of the artist's releases, for finding their id through its credits.
@@ -788,8 +788,20 @@ struct Subject {
     albums: Vec<String>,
 }
 
+impl Subject {
+    pub(crate) fn who(&self) -> metamuse::Who<'_> {
+        match &self.mbid {
+            Some(mbid) => metamuse::Who::Id(mbid),
+            None => metamuse::Who::Named {
+                name: &self.name,
+                albums: &self.albums,
+            },
+        }
+    }
+}
+
 /// `None` when the artist is not one this can look up at all.
-fn subject(conn: &Connection, artist_id: i64) -> rusqlite::Result<Option<Subject>> {
+pub(crate) fn subject(conn: &Connection, artist_id: i64) -> rusqlite::Result<Option<Subject>> {
     let Some((name, mbid)) = conn
         .query_row(
             "SELECT name, mbid FROM artists WHERE id = ?1",

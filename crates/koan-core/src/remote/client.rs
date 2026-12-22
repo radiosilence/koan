@@ -1555,20 +1555,37 @@ impl SubsonicClient {
         album: &crate::remote::metamuse::Album,
         refresh: bool,
     ) -> Result<SubsonicAlbumInfo, SubsonicError> {
-        let ids = [
-            ("releaseGroup", &album.release_group),
-            ("mbid", &album.release),
-        ];
-        let mut pairs = vec![
-            ("artist", album.artist.clone()),
-            ("title", album.title.clone()),
-        ];
-        pairs.extend(ids.into_iter().filter_map(|(k, id)| Some((k, id.clone()?))));
+        let mut pairs = album.pairs();
         pairs.extend(refresh.then(|| (REFRESH.0, REFRESH.1.to_owned())));
         Ok(self
             .get_with_pairs("koanMetamuseAlbum", &pairs)?
             .album_info
             .unwrap_or_default())
+    }
+
+    /// What else the server's metamuse has gathered of an artist or album the
+    /// server need not hold (`koanGathered`).
+    pub fn koan_gathered(
+        &self,
+        about: &crate::remote::metamuse::About,
+    ) -> Result<crate::remote::metamuse::Gathered, SubsonicError> {
+        use crate::remote::metamuse::{About, Who};
+        let pairs = match about {
+            About::Artist(Who::Id(mbid)) => vec![("mbid", (*mbid).to_owned())],
+            About::Artist(Who::Named { name, albums }) => {
+                let mut pairs = vec![("name", (*name).to_owned())];
+                pairs.extend(albums.iter().map(|title| ("album", title.clone())));
+                pairs
+            }
+            About::Album(album) => {
+                let mut pairs = album.pairs();
+                pairs.push(("of", "album".to_owned()));
+                pairs
+            }
+        };
+        self.get_with_pairs("koanGathered", &pairs)?
+            .koan_gathered
+            .ok_or(SubsonicError::BadResponse)
     }
 
     /// The artist's photograph as the server keeps it (`koanArtistImage`);
@@ -1827,6 +1844,7 @@ struct SubsonicResponse {
     play_queue_by_index: Option<SavedPlayQueue>,
     koan_command: Option<crate::remote::acks::AckOutcome>,
     koan_scrobbling: Option<KoanScrobbling>,
+    koan_gathered: Option<crate::remote::metamuse::Gathered>,
     koan_metamuse: Option<KoanMetamuse>,
     koan_dsp_profiles: Option<KoanDspProfiles>,
     koan_dsp_saved: Option<KoanDspSaved>,

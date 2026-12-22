@@ -270,7 +270,7 @@ fn store(conn: &Connection, album_id: i64, info: &AlbumInfo) -> rusqlite::Result
 // --- Looking up ------------------------------------------------------------
 
 /// What a lookup needs from the database, read before it goes to the network.
-struct Subject {
+pub(crate) struct Subject {
     title: String,
     artist: String,
     /// The MusicBrainz release.
@@ -279,7 +279,7 @@ struct Subject {
     file: Option<PathBuf>,
 }
 
-fn subject(conn: &Connection, album_id: i64) -> rusqlite::Result<Option<Subject>> {
+pub(crate) fn subject(conn: &Connection, album_id: i64) -> rusqlite::Result<Option<Subject>> {
     conn.query_row(
         "SELECT al.title, a.name, al.mbid,
                 (SELECT t.path FROM tracks t
@@ -303,7 +303,7 @@ fn subject(conn: &Connection, album_id: i64) -> rusqlite::Result<Option<Subject>
 
 impl Subject {
     /// With the release group in the file's tags, which are read for it.
-    fn identified(self) -> metamuse::Album {
+    pub(crate) fn identified(self) -> metamuse::Album {
         metamuse::Album {
             release_group: self
                 .file
