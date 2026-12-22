@@ -151,7 +151,7 @@ The key is never sent back. Changing it takes an account's password or an API ke
 
 ### `koanGathered`
 
-What else the server's metamuse has gathered about any artist or album: reviews, pictures and controversies. The server keeps none of it, and need not hold the artist or album.
+What else the server's metamuse has gathered about any artist or album: reviews, pictures and controversies. The server need not hold the artist or album. For those it does, use [`koanGatheredFeed`](#koangatheredfeed), which it answers from what it keeps.
 
 `/rest/koanGathered` takes an artist as `koanMetamuseArtist` does, or with `of=album` an album as `koanMetamuseAlbum` does. It waits a few seconds for sources that have not answered, and returns `koanGathered`:
 
@@ -163,6 +163,24 @@ What else the server's metamuse has gathered about any artist or album: reviews,
 | `controversy` | `heading`, `text`, `source` and `url` |
 
 All three lists are empty, and `complete` is true, on a server with no metamuse. The addresses are the sources' own, so a client fetches a picture from where it is published.
+
+### `koanGatheredFeed`
+
+The server asks its metamuse about every artist and album in its library ahead of time and keeps the answers, so that a device can hold a copy and draw a page without waiting.
+
+`/rest/koanGatheredChanges?since=<version>` (any role) answers `koanGatheredChanges`, a page of what was stored after a version, oldest first:
+
+- `version`: where this page ends, to send as `since` next time. It is opaque, and absent while nothing is stored.
+- `more`: whether another page follows.
+- an `entry` per artist or album, with its `id`, its `kind` (`artist` or `album`) and the fields of [`koanGathered`](#koangathered). It replaces whatever was held for that id. An entry with nothing in it and `complete` true says that nothing was found.
+
+Without `since`, or with one the server did not give or lost when its database was restored from a backup, the pages start from the beginning. Applying an entry again changes nothing, so a client keeps each page together with its `version` in one transaction and goes on from there. An artist or album that leaves the library is not named: a client drops what it holds for one that is gone from its own copy.
+
+`/rest/koanGatheredOf?id=<id>` (any role) answers `koanGathered` for one of the server's artists or albums with what it holds, at once. Where `complete` is false the server asks for the rest ahead of everything else, for two minutes, and what it finds arrives as any other change. A client waiting for it asks again only if it has no link.
+
+An app linked to the server is told when to ask: see [the link](link-protocol.md#what-is-gathered).
+
+An unfinished answer is asked about again after 15 minutes, a finished one after a week, and either at once when the artist's or album's name or MusicBrainz id changes, or `refresh=true` looks it up again (`koanInfoRefresh`). Pictures are addresses at their sources, and are not kept by the server.
 
 ### `koanPlaylistOrder`
 

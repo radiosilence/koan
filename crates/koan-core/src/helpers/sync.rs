@@ -200,6 +200,9 @@ pub fn sync_remote(
     let history = crate::remote::history::reconcile(db, client, url, username);
     let history_took = step.elapsed();
     cancelled()?;
+    // A day's grace: the server may have told of what this has yet to sync.
+    let day_ago = crate::clock::unix_secs() - 24 * 60 * 60;
+    crate::db::queries::gathered::prune_gathered(&db.conn, day_ago)?;
     // The cover preload wakes before the EQ's round trips, not after them.
     crate::remote::covers::synced();
     crate::artist_info::wake();

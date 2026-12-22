@@ -1,0 +1,491 @@
+//! Keeping what metamuse gathers about every artist and album in the library,
+//! ahead of anybody opening their page (`queries::gathered`). For a server.
+//!
+//! What somebody is waiting for is asked about first, a few at a time and
+//! again every few seconds until it is whole. The rest is asked about in the
+//! largest questions metamuse takes, which it answers after those of people.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use parking_lot::Mutex;
+
+use super::GatheredError;
+use crate::config::{Config, MetamuseConfig};
+use crate::db::connection::DbError;
+use crate::db::pool::Pool;
+use crate::db::queries::gathered::{self as store, GatheredKind};
+use crate::remote::metamuse::{self, Gathered, MetamuseError, Who};
+use crate::signal::Wake;
+use crate::{album_info, artist_info};
+
+/// What metamuse had not finished with is asked about again after this. It
+/// takes the best part of a day over a library new to it.
+const UNFINISHED_AGAIN: Duration = Duration::from_secs(15 * 60);
+/// It does not say when a finished answer has since been bettered.
+const FINISHED_AGAIN: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// Between one large question and the next.
+const PACE: Duration = Duration::from_secs(1);
+/// After metamuse failed to answer.
+const AFTER_FAILURE: Duration = Duration::from_secs(10 * 60);
+
+/// How often what somebody waits for is asked about, and for how long.
+const WANTED_AGAIN: Duration = Duration::from_secs(3);
+const WANTED_FOR: Duration = Duration::from_secs(2 * 60);
+/// The most of it in one question: metamuse takes a larger one for a library
+/// being read, and answers it last.
+const WANTED_AT_ONCE: usize = 8;
+/// The most waited for together. The rest is reached in its turn.
+const MOST_WANTED: usize = 256;
+
+/// How long writes to the library have to stop for before it is asked about.
+const SETTLE: Duration = Duration::from_secs(5);
+
+static WANTED_MORE: LazyLock<Wake> = LazyLock::new(Wake::new);
+static WANTED: LazyLock<Mutex<Wanted>> = LazyLock::new(Mutex::default);
+static STARTED: AtomicBool = AtomicBool::new(false);
+
+type Subject = (GatheredKind, String);
+
+/// What pages are open on that is not whole, and until when it is asked for.
+#[derive(Default)]
+struct Wanted(HashMap<Subject, Instant>);
+
+impl Wanted {
+    fn add(&mut self, subject: Subject, now: Instant) {
+        if self.0.len() < MOST_WANTED || self.0.contains_key(&subject) {
+            self.0.insert(subject, now + WANTED_FOR);
+        }
+    }
+
+    fn current(&mut self, now: Instant) -> Vec<Subject> {
+        self.0.retain(|_, until| *until > now);
+        self.0.keys().cloned().collect()
+    }
+}
+
+/// Ask about this one ahead of the rest: somebody has its page open.
+pub fn want(kind: GatheredKind, uid: &str) {
+    WANTED.lock().add((kind, uid.to_owned()), Instant::now());
+    WANTED_MORE.bump();
+}
+
+/// Whether this machine asks a metamuse of its own. One that leaves it to the
+/// server it is signed in to does not.
+pub fn asks() -> bool {
+    Config::cached().metamuse.is_set() && metamuse::keeper().is_none()
+}
+
+/// What the thread is woken for.
+enum Rung {
+    Wanted,
+    Library,
+    Config,
+}
+
+/// Start asking, once for each process.
+pub fn start() {
+    if STARTED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("koan-gathered".into())
+        .spawn(|| {
+            crate::qos::set_current(crate::qos::Qos::Background);
+            run(crate::db::pool::shared())
+        });
+    if let Err(e) = spawned {
+        log::warn!("could not start gathering from metamuse: {e}");
+    }
+}
+
+fn run(pool: &Pool) {
+    if let Err(e) = pool
+        .get()
+        .and_then(|db| store::begin_gathered_era(&db.conn))
+    {
+        log::warn!("gathering from metamuse: {e}");
+    }
+    let (tx, rung) = mpsc::channel();
+    crate::signal::forward(&WANTED_MORE, tx.clone(), || Rung::Wanted);
+    crate::signal::forward(crate::signal::library_written(), tx.clone(), || {
+        Rung::Library
+    });
+    crate::signal::forward(crate::signal::config_changed(), tx, || Rung::Config);
+    // `None` with nothing more to ask until it is woken.
+    let mut next = Some(Instant::now());
+    let mut failed = false;
+    loop {
+        let wait = if asks() {
+            ask_for_pages(pool, &Config::cached().metamuse);
+            if next.is_some_and(|at| at <= Instant::now()) {
+                let asked = ask_the_next(pool, &Config::cached().metamuse);
+                failed = asked.is_err();
+                let rest = asked.unwrap_or_else(|e| {
+                    log::info!("gathering from metamuse: {e}");
+                    Some(AFTER_FAILURE)
+                });
+                next = rest.map(|rest| Instant::now() + rest);
+            }
+            let rest = next.map(|at| at.saturating_duration_since(Instant::now()));
+            if WANTED.lock().0.is_empty() {
+                rest
+            } else {
+                Some(rest.map_or(WANTED_AGAIN, |rest| rest.min(WANTED_AGAIN)))
+            }
+        } else {
+            next = Some(Instant::now());
+            None
+        };
+        let first = match wait {
+            Some(wait) => match rung.recv_timeout(wait) {
+                Ok(first) => Some(first),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            },
+            None => match rung.recv() {
+                Ok(first) => Some(first),
+                Err(_) => return,
+            },
+        };
+        for rung in first.into_iter().chain(rung.try_iter()) {
+            match rung {
+                Rung::Wanted => {}
+                // Not while metamuse is failing, which the library says
+                // nothing about.
+                Rung::Library if failed => {}
+                Rung::Library => {
+                    let settled = Instant::now() + SETTLE;
+                    next = Some(next.map_or(settled, |at| at.min(settled)));
+                }
+                Rung::Config => next = Some(Instant::now()),
+            }
+        }
+    }
+}
+
+/// Ask about what pages are waiting for.
+fn ask_for_pages(pool: &Pool, service: &MetamuseConfig) {
+    let wanted = WANTED.lock().current(Instant::now());
+    for kind in [GatheredKind::Artist, GatheredKind::Album] {
+        let uids: Vec<String> = wanted
+            .iter()
+            .filter(|(k, _)| *k == kind)
+            .map(|(_, uid)| uid.clone())
+            .collect();
+        for uids in uids.chunks(WANTED_AT_ONCE) {
+            match ask(pool, service, kind, uids) {
+                Ok(whole) => {
+                    let mut held = WANTED.lock();
+                    for uid in whole {
+                        held.0.remove(&(kind, uid));
+                    }
+                }
+                Err(e) => log::info!("gathering for a page: {e}"),
+            }
+        }
+    }
+}
+
+/// Ask about as many of those due as one question of each kind holds. Gives
+/// how long to leave it before the next, or `None` with an empty library.
+fn ask_the_next(pool: &Pool, service: &MetamuseConfig) -> Result<Option<Duration>, GatheredError> {
+    let now = crate::clock::unix_secs();
+    let unfinished = UNFINISHED_AGAIN.as_secs() as i64;
+    let finished = FINISHED_AGAIN.as_secs() as i64;
+    let mut any = false;
+    for kind in [GatheredKind::Artist, GatheredKind::Album] {
+        let due = store::gathered_due(
+            &pool.get()?.conn,
+            kind,
+            now - unfinished,
+            now - finished,
+            metamuse::MOST_REFS,
+        )?;
+        if due.is_empty() {
+            continue;
+        }
+        any = true;
+        match ask(pool, service, kind, &due) {
+            Ok(_) => {}
+            // Of one of them, without saying which.
+            Err(GatheredError::Metamuse(MetamuseError::Refused(why))) => {
+                log::warn!(
+                    "metamuse refused a question about {} {kind:?}s: {why}",
+                    due.len()
+                );
+                let db = pool.get()?;
+                for uid in &due {
+                    store::note_gathered_asked(&db.conn, kind, uid, now)?;
+                }
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    if any {
+        return Ok(Some(PACE));
+    }
+    let db = pool.get()?;
+    store::prune_gathered(&db.conn, now)?;
+    let next = store::gathered_next_due(&db.conn, unfinished, finished)?;
+    Ok(next.map(|at| Duration::from_secs((at - now).max(1) as u64)))
+}
+
+/// Ask about `uids` and keep the answers. Gives those there is no more to ask
+/// about: finished with, or no longer in the library.
+///
+/// Rings `gathered_awaited` too where somebody waits on one of them.
+fn ask(
+    pool: &Pool,
+    service: &MetamuseConfig,
+    kind: GatheredKind,
+    uids: &[String],
+) -> Result<Vec<String>, GatheredError> {
+    let mut answers: Vec<(String, Gathered)> = Vec::with_capacity(uids.len());
+    let mut whole = Vec::new();
+    match kind {
+        GatheredKind::Artist => {
+            let mut asked = Vec::with_capacity(uids.len());
+            for uid in uids {
+                let db = pool.get()?;
+                let Some(id) = store::gathered_subject(&db.conn, kind, uid)? else {
+                    whole.push(uid.clone());
+                    continue;
+                };
+                match artist_info::subject(&db.conn, id)? {
+                    Some(subject) if subject.who().may_be_asked() => {
+                        asked.push((uid.clone(), subject))
+                    }
+                    // Various Artists and the like, who are nobody.
+                    _ => answers.push((uid.clone(), Gathered::finished())),
+                }
+            }
+            let who: Vec<Who> = asked.iter().map(|(_, subject)| subject.who()).collect();
+            if !who.is_empty() {
+                let found = metamuse::gathered_artists(service, &who)?;
+                answers.extend(asked.iter().map(|(uid, _)| uid.clone()).zip(found));
+            }
+        }
+        GatheredKind::Album => {
+            let (mut asked, mut albums) = (Vec::new(), Vec::new());
+            for uid in uids {
+                let subject = {
+                    let db = pool.get()?;
+                    let Some(id) = store::gathered_subject(&db.conn, kind, uid)? else {
+                        whole.push(uid.clone());
+                        continue;
+                    };
+                    album_info::subject(&db.conn, id)?
+                };
+                match subject {
+                    Some(subject) => {
+                        asked.push(uid.clone());
+                        // Reads a file, so with no connection held.
+                        albums.push(subject.identified());
+                    }
+                    // By no artist.
+                    None => answers.push((uid.clone(), Gathered::finished())),
+                }
+            }
+            if !albums.is_empty() {
+                let found = metamuse::gathered_albums(service, &albums)?;
+                answers.extend(asked.into_iter().zip(found));
+            }
+        }
+    }
+    let now = crate::clock::unix_secs();
+    let db = pool.get()?;
+    let tx =
+        rusqlite::Transaction::new_unchecked(&db.conn, rusqlite::TransactionBehavior::Immediate)?;
+    let (mut news, mut awaited) = (false, false);
+    for (uid, gathered) in answers {
+        if store::store_gathered(&tx, kind, &uid, &gathered, now)? {
+            news = true;
+            awaited |= WANTED.lock().0.contains_key(&(kind, uid.clone()));
+        }
+        if gathered.complete {
+            whole.push(uid);
+        }
+    }
+    tx.commit().map_err(DbError::from)?;
+    if news {
+        crate::signal::gathered_written().bump();
+    }
+    if awaited {
+        crate::signal::gathered_awaited().bump();
+    }
+    Ok(whole)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+
+    use super::*;
+
+    /// A metamuse giving `answers` in turn, and the questions it was asked.
+    fn metamuse(
+        answers: Vec<serde_json::Value>,
+    ) -> (
+        MetamuseConfig,
+        std::thread::JoinHandle<Vec<serde_json::Value>>,
+    ) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let asked = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for answer in answers {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(socket.try_clone().unwrap());
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = line.split_once(':')
+                        && name.eq_ignore_ascii_case("content-length")
+                    {
+                        length = value.trim().parse().unwrap();
+                    }
+                }
+                let mut body = vec![0; length];
+                reader.read_exact(&mut body).unwrap();
+                asked.push(serde_json::from_slice(&body).unwrap());
+                let answer = answer.to_string();
+                write!(
+                    socket,
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\
+                     content-length: {}\r\nconnection: close\r\n\r\n{answer}",
+                    answer.len()
+                )
+                .unwrap();
+            }
+            asked
+        });
+        (
+            MetamuseConfig {
+                url,
+                key: String::new(),
+                ..Default::default()
+            },
+            asked,
+        )
+    }
+
+    fn library() -> (tempfile::TempDir, Pool) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("koan.db");
+        let db = crate::db::connection::Database::open(&path).unwrap();
+        crate::db::schema::create_tables(&db.conn).unwrap();
+        db.conn
+            .execute_batch(
+                "INSERT INTO artists (id, name, uid, mbid) VALUES
+                     (1, 'Low', 'low', 'mbid-low'), (2, 'Various Artists', 'va', NULL);
+                 INSERT INTO albums (id, title, artist_id, uid) VALUES (1, 'Trust', 1, 'trust');",
+            )
+            .unwrap();
+        (dir, Pool::new(path))
+    }
+
+    fn found(entity: serde_json::Value, retry: Option<u64>) -> serde_json::Value {
+        serde_json::json!({ "data": { "found": [{ "retryAfterMs": retry, "entity": entity }] } })
+    }
+
+    fn review() -> serde_json::Value {
+        serde_json::json!({
+            "reviews": [{ "publication": "Q", "url": "https://q" }],
+            "controversies": [],
+        })
+    }
+
+    #[test]
+    fn the_library_is_asked_about_and_the_answers_kept() {
+        let (_dir, pool) = library();
+        let (service, asked) = metamuse(vec![
+            found(serde_json::Value::Null, None),
+            found(review(), Some(5000)),
+        ]);
+        assert_eq!(ask_the_next(&pool, &service).unwrap(), Some(PACE));
+        // Nobody is asked about who is nobody.
+        let asked = asked.join().unwrap();
+        assert_eq!(
+            asked[0]["variables"]["about"],
+            serde_json::json!([{ "mbid": "mbid-low" }])
+        );
+        assert_eq!(asked[0]["variables"]["wait"], 0);
+        assert_eq!(asked[1]["variables"]["about"][0]["title"], "Trust");
+
+        let db = pool.get().unwrap();
+        let held = |kind, uid| store::gathered_of(&db.conn, kind, uid).unwrap().unwrap();
+        for uid in ["low", "va"] {
+            assert_eq!(held(GatheredKind::Artist, uid), Gathered::finished());
+        }
+        let trust = held(GatheredKind::Album, "trust");
+        assert_eq!((trust.reviews.len(), trust.complete), (1, false));
+        // Nothing is due again so soon, so metamuse, now gone, is not asked.
+        let rest = ask_the_next(&pool, &service).unwrap().unwrap();
+        assert!(rest > UNFINISHED_AGAIN / 2, "{rest:?}");
+    }
+
+    /// One nobody can be asked about, or that metamuse refuses, does not hold
+    /// up the rest of the library.
+    #[test]
+    fn what_cannot_be_asked_about_is_passed_over() {
+        let (_dir, pool) = library();
+        let db = pool.get().unwrap();
+        db.conn
+            .execute_batch(
+                "INSERT INTO albums (id, title, uid) VALUES (2, 'By nobody', 'by-nobody');
+                 INSERT INTO artists (id, name, uid) VALUES (3, printf('%.600c', 'x'), 'long');",
+            )
+            .unwrap();
+        let refused = serde_json::json!({ "errors": [{ "message": "no" }] });
+        let (service, asked) = metamuse(vec![refused, found(review(), None)]);
+        ask_the_next(&pool, &service).unwrap();
+        let asked = asked.join().unwrap();
+        assert_eq!(asked[0]["variables"]["about"].as_array().unwrap().len(), 1);
+        assert_eq!(asked[1]["variables"]["about"].as_array().unwrap().len(), 1);
+        let held = |kind, uid| store::gathered_of(&db.conn, kind, uid).unwrap();
+        assert!(held(GatheredKind::Album, "trust").unwrap().complete);
+        assert!(held(GatheredKind::Album, "by-nobody").unwrap().complete);
+        // Asked about again in its turn, and not at once.
+        assert!(ask_the_next(&pool, &service).unwrap().unwrap() > PACE);
+    }
+
+    #[test]
+    fn what_is_wanted_is_asked_about_until_it_is_whole() {
+        let (_dir, pool) = library();
+        let (service, asked) = metamuse(vec![
+            found(serde_json::Value::Null, Some(1000)),
+            found(review(), None),
+        ]);
+        let ask = |uids: &[&str]| {
+            let uids: Vec<String> = uids.iter().map(|u| (*u).to_owned()).collect();
+            ask(&pool, &service, GatheredKind::Album, &uids).unwrap()
+        };
+        assert_eq!(ask(&["trust"]), [""; 0]);
+        assert_eq!(ask(&["trust"]), ["trust"]);
+        asked.join().unwrap();
+        assert_eq!(ask(&["gone"]), ["gone"], "no longer in the library");
+    }
+
+    #[test]
+    fn a_page_closed_long_ago_is_no_longer_waited_for() {
+        let mut wanted = Wanted::default();
+        let now = Instant::now();
+        let low = (GatheredKind::Artist, "low".to_owned());
+        wanted.add(low.clone(), now);
+        assert_eq!(wanted.current(now), [low]);
+        assert_eq!(wanted.current(now + WANTED_FOR), []);
+        for n in 0..MOST_WANTED + 10 {
+            wanted.add((GatheredKind::Artist, n.to_string()), now);
+        }
+        assert_eq!(wanted.current(now).len(), MOST_WANTED);
+    }
+}

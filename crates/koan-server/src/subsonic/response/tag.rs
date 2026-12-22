@@ -52,6 +52,7 @@ tags! {
     KoanChanges = "koanChanges",
     KoanCommand = "koanCommand",
     KoanGathered = "koanGathered",
+    KoanGatheredChanges = "koanGatheredChanges",
     Review = "review",
     Picture = "picture",
     Controversy = "controversy",

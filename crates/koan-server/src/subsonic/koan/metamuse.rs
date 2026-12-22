@@ -4,6 +4,7 @@
 use koan_core::album_info::AlbumInfo;
 use koan_core::artist_info::ArtistInfo;
 use koan_core::config::Config;
+use koan_core::db::queries::gathered as store;
 use koan_core::remote::metamuse::{self, Who};
 
 use super::*;
@@ -269,7 +270,87 @@ pub(in crate::subsonic) async fn koan_gathered(
     .await
 }
 
+/// The most artists and albums in one answer.
+const GATHERED_PAGE: usize = 200;
+
+/// What was gathered about the server's artists and albums after `since`, or
+/// all of it from the beginning, a page at a time.
+pub(in crate::subsonic) async fn koan_gathered_changes(
+    State(state): State<Arc<AppState>>,
+    RawQuery(raw): RawQuery,
+) -> Response {
+    offload_response(move || {
+        let params = RawParams::parse(raw.as_deref());
+        respond_db_caller(&state, &params.auth(), Role::Readonly, |db, _, b| {
+            let _snapshot = db
+                .conn
+                .unchecked_transaction()
+                .map_err(|e| SubsonicError::internal(e.to_string()))?;
+            let since = params.get("since").and_then(|since| since.parse().ok());
+            let page = store::gathered_after(&db.conn, since.as_ref(), GATHERED_PAGE)
+                .map_err(|e| SubsonicError::internal(e.to_string()))?;
+            let version = page.position.map(|at| at.to_string());
+            Ok(b.child(
+                XmlNode::new(Tag::KoanGatheredChanges)
+                    .attr_opt("version", version.as_deref())
+                    .attr_bool("more", page.more)
+                    .list(
+                        Tag::Entry,
+                        page.rows.iter().map(|row| {
+                            gathered_onto(XmlNode::new(Tag::Entry), &row.gathered)
+                                .attr("id", &row.uid)
+                                .attr("kind", row.kind.as_str())
+                        }),
+                    ),
+            ))
+        })
+    })
+    .await
+}
+
+/// What is held about one of the server's artists or albums, at once. Where
+/// that is not whole, the rest is asked for ahead of others and reaches the
+/// caller as any change does.
+pub(in crate::subsonic) async fn koan_gathered_of(
+    State(state): State<Arc<AppState>>,
+    RawQuery(raw): RawQuery,
+) -> Response {
+    offload_response(move || {
+        let params = RawParams::parse(raw.as_deref());
+        respond_db_caller(&state, &params.auth(), Role::Readonly, |db, _, b| {
+            let uid = params
+                .get("id")
+                .ok_or_else(|| SubsonicError::missing_param("id"))?;
+            let kind = match resolve_entity(db, uid)? {
+                (Some(EntityKind::Artist), _) => store::GatheredKind::Artist,
+                (Some(EntityKind::Album), _) => store::GatheredKind::Album,
+                _ => return Err(SubsonicError::bad_param("id")),
+            };
+            let held = store::gathered_of(&db.conn, kind, uid)
+                .map_err(|e| SubsonicError::internal(e.to_string()))?;
+            let held = match held {
+                Some(held) if held.complete => held,
+                // Nobody to ask: what is held is all there will be.
+                held if !koan_core::gathered::fill::asks() => metamuse::Gathered {
+                    complete: true,
+                    ..held.unwrap_or_default()
+                },
+                held => {
+                    koan_core::gathered::fill::want(kind, uid);
+                    held.unwrap_or_default()
+                }
+            };
+            Ok(b.child(gathered_node(&held)))
+        })
+    })
+    .await
+}
+
 fn gathered_node(gathered: &metamuse::Gathered) -> XmlNode {
+    gathered_onto(XmlNode::new(Tag::KoanGathered), gathered)
+}
+
+fn gathered_onto(node: XmlNode, gathered: &metamuse::Gathered) -> XmlNode {
     let reviews = gathered.reviews.iter().map(|r| {
         XmlNode::new(Tag::Review)
             .attr("publication", &r.publication)
@@ -298,8 +379,7 @@ fn gathered_node(gathered: &metamuse::Gathered) -> XmlNode {
             .attr("source", &c.source)
             .attr("url", &c.url)
     });
-    XmlNode::new(Tag::KoanGathered)
-        .attr_bool("complete", gathered.complete)
+    node.attr_bool("complete", gathered.complete)
         .list(Tag::Review, reviews)
         .list(Tag::Picture, pictures)
         .list(Tag::Controversy, controversies)
@@ -375,6 +455,121 @@ mod tests {
         let sent = super::gathered_node(&gathered).to_json_value();
         let read: Gathered = serde_json::from_value(sent).unwrap();
         assert_eq!(read, gathered);
+    }
+
+    /// A device's copy follows its server's: from the beginning, in pages, and
+    /// then what changed alone.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_device_keeps_a_copy_of_what_its_server_gathered() {
+        use koan_core::db::connection::Database;
+        use koan_core::db::pool::Pool;
+        use koan_core::db::queries::gathered::{self as store, GatheredKind};
+        use koan_core::remote::client::SubsonicClient;
+
+        let (state, dir) = test_state();
+        let server = Database::open(state.pool.path()).unwrap();
+        let say = |server: &Database, uid: &str, text: &str, complete: bool| {
+            let gathered = Gathered {
+                controversies: vec![Controversy {
+                    heading: "H".into(),
+                    text: text.into(),
+                    source: "S".into(),
+                    url: "https://s".into(),
+                }],
+                complete,
+                ..Default::default()
+            };
+            store::store_gathered(&server.conn, GatheredKind::Artist, uid, &gathered, 1).unwrap();
+        };
+        let many = super::GATHERED_PAGE as i64 + 5;
+        for n in 0..many {
+            say(&server, &format!("artist-{n}"), "first", false);
+        }
+        store::store_gathered(
+            &server.conn,
+            GatheredKind::Album,
+            "nothing-known",
+            &Gathered::finished(),
+            1,
+        )
+        .unwrap();
+        let url = serve(state).await;
+        let path = dir.path().join("device.db");
+        let device = Database::open(&path).unwrap();
+        koan_core::db::schema::create_tables(&device.conn).unwrap();
+        tokio::task::spawn_blocking(move || {
+            let client = SubsonicClient::new(&url, "testuser", "testpass");
+            let pool = Pool::new(path);
+            let at = || {
+                store::gathered_position(&server.conn)
+                    .unwrap()
+                    .unwrap()
+                    .to_string()
+            };
+            let follow = |version: &str| {
+                koan_core::gathered::follow(&pool, &client, &url, "testuser", version).unwrap()
+            };
+            let held = |kind, uid: &str| store::gathered_of(&device.conn, kind, uid).unwrap();
+            let count = || -> i64 {
+                device
+                    .conn
+                    .query_row("SELECT COUNT(*) FROM gathered", [], |r| r.get(0))
+                    .unwrap()
+            };
+
+            assert!(follow(&at()));
+            assert_eq!(count(), many + 1);
+            assert_eq!(
+                held(GatheredKind::Album, "nothing-known"),
+                Some(Gathered::finished())
+            );
+            assert!(!follow(&at()), "there already");
+            let before = at();
+
+            say(&server, "artist-3", "better", true);
+            assert!(follow(&at()));
+            let better = held(GatheredKind::Artist, "artist-3").unwrap();
+            assert_eq!(better.controversies[0].text, "better");
+            assert!(better.complete);
+            assert!(!follow(&before), "late news takes nothing back");
+
+            // The server's database is replaced by a backup's.
+            server
+                .conn
+                .execute_batch("UPDATE gathered_eras SET mark = 'restored'")
+                .unwrap();
+            device.conn.execute("DELETE FROM gathered", []).unwrap();
+            follow(&at());
+            assert_eq!(count(), many + 1, "read again from the beginning");
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn what_is_held_is_answered_at_once_and_by_the_servers_own_id() {
+        let (state, _dir) = test_state();
+        seed_data(&state);
+        let uid: String = {
+            let db = koan_core::db::connection::Database::open(state.pool.path()).unwrap();
+            db.conn
+                .query_row("SELECT uid FROM albums LIMIT 1", [], |r| r.get(0))
+                .unwrap()
+        };
+        let app = build_test_router(state);
+        let ask = |id: String| {
+            let app = app.clone();
+            async move {
+                let path = format!("/rest/koanGatheredOf?{MATE}&id={id}");
+                let (_, body) = get_response(app, &path).await;
+                let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+                v["subsonic-response"].clone()
+            }
+        };
+        let v = ask(uid).await;
+        assert_eq!(v["koanGathered"]["complete"], true, "nobody to ask: {v}");
+        let v = ask(uuid::Uuid::now_v7().to_string()).await;
+        assert_eq!(v["error"]["code"], 70, "{v}");
     }
 
     #[tokio::test]

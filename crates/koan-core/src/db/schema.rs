@@ -2,7 +2,7 @@ use rusqlite::Connection;
 
 /// Bumped whenever the schema changes. Stored in `PRAGMA user_version` so an
 /// older build refuses a database it does not understand rather than writing to it.
-pub const SCHEMA_VERSION: i64 = 37;
+pub const SCHEMA_VERSION: i64 = 38;
 
 /// Create all tables. Idempotent — safe to call on every startup.
 pub fn create_tables(conn: &Connection) -> rusqlite::Result<()> {
@@ -631,6 +631,7 @@ fn upgrade(conn: &Connection, found: i64) -> rusqlite::Result<()> {
     // deriving writes their credits.
     conn.execute_batch(CREDIT_TABLES)?;
     conn.execute_batch(SESSION_TABLES)?;
+    conn.execute_batch(crate::db::queries::gathered::GATHERED_TABLES)?;
     apply_migrations(conn, found)?;
     // After the migrations: rebuilding `play_history` drops its triggers.
     //
@@ -650,6 +651,7 @@ fn upgrade(conn: &Connection, found: i64) -> rusqlite::Result<()> {
     cascade_orphans(conn)?;
     refuse_dangling_references(conn)?;
     crate::db::queries::changes::restart_change_log(conn)?;
+    crate::db::queries::gathered::watch_gathered(conn)?;
     // The account tables are `koan-auth`'s, versioned apart: made above as
     // they were before they moved, which its first version adopts as they
     // are, and changed only by its own migrations since.
@@ -887,6 +889,9 @@ const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
     // (`koanChanges`). Read only beside a `library_version`, so whatever
     // clears that to have the library walked clears this.
     ("remote_servers", "library_cursor", "TEXT"),
+    // How far this copy has read what the server gathered; see
+    // `queries::gathered`.
+    ("remote_servers", "gathered_cursor", "TEXT"),
     // OAuth grants, for reuse detection; see `queries::auth::revoke_replayed_grant`.
     ("refresh_tokens", "grant_id", "TEXT"),
     ("refresh_tokens", "client_name", "TEXT"),

@@ -134,6 +134,19 @@ pub fn library_written() -> &'static Wake {
     WAKE.get_or_init(Wake::new)
 }
 
+/// Rung when what is gathered about artists and albums changed here
+/// (`queries::gathered`).
+pub fn gathered_written() -> &'static Wake {
+    static WAKE: OnceLock<Wake> = OnceLock::new();
+    WAKE.get_or_init(Wake::new)
+}
+
+/// Rung beside `gathered_written` when a page somewhere waits on the change.
+pub fn gathered_awaited() -> &'static Wake {
+    static WAKE: OnceLock<Wake> = OnceLock::new();
+    WAKE.get_or_init(Wake::new)
+}
+
 /// Send `message` down `tx` each time `wake` rings, from a thread parked on it,
 /// for a waiter that has other things to hear on the same channel. The
 /// generation is taken now, so a ring before the thread starts still arrives.

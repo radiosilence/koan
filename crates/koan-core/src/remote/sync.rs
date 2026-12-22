@@ -3478,8 +3478,24 @@ mod tests {
             ))
             .unwrap();
         assert_eq!(titles().len(), 3);
+        use queries::gathered::{self, GatheredKind};
+        let uid_of = |of: &str| -> String {
+            let sql = format!(
+                "SELECT uid FROM artists WHERE id = (SELECT artist_id FROM tracks WHERE {of} LIMIT 1)"
+            );
+            db.conn.query_row(&sql, [], |r| r.get(0)).unwrap()
+        };
+        let (ours, theirs) = (uid_of("remote_id IS NULL"), uid_of("remote_id = 'sa0000'"));
+        assert_ne!(ours, theirs);
+        let nothing = crate::remote::metamuse::Gathered::finished();
+        for uid in [&ours, &theirs] {
+            gathered::store_gathered(&db.conn, GatheredKind::Artist, uid, &nothing, 1).unwrap();
+        }
 
         forget_server(&db, &cfg).unwrap();
+        let gathered = |uid| gathered::gathered_of(&db.conn, GatheredKind::Artist, uid).unwrap();
+        assert_eq!(gathered(&ours), Some(nothing));
+        assert_eq!(gathered(&theirs), None, "that of the server's goes with it");
         assert_eq!(titles(), vec!["Local Song"], "local files stay");
         assert_eq!(
             std::fs::read_dir(&cache).unwrap().count(),

@@ -123,6 +123,12 @@ pub const METAMUSE: &str = "koanMetamuse";
 /// artist or album, which is reviews, pictures and controversies. See
 /// `crate::gathered`.
 pub const GATHERED: &str = "koanGathered";
+/// The server keeps what its metamuse gathers about its artists and albums,
+/// for a device to hold a copy of: `/rest/koanGatheredChanges` says what
+/// changed since a position, `LinkCommand::GatheredVersion` when there is
+/// more, and `/rest/koanGatheredOf` asks for one ahead of the rest. See
+/// `crate::gathered`.
+pub const GATHERED_FEED: &str = "koanGatheredFeed";
 /// What changed in the library since a version: `/rest/koanChanges`, so a
 /// sync fetches that rather than walking every album and song. See
 /// `remote::sync::sync_changes`.

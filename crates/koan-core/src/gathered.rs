@@ -2,15 +2,24 @@
 //! their pages open with (`artist_info`, `album_info`): reviews, further
 //! pictures, controversies.
 //!
-//! Asked for as a page opens and kept nowhere here. metamuse holds it already
-//! and answers at once with what it has, and a second copy would only go stale.
-//! The question goes to the signed-in server where that keeps metamuse
-//! (`koanGathered`), else to this device's own.
+//! A koan server asks metamuse about its whole library ahead of time (`fill`)
+//! and keeps the answers (`queries::gathered`). A device signed in to it holds
+//! a copy, brought up to date as the server says there is more (`follow`), and
+//! a page is drawn from that. Where the copy has nothing, or not all, the
+//! server is asked for that one: it answers at once with what it holds, looks
+//! for the rest, and what it finds comes as any other change.
+//!
+//! Music no such server holds is asked about as its page opens and kept
+//! nowhere: through the server where it keeps metamuse (`koanGathered`), else
+//! of this device's own.
+
+pub mod fill;
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -18,7 +27,8 @@ use thiserror::Error;
 use crate::config::Config;
 use crate::db::connection::DbError;
 use crate::db::pool::Pool;
-use crate::remote::client::SubsonicError;
+use crate::db::queries::gathered::{self as store, GatheredKind};
+use crate::remote::client::{SubsonicClient, SubsonicError};
 use crate::remote::metamuse::{self, About, Controversy, Gathered, MetamuseError, Review};
 use crate::remote::wikimedia;
 use crate::{album_info, artist_info};
@@ -44,6 +54,8 @@ pub enum GatheredError {
     Http(#[from] reqwest::Error),
     #[error("picture: {0}")]
     Io(#[from] std::io::Error),
+    #[error("the network is metered, or the device is saving power")]
+    Constrained,
     #[error("a picture of more than {MAX_BYTES} bytes")]
     TooLarge,
 }
@@ -76,6 +88,11 @@ pub struct Picture {
 /// Pictures of the artist, the one that heads their page first, and what
 /// controversies are written up.
 pub fn artist(pool: &Pool, artist_id: i64) -> Result<Found, GatheredError> {
+    if let Some(gathered) = kept(pool, GatheredKind::Artist, artist_id)? {
+        let held = artist_info::cached(&pool.get()?.conn, artist_id)?;
+        let heading = held.and_then(|held| held.image_url);
+        return Ok(found(gathered, heading.as_deref()));
+    }
     let subject = artist_info::subject(&pool.get()?.conn, artist_id)?;
     let Some(subject) = subject else {
         return Ok(nothing());
@@ -90,6 +107,11 @@ pub fn artist(pool: &Pool, artist_id: i64) -> Result<Found, GatheredError> {
 
 /// Reviews of the album. Its cover is the library's own, so no pictures.
 pub fn album(pool: &Pool, album_id: i64) -> Result<Found, GatheredError> {
+    if let Some(gathered) = kept(pool, GatheredKind::Album, album_id)? {
+        let mut found = found(gathered, None);
+        found.pictures.clear();
+        return Ok(found);
+    }
     let subject = album_info::subject(&pool.get()?.conn, album_id)?;
     let Some(subject) = subject else {
         return Ok(nothing());
@@ -97,6 +119,277 @@ pub fn album(pool: &Pool, album_id: i64) -> Result<Found, GatheredError> {
     let mut found = found(ask(&About::Album(&subject.identified()))?, None);
     found.pictures.clear();
     Ok(found)
+}
+
+/// How this device stands to the server it is signed in to.
+enum Server {
+    /// It keeps what it gathers for its devices.
+    Keeps(std::sync::Arc<SubsonicClient>),
+    /// It has not answered since the app started.
+    Unknown,
+    /// There is none, or it does not.
+    None,
+}
+
+fn server() -> Server {
+    if let Some(server) = metamuse::keeper() {
+        let feeds = crate::remote::profile::probed(server.auth())
+            .is_some_and(|p| p.offers(crate::remote::profile::GATHERED_FEED));
+        return if feeds {
+            Server::Keeps(server)
+        } else {
+            Server::None
+        };
+    }
+    let cfg = Config::cached();
+    let unknown = cfg.remote.enabled
+        && crate::helpers::subsonic_client(&cfg)
+            .is_some_and(|client| crate::remote::profile::probed(client.auth()).is_none());
+    if unknown {
+        Server::Unknown
+    } else {
+        Server::None
+    }
+}
+
+/// What this copy, or else the server it is of, holds. `None` for music that is
+/// not from a server keeping it, and where this machine is not that server.
+fn kept(pool: &Pool, kind: GatheredKind, id: i64) -> Result<Option<Gathered>, GatheredError> {
+    let server = server();
+    let remote = !matches!(server, Server::None);
+    let Some(uid) = store::gathered_uid(&pool.get()?.conn, kind, id, remote)? else {
+        return Ok(None);
+    };
+    let held = store::gathered_of(&pool.get()?.conn, kind, &uid)?;
+    let server = match server {
+        Server::None => return Ok(held.filter(|held| held.complete)),
+        // It may have more once it answers.
+        Server::Unknown => return Ok(Some(held.unwrap_or_default())),
+        Server::Keeps(server) => server,
+    };
+    if let Some(held) = &held
+        && held.complete
+    {
+        return Ok(Some(held.clone()));
+    }
+    match (server.koan_gathered_of(&uid), held) {
+        // Not this one, as when the copy is behind the server's library.
+        (Err(SubsonicError::Api { .. }), None) => Ok(None),
+        (Err(e), None) => Err(e.into()),
+        (Err(_), Some(held)) => Ok(Some(held)),
+        // The copy may be ahead: it was brought up to date meanwhile.
+        (Ok(now), Some(held)) if now.is_empty() && !now.complete => Ok(Some(held)),
+        (Ok(now), _) => {
+            // Where the copy missed it, as when what it was asked by changed
+            // here after the server had asked again.
+            if now.complete {
+                let db = pool.get()?;
+                let tx = crate::db::queries::write_transaction(&db.conn)?;
+                store::store_gathered(&tx, kind, &uid, &now, crate::clock::unix_secs())?;
+                tx.commit()?;
+            }
+            Ok(Some(now))
+        }
+    }
+}
+
+/// Have what is gathered about this one asked for again, for somebody who has
+/// just had it looked up afresh. What is held is shown meanwhile.
+pub fn look_again(pool: &Pool, kind: GatheredKind, id: i64) -> Result<(), GatheredError> {
+    let db = pool.get()?;
+    for remote in [false, true] {
+        if let Some(uid) = store::gathered_uid(&db.conn, kind, id, remote)? {
+            store::unsettle_gathered(&db.conn, kind, &uid)?;
+            if !remote && fill::asks() {
+                fill::want(kind, &uid);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Tells one answer about an artist or album from the next: see `wait`.
+pub fn mark(pool: &Pool, kind: GatheredKind, id: i64) -> Result<i64, GatheredError> {
+    let db = pool.get()?;
+    let remote = !matches!(server(), Server::None);
+    Ok(match store::gathered_uid(&db.conn, kind, id, remote)? {
+        Some(uid) => store::gathered_seq(&db.conn, kind, &uid)?,
+        None => 0,
+    })
+}
+
+/// Return once there is news of this one since `mark` gave `seen`, or after
+/// `at_most`. Changes to others are not news.
+pub fn wait(
+    pool: &Pool,
+    kind: GatheredKind,
+    id: i64,
+    seen: i64,
+    at_most: Duration,
+) -> Result<(), GatheredError> {
+    let written = crate::signal::gathered_written();
+    let until = Instant::now() + at_most;
+    loop {
+        // Before the mark is read, so that a write after it rings.
+        let generation = written.generation();
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() || mark(pool, kind, id)? != seen {
+            return Ok(());
+        }
+        written.wait_until(generation, left);
+    }
+}
+
+/// Whether this front end shows any of it. One that does not is not sent it.
+static SHOWN: AtomicBool = AtomicBool::new(false);
+
+/// Said by a front end that shows what is gathered, before it links.
+pub fn show() {
+    SHOWN.store(true, Ordering::Relaxed);
+}
+
+pub(crate) fn shown() -> bool {
+    SHOWN.load(Ordering::Relaxed)
+}
+
+/// Bring this copy of what `client`'s server gathered to `version`, where the
+/// server says it is. True when anything was read.
+///
+/// Each page is kept with the position it ends on, so one cut short goes on
+/// from there.
+pub fn follow(
+    pool: &Pool,
+    client: &SubsonicClient,
+    url: &str,
+    username: &str,
+    version: &str,
+) -> Result<bool, GatheredError> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut since = store::gathered_cursor(&pool.get()?.conn, url)?;
+    if since.as_deref() == Some(version) {
+        return Ok(false);
+    }
+    let mut any = false;
+    loop {
+        // Goes on from here once it may.
+        if crate::remote::covers::constrained() {
+            return Err(GatheredError::Constrained);
+        }
+        let page = client.koan_gathered_changes(since.as_deref())?;
+        let now = crate::clock::unix_secs();
+        {
+            let db = pool.get()?;
+            let tx = crate::db::queries::write_transaction(&db.conn)?;
+            for entry in &page.entry {
+                // A kind from a later server is passed over.
+                if let Some(kind) = GatheredKind::parse(&entry.kind) {
+                    any |= store::store_gathered(&tx, kind, &entry.id, &entry.gathered, now)?;
+                }
+            }
+            store::set_gathered_cursor(&tx, url, username, page.version.as_deref())?;
+            tx.commit()?;
+        }
+        if !page.entry.is_empty() {
+            crate::signal::gathered_written().bump();
+        }
+        if !page.more || page.version == since {
+            return Ok(any);
+        }
+        since = page.version;
+    }
+}
+
+/// Where the server last said it is, until this copy is there too, and whether
+/// a thread is bringing it there.
+static AHEAD: Mutex<(Option<String>, bool)> = Mutex::new((None, false));
+
+/// After a page could not be read, the next try, and longer each time. Past
+/// the last it is left until the server says more or the device links again.
+const TRY_AGAIN: [Duration; 5] = [
+    Duration::from_secs(5),
+    Duration::from_secs(30),
+    Duration::from_secs(2 * 60),
+    Duration::from_secs(10 * 60),
+    Duration::from_secs(30 * 60),
+];
+
+/// `follow`, of the server this device is signed in to.
+pub(crate) fn follow_in_background(version: String) {
+    AHEAD.lock().unwrap_or_else(|e| e.into_inner()).0 = Some(version);
+    catch_up();
+}
+
+/// Go on with what a metered network or a failure left unread, if anything.
+pub(crate) fn catch_up() {
+    {
+        let mut ahead = AHEAD.lock().unwrap_or_else(|e| e.into_inner());
+        if ahead.0.is_none() || ahead.1 || crate::remote::covers::constrained() {
+            return;
+        }
+        ahead.1 = true;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("koan-gathered".into())
+        .spawn(|| {
+            crate::qos::set_current(crate::qos::Qos::Background);
+            read_what_is_ahead();
+        });
+    if let Err(e) = spawned {
+        log::warn!("reading what the server gathered: {e}");
+        AHEAD.lock().unwrap_or_else(|e| e.into_inner()).1 = false;
+    }
+}
+
+fn read_what_is_ahead() {
+    let mut tries = TRY_AGAIN.iter();
+    loop {
+        let version = {
+            let mut ahead = AHEAD.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(version) = ahead.0.clone() else {
+                ahead.1 = false;
+                return;
+            };
+            version
+        };
+        let cfg = Config::cached();
+        let read = match crate::helpers::subsonic_client(&cfg) {
+            Some(client) => follow(
+                crate::db::pool::shared(),
+                &client,
+                &cfg.remote.url,
+                &cfg.remote.username,
+                &version,
+            ),
+            // Signed out: there is nothing to be behind.
+            None => Ok(false),
+        };
+        let rest = match read {
+            Ok(_) => {
+                tries = TRY_AGAIN.iter();
+                let mut ahead = AHEAD.lock().unwrap_or_else(|e| e.into_inner());
+                // Unless it has said more since.
+                if ahead.0.as_ref() == Some(&version) {
+                    ahead.0 = None;
+                }
+                continue;
+            }
+            Err(GatheredError::Constrained) => None,
+            Err(e) => {
+                log::info!("reading what the server gathered: {e}");
+                tries.next()
+            }
+        };
+        let Some(rest) = rest else {
+            AHEAD.lock().unwrap_or_else(|e| e.into_inner()).1 = false;
+            // The network may have been let go between the two.
+            if !crate::remote::covers::constrained() && tries.len() > 0 {
+                catch_up();
+            }
+            return;
+        };
+        std::thread::sleep(*rest);
+    }
 }
 
 fn nothing() -> Found {
@@ -282,6 +575,43 @@ mod tests {
         // Deezer's differ only before the name.
         let deezer = "https://cdn-images.dzcdn.net/images/artist/0d/500x500-0.jpg";
         assert_eq!(identity(deezer), deezer);
+    }
+
+    /// Looked up again, an answer that was finished is unfinished until the
+    /// next, which is then news even where it says the same.
+    #[test]
+    fn what_is_looked_at_again_is_asked_about_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("koan.db");
+        let db = crate::db::connection::Database::open(&path).unwrap();
+        crate::db::schema::create_tables(&db.conn).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO artists (id, name, uid) VALUES (1, 'Low', 'low')",
+                [],
+            )
+            .unwrap();
+        let pool = Pool::new(path);
+        let kind = GatheredKind::Artist;
+        let answer = Gathered {
+            pictures: vec![at("https://i/a.jpg", None)],
+            ..Gathered::finished()
+        };
+        let now = crate::clock::unix_secs();
+        store::store_gathered(&db.conn, kind, "low", &answer, now).unwrap();
+        assert_eq!(
+            store::gathered_due(&db.conn, kind, now - 9, now - 9, 9).unwrap(),
+            [""; 0]
+        );
+
+        look_again(&pool, kind, 1).unwrap();
+        let held = store::gathered_of(&db.conn, kind, "low").unwrap().unwrap();
+        assert!(held.says_the_same(&answer) && !held.complete);
+        assert_eq!(
+            store::gathered_due(&db.conn, kind, now - 9, now - 9, 9).unwrap(),
+            ["low"]
+        );
+        assert!(store::store_gathered(&db.conn, kind, "low", &answer, now).unwrap());
     }
 
     #[test]
