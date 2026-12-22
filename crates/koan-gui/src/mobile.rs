@@ -1329,27 +1329,30 @@ fn under_bar(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
+    let over = div()
+        .id("phone-bar")
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .flex()
+        .flex_col()
+        .map(|bar| crate::components::over_pages(bar, cx))
+        .pt(status)
+        .child(crate::components::Frost::bar())
+        .when(live, |d| d.child(crate::components::bar_probe()))
+        .child(bar)
+        .children(notices.map(crate::components::BarNotices::new));
+    // What lies under the bar is told of the page in front alone.
+    let over = if live {
+        crate::components::OnPicture::bar(over, window, cx).into_any_element()
+    } else {
+        over.into_any_element()
+    };
     div()
         .relative()
         .size_full()
         .child(page)
-        .child(crate::components::OnPicture::bar(
-            div()
-                .id("phone-bar")
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .flex()
-                .flex_col()
-                .map(|bar| crate::components::over_pages(bar, cx))
-                .pt(status)
-                .child(crate::components::Frost::bar())
-                .when(live, |d| d.child(crate::components::bar_probe()))
-                .child(bar)
-                .children(notices),
-            window,
-            cx,
-        ))
+        .child(over)
         .into_any_element()
 }

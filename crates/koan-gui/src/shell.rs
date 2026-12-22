@@ -937,8 +937,11 @@ impl Render for Shell {
                                     .child(crate::components::Frost::bar())
                                     .child(crate::components::bar_probe())
                                     .child(self.toolbar(window, cx))
-                                    .child(self.banner.clone())
-                                    .child(self.output_wait.clone()),
+                                    .child(crate::components::BarNotices::new(
+                                        div()
+                                            .child(self.banner.clone())
+                                            .child(self.output_wait.clone()),
+                                    )),
                                 window,
                                 cx,
                             ))

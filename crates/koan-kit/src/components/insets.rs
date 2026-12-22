@@ -19,7 +19,7 @@ use gpui::{
 
 use super::{Animated, AnimatedQuad, CursorSpot, Ease, SHADED, ScrollSource, ShaderProgram};
 use crate::theme::tokens::Motion;
-use crate::theme::{Look, drawn_on};
+use crate::theme::{Look, drawing_on, drawn_on};
 
 /// Which of the system's insets content keeps clear of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,15 +76,17 @@ struct Edges {
     page: Option<u64>,
     under: (bool, bool),
     /// The bar stands on a picture (`picture_under_bar`), and whether that
-    /// is dark.
-    picture: Option<bool>,
+    /// is dark behind its leading buttons and its trailing ones.
+    picture: Option<[bool; 2]>,
+    /// How wide the bar is.
+    bar_width: Pixels,
     /// A picture under the bar of the page being laid out, for that page's
     /// scroll to report.
-    found: Option<bool>,
+    found: Option<[bool; 2]>,
     /// The last report this frame, applied once it is drawn: of two pages
     /// on screen (one swiped away over the other) the one in front, drawn
     /// last, is what the frost follows.
-    reported: Option<(bool, bool, Option<bool>)>,
+    reported: Option<(bool, bool, Option<[bool; 2]>)>,
     bar: Animated,
     foot: Animated,
 }
@@ -96,6 +98,7 @@ impl Default for Edges {
             page: None,
             under: (false, false),
             picture: None,
+            bar_width: Pixels::ZERO,
             found: None,
             reported: None,
             bar: Animated::new(),
@@ -205,7 +208,10 @@ pub fn over_pages<E: InteractiveElement>(bar: E, cx: &App) -> E {
 /// height: in what a shell draws over the top of its pages.
 pub fn bar_probe() -> impl IntoElement {
     canvas(
-        |bounds, window, cx| set_bar_inset(bounds.size.height, window, cx),
+        |bounds, window, cx| {
+            edges_mut(window, cx).bar_width = bounds.size.width;
+            set_bar_inset(bounds.size.height, window, cx)
+        },
         |_, _, _, _| {},
     )
     .absolute()
@@ -269,15 +275,21 @@ pub fn keep_clear<S: ScrollSource>(spot: &CursorSpot, source: &S) -> impl IntoEl
 }
 
 /// Says that a picture lies under the whole of the bar, and whether it is
-/// dark there: what a page's picture finds as it is laid out, before the
+/// dark behind each end of it: what a page's picture finds as it is laid out, before the
 /// page's scroll reports its edges. The bar is clear over it, and what is on
 /// the bar is drawn to be read on it (`OnPicture`).
-pub(super) fn picture_under_bar(dark: bool, window: &Window, cx: &mut App) {
+pub(super) fn picture_under_bar(dark: [bool; 2], window: &Window, cx: &mut App) {
     edges_mut(window, cx).found = Some(dark);
 }
 
-/// Whether the picture under the bar is dark, where there is one.
-pub(super) fn bar_on_picture(window: &Window, cx: &App) -> Option<bool> {
+/// How wide the window's bar is: more than its page, with a panel beside it.
+pub(super) fn bar_width(window: &Window, cx: &mut App) -> Pixels {
+    edges_mut(window, cx).bar_width
+}
+
+/// Whether the picture under the bar is dark behind its leading and its
+/// trailing buttons, where there is one.
+pub(super) fn bar_on_picture(window: &Window, cx: &App) -> Option<[bool; 2]> {
     cx.try_global::<WindowEdges>()?
         .by_window
         .get(&window.window_handle().window_id())?
@@ -374,29 +386,71 @@ enum Edge {
 }
 
 /// What a shell draws over the top of its pages: over a picture that runs
-/// under it, drawn light on a dark one and dark on a light one, on a shade
-/// that fades out down the bar.
+/// under it, drawn light on a dark one and dark on a light one.
 pub struct OnPicture {
     on: Option<bool>,
     child: AnyElement,
 }
 
 impl OnPicture {
-    /// The window's bar, `relative` or placed.
+    /// The bar of the page in front. A page's that is only uncovered behind
+    /// it goes without.
     pub fn bar(bar: impl IntoElement, window: &Window, cx: &App) -> Self {
         Self {
-            on: bar_on_picture(window, cx),
+            on: bar_on_picture(window, cx).map(|[leading, _]| leading),
             child: bar.into_any_element(),
         }
     }
 
-    /// Something opened from the bar with a ground of its own, drawn as the
-    /// rest of the window is.
+    /// The trailing buttons of a bar, which may stand on a part of the
+    /// picture unlike the one its leading buttons do.
+    pub(super) fn trailing(child: impl IntoElement, window: &Window, cx: &App) -> Self {
+        let on = drawing_on(cx)
+            .and(bar_on_picture(window, cx))
+            .map(|[_, trailing]| trailing);
+        Self {
+            on,
+            child: child.into_any_element(),
+        }
+    }
+
+    /// Something in the bar, or opened from it, drawn as the rest of the
+    /// window is, since it has a ground of its own.
     pub(super) fn off(child: impl IntoElement) -> Self {
         Self {
             on: None,
             child: child.into_any_element(),
         }
+    }
+
+    /// Whether the window's status bar stands on a dark picture, where it
+    /// stands on one.
+    #[cfg(target_os = "ios")]
+    pub(super) fn status(window: &Window, cx: &App) -> Option<bool> {
+        bar_on_picture(window, cx).map(|[leading, _]| leading)
+    }
+}
+
+/// Notices that hang under a bar's buttons: frosted where the bar over them is
+/// clear, for a line of text to be read on any picture.
+#[derive(IntoElement)]
+pub struct BarNotices(AnyElement);
+
+impl BarNotices {
+    /// `notices`, each of which may draw nothing.
+    pub fn new(notices: impl IntoElement) -> Self {
+        Self(notices.into_any_element())
+    }
+}
+
+impl RenderOnce for BarNotices {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        div()
+            .relative()
+            .when(drawing_on(cx).is_some(), |d| {
+                d.child(OnPicture::off(Frost::bar()))
+            })
+            .child(OnPicture::off(self.0))
     }
 }
 
@@ -457,6 +511,8 @@ impl Element for OnPicture {
 
 /// How much of the ground the shade over a picture is at the bar's top.
 const SHADE: f32 = 0.55;
+/// How far past the bar's foot the shade fades out.
+const SHADE_PAST: Pixels = px(32.0);
 
 /// The ground of what a shell draws over its pages, filling its parent,
 /// which is `relative`, and drawn before the rest of it: clear while
@@ -495,16 +551,23 @@ impl RenderOnce for Frost {
         // sets the transport apart from the page. The ground stays for less
         // transparency, and as the whole frost where nothing blurs.
         let tinted = !SHADED || look.opaque || matches!(self.edge, Edge::Foot);
-        if matches!(self.edge, Edge::Bar) && bar_on_picture(window, cx).is_some() {
+        if matches!(self.edge, Edge::Bar)
+            && drawing_on(cx).is_some()
+            && let Some([leading, trailing]) = bar_on_picture(window, cx)
+        {
             let ground = look.palette.bg.hsla();
-            return div()
-                .absolute()
-                .inset_0()
-                .bg(linear_gradient(
-                    180.,
-                    linear_color_stop(ground.opacity(SHADE), 0.),
-                    linear_color_stop(ground.opacity(0.), 1.),
-                ))
+            // Where the ends are unlike, one shade would be against one of
+            // them; each is then far enough from its buttons without it.
+            let shade = div().absolute().top_0().left_0().right_0();
+            return shade
+                .bottom(-SHADE_PAST)
+                .when(leading == trailing, |shade| {
+                    shade.bg(linear_gradient(
+                        180.,
+                        linear_color_stop(ground.opacity(SHADE), 0.3),
+                        linear_color_stop(ground.opacity(0.), 1.),
+                    ))
+                })
                 .into_any_element();
         }
         frost(&animated, under, FROST_BLUR, tinted, &look).into_any_element()
@@ -571,3 +634,71 @@ pub trait KoanFrosted: Styled + Sized {
 }
 
 impl<E: Styled> KoanFrosted for E {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+    use gpui::{Context, Render, TestAppContext};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    type Seen = Rc<RefCell<Vec<(&'static str, bool)>>>;
+
+    #[derive(IntoElement)]
+    struct Sees(&'static str, Seen);
+
+    impl RenderOnce for Sees {
+        fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+            self.1
+                .borrow_mut()
+                .push((self.0, Look::of(window, cx).dark));
+            div()
+        }
+    }
+
+    struct Shell(Seen);
+
+    impl Render for Shell {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let sees = |name| Sees(name, self.0.clone());
+            div()
+                .child(OnPicture::bar(
+                    super::super::Toolbar::new()
+                        .leading(sees("leading"))
+                        .leading(OnPicture::off(sees("menu")))
+                        .trailing(sees("trailing")),
+                    window,
+                    cx,
+                ))
+                .child(super::super::Toolbar::new().trailing(sees("behind")))
+        }
+    }
+
+    #[gpui::test]
+    fn each_end_of_the_bar_suits_the_picture_behind_it(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let seen = Seen::default();
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            crate::theme::pin_appearance(Some(false), window, cx);
+            edges_mut(window, cx).picture = Some([true, false]);
+            Shell(seen.clone())
+        });
+        cx.run_until_parked();
+        let told = |name| {
+            let seen = seen.borrow();
+            seen.iter().rev().find(|(n, _)| *n == name).unwrap().1
+        };
+        assert!(told("leading"));
+        assert!(!told("trailing"));
+        assert!(!told("menu"));
+        assert!(!told("behind"));
+        cx.update(|window, cx| {
+            edges_mut(window, cx).picture = Some([true, true]);
+            window.refresh();
+        });
+        cx.run_until_parked();
+        assert!(told("trailing"));
+        assert!(!told("behind"));
+    }
+}

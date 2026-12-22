@@ -135,7 +135,11 @@ impl RenderOnce for Toolbar {
                     .items_center()
                     .children(self.principal),
             )
-            .children(self.trailing)
+            .children(
+                self.trailing
+                    .into_iter()
+                    .map(|item| super::OnPicture::trailing(item, window, cx)),
+            )
     }
 }
 

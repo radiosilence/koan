@@ -7,8 +7,10 @@ use std::sync::Arc;
 use gpui::prelude::*;
 use gpui::*;
 
-use super::insets::{bar_on_picture, picture_under_bar};
-use super::{CoverArt, FadeIn, Tooltip, accessible, bar_inset};
+use super::insets::{bar_on_picture, bar_width, picture_under_bar};
+use super::{
+    Clear, CoverArt, FadeIn, ToolbarMetrics, Tooltip, accessible, bar_inset, system_insets,
+};
 use crate::theme::Look;
 use crate::theme::accent::oklch::luminance;
 
@@ -88,35 +90,49 @@ fn placed(image: &RenderImage, room: Size<Pixels>) -> Bounds<Pixels> {
 /// How far in from either end of the bar its buttons are looked for.
 const ENDS: Pixels = px(200.0);
 
-/// How light `image`, laid at `place`, is behind the ends of a bar `room`
-/// large over it, where the buttons are: 0 black, 1 white.
-fn lightness(image: &RenderImage, place: Bounds<Pixels>, room: Bounds<Pixels>) -> Option<f64> {
-    const ACROSS: usize = 24;
+/// How light `image`, laid at `place` over `ground`, is behind each end of a
+/// row of buttons at `row`: 0 black, 1 white.
+fn lightness(
+    image: &RenderImage,
+    place: Bounds<Pixels>,
+    row: Bounds<Pixels>,
+    ground: Rgba,
+) -> Option<[f64; 2]> {
+    const ACROSS: usize = 12;
     const DOWN: usize = 6;
-    let (size, bytes) = (image.size(0), image.as_bytes(0)?);
-    let end = ENDS.min(room.size.width / 2.0);
-    let (mut sum, mut count) = (0.0, 0.0);
-    for ix in 0..ACROSS * DOWN {
-        let along = end * (((ix % ACROSS) as f32 + 0.5) / (ACROSS as f32 / 2.0));
-        let x = if along < end {
-            along
-        } else {
-            room.size.width - end * 2.0 + along
-        };
-        let y = room.origin.y + room.size.height * (((ix / ACROSS) as f32 + 0.5) / DOWN as f32);
-        let column = ((x - place.origin.x) / place.size.width * size.width.0 as f32) as i32;
-        let row = ((y - place.origin.y) / place.size.height * size.height.0 as f32) as i32;
-        let column = column.clamp(0, size.width.0 - 1) as usize;
-        let row = row.clamp(0, size.height.0 - 1) as usize;
+    let (pixels, bytes) = (image.size(0), image.as_bytes(0)?);
+    let end = ENDS.min(row.size.width / 2.0);
+    let ground = [ground.r, ground.g, ground.b];
+    let sample = |x: Pixels, y: Pixels| {
+        let column = ((x - place.origin.x) / place.size.width * pixels.width.0 as f32) as i32;
+        let line = ((y - place.origin.y) / place.size.height * pixels.height.0 as f32) as i32;
+        let column = column.clamp(0, pixels.width.0 - 1) as usize;
+        let line = line.clamp(0, pixels.height.0 - 1) as usize;
         // GPUI holds a picture blue first.
-        let at = (row * size.width.0 as usize + column) * 4;
-        let &[b, g, r, _] = bytes.get(at..at + 4)? else {
+        let at = (line * pixels.width.0 as usize + column) * 4;
+        let &[b, g, r, a] = bytes.get(at..at + 4)? else {
             return None;
         };
-        sum += luminance([r, g, b].map(|channel| f64::from(channel) / 255.0));
-        count += 1.0;
-    }
-    Some(sum / count)
+        let seen = |own: u8, under: f32| {
+            let alpha = f32::from(a) / 255.0;
+            f64::from(f32::from(own) / 255.0 * alpha + under * (1.0 - alpha))
+        };
+        Some(luminance([
+            seen(r, ground[0]),
+            seen(g, ground[1]),
+            seen(b, ground[2]),
+        ]))
+    };
+    let mean = |from: Pixels| {
+        let mut sum = 0.0;
+        for ix in 0..ACROSS * DOWN {
+            let x = from + end * (((ix % ACROSS) as f32 + 0.5) / ACROSS as f32);
+            let y = row.origin.y + row.size.height * (((ix / ACROSS) as f32 + 0.5) / DOWN as f32);
+            sum += sample(x, y)?;
+        }
+        Some(sum / (ACROSS * DOWN) as f64)
+    };
+    Some([mean(row.origin.x)?, mean(row.right() - end)?])
 }
 
 /// Whether something this light is dark enough to be drawn on in white. It
@@ -132,7 +148,7 @@ fn reads_dark(lightness: f64, was: Option<bool>) -> bool {
 }
 
 /// Tells the bar of `image` for as long as it lies under all of it.
-fn tells_bar(image: Arc<RenderImage>, room: Size<Pixels>) -> impl IntoElement {
+fn tells_bar(image: Arc<RenderImage>, room: Size<Pixels>, ground: Rgba) -> impl IntoElement {
     canvas(
         move |bounds, window, cx| {
             // The page is clipped to where it scrolls, whose top is the bar's.
@@ -141,12 +157,22 @@ fn tells_bar(image: Arc<RenderImage>, room: Size<Pixels>) -> impl IntoElement {
             if bar <= Pixels::ZERO || above + bar > room.height {
                 return;
             }
-            let strip = Bounds {
-                origin: point(Pixels::ZERO, above.max(Pixels::ZERO)),
-                size: size(room.width, bar),
+            // A panel beside the page has some of the bar over it.
+            if bar_width(window, cx) > room.width + px(1.0) {
+                return;
+            }
+            let buttons = above + system_insets(Clear::System, window).top;
+            let row = Bounds {
+                origin: point(Pixels::ZERO, buttons.max(Pixels::ZERO)),
+                size: size(room.width, ToolbarMetrics::HEIGHT),
             };
-            if let Some(light) = lightness(&image, placed(&image, room), strip) {
-                let dark = reads_dark(light, bar_on_picture(window, cx));
+            if let Some([leading, trailing]) = lightness(&image, placed(&image, room), row, ground)
+            {
+                let was = bar_on_picture(window, cx);
+                let dark = [
+                    reads_dark(leading, was.map(|[leading, _]| leading)),
+                    reads_dark(trailing, was.map(|[_, trailing]| trailing)),
+                ];
                 picture_under_bar(dark, window, cx);
             }
         },
@@ -200,7 +226,7 @@ impl RenderOnce for Masthead {
             .cursor_pointer()
             .tooltip(move |window, cx| Tooltip::view(tip.clone(), window, cx))
             .children(layers)
-            .children(under.map(|image| tells_bar(image, room)))
+            .children(under.map(|image| tells_bar(image, room, ground.into())))
             .on_click(self.on_click)
     }
 }
@@ -222,22 +248,33 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_is_read_against_what_is_behind_its_ends() {
-        // White across the top half but for a black middle, black below.
+    fn each_end_of_the_bar_is_read_against_what_is_behind_it() {
+        // White at the left of the top half, clear at its right, black
+        // between them and below.
         let pixels = ::image::RgbaImage::from_fn(1000, 400, |x, y| {
-            let white = y < 200 && !(300..700).contains(&x);
-            ::image::Rgba(if white { [255; 4] } else { [0, 0, 0, 255] })
+            ::image::Rgba(match (x, y) {
+                (..300, ..200) => [255; 4],
+                (700.., ..200) => [0; 4],
+                _ => [0, 0, 0, 255],
+            })
         });
         let image = RenderImage::new(vec![::image::Frame::new(pixels)]);
         let room = size(px(1000.0), px(400.0));
-        let at = |y| {
-            let strip = Bounds::new(point(px(0.0), px(y)), size(px(1000.0), px(50.0)));
-            lightness(&image, placed(&image, room), strip).unwrap()
+        let at = |y, ground: u32| {
+            let row = Bounds::new(point(px(0.0), px(y)), size(px(1000.0), px(50.0)));
+            lightness(&image, placed(&image, room), row, rgb(ground)).unwrap()
         };
-        assert!(at(0.0) > 0.99);
-        assert!(at(300.0) < 0.01);
-        assert!(!reads_dark(at(0.0), None));
-        assert!(reads_dark(at(300.0), None));
+        let [left, right] = at(0.0, 0x000000);
+        assert!(left > 0.99 && right < 0.01);
+        let [left, right] = at(0.0, 0xffffff);
+        assert!(left > 0.99 && right > 0.99);
+        let [left, right] = at(300.0, 0xffffff);
+        assert!(left < 0.01 && right < 0.01);
+    }
+
+    #[test]
+    fn the_buttons_change_only_well_past_the_middle() {
+        assert!(reads_dark(0.1, None) && !reads_dark(0.5, None));
         assert!(reads_dark(0.2, Some(true)) && !reads_dark(0.2, Some(false)));
     }
 }

@@ -1250,7 +1250,7 @@ impl<K: Copy + PartialEq + 'static> MenuSlot<K> {
                             anchored()
                                 .anchor(Anchor::TopLeft)
                                 .snap_to_window()
-                                .child(menu),
+                                .child(super::OnPicture::off(menu)),
                         )
                         .with_priority(1),
                     )
@@ -1260,7 +1260,7 @@ impl<K: Copy + PartialEq + 'static> MenuSlot<K> {
                 anchored()
                     .anchor(Anchor::BottomRight)
                     .snap_to_window()
-                    .child(menu),
+                    .child(super::OnPicture::off(menu)),
             )
             .with_priority(1)
             .into_any_element()

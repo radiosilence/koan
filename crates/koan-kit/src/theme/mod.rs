@@ -507,6 +507,11 @@ pub(crate) fn drawn_on<R>(
     drawn
 }
 
+/// What `drawn_on` has everything drawn now be, if anything.
+pub(crate) fn drawing_on(cx: &App) -> Option<bool> {
+    cx.global::<KoanTheme>().drawn_on.get()
+}
+
 /// Holds a window to one appearance whatever the system's, or lets it follow
 /// the system again with `None`.
 pub fn pin_appearance(dark: Option<bool>, window: &mut Window, cx: &mut App) {
