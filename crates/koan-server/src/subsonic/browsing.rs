@@ -859,7 +859,7 @@ mod tests {
             let album = |title: &str| {
                 db.conn
                     .execute(
-                        "INSERT INTO albums (title, artist_id, mbid, uid) VALUES (?1, ?2, 'mb', ?1)",
+                        "INSERT INTO albums (title, artist_id, mbid) VALUES (?1, ?2, 'mb')",
                         rusqlite::params![title, artist],
                     )
                     .unwrap();
