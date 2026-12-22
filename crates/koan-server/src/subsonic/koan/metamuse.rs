@@ -1,6 +1,7 @@
-//! The metamuse service this server asks about artists, kept for every device
+//! The metamuse service this server asks about artists and albums, kept for every device
 //! signed in to it: `koanMetamuse`. The key never leaves the server.
 
+use koan_core::album_info::AlbumInfo;
 use koan_core::artist_info::ArtistInfo;
 use koan_core::config::Config;
 use koan_core::remote::metamuse::{self, Who};
@@ -139,6 +140,43 @@ pub(in crate::subsonic) async fn koan_metamuse_artist(
     .await
 }
 
+/// What metamuse says of any album, by `releaseGroup`, `mbid` (a release's) or
+/// `artist` and `title`, for music that is on the caller's device and not here.
+/// Answers as `getAlbumInfo2`. An error where there is no metamuse or it is
+/// still looking, so that neither is remembered as nothing written.
+pub(in crate::subsonic) async fn koan_metamuse_album(
+    State(state): State<Arc<AppState>>,
+    RawQuery(raw): RawQuery,
+) -> Response {
+    offload_response(move || {
+        let params = RawParams::parse(raw.as_deref());
+        respond(&state, &params.auth(), |_, b| {
+            let held = |name: &str| params.get(name).filter(|v| !v.trim().is_empty());
+            let album = metamuse::Album {
+                release_group: held("releaseGroup").map(str::to_owned),
+                release: held("mbid").map(str::to_owned),
+                artist: held("artist").unwrap_or_default().to_owned(),
+                title: held("title").unwrap_or_default().to_owned(),
+            };
+            if album.release_group.is_none() && album.release.is_none() {
+                for name in ["artist", "title"] {
+                    held(name).ok_or_else(|| SubsonicError::missing_param(name))?;
+                }
+            }
+            let service = &Config::cached().metamuse;
+            if !service.is_set() {
+                return Err(SubsonicError::generic("this server has no metamuse"));
+            }
+            let written = metamuse::album(service, album, PATIENCE)
+                .map_err(|e| SubsonicError::generic(format!("metamuse: {e}")))?;
+            let info = AlbumInfo::from_metamuse(written, 0)
+                .ok_or_else(|| SubsonicError::generic("metamuse is still looking"))?;
+            Ok(b.child(album_info_node(info, None)))
+        })
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use crate::subsonic::testing::*;
@@ -171,5 +209,16 @@ mod tests {
         assert!(!body.contains("biography"), "{body}");
         let (_, body) = get_response(app, &format!("/rest/koanMetamuseArtist?{MATE}")).await;
         assert!(body.contains("\"status\":\"failed\""), "{body}");
+    }
+
+    #[tokio::test]
+    async fn without_metamuse_an_album_is_not_said_to_have_nothing_written() {
+        let (state, _dir) = test_state();
+        let app = build_test_router(state);
+        for ask in ["artist=Low&title=Trust", "artist=Low"] {
+            let path = format!("/rest/koanMetamuseAlbum?{MATE}&{ask}");
+            let (_, body) = get_response(app.clone(), &path).await;
+            assert!(body.contains("\"status\":\"failed\""), "{ask}: {body}");
+        }
     }
 }

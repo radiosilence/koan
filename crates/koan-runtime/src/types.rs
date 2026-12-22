@@ -1355,6 +1355,26 @@ impl From<koan_core::artist_info::ArtistInfo> for ArtistInfo {
     }
 }
 
+/// What has been written about an album, and the page it is from, which is
+/// linked wherever the text is shown.
+#[derive(Debug, Clone)]
+pub struct AlbumInfo {
+    pub about: Option<String>,
+    pub url: Option<String>,
+    /// Whose page it is, as "Wikipedia".
+    pub source: Option<String>,
+}
+
+impl From<koan_core::album_info::AlbumInfo> for AlbumInfo {
+    fn from(info: koan_core::album_info::AlbumInfo) -> Self {
+        Self {
+            about: info.about,
+            url: info.url,
+            source: info.source,
+        }
+    }
+}
+
 /// Sort orders the library browser offers. Applied by the database, because a
 /// listing that is read a page at a time has to be ordered before it is cut.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

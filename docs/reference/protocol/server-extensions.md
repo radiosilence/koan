@@ -136,7 +136,7 @@ The token is never sent back. Last.fm is connected through the web UI, which nee
 
 ### `koanMetamuse`
 
-The [metamuse](../configuration.md#metamuse) service the server looks artists up at, set from an app and asked on behalf of every device.
+The [metamuse](../configuration.md#metamuse) service the server looks artists and albums up at, set from an app and asked on behalf of every device.
 
 | Endpoint | Parameters | Answer |
 |----------|------------|--------|
@@ -144,6 +144,7 @@ The [metamuse](../configuration.md#metamuse) service the server looks artists up
 | `koanMetamuseConnect` (**POST**, admins) | `url` and `key`, in the body only | as `koanMetamuse`. The address and key are tried first |
 | `koanMetamuseDisconnect` (**POST**, admins) | | as `koanMetamuse` |
 | `koanMetamuseArtist` | `mbid`, or `name` with up to three `album` titles | as `getArtistInfo2`, for an artist the server need not hold. `musicBrainzId` is who the name was taken for, `largeImageUrl` is the photograph at its source, and `koanImage` is false. Empty where the server has no metamuse, or it has not both a biography and a photograph |
+| `koanMetamuseAlbum` | `releaseGroup`, `mbid` (a release's), or `artist` and `title` | as `getAlbumInfo2`, for an album the server need not hold. Only on a server that also lists `koanAlbumInfo`. An error where the server has no metamuse, or it is still looking |
 
 The key is never sent back. Changing it takes an account's password or an API key, not an app password.
 
@@ -220,6 +221,21 @@ Everything in one answer is read from the library at one moment. A client:
 - asks for the version before listing the library, and keeps it only if the library is still at that version afterwards. Listing is paged by offset, and a song removed during it hides another from the pages.
 
 A cover replaced without any other change is not named. Covers are fetched and kept by id, apart from the library.
+
+### `koanAlbumInfo`
+
+What has been written about the server's albums, asked of its [metamuse](../configuration.md#metamuse) ahead of time, so that a page has it at once and every device sees the same answer.
+
+`getAlbumInfo2` and `getAlbumInfo` (role `user`, Subsonic's `id`, an album's) answer `albumInfo` with Subsonic's `notes` (plain text, a paragraph to a line) and `musicBrainzId`, and koan's:
+
+| Field | |
+|-------|---|
+| `koanNotesUrl` | the page the notes are from, to be linked wherever they are shown, as their licences ask |
+| `koanNotesSource` | whose page it is, as `Wikipedia` |
+
+An album nothing was found for, or any album where the server has no metamuse, is an `albumInfo` without `notes`. A lookup that failed or has not finished, with nothing held, is an error (`0`), so a client does not remember it as nothing found.
+
+kōan's apps ask this for an album synced from a server listing the extension, and keep Wikipedia's text for a week and any other answer, or none, for a day. For an album only on the device they ask `koanMetamuseAlbum`, where the server lists `koanMetamuse` as well.
 
 ### `koanCovers`
 

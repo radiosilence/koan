@@ -1,5 +1,5 @@
 //! metamuse, a metadata service that has already gathered what is written about
-//! an artist: <https://github.com/radiosilence/metamuse>.
+//! artists and albums: <https://github.com/radiosilence/metamuse>.
 //!
 //! Asked by MusicBrainz id where there is one, and otherwise by name with the
 //! titles of the artist's records, by which it tells apart artists of one name.
@@ -23,6 +23,12 @@ const HOLD: Duration = Duration::from_secs(8);
 /// Records named with an artist: as many as metamuse reads.
 pub const MAX_ALBUMS: usize = 3;
 
+/// The source of descriptions metamuse puts before every other.
+pub const BEST_SOURCE: &str = "Wikipedia";
+/// The most characters metamuse takes in a name. It refuses the whole request
+/// over a longer one.
+const MAX_NAME: usize = 500;
+
 const ARTIST: &str = "query($who: [ArtistRef!]!, $wait: Int!) {
   artists(refs: $who, waitMs: $wait) {
     retryAfterMs
@@ -31,6 +37,13 @@ const ARTIST: &str = "query($who: [ArtistRef!]!, $wait: Int!) {
       biographies { text source url }
       images { url thumbnailUrl kind source credit licence }
     }
+  }
+}";
+
+const ALBUMS: &str = "query($which: [AlbumRef!]!, $wait: Int!) {
+  albums(refs: $which, waitMs: $wait) {
+    retryAfterMs
+    album { descriptions { text source url } }
   }
 }";
 
@@ -81,6 +94,24 @@ pub struct Artist {
     pub image_credit: Option<String>,
 }
 
+/// An album, by everything known of it. metamuse goes by the most exact.
+#[derive(Debug, Clone, Default)]
+pub struct Album {
+    pub release_group: Option<String>,
+    pub release: Option<String>,
+    pub artist: String,
+    pub title: String,
+}
+
+/// What metamuse has of what is written about an album.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Written {
+    Text(Text),
+    Nothing,
+    /// Not known yet.
+    Unfinished,
+}
+
 #[derive(Deserialize)]
 struct Response<T> {
     data: Option<T>,
@@ -113,11 +144,30 @@ struct Found {
     images: Vec<Image>,
 }
 
+/// Something written, and the page it is from.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Text {
+    pub text: String,
+    pub source: String,
+    pub url: String,
+}
+
 #[derive(Deserialize)]
-struct Text {
-    text: String,
-    source: String,
-    url: String,
+struct Albums {
+    albums: Vec<AlbumLookup>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AlbumLookup {
+    /// As `Lookup`'s.
+    retry_after_ms: Option<u64>,
+    album: Option<FoundAlbum>,
+}
+
+#[derive(Deserialize)]
+struct FoundAlbum {
+    descriptions: Vec<Text>,
 }
 
 #[derive(Deserialize)]
@@ -182,6 +232,103 @@ pub fn artist(
             return Ok(known);
         }
         std::thread::sleep(pause);
+    }
+}
+
+/// As `albums`, for one.
+pub fn album(
+    service: &MetamuseConfig,
+    album: Album,
+    patience: Duration,
+) -> Result<Written, MetamuseError> {
+    let written = albums(service, &[album], patience, || true)?;
+    Ok(written.into_iter().next().unwrap_or(Written::Unfinished))
+}
+
+/// What is written about each album, in order, waited for up to `patience` and
+/// for as long as `go_on` says to.
+pub fn albums(
+    service: &MetamuseConfig,
+    albums: &[Album],
+    patience: Duration,
+    go_on: impl Fn() -> bool,
+) -> Result<Vec<Written>, MetamuseError> {
+    let mut written = vec![Written::Unfinished; albums.len()];
+    let mut left: Vec<usize> = (0..albums.len()).collect();
+    let until = Instant::now() + patience;
+    let mut answered = false;
+    while !left.is_empty() && go_on() {
+        let name = |name: &str| (name.chars().count() <= MAX_NAME).then(|| name.to_owned());
+        let which: Vec<_> = left
+            .iter()
+            .filter_map(|&i| albums.get(i))
+            .map(|a| {
+                json!({
+                    "releaseGroupMbid": a.release_group,
+                    "releaseMbid": a.release,
+                    "artist": name(&a.artist),
+                    "title": name(&a.title),
+                })
+            })
+            .collect();
+        let wait = until.saturating_duration_since(Instant::now()).min(HOLD);
+        let answer = ask::<Albums>(
+            service,
+            &json!({ "query": ALBUMS, "variables": {
+                "which": which,
+                "wait": u64::try_from(wait.as_millis()).unwrap_or(0),
+            } }),
+        );
+        let answer = match answer {
+            Ok(answer) => answer,
+            // What it said before still holds.
+            Err(e) if answered => {
+                log::info!("metamuse, asked again: {e}");
+                break;
+            }
+            Err(e) => return Err(e),
+        };
+        answered = true;
+        let mut pause: Option<Duration> = None;
+        let mut still = Vec::new();
+        for (i, lookup) in left.iter().copied().zip(answer.albums) {
+            let retry = lookup.retry_after_ms.map(Duration::from_millis);
+            match (read_album(lookup), retry) {
+                (Written::Unfinished, retry) => {
+                    pause = pause.max(retry);
+                    still.push(i);
+                }
+                (known, _) => {
+                    if let Some(slot) = written.get_mut(i) {
+                        *slot = known;
+                    }
+                }
+            }
+        }
+        left = still;
+        let pause = pause.unwrap_or_default().max(Duration::from_secs(1));
+        if left.is_empty() || Instant::now() + pause >= until {
+            break;
+        }
+        std::thread::sleep(pause);
+    }
+    Ok(written)
+}
+
+/// The first text, by metamuse's order of preference. Until it has heard from
+/// every source a better one may come, though none is put before Wikipedia.
+fn read_album(lookup: AlbumLookup) -> Written {
+    let text = lookup.album.and_then(|a| {
+        a.descriptions
+            .into_iter()
+            .find(|t| !t.text.trim().is_empty())
+    });
+    match text {
+        Some(text) if lookup.retry_after_ms.is_none() || text.source == BEST_SOURCE => {
+            Written::Text(text)
+        }
+        None if lookup.retry_after_ms.is_none() => Written::Nothing,
+        _ => Written::Unfinished,
     }
 }
 
@@ -473,6 +620,54 @@ mod tests {
         assert!(sent[1].starts_with("post /graphql "));
         assert!(sent[1].contains("authorization: bearer a-key"));
         assert!(sent[1].contains("some-mbid"));
+    }
+
+    #[test]
+    fn only_the_albums_still_being_looked_up_are_asked_about_again() {
+        let text = |source: &str| {
+            format!(r#"{{"descriptions":[{{"text":"A record.","source":"{source}","url":"u"}}]}}"#)
+        };
+        let row =
+            |retry: &str, album: &str| format!(r#"{{"retryAfterMs":{retry},"album":{album}}}"#);
+        let reply = |rows: &[String]| {
+            (
+                200,
+                format!(r#"{{"data":{{"albums":[{}]}}}}"#, rows.join(",")),
+            )
+        };
+        let (url, served) = serve(vec![
+            reply(&[
+                row("10", &text("Wikipedia")),
+                row("10", &text("Discogs")),
+                row("null", "null"),
+            ]),
+            reply(&[row("null", &text("Discogs"))]),
+        ]);
+        let service = MetamuseConfig {
+            url,
+            key: String::new(),
+        };
+        let too_long = "9".repeat(MAX_NAME + 1);
+        let asked = ["One", "Two", &too_long].map(|title| Album {
+            title: title.into(),
+            ..Default::default()
+        });
+        let written = albums(&service, &asked, Duration::from_secs(20), || true).unwrap();
+        let by = |source: &str| {
+            Written::Text(Text {
+                text: "A record.".into(),
+                source: source.into(),
+                url: "u".into(),
+            })
+        };
+        assert_eq!(written, [by("Wikipedia"), by("Discogs"), Written::Nothing]);
+        let sent = served.join().unwrap();
+        assert!(!sent[0].contains(&too_long), "it would refuse them all");
+        assert!(
+            sent[1].contains("Two") && !sent[1].contains("One"),
+            "{}",
+            sent[1]
+        );
     }
 
     #[test]

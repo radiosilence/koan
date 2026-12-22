@@ -23,28 +23,28 @@ use std::sync::Arc;
 
 #[allow(unused_imports)]
 use koan_runtime::{
-    AccountRole, Album, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo, AppPasswordInfo,
-    Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk, Assistants, AttestedKey,
-    AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices, BrowseFilter, CacheCleared, CacheUsage,
-    CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt, CoverPreload, CreditPart, DeletedDsp,
-    Device, DeviceInfo, DeviceReach, DspBand, DspBandBounds, DspBandKind, DspBrush,
-    DspChannelLayout, DspCurve, DspDeviceAction, DspEarKind, DspEdited, DspEqJoin, DspImportPlan,
-    DspImportRefusal, DspImportSummary, DspImpulse, DspInfo, DspJoin, DspLayerCurve, DspLayerInfo,
-    DspMadeAgainstPreview, DspMeasurementReading, DspMixOutput, DspMixSource, DspOutputState,
-    DspOverview, DspPoint, DspProfileDetail, DspProfileSummary, DspResponse, DspRole, DspSavedCopy,
-    DspStarter, DspTargetName, DspTargetOption, DspTargets, DspTuningEntry, EntryStatus,
-    FuzzyMatch, HeldInfo, ImportSummary, InfoField, Invite, InviteTo, KoanError, LibraryFolder,
-    LyricLine, Lyrics, Metamuse, MixerEncoding, MixerFormat, MoveResult, NearbyServer, NewApiKey,
-    NewAppPassword, NowPlaying, OrganizeEntry, OrganizePattern, OrganizePlan, OutputChoice,
-    OutputInfo, OutputWait, OutputsInfo, OwedDownloads, PairingCode, PairingInfo, PairingLink,
-    Placement, PlanOutcome, PlayHistoryEntry, PlayState, Playlist, PlaylistEntry, PlaylistExport,
-    QrCode, QueueItem, QueueLock, RebuildSummary, RecentlyPlayed, ReleaseSection, RendererInfo,
-    RendererOutput, RepeatMode, RunRole, SavedMarks, SavedShare, ScanSummary, ScrobblingConnection,
-    SearchKind, ServerAccount, ServerExtension, ServerQueue, ServerStanding, Settings, Share,
-    ShareStatus, Sharing, ShelfKind, ShelfSummary, SleepState, SleepTimer, SquigHit, StateSlice,
-    Stats, StreamFormat, SyncPhase, SyncProgress, SyncSummary, TailscaleStatus, TopShelf,
-    TopShelfRecord, Track, TrackBrowseSort, TrackDetails, TrackListing, TrackSet, TrackSource,
-    Transfer, TransferFigure, TransferState, TxtEntry, VizLevels,
+    AccountRole, Album, AlbumInfo, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo,
+    AppPasswordInfo, Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk,
+    Assistants, AttestedKey, AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices, BrowseFilter,
+    CacheCleared, CacheUsage, CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt, CoverPreload,
+    CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand, DspBandBounds, DspBandKind,
+    DspBrush, DspChannelLayout, DspCurve, DspDeviceAction, DspEarKind, DspEdited, DspEqJoin,
+    DspImportPlan, DspImportRefusal, DspImportSummary, DspImpulse, DspInfo, DspJoin, DspLayerCurve,
+    DspLayerInfo, DspMadeAgainstPreview, DspMeasurementReading, DspMixOutput, DspMixSource,
+    DspOutputState, DspOverview, DspPoint, DspProfileDetail, DspProfileSummary, DspResponse,
+    DspRole, DspSavedCopy, DspStarter, DspTargetName, DspTargetOption, DspTargets, DspTuningEntry,
+    EntryStatus, FuzzyMatch, HeldInfo, ImportSummary, InfoField, Invite, InviteTo, KoanError,
+    LibraryFolder, LyricLine, Lyrics, Metamuse, MixerEncoding, MixerFormat, MoveResult,
+    NearbyServer, NewApiKey, NewAppPassword, NowPlaying, OrganizeEntry, OrganizePattern,
+    OrganizePlan, OutputChoice, OutputInfo, OutputWait, OutputsInfo, OwedDownloads, PairingCode,
+    PairingInfo, PairingLink, Placement, PlanOutcome, PlayHistoryEntry, PlayState, Playlist,
+    PlaylistEntry, PlaylistExport, QrCode, QueueItem, QueueLock, RebuildSummary, RecentlyPlayed,
+    ReleaseSection, RendererInfo, RendererOutput, RepeatMode, RunRole, SavedMarks, SavedShare,
+    ScanSummary, ScrobblingConnection, SearchKind, ServerAccount, ServerExtension, ServerQueue,
+    ServerStanding, Settings, Share, ShareStatus, Sharing, ShelfKind, ShelfSummary, SleepState,
+    SleepTimer, SquigHit, StateSlice, Stats, StreamFormat, SyncPhase, SyncProgress, SyncSummary,
+    TailscaleStatus, TopShelf, TopShelfRecord, Track, TrackBrowseSort, TrackDetails, TrackListing,
+    TrackSet, TrackSource, Transfer, TransferFigure, TransferState, TxtEntry, VizLevels,
 };
 
 uniffi::setup_scaffolding!();
@@ -1100,6 +1100,23 @@ impl KoanEngine {
     /// what it asks for, if anything. A refusal is a `BadArgument` whose message can be shown as it is.
     pub async fn set_metamuse(self: Arc<Self>, url: String, key: String) -> Result<(), KoanError> {
         self.0.clone().set_metamuse(url, key).await
+    }
+
+    /// Cached only, as `artist_info`.
+    pub async fn album_info(
+        self: Arc<Self>,
+        album_id: i64,
+    ) -> Result<Option<AlbumInfo>, KoanError> {
+        self.0.clone().album_info(album_id).await
+    }
+
+    /// The cache while fresh, otherwise the server or metamuse. Most albums
+    /// have nothing written about them.
+    pub async fn fetch_album_info(
+        self: Arc<Self>,
+        album_id: i64,
+    ) -> Result<Option<AlbumInfo>, KoanError> {
+        self.0.clone().fetch_album_info(album_id).await
     }
 
     /// The artist's photograph. Hits the network; the caller caches it.
@@ -3000,11 +3017,11 @@ mod serve {
     use super::*;
     #[allow(unused_imports)]
     use koan_runtime::{
-        AccountRole, Album, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo, AppPasswordInfo,
-        Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk, Assistants,
-        AttestedKey, AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices, BrowseFilter,
-        CacheCleared, CacheUsage, CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt,
-        CoverPreload, CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand,
+        AccountRole, Album, AlbumInfo, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo,
+        AppPasswordInfo, Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk,
+        Assistants, AttestedKey, AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices,
+        BrowseFilter, CacheCleared, CacheUsage, CommandNotice, ConnectedInfo, ConnectionInfo,
+        CoverArt, CoverPreload, CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand,
         DspBandBounds, DspBandKind, DspBrush, DspChannelLayout, DspCurve, DspDeviceAction,
         DspEarKind, DspEdited, DspEqJoin, DspImportPlan, DspImportRefusal, DspImportSummary,
         DspImpulse, DspInfo, DspJoin, DspLayerCurve, DspLayerInfo, DspMadeAgainstPreview,
@@ -3169,11 +3186,11 @@ mod state {
     use super::*;
     #[allow(unused_imports)]
     use koan_runtime::{
-        AccountRole, Album, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo, AppPasswordInfo,
-        Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk, Assistants,
-        AttestedKey, AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices, BrowseFilter,
-        CacheCleared, CacheUsage, CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt,
-        CoverPreload, CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand,
+        AccountRole, Album, AlbumInfo, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo,
+        AppPasswordInfo, Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk,
+        Assistants, AttestedKey, AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices,
+        BrowseFilter, CacheCleared, CacheUsage, CommandNotice, ConnectedInfo, ConnectionInfo,
+        CoverArt, CoverPreload, CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand,
         DspBandBounds, DspBandKind, DspBrush, DspChannelLayout, DspCurve, DspDeviceAction,
         DspEarKind, DspEdited, DspEqJoin, DspImportPlan, DspImportRefusal, DspImportSummary,
         DspImpulse, DspInfo, DspJoin, DspLayerCurve, DspLayerInfo, DspMadeAgainstPreview,
@@ -3344,11 +3361,11 @@ mod types {
     use super::*;
     #[allow(unused_imports)]
     use koan_runtime::{
-        AccountRole, Album, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo, AppPasswordInfo,
-        Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk, Assistants,
-        AttestedKey, AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices, BrowseFilter,
-        CacheCleared, CacheUsage, CommandNotice, ConnectedInfo, ConnectionInfo, CoverArt,
-        CoverPreload, CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand,
+        AccountRole, Album, AlbumInfo, AlbumOnDevice, AlbumPage, AlbumSort, ApiKeyInfo,
+        AppPasswordInfo, Appearance, ArtEvictions, Artist, ArtistInfo, ArtistSort, ArtistWalk,
+        Assistants, AttestedKey, AutoEqEntry, AutoEqMaker, AutoEqOffer, BrowseChoices,
+        BrowseFilter, CacheCleared, CacheUsage, CommandNotice, ConnectedInfo, ConnectionInfo,
+        CoverArt, CoverPreload, CreditPart, DeletedDsp, Device, DeviceInfo, DeviceReach, DspBand,
         DspBandBounds, DspBandKind, DspBrush, DspChannelLayout, DspCurve, DspDeviceAction,
         DspEarKind, DspEdited, DspEqJoin, DspImportPlan, DspImportRefusal, DspImportSummary,
         DspImpulse, DspInfo, DspJoin, DspLayerCurve, DspLayerInfo, DspMadeAgainstPreview,
@@ -4105,6 +4122,16 @@ mod types {
         pub has_image: bool,
         /// Photographer and licence.
         pub image_credit: Option<String>,
+    }
+
+    /// What has been written about an album, and the page it is from, which is
+    /// linked wherever the text is shown.
+    #[uniffi::remote(Record)]
+    pub struct AlbumInfo {
+        pub about: Option<String>,
+        pub url: Option<String>,
+        /// Whose page it is, as "Wikipedia".
+        pub source: Option<String>,
     }
 
     /// Sort orders the library browser offers. Applied by the database, because a

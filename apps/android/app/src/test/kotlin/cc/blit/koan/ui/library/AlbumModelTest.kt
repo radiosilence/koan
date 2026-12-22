@@ -29,7 +29,7 @@ class AlbumModelTest {
     @Test
     fun aFailedReadSaysSoAndTryAgainReadsAgain() = runTest(dispatcher) {
         var failing = true
-        val model = AlbumModel({ if (failing) error("database is locked") else gone }, library)
+        val model = AlbumModel({ if (failing) error("database is locked") else gone }, library) { null }
         backgroundScope.launch { model.page.state.collect {} }
         assertEquals(Read.Reading, model.page.state.value)
         advanceUntilIdle()
@@ -43,7 +43,7 @@ class AlbumModelTest {
     @Test
     fun aFailedReadAgainKeepsWhatWasReadAndSaysWhy() = runTest(dispatcher) {
         var failing = false
-        val model = AlbumModel({ if (failing) error("database is locked") else gone }, library)
+        val model = AlbumModel({ if (failing) error("database is locked") else gone }, library) { null }
         backgroundScope.launch { model.page.state.collect {} }
         advanceUntilIdle()
         failing = true
@@ -59,7 +59,7 @@ class AlbumModelTest {
     @Test
     fun theLibraryMovingReadsAgain() = runTest(dispatcher) {
         var reads = 0
-        val model = AlbumModel({ reads++; gone }, library)
+        val model = AlbumModel({ reads++; gone }, library) { null }
         backgroundScope.launch { model.page.state.collect {} }
         advanceUntilIdle()
         library.value = 1

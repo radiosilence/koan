@@ -92,6 +92,8 @@ Albums, Artists and Tracks each hold a filter, a sort and Select in the toolbar;
 
 The album browser shows its records as tiles, or as a list with the sleeve beside each record's title, artist, and year and format (`2019 · FLAC`); the button beside its sort switches between them, and the choice is remembered across launches. A long title or artist name in a list wraps onto as many lines as it needs, as a track's title and credits do on every page and in the queue, with the track's number, heart and length kept beside its first line.
 
+A record's page ends with what has been written about it, under "about", where anything has: the opening of its Wikipedia article, or else what another of [metamuse](../reference/configuration.md#metamuse)'s sources says, with a link to the page it is from. It needs a metamuse service, set in Settings → Integrations; without one the pages are as they were. A record is found by its MusicBrainz ids, which Picard and sift write into the files, and without them by its artist and title where only one record matches both.
+
 The artist browser lists artists by name under a heading per initial, as a phone's contacts do, with names in scripts that have no capitals (Japanese, Chinese, Korean) under `#`; a search lists them by closest match and the Recently played filter by last played, until another order is chosen. Its sort menu also orders them flat by most records, most tracks or most recently added. The order chosen lasts until kōan quits, unlike the album and track sorts, which are remembered: each launch opens on the grouped list.
 
 ## The queue

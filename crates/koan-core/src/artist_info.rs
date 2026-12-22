@@ -237,7 +237,7 @@ fn served(
     conn: &Connection,
     artist_id: i64,
 ) -> rusqlite::Result<Option<(std::sync::Arc<SubsonicClient>, String)>> {
-    let Some(client) = serving_client() else {
+    let Some(client) = serving_client(crate::remote::profile::ARTIST_INFO) else {
         return Ok(None);
     };
     let remote_id: Option<String> = conn
@@ -251,16 +251,26 @@ fn served(
     Ok(remote_id.filter(|id| !id.is_empty()).map(|id| (client, id)))
 }
 
-/// The signed-in server, where it offers `koanArtistInfo`.
-fn serving_client() -> Option<std::sync::Arc<SubsonicClient>> {
+/// The signed-in server, where it offers `extension`.
+pub(crate) fn serving_client(extension: &str) -> Option<std::sync::Arc<SubsonicClient>> {
     let cfg = crate::config::Config::cached();
     if !cfg.remote.enabled {
         return None;
     }
     let client = crate::helpers::subsonic_client(&cfg)?;
     crate::remote::profile::probed(client.auth())
-        .is_some_and(|p| p.offers(crate::remote::profile::ARTIST_INFO))
+        .is_some_and(|p| p.offers(extension))
         .then_some(client)
+}
+
+/// Whether a walk leaves what was synced from the signed-in server to it:
+/// where it offers `extension`, and until it is known whether it does.
+pub(crate) fn leaves_remote(extension: &str) -> bool {
+    let cfg = crate::config::Config::cached();
+    cfg.remote.enabled
+        && crate::helpers::subsonic_client(&cfg).is_none_or(|client| {
+            crate::remote::profile::probed(client.auth()).is_none_or(|p| p.offers(extension))
+        })
 }
 
 /// How long after a lookup a refused photo address is not looked up again.
@@ -437,12 +447,12 @@ fn sweep_photos(conn: &Connection) {
 
 // --- The walk ----------------------------------------------------------------
 
-/// Has the walk look again for the artists nothing was found for: there is
-/// somewhere new to ask.
+/// Has the walk look again for the artists and albums nothing was found for:
+/// there is somewhere new to ask.
 pub fn ask_misses_again(pool: &Pool) -> Result<(), ArtistInfoError> {
-    pool.get()?.conn.execute(
-        "UPDATE artist_info SET fetched_at = 0 WHERE bio IS NULL AND image_url IS NULL",
-        [],
+    pool.get()?.conn.execute_batch(
+        "UPDATE artist_info SET fetched_at = 0 WHERE bio IS NULL AND image_url IS NULL;
+         UPDATE album_info SET fetched_at = 0 WHERE about IS NULL;",
     )?;
     wake();
     Ok(())
@@ -516,8 +526,8 @@ pub fn start() {
 
 /// Why a walk ended.
 #[derive(Debug, PartialEq, Eq)]
-enum Ended {
-    /// Every artist found was looked up, or none needed it.
+pub(crate) enum Ended {
+    /// Everything found was looked up, or nothing needed it.
     Through,
     /// The app went quiet, or the network is constrained.
     NotNow,
@@ -529,7 +539,19 @@ fn run() {
     loop {
         crate::quiet::wait_until_awake();
         let generation = WAKE.generation();
-        let ended = walk(crate::db::pool::shared());
+        let mut again = INTERVAL;
+        let ended = match walk(crate::db::pool::shared()) {
+            Ended::Through => match crate::album_info::walk(crate::db::pool::shared()) {
+                // Artists are looked up without metamuse, so new ones still
+                // ring, as does a change to where metamuse is.
+                Ended::Failed => {
+                    again = AFTER_FAILURE;
+                    Ended::Through
+                }
+                ended => ended,
+            },
+            ended => ended,
+        };
         match ended {
             // Not woken early by the library: the next walk would only fail
             // again.
@@ -541,7 +563,7 @@ fn run() {
             Ended::NotNow if !crate::remote::covers::constrained() => continue,
             Ended::NotNow | Ended::Through => {}
         }
-        let mut seen = WAKE.wait_until(generation, INTERVAL);
+        let mut seen = WAKE.wait_until(generation, again);
         // Rung: wait for the library to rest.
         while seen != generation {
             let rang = seen;
@@ -553,7 +575,7 @@ fn run() {
     }
 }
 
-fn may_walk() -> bool {
+pub(crate) fn may_walk() -> bool {
     crate::quiet::awake() && !crate::remote::covers::constrained()
 }
 
@@ -562,16 +584,7 @@ fn walk(pool: &Pool) -> Ended {
     if !may_walk() {
         return Ended::NotNow;
     }
-    // Signed in to a server: its artists are its to resolve, unless it is
-    // known not to. Until it is known, they wait.
-    let skip_remote = {
-        let cfg = crate::config::Config::cached();
-        cfg.remote.enabled
-            && crate::helpers::subsonic_client(&cfg).is_none_or(|client| {
-                crate::remote::profile::probed(client.auth())
-                    .is_none_or(|p| p.offers(crate::remote::profile::ARTIST_INFO))
-            })
-    };
+    let skip_remote = leaves_remote(crate::remote::profile::ARTIST_INFO);
     let due = match pool.get() {
         Ok(db) => {
             match prune_stranded_artists(&db.conn) {

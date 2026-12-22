@@ -104,6 +104,11 @@ pub const COVERS: &str = "koanCovers";
 /// `/rest/koanArtistImage` for the photograph it keeps. What
 /// `crate::artist_info` asks before resolving an artist itself.
 pub const ARTIST_INFO: &str = "koanArtistInfo";
+/// What has been written about the server's albums, looked up ahead of time:
+/// `getAlbumInfo2` with koan's fields. What `crate::album_info` asks before
+/// looking an album up itself. A server that also offers `METAMUSE` asks it
+/// about albums it does not hold, at `/rest/koanMetamuseAlbum`.
+pub const ALBUM_INFO: &str = "koanAlbumInfo";
 /// The server keeps a metamuse service's address and key for its devices:
 /// `/rest/koanMetamuse` says whether it has one, `/rest/koanMetamuseConnect`
 /// and `/rest/koanMetamuseDisconnect` set it (admins), and

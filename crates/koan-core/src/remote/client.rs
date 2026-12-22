@@ -1473,6 +1473,15 @@ impl SubsonicClient {
             .unwrap_or_default())
     }
 
+    /// What has been written about an album, from a server offering
+    /// `koanAlbumInfo`.
+    pub fn get_album_info2(&self, id: &str) -> Result<SubsonicAlbumInfo, SubsonicError> {
+        Ok(self
+            .get_with_params("getAlbumInfo2", &[("id", id)])?
+            .album_info
+            .unwrap_or_default())
+    }
+
     // -- metamuse: koan servers offering `koanMetamuse` --
 
     pub fn koan_metamuse(&self) -> Result<KoanMetamuse, SubsonicError> {
@@ -1507,6 +1516,26 @@ impl SubsonicClient {
         Ok(self
             .get_with_pairs("koanMetamuseArtist", &pairs)?
             .artist_info2
+            .unwrap_or_default())
+    }
+
+    /// What the server's metamuse says of an album the server need not hold.
+    pub fn koan_metamuse_album(
+        &self,
+        album: &crate::remote::metamuse::Album,
+    ) -> Result<SubsonicAlbumInfo, SubsonicError> {
+        let ids = [
+            ("releaseGroup", &album.release_group),
+            ("mbid", &album.release),
+        ];
+        let mut pairs = vec![
+            ("artist", album.artist.clone()),
+            ("title", album.title.clone()),
+        ];
+        pairs.extend(ids.into_iter().filter_map(|(k, id)| Some((k, id.clone()?))));
+        Ok(self
+            .get_with_pairs("koanMetamuseAlbum", &pairs)?
+            .album_info
             .unwrap_or_default())
     }
 
@@ -1771,6 +1800,18 @@ struct SubsonicResponse {
     koan_dsp_saved: Option<KoanDspSaved>,
     koan_dsp_deleted: Option<KoanDspDeleted>,
     artist_info2: Option<SubsonicArtistInfo>,
+    album_info: Option<SubsonicAlbumInfo>,
+}
+
+/// `getAlbumInfo2`'s answer. The `koan` fields come only from a server
+/// offering `koanAlbumInfo`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubsonicAlbumInfo {
+    pub notes: Option<String>,
+    /// The page the notes are from, and whose it is.
+    pub koan_notes_url: Option<String>,
+    pub koan_notes_source: Option<String>,
 }
 
 /// `getArtistInfo2`'s answer. The `koan` fields come only from a server

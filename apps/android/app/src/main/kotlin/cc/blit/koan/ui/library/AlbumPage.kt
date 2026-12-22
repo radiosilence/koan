@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import cc.blit.koan.art.Art
 import cc.blit.koan.art.ArtSize
 import cc.blit.koan.ffi.Album
+import cc.blit.koan.ffi.AlbumInfo
 import cc.blit.koan.ffi.Track
 import cc.blit.koan.ui.Read
 import cc.blit.koan.ui.koanApp
@@ -48,13 +49,16 @@ import cc.blit.koan.ui.value
 fun AlbumPage(albumId: Long, track: Long? = null) {
     val app = koanApp()
     val nav = LocalNavigator.current
-    val model = viewModel { AlbumModel({ app.mirror.engine().albumPage(albumId) }, app.mirror.library) }
+    val model = viewModel {
+        AlbumModel({ app.mirror.engine().albumPage(albumId) }, app.mirror.library) { app.mirror.engine().fetchAlbumInfo(albumId) }
+    }
+    val info by model.info.collectAsStateWithLifecycle()
     val read by model.page.state.collectAsStateWithLifecycle()
     val held = read.value
     val album = held?.album
     when {
         read == Read.Reading -> PageBar("")
-        held != null && album != null -> RecordAccent(albumId) { Record(album, held.tracks, track, model.selection) }
+        held != null && album != null -> RecordAccent(albumId) { Record(album, held.tracks, info, track, model.selection) }
         // Never a record page with nothing on it: gone from the library, or
         // the read failed, each said as such. A failed read is worth trying
         // again; a record that has gone comes back, if it does, with the library.
@@ -91,7 +95,7 @@ fun recordItems(tracks: List<Track>): List<RecordItem> {
 }
 
 @Composable
-private fun Record(album: Album, tracks: List<Track>, reveal: Long?, selection: Selection<Playable>) {
+private fun Record(album: Album, tracks: List<Track>, info: AlbumInfo?, reveal: Long?, selection: Selection<Playable>) {
     val app = koanApp()
     SelectMode(selection)
     val (current, playing) = nowPlayingTrack()
@@ -138,6 +142,15 @@ private fun Record(album: Album, tracks: List<Track>, reveal: Long?, selection: 
                         selection = selection,
                         marked = item.track.id == reveal,
                     )
+                }
+            }
+            val about = info?.about
+            if (about != null) {
+                item(key = "about") {
+                    Column(Modifier.padding(horizontal = LocalKoanTokens.current.gutter)) {
+                        KoanSectionHeader("About")
+                        Bio(about, info.url, imageCredit = null, sourceName = info.source.orEmpty())
+                    }
                 }
             }
         }

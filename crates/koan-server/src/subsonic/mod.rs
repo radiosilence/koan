@@ -112,6 +112,7 @@ const EXTENSIONS: &[(&str, &[i64])] = &[
     (koan_core::remote::profile::PLAYLIST_ORDER, &[1]),
     (koan_core::remote::profile::COVERS, &[1]),
     (koan_core::remote::profile::ARTIST_INFO, &[1]),
+    (koan_core::remote::profile::ALBUM_INFO, &[1]),
     (koan_core::remote::profile::CHANGES, &[1]),
     (koan_core::remote::profile::METAMUSE, &[1]),
 ];
@@ -301,6 +302,10 @@ fn register_subsonic_routes(router: axum::Router<Arc<AppState>>) -> axum::Router
             get(koan_metamuse_artist).post(koan_metamuse_artist),
         )
         .route(
+            "/rest/koanMetamuseAlbum",
+            get(koan_metamuse_album).post(koan_metamuse_album),
+        )
+        .route(
             "/rest/koanDspProfiles",
             get(koan_dsp_profiles).post(koan_dsp_profiles),
         )
@@ -379,6 +384,22 @@ fn register_subsonic_routes(router: axum::Router<Arc<AppState>>) -> axum::Router
         .route(
             "/rest/getArtistInfo2.view",
             get(get_artist_info2).post(get_artist_info2),
+        )
+        .route(
+            "/rest/getAlbumInfo",
+            get(get_album_info).post(get_album_info),
+        )
+        .route(
+            "/rest/getAlbumInfo.view",
+            get(get_album_info).post(get_album_info),
+        )
+        .route(
+            "/rest/getAlbumInfo2",
+            get(get_album_info).post(get_album_info),
+        )
+        .route(
+            "/rest/getAlbumInfo2.view",
+            get(get_album_info).post(get_album_info),
         )
         .route(
             "/rest/koanArtistImage",

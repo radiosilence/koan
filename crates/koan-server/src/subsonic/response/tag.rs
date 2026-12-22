@@ -22,6 +22,7 @@ macro_rules! tags {
 
 tags! {
     Album = "album",
+    AlbumInfo = "albumInfo",
     AlbumArtists = "albumArtists",
     AlbumList = "albumList",
     AlbumList2 = "albumList2",
@@ -56,6 +57,8 @@ tags! {
     KoanHistory = "koanHistory",
     KoanImage = "koanImage",
     KoanImageCredit = "koanImageCredit",
+    KoanNotesSource = "koanNotesSource",
+    KoanNotesUrl = "koanNotesUrl",
     KoanMetamuse = "koanMetamuse",
     KoanScrobbling = "koanScrobbling",
     LargeImageUrl = "largeImageUrl",
@@ -66,6 +69,7 @@ tags! {
     MediumImageUrl = "mediumImageUrl",
     Missing = "missing",
     MusicBrainzId = "musicBrainzId",
+    Notes = "notes",
     MusicFolder = "musicFolder",
     MusicFolders = "musicFolders",
     OpenSubsonicExtensions = "openSubsonicExtensions",

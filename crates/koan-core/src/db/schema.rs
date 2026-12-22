@@ -2,7 +2,7 @@ use rusqlite::Connection;
 
 /// Bumped whenever the schema changes. Stored in `PRAGMA user_version` so an
 /// older build refuses a database it does not understand rather than writing to it.
-pub const SCHEMA_VERSION: i64 = 35;
+pub const SCHEMA_VERSION: i64 = 36;
 
 /// Create all tables. Idempotent — safe to call on every startup.
 pub fn create_tables(conn: &Connection) -> rusqlite::Result<()> {
@@ -309,6 +309,15 @@ fn upgrade(conn: &Connection, found: i64) -> rusqlite::Result<()> {
             image_url     TEXT,
             image_credit  TEXT,
             fetched_at    INTEGER NOT NULL
+        );
+
+        -- One row per album looked up, misses included, as `artist_info`.
+        CREATE TABLE IF NOT EXISTS album_info (
+            album_id    INTEGER PRIMARY KEY REFERENCES albums(id) ON DELETE CASCADE,
+            about       TEXT,
+            url         TEXT,
+            source      TEXT,
+            fetched_at  INTEGER NOT NULL
         );
 
         -- Favourites, playlists, play history and shares belong to a user:
