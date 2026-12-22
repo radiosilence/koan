@@ -89,7 +89,7 @@ pub struct Picture {
 /// controversies are written up.
 pub fn artist(pool: &Pool, artist_id: i64) -> Result<Found, GatheredError> {
     if let Some(gathered) = kept(pool, GatheredKind::Artist, artist_id)? {
-        keep_text_missing(pool, GatheredKind::Artist, artist_id, &gathered)?;
+        keep_text_unread(pool, GatheredKind::Artist, artist_id, &gathered)?;
         let held = artist_info::cached(&pool.get()?.conn, artist_id)?;
         let heading = held.and_then(|held| held.image_url);
         return Ok(found(gathered, heading.as_deref()));
@@ -109,7 +109,7 @@ pub fn artist(pool: &Pool, artist_id: i64) -> Result<Found, GatheredError> {
 /// Reviews of the album. Its cover is the library's own, so no pictures.
 pub fn album(pool: &Pool, album_id: i64) -> Result<Found, GatheredError> {
     if let Some(gathered) = kept(pool, GatheredKind::Album, album_id)? {
-        keep_text_missing(pool, GatheredKind::Album, album_id, &gathered)?;
+        keep_text_unread(pool, GatheredKind::Album, album_id, &gathered)?;
         let mut found = found(gathered, None);
         found.pictures.clear();
         return Ok(found);
