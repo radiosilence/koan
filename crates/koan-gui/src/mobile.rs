@@ -261,6 +261,28 @@ impl TouchShell {
                 let asking = ask::asking(cx);
                 cx.observe(&asking, |_, _, cx| cx.notify())
             },
+            // The artwork viewer is drawn here, and the pictures it waits for
+            // land while it shows.
+            {
+                let viewer = crate::artwork::artwork(cx);
+                cx.observe(&viewer, |_, _, cx| cx.notify())
+            },
+            {
+                let sleeves = crate::artwork::sleeves(cx);
+                cx.observe(&sleeves, |_, _, cx| {
+                    if crate::artwork::is_showing(cx) {
+                        cx.notify();
+                    }
+                })
+            },
+            {
+                let pictures = crate::pictures::pictures(cx);
+                cx.observe(&pictures, |_, _, cx| {
+                    if crate::artwork::is_showing(cx) {
+                        cx.notify();
+                    }
+                })
+            },
             // An import's questions come and go wherever the phone is.
             {
                 let dsp = crate::dsp::model(cx);

@@ -1,0 +1,1 @@
+- **The links under a biography stay on the screen.** They and the photograph's credit wrap onto further lines when they do not fit across the page.

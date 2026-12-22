@@ -3,12 +3,45 @@
 //! `title_small`, `strong`, and a line in `meta`, `muted`), on the window
 //! dimmed. There is no close button on a picture: the owner closes it on a
 //! click anywhere and on Escape, which it listens for on the viewer.
+//!
+//! Where there are more, a finger pulls the picture aside and the next one in
+//! after it (`Turning`): the GPU moves them, and no frame is drawn while the
+//! finger does.
+
+use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::*;
 
-use super::{Cover, CoverArt};
+use super::{Cover, CoverArt, Push};
 use crate::theme::{KoanStyled, Look, Space, TypeRole};
+
+/// How far a finger has pulled a viewer's picture aside, in widths of the
+/// window: 1 with the one before in its place, -1 with the one after. Clones
+/// share it.
+#[derive(Clone, Default)]
+pub struct Turning {
+    before: Push,
+    here: Push,
+    after: Push,
+}
+
+impl Turning {
+    /// Standing where the finger has it.
+    pub fn follow(&self, widths: f32) {
+        self.before.follow(widths - 1.0);
+        self.here.follow(widths);
+        self.after.follow(widths + 1.0);
+    }
+
+    /// Carried on to `to` by a finger that let go at `velocity`, in widths a
+    /// second. How long that takes; nothing under Reduce Motion.
+    pub fn release(&self, to: f32, velocity: f32, cx: &App) -> Duration {
+        self.before.release(to - 1.0, velocity, cx);
+        self.after.release(to + 1.0, velocity, cx);
+        self.here.release(to, velocity, cx)
+    }
+}
 
 /// A picture as large as the window allows, over everything, with a
 /// caption under it.
@@ -23,6 +56,7 @@ pub struct Viewer {
     widest: Option<Pixels>,
     foot: Option<AnyElement>,
     sides: Option<(AnyElement, AnyElement)>,
+    beside: Option<Box<(Turning, Viewer, Viewer)>>,
 }
 
 impl Viewer {
@@ -43,6 +77,7 @@ impl Viewer {
             widest: None,
             foot: None,
             sides: None,
+            beside: None,
         }
     }
 
@@ -82,6 +117,13 @@ impl Viewer {
     /// and the one after.
     pub fn sides(mut self, before: impl IntoElement, after: impl IntoElement) -> Self {
         self.sides = Some((before.into_any_element(), after.into_any_element()));
+        self
+    }
+
+    /// While a finger turns it: the pictures `before` and `after` this one, to
+    /// either side of it, all three where `turning` has them.
+    pub fn turning(mut self, turning: &Turning, before: Viewer, after: Viewer) -> Self {
+        self.beside = Some(Box::new((turning.clone(), before, after)));
         self
     }
 
@@ -129,21 +171,21 @@ impl InteractiveElement for Viewer {
 
 impl StatefulInteractiveElement for Viewer {}
 
-impl RenderOnce for Viewer {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let look = Look::of(window, cx);
+impl Viewer {
+    /// The picture over its caption, in the middle of the window.
+    fn page(self, look: &Look, window: &Window) -> Div {
         let p = look.palette;
         let viewport = window.viewport_size();
         let frame = match self.aspect {
             Some(aspect) => {
-                let frame = Self::frame(viewport, aspect, &look);
+                let frame = Self::frame(viewport, aspect, look);
                 match self.widest {
                     Some(widest) if widest < frame.width => size(widest, widest / aspect),
                     _ => frame,
                 }
             }
             None => {
-                let side = Self::side(viewport, &look);
+                let side = Self::side(viewport, look);
                 size(side, side)
             }
         };
@@ -156,52 +198,70 @@ impl RenderOnce for Viewer {
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .text_role(role, &look)
+                .text_role(role, look)
                 .text_color(color)
                 .child(text)
         };
-        // A dialog to a screen reader, named by its record.
-        super::accessible(self.base, gpui::Role::Dialog, Some(self.title.clone()))
+        let picture = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(look.space(Space::L))
+            .child(Cover::sized(self.art, frame))
+            .child(
+                div()
+                    .w(caption)
+                    .flex()
+                    .flex_col()
+                    .gap(look.spaced(3.0))
+                    .child(line(self.title, TypeRole::TitleSmall, p.strong.hsla()))
+                    .children(self.detail.map(|d| line(d, TypeRole::Meta, p.muted.hsla())))
+                    .children(self.foot.map(|f| div().flex().justify_center().child(f))),
+            );
+        div()
             .absolute()
             .inset_0()
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(look.space(Space::L))
+            .child(match self.from {
+                Some(from) => super::ZoomIn::new(from, picture).into_any_element(),
+                None => picture.into_any_element(),
+            })
+    }
+}
+
+impl RenderOnce for Viewer {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let look = Look::of(window, cx);
+        let base = std::mem::replace(&mut self.base, div().id("viewer-page"));
+        let (title, whole) = (self.title.clone(), self.aspect.is_some());
+        let sides = self.sides.take();
+        let beside = self.beside.take();
+        let here = self.page(&look, window);
+        // A dialog to a screen reader, named by its record.
+        super::accessible(base, gpui::Role::Dialog, Some(title))
+            .absolute()
+            .inset_0()
             .occlude()
             .cursor_pointer()
             // Pictures are looked at one after another, and the page behind
             // is left out of it.
-            .child(super::Veil::new(look.veil(if self.aspect.is_some() {
-                0.95
-            } else {
-                0.85
-            })))
-            .child({
-                let picture = div()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(look.space(Space::L))
-                    .child(Cover::sized(self.art, frame))
-                    .child(
-                        div()
-                            .w(caption)
-                            .flex()
-                            .flex_col()
-                            .gap(look.spaced(3.0))
-                            .child(line(self.title, TypeRole::TitleSmall, p.strong.hsla()))
-                            .children(self.detail.map(|d| line(d, TypeRole::Meta, p.muted.hsla())))
-                            .children(self.foot.map(|f| div().flex().justify_center().child(f))),
-                    );
-                match self.from {
-                    Some(from) => super::ZoomIn::new(from, picture).into_any_element(),
-                    None => picture.into_any_element(),
+            .child(super::Veil::new(look.veil(if whole { 0.95 } else { 0.85 })))
+            .map(|d| match beside {
+                None => d.child(here),
+                Some(beside) => {
+                    let (turning, before, after) = *beside;
+                    let before = before.page(&look, window).id("viewer-before");
+                    let after = after.page(&look, window).id("viewer-after");
+                    d.child(turning.before.front(before))
+                        .child(turning.after.front(after))
+                        .child(turning.here.front(here))
                 }
             })
-            .when_some(self.sides, |d, (before, after)| {
+            .when_some(sides, |d, (before, after)| {
                 let edge = || div().absolute().top_0().bottom_0().flex().items_center();
                 let inset = look.space(Space::S);
                 d.child(edge().left(inset).child(before))

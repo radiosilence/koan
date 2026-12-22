@@ -369,7 +369,7 @@ impl AlbumPage {
         if clamped {
             text = text.line_clamp(4).text_ellipsis();
         }
-        let links = Stack::row()
+        let links = Stack::wrapping()
             .space(Space::M)
             .type_role(Type::Fine)
             .tone(Tone::Muted)

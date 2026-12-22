@@ -243,7 +243,7 @@ pub use toolbar::{
 pub use touch::{KoanLongPress, KoanTouchDrag};
 pub use two_lines::TwoLines;
 pub use usage_bar::UsageBar;
-pub use viewer::Viewer;
+pub use viewer::{Turning, Viewer};
 pub use window::{
     MainWindow, SecondaryWindow, close_button, draws_decorations, host, moves_window,
     window_buttons,
