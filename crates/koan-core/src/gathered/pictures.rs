@@ -5,16 +5,19 @@
 //! Past the limit, what was seen longest ago goes. The bytes are in a `Store`:
 //! a folder, or what a server puts in its place.
 
-use std::collections::HashMap;
+mod ahead;
+
+use std::collections::{HashMap, HashSet};
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
-use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
+use super::GatheredError;
 use crate::config::Config;
 use crate::db::connection::DbError;
 use crate::db::pool::Pool;
@@ -56,6 +59,8 @@ pub trait Store: Send + Sync {
     fn write(&self, key: &str, bytes: &[u8]) -> io::Result<()>;
     /// No error where there was none.
     fn remove(&self, key: &str) -> io::Result<()>;
+    /// The keys of all that is there.
+    fn list(&self) -> io::Result<Vec<String>>;
 }
 
 pub struct Folder(pub PathBuf);
@@ -91,6 +96,23 @@ impl Store for Folder {
             _ => Ok(()),
         }
     }
+
+    fn list(&self) -> io::Result<Vec<String>> {
+        let mut keys = Vec::new();
+        let shelves = match std::fs::read_dir(&self.0) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(keys),
+            shelves => shelves?,
+        };
+        for shelf in shelves {
+            let shelf = shelf?;
+            if shelf.file_type()?.is_dir() {
+                for picture in std::fs::read_dir(shelf.path())? {
+                    keys.extend(picture?.file_name().into_string().ok());
+                }
+            }
+        }
+        Ok(keys)
+    }
 }
 
 static STORE: RwLock<Option<Arc<dyn Store>>> = RwLock::new(None);
@@ -107,9 +129,12 @@ fn store() -> Arc<dyn Store> {
 
 static SERVES: AtomicBool = AtomicBool::new(false);
 
-/// This process is a server's, with a server's room for them.
+/// This process is a server's: it has a server's room for them, and keeps them
+/// before they are looked at.
 pub fn serve() {
-    SERVES.store(true, Ordering::Relaxed);
+    if !SERVES.swap(true, Ordering::Relaxed) {
+        ahead::start();
+    }
 }
 
 fn limit() -> u64 {
@@ -138,6 +163,32 @@ static ASKED: LazyLock<Mutex<HashMap<String, Arc<OnceLock<Outcome>>>>> =
 /// Held while the store is written to or cleared, so that what is counted is
 /// what is there.
 static ROOM: Mutex<()> = Mutex::new(());
+
+/// The one being written, which is recorded and not yet there.
+static WRITING: Mutex<Option<String>> = Mutex::new(None);
+
+struct Writing;
+
+impl Writing {
+    fn begin(key: &str) -> Self {
+        *Self::now() = Some(key.to_owned());
+        Self
+    }
+
+    fn now() -> MutexGuard<'static, Option<String>> {
+        WRITING.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn is(key: &str) -> bool {
+        Self::now().as_deref() == Some(key)
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        *Self::now() = None;
+    }
+}
 
 /// The picture at `url`, by `fetch` where it is not kept.
 pub(super) fn picture(pool: &Pool, url: &str, fetch: impl FnOnce() -> Outcome) -> Outcome {
@@ -179,7 +230,14 @@ fn picture_in(
     // Not keeping one costs a fetch the next time, and nothing now.
     if missing && let Ok(Some(bytes)) = &outcome {
         if store.quick() {
-            if let Err(e) = keep(pool, &**store, limit, &key, bytes) {
+            if let Err(e) = keep(
+                pool,
+                &**store,
+                limit,
+                &key,
+                crate::clock::unix_secs(),
+                bytes,
+            ) {
                 log::warn!("keeping a picture: {e}");
             }
         } else {
@@ -224,7 +282,14 @@ fn keep_later(later: Later) {
                         None => pool.insert(Pool::new(later.database)),
                     };
                     let store = &*later.store;
-                    if let Err(e) = keep(pool, store, later.limit, &later.key, &later.bytes) {
+                    if let Err(e) = keep(
+                        pool,
+                        store,
+                        later.limit,
+                        &later.key,
+                        crate::clock::unix_secs(),
+                        &later.bytes,
+                    ) {
                         log::warn!("keeping a picture: {e}");
                     }
                 }
@@ -285,10 +350,12 @@ fn kept(pool: &Pool, store: &dyn Store, key: &str) -> Result<Option<Vec<u8>>, Ke
     // With no connection held: a bucket is a round trip away. One cut short, as
     // by a power cut, is none.
     let bytes = store.read(key)?.filter(|b| b.len() as i64 == size);
-    if bytes.is_none() {
-        forget(pool, key)?;
-    } else {
+    if bytes.is_some() {
         touch(pool, key, seen);
+    } else if Writing::is(key) {
+        return Err(io::Error::new(ErrorKind::WouldBlock, "it is being written").into());
+    } else {
+        forget(pool, key)?;
     }
     Ok(bytes)
 }
@@ -305,19 +372,23 @@ fn keep(
     store: &dyn Store,
     limit: u64,
     key: &str,
+    seen_at: i64,
     bytes: &[u8],
 ) -> Result<(), KeepError> {
     if bytes.len() as u64 > limit {
         return Ok(());
     }
     let _room = ROOM.lock().unwrap_or_else(PoisonError::into_inner);
+    let _writing = Writing::begin(key);
     // Recorded first, so that nothing is ever stored that is not counted.
     let too_many = {
         let db = pool.get()?;
         db.conn.execute_batch(TABLE)?;
         db.conn.execute(
-            "INSERT OR REPLACE INTO kept_pictures (key, size, seen_at) VALUES (?1, ?2, ?3)",
-            params![key, bytes.len() as i64, crate::clock::unix_secs()],
+            "INSERT INTO kept_pictures (key, size, seen_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (key) DO UPDATE SET size = excluded.size,
+                 seen_at = MAX(seen_at, excluded.seen_at)",
+            params![key, bytes.len() as i64, seen_at],
         )?;
         over(&db.conn, limit, key)?
     };
@@ -333,11 +404,96 @@ fn keep(
         }
         return Err(e.into());
     }
-    for key in too_many {
-        store.remove(&key)?;
-        forget(pool, &key)?;
+    remove(pool, store, &too_many)
+}
+
+/// With `ROOM` held.
+fn remove(pool: &Pool, store: &dyn Store, keys: &[String]) -> Result<(), KeepError> {
+    for key in keys {
+        store.remove(key)?;
+        forget(pool, key)?;
     }
     Ok(())
+}
+
+/// Make the record and the store agree. They part where the store was cleared
+/// or is a new one, and where the process ended while it wrote. The store is
+/// this server's own: what is there under a picture's name and not on record is
+/// removed.
+fn reconcile(pool: &Pool, store: &dyn Store) -> Result<(), KeepError> {
+    let recorded = keys(pool)?;
+    // It may be written before the store has been read through.
+    let writing = Writing::now().clone();
+    let there: HashSet<String> = store.list()?.into_iter().filter(|k| is_key(k)).collect();
+    let gone: Vec<&String> = recorded
+        .difference(&there)
+        .filter(|key| !Writing::is(key) && writing.as_ref() != Some(key))
+        .collect();
+    for key in &gone {
+        forget(pool, key)?;
+    }
+    let mut strays = 0;
+    for key in there.difference(&recorded) {
+        let _room = ROOM.lock().unwrap_or_else(PoisonError::into_inner);
+        // Written since the record was read, it is no stray.
+        if row(pool, key)?.is_none() {
+            store.remove(key)?;
+            strays += 1;
+        }
+    }
+    if !gone.is_empty() || strays > 0 {
+        log::info!(
+            "pictures: {} on record were not there, and {strays} there were not on record",
+            gone.len()
+        );
+    }
+    Ok(())
+}
+
+fn is_key(name: &str) -> bool {
+    name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Keep the picture at `url` as one nobody has seen, and wait until it is
+/// written. False where there is no picture there; the outer error is the
+/// store's or the database's.
+fn keep_ahead(
+    pool: &Pool,
+    store: &dyn Store,
+    limit: u64,
+    url: &str,
+    fetch: impl FnOnce() -> Result<Option<Vec<u8>>, GatheredError>,
+) -> Result<Result<bool, GatheredError>, KeepError> {
+    let key = key(url);
+    if row(pool, &key)?.is_some() {
+        return Ok(Ok(true));
+    }
+    let bytes = match fetch() {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return Ok(Ok(false)),
+        Err(e) => return Ok(Err(e)),
+    };
+    keep(pool, store, limit, &key, 0, &bytes)?;
+    Ok(Ok(true))
+}
+
+fn keys(pool: &Pool) -> Result<HashSet<String>, KeepError> {
+    let db = pool.get()?;
+    db.conn.execute_batch(TABLE)?;
+    let mut keys = db.conn.prepare_cached("SELECT key FROM kept_pictures")?;
+    let keys = keys.query_map([], |r| r.get(0))?;
+    Ok(keys.collect::<rusqlite::Result<_>>()?)
+}
+
+/// How many are kept, and how many bytes they are.
+pub fn total(pool: &Pool) -> Result<(u64, u64), DbError> {
+    let db = pool.get()?;
+    db.conn.execute_batch(TABLE)?;
+    let sums = "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM kept_pictures";
+    let (count, bytes): (i64, i64) = db
+        .conn
+        .query_row(sums, [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok((count.unsigned_abs(), bytes.unsigned_abs()))
 }
 
 /// The most let go to make room for one.
@@ -476,6 +632,9 @@ mod tests {
             fn remove(&self, _: &str) -> io::Result<()> {
                 Ok(())
             }
+            fn list(&self) -> io::Result<Vec<String>> {
+                Ok(Vec::new())
+            }
         }
         let kept = Kept::new();
         let full: Arc<dyn Store> = Arc::new(Full);
@@ -533,6 +692,9 @@ mod tests {
             fn remove(&self, _: &str) -> io::Result<()> {
                 Ok(())
             }
+            fn list(&self) -> io::Result<Vec<String>> {
+                Ok(Vec::new())
+            }
         }
         let (open, opened) = std::sync::mpsc::channel();
         let (written, writes) = std::sync::mpsc::channel();
@@ -564,9 +726,47 @@ mod tests {
             fn remove(&self, _: &str) -> io::Result<()> {
                 Err(ErrorKind::TimedOut.into())
             }
+            fn list(&self) -> io::Result<Vec<String>> {
+                Err(ErrorKind::TimedOut.into())
+            }
         }
         let kept = Kept::new();
-        assert!(keep(&kept.pool, &Down, 99, "k", b"abc").is_err());
+        assert!(keep(&kept.pool, &Down, 99, "k", 5, b"abc").is_err());
         assert_eq!(row(&kept.pool, "k").unwrap(), Some((3, 0)));
+    }
+
+    #[test]
+    fn the_record_and_the_store_are_made_to_agree() {
+        let kept = Kept::new();
+        for name in ["a", "b"] {
+            kept.ask(99, name, Some(b"abc")).unwrap();
+        }
+        let (a, b, stray) = (key(&kept.url("a")), key(&kept.url("b")), key("stray"));
+        kept.store.remove(&a).unwrap();
+        kept.store.write(&stray, b"abc").unwrap();
+        kept.store.write("somebody's", b"abc").unwrap();
+        reconcile(&kept.pool, &*kept.store).unwrap();
+        assert_eq!(keys(&kept.pool).unwrap(), HashSet::from([b.clone()]));
+        let mut there = kept.store.list().unwrap();
+        there.sort();
+        let mut left = vec![b, "somebody's".to_owned()];
+        left.sort();
+        assert_eq!(there, left);
+    }
+
+    /// One being written is asked for from its site, and its record stays.
+    #[test]
+    fn one_being_written_keeps_its_record() {
+        let kept = Kept::new();
+        kept.ask(99, "a", Some(b"abc")).unwrap();
+        let a = key(&kept.url("a"));
+        kept.store.remove(&a).unwrap();
+        // As whatever writes does, which keeps the other tests from writing.
+        let _room = ROOM.lock().unwrap_or_else(PoisonError::into_inner);
+        let writing = Writing::begin(&a);
+        kept.ask(99, "a", Some(b"abc")).unwrap();
+        assert!(row(&kept.pool, &a).unwrap().is_some());
+        assert_eq!(kept.store.read(&a).unwrap(), None, "not written twice");
+        drop(writing);
     }
 }

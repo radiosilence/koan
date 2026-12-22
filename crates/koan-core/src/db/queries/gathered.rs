@@ -506,6 +506,25 @@ pub fn prune_gathered(conn: &Connection, before: i64) -> Result<usize, DbError> 
     )?)
 }
 
+/// What is held about each artist, whether this library itself has them, and
+/// where their photograph is, the newest artists first.
+pub fn each_artist(
+    conn: &Connection,
+    mut each: impl FnMut(Gathered, bool, Option<String>),
+) -> Result<(), DbError> {
+    let mut held = conn.prepare(
+        "SELECT g.body, a.id IS NOT NULL, i.image_url FROM gathered g
+           LEFT JOIN artists a ON a.uid = g.uid
+           LEFT JOIN artist_info i ON i.artist_id = a.id
+          WHERE g.kind = 'artist' ORDER BY a.id DESC",
+    )?;
+    let mut rows = held.query([])?;
+    while let Some(row) = rows.next()? {
+        each(read_body(row, 0)?, row.get(1)?, row.get(2)?);
+    }
+    Ok(())
+}
+
 /// What is held about `uid`; `None` where nobody has asked yet.
 pub fn gathered_of(
     conn: &Connection,
