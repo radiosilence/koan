@@ -48,6 +48,19 @@ impl AlbumPage<'_> {
     fn size(&self) -> u32 {
         crate::covers::LARGE
     }
+
+    /// Its own, so that the next album's page does not open with this one's.
+    fn viewer_id(&self) -> String {
+        format!("cover-viewer-{}", self.album.id)
+    }
+
+    /// The cover as large as it is served, over the page.
+    fn viewer(&self) -> kit::Viewer<'_> {
+        let cover = kit::Slide::new(self.cover.as_str())
+            .alt("Cover")
+            .caption(self.album.title.as_str());
+        kit::Viewer::new(self.viewer_id(), self.album.title.as_str()).slides([cover])
+    }
 }
 
 impl Page for Album {

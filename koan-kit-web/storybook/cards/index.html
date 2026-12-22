@@ -16,7 +16,7 @@
 <body data-kit-now="1795791315000" data-init__kit="window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.eta = s =&#62; s &#60; 60 ? s + &#39; s&#39; : s &#60;= 3540 ? Math.ceil(s / 60) + &#39; min&#39; : (s =&#62; Math.floor(s / 3600) + &#39; h&#39; + (m =&#62; m ? &#39; &#39; + m + &#39; min&#39; : &#39;&#39;)(Math.floor(s % 3600 / 60)))(Math.max(s, 3600)), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.eta(Math.ceil((n - x) / r))) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
 <a class="skip" href="#main">skip to content</a>
 <header class="topbar">
-  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.25.1">0.25.1</a></div>
+  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.26.0">0.26.0</a></div>
   
   <a href="https://kit.koan.rocks/gpui/">gpui</a>
   <a href="https://docs.rs/koan-kit-web">docs.rs</a>
@@ -110,6 +110,8 @@
           <li><a href="#Badge" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Badge</a></li>
           <li><a href="#Stars" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Stars</a></li>
           <li><a href="#Artwork" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Artwork</a></li>
+          <li><a href="#Strip" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Strip</a></li>
+          <li><a href="#Viewer" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Viewer</a></li>
           <li><a href="#List" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">List</a></li>
           <li><a href="#Disclosure" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Disclosure</a></li>
         </ul>
@@ -222,6 +224,8 @@
           <li><a href="#Badge" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Badge</a></li>
           <li><a href="#Stars" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Stars</a></li>
           <li><a href="#Artwork" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Artwork</a></li>
+          <li><a href="#Strip" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Strip</a></li>
+          <li><a href="#Viewer" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Viewer</a></li>
           <li><a href="#List" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">List</a></li>
           <li><a href="#Disclosure" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Disclosure</a></li>
         </ul>
@@ -277,6 +281,10 @@
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="text-muted">A score out of a few</dt>
     <dd class="m-0"><a href="../cards/#Stars">Stars</a>.</dd>
+  </div>
+  <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="text-muted">More pictures than fit</dt>
+    <dd class="m-0"><a href="../cards/#Strip">Strip</a>, opening a <a href="../cards/#Viewer">Viewer</a>.</dd>
   </div>
   <div class="grid grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="text-muted">Values someone else chose</dt>
@@ -963,6 +971,217 @@
     <dt class="wrap-anywhere text-strong">lazy(on: Flag)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>Fetched only as it nears the screen: every picture of a long grid.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Strip" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Strip</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/covers/#Strip">Strip for GPUI</a><a href="#Strip-contract">contract</a></div></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">One row of square tiles under a heading, more of them than a page has room for, none of them needed to read it: <code class="text-strong">{% filter kit::wrap(kit::Strip::new(&#34;pictures&#34;, &#34;Pictures&#34;)) %}&#60;li&#62;…&#60;/li&#62;{% endfilter %}</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">At rest its first tile lines up with the page&#39;s content. It scrolls out to both edges of the page, so a tile leaves by them and is never cut off at the page&#39;s padding, which the page names as <code class="text-strong">--strip-gutter</code> where it is not 16px. A tile is as wide as one of a grid of <code class="text-strong">minmax(160px, 1fr)</code> columns 18px apart, so the row lines up with such a grid.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A finger or a trackpad moves it, and it settles on a tile. Under a pointer its heading has arrows that turn a page.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><div class="strip" id="story-strip">
+  <header><h2 class="section-title">Pictures</h2>
+    <div class="turns" hidden data-preserve-attr="hidden">
+      <button type="button" class="icon-button" data-preserve-attr="disabled" aria-label="back" data-on:click="(r =&#62; r.scrollBy({left: -(r.clientWidth - 2 * parseFloat(getComputedStyle(r).paddingLeft) + 18), behavior: matchMedia(&#39;(prefers-reduced-motion: reduce)&#39;).matches ? &#39;instant&#39; : &#39;smooth&#39;}))(el.closest(&#39;.strip&#39;).querySelector(&#39;ul&#39;))"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.52" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" data-motion="left"><path d="M15 4.5L7.5 12L15 19.5"/></svg></button>
+      <button type="button" class="icon-button" data-preserve-attr="disabled" aria-label="more" data-on:click="(r =&#62; r.scrollBy({left: (r.clientWidth - 2 * parseFloat(getComputedStyle(r).paddingLeft) + 18), behavior: matchMedia(&#39;(prefers-reduced-motion: reduce)&#39;).matches ? &#39;instant&#39; : &#39;smooth&#39;}))(el.closest(&#39;.strip&#39;).querySelector(&#39;ul&#39;))"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.52" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" data-motion="right"><path d="M9 4.5L16.5 12L9 19.5"/></svg></button>
+    </div>
+  </header>
+  <ul data-init="el._kitturns = () =&#62; (t =&#62; (t.hidden = el.scrollWidth &#60;= el.clientWidth + 1, t.firstElementChild.disabled = el.scrollLeft &#60;= 1, t.lastElementChild.disabled = el.scrollLeft &#62;= el.scrollWidth - el.clientWidth - 1))(el.parentElement.querySelector(&#39;.turns&#39;)), new ResizeObserver(el._kitturns).observe(el), new MutationObserver(el._kitturns).observe(el, {childList: true})" data-on:scroll="el._kitturns?.()">
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="0" aria-label="Picture 1"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="1" aria-label="Picture 2"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="2" aria-label="Picture 3"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="3" aria-label="Picture 4"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="4" aria-label="Picture 5"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="5" aria-label="Picture 6"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="6" aria-label="Picture 7"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="7" aria-label="Picture 8"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="8" aria-label="Picture 9"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="9" aria-label="Picture 10"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="10" aria-label="Picture 11"><span class="artwork"></span></button></li>
+<li><button type="button" commandfor="story-viewer" command="show-modal" data-slide="11" aria-label="Picture 12"><span class="artwork"></span></button></li>
+</ul>
+</div></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% filter kit::wrap(kit::<span class="text-strong">Strip</span>::new(<span class="text-brand">&#34;story-strip&#34;</span>, <span class="text-brand">&#34;Pictures&#34;</span>)) %}
+{%- for n in 0..12 %}
+&#60;li&#62;&#60;button type=<span class="text-brand">&#34;button&#34;</span> commandfor=<span class="text-brand">&#34;story-viewer&#34;</span> command=<span class="text-brand">&#34;show-modal&#34;</span> data-slide=<span class="text-brand">&#34;{{ n }}&#34;</span> aria-label=<span class="text-brand">&#34;Picture {{ n + 1 }}&#34;</span>&#62;{{ kit::<span class="text-strong">Artwork</span>::empty() }}&#60;/button&#62;&#60;/li&#62;
+{%- endfor %}
+{% endfilter %}</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div class=&#34;strip&#34; id=&#34;story-strip&#34;&#62;
+  &#60;header&#62;&#60;h2 class=&#34;section-title&#34;&#62;Pictures&#60;/h2&#62;
+    &#60;div class=&#34;turns&#34; hidden data-preserve-attr=&#34;hidden&#34;&#62;
+      &#60;button type=&#34;button&#34; class=&#34;icon-button&#34; data-preserve-attr=&#34;disabled&#34; aria-label=&#34;back&#34; data-on:click=&#34;(r =&#38;#62; r.scrollBy({left: -(r.clientWidth - 2 * parseFloat(getComputedStyle(r).paddingLeft) + 18), behavior: matchMedia(&#38;#39;(prefers-reduced-motion: reduce)&#38;#39;).matches ? &#38;#39;instant&#38;#39; : &#38;#39;smooth&#38;#39;}))(el.closest(&#38;#39;.strip&#38;#39;).querySelector(&#38;#39;ul&#38;#39;))&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;20&#34; height=&#34;20&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.52&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34; data-motion=&#34;left&#34;&#62;&#60;path d=&#34;M15 4.5L7.5 12L15 19.5&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;
+      &#60;button type=&#34;button&#34; class=&#34;icon-button&#34; data-preserve-attr=&#34;disabled&#34; aria-label=&#34;more&#34; data-on:click=&#34;(r =&#38;#62; r.scrollBy({left: (r.clientWidth - 2 * parseFloat(getComputedStyle(r).paddingLeft) + 18), behavior: matchMedia(&#38;#39;(prefers-reduced-motion: reduce)&#38;#39;).matches ? &#38;#39;instant&#38;#39; : &#38;#39;smooth&#38;#39;}))(el.closest(&#38;#39;.strip&#38;#39;).querySelector(&#38;#39;ul&#38;#39;))&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;20&#34; height=&#34;20&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.52&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34; data-motion=&#34;right&#34;&#62;&#60;path d=&#34;M9 4.5L16.5 12L9 19.5&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;
+    &#60;/div&#62;
+  &#60;/header&#62;
+  &#60;ul data-init=&#34;el._kitturns = () =&#38;#62; (t =&#38;#62; (t.hidden = el.scrollWidth &#38;#60;= el.clientWidth + 1, t.firstElementChild.disabled = el.scrollLeft &#38;#60;= 1, t.lastElementChild.disabled = el.scrollLeft &#38;#62;= el.scrollWidth - el.clientWidth - 1))(el.parentElement.querySelector(&#38;#39;.turns&#38;#39;)), new ResizeObserver(el._kitturns).observe(el), new MutationObserver(el._kitturns).observe(el, {childList: true})&#34; data-on:scroll=&#34;el._kitturns?.()&#34;&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;0&#34; aria-label=&#34;Picture 1&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;1&#34; aria-label=&#34;Picture 2&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;2&#34; aria-label=&#34;Picture 3&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;3&#34; aria-label=&#34;Picture 4&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;4&#34; aria-label=&#34;Picture 5&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;5&#34; aria-label=&#34;Picture 6&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;6&#34; aria-label=&#34;Picture 7&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;7&#34; aria-label=&#34;Picture 8&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;8&#34; aria-label=&#34;Picture 9&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;9&#34; aria-label=&#34;Picture 10&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;10&#34; aria-label=&#34;Picture 11&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;li&#62;&#60;button type=&#34;button&#34; commandfor=&#34;story-viewer&#34; command=&#34;show-modal&#34; data-slide=&#34;11&#34; aria-label=&#34;Picture 12&#34;&#62;&#60;span class=&#34;artwork&#34;&#62;&#60;/span&#62;&#60;/button&#62;&#60;/li&#62;
+&#60;/ul&#62;
+&#60;/div&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Strip-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Strip</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a></li>
+  </ul>
+  <h3>holds</h3>
+  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Strip.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(id: Text, title: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A row with an id of its own, which keeps its place as the page is patched, headed <code class="text-strong">title</code>.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Strip.turns" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">turns(back: Text, on: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What its arrows are called, in the page&#39;s language.</span>
+    </dd>
+  </div>
+  <div id="Strip.content" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">content(content: Markup)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Its tiles, each an <code class="text-strong">&#60;li&#62;</code>, when they are not the markup of a <code class="text-strong">wrap</code> block.</span>
+    </dd>
+  </div>
+</dl>
+
+
+  </div>
+</section>
+
+
+<section id="Viewer" class="mb-20 scroll-mt-24">
+  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Viewer</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="#Viewer-contract">contract</a></div></div>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Pictures shown whole over the page, one at a time: <code class="text-strong">kit::Viewer::new(&#34;seen&#34;, &#34;Pictures of Low&#34;).slides(slides)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A button opens it at a slide with no script: <code class="text-strong">&#60;button commandfor=&#34;seen&#34; command=&#34;show-modal&#34; data-slide=&#34;3&#34;&#62;</code>. A swipe, the arrow keys and its buttons go from one to the next; Escape, a press beside the picture and its close button leave. It may sit in a region the server patches, since a patch leaves it open where it stands.</p>
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="viewer" closedby="any" aria-label="Pictures" id="story-viewer" data-preserve-attr="open" data-on:command="evt.command == &#39;show-modal&#39; &#38;&#38; (n =&#62; requestAnimationFrame(() =&#62; (el.firstElementChild.children[n]?.scrollIntoView({behavior: &#39;instant&#39;, inline: &#39;start&#39;, block: &#39;nearest&#39;}), el.firstElementChild._kitshow())))(+(evt.source?.dataset.slide ?? 0))" data-on:keydown="!(evt.altKey || evt.ctrlKey || evt.metaKey || evt.shiftKey) &#38;&#38; [&#39;ArrowLeft&#39;, &#39;ArrowRight&#39;].includes(evt.key) &#38;&#38; (evt.preventDefault(), evt.stopPropagation(), el.querySelector(evt.key == &#39;ArrowLeft&#39; ? &#39;:scope &#62; .back&#39; : &#39;:scope &#62; .on&#39;)?.click())" data-on:click="evt.target.matches('li, figure') &amp;&amp; el.close()">
+  <ul data-init="el._kitwhole = (n, then) =&#62; (i =&#62; i &#38;&#38; (!i.dataset.whole || i.getAttribute(&#39;src&#39;) == i.dataset.whole ? then?.() : (w =&#62; (w.onload = () =&#62; (i.src = i.dataset.whole, then?.()), w.onerror = () =&#62; then?.(), w.src = i.dataset.whole))(new Image())))(el.children[n]?.querySelector(&#39;img&#39;)), el._kitshow = () =&#62; (n =&#62; (el.parentElement.querySelector(&#39;.said&#39;).textContent = el.children[n]?.querySelector(&#39;img&#39;).alt ?? &#39;&#39;, el._kitwhole(n, () =&#62; (el._kitwhole(n + 1), el._kitwhole(n - 1)))))(Math.round(el.scrollLeft / el.clientWidth))" data-on:scroll__debounce.150ms="el._kitto = undefined, el.clientWidth &#38;&#38; el._kitshow()">
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="/stub/missing.jpg" alt="Picture 1" loading="lazy" decoding="async" data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:load="el.hidden = false, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:error="el.hidden = true, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)"><figcaption>A. Person, 1</figcaption></figure></li>
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="/stub/missing.jpg" alt="Picture 2" loading="lazy" decoding="async" data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:load="el.hidden = false, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:error="el.hidden = true, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)"><figcaption>A. Person, 2</figcaption></figure></li>
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="/stub/missing.jpg" alt="Picture 3" loading="lazy" decoding="async" data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:load="el.hidden = false, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:error="el.hidden = true, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)"><figcaption>A. Person, 3</figcaption></figure></li>
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="/stub/missing.jpg" alt="Picture 4" loading="lazy" decoding="async" data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:load="el.hidden = false, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:error="el.hidden = true, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)"><figcaption>A. Person, 4</figcaption></figure></li>
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="/stub/missing.jpg" alt="Picture 5" loading="lazy" decoding="async" data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:load="el.hidden = false, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:error="el.hidden = true, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)"><figcaption>A. Person, 5</figcaption></figure></li>
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="/stub/missing.jpg" alt="Picture 6" loading="lazy" decoding="async" data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:load="el.hidden = false, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:error="el.hidden = true, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)"><figcaption>A. Person, 6</figcaption></figure></li>
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="/stub/missing.jpg" alt="Picture 7" loading="lazy" decoding="async" data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:load="el.hidden = false, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:error="el.hidden = true, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)"><figcaption>A. Person, 7</figcaption></figure></li>
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="/stub/missing.jpg" alt="Picture 8" loading="lazy" decoding="async" data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:load="el.hidden = false, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:error="el.hidden = true, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)"><figcaption>A. Person, 8</figcaption></figure></li>
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="/stub/missing.jpg" alt="Picture 9" loading="lazy" decoding="async" data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:load="el.hidden = false, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:error="el.hidden = true, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)"><figcaption>A. Person, 9</figcaption></figure></li>
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="/stub/missing.jpg" alt="Picture 10" loading="lazy" decoding="async" data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:load="el.hidden = false, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:error="el.hidden = true, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)"><figcaption>A. Person, 10</figcaption></figure></li>
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="/stub/missing.jpg" alt="Picture 11" loading="lazy" decoding="async" data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:load="el.hidden = false, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:error="el.hidden = true, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)"><figcaption>A. Person, 11</figcaption></figure></li>
+    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="/stub/missing.jpg" alt="Picture 12" loading="lazy" decoding="async" data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:load="el.hidden = false, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)" data-on:error="el.hidden = true, el.closest(&#39;li&#39;).setAttribute(&#39;data-shown&#39;, &#39;&#39;)"><figcaption>A. Person, 12</figcaption></figure></li>
+  </ul>
+  <button type="button" class="icon-button back" aria-label="back" data-on:click="(r =&#62; (r._kitto = Math.min(r.children.length - 1, Math.max(0, (r._kitto ?? Math.round(r.scrollLeft / r.clientWidth)) - 1)), r.scrollTo({left: r._kitto * r.clientWidth, behavior: matchMedia(&#39;(prefers-reduced-motion: reduce)&#39;).matches ? &#39;instant&#39; : &#39;smooth&#39;})))(el.closest(&#39;dialog&#39;).firstElementChild)"><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.40" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" data-motion="left"><path d="M15 4.5L7.5 12L15 19.5"/></svg></button>
+  <button type="button" class="icon-button on" aria-label="next" data-on:click="(r =&#62; (r._kitto = Math.min(r.children.length - 1, Math.max(0, (r._kitto ?? Math.round(r.scrollLeft / r.clientWidth)) + 1)), r.scrollTo({left: r._kitto * r.clientWidth, behavior: matchMedia(&#39;(prefers-reduced-motion: reduce)&#39;).matches ? &#39;instant&#39; : &#39;smooth&#39;})))(el.closest(&#39;dialog&#39;).firstElementChild)"><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.40" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" data-motion="right"><path d="M9 4.5L16.5 12L9 19.5"/></svg></button>
+  <button type="button" class="icon-button close" aria-label="close" commandfor="story-viewer" command="close" autofocus><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.40" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" data-motion="wipe"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
+  <p class="said" aria-live="polite" data-ignore-morph></p>
+</dialog></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Viewer</span>::new(<span class="text-brand">&#34;story-viewer&#34;</span>, <span class="text-brand">&#34;Pictures&#34;</span>)
+    .slides(
+        (1..=12)
+            .map(|n| {
+                kit::<span class="text-strong">Slide</span>::new(<span class="text-brand">&#34;/stub/missing.jpg&#34;</span>)
+                    .alt(format!(<span class="text-brand">&#34;Picture {n}&#34;</span>))
+                    .caption(format!(<span class="text-brand">&#34;A. Person, {n}&#34;</span>))
+            }),
+    )</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;viewer&#34; closedby=&#34;any&#34; aria-label=&#34;Pictures&#34; id=&#34;story-viewer&#34; data-preserve-attr=&#34;open&#34; data-on:command=&#34;evt.command == &#38;#39;show-modal&#38;#39; &#38;#38;&#38;#38; (n =&#38;#62; requestAnimationFrame(() =&#38;#62; (el.firstElementChild.children[n]?.scrollIntoView({behavior: &#38;#39;instant&#38;#39;, inline: &#38;#39;start&#38;#39;, block: &#38;#39;nearest&#38;#39;}), el.firstElementChild._kitshow())))(+(evt.source?.dataset.slide ?? 0))&#34; data-on:keydown=&#34;!(evt.altKey || evt.ctrlKey || evt.metaKey || evt.shiftKey) &#38;#38;&#38;#38; [&#38;#39;ArrowLeft&#38;#39;, &#38;#39;ArrowRight&#38;#39;].includes(evt.key) &#38;#38;&#38;#38; (evt.preventDefault(), evt.stopPropagation(), el.querySelector(evt.key == &#38;#39;ArrowLeft&#38;#39; ? &#38;#39;:scope &#38;#62; .back&#38;#39; : &#38;#39;:scope &#38;#62; .on&#38;#39;)?.click())&#34; data-on:click=&#34;evt.target.matches(&#39;li, figure&#39;) &#38;amp;&#38;amp; el.close()&#34;&#62;
+  &#60;ul data-init=&#34;el._kitwhole = (n, then) =&#38;#62; (i =&#38;#62; i &#38;#38;&#38;#38; (!i.dataset.whole || i.getAttribute(&#38;#39;src&#38;#39;) == i.dataset.whole ? then?.() : (w =&#38;#62; (w.onload = () =&#38;#62; (i.src = i.dataset.whole, then?.()), w.onerror = () =&#38;#62; then?.(), w.src = i.dataset.whole))(new Image())))(el.children[n]?.querySelector(&#38;#39;img&#38;#39;)), el._kitshow = () =&#38;#62; (n =&#38;#62; (el.parentElement.querySelector(&#38;#39;.said&#38;#39;).textContent = el.children[n]?.querySelector(&#38;#39;img&#38;#39;).alt ?? &#38;#39;&#38;#39;, el._kitwhole(n, () =&#38;#62; (el._kitwhole(n + 1), el._kitwhole(n - 1)))))(Math.round(el.scrollLeft / el.clientWidth))&#34; data-on:scroll__debounce.150ms=&#34;el._kitto = undefined, el.clientWidth &#38;#38;&#38;#38; el._kitshow()&#34;&#62;
+    &#60;li data-preserve-attr=&#34;data-shown&#34;&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 1&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34; data-init=&#34;el.complete &#38;amp;&#38;amp; el.naturalWidth &#38;amp;&#38;amp; el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:load=&#34;el.hidden = false, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:error=&#34;el.hidden = true, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34;&#62;&#60;figcaption&#62;A. Person, 1&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li data-preserve-attr=&#34;data-shown&#34;&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 2&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34; data-init=&#34;el.complete &#38;amp;&#38;amp; el.naturalWidth &#38;amp;&#38;amp; el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:load=&#34;el.hidden = false, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:error=&#34;el.hidden = true, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34;&#62;&#60;figcaption&#62;A. Person, 2&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li data-preserve-attr=&#34;data-shown&#34;&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 3&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34; data-init=&#34;el.complete &#38;amp;&#38;amp; el.naturalWidth &#38;amp;&#38;amp; el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:load=&#34;el.hidden = false, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:error=&#34;el.hidden = true, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34;&#62;&#60;figcaption&#62;A. Person, 3&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li data-preserve-attr=&#34;data-shown&#34;&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 4&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34; data-init=&#34;el.complete &#38;amp;&#38;amp; el.naturalWidth &#38;amp;&#38;amp; el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:load=&#34;el.hidden = false, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:error=&#34;el.hidden = true, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34;&#62;&#60;figcaption&#62;A. Person, 4&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li data-preserve-attr=&#34;data-shown&#34;&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 5&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34; data-init=&#34;el.complete &#38;amp;&#38;amp; el.naturalWidth &#38;amp;&#38;amp; el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:load=&#34;el.hidden = false, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:error=&#34;el.hidden = true, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34;&#62;&#60;figcaption&#62;A. Person, 5&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li data-preserve-attr=&#34;data-shown&#34;&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 6&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34; data-init=&#34;el.complete &#38;amp;&#38;amp; el.naturalWidth &#38;amp;&#38;amp; el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:load=&#34;el.hidden = false, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:error=&#34;el.hidden = true, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34;&#62;&#60;figcaption&#62;A. Person, 6&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li data-preserve-attr=&#34;data-shown&#34;&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 7&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34; data-init=&#34;el.complete &#38;amp;&#38;amp; el.naturalWidth &#38;amp;&#38;amp; el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:load=&#34;el.hidden = false, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:error=&#34;el.hidden = true, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34;&#62;&#60;figcaption&#62;A. Person, 7&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li data-preserve-attr=&#34;data-shown&#34;&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 8&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34; data-init=&#34;el.complete &#38;amp;&#38;amp; el.naturalWidth &#38;amp;&#38;amp; el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:load=&#34;el.hidden = false, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:error=&#34;el.hidden = true, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34;&#62;&#60;figcaption&#62;A. Person, 8&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li data-preserve-attr=&#34;data-shown&#34;&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 9&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34; data-init=&#34;el.complete &#38;amp;&#38;amp; el.naturalWidth &#38;amp;&#38;amp; el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:load=&#34;el.hidden = false, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:error=&#34;el.hidden = true, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34;&#62;&#60;figcaption&#62;A. Person, 9&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li data-preserve-attr=&#34;data-shown&#34;&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 10&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34; data-init=&#34;el.complete &#38;amp;&#38;amp; el.naturalWidth &#38;amp;&#38;amp; el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:load=&#34;el.hidden = false, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:error=&#34;el.hidden = true, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34;&#62;&#60;figcaption&#62;A. Person, 10&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li data-preserve-attr=&#34;data-shown&#34;&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 11&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34; data-init=&#34;el.complete &#38;amp;&#38;amp; el.naturalWidth &#38;amp;&#38;amp; el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:load=&#34;el.hidden = false, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:error=&#34;el.hidden = true, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34;&#62;&#60;figcaption&#62;A. Person, 11&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+    &#60;li data-preserve-attr=&#34;data-shown&#34;&#62;&#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;figure&#62;&#60;img src=&#34;/stub/missing.jpg&#34; alt=&#34;Picture 12&#34; loading=&#34;lazy&#34; decoding=&#34;async&#34; data-init=&#34;el.complete &#38;amp;&#38;amp; el.naturalWidth &#38;amp;&#38;amp; el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:load=&#34;el.hidden = false, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34; data-on:error=&#34;el.hidden = true, el.closest(&#38;#39;li&#38;#39;).setAttribute(&#38;#39;data-shown&#38;#39;, &#38;#39;&#38;#39;)&#34;&#62;&#60;figcaption&#62;A. Person, 12&#60;/figcaption&#62;&#60;/figure&#62;&#60;/li&#62;
+  &#60;/ul&#62;
+  &#60;button type=&#34;button&#34; class=&#34;icon-button back&#34; aria-label=&#34;back&#34; data-on:click=&#34;(r =&#38;#62; (r._kitto = Math.min(r.children.length - 1, Math.max(0, (r._kitto ?? Math.round(r.scrollLeft / r.clientWidth)) - 1)), r.scrollTo({left: r._kitto * r.clientWidth, behavior: matchMedia(&#38;#39;(prefers-reduced-motion: reduce)&#38;#39;).matches ? &#38;#39;instant&#38;#39; : &#38;#39;smooth&#38;#39;})))(el.closest(&#38;#39;dialog&#38;#39;).firstElementChild)&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;24&#34; height=&#34;24&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.40&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34; data-motion=&#34;left&#34;&#62;&#60;path d=&#34;M15 4.5L7.5 12L15 19.5&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;
+  &#60;button type=&#34;button&#34; class=&#34;icon-button on&#34; aria-label=&#34;next&#34; data-on:click=&#34;(r =&#38;#62; (r._kitto = Math.min(r.children.length - 1, Math.max(0, (r._kitto ?? Math.round(r.scrollLeft / r.clientWidth)) + 1)), r.scrollTo({left: r._kitto * r.clientWidth, behavior: matchMedia(&#38;#39;(prefers-reduced-motion: reduce)&#38;#39;).matches ? &#38;#39;instant&#38;#39; : &#38;#39;smooth&#38;#39;})))(el.closest(&#38;#39;dialog&#38;#39;).firstElementChild)&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;24&#34; height=&#34;24&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.40&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34; data-motion=&#34;right&#34;&#62;&#60;path d=&#34;M9 4.5L16.5 12L9 19.5&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;
+  &#60;button type=&#34;button&#34; class=&#34;icon-button close&#34; aria-label=&#34;close&#34; commandfor=&#34;story-viewer&#34; command=&#34;close&#34; autofocus&#62;&#60;svg class=&#34;icon&#34; width=&#34;24&#34; height=&#34;24&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.40&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34; data-motion=&#34;wipe&#34;&#62;&#60;path d=&#34;M6 6L18 18M18 6L6 18&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;
+  &#60;p class=&#34;said&#34; aria-live=&#34;polite&#34; data-ignore-morph&#62;&#60;/p&#62;
+&#60;/dialog&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  <div id="Viewer-contract" class="scroll-mt-24 border-t border-rule pt-8">
+    <h2 class="m-0">the <span class="normal-case">Viewer</span> contract</h2>
+    
+<div class="panel mt-5">
+  <h3>on the page</h3>
+  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+    <li><a href="../contracts/#the-shell">Datastar</a></li>
+  </ul>
+</div>
+<h3 class="mt-8">made with</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Viewer.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">new(id: Text, label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A viewer with the id its buttons name, called <code class="text-strong">label</code> by a screen reader.</span>
+    </dd>
+  </div>
+</dl>
+
+<h3 class="mt-8">props</h3>
+
+<dl class="m-0 text-meta">
+  <div id="Viewer.slides" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">slides(slides: iterator of Slide)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Its pictures, in order.</span>
+    </dd>
+  </div>
+  <div id="Viewer.labels" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">labels(back: Text, on: Text, close: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>What its buttons are called, in the page&#39;s language.</span>
     </dd>
   </div>
 </dl>

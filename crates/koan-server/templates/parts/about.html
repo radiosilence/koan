@@ -1,6 +1,5 @@
 {#- What has been written about an artist or album. Always there, if empty, for the live stream to fill. -#}
 {%- macro from(text) %}{% if let Some((source, url)) = text.from %}<p class="m-0 text-fine text-muted">from <a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ source }}</a></p>{% endif %}{% endmacro -%}
-{%- macro frames(list) %}{% for p in list %}<figure class="m-0 grid gap-1"><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer"><img class="h-40 max-w-full object-cover" src="{{ self.picture(p) }}" width="{{ self.width(p) }}" height="160" alt="" loading="lazy"></a><figcaption class="w-0 min-w-full truncate text-fine text-muted" title="{{ p.credit }}">{{ p.credit }}</figcaption></figure>{% endfor %}{% endmacro -%}
 {%- macro credit(r) %}<p class="m-0 text-control"><a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.publication }}</a>{% if let Some(by) = self.byline(r) %} <span class="text-fine text-muted">{{ by }}</span>{% endif %}</p>{% endmacro -%}
 {%- macro verdict(r) %}{% if let Some(stars) = self.stars(r) %}{{ stars }}{% else if let Some(printed) = r.rating.as_deref() %}{{ printed }}{% endif %}{% endmacro -%}
 {%- macro quotes(list) %}{% for r in list %}<li class="grid content-start gap-1">{% if r.rating.is_some() %}<p class="m-0 text-strong">{% call verdict(r) %}{% endcall %}</p>{% endif %}{% if let Some(words) = r.excerpt %}<p class="m-0">{{ self.quotation(words) }}</p>{% endif %}{% call credit(r) %}{% endcall %}</li>{% endfor %}{% endmacro -%}
@@ -9,13 +8,6 @@
 {%- if let Some(text) = text %}
 <section><h2 class="section-title">About</h2>
 <div class="grid max-w-[680px] gap-3">{% for p in text.paragraphs %}<p class="m-0 wrap-anywhere">{{ p }}</p>{% endfor %}{% call from(text) %}{% endcall %}</div></section>
-{%- endif %}
-{%- if !pictures.first.is_empty() %}
-<section><h2 class="section-title">Pictures</h2>
-<div class="flex flex-wrap gap-3">{% call frames(pictures.first) %}{% endcall %}</div>
-{%- if !pictures.rest.is_empty() %}
-{% filter kit::wrap(kit::Disclosure::new(self.more(pictures.rest.len())).id(self.id("pictures")).class("mt-3")) %}<div class="flex flex-wrap gap-3">{% call frames(pictures.rest) %}{% endcall %}</div>{% endfilter %}
-{%- endif %}</section>
 {%- endif %}
 {%- if !quoted.first.is_empty() || !scored.first.is_empty() %}
 <section><h2 class="section-title">Reviews</h2>
@@ -35,5 +27,12 @@
 {%- for c in controversies %}
 {% filter kit::wrap(kit::Disclosure::new(c.heading.as_str()).id(c.id.as_str())) %}<div class="grid gap-3">{% for p in c.text.paragraphs %}<p class="m-0 wrap-anywhere">{{ p }}</p>{% endfor %}{% call from(c.text) %}{% endcall %}</div>{% endfilter %}
 {%- endfor %}</div></section>
+{%- endif %}
+{%- if !pictures.is_empty() %}
+<section>{% filter kit::wrap(kit::Strip::new(self.id("pictures"), "Pictures")) %}
+{%- for p in pictures %}
+<li><button type="button" commandfor="{{ self.id("viewer") }}" command="show-modal" data-slide="{{ loop.index0 }}" aria-label="Picture {{ loop.index }}: {{ p.credit }}"><img src="{{ self.picture(p) }}" alt="" loading="lazy" decoding="async"></button></li>
+{%- endfor %}{% endfilter %}
+{{ self.viewer() }}</section>
 {%- endif %}
 </div>

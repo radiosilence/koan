@@ -6,7 +6,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher as _};
 
 use askama::Template;
-use axum::extract::Path;
+use axum::extract::{Path, Query};
 use axum::response::Response;
 use koan_core::db::queries::gathered::GatheredKind;
 use koan_core::gathered::{self, Found, Picture, quotation, stars};
@@ -19,11 +19,8 @@ use crate::share::blocking;
 use crate::ui::{Logged, UiState, open, paths};
 
 /// What the page opens with; the rest is under "more".
-const PICTURES: usize = 8;
 const QUOTES: usize = 4;
 const SCORES: usize = 6;
-/// How tall a picture is drawn, as `h-40` in the template.
-const HEIGHT: f32 = 160.0;
 
 /// Whose page it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,7 +140,7 @@ struct About {
     /// What the ids of this page's parts begin with.
     key: String,
     text: Option<Written>,
-    pictures: Few<Picture>,
+    pictures: Vec<Picture>,
     /// Reviews with words to quote, then those that are a score alone.
     quoted: Few<Review>,
     scored: Few<Review>,
@@ -159,7 +156,7 @@ impl About {
         let (quoted, scored) = found.reviews.into_iter().partition(|r| r.excerpt.is_some());
         Self {
             text: text.filter(|t| !t.paragraphs.is_empty()),
-            pictures: Few::of(found.pictures, PICTURES),
+            pictures: found.pictures,
             quoted: Few::of(quoted, QUOTES),
             scored: Few::of(scored, SCORES),
             controversies: found
@@ -175,14 +172,30 @@ impl About {
         }
     }
 
-    /// How wide a picture is drawn: a panorama or a pillar is cut to its
-    /// middle.
-    fn width(&self, picture: &Picture) -> u32 {
-        (picture.aspect.unwrap_or(1.0).clamp(0.67, 2.2) * HEIGHT) as u32
-    }
-
     fn picture(&self, picture: &Picture) -> String {
         paths::picture(picture.id)
+    }
+
+    /// The pictures full size, over the page.
+    fn viewer(&self) -> kit::Viewer<'_> {
+        let count = self.pictures.len();
+        let slides = self.pictures.iter().enumerate().map(|(n, p)| {
+            let credit = Credit {
+                url: &p.url,
+                credit: &p.credit,
+            };
+            let slide = kit::Slide::new(format!("{}?whole=true", paths::picture(p.id)));
+            let slide = match p.width.zip(p.aspect.filter(|aspect| *aspect > 0.0)) {
+                Some((width, aspect)) => slide.size(width, (width as f32 / aspect) as u32),
+                None => slide,
+            };
+            slide
+                .id(self.id(&format!("picture-{}", p.id)))
+                .small(paths::picture(p.id))
+                .alt(format!("Picture {} of {count}", n + 1))
+                .caption(kit::Markup::render(&credit).logged().unwrap_or_default())
+        });
+        kit::Viewer::new(self.id("viewer"), "Pictures").slides(slides)
     }
 
     fn more_reviews(&self) -> usize {
@@ -218,6 +231,20 @@ impl About {
     }
 }
 
+/// Whose a picture is, leading to where it is from.
+#[derive(Template)]
+#[template(path = "parts/credited.html")]
+struct Credit<'a> {
+    url: &'a str,
+    credit: &'a str,
+}
+
+#[derive(serde::Deserialize)]
+pub(in crate::ui) struct Size {
+    #[serde(default)]
+    whole: bool,
+}
+
 fn hash(of: &impl Hash) -> u64 {
     let mut hasher = DefaultHasher::new();
     of.hash(&mut hasher);
@@ -229,9 +256,10 @@ fn hash(of: &impl Hash) -> u64 {
 pub(in crate::ui) async fn picture(
     axum::extract::State(s): axum::extract::State<UiState>,
     Path(id): Path<i64>,
+    Query(Size { whole }): Query<Size>,
 ) -> Response {
     let found = blocking(move || {
-        let bytes = gathered::picture(&s.pool, id, false)
+        let bytes = gathered::picture(&s.pool, id, whole)
             .inspect_err(|e| log::info!("web UI: picture {id}: {e}"))
             .ok()??;
         let kind = koan_core::index::folder_art::image_mime(&bytes)?;
@@ -346,12 +374,14 @@ mod tests {
                 credit: Some("A. Person".into()),
                 licence: Some("CC BY 2.0".into()),
             }],
-            controversies: vec![Controversy {
-                heading: "The affair".into(),
-                text: "It happened.".into(),
-                source: "Wikipedia".into(),
-                url: "javascript:alert(1)".into(),
-            }],
+            controversies: ["javascript:alert(1)", "https://en.wikipedia.org/wiki/A"]
+                .map(|url| Controversy {
+                    heading: "The affair".into(),
+                    text: "It happened.".into(),
+                    source: "Wikipedia".into(),
+                    url: url.into(),
+                })
+                .into(),
             ..Gathered::finished()
         };
         store(&f, GatheredKind::Artist, id, &gathered);
@@ -363,7 +393,10 @@ mod tests {
         assert!(html.contains(">TheAudioDB</a>"), "{html}");
         assert!(html.contains("A. Person · CC BY 2.0"), "{html}");
         assert!(html.contains(r#"src="ui/picture/"#), "{html}");
-        assert!(html.contains(r#"width="240""#), "{html}");
+        assert!(html.contains("?whole=true"), "{html}");
+        assert!(html.contains(r#"data-slide="0""#), "{html}");
+        let after = html.split_once(">Controversies</h2>").unwrap().1;
+        assert!(after.contains(">Pictures</h2>"), "the row is last: {html}");
         assert!(!html.contains("small.jpg"), "{html}");
         assert!(!html.contains("javascript:alert"), "{html}");
     }

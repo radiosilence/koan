@@ -99,9 +99,11 @@ mod status;
 mod stepper;
 #[cfg(any(test, feature = "storybook"))]
 pub mod storybook;
+mod strip;
 mod tabs;
 mod time;
 mod transfer;
+mod viewer;
 pub mod wash;
 
 pub use askama_datastar;
@@ -134,9 +136,11 @@ pub use spinner::Spinner;
 pub use stars::Stars;
 pub use status::{Meter, Status, Tone};
 pub use stepper::Stepper;
+pub use strip::Strip;
 pub use tabs::{Tab, Tabs};
 pub use time::{Epoch, ServerClock, Time, server_clock};
 pub use transfer::{Bytes, Transfer, Units, rate, size};
+pub use viewer::{Slide, Viewer};
 pub use wash::Wash;
 
 #[cfg(test)]
