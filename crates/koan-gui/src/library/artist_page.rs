@@ -998,7 +998,7 @@ impl ArtistPage {
                         .id("bio-source")
                         .cursor_pointer()
                         .underline()
-                        .child("from wikipedia")
+                        .child(format!("from {}", koan_core::artist_info::site(&url)))
                         .on_click(move |_, _, cx| cx.open_url(&url)),
                 )
             })

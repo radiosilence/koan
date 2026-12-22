@@ -1,0 +1,1 @@
+- **Only use metamuse.** With a metamuse service connected, artists are looked up there and nowhere else, so little-known ones get its text and photographs from Discogs, TheAudioDB and Deezer too. A checkbox in Settings → Integrations, kept on the server for every device, lets MusicBrainz and Wikipedia be asked directly again (`metamuse.only`, `koanMetamuseOnly`).

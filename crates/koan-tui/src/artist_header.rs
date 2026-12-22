@@ -355,10 +355,10 @@ impl ArtistHeader {
                     hits.push((at, HeaderHit::More));
                 }
             }
-            if self.info.as_ref().is_some_and(|i| i.bio_url.is_some())
+            if let Some(url) = self.info.as_ref().and_then(|i| i.bio_url.as_deref())
                 && let Some(at) = credit(
                     buf,
-                    "from wikipedia",
+                    &format!("from {}", koan_core::artist_info::site(url)),
                     link(hover == Some(HeaderHit::Wikipedia)),
                 )
             {

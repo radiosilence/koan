@@ -2737,6 +2737,9 @@ pub struct Metamuse {
     pub on_server: bool,
     /// Whether this account may change it.
     pub may_change: bool,
+    /// Whether nothing else is asked about artists. `None` where the server is
+    /// too old to have the choice.
+    pub only: Option<bool>,
 }
 
 /// A scanned folder, and what it contributed.

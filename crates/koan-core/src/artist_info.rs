@@ -14,7 +14,9 @@
 //! the server, which resolves its whole library ahead of time; the device
 //! resolves it itself only when the server cannot be reached. Everything else
 //! is resolved here, by metamuse where this device or its server has one and
-//! otherwise, or when it fails, at MusicBrainz and Wikimedia. Ahead of time too: the walk (`start`) goes through the
+//! otherwise, or when it fails, at MusicBrainz and Wikimedia. Those two are
+//! left alone where metamuse is to be the only one asked (`metamuse::only`):
+//! what it has not found yet is then asked for again later. Ahead of time too: the walk (`start`) goes through the
 //! library's artists that have a MusicBrainz id, newest first, at a pace
 //! MusicBrainz and Wikimedia allow, and keeps each photograph on disk.
 
@@ -30,7 +32,7 @@ use thiserror::Error;
 use crate::db::connection::DbError;
 use crate::db::pool::Pool;
 use crate::db::queries::{library_written, prune_stranded_artists};
-use crate::remote::client::{SubsonicClient, SubsonicError};
+use crate::remote::client::{STILL_LOOKING, SubsonicClient, SubsonicError};
 use crate::remote::metamuse;
 use crate::remote::musicbrainz::{self, MusicBrainzError};
 use crate::remote::wikimedia::{self, WikimediaError};
@@ -43,6 +45,9 @@ const ASK_AGAIN_AFTER_SECS: i64 = 7 * 24 * 60 * 60;
 /// Wide enough for a header at 2×, and one of Commons' standard thumbnail
 /// widths: it refuses others.
 const IMAGE_WIDTH: u32 = 960;
+
+/// How long a page waits for metamuse where there is nobody else to ask.
+const ALONE_PATIENCE: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Error)]
 pub enum ArtistInfoError {
@@ -60,6 +65,11 @@ pub enum ArtistInfoError {
     /// source that did not answer than an artist nobody writes about any more.
     #[error("nothing found in place of what is held")]
     Nothing,
+    #[error("metamuse: {0}")]
+    Metamuse(#[from] metamuse::MetamuseError),
+    /// Said by nobody's sources yet, so nothing is known to be missing.
+    #[error("metamuse is still looking")]
+    Unfinished,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -71,6 +81,17 @@ pub struct ArtistInfo {
     /// Photographer and licence, as the image's licence asks.
     pub image_credit: Option<String>,
     pub fetched_at: i64,
+}
+
+/// The site a biography is from, as its link names it: `wikipedia`,
+/// `discogs.com`.
+pub fn site(url: &str) -> &str {
+    let host = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let host = host.split('/').next().unwrap_or(host);
+    if host.ends_with("wikipedia.org") {
+        return "wikipedia";
+    }
+    host.strip_prefix("www.").unwrap_or(host)
 }
 
 impl ArtistInfo {
@@ -206,6 +227,12 @@ fn look(
                 keep_found(pool, artist_id, held.as_ref(), &info)?;
                 return Ok(Some(info));
             }
+            Err(e) if still_looking(&e) && metamuse::only() => {
+                return match held {
+                    Some(held) if asker != Asker::Walk && when != Look::Afresh => Ok(Some(held)),
+                    _ => Err(ArtistInfoError::Unfinished),
+                };
+            }
             // Resolved here instead, as a device on its own would.
             Err(e) => log::info!("artist info for {artist_id} from the server: {e}"),
         }
@@ -215,19 +242,12 @@ fn look(
         return Ok(held);
     };
 
-    let patience = (when != Look::PastMetamuse).then_some(match asker {
-        // Somebody is waiting, an app with its own time limit among them, and
-        // the lookup from here is still to come.
-        Asker::Page | Asker::Client => Duration::from_secs(6),
-        Asker::Walk => Duration::from_secs(30),
-    });
-    let found = look_up(
-        &subject,
-        now,
-        asker == Asker::Page,
-        patience,
-        when == Look::Afresh,
-    );
+    let found = if metamuse::only() {
+        // An address that is dead is one metamuse's sources may have replaced.
+        look_up_alone(&subject, now, asker, when != Look::Stale)
+    } else {
+        look_up_anywhere(&subject, now, asker, when)
+    };
     if let Ok((_, Some(mbid))) = &found
         && subject.mbid.is_none()
     {
@@ -245,7 +265,11 @@ fn look(
             Ok(Some(info))
         }
         Err(e) => {
-            log::warn!("artist info for {artist_id}: {e}");
+            if matches!(e, ArtistInfoError::Unfinished) {
+                log::debug!("artist info for {artist_id}: {e}");
+            } else {
+                log::warn!("artist info for {artist_id}: {e}");
+            }
             match held {
                 Some(held) if asker != Asker::Walk && when != Look::Afresh => Ok(Some(held)),
                 _ => Err(e),
@@ -261,7 +285,7 @@ fn from_server(
     now: i64,
     refresh: bool,
 ) -> Result<ArtistInfo, ArtistInfoError> {
-    let answer = client.get_artist_info2(id, refresh)?;
+    let answer = patiently(|| client.get_artist_info2(id, refresh))?;
     let bio = answer.biography.filter(|b| !b.trim().is_empty());
     Ok(ArtistInfo {
         bio_url: answer.koan_bio_url.filter(|_| bio.is_some()),
@@ -274,6 +298,30 @@ fn from_server(
         image_credit: answer.koan_image_credit.filter(|_| answer.koan_image),
         fetched_at: now,
     })
+}
+
+fn still_looking(e: &SubsonicError) -> bool {
+    matches!(
+        e,
+        SubsonicError::Api {
+            code: STILL_LOOKING,
+            ..
+        }
+    )
+}
+
+/// The server's answer, asked for again while its metamuse is still looking.
+/// Each time the server waits a few seconds for it before saying so.
+fn patiently<T>(ask: impl Fn() -> Result<T, SubsonicError>) -> Result<T, SubsonicError> {
+    let until = Instant::now() + ALONE_PATIENCE;
+    loop {
+        match ask() {
+            Err(e) if still_looking(&e) && Instant::now() < until => {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+            answer => return answer,
+        }
+    }
 }
 
 /// The client and the server's id for an artist the signed-in server
@@ -679,7 +727,8 @@ fn walk(pool: &Pool) -> Ended {
             Err(e) => log::warn!("artist info for {artist_id}: {e}"),
         }
         match look_up_ahead(pool, artist_id) {
-            Ok(()) => failures = 0,
+            // Stored nowhere, so the next walk asks again.
+            Ok(()) | Err(ArtistInfoError::Unfinished) => failures = 0,
             Err(e) => {
                 log::info!("artist info for {artist_id}: {e}");
                 failures += 1;
@@ -850,6 +899,28 @@ pub(crate) fn subject(conn: &Connection, artist_id: i64) -> rusqlite::Result<Opt
     }))
 }
 
+/// `look_up`, waiting for metamuse as long as whoever asks can.
+fn look_up_anywhere(
+    subject: &Subject,
+    now: i64,
+    asker: Asker,
+    when: Look,
+) -> Result<(ArtistInfo, Option<String>), ArtistInfoError> {
+    let patience = (when != Look::PastMetamuse).then_some(match asker {
+        // Somebody is waiting, an app with its own time limit among them, and
+        // the lookup from here is still to come.
+        Asker::Page | Asker::Client => Duration::from_secs(6),
+        Asker::Walk => Duration::from_secs(30),
+    });
+    look_up(
+        subject,
+        now,
+        asker == Asker::Page,
+        patience,
+        when == Look::Afresh,
+    )
+}
+
 /// The network half: what was found, with every field empty when nothing
 /// was, and the MusicBrainz id it resolved. `patience` is how long metamuse is
 /// waited for, or `None` not to ask it.
@@ -918,6 +989,65 @@ fn look_up(
         info.image_credit = image.credit;
     }
     Ok((info, Some(mbid)))
+}
+
+/// `look_up` with metamuse alone: the server's, or this device's where no
+/// server keeps one. By name too, whoever asks, where there are titles of
+/// theirs to tell them by.
+fn look_up_alone(
+    subject: &Subject,
+    now: i64,
+    asker: Asker,
+    refresh: bool,
+) -> Result<(ArtistInfo, Option<String>), ArtistInfoError> {
+    let mut info = ArtistInfo {
+        fetched_at: now,
+        ..Default::default()
+    };
+    let who = subject.who();
+    if let metamuse::Who::Named { albums, .. } = who
+        && albums.is_empty()
+        && asker != Asker::Page
+    {
+        return Ok((info, None));
+    }
+    let known = if let Some(server) = metamuse::keeper() {
+        match patiently(|| server.koan_metamuse_artist(who, refresh)) {
+            Ok(answer) => known_to_keeper(answer),
+            Err(e) if still_looking(&e) => return Err(ArtistInfoError::Unfinished),
+            Err(e) => return Err(e.into()),
+        }
+    } else {
+        let own = &crate::config::Config::cached().metamuse;
+        if !own.is_set() {
+            // The server is to say, and has not been heard from.
+            return Err(ArtistInfoError::Unfinished);
+        }
+        let patience = match asker {
+            Asker::Page => ALONE_PATIENCE,
+            Asker::Client => Duration::from_secs(6),
+            Asker::Walk => Duration::from_secs(30),
+        };
+        metamuse::known(own, who, patience, refresh)?.ok_or(ArtistInfoError::Unfinished)?
+    };
+    info.bio = known.bio;
+    info.bio_url = known.bio_url;
+    info.image_url = known.image_url;
+    info.image_credit = known.image_credit;
+    Ok((info, known.mbid))
+}
+
+fn known_to_keeper(answer: crate::remote::client::SubsonicArtistInfo) -> metamuse::Known {
+    let filled = |text: Option<String>| text.filter(|t| !t.trim().is_empty());
+    let bio = filled(answer.biography);
+    let image_url = filled(answer.large_image_url);
+    metamuse::Known {
+        mbid: filled(answer.music_brainz_id),
+        bio_url: filled(answer.koan_bio_url).filter(|_| bio.is_some()),
+        image_credit: answer.koan_image_credit.filter(|_| image_url.is_some()),
+        bio,
+        image_url,
+    }
 }
 
 /// The server's metamuse, or this device's where no server keeps one. Nothing
@@ -1175,6 +1305,16 @@ mod tests {
         assert!(!text.lacks(Some(&photo)));
         assert!(!nothing.lacks(Some(&nothing)));
         assert!(!nothing.lacks(None));
+    }
+
+    #[test]
+    fn a_biography_is_credited_to_the_site_it_is_from() {
+        assert_eq!(
+            site("https://en.wikipedia.org/wiki/Low_(band)"),
+            "wikipedia"
+        );
+        assert_eq!(site("https://www.discogs.com/artist/1"), "discogs.com");
+        assert_eq!(site("theaudiodb.com"), "theaudiodb.com");
     }
 
     #[test]

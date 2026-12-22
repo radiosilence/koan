@@ -1102,6 +1102,12 @@ impl KoanEngine {
         self.0.clone().set_metamuse(url, key).await
     }
 
+    /// Has artists looked up nowhere but at metamuse, or no longer. Kept where
+    /// `metamuse` says.
+    pub async fn set_metamuse_only(self: Arc<Self>, only: bool) -> Result<(), KoanError> {
+        self.0.clone().set_metamuse_only(only).await
+    }
+
     /// Cached only, as `artist_info`.
     pub async fn album_info(
         self: Arc<Self>,
@@ -4924,6 +4930,9 @@ mod types {
         pub on_server: bool,
         /// Whether this account may change it.
         pub may_change: bool,
+        /// Whether nothing else is asked about artists. `None` where the server
+        /// is too old to have the choice.
+        pub only: Option<bool>,
     }
 
     /// A scanned folder, and what it contributed.
