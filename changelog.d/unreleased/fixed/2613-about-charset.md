@@ -1,0 +1,1 @@
+- **The About panel reads correctly on macOS.** The dot between its two links no longer has a stray `Â` in front of it.
