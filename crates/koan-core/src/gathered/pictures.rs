@@ -239,10 +239,9 @@ fn keep(
         over(&db.conn, limit, key)?
     };
     if let Err(e) = store.write(key, bytes) {
-        // Some of it may be there. Where that cannot be cleared it stays counted.
-        if store.remove(key).is_ok() {
-            forget(pool, key)?;
-        }
+        // Counted, it would push out what is there.
+        let _ = store.remove(key);
+        forget(pool, key)?;
         return Err(e.into());
     }
     for key in too_many {
@@ -381,7 +380,7 @@ mod tests {
                 Err(ErrorKind::StorageFull.into())
             }
             fn remove(&self, _: &str) -> io::Result<()> {
-                Ok(())
+                Err(ErrorKind::StorageFull.into())
             }
         }
         let kept = Kept::new();
