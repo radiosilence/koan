@@ -302,18 +302,23 @@ mod tests {
             }
         }
 
-        /// `None` from the closure stands for a site that is not to be asked.
-        fn ask(&self, limit: u64, url: &str, site: Option<&[u8]>) -> Outcome {
-            picture_in(&self.pool, &self.store, limit, url, || {
+        /// Its own to each test, since what is being asked for is the process's.
+        fn url(&self, name: &str) -> String {
+            format!("https://{}/{name}", self.dir.path().display())
+        }
+
+        /// Without a `site` it is not to be asked.
+        fn ask(&self, limit: u64, name: &str, site: Option<&[u8]>) -> Outcome {
+            picture_in(&self.pool, &self.store, limit, &self.url(name), || {
                 site.map(|bytes| Some(bytes.to_vec())).ok_or_else(down)
             })
         }
 
-        fn seen(&self, url: &str, at: i64) {
+        fn seen(&self, name: &str, at: i64) {
             let db = self.pool.get().unwrap();
             let changed = db.conn.execute(
                 "UPDATE kept_pictures SET seen_at = ?2 WHERE key = ?1",
-                params![key(url), at],
+                params![key(&self.url(name)), at],
             );
             assert_eq!(changed.unwrap(), 1);
         }
@@ -322,50 +327,44 @@ mod tests {
     #[test]
     fn one_looked_at_is_kept_and_one_that_failed_is_asked_for_again() {
         let kept = Kept::new();
-        assert_eq!(kept.ask(99, "https://a", None), Err(down()));
-        assert_eq!(
-            kept.ask(99, "https://a", Some(b"a")),
-            Ok(Some(b"a".to_vec()))
-        );
-        assert_eq!(kept.ask(99, "https://a", None), Ok(Some(b"a".to_vec())));
+        assert_eq!(kept.ask(99, "a", None), Err(down()));
+        assert_eq!(kept.ask(99, "a", Some(b"a")), Ok(Some(b"a".to_vec())));
+        assert_eq!(kept.ask(99, "a", None), Ok(Some(b"a".to_vec())));
         // The folder may be cleared at any time.
         std::fs::remove_dir_all(kept.dir.path().join("pictures")).unwrap();
-        assert_eq!(kept.ask(99, "https://a", None), Err(down()));
-        assert_eq!(
-            kept.ask(99, "https://a", Some(b"b")),
-            Ok(Some(b"b".to_vec()))
-        );
-        assert!(!ASKED.lock().unwrap().contains_key(&key("https://a")));
+        assert_eq!(kept.ask(99, "a", None), Err(down()));
+        assert_eq!(kept.ask(99, "a", Some(b"b")), Ok(Some(b"b".to_vec())));
+        assert!(!ASKED.lock().unwrap().contains_key(&key(&kept.url("a"))));
     }
 
     #[test]
     fn past_the_limit_what_was_seen_longest_ago_goes() {
         let kept = Kept::new();
-        for url in ["https://a", "https://b"] {
+        for url in ["a", "b"] {
             kept.ask(10, url, Some(b"12345")).unwrap();
         }
-        kept.seen("https://a", 2);
-        kept.seen("https://b", 1);
+        kept.seen("a", 2);
+        kept.seen("b", 1);
         // Looked at again, it is no longer the oldest.
-        kept.ask(10, "https://b", None).unwrap();
-        kept.ask(10, "https://c", Some(b"123")).unwrap();
-        assert_eq!(kept.ask(10, "https://a", None), Err(down()));
-        assert!(kept.ask(10, "https://b", None).is_ok());
-        assert!(kept.ask(10, "https://c", None).is_ok());
+        kept.ask(10, "b", None).unwrap();
+        kept.ask(10, "c", Some(b"123")).unwrap();
+        assert_eq!(kept.ask(10, "a", None), Err(down()));
+        assert!(kept.ask(10, "b", None).is_ok());
+        assert!(kept.ask(10, "c", None).is_ok());
         // One larger than all of the room is shown and not kept.
-        assert!(kept.ask(10, "https://d", Some(&[0; 11])).is_ok());
-        assert_eq!(kept.ask(10, "https://d", None), Err(down()));
-        assert!(kept.ask(10, "https://b", None).is_ok());
+        assert!(kept.ask(10, "d", Some(&[0; 11])).is_ok());
+        assert_eq!(kept.ask(10, "d", None), Err(down()));
+        assert!(kept.ask(10, "b", None).is_ok());
     }
 
     #[test]
     fn one_cut_short_is_fetched_again() {
         let kept = Kept::new();
-        kept.ask(99, "https://a", Some(b"abc")).unwrap();
-        std::fs::write(kept.store.path(&key("https://a")), b"a").unwrap();
-        assert_eq!(kept.ask(99, "https://a", None), Err(down()));
-        kept.ask(99, "https://a", Some(b"abc")).unwrap();
-        assert_eq!(kept.ask(99, "https://a", None), Ok(Some(b"abc".to_vec())));
+        kept.ask(99, "a", Some(b"abc")).unwrap();
+        std::fs::write(kept.store.path(&key(&kept.url("a"))), b"a").unwrap();
+        assert_eq!(kept.ask(99, "a", None), Err(down()));
+        kept.ask(99, "a", Some(b"abc")).unwrap();
+        assert_eq!(kept.ask(99, "a", None), Ok(Some(b"abc".to_vec())));
     }
 
     /// One that cannot be written is shown, and takes no room from the others.
@@ -384,7 +383,7 @@ mod tests {
             }
         }
         let kept = Kept::new();
-        let shown = picture_in(&kept.pool, &Full, 99, "https://a", || Ok(Some(vec![1])));
+        let shown = picture_in(&kept.pool, &Full, 99, &kept.url("a"), || Ok(Some(vec![1])));
         assert_eq!(shown, Ok(Some(vec![1])));
         let rows = kept.pool.get().unwrap().conn.query_row(
             "SELECT COUNT(*) FROM kept_pictures",

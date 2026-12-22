@@ -604,7 +604,11 @@ mod tests {
         let uid: String = {
             let db = koan_core::db::connection::Database::open(state.pool.path()).unwrap();
             db.conn
-                .query_row("SELECT uid FROM artists LIMIT 1", [], |r| r.get(0))
+                .query_row(
+                    "INSERT INTO artists (name, uid) VALUES ('Low', ?1) RETURNING uid",
+                    [uuid::Uuid::now_v7().to_string()],
+                    |r| r.get(0),
+                )
                 .unwrap()
         };
         let app = build_test_router(state);
