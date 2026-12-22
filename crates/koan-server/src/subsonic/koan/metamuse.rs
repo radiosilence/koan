@@ -141,7 +141,6 @@ pub(in crate::subsonic) async fn koan_metamuse_artist(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::subsonic::testing::*;
 
     #[tokio::test]
