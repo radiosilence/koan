@@ -227,7 +227,7 @@ fn look(
                 keep_found(pool, artist_id, held.as_ref(), &info)?;
                 return Ok(Some(info));
             }
-            Err(e) if still_looking(&e) && metamuse::only() => {
+            Err(ArtistInfoError::Server(e)) if still_looking(&e) && metamuse::only() => {
                 return match held {
                     Some(held) if asker != Asker::Walk && when != Look::Afresh => Ok(Some(held)),
                     _ => Err(ArtistInfoError::Unfinished),
