@@ -442,6 +442,12 @@ pub fn apply(
             }
             Ok(())
         }
+        LinkCommand::LibraryVersion { version } => {
+            if crate::remote::link::follow_library(&*db()?, &version) {
+                library_changed();
+            }
+            Ok(())
+        }
         LinkCommand::Sync { full } => {
             let walk = if full {
                 crate::helpers::Walk::Always

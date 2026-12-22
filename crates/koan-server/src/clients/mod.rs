@@ -15,6 +15,7 @@ use outbox::Absent;
 use parking_lot::Mutex;
 
 mod activity;
+mod library;
 mod notify;
 mod orders;
 mod outbox;
@@ -24,9 +25,11 @@ mod relay;
 mod testing;
 
 use activity::*;
+use notify::wake_when_quiet;
 use relay::*;
 
-pub use notify::{changed, changed_if_library_moved, smart_activity};
+pub use library::follow_library;
+pub use notify::{changed, smart_activity};
 pub use orders::{Order, fulfil_from};
 pub use relay::claims;
 
@@ -85,6 +88,9 @@ struct Entry {
     /// Sent `LinkCommand::DeviceKeys`: it registered a key of its own, so it
     /// knows the command.
     wants_keys: bool,
+    /// Sent `LinkCommand::LibraryVersion` when the library moves, in place of
+    /// a `Sync`. Asked for by the client.
+    follows_library: bool,
 }
 
 /// How many envelopes a link holds for its socket. Far more than a device

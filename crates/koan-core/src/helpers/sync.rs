@@ -228,6 +228,43 @@ pub fn sync_remote(
     })
 }
 
+/// Bring this copy of the library to `version`, where the server says its own
+/// is. False when it was there already, which asks the server nothing.
+///
+/// What changed is fetched alone. Where songs did, the rest of a sync follows:
+/// favourites and playlists name songs, and a playlist the server fills by
+/// rules moves with them.
+pub fn follow_library(
+    db: &Database,
+    client: &SubsonicClient,
+    version: &str,
+    url: &str,
+    username: &str,
+) -> Result<bool, crate::remote::sync::SyncError> {
+    use crate::remote::sync;
+    {
+        let running = sync::Running::enter(url, username);
+        let _one_at_a_time = SYNCING.lock();
+        // Read after waiting: the sync before this one may have brought it.
+        let held = sync::library_cursor(db, url);
+        if held.as_deref() == Some(version) {
+            return Ok(false);
+        }
+        let lock = lock_library(db);
+        if held.is_some()
+            && !matches!(lock, Some(None))
+            && let Ok(Some(done)) =
+                sync::sync_changes(db, client, url, username, &|_| {}, &running.cancel)
+            && done.tracks_synced + done.tracks_removed == 0
+        {
+            return Ok(done.albums_synced + done.artists_synced > 0);
+        }
+    }
+    // Whatever could not be learned or applied above is met again here, and
+    // dealt with as in any sync.
+    sync_remote(db, client, Walk::IfChanged, url, username, &|_| {}).map(|_| true)
+}
+
 /// Walk the server's library, unless `by_version` and it has not moved since
 /// the last complete walk. `tells` is false where the server is known not to
 /// offer `koanChanges`, and `sole` where another process may be syncing too.

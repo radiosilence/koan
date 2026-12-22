@@ -39,6 +39,7 @@ pub(in crate::subsonic) async fn koan_link(
     let wants_devices = params.get("devices") == Some("1");
     // It answers commands sent with an id: see `koan_core::remote::acks`.
     let acks = params.get("acks") == Some("1");
+    let follows_library = params.get("library") == Some("1");
     // The public key the device proves itself with on the local network,
     // kept on the API key that signed it in, so revoking the key drops it.
     // A link signed with a password or the shared secret has no key row to
@@ -83,6 +84,7 @@ pub(in crate::subsonic) async fn koan_link(
                 device,
                 wants_devices,
                 acks,
+                follows_library,
                 wants_keys: device_key.is_some(),
                 addr,
                 remembered,
@@ -99,6 +101,8 @@ pub(in crate::subsonic) struct LinkPeer {
     device: String,
     wants_devices: bool,
     acks: bool,
+    /// It asked to be told where the library is (`LinkCommand::LibraryVersion`).
+    follows_library: bool,
     /// It sent a device key, so it understands `LinkCommand::DeviceKeys`.
     wants_keys: bool,
     /// The client's address, through a trusted proxy if there is one.
@@ -281,6 +285,7 @@ pub(in crate::subsonic) async fn link_session(
         device,
         wants_devices,
         acks,
+        follows_library,
         wants_keys,
         addr,
         remembered,
@@ -321,6 +326,13 @@ pub(in crate::subsonic) async fn link_session(
             }
             if wants_keys {
                 registry.wants_keys(&id);
+            }
+            if follows_library {
+                registry.follow_library(&id, || {
+                    let db = pool.get().ok()?;
+                    let now = queries::latest_change(&db.conn).ok()?;
+                    Some(library_version(&now))
+                });
             }
             // Its key may be new: the account hears it, and so does every
             // account this device is shared with.
@@ -632,6 +644,47 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    /// A device that follows the library is told where it is on linking, by the
+    /// name `koanChanges` gives it, and one that does not ask is not.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_device_that_follows_the_library_is_told_where_it_is_as_it_links() {
+        use koan_core::remote::link::LinkCommand;
+        let (state, _dir) = test_state();
+        seed_data(&state);
+        let auth = auth_query("f=json");
+        let now = json_of(
+            build_test_router(state.clone()),
+            &format!("/rest/koanChanges?{auth}"),
+        )
+        .await;
+        let now = now["koanChanges"]["version"].as_str().unwrap().to_owned();
+        let url = serve(state).await.replacen("http", "ws", 1);
+        let told = |device: &str, follows: &str| {
+            let url = format!(
+                "{url}/rest/koanLink?{auth}&platform=ios&device={device}&devices=1{follows}"
+            );
+            tokio::task::spawn_blocking(move || {
+                let (mut socket, _) = tungstenite::connect(url.as_str()).unwrap();
+                if let tungstenite::stream::MaybeTlsStream::Plain(tcp) = socket.get_ref() {
+                    tcp.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                }
+                // Until it goes quiet: what is sent on linking comes at once.
+                let mut versions = Vec::new();
+                while let Ok(message) = socket.read() {
+                    if let tungstenite::Message::Text(text) = message
+                        && let Ok(LinkCommand::LibraryVersion { version }) =
+                            serde_json::from_str(&text)
+                    {
+                        versions.push(version);
+                    }
+                }
+                versions
+            })
+        };
+        assert_eq!(told("follows", "&library=1").await.unwrap(), [now]);
+        assert_eq!(told("does-not", "").await.unwrap(), [""; 0]);
     }
 
     /// jo's phone, shared with kim, is revoked while kim's device is linked:

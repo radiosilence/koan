@@ -28,10 +28,10 @@ pub fn smart_activity(
     }
 }
 
-/// Have every device pull what the server just changed (a playlist edited,
-/// albums added): at once where linked, on next link where not. Syncs waiting
-/// for a device collapse into one, and so do the pushes that wake it: see
-/// `Wakes`.
+/// Have every device pull what the server just changed (a playlist edited): at
+/// once where linked, on next link where not. Syncs waiting for a device
+/// collapse into one, and so do the pushes that wake it: see `Wakes`. A change
+/// to the library needs no call: see `library`.
 pub fn changed() {
     changed_for(None);
 }
@@ -39,6 +39,12 @@ pub fn changed() {
 /// `changed`, for `username`'s devices alone, or everyone's for `None`.
 pub(super) fn changed_for(username: Option<&str>) {
     let (_, queued) = registry().link_or_queue(username, &LinkCommand::Sync { full: false });
+    wake_when_quiet(queued);
+}
+
+/// Wake these absent devices to take what was queued for them, once nothing
+/// more has been for a while: see `Wakes`.
+pub(super) fn wake_when_quiet(queued: Vec<Absent>) {
     if queued.is_empty() || crate::push::pusher().is_none() {
         return;
     }
@@ -133,21 +139,6 @@ pub(super) fn send_wakes() {
         if let Some(next) = next {
             std::thread::sleep(next.saturating_duration_since(std::time::Instant::now()));
         }
-    }
-}
-
-/// After a library scan or sync: if the library has changed since this was
-/// last asked (`queries::library_stamp`: rows added, removed or rewritten),
-/// tell every device. A scan that found nothing new, which is most of them,
-/// sends nothing.
-pub fn changed_if_library_moved(conn: &rusqlite::Connection) {
-    static LAST: parking_lot::Mutex<Option<u64>> = parking_lot::Mutex::new(None);
-    let Ok(now) = queries::library_stamp(conn).map(|stamp| stamp.rows) else {
-        return;
-    };
-    let before = LAST.lock().replace(now);
-    if before.is_some_and(|b| b != now) {
-        changed();
     }
 }
 

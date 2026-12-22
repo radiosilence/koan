@@ -424,12 +424,12 @@ enum Woke {
 /// Keep the library in step with the server, without being asked.
 ///
 /// One sync shortly after startup, then every `auto_sync_interval_mins` for a
-/// server that cannot say when it changes. A koan server can: it sends every
-/// linked app a sync when its library or a playlist moves, and queues one for
-/// an app that was away, so a timer would only ask a question already
-/// answered, and none is set while the link is up. Each run walks the library only if the server
-/// says it moved — see `Walk::IfChanged` — which is what makes it cheap enough
-/// to run unattended.
+/// server that cannot say when it changes. A koan server can: it tells every
+/// app where its library is as it links and as it moves, and sends a sync when
+/// a playlist does, or queues one for an app that was away. A timer would only
+/// ask a question already answered, and none is set while the link is up. Each
+/// run walks the library only if the server says it moved — see
+/// `Walk::IfChanged` — which is what makes it cheap enough to run unattended.
 ///
 /// Between runs this sleeps until the interval is up or koan writes a change
 /// to the remote settings — auto-sync turned on, another server signed in to —

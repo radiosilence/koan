@@ -132,6 +132,14 @@ pub fn touch(devices: &[(String, String)]) {
     }
 }
 
+/// Take what waits for `username`'s `device`.
+pub fn take(device: &str, username: &str) -> Vec<Envelope> {
+    with("take waiting commands", |c| {
+        link::take_waiting(c, device, username)
+    })
+    .unwrap_or_default()
+}
+
 /// Queue `cmd` for each known device in scope that is not in `live`.
 pub fn queue_for_absent(
     username: Option<&str>,

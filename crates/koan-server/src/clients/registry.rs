@@ -78,23 +78,6 @@ impl Registry {
                 sent.elapsed().as_millis()
             );
         }
-        // What waited for this device while it was away is handed back for
-        // the session to write before anything else: it is not bounded by
-        // the link's queue, and the entry, which takes live commands, is
-        // added only after it is taken.
-        let mut waiting = Vec::new();
-        if remember {
-            let live = self.live();
-            let pruned;
-            (waiting, pruned) = outbox::take_and_remember(username, device, name, platform, &live);
-            // Devices forgotten for age take their addresses with them.
-            if pruned {
-                let kept = outbox::load_addresses();
-                self.addresses
-                    .lock()
-                    .retain(|device, _| kept.contains_key(device));
-            }
-        }
         let mut entries = self.entries.lock();
         entries.retain(|e| !(e.device == device && e.info.username == username));
         entries.push(Entry {
@@ -116,8 +99,26 @@ impl Registry {
             tx,
             wants_devices,
             wants_keys: false,
+            follows_library: false,
         });
         drop(entries);
+        // What waited for this device while it was away is handed back for
+        // the session to write before anything else: it is not bounded by
+        // the link's queue. Taken only once the entry is there, which is what
+        // `queue_for_absent` relies on for none to be missed.
+        let mut waiting = Vec::new();
+        if remember {
+            let live = self.live();
+            let pruned;
+            (waiting, pruned) = outbox::take_and_remember(username, device, name, platform, &live);
+            // Devices forgotten for age take their addresses with them.
+            if pruned {
+                let kept = outbox::load_addresses();
+                self.addresses
+                    .lock()
+                    .retain(|device, _| kept.contains_key(device));
+            }
+        }
         // Always, empty or not: an app signed in elsewhere before holds that
         // server's list.
         self.send_shares(username, device, None);

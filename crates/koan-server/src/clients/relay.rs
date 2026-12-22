@@ -347,8 +347,42 @@ impl Registry {
         cmd: &LinkCommand,
     ) -> (Vec<String>, Vec<Absent>) {
         let sent = self.broadcast(username, cmd.clone());
+        (sent, self.queue_for_absent(username, cmd))
+    }
+
+    /// Leave `cmd` for each device in scope that is not linked.
+    ///
+    /// A device can link between being seen away and `cmd` being queued for
+    /// it, having taken its outbox by then. So who is linked is read again
+    /// once it is queued: a device there by now is sent it here, and one that
+    /// links later finds it, since a link takes its outbox after it is
+    /// registered.
+    pub(super) fn queue_for_absent(
+        &self,
+        username: Option<&str>,
+        cmd: &LinkCommand,
+    ) -> Vec<Absent> {
         let queued = outbox::queue_for_absent(username, &self.live(), cmd);
-        (sent, queued)
+        if queued.is_empty() {
+            return queued;
+        }
+        let live = self.live();
+        let (linked, absent): (Vec<_>, Vec<_>) =
+            queued.into_iter().partition(|d| live.contains(&d.key()));
+        for (device, username) in linked.iter().map(Absent::key) {
+            let link = self
+                .entries
+                .lock()
+                .iter()
+                .find(|e| e.device == device && e.info.username == username)
+                .map(|e| e.tx.clone());
+            // Gone again, it finds the command when it is back.
+            let Some(link) = link else { continue };
+            for envelope in outbox::take(&device, &username) {
+                let _ = link.send(envelope);
+            }
+        }
+        absent
     }
 
     /// Each linked device, as `(device, username)`.
