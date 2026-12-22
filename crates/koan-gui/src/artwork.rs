@@ -233,7 +233,7 @@ pub fn overlay(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
                 None => viewer,
             }
         }
-        What::Pictures { all, at } => pictured(&all, at, title, &look, window, cx)?,
+        What::Pictures { all, at } => pictured(&all, at, title, &look, cx)?,
     };
     let viewer = viewer
         .from_point(from)
@@ -263,11 +263,9 @@ fn pictured(
     at: usize,
     title: SharedString,
     look: &Look,
-    window: &mut Window,
     cx: &mut App,
 ) -> Option<Viewer> {
     let picture = all.get(at)?;
-    let viewport = window.viewport_size();
     let small = |id, cx: &mut App| pictures::art(id, false, cx);
     // Either side is fetched ahead, so turning shows it at once. Before the
     // one shown, which the cache then lets go last.
