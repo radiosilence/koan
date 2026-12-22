@@ -147,6 +147,7 @@ fn update(f: impl FnOnce(&mut State)) {
             crate::remote::queue::reconnected();
             crate::remote::nearby::wake();
             crate::remote::devices::resume();
+            crate::upnp::discovery::returned();
         } else {
             log::info!("quiet: nothing runs until asked");
             crate::remote::nearby::suspend();

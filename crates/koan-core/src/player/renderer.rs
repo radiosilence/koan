@@ -196,6 +196,10 @@ impl Play {
         self.stream.as_ref().and_then(|s| s.dsp.clone())
     }
 
+    pub(super) fn dsp_mut(&mut self) -> Option<&mut crate::audio::dsp::DspStatus> {
+        self.stream.as_mut().and_then(|s| s.dsp.as_mut())
+    }
+
     fn new(current: Slot, seek_ms: u64) -> Self {
         let now = Instant::now();
         Self {
@@ -3211,6 +3215,43 @@ mod tests {
         assert_ne!(r.fake.state.lock().uri, uri);
     }
 
+    /// An EQ saved as a preset, or renamed, sounds the same: what plays is
+    /// called by the new name and carries on.
+    #[test]
+    fn an_eq_given_another_name_restarts_nothing() {
+        let named = |name: &str| {
+            let mut setup = crate::audio::dsp::Setup::new(vec![], vec![]).with_preamp(-6.0);
+            setup.name = name.into();
+            Some(Arc::new(setup))
+        };
+        let called = |r: &Rig| r.player.shared_state.dsp().map(|d| d.profile);
+        let mut r = rig(WAV, true, &["a.wav"]);
+
+        r.player.renderer_dsp_override = named("Bass");
+        r.player.play(r.ids[0]);
+        r.settle();
+        assert!(r.player.streaming_to_renderer());
+        assert_eq!(called(&r).as_deref(), Some("Bass"));
+        let starts = r.player.playback_starts;
+        r.player.renderer_dsp_override = named("V shape");
+        r.player.process_command(PlayerCommand::ReloadDsp);
+        r.state();
+        assert_eq!(called(&r).as_deref(), Some("V shape"));
+        assert_eq!(r.player.playback_starts, starts);
+
+        r.player.process_command(PlayerCommand::UseRenderer(None));
+        r.player.dsp_override = named("Bass");
+        r.player.play(r.ids[0]);
+        r.state();
+        assert_eq!(called(&r).as_deref(), Some("Bass"));
+        let starts = r.player.playback_starts;
+        r.player.dsp_override = named("V shape");
+        r.player.process_command(PlayerCommand::ReloadDsp);
+        r.state();
+        assert_eq!(called(&r).as_deref(), Some("V shape"));
+        assert_eq!(r.player.playback_starts, starts);
+    }
+
     /// As for a file, the bar holds where the stream opens until the renderer
     /// says it is playing.
     #[test]
@@ -3289,6 +3330,24 @@ mod tests {
             outputs::local(&r.player.shared_state).current,
             OutputChoice::Default
         );
+    }
+
+    /// The renderer playing is in the output list however long ago it last
+    /// announced itself.
+    #[test]
+    fn a_renderer_played_to_stays_in_the_output_list() {
+        use crate::remote::outputs::{self, OutputChoice};
+        let mut r = rig(WAV, true, &["a.wav"]);
+        let udn = r.fake.renderer().udn;
+        upnp::discovery::remember(r.fake.renderer(), Duration::ZERO);
+        r.player.play(r.ids[0]);
+
+        let published = outputs::local(&r.player.shared_state);
+        assert_eq!(
+            published.current,
+            OutputChoice::Renderer { udn: udn.clone() }
+        );
+        assert!(published.renderers.iter().any(|o| o.id == udn));
     }
 
     /// Just after launch: this device's own output, the session restored

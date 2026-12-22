@@ -316,7 +316,12 @@ has processed instead, ReplayGain included; see
   renderer says it is playing, since some take a second or more to begin.
 
 
-kōan finds renderers over SSDP and serves each track from a port it opens
+kōan finds renderers over SSDP. On a Mac, iPhone or Android device it searches
+the local networks and never a VPN; on Linux the search goes where the routing
+table sends it. It also remembers the address of the last few it found and asks
+them there, so an amplifier stays listed on Wi-Fi that drops SSDP's multicast.
+One switched off, or on another network, is left out of the list until it
+answers. Each track is served from a port kōan opens
 only while a renderer is the output. Each track has a random URL of its own,
 so nothing else in the library can be fetched from it. On a Mac the first
 connection from the amplifier may bring up the firewall prompt. macOS also

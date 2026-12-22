@@ -139,12 +139,11 @@ static REFRESH: parking_lot::Mutex<RefreshGate> = parking_lot::Mutex::new(Refres
     queued: false,
 });
 
-/// A controller opened its output menu: list this device's outputs again, on
-/// a thread of its own rather than the link's. Cheap by design: on a Mac a
-/// CoreAudio query; on a phone or a television the route the app last
-/// reported, with no search, since the system knows it directly; renderers
-/// from the discovery cache, searched for only once it is stale. What moved
-/// reaches the controller in the link state.
+/// A controller opened its output menu: list this device's outputs again and
+/// search for renderers, as opening its own menu does, on a thread of its own
+/// rather than the link's. Listing is cheap: on a Mac a CoreAudio query, on a
+/// phone or a television the route the app last reported. What moved reaches
+/// the controller in the link state.
 pub fn refresh_for_controller() {
     if !REFRESH.lock().ask() {
         return;
@@ -154,8 +153,7 @@ pub fn refresh_for_controller() {
         .spawn(|| {
             loop {
                 refresh_devices();
-                #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
-                crate::upnp::discovery::search_if_stale();
+                crate::upnp::discovery::search();
                 if !REFRESH.lock().done() {
                     break;
                 }

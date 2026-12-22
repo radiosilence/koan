@@ -131,7 +131,12 @@ impl Shell {
         // Whatever moved the navigator, the page it lands on takes the keys.
         let arrivals = cx.observe_in(&nav, window, |this, _, window, cx| this.arrived(window, cx));
         let activation = cx.observe_window_activation(window, |_, window, cx| {
-            if !window.is_window_active() {
+            if window.is_window_active() {
+                let engine = crate::engine::engine(cx);
+                cx.background_executor()
+                    .spawn(async move { engine.renew_renderers() })
+                    .detach();
+            } else {
                 Session::save_if_changed(cx);
             }
         });

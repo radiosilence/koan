@@ -34,7 +34,7 @@ log = "0.4"
 getrandom = "0.4"
 md5 = "0.8"
 num-bigint = "0.5"
-url = "2"
+url = { version = "2", features = ["serde"] }
 # Async/threading
 nucleo = "0.5"
 parking_lot = "0.13"

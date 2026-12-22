@@ -926,12 +926,26 @@ impl Player {
             }
             None => self.dsp_for(&device),
         };
-        let changed = match was {
-            Some(was) => was != now,
-            None => now.is_some(),
+        match (was.flatten(), now) {
+            (None, None) => {}
+            // Saved as a preset or renamed: the same sound, called another
+            // name.
+            (Some(was), Some(now)) if was.sounds_as(&now) => self.rename_dsp(&now.name),
+            _ => self.restart_for_dsp(),
+        }
+    }
+
+    /// Call what the session is processed with `name`.
+    fn rename_dsp(&mut self, name: &str) {
+        let Transport::Loaded(session) = &mut self.transport else {
+            return;
         };
-        if changed {
-            self.restart_for_dsp();
+        let status = match &mut session.output {
+            Output::Local(local) => local.dsp.as_mut(),
+            Output::Renderer(play) => play.dsp_mut(),
+        };
+        if let Some(status) = status {
+            status.profile = name.to_owned();
         }
     }
 
