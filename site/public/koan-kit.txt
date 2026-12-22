@@ -4824,6 +4824,38 @@ frost clear.
 pub fn page_shown(page: impl Hash, window: &mut Window, cx: &mut App)
 ```
 
+#### `OnPicture`
+
+*struct* · What a shell draws over the top of its pages: over a picture that runs
+under it, drawn light on a dark one and dark on a light one.
+
+```rust
+pub struct OnPicture { /* private fields */ }
+```
+
+- `pub fn bar(bar: impl IntoElement, window: &Window, cx: &App) -> Self`
+
+  The bar of the page in front. A page's that is only uncovered behind
+  it goes without.
+
+Implements `Element`.
+
+#### `BarNotices`
+
+*struct* · Notices that hang under a bar's buttons: frosted where the bar over them is
+clear, for a line of text to be read on any picture.
+
+```rust
+#[derive(IntoElement)]
+pub struct BarNotices(_);
+```
+
+- `pub fn new(notices: impl IntoElement) -> Self`
+
+  `notices`, each of which may draw nothing.
+
+Implements `RenderOnce`.
+
 #### `Frost`
 
 *struct* · The ground of what a shell draws over its pages, filling its parent,
@@ -5628,7 +5660,7 @@ pub struct Cue {
 ### components::masthead
 
 A picture across the top of a page, out to its edges and up under the
-bar: whose page it is, before anything on it is read. It has no words of
+bar, which is clear over it: whose page it is, before anything on it is read. It has no words of
 its own and none are drawn over it; the page's header follows it.
 
 #### `Masthead`

@@ -39,7 +39,7 @@ use crate::components::{
 };
 use crate::components::{Inset, Stack, Text};
 use crate::theme::Tone;
-use crate::theme::{Motion, Space, TypeRole};
+use crate::theme::{Measure, Motion, Space, TypeRole};
 
 /// A biography longer than this opens clamped, with "more" under it.
 const BIO_CLAMP: usize = 300;
@@ -436,7 +436,6 @@ impl ArtistPage {
         );
         let controversies = gathered::controversies(
             &self.extras,
-            p,
             cx.listener(|this, _, _, cx| {
                 this.extras.all_controversies = true;
                 this.about_changed(cx);
@@ -1053,9 +1052,7 @@ impl ArtistPage {
         // phone too.
         let mut text = Text::new(Type::Control)
             .tone(Tone::Muted)
-            .w_full()
-            .min_w_0()
-            .max_w(p.look.spaced(680.0))
+            .measure(Measure::Prose)
             .child(bio.replace('\n', "\n\n"));
         if long && !self.expanded {
             text = text.line_clamp(4).text_ellipsis();
