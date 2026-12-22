@@ -121,8 +121,10 @@ pub fn sync_remote(
     cancelled()?;
     settle_codecs_once(db);
 
+    // A server that has not said is asked as if it had: only one that can
+    // tell gives a version to ask since.
     let tells = crate::remote::profile::for_auth(client.auth())
-        .is_some_and(|p| p.offers(crate::remote::profile::CHANGES));
+        .is_none_or(|p| p.offers(crate::remote::profile::CHANGES));
     // Whether to go by the version `getIndexes` gives: not once the server
     // has been asked what changed and only a walk will do, and never for a
     // pull, which walks unless it learns what changed.
@@ -201,7 +203,8 @@ pub fn sync_remote(
 }
 
 /// Walk the server's library, unless `by_version` and it has not moved since
-/// the last complete walk. `tells` is whether the server offers `koanChanges`.
+/// the last complete walk. `tells` is false where the server is
+/// known not to offer `koanChanges`.
 #[allow(clippy::too_many_arguments)]
 fn walk_library(
     db: &Database,
@@ -227,7 +230,8 @@ fn walk_library(
         sync::update_last_sync(db, url, username, now)?;
         return Ok(sync::SyncResult::default());
     }
-    let before = if tells {
+    // Worth asking only of a server that answered the last request.
+    let before = if tells && version.is_some() {
         client
             .koan_changes(None)
             .inspect_err(|e| log::debug!("library changes unavailable: {e}"))

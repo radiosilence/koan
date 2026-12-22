@@ -750,12 +750,22 @@ impl SubsonicClient {
 
     /// What this server says it is and which OpenSubsonic extensions it
     /// offers: `ping`, then `getOpenSubsonicExtensions` when it speaks
-    /// OpenSubsonic. A server that does not has no extensions to list.
+    /// OpenSubsonic. A server that does not has no extensions to list, and
+    /// neither has one that answers with no list. One that could not answer
+    /// has not said, which is an error: taken for "none", it would turn every
+    /// koan feature off until the next probe.
     pub fn profile(&self) -> Result<crate::remote::profile::ServerProfile, SubsonicError> {
         let ping = self.get("ping")?;
         let extensions = if ping.open_subsonic {
-            self.get("getOpenSubsonicExtensions")
+            let url = format!("{}/rest/getOpenSubsonicExtensions", self.auth.base_url);
+            let resp = self.http().get(&url).query(&self.auth_params()?).send()?;
+            let status = resp.status();
+            if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+                return Err(SubsonicError::Unavailable(status.as_u16()));
+            }
+            serde_json::from_slice::<SubsonicResponseWrapper>(&resp.bytes()?)
                 .ok()
+                .and_then(|r| r.subsonic_response.ok().ok())
                 .and_then(|r| r.open_subsonic_extensions)
                 .unwrap_or_default()
                 .into_iter()
