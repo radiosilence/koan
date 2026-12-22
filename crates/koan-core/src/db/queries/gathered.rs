@@ -37,6 +37,41 @@ pub(crate) const GATHERED_TABLES: &str = "
     );
 ";
 
+/// Who or what a row is about was asked by these, so the answer may be about
+/// another once one changes. It is shown until the next has come.
+const ASKED_BY: [(&str, &str, &str); 2] = [
+    ("artist", "artists", "name, mbid"),
+    ("album", "albums", "title, artist_id, mbid"),
+];
+
+/// Drop the triggers `watch_gathered` makes, ahead of an upgrade's migrations.
+pub(crate) fn unwatch_gathered(conn: &Connection) -> rusqlite::Result<()> {
+    for (kind, ..) in ASKED_BY {
+        conn.execute_batch(&format!("DROP TRIGGER IF EXISTS gathered_{kind}_moved;"))?;
+    }
+    Ok(())
+}
+
+/// Have what is held asked about again once what it was asked by changes. Not
+/// what came from a server, which sees to it there and sends what it finds.
+pub(crate) fn watch_gathered(conn: &Connection) -> rusqlite::Result<()> {
+    unwatch_gathered(conn)?;
+    for (kind, table, columns) in ASKED_BY {
+        let moved: Vec<String> = columns
+            .split(", ")
+            .map(|c| format!("OLD.{c} IS NOT NEW.{c}"))
+            .collect();
+        conn.execute_batch(&format!(
+            "CREATE TRIGGER gathered_{kind}_moved AFTER UPDATE OF {columns} ON {table}
+                 WHEN NEW.remote_id IS NULL AND ({})
+                 BEGIN UPDATE gathered SET complete = 0, asked_at = 0
+                        WHERE kind = '{kind}' AND uid = NEW.uid; END;",
+            moved.join(" OR ")
+        ))?;
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GatheredKind {
     Artist,
@@ -132,15 +167,7 @@ pub fn store_gathered(
     gathered: &Gathered,
     now: i64,
 ) -> Result<bool, DbError> {
-    let held = conn
-        .prepare_cached("SELECT body, complete FROM gathered WHERE kind = ?1 AND uid = ?2")?
-        .query_row(params![kind.as_str(), uid], |r| {
-            Ok(Gathered {
-                complete: r.get(1)?,
-                ..read_body(r, 0)?
-            })
-        })
-        .optional()?;
+    let held = gathered_of(conn, kind, uid)?;
     let nothing_yet = !gathered.complete && gathered.is_empty();
     let news = match &held {
         _ if nothing_yet => false,
@@ -222,6 +249,54 @@ pub fn gathered_due(
         .collect::<rusqlite::Result<_>>()?)
 }
 
+/// When the next question falls due, given how long an unfinished answer and
+/// a finished one are left; `None` with nothing held. In seconds since 1970.
+pub fn gathered_next_due(
+    conn: &Connection,
+    unfinished: i64,
+    finished: i64,
+) -> Result<Option<i64>, DbError> {
+    Ok(conn
+        .prepare_cached("SELECT MIN(asked_at + IIF(complete, ?2, ?1)) FROM gathered")?
+        .query_row([unfinished, finished], |r| r.get(0))?)
+}
+
+/// Note that metamuse was asked about `uid` and would not answer, so that the
+/// rest have their turn before it is asked again.
+pub fn note_gathered_asked(
+    conn: &Connection,
+    kind: GatheredKind,
+    uid: &str,
+    now: i64,
+) -> Result<(), DbError> {
+    conn.prepare_cached(
+        "INSERT INTO gathered (kind, uid, body, complete, asked_at, seq)
+         VALUES (?1, ?2, '{}', 0, ?3, 0)
+         ON CONFLICT(kind, uid) DO UPDATE SET asked_at = excluded.asked_at",
+    )?
+    .execute(params![kind.as_str(), uid, now])?;
+    Ok(())
+}
+
+/// Hold what is known of `uid` to be unfinished, to be asked about again.
+pub fn unsettle_gathered(conn: &Connection, kind: GatheredKind, uid: &str) -> Result<(), DbError> {
+    conn.prepare_cached(
+        "UPDATE gathered SET complete = 0, asked_at = 0 WHERE kind = ?1 AND uid = ?2",
+    )?
+    .execute([kind.as_str(), uid])?;
+    Ok(())
+}
+
+/// The number the row for `uid` was last stored under here: another once
+/// there is news of it. 0 for none.
+pub fn gathered_seq(conn: &Connection, kind: GatheredKind, uid: &str) -> Result<i64, DbError> {
+    Ok(conn
+        .prepare_cached("SELECT seq FROM gathered WHERE kind = ?1 AND uid = ?2")?
+        .query_row([kind.as_str(), uid], |r| r.get(0))
+        .optional()?
+        .unwrap_or(0))
+}
+
 /// The row `uid` names now.
 pub fn gathered_subject(
     conn: &Connection,
@@ -266,25 +341,34 @@ pub fn gathered_cursor(conn: &Connection, url: &str) -> Result<Option<String>, D
         .flatten())
 }
 
-/// Nothing is kept for a server never synced from, which is read again.
+/// Written before the first sync as well, which this may be read ahead of.
 pub fn set_gathered_cursor(
     conn: &Connection,
     url: &str,
+    username: &str,
     cursor: Option<&str>,
 ) -> Result<(), DbError> {
-    conn.prepare_cached("UPDATE remote_servers SET gathered_cursor = ?2 WHERE url = ?1")?
-        .execute(params![url, cursor])?;
+    conn.prepare_cached(
+        "INSERT INTO remote_servers (url, username, gathered_cursor) VALUES (?1, ?2, ?3)
+         ON CONFLICT(url) DO UPDATE SET gathered_cursor = excluded.gathered_cursor",
+    )?
+    .execute(params![url, username, cursor])?;
     Ok(())
 }
 
-/// Drop what is held about artists and albums no longer in the library.
-pub fn prune_gathered(conn: &Connection) -> Result<usize, DbError> {
+/// Drop what was stored before `before` about artists and albums that are not
+/// in the library. A copy can be told of one before its library has it.
+pub fn prune_gathered(conn: &Connection, before: i64) -> Result<usize, DbError> {
     Ok(conn.execute(
-        "DELETE FROM gathered WHERE NOT EXISTS (
-             SELECT 1 FROM artists a WHERE gathered.kind = 'artist' AND a.uid = gathered.uid
-             UNION ALL
-             SELECT 1 FROM albums a WHERE gathered.kind = 'album' AND a.uid = gathered.uid)",
-        [],
+        "DELETE FROM gathered WHERE asked_at < ?1 AND CASE kind
+             WHEN 'artist' THEN
+                 NOT EXISTS (SELECT 1 FROM artists a WHERE a.uid = gathered.uid)
+                 AND NOT EXISTS (SELECT 1 FROM artists a WHERE a.remote_id = gathered.uid)
+             ELSE
+                 NOT EXISTS (SELECT 1 FROM albums a WHERE a.uid = gathered.uid)
+                 AND NOT EXISTS (SELECT 1 FROM albums a WHERE a.remote_id = gathered.uid)
+             END",
+        [before],
     )?)
 }
 
@@ -295,8 +379,13 @@ pub fn gathered_of(
     uid: &str,
 ) -> Result<Option<Gathered>, DbError> {
     Ok(conn
-        .prepare_cached("SELECT body FROM gathered WHERE kind = ?1 AND uid = ?2")?
-        .query_row(params![kind.as_str(), uid], |r| read_body(r, 0))
+        .prepare_cached("SELECT body, complete FROM gathered WHERE kind = ?1 AND uid = ?2")?
+        .query_row(params![kind.as_str(), uid], |r| {
+            Ok(Gathered {
+                complete: r.get(1)?,
+                ..read_body(r, 0)?
+            })
+        })
         .optional()?)
 }
 
@@ -495,8 +584,52 @@ mod tests {
         assert_eq!(due(1), ["new"]);
         assert_eq!(gathered_due(&conn, Album, 80, 10, 9).unwrap(), [""; 0]);
 
-        assert_eq!(prune_gathered(&conn).unwrap(), 1);
+        assert_eq!(gathered_next_due(&conn, 10, 100).unwrap(), Some(60));
+        assert_eq!(prune_gathered(&conn, 50).unwrap(), 0, "stored too lately");
+        assert_eq!(prune_gathered(&conn, 51).unwrap(), 1);
         assert_eq!(gathered_of(&conn, Artist, "gone").unwrap(), None);
+
+        // One metamuse will not answer about lets the rest have their turn.
+        note_gathered_asked(&conn, Artist, "new", 90).unwrap();
+        assert_eq!(due(9), ["looked", "old"]);
+        assert_eq!(
+            gathered_of(&conn, Artist, "new").unwrap(),
+            Some(Gathered::default())
+        );
+    }
+
+    #[test]
+    fn an_answer_is_asked_for_again_once_who_it_is_about_changes() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::create_tables(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO artists (id, name, uid) VALUES (1, 'Low', 'low');
+             INSERT INTO albums (id, title, artist_id, uid) VALUES (1, 'Trust', 1, 'trust');",
+        )
+        .unwrap();
+        for (kind, uid, change) in [
+            (Artist, "low", "UPDATE artists SET mbid = 'found'"),
+            (Album, "trust", "UPDATE albums SET mbid = 'found'"),
+        ] {
+            store_gathered(&conn, kind, uid, &saying("another", true), 100).unwrap();
+            conn.execute("UPDATE artists SET sort_name = name", [])
+                .unwrap();
+            assert_eq!(gathered_due(&conn, kind, 50, 50, 9).unwrap(), [""; 0]);
+            conn.execute(change, []).unwrap();
+            assert_eq!(gathered_due(&conn, kind, 50, 50, 9).unwrap(), [uid]);
+            assert_eq!(
+                gathered_of(&conn, kind, uid).unwrap(),
+                Some(saying("another", false)),
+                "shown until there is better"
+            );
+        }
+        // One of a server's is the server's to ask about.
+        conn.execute("UPDATE artists SET remote_id = 'low'", [])
+            .unwrap();
+        store_gathered(&conn, Artist, "low", &saying("low", true), 100).unwrap();
+        conn.execute("UPDATE artists SET mbid = 'other'", [])
+            .unwrap();
+        assert_eq!(gathered_due(&conn, Artist, 50, 50, 9).unwrap(), [""; 0]);
     }
 
     #[test]

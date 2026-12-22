@@ -279,12 +279,13 @@ impl AlbumPage {
     fn gather(&mut self, cx: &mut Context<Self>) {
         let engine = self.lib.engine.clone();
         self._gather = Some(cx.spawn(async move |this, cx| {
-            for _ in 0..gathered::ASKS {
-                let seen = engine.gathered_generation();
+            let until = std::time::Instant::now() + gathered::PATIENCE;
+            loop {
                 // Read each time: a sync can move the record to another id.
                 let Ok(id) = this.read_with(cx, |this, _| this.album_id) else {
                     return;
                 };
+                let seen = engine.clone().album_gathered_mark(id).await;
                 let found = match engine.clone().album_gathered(id).await {
                     Ok(found) => found,
                     Err(e) => {
@@ -299,10 +300,13 @@ impl AlbumPage {
                         cx.notify();
                     }
                 });
-                if complete || shown.is_err() {
+                if complete || shown.is_err() || std::time::Instant::now() >= until {
                     return;
                 }
-                engine.clone().gathered_moved(seen, gathered::PAUSE).await;
+                engine
+                    .clone()
+                    .album_gathered_moved(id, seen, gathered::PAUSE)
+                    .await;
             }
         }));
     }

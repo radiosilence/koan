@@ -102,12 +102,31 @@ pub enum Who<'a> {
     },
 }
 
+/// Whether metamuse takes this for a name.
+fn takes(name: &str) -> bool {
+    name.chars().count() <= MAX_NAME
+}
+
 impl Who<'_> {
+    /// False for a name metamuse would refuse, and every other asked about
+    /// with it.
+    pub(crate) fn may_be_asked(&self) -> bool {
+        match self {
+            Who::Id(_) => true,
+            Who::Named { name, .. } => takes(name),
+        }
+    }
+
     fn asked(&self) -> serde_json::Value {
         match self {
             Who::Id(mbid) => json!({ "mbid": mbid }),
             Who::Named { name, albums } => {
-                json!({ "name": name, "albums": &albums[..albums.len().min(MAX_ALBUMS)] })
+                let albums: Vec<&String> = albums
+                    .iter()
+                    .filter(|a| takes(a))
+                    .take(MAX_ALBUMS)
+                    .collect();
+                json!({ "name": name, "albums": albums })
             }
         }
     }
@@ -157,7 +176,7 @@ impl Album {
     }
 
     fn asked(&self) -> serde_json::Value {
-        let name = |name: &str| (name.chars().count() <= MAX_NAME).then(|| name.to_owned());
+        let name = |name: &str| takes(name).then(|| name.to_owned());
         json!({
             "releaseGroupMbid": self.release_group,
             "releaseMbid": self.release,

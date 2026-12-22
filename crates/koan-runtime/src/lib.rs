@@ -25,6 +25,7 @@ use std::time::Instant;
 use crossbeam_channel::Sender;
 use futures_lite::FutureExt as _;
 use koan_core::audio::viz::VizSnapshot;
+use koan_core::db::queries::gathered::GatheredKind;
 
 /// Analyser frames a second for clients that interpolate between them
 /// (`viz_keyframes`): enough for the bars to follow the music, few enough
@@ -1103,6 +1104,7 @@ impl KoanEngine {
     ) -> impl Future<Output = Result<Arc<Self>, KoanError>> + Send + 'static {
         offload::offload(move || {
             init_logging();
+            koan_core::gathered::show();
             let identity = match device_name.clone() {
                 Some(_) => koan_core::remote::link::LinkIdentity::this_device(device_name.clone()),
                 None => koan_core::remote::link::LinkIdentity::desktop(),
@@ -2238,7 +2240,9 @@ impl KoanEngine {
         artist_id: i64,
     ) -> Result<Option<ArtistInfo>, KoanError> {
         offload::offload(move || {
-            koan_core::artist_info::refresh(koan_core::db::pool::shared(), artist_id)
+            let pool = koan_core::db::pool::shared();
+            koan_core::artist_info::refresh(pool, artist_id)
+                .inspect(|_| look_again(pool, GatheredKind::Artist, artist_id))
                 .map(|info| info.map(ArtistInfo::from))
                 .map_err(|e| KoanError::Remote {
                     message: e.to_string(),
@@ -2253,7 +2257,9 @@ impl KoanEngine {
         album_id: i64,
     ) -> Result<Option<AlbumInfo>, KoanError> {
         offload::offload(move || {
-            koan_core::album_info::refresh(koan_core::db::pool::shared(), album_id)
+            let pool = koan_core::db::pool::shared();
+            koan_core::album_info::refresh(pool, album_id)
+                .inspect(|_| look_again(pool, GatheredKind::Album, album_id))
                 .map(|info| info.map(AlbumInfo::from))
                 .map_err(|e| KoanError::Remote {
                     message: e.to_string(),
@@ -2349,19 +2355,36 @@ impl KoanEngine {
         .await
     }
 
-    /// Returns once more is gathered about any artist or album, or after
-    /// `at_most`, for a page whose answer was not complete to ask again.
-    pub async fn gathered_moved(self: Arc<Self>, seen: u64, at_most: std::time::Duration) {
-        offload::offload(move || {
-            koan_core::signal::gathered_written().wait_until(seen, at_most);
-        })
-        .await
+    /// Returns once there is news of what is gathered about this artist since
+    /// `seen`, or after `at_most`, for a page whose answer was not complete to
+    /// ask again.
+    pub async fn artist_gathered_moved(
+        self: Arc<Self>,
+        artist_id: i64,
+        seen: i64,
+        at_most: std::time::Duration,
+    ) {
+        gathered_moved(GatheredKind::Artist, artist_id, seen, at_most).await
     }
 
-    /// What `gathered_moved` takes, read before asking, so that what comes
-    /// between the two is not waited for.
-    pub fn gathered_generation(&self) -> u64 {
-        koan_core::signal::gathered_written().generation()
+    /// As `artist_gathered_moved`, of an album.
+    pub async fn album_gathered_moved(
+        self: Arc<Self>,
+        album_id: i64,
+        seen: i64,
+        at_most: std::time::Duration,
+    ) {
+        gathered_moved(GatheredKind::Album, album_id, seen, at_most).await
+    }
+
+    /// What `artist_gathered_moved` takes, read before asking, so that what
+    /// comes between the two is not waited for.
+    pub async fn artist_gathered_mark(self: Arc<Self>, artist_id: i64) -> i64 {
+        gathered_mark(GatheredKind::Artist, artist_id).await
+    }
+
+    pub async fn album_gathered_mark(self: Arc<Self>, album_id: i64) -> i64 {
+        gathered_mark(GatheredKind::Album, album_id).await
     }
 
     /// One of the pictures `artist_gathered` listed, from its source: `whole`,
@@ -8700,6 +8723,30 @@ fn scrobbling_error(e: koan_core::remote::scrobbling::ScrobblingError) -> KoanEr
             message: e.to_string(),
         },
     }
+}
+
+fn look_again(pool: &koan_core::db::pool::Pool, kind: GatheredKind, id: i64) {
+    if let Err(e) = koan_core::gathered::look_again(pool, kind, id) {
+        log::warn!("asking again what is gathered: {e}");
+    }
+}
+
+async fn gathered_mark(kind: GatheredKind, id: i64) -> i64 {
+    offload::offload(move || {
+        koan_core::gathered::mark(koan_core::db::pool::shared(), kind, id).unwrap_or(0)
+    })
+    .await
+}
+
+async fn gathered_moved(kind: GatheredKind, id: i64, seen: i64, at_most: std::time::Duration) {
+    offload::offload(move || {
+        let pool = koan_core::db::pool::shared();
+        if let Err(e) = koan_core::gathered::wait(pool, kind, id, seen, at_most) {
+            log::warn!("waiting for what is gathered: {e}");
+            std::thread::sleep(at_most);
+        }
+    })
+    .await
 }
 
 fn gathered_error(e: koan_core::gathered::GatheredError) -> KoanError {

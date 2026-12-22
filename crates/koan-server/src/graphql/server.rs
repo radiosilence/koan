@@ -61,7 +61,6 @@ pub fn cmd_serve(
     // Resolves the library's artist bios and photos ahead of the clients
     // asking for them.
     koan_core::artist_info::start();
-    koan_core::gathered::fill::start();
 
     // A server has no one to press "scan": index at start and whenever the
     // library folders change, as the macOS app does.
@@ -514,6 +513,8 @@ impl ApiServer {
                     let links = tokio_util::task::TaskTracker::new();
                     tokio::spawn(crate::clients::follow_library(feed.clone(), stop.clone()));
                     tokio::spawn(crate::clients::follow_gathered(feed, stop.clone()));
+                    // Wherever devices are offered what it keeps.
+                    koan_core::gathered::fill::start();
                     if !embedded {
                         let stop = stop.clone();
                         tokio::spawn(async move {

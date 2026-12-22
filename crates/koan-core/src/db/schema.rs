@@ -651,6 +651,7 @@ fn upgrade(conn: &Connection, found: i64) -> rusqlite::Result<()> {
     cascade_orphans(conn)?;
     refuse_dangling_references(conn)?;
     crate::db::queries::changes::restart_change_log(conn)?;
+    crate::db::queries::gathered::watch_gathered(conn)?;
     // The account tables are `koan-auth`'s, versioned apart: made above as
     // they were before they moved, which its first version adopts as they
     // are, and changed only by its own migrations since.

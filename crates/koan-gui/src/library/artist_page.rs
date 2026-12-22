@@ -298,8 +298,9 @@ impl ArtistPage {
     fn gather(&mut self, cx: &mut Context<Self>) {
         let (engine, id) = (self.lib.engine.clone(), self.artist_id);
         self._gather = Some(cx.spawn(async move |this, cx| {
-            for _ in 0..gathered::ASKS {
-                let seen = engine.gathered_generation();
+            let until = std::time::Instant::now() + gathered::PATIENCE;
+            loop {
+                let seen = engine.clone().artist_gathered_mark(id).await;
                 let found = match engine.clone().artist_gathered(id).await {
                     Ok(found) => found,
                     Err(e) => {
@@ -311,10 +312,13 @@ impl ArtistPage {
                 let shown = this.update(cx, |this, cx| {
                     this.gathered(found, cx);
                 });
-                if complete || shown.is_err() {
+                if complete || shown.is_err() || std::time::Instant::now() >= until {
                     return;
                 }
-                engine.clone().gathered_moved(seen, gathered::PAUSE).await;
+                engine
+                    .clone()
+                    .artist_gathered_moved(id, seen, gathered::PAUSE)
+                    .await;
             }
         }));
     }

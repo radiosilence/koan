@@ -25,9 +25,10 @@ const MEASURE: f32 = 680.0;
 /// Text longer than this opens clamped.
 const CLAMP: usize = 160;
 
-/// A page whose answer was not complete asks again as more is gathered, and
-/// this often where nothing says that it was, up to this many times.
-pub const ASKS: usize = 24;
+/// A page whose answer was not complete asks again as more is gathered of its
+/// own, and this often where nothing says that it was, for as long as a server
+/// looks for it.
+pub const PATIENCE: std::time::Duration = std::time::Duration::from_secs(2 * 60);
 pub const PAUSE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// What a page holds of it, and which sections are shown whole.

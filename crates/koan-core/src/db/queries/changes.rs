@@ -109,6 +109,7 @@ struct Published {
 /// them names could not be dropped, and what a migration rewrites is not news
 /// to log a row at a time.
 pub(crate) fn stop_change_log(conn: &Connection) -> rusqlite::Result<()> {
+    super::gathered::unwatch_gathered(conn)?;
     conn.execute_batch(
         &[
             "library_changes_kept",

@@ -1292,8 +1292,9 @@ fn link_url(auth: &SubsonicAuth, identity: &LinkIdentity) -> Result<String, Stri
         // Say where the library is, on linking and as it moves. A server that
         // predates it sends a `Sync` when it moves instead.
         ("library", "1"),
-        // The same of what is gathered about artists and albums.
-        ("gathered", "1"),
+        // The same of what is gathered about artists and albums, for an app
+        // that shows it.
+        ("gathered", if crate::gathered::shown() { "1" } else { "" }),
         ("deviceKey", device_key.as_str()),
     ] {
         if v.is_empty() {

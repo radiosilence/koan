@@ -282,7 +282,7 @@ pub(in crate::subsonic) async fn koan_gathered_of(
             let held = match held {
                 Some(held) if held.complete => held,
                 // Nobody to ask: what is held is all there will be.
-                held if !Config::cached().metamuse.is_set() => metamuse::Gathered {
+                held if !koan_core::gathered::fill::asks() => metamuse::Gathered {
                     complete: true,
                     ..held.unwrap_or_default()
                 },
@@ -446,13 +446,6 @@ mod tests {
         let path = dir.path().join("device.db");
         let device = Database::open(&path).unwrap();
         koan_core::db::schema::create_tables(&device.conn).unwrap();
-        device
-            .conn
-            .execute(
-                "INSERT INTO remote_servers (url, username) VALUES (?1, 'testuser')",
-                [&url],
-            )
-            .unwrap();
         tokio::task::spawn_blocking(move || {
             let client = SubsonicClient::new(&url, "testuser", "testpass");
             let pool = Pool::new(path);
@@ -462,8 +455,9 @@ mod tests {
                     .unwrap()
                     .to_string()
             };
-            let follow =
-                |version: &str| koan_core::gathered::follow(&pool, &client, &url, version).unwrap();
+            let follow = |version: &str| {
+                koan_core::gathered::follow(&pool, &client, &url, "testuser", version).unwrap()
+            };
             let held = |kind, uid: &str| store::gathered_of(&device.conn, kind, uid).unwrap();
             let count = || -> i64 {
                 device

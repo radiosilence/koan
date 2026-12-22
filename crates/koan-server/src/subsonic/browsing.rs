@@ -2,6 +2,7 @@
 //! album lists, random songs, artist info and lyrics.
 
 use koan_core::album_info::AlbumInfoError;
+use koan_core::db::queries::gathered::GatheredKind;
 
 use super::*;
 
@@ -215,6 +216,10 @@ pub(super) async fn get_artist_info2(
             let info = look(&state.pool, artist_id)
                 .map_err(|e| SubsonicError::internal(e.to_string()))?
                 .unwrap_or_default();
+            if params.refreshes() {
+                koan_core::gathered::look_again(&state.pool, GatheredKind::Artist, artist_id)
+                    .map_err(|e| SubsonicError::internal(e.to_string()))?;
+            }
             Ok(b.child(artist_info_node(&info, mbid.as_deref(), true)))
         })
     })
@@ -295,7 +300,13 @@ pub(super) async fn get_album_info(
             } else {
                 koan_core::album_info::fetch
             };
-            let info = look(&state.pool, album_id).map_err(|e| match e {
+            let looked = look(&state.pool, album_id);
+            // Though its description is still being looked for.
+            if params.refreshes() {
+                koan_core::gathered::look_again(&state.pool, GatheredKind::Album, album_id)
+                    .map_err(|e| SubsonicError::internal(e.to_string()))?;
+            }
+            let info = looked.map_err(|e| match e {
                 AlbumInfoError::Unfinished => SubsonicError::still_looking(),
                 e => SubsonicError::internal(e),
             })?;
