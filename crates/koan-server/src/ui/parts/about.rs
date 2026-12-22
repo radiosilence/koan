@@ -276,7 +276,7 @@ pub(in crate::ui) async fn picture(Path(id): Path<i64>) -> Response {
     .await;
     let (bytes, kind) = found.unzip();
     // The id is of the address, so the same one is the same picture.
-    crate::share::picture(bytes.map(Into::into), kind.unwrap_or_default(), true)
+    crate::share::picture(bytes, kind.unwrap_or_default(), true)
 }
 
 #[cfg(test)]
