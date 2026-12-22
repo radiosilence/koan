@@ -761,6 +761,8 @@ mod tests {
         kept.ask(99, "a", Some(b"abc")).unwrap();
         let a = key(&kept.url("a"));
         kept.store.remove(&a).unwrap();
+        // As whatever writes does, which keeps the other tests from writing.
+        let _room = ROOM.lock().unwrap_or_else(PoisonError::into_inner);
         let writing = Writing::begin(&a);
         kept.ask(99, "a", Some(b"abc")).unwrap();
         assert!(row(&kept.pool, &a).unwrap().is_some());
