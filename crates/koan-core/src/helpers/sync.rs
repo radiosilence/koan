@@ -144,12 +144,13 @@ pub fn sync_remote(
     let sole = !matches!(lock, Some(None));
     settle_codecs_once(db);
 
-    // A server that has not said is asked as if it had: only one that can
-    // tell gives a version to ask since. Not asked while another process
-    // may be syncing.
+    // A server whose extension list could not be read is asked as if it had
+    // said: only one that can tell gives a version to ask since. One that did
+    // not answer at all is not, which would only wait on it again, nor is any
+    // while another process may be syncing.
     let tells = sole
         && crate::remote::profile::for_sync(client)
-            .is_none_or(|p| p.may_offer(crate::remote::profile::CHANGES));
+            .is_some_and(|p| p.may_offer(crate::remote::profile::CHANGES));
     // Whether to go by the version `getIndexes` gives: not once the server
     // has been asked what changed and only a walk will do, and never for a
     // pull, which walks unless it learns what changed.
