@@ -134,6 +134,19 @@ The account's forwarding to ListenBrainz and Last.fm, set up from an app. Refuse
 
 The token is never sent back. Last.fm is connected through the web UI, which needs a browser round trip. See [Scrobbling](../../guide/headless-server.md#scrobbling).
 
+### `koanMetamuse`
+
+The [metamuse](../configuration.md#metamuse) service the server looks artists up at, set from an app and asked on behalf of every device.
+
+| Endpoint | Parameters | Answer |
+|----------|------------|--------|
+| `koanMetamuse` | | `koanMetamuse` with `connected`, `mayChange`, and to an admin `url` |
+| `koanMetamuseConnect` (**POST**, admins) | `url` and `key`, in the body only | as `koanMetamuse`. The address and key are tried first |
+| `koanMetamuseDisconnect` (**POST**, admins) | | as `koanMetamuse` |
+| `koanMetamuseArtist` | `mbid`, or `name` with up to three `album` titles | as `getArtistInfo2`, for an artist the server need not hold. `musicBrainzId` is who the name was taken for, `largeImageUrl` is the photograph at its source, and `koanImage` is false. Empty where the server has no metamuse, or it has not both a biography and a photograph |
+
+The key is never sent back. Changing it takes an account's password or an API key, not an app password.
+
 ### `koanPlaylistOrder`
 
 The order of the account's playlists, which Subsonic has no call for, kept on the server so every device lists them alike.

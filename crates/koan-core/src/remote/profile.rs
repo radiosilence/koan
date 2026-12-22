@@ -104,6 +104,12 @@ pub const COVERS: &str = "koanCovers";
 /// `/rest/koanArtistImage` for the photograph it keeps. What
 /// `crate::artist_info` asks before resolving an artist itself.
 pub const ARTIST_INFO: &str = "koanArtistInfo";
+/// The server keeps a metamuse service's address and key for its devices:
+/// `/rest/koanMetamuse` says whether it has one, `/rest/koanMetamuseConnect`
+/// and `/rest/koanMetamuseDisconnect` set it (admins), and
+/// `/rest/koanMetamuseArtist` asks it about any artist, for music the server
+/// does not hold. See `remote::metamuse`.
+pub const METAMUSE: &str = "koanMetamuse";
 /// What changed in the library since a version: `/rest/koanChanges`, so a
 /// sync fetches that rather than walking every album and song. See
 /// `remote::sync::sync_changes`.

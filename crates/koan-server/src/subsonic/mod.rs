@@ -113,6 +113,7 @@ const EXTENSIONS: &[(&str, &[i64])] = &[
     (koan_core::remote::profile::COVERS, &[1]),
     (koan_core::remote::profile::ARTIST_INFO, &[1]),
     (koan_core::remote::profile::CHANGES, &[1]),
+    (koan_core::remote::profile::METAMUSE, &[1]),
 ];
 
 /// Articles clients strip when sorting the artist index. Every real server
@@ -289,6 +290,16 @@ fn register_subsonic_routes(router: axum::Router<Arc<AppState>>) -> axum::Router
             get(koan_scrobbling).post(koan_scrobbling),
         )
         .route("/rest/koanScrobblingConnect", post(koan_scrobbling_connect))
+        .route("/rest/koanMetamuse", get(koan_metamuse).post(koan_metamuse))
+        .route("/rest/koanMetamuseConnect", post(koan_metamuse_connect))
+        .route(
+            "/rest/koanMetamuseDisconnect",
+            post(koan_metamuse_disconnect),
+        )
+        .route(
+            "/rest/koanMetamuseArtist",
+            get(koan_metamuse_artist).post(koan_metamuse_artist),
+        )
         .route(
             "/rest/koanDspProfiles",
             get(koan_dsp_profiles).post(koan_dsp_profiles),
