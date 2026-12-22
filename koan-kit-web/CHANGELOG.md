@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.2
+
+### Fixed
+
+- **Sheet buttons are one size.** A sheet's close button and a confirm's cancel and destructive yes are full size, level with the action beside them. A button is compact only where it is asked to be.
+
 ## 0.24.1
 
 ### Fixed
