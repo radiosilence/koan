@@ -417,7 +417,7 @@ mod tests {
 
         let (state, dir) = test_state();
         let server = Database::open(state.pool.path()).unwrap();
-        let say = |uid: &str, text: &str, complete: bool| {
+        let say = |server: &Database, uid: &str, text: &str, complete: bool| {
             let gathered = Gathered {
                 controversies: vec![Controversy {
                     heading: "H".into(),
@@ -432,7 +432,7 @@ mod tests {
         };
         let many = super::GATHERED_PAGE as i64 + 5;
         for n in 0..many {
-            say(&format!("artist-{n}"), "first", false);
+            say(&server, &format!("artist-{n}"), "first", false);
         }
         store::store_gathered(
             &server.conn,
@@ -481,7 +481,7 @@ mod tests {
             assert!(!follow(&at()), "there already");
             let before = at();
 
-            say("artist-3", "better", true);
+            say(&server, "artist-3", "better", true);
             assert!(follow(&at()));
             let better = held(GatheredKind::Artist, "artist-3").unwrap();
             assert_eq!(better.controversies[0].text, "better");
