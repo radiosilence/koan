@@ -124,13 +124,10 @@ pub fn sync_remote(
     let tells = crate::remote::profile::for_auth(client.auth())
         .is_some_and(|p| p.offers(crate::remote::profile::CHANGES));
     // Whether to go by the version `getIndexes` gives: not once the server
-    // has been asked what changed and only a walk will do.
-    let mut by_version = match walk {
-        Walk::Always => false,
-        Walk::IfChanged => true,
-        Walk::Refresh => tells,
-    };
-    let changed = if by_version && tells && sync::library_cursor(db, url).is_some() {
+    // has been asked what changed and only a walk will do, and never for a
+    // pull, which walks unless it learns what changed.
+    let mut by_version = matches!(walk, Walk::IfChanged);
+    let changed = if walk != Walk::Always && tells && sync::library_cursor(db, url).is_some() {
         match sync::sync_changes(db, client, url, username, progress, &running.cancel) {
             Ok(changed) => {
                 by_version = false;
