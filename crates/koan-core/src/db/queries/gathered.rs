@@ -14,7 +14,7 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::db::connection::DbError;
-use crate::remote::metamuse::Gathered;
+use crate::remote::metamuse::{ASKS, Gathered};
 
 pub(crate) const GATHERED_TABLES: &str = "
     CREATE TABLE IF NOT EXISTS gathered (
@@ -154,7 +154,7 @@ pub fn begin_gathered_era(conn: &Connection) -> Result<(), DbError> {
 
 /// Keep `gathered` as the latest about `uid`. True when that is news, which
 /// alone gives the row a new number: it says something else than what was
-/// held, or that there is no more to come.
+/// held, answers a later question, or says that there is no more to come.
 ///
 /// Nothing yet, from sources still to answer, is not news and replaces
 /// nothing: it records only that they were asked.
@@ -171,14 +171,25 @@ pub fn store_gathered(
     let nothing_yet = !gathered.complete && gathered.is_empty();
     let news = match &held {
         _ if nothing_yet => false,
-        Some(held) => !held.says_the_same(gathered) || (gathered.complete && !held.complete),
+        Some(held) => {
+            !held.says_the_same(gathered)
+                || held.asks < gathered.asks
+                || (gathered.complete && !held.complete)
+        }
         None => true,
     };
     if !news && held.is_some() {
         conn.prepare_cached(
-            "UPDATE gathered SET asked_at = ?3, complete = ?4 WHERE kind = ?1 AND uid = ?2",
+            "UPDATE gathered SET asked_at = ?3, complete = ?4, asks = ?5
+              WHERE kind = ?1 AND uid = ?2",
         )?
-        .execute(params![kind.as_str(), uid, now, gathered.complete])?;
+        .execute(params![
+            kind.as_str(),
+            uid,
+            now,
+            gathered.complete,
+            gathered.asks
+        ])?;
         return Ok(false);
     }
     let body = serde_json::to_string(gathered)
@@ -199,11 +210,11 @@ pub fn store_gathered(
         numbered(conn)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?
     };
     conn.prepare_cached(
-        "INSERT INTO gathered (kind, uid, body, complete, asked_at, seq)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        "INSERT INTO gathered (kind, uid, body, complete, asked_at, seq, asks)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
          ON CONFLICT(kind, uid) DO UPDATE SET
              body = excluded.body, complete = excluded.complete,
-             asked_at = excluded.asked_at, seq = excluded.seq",
+             asked_at = excluded.asked_at, seq = excluded.seq, asks = excluded.asks",
     )?
     .execute(params![
         kind.as_str(),
@@ -211,13 +222,14 @@ pub fn store_gathered(
         body,
         gathered.complete,
         now,
-        seq
+        seq,
+        gathered.asks
     ])?;
     Ok(news)
 }
 
 /// The uids most due a question, at most `limit`: those never asked about,
-/// the latest added first, then those unfinished since `unfinished`, and those
+/// the latest added first, then those last asked an earlier question, unfinished since `unfinished`, and those
 /// whose answer may have been bettered since `finished`.
 pub fn gathered_due(
     conn: &Connection,
@@ -238,12 +250,12 @@ pub fn gathered_due(
             "SELECT e.uid FROM {table} e
                LEFT JOIN gathered g ON g.kind = ?1 AND g.uid = e.uid
               WHERE e.uid IS NOT NULL
-                AND (g.uid IS NULL OR g.asked_at < IIF(g.complete, ?3, ?2))
+                AND (g.uid IS NULL OR g.asks < ?5 OR g.asked_at < IIF(g.complete, ?3, ?2))
               ORDER BY g.uid IS NOT NULL, g.complete, g.asked_at, {added} DESC
               LIMIT ?4"
         ))?
         .query_map(
-            params![kind.as_str(), unfinished, finished, limit as i64],
+            params![kind.as_str(), unfinished, finished, limit as i64, ASKS],
             |r| r.get(0),
         )?
         .collect::<rusqlite::Result<_>>()?)
@@ -276,11 +288,12 @@ pub fn note_gathered_asked(
     now: i64,
 ) -> Result<(), DbError> {
     conn.prepare_cached(
-        "INSERT INTO gathered (kind, uid, body, complete, asked_at, seq)
-         VALUES (?1, ?2, '{}', 0, ?3, 0)
-         ON CONFLICT(kind, uid) DO UPDATE SET asked_at = excluded.asked_at",
+        "INSERT INTO gathered (kind, uid, body, complete, asked_at, seq, asks)
+         VALUES (?1, ?2, '{}', 0, ?3, 0, ?4)
+         ON CONFLICT(kind, uid) DO UPDATE SET
+             asked_at = excluded.asked_at, asks = excluded.asks",
     )?
-    .execute(params![kind.as_str(), uid, now])?;
+    .execute(params![kind.as_str(), uid, now, ASKS])?;
     Ok(())
 }
 
@@ -361,11 +374,15 @@ pub fn gathered_uid(
         .flatten())
 }
 
-/// How far this copy has read what the server at `url` gathered.
+/// How far this copy has read what the server at `url` gathered. From the
+/// beginning where an earlier build read it, which passed over what it did not
+/// know.
 pub fn gathered_cursor(conn: &Connection, url: &str) -> Result<Option<String>, DbError> {
     Ok(conn
-        .prepare_cached("SELECT gathered_cursor FROM remote_servers WHERE url = ?1")?
-        .query_row([url], |r| r.get(0))
+        .prepare_cached(
+            "SELECT gathered_cursor FROM remote_servers WHERE url = ?1 AND gathered_asks >= ?2",
+        )?
+        .query_row(params![url, ASKS], |r| r.get(0))
         .optional()?
         .flatten())
 }
@@ -378,10 +395,13 @@ pub fn set_gathered_cursor(
     cursor: Option<&str>,
 ) -> Result<(), DbError> {
     conn.prepare_cached(
-        "INSERT INTO remote_servers (url, username, gathered_cursor) VALUES (?1, ?2, ?3)
-         ON CONFLICT(url) DO UPDATE SET gathered_cursor = excluded.gathered_cursor",
+        "INSERT INTO remote_servers (url, username, gathered_cursor, gathered_asks)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(url) DO UPDATE SET
+             gathered_cursor = excluded.gathered_cursor,
+             gathered_asks = excluded.gathered_asks",
     )?
-    .execute(params![url, username, cursor])?;
+    .execute(params![url, username, cursor, ASKS])?;
     Ok(())
 }
 
@@ -514,6 +534,7 @@ mod tests {
 
     fn saying(text: &str, complete: bool) -> Gathered {
         Gathered {
+            asks: ASKS,
             controversies: vec![Controversy {
                 heading: "H".into(),
                 text: text.into(),
@@ -525,10 +546,9 @@ mod tests {
         }
     }
 
-    /// Answers from before the text came with them are asked for again, and
-    /// kept until then.
+    /// Answers to an earlier question are asked for again, and kept until then.
     #[test]
-    fn an_upgrade_asks_again_and_drops_nothing() {
+    fn a_later_question_is_asked_of_all_and_drops_nothing() {
         let conn = Connection::open_in_memory().unwrap();
         crate::db::schema::create_tables(&conn).unwrap();
         conn.execute("INSERT INTO artists (name, uid) VALUES ('Low', 'low')", [])
@@ -538,13 +558,24 @@ mod tests {
         set_gathered_cursor(&conn, "https://s", "u", Some("1:a")).unwrap();
         let due = || gathered_due(&conn, GatheredKind::Artist, 500, 500, 9).unwrap();
         assert_eq!(due(), [""; 0]);
-        conn.pragma_update(None, "user_version", 38).unwrap();
+        conn.execute_batch(
+            "ALTER TABLE gathered DROP COLUMN asks;
+             ALTER TABLE remote_servers DROP COLUMN gathered_asks;
+             UPDATE gathered SET body = json_remove(body, '$.asks');",
+        )
+        .unwrap();
         crate::db::schema::create_tables(&conn).unwrap();
         assert_eq!(due(), ["low"]);
+        let held = Gathered { asks: 0, ..held };
         let now = gathered_of(&conn, GatheredKind::Artist, "low").unwrap();
         assert_eq!(now, Some(held));
         // A copy reads its server's again from the beginning.
         assert_eq!(gathered_cursor(&conn, "https://s").unwrap(), None);
+        // The same said in answer to it is news: what it lacks, there is not.
+        let answer = saying("x", true);
+        assert!(store_gathered(&conn, GatheredKind::Artist, "low", &answer, 1001).unwrap());
+        assert!(!store_gathered(&conn, GatheredKind::Artist, "low", &answer, 1002).unwrap());
+        assert_eq!(due(), [""; 0]);
         // What is a server's to ask about is not waited for here.
         conn.execute("DELETE FROM artists", []).unwrap();
         assert_eq!(gathered_next_due(&conn, 500, 500).unwrap(), None);

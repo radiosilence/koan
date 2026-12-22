@@ -160,8 +160,9 @@ What the server's metamuse has gathered about any artist or album: the biography
 | `review` | `publication`, `url`, and where known `rating` as printed, `author`, `publishedAt` (ISO 8601, as precise as is known) and `excerpt` |
 | `picture` | `url` (the original), `source`, and where known `thumbnailUrl`, `width` and `height` (the original's, or its proportions), `credit` and `licence`. Logos and banners are left out |
 | `controversy` | `heading`, `text`, `source` and `url` |
-| `text` | The biography, or the album's description: `text`, `source` and `url`. Absent where there is none, and from a server that does not send it, so a client keeps the one it has |
-| `portrait` | The photograph that heads an artist's page: `url` and `credit`. Absent as `text` is |
+| `text` | The biography, or the album's description: `text`, `source` and `url`. Absent where there is none |
+| `portrait` | The photograph that heads an artist's page: `url` and `credit`. Absent where there is none |
+| `asks` | Which parts the answer speaks of. From `2` it speaks of `text` and `portrait`: with `complete` true, one that is missing is known not to exist, and a client drops the one it holds. Lower or absent, it says nothing of them, and a client keeps what it has |
 
 The lists are empty, `text` and `portrait` absent, and `complete` true, on a server with no metamuse. The addresses are the sources' own, so a client fetches a picture from where it is published.
 
@@ -175,7 +176,7 @@ The server asks its metamuse about every artist and album in its library ahead o
 - `more`: whether another page follows.
 - an `entry` per artist or album, with its `id`, its `kind` (`artist` or `album`) and the fields of [`koanGathered`](#koangathered). It replaces whatever was held for that id. An entry with nothing in it and `complete` true says that nothing was found.
 
-Without `since`, or with one the server did not give or lost when its database was restored from a backup, the pages start from the beginning. Applying an entry again changes nothing, so a client keeps each page together with its `version` in one transaction and goes on from there. An artist or album that leaves the library is not named: a client drops what it holds for one that is gone from its own copy.
+Without `since`, or with one the server did not give or lost when its database was restored from a backup, the pages start from the beginning. A client that comes to read more of an entry than it did, as after an update, starts from the beginning too. Applying an entry again changes nothing, so a client keeps each page together with its `version` in one transaction and goes on from there. An artist or album that leaves the library is not named: a client drops what it holds for one that is gone from its own copy.
 
 `/rest/koanGatheredOf?id=<id>` (any role) answers `koanGathered` for one of the server's artists or albums with what it holds, at once. Where `complete` is false the server asks for the rest ahead of everything else, for two minutes, and what it finds arrives as any other change. A client waiting for it asks again only if it has no link.
 

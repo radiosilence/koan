@@ -349,6 +349,7 @@ fn gathered_onto(node: XmlNode, gathered: &metamuse::Gathered) -> XmlNode {
     });
     let node = text.chain(portrait).fold(node, XmlNode::child);
     node.attr_bool("complete", gathered.complete)
+        .attr_int("asks", gathered.asks.into())
         .list(Tag::Review, reviews)
         .list(Tag::Picture, pictures)
         .list(Tag::Controversy, controversies)
@@ -357,7 +358,7 @@ fn gathered_onto(node: XmlNode, gathered: &metamuse::Gathered) -> XmlNode {
 #[cfg(test)]
 mod tests {
     use koan_core::remote::metamuse::{
-        Controversy, Gathered, GatheredPicture, Portrait, Review, Text,
+        self as metamuse, Controversy, Gathered, GatheredPicture, Portrait, Review, Text,
     };
 
     use crate::subsonic::testing::*;
@@ -429,6 +430,7 @@ mod tests {
                 url: "https://p".into(),
                 credit: "A. Person".into(),
             }),
+            asks: metamuse::ASKS,
             mbid: None,
             complete: false,
         };

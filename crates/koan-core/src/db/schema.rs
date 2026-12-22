@@ -2,7 +2,7 @@ use rusqlite::Connection;
 
 /// Bumped whenever the schema changes. Stored in `PRAGMA user_version` so an
 /// older build refuses a database it does not understand rather than writing to it.
-pub const SCHEMA_VERSION: i64 = 39;
+pub const SCHEMA_VERSION: i64 = 38;
 
 /// Create all tables. Idempotent — safe to call on every startup.
 pub fn create_tables(conn: &Connection) -> rusqlite::Result<()> {
@@ -652,15 +652,6 @@ fn upgrade(conn: &Connection, found: i64) -> rusqlite::Result<()> {
     refuse_dangling_references(conn)?;
     crate::db::queries::changes::restart_change_log(conn)?;
     crate::db::queries::gathered::watch_gathered(conn)?;
-    if found == 38 {
-        // Answers without the text and photograph: asked for again in turn,
-        // or read from the server again, and shown meanwhile.
-        conn.execute_batch(
-            "UPDATE gathered SET asked_at = 0
-              WHERE uid IN (SELECT uid FROM artists UNION SELECT uid FROM albums);
-             UPDATE remote_servers SET gathered_cursor = NULL;",
-        )?;
-    }
     // The account tables are `koan-auth`'s, versioned apart: made above as
     // they were before they moved, which its first version adopts as they
     // are, and changed only by its own migrations since.
@@ -901,6 +892,15 @@ const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
     // How far this copy has read what the server gathered; see
     // `queries::gathered`.
     ("remote_servers", "gathered_cursor", "TEXT"),
+    // The `metamuse::ASKS` of the build that read that far: a later one starts
+    // over, for what this one passed over.
+    (
+        "remote_servers",
+        "gathered_asks",
+        "INTEGER NOT NULL DEFAULT 0",
+    ),
+    // The `metamuse::ASKS` each was last asked by.
+    ("gathered", "asks", "INTEGER NOT NULL DEFAULT 0"),
     // OAuth grants, for reuse detection; see `queries::auth::revoke_replayed_grant`.
     ("refresh_tokens", "grant_id", "TEXT"),
     ("refresh_tokens", "client_name", "TEXT"),

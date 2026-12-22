@@ -264,8 +264,8 @@ fn store(conn: &Connection, album_id: i64, info: &AlbumInfo) -> rusqlite::Result
 }
 
 /// Store `info`, found by a lookup that began with `held`, unless what was
-/// gathered and finished with meanwhile has a description, which is the later
-/// word. Gives what is then held.
+/// gathered was finished with meanwhile, which is the later word. Gives what is
+/// then held.
 fn keep_found(
     pool: &Pool,
     album_id: i64,
@@ -276,7 +276,6 @@ fn keep_found(
     let tx = crate::db::queries::write_transaction(&db.conn)?;
     if let Some(later) = cached(&tx, album_id)?
         && Some(&later) != held
-        && later.about.is_some()
         && later.fetched_at >= info.fetched_at
     {
         return Ok(later);
@@ -286,26 +285,28 @@ fn keep_found(
     Ok(info)
 }
 
-/// Keep the description among what was gathered, where there is one. Until that
-/// is complete a better source may yet answer: it replaces none that is held,
-/// and a lookup is still due.
+/// Keep the description among what was gathered. The last word stands as it is,
+/// none included. Until then a better source may yet answer: it replaces none
+/// that is held, and a lookup is still due.
 pub(crate) fn keep_gathered(
     conn: &Connection,
     album_id: i64,
     gathered: &metamuse::Gathered,
     now: i64,
 ) -> rusqlite::Result<()> {
-    let Some(text) = &gathered.text else {
-        return Ok(());
-    };
-    if !gathered.complete && cached(conn, album_id)?.is_some_and(|held| held.about.is_some()) {
+    let last_word = gathered.is_the_last_word();
+    if !last_word
+        && (gathered.text.is_none()
+            || cached(conn, album_id)?.is_some_and(|held| held.about.is_some()))
+    {
         return Ok(());
     }
+    let text = gathered.text.as_ref();
     let info = AlbumInfo {
-        about: Some(text.text.clone()),
-        url: Some(text.url.clone()),
-        source: Some(text.source.clone()),
-        fetched_at: if gathered.complete { now } else { 0 },
+        about: text.map(|t| t.text.clone()),
+        url: text.map(|t| t.url.clone()),
+        source: text.map(|t| t.source.clone()),
+        fetched_at: if last_word { now } else { 0 },
     };
     store(conn, album_id, &info)
 }

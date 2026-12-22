@@ -1112,9 +1112,9 @@ fn is_placeholder_name(name: &str) -> bool {
         .any(|p| name.eq_ignore_ascii_case(p))
 }
 
-/// Store `info`, found by a lookup that began with `held`, and give what is then
-/// held: what was gathered and finished with meanwhile is the later word, and
-/// only its gaps are filled.
+/// Store `info`, found by a lookup that began with `held`, unless what was
+/// gathered was finished with meanwhile, which is the later word. Gives what is
+/// then held.
 fn keep_found(
     pool: &Pool,
     artist_id: i64,
@@ -1125,12 +1125,12 @@ fn keep_found(
         let db = pool.get()?;
         let tx = crate::db::queries::write_transaction(&db.conn)?;
         let now = cached(&tx, artist_id)?;
-        let info = match &now {
-            Some(later) if Some(later) != held && later.fetched_at >= info.fetched_at => {
-                later.clone().or(Some(&info))
-            }
-            _ => info,
-        };
+        if let Some(later) = &now
+            && Some(later) != held
+            && later.fetched_at >= info.fetched_at
+        {
+            return Ok(later.clone());
+        }
         let replaced = replace(&tx, artist_id, now.as_ref(), &info)?;
         tx.commit()?;
         (info, replaced)
@@ -1167,16 +1167,18 @@ pub(crate) fn photo_replaced() {
     crate::signal::engine_changed().bump();
 }
 
-/// Keep the biography and photograph among what was gathered. What it lacks is
-/// left as held, and until it is complete so is all that is held: a better
-/// source may yet answer, and a lookup is still due. True as for `replace`.
+/// Keep the biography and photograph among what was gathered. The last word
+/// stands as it is, blanks included: what is held may be of somebody else by
+/// the same name. Until then it only fills gaps, since a better source may yet
+/// answer, and a lookup is still due. True as for `replace`.
 pub(crate) fn keep_gathered(
     conn: &Connection,
     artist_id: i64,
     gathered: &metamuse::Gathered,
     now: i64,
 ) -> rusqlite::Result<bool> {
-    if gathered.text.is_none() && gathered.portrait.is_none() {
+    let last_word = gathered.is_the_last_word();
+    if !last_word && gathered.text.is_none() && gathered.portrait.is_none() {
         return Ok(false);
     }
     let (text, portrait) = (gathered.text.as_ref(), gathered.portrait.as_ref());
@@ -1186,11 +1188,11 @@ pub(crate) fn keep_gathered(
         bio_url: text.map(|t| t.url.clone()).filter(|url| !url.is_empty()),
         image_url: portrait.map(|p| p.url.clone()),
         image_credit: portrait.map(|p| p.credit.clone()),
-        fetched_at: if gathered.complete { now } else { 0 },
+        fetched_at: if last_word { now } else { 0 },
     };
     let info = match &held {
-        Some(held) if !gathered.complete => held.clone().or(Some(&found)),
-        held => found.or(held.as_ref()),
+        Some(held) if !last_word => held.clone().or(Some(&found)),
+        _ => found,
     };
     replace(conn, artist_id, held.as_ref(), &info)
 }
@@ -1271,6 +1273,55 @@ mod tests {
         assert_eq!(let_go(), [("artist".to_string(), id)]);
     }
 
+    /// What is held may be of a namesake, so the right biography is not shown
+    /// beside the wrong photograph.
+    #[test]
+    fn a_finished_answer_stands_as_it_is() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::create_tables(&conn).unwrap();
+        conn.execute("INSERT INTO artists (id, name) VALUES (1, 'Low')", [])
+            .unwrap();
+        let held = ArtistInfo {
+            bio: Some("A namesake.".into()),
+            bio_url: Some("https://n".into()),
+            image_url: Some("https://n/photo".into()),
+            image_credit: Some("N".into()),
+            fetched_at: 1,
+        };
+        store(&conn, 1, &held).unwrap();
+        let mut gathered = metamuse::Gathered {
+            text: Some(metamuse::Text {
+                text: "A trio.".into(),
+                source: "S".into(),
+                url: "https://s".into(),
+            }),
+            asks: metamuse::ASKS,
+            ..Default::default()
+        };
+        assert!(!keep_gathered(&conn, 1, &gathered, 2).unwrap());
+        assert_eq!(cached(&conn, 1).unwrap(), Some(held.clone()), "unfinished");
+
+        // From a server that says nothing of either.
+        let silent = metamuse::Gathered {
+            complete: true,
+            ..Default::default()
+        };
+        assert!(!keep_gathered(&conn, 1, &silent, 2).unwrap());
+        assert_eq!(cached(&conn, 1).unwrap(), Some(held));
+
+        gathered.complete = true;
+        assert!(
+            keep_gathered(&conn, 1, &gathered, 2).unwrap(),
+            "photo let go"
+        );
+        let now = cached(&conn, 1).unwrap().unwrap();
+        assert_eq!(now.bio.as_deref(), Some("A trio."));
+        assert_eq!((now.image_url, now.image_credit), (None, None));
+
+        keep_gathered(&conn, 1, &metamuse::Gathered::finished(), 3).unwrap();
+        assert!(cached(&conn, 1).unwrap().unwrap().is_empty());
+    }
+
     /// A lookup that began before a finished answer was stored ends after it.
     #[test]
     fn a_slow_lookup_does_not_undo_what_was_gathered_meanwhile() {
@@ -1296,6 +1347,7 @@ mod tests {
                 url: "https://s".into(),
             }),
             complete,
+            asks: metamuse::ASKS,
             ..Default::default()
         };
         keep_gathered(&db.conn, 1, &gathered("finished", true), 101).unwrap();
@@ -1305,8 +1357,8 @@ mod tests {
         };
         let now = keep_found(&pool, 1, Some(&held), found).unwrap();
         assert_eq!(now.bio.as_deref(), Some("finished"));
-        assert_eq!(now.image_url.as_deref(), Some("https://p"));
-        assert_eq!(cached(&db.conn, 1).unwrap(), Some(now.clone()));
+        assert_eq!(now.image_url, None);
+        assert_eq!(cached(&db.conn, 1).unwrap(), Some(now));
 
         // What is not finished leaves a lookup due, and gives way to it.
         db.conn.execute("DELETE FROM artist_info", []).unwrap();

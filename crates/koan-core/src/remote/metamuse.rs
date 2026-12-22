@@ -200,6 +200,11 @@ pub enum About<'a> {
     Album(&'a Album),
 }
 
+/// Which question `Gathered` is the answer to. Raised with each part added to
+/// it, so that a part missing from an answer to this one is known to be absent,
+/// and an answer to an earlier one is asked for again.
+pub const ASKS: u32 = 2;
+
 /// Everything a page shows of an artist or album that is not the library's own.
 /// Read alike from metamuse and from a server passing it on.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -211,15 +216,17 @@ pub struct Gathered {
     pub pictures: Vec<GatheredPicture>,
     #[serde(rename = "controversy")]
     pub controversies: Vec<Controversy>,
-    /// The biography, or the album's description. Absent too from a server
-    /// that does not say, so its absence takes nothing away.
+    /// The `ASKS` of whoever asked. From 2 it says of `text` and `portrait`.
+    pub asks: u32,
+    /// The biography, or the album's description.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<Text>,
-    /// The photograph that heads an artist's page. Absent as `text` is.
+    /// The photograph that heads an artist's page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub portrait: Option<Portrait>,
-    /// The artist's, by metamuse's reckoning. For this library alone.
-    #[serde(skip)]
+    /// Whom metamuse took the artist to be. Beside the answer and not in the
+    /// library, whose ids are those the music is tagged with.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub mbid: Option<String>,
     /// False while sources have yet to answer.
     pub complete: bool,
@@ -234,6 +241,7 @@ pub struct Portrait {
 impl Gathered {
     pub fn finished() -> Self {
         Self {
+            asks: ASKS,
             complete: true,
             ..Default::default()
         }
@@ -245,6 +253,11 @@ impl Gathered {
             && self.controversies.is_empty()
             && self.text.is_none()
             && self.portrait.is_none()
+    }
+
+    /// Whether a missing text or photograph means that there is none.
+    pub fn is_the_last_word(&self) -> bool {
+        self.complete && self.asks >= 2
     }
 
     /// Whether `other` holds the same, complete or not.
@@ -606,6 +619,7 @@ fn read_gathered(lookup: GatheredLookup) -> Gathered {
         text: first_written(entity.biographies).or(first_written(entity.descriptions)),
         portrait: portrait(&entity.images).map(portrayed),
         mbid: entity.mbid,
+        asks: ASKS,
         reviews: entity
             .reviews
             .into_iter()
