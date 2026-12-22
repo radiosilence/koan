@@ -13,6 +13,7 @@ use koan_runtime::{Album, AlbumInfo, Track};
 
 use super::covers::{Art, Covers, Key, Priority};
 use super::drag::{Playable, PlayableDrag};
+use super::gathered::{self, Extras};
 use super::nav::Page;
 use super::rows::{self, RowPart, RowState, TrackList};
 use super::selection::Selection;
@@ -81,6 +82,8 @@ pub struct AlbumPage {
     expanded: bool,
     look_again: chrome::LookAgain,
     _enrich: Option<Task<()>>,
+    extras: Extras,
+    _gather: Option<Task<()>>,
     album: Option<Album>,
     tracks: Vec<Track>,
     lines: Vec<Line>,
@@ -136,6 +139,8 @@ impl AlbumPage {
             expanded: false,
             look_again: chrome::LookAgain::Idle,
             _enrich: None,
+            extras: Extras::default(),
+            _gather: None,
             album: None,
             tracks: Vec::new(),
             lines: Vec::new(),
@@ -157,6 +162,7 @@ impl AlbumPage {
         };
         this.load(cx);
         this.enrich(cx);
+        this.gather(cx);
         // One timer for the first read alone, so a spinner shows only for a
         // read there was something to wait for.
         this._slow = Some(cx.spawn(async move |this, cx| {
@@ -199,6 +205,7 @@ impl AlbumPage {
                         Ok(Some(now)) => {
                             if now != id {
                                 this.album_id = now;
+                                this.gather(cx);
                                 this.lib.nav.update(cx, |nav, cx| {
                                     nav.relink(Page::Album(id), Page::Album(now), cx)
                                 });
@@ -268,6 +275,37 @@ impl AlbumPage {
         }));
     }
 
+    /// Reviews and controversies, as they come: never waited on.
+    fn gather(&mut self, cx: &mut Context<Self>) {
+        let engine = self.lib.engine.clone();
+        self._gather = Some(cx.spawn(async move |this, cx| {
+            for _ in 0..gathered::ASKS {
+                // Read each time: a sync can move the record to another id.
+                let Ok(id) = this.read_with(cx, |this, _| this.album_id) else {
+                    return;
+                };
+                let found = match engine.clone().album_gathered(id).await {
+                    Ok(found) => found,
+                    Err(e) => {
+                        log::info!("what is written of album {id}: {e}");
+                        return;
+                    }
+                };
+                let complete = found.complete;
+                let shown = this.update(cx, |this, cx| {
+                    if this.album_id == id {
+                        this.extras.found = found;
+                        cx.notify();
+                    }
+                });
+                if complete || shown.is_err() {
+                    return;
+                }
+                cx.background_executor().timer(gathered::PAUSE).await;
+            }
+        }));
+    }
+
     fn look_again(&mut self, cx: &mut Context<Self>) {
         self.look_again = chrome::LookAgain::Looking;
         cx.notify();
@@ -278,6 +316,7 @@ impl AlbumPage {
                 this.look_again = match found {
                     Ok(found) => {
                         this.info = found.or(this.info.take());
+                        this.gather(cx);
                         chrome::LookAgain::Idle
                     }
                     Err(e) => {
@@ -320,7 +359,7 @@ impl AlbumPage {
             .max_w(p.look.spaced(680.0))
             .child(about.replace('\n', "\n\n"));
         if clamped {
-            text = text.line_clamp(4);
+            text = text.line_clamp(4).text_ellipsis();
         }
         let links = Stack::row()
             .space(Space::M)
@@ -676,6 +715,35 @@ impl Render for AlbumPage {
                 let mut items = vec![self.header(p, grid, window, cx).into_any_element()];
                 items.extend((0..self.lines.len()).map(|i| self.line(p, i, lead_width, cx)));
                 items.extend(self.about(p, cx));
+                let reviews = gathered::reviews(
+                    &self.extras,
+                    p,
+                    grid,
+                    cx.listener(|this, _, _, cx| {
+                        this.extras.all_reviews = true;
+                        cx.notify();
+                    }),
+                );
+                let controversies = gathered::controversies(
+                    &self.extras,
+                    p,
+                    cx.listener(|this, _, _, cx| {
+                        this.extras.all_controversies = true;
+                        cx.notify();
+                    }),
+                );
+                items.extend(
+                    [reviews, controversies]
+                        .into_iter()
+                        .flatten()
+                        .map(|section| {
+                            Stack::block()
+                                .page_margins()
+                                .w_full()
+                                .child(section)
+                                .into_any_element()
+                        }),
+                );
                 items.push(div().h(grid.margin).into_any_element());
                 crate::components::ScrollArea::items("album-page", items)
                     .under_bar()

@@ -1375,6 +1375,95 @@ impl From<koan_core::album_info::AlbumInfo> for AlbumInfo {
     }
 }
 
+/// What else has been gathered about an artist or album, beside the text their
+/// page opens with.
+#[derive(Debug, Clone, Default)]
+pub struct Gathered {
+    pub reviews: Vec<Review>,
+    pub pictures: Vec<Picture>,
+    pub controversies: Vec<Controversy>,
+    /// False while sources have yet to answer: asking again brings the rest.
+    pub complete: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Review {
+    pub publication: String,
+    pub url: String,
+    /// The verdict as printed: `B+`, `8/10`.
+    pub rating: Option<String>,
+    pub author: Option<String>,
+    /// ISO 8601, as precisely as it is known.
+    pub published_at: Option<String>,
+    pub excerpt: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Picture {
+    /// What `picture` takes.
+    pub id: i64,
+    /// The original's width in pixels, where the source says.
+    pub width: Option<u32>,
+    /// Its width over its height, where the source says.
+    pub aspect: Option<f32>,
+    /// The one that heads the artist's page.
+    pub heading: bool,
+    /// The original, at its source.
+    pub url: String,
+    pub credit: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Controversy {
+    pub heading: String,
+    pub text: String,
+    /// Whose page it is from, as "Wikipedia".
+    pub source: String,
+    pub url: String,
+}
+
+impl From<koan_core::gathered::Found> for Gathered {
+    fn from(found: koan_core::gathered::Found) -> Self {
+        Self {
+            reviews: found
+                .reviews
+                .into_iter()
+                .map(|r| Review {
+                    publication: r.publication,
+                    url: r.url,
+                    rating: r.rating,
+                    author: r.author,
+                    published_at: r.published_at,
+                    excerpt: r.excerpt,
+                })
+                .collect(),
+            pictures: found
+                .pictures
+                .into_iter()
+                .map(|p| Picture {
+                    id: p.id,
+                    width: p.width,
+                    aspect: p.aspect,
+                    heading: p.heading,
+                    url: p.url,
+                    credit: p.credit,
+                })
+                .collect(),
+            controversies: found
+                .controversies
+                .into_iter()
+                .map(|c| Controversy {
+                    heading: c.heading,
+                    text: c.text,
+                    source: c.source,
+                    url: c.url,
+                })
+                .collect(),
+            complete: found.complete,
+        }
+    }
+}
+
 /// Sort orders the library browser offers. Applied by the database, because a
 /// listing that is read a page at a time has to be ordered before it is cut.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

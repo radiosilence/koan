@@ -148,6 +148,21 @@ The [metamuse](../configuration.md#metamuse) service the server looks artists an
 
 The key is never sent back. Changing it takes an account's password or an API key, not an app password.
 
+### `koanGathered`
+
+What else the server's metamuse has gathered about any artist or album: reviews, pictures and controversies. The server keeps none of it, and need not hold the artist or album.
+
+`/rest/koanGathered` takes an artist as `koanMetamuseArtist` does, or with `of=album` an album as `koanMetamuseAlbum` does. It waits a few seconds for sources that have not answered, and returns `koanGathered`:
+
+| Field | Meaning |
+|-------|---------|
+| `complete` | `false` while sources have yet to answer: asking again brings the rest |
+| `review` | `publication`, `url`, and where known `rating` as printed, `author`, `publishedAt` (ISO 8601, as precise as is known) and `excerpt` |
+| `picture` | `url` (the original), `source`, and where known `thumbnailUrl`, `width` and `height` (the original's, or its proportions), `credit` and `licence`. Logos and banners are left out |
+| `controversy` | `heading`, `text`, `source` and `url` |
+
+All three lists are empty, and `complete` is true, on a server with no metamuse. The addresses are the sources' own, so a client fetches a picture from where it is published.
+
 ### `koanPlaylistOrder`
 
 The order of the account's playlists, which Subsonic has no call for, kept on the server so every device lists them alike.

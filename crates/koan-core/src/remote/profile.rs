@@ -119,6 +119,10 @@ pub const INFO_REFRESH: &str = "koanInfoRefresh";
 /// `/rest/koanMetamuseArtist` asks it about any artist, for music the server
 /// does not hold. See `remote::metamuse`.
 pub const METAMUSE: &str = "koanMetamuse";
+/// `/rest/koanGathered`: what else the server's metamuse has gathered about any
+/// artist or album, which is reviews, pictures and controversies. See
+/// `crate::gathered`.
+pub const GATHERED: &str = "koanGathered";
 /// What changed in the library since a version: `/rest/koanChanges`, so a
 /// sync fetches that rather than walking every album and song. See
 /// `remote::sync::sync_changes`.

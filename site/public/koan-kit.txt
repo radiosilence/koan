@@ -9639,6 +9639,31 @@ pub struct Viewer { /* private fields */ }
 
   A line under the title.
 
+- `pub fn aspect(self, aspect: f32) -> Self`
+
+  A picture `aspect` times as wide as it is high, shown whole, where a
+  cover is square.
+
+- `pub fn widest(self, widest: Pixels) -> Self`
+
+  No wider than this, for a picture with too few pixels to fill the
+  window sharply.
+
+- `pub fn foot(self, foot: impl IntoElement) -> Self`
+
+  Under the caption: what can be done with the picture.
+
+- `pub fn sides(self, before: impl IntoElement, after: impl IntoElement) -> Self`
+
+  At the window's edges, beside the picture: the ways to the one before
+  and the one after.
+
+- `pub fn frame(size: Size<Pixels>, aspect: f32, look: &Look) -> Size<Pixels>`
+
+  The largest a picture of `aspect` is shown in a window of `size`,
+  leaving the margins and the caption. A phone's picture runs to the
+  screen's edges.
+
 - `pub fn side(size: Size<Pixels>, look: &Look) -> Pixels`
 
   The cover's side in a window of `size`: the largest square that

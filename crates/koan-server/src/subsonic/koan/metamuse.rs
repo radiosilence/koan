@@ -94,6 +94,38 @@ fn set(state: &AppState, caller: &Caller, url: &str, key: &str) -> Result<(), Su
     Ok(())
 }
 
+fn named_albums(params: &RawParams) -> Vec<String> {
+    params
+        .all("album")
+        .take(metamuse::MAX_ALBUMS)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn who<'a>(params: &'a RawParams, albums: &'a [String]) -> Result<Who<'a>, SubsonicError> {
+    match (params.get("mbid"), params.get("name")) {
+        (Some(mbid), _) => Ok(Who::Id(mbid)),
+        (None, Some(name)) => Ok(Who::Named { name, albums }),
+        (None, None) => Err(SubsonicError::missing_param("mbid")),
+    }
+}
+
+fn which(params: &RawParams) -> Result<metamuse::Album, SubsonicError> {
+    let held = |name: &str| params.get(name).filter(|v| !v.trim().is_empty());
+    let album = metamuse::Album {
+        release_group: held("releaseGroup").map(str::to_owned),
+        release: held("mbid").map(str::to_owned),
+        artist: held("artist").unwrap_or_default().to_owned(),
+        title: held("title").unwrap_or_default().to_owned(),
+    };
+    if album.release_group.is_none() && album.release.is_none() {
+        for name in ["artist", "title"] {
+            held(name).ok_or_else(|| SubsonicError::missing_param(name))?;
+        }
+    }
+    Ok(album)
+}
+
 /// What metamuse says of any artist, by `mbid` or by `name` with `album`s of
 /// theirs, for music that is on the caller's device and not here. Answers as
 /// `getArtistInfo2`, with the photograph's own address since the server keeps
@@ -105,19 +137,8 @@ pub(in crate::subsonic) async fn koan_metamuse_artist(
     offload_response(move || {
         let params = RawParams::parse(raw.as_deref());
         respond(&state, &params.auth(), |_, b| {
-            let albums: Vec<String> = params
-                .all("album")
-                .take(metamuse::MAX_ALBUMS)
-                .map(str::to_owned)
-                .collect();
-            let who = match (params.get("mbid"), params.get("name")) {
-                (Some(mbid), _) => Who::Id(mbid),
-                (None, Some(name)) => Who::Named {
-                    name,
-                    albums: &albums,
-                },
-                (None, None) => return Err(SubsonicError::missing_param("mbid")),
-            };
+            let albums = named_albums(&params);
+            let who = who(&params, &albums)?;
             let service = &Config::cached().metamuse;
             let refresh = params.get("refresh") == Some("true");
             let answer = if service.is_set() {
@@ -152,18 +173,7 @@ pub(in crate::subsonic) async fn koan_metamuse_album(
     offload_response(move || {
         let params = RawParams::parse(raw.as_deref());
         respond(&state, &params.auth(), |_, b| {
-            let held = |name: &str| params.get(name).filter(|v| !v.trim().is_empty());
-            let album = metamuse::Album {
-                release_group: held("releaseGroup").map(str::to_owned),
-                release: held("mbid").map(str::to_owned),
-                artist: held("artist").unwrap_or_default().to_owned(),
-                title: held("title").unwrap_or_default().to_owned(),
-            };
-            if album.release_group.is_none() && album.release.is_none() {
-                for name in ["artist", "title"] {
-                    held(name).ok_or_else(|| SubsonicError::missing_param(name))?;
-                }
-            }
+            let album = which(&params)?;
             let service = &Config::cached().metamuse;
             if !service.is_set() {
                 return Err(SubsonicError::not_found("metamuse"));
@@ -179,8 +189,77 @@ pub(in crate::subsonic) async fn koan_metamuse_album(
     .await
 }
 
+/// Reviews, pictures and controversies metamuse has gathered about any artist,
+/// or with `of=album` any album, named as for `koanMetamuseArtist` and
+/// `koanMetamuseAlbum`. Empty and `complete` where there is no metamuse.
+pub(in crate::subsonic) async fn koan_gathered(
+    State(state): State<Arc<AppState>>,
+    RawQuery(raw): RawQuery,
+) -> Response {
+    offload_response(move || {
+        let params = RawParams::parse(raw.as_deref());
+        respond(&state, &params.auth(), |_, b| {
+            let (albums, album);
+            let about = if params.get("of") == Some("album") {
+                album = which(&params)?;
+                metamuse::About::Album(&album)
+            } else {
+                albums = named_albums(&params);
+                metamuse::About::Artist(who(&params, &albums)?)
+            };
+            let service = &Config::cached().metamuse;
+            let gathered = if service.is_set() {
+                metamuse::gathered(service, &about, PATIENCE)
+                    .map_err(|e| SubsonicError::generic(format!("metamuse: {e}")))?
+            } else {
+                metamuse::Gathered::finished()
+            };
+            Ok(b.child(gathered_node(&gathered)))
+        })
+    })
+    .await
+}
+
+fn gathered_node(gathered: &metamuse::Gathered) -> XmlNode {
+    let reviews = gathered.reviews.iter().map(|r| {
+        XmlNode::new(Tag::Review)
+            .attr("publication", &r.publication)
+            .attr("url", &r.url)
+            .attr_opt("rating", r.rating.as_deref())
+            .attr_opt("author", r.author.as_deref())
+            .attr_opt("publishedAt", r.published_at.as_deref())
+            .attr_opt("excerpt", r.excerpt.as_deref())
+    });
+    let pictures = gathered.pictures.iter().map(|p| {
+        let node = XmlNode::new(Tag::Picture)
+            .attr("url", &p.url)
+            .attr_opt("thumbnailUrl", p.thumbnail_url.as_deref());
+        let size = [("width", p.width), ("height", p.height)];
+        size.into_iter()
+            .filter_map(|(side, pixels)| Some((side, pixels?)))
+            .fold(node, |node, (side, pixels)| node.attr_int(side, pixels))
+            .attr("source", &p.source)
+            .attr_opt("credit", p.credit.as_deref())
+            .attr_opt("licence", p.licence.as_deref())
+    });
+    let controversies = gathered.controversies.iter().map(|c| {
+        XmlNode::new(Tag::Controversy)
+            .attr("heading", &c.heading)
+            .attr("text", &c.text)
+            .attr("source", &c.source)
+            .attr("url", &c.url)
+    });
+    XmlNode::new(Tag::KoanGathered)
+        .attr_bool("complete", gathered.complete)
+        .list(Tag::Review, reviews)
+        .list(Tag::Picture, pictures)
+        .list(Tag::Controversy, controversies)
+}
+
 #[cfg(test)]
 mod tests {
+    use koan_core::remote::metamuse::{Controversy, Gathered, GatheredPicture, Review};
+
     use crate::subsonic::testing::*;
 
     #[tokio::test]
@@ -210,6 +289,57 @@ mod tests {
         assert!(body.contains("\"status\":\"ok\""), "{body}");
         assert!(!body.contains("biography"), "{body}");
         let (_, body) = get_response(app, &format!("/rest/koanMetamuseArtist?{MATE}")).await;
+        assert!(body.contains("\"status\":\"failed\""), "{body}");
+    }
+
+    /// An app reads from its server what the server read from metamuse.
+    #[test]
+    fn what_was_gathered_survives_being_passed_on() {
+        let gathered = Gathered {
+            reviews: vec![Review {
+                publication: "Q".into(),
+                url: "https://q".into(),
+                rating: Some("5/5".into()),
+                author: None,
+                published_at: Some("1997-07".into()),
+                excerpt: Some("Good.".into()),
+            }],
+            pictures: vec![GatheredPicture {
+                url: "https://i".into(),
+                thumbnail_url: Some("https://i/small".into()),
+                width: Some(1200),
+                height: None,
+                source: "Deezer".into(),
+                credit: None,
+                licence: None,
+            }],
+            controversies: vec![Controversy {
+                heading: "H".into(),
+                text: "One.\nTwo.".into(),
+                source: "Wikipedia".into(),
+                url: "https://w".into(),
+            }],
+            complete: false,
+        };
+        let sent = super::gathered_node(&gathered).to_json_value();
+        let read: Gathered = serde_json::from_value(sent).unwrap();
+        assert_eq!(read, gathered);
+    }
+
+    #[tokio::test]
+    async fn without_metamuse_nothing_was_gathered() {
+        let (state, _dir) = test_state();
+        let app = build_test_router(state);
+        for ask in ["name=Low", "of=album&artist=Low&title=Trust"] {
+            let path = format!("/rest/koanGathered?{MATE}&{ask}");
+            let (_, body) = get_response(app.clone(), &path).await;
+            let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+            let gathered = &v["subsonic-response"]["koanGathered"];
+            assert_eq!(gathered["complete"], true, "{ask}: {body}");
+            assert_eq!(gathered["review"], serde_json::json!([]), "{ask}: {body}");
+        }
+        let path = format!("/rest/koanGathered?{MATE}&of=album&artist=Low");
+        let (_, body) = get_response(app, &path).await;
         assert!(body.contains("\"status\":\"failed\""), "{body}");
     }
 

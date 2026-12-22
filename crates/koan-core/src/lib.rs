@@ -6,6 +6,7 @@ pub mod browse;
 pub mod clock;
 pub mod config;
 pub mod db;
+pub mod gathered;
 pub mod graphql_client;
 pub mod helpers;
 pub mod index;
