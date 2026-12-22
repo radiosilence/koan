@@ -5,7 +5,7 @@
 //! when `$url` changes, so it always draws the page the address names.
 //!
 //! Nothing is polled. A stream waits on what changes its page (the job
-//! registry's and the cover cache's signals), paced by
+//! registry's, the cover cache's and the gathered store's signals), paced by
 //! `askama_datastar::paced`: at most one redraw every quarter second, and the
 //! stream ended after a minute for the page's reopen attributes to open
 //! another, which bounds how long a page sits on a connection that died
@@ -33,11 +33,14 @@ use axum::extract::State;
 use axum::response::Response;
 use axum::response::sse::Event;
 use futures_util::StreamExt as _;
+use koan_core::signal::gathered_written;
 use tokio::sync::watch;
 
 use super::UiState;
+use super::parts::about::Subject;
 use crate::auth::AuthUser;
 
+pub(super) mod about;
 pub(super) mod library;
 
 /// What a page's live parts follow.
@@ -47,9 +50,11 @@ pub(super) enum Topic {
     Scans,
     /// The cover cache: its warm and sweeps.
     Covers,
+    /// What is gathered about artists and albums.
+    Gathered,
 }
 
-const TOPICS: usize = 2;
+const TOPICS: usize = 3;
 
 /// This process, among those a page may have been drawn by: a random id,
 /// made once when the UI starts.
@@ -74,7 +79,11 @@ impl Seen {
     pub(super) fn now(s: &UiState) -> Self {
         Self {
             boot: s.boot.0.to_string(),
-            counts: [*s.jobs.subscribe().borrow(), *s.covers.subscribe().borrow()],
+            counts: [
+                *s.jobs.subscribe().borrow(),
+                *s.covers.subscribe().borrow(),
+                *gathered_written().subscribe().borrow(),
+            ],
         }
     }
 
@@ -169,6 +178,7 @@ pub(super) fn last() -> Last {
 struct Sources {
     jobs: watch::Receiver<u64>,
     covers: watch::Receiver<u64>,
+    gathered: watch::Receiver<u64>,
     boot: String,
     first: Option<Changed>,
 }
@@ -177,13 +187,19 @@ impl Sources {
     fn new(s: &UiState, drawn: Option<&Seen>) -> Self {
         let mut jobs = s.jobs.subscribe();
         let mut covers = s.covers.subscribe();
+        let mut gathered = gathered_written().subscribe();
         let now = Seen {
             boot: s.boot.0.to_string(),
-            counts: [*jobs.borrow_and_update(), *covers.borrow_and_update()],
+            counts: [
+                *jobs.borrow_and_update(),
+                *covers.borrow_and_update(),
+                *gathered.borrow_and_update(),
+            ],
         };
         Self {
             jobs,
             covers,
+            gathered,
             boot: now.boot.clone(),
             first: Some(Changed {
                 topics: now.moved_since(drawn),
@@ -199,12 +215,14 @@ impl Sources {
         tokio::select! {
             r = self.jobs.changed() => r.ok()?,
             r = self.covers.changed() => r.ok()?,
+            r = self.gathered.changed() => r.ok()?,
         }
         let now = Seen {
             boot: self.boot.clone(),
             counts: [
                 *self.jobs.borrow_and_update(),
                 *self.covers.borrow_and_update(),
+                *self.gathered.borrow_and_update(),
             ],
         };
         Some(Changed {
@@ -223,6 +241,8 @@ pub(super) async fn serve(
     let route = s.route(shown.url.split(['?', '#']).next().unwrap_or_default());
     if route == super::paths::LIBRARY && super::is_admin(&user) {
         run(s.clone(), library::Library::open(&s, &user, &shown), shown)
+    } else if Subject::of(route).is_some() {
+        run(s.clone(), about::About::open(&s, &user, &shown), shown)
     } else {
         run(s.clone(), Quiet::open(&s, &user, &shown), shown)
     }

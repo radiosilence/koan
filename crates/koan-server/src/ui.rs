@@ -270,7 +270,8 @@ fn routes(state: UiState) -> axum::Router {
         .route(p::LISTENBRAINZ_DISCONNECT, post(scrobbling::disconnect))
         // The player's audio and covers
         .route(p::AUDIO, get(audio))
-        .route(p::COVER, get(cover));
+        .route(p::COVER, get(cover))
+        .route(p::PICTURE, get(parts::about::picture));
     let admin = axum::Router::new()
         .route(
             p::USERS,

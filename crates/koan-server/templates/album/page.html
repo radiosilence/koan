@@ -4,3 +4,4 @@
 <div class="flex flex-wrap items-center gap-2">{% call m::play_buttons(true) %}{% endcall %}
 {%- if share.is_some() %}{{ self.share_button() }}{% endif %}{{ heart }}</div>{% if let Some(region) = share %}{{ region }}{% endif %}</div></header>
 <ol class="tracks" data-context="album">{% for (disc, row) in rows %}{% if let Some(disc) = disc %}<li class="disc">Disc {{ disc }}</li>{% endif %}{{ row }}{% endfor %}</ol>
+{{ about }}

@@ -8,6 +8,7 @@ use koan_kit_web as kit;
 
 use crate::html::{Html, Render};
 
+pub(super) mod about;
 pub(super) mod browse;
 pub(super) mod covers;
 pub(super) mod credit;

@@ -50,6 +50,11 @@
     @apply grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-[18px] gap-y-[22px];
   }
 
+  /* Reviews of a record, two abreast where each still has a readable measure. */
+  .reviews {
+    @apply m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-x-6 gap-y-5 p-0;
+  }
+
   /* The head of a record, playlist or Now Playing: the cover beside the title, their tops level, over it
    * on a phone. */
   .hero {
