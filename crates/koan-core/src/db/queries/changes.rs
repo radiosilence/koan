@@ -498,7 +498,7 @@ mod tests {
         let at = latest_change(&conn).unwrap();
         conn.execute("UPDATE tracks SET title = 'Other' WHERE id = ?1", [track])
             .unwrap();
-        assert_eq!(since(&conn, &at).albums, [album_of(&conn, track)]);
+        assert_eq!(since(&conn, &at).songs, [track]);
     }
 
     #[test]
