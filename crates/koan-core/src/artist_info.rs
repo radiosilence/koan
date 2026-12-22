@@ -35,9 +35,6 @@ const REFRESH_AFTER_SECS: i64 = 30 * 24 * 60 * 60;
 /// answer, holds before it is asked again.
 const ASK_AGAIN_AFTER_SECS: i64 = 7 * 24 * 60 * 60;
 
-/// Wide enough for a header at 2×, and one of Commons' standard thumbnail
-/// widths: it refuses others.
-
 /// How long a page waits for metamuse.
 const PATIENCE: Duration = Duration::from_secs(15);
 /// As long, for somebody who had every source asked again, some of them one
