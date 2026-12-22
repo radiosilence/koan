@@ -1591,35 +1591,40 @@ mod tests {
         assert_eq!(row.3.as_deref(), Some("Off The Disk"));
     }
 
-    /// Enrichment fills blanks. A locally-scanned album whose tags named a
-    /// label must keep it, rather than have the server's answer written over.
+    /// An album with files here keeps the label their tags named. One that is
+    /// only on the server takes its word, a correction included.
     #[test]
     fn server_metadata_does_not_overwrite_what_tags_said() {
-        let (db, _dir) = test_db();
+        for (path, expected) in [
+            (Some("/music/dopesmoker.flac"), "From The Tags"),
+            (None, "From The Server"),
+        ] {
+            let (db, _dir) = test_db();
+            let mut meta = remote_track_meta("remote-301", "Dopesmoker", "Sleep", "Dopesmoker");
+            meta.label = Some("From The Tags".into());
+            meta.path = path.map(Into::into);
+            queries::upsert_track(&db.conn, &meta).unwrap();
 
-        let mut meta = remote_track_meta("remote-301", "Dopesmoker", "Sleep", "Dopesmoker");
-        meta.label = Some("From The Tags".into());
-        queries::upsert_track(&db.conn, &meta).unwrap();
-
-        queries::enrich_remote_album(
-            &db.conn,
-            "album-of-remote-301",
-            None,
-            None,
-            None,
-            Some("From The Server"),
-        )
-        .unwrap();
-
-        let label: Option<String> = db
-            .conn
-            .query_row(
-                "SELECT label FROM albums WHERE title = 'Dopesmoker'",
-                [],
-                |r| r.get(0),
+            queries::enrich_remote_album(
+                &db.conn,
+                "album-of-remote-301",
+                None,
+                None,
+                None,
+                Some("From The Server"),
             )
             .unwrap();
-        assert_eq!(label.as_deref(), Some("From The Tags"));
+
+            let label: Option<String> = db
+                .conn
+                .query_row(
+                    "SELECT label FROM albums WHERE title = 'Dopesmoker'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(label.as_deref(), Some(expected), "{path:?}");
+        }
     }
 
     /// Artists existed only as a side effect of a track upsert, so nothing
