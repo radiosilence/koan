@@ -135,6 +135,7 @@ fn open(what: What, title: SharedString, window: &mut Window, cx: &mut App) {
     artwork(cx).update(cx, |a, cx| {
         a.showing = Some(Showing { what, title, from });
         a.focus = Some(focus);
+        a.swipe = None;
         a.still();
         // Opened again over itself, it keeps what it first took over.
         if a.before.is_none() {
@@ -147,6 +148,7 @@ fn open(what: What, title: SharedString, window: &mut Window, cx: &mut App) {
 fn hide(window: &mut Window, cx: &mut App) {
     let before = artwork(cx).update(cx, |a, cx| {
         a.showing.take()?;
+        a.swipe = None;
         a.still();
         a.focus = None;
         cx.notify();
@@ -161,7 +163,6 @@ impl Artwork {
     /// Nothing holds or moves the picture. The tracks are new ones: the old
     /// stand where the last picture went until the next frame.
     fn still(&mut self) {
-        self.swipe = None;
         self.finger = None;
         self.turning = Turning::default();
         self.landing = None;
@@ -474,8 +475,9 @@ fn one(all: &[Picture], at: usize, title: SharedString, cx: &mut App) -> Viewer 
 
 #[cfg(test)]
 mod tests {
-    use gpui::{TestAppContext, TouchEvent, TouchId, VisualTestContext};
-    use koan_kit::raw::point;
+    use koan_kit::app::test::{TestAppContext, VisualTestContext};
+    // A finger and a trackpad to try it with, which no component makes.
+    use koan_kit::raw::{ScrollDelta, TouchEvent, TouchId, point};
 
     use super::*;
 
@@ -545,7 +547,7 @@ mod tests {
         cx.run_until_parked();
     }
 
-    #[gpui::test]
+    #[koan_kit::app::test::test]
     fn a_finger_turns_the_pictures(cx: &mut TestAppContext) {
         let cx = opened(cx);
         swipe(-0.45, 0.0, cx);
@@ -559,7 +561,7 @@ mod tests {
 
     /// A second swipe before the first has landed goes on from where that was
     /// going.
-    #[gpui::test]
+    #[koan_kit::app::test::test]
     fn two_quick_swipes_turn_two(cx: &mut TestAppContext) {
         let cx = opened(cx);
         swipe(-0.45, 0.0, cx);
@@ -568,7 +570,30 @@ mod tests {
         assert_eq!(at(cx), Some(2));
     }
 
-    #[gpui::test]
+    /// A trackpad sends one swipe as many steps, and it turns one picture
+    /// however far it goes.
+    #[koan_kit::app::test::test]
+    fn a_long_trackpad_swipe_turns_one(cx: &mut TestAppContext) {
+        let cx = opened(cx);
+        let size = cx.update(|window, _| window.viewport_size());
+        let position = point(size.width / 2., size.height / 2.);
+        for step in 0..10 {
+            cx.simulate_event(ScrollEvent {
+                position,
+                delta: ScrollDelta::Pixels(point(Pixels::from(-25.0), Pixels::ZERO)),
+                touch_phase: if step == 0 {
+                    TouchPhase::Started
+                } else {
+                    TouchPhase::Moved
+                },
+                source: ScrollSource::Pointer,
+                ..Default::default()
+            });
+        }
+        assert_eq!(at(cx), Some(1));
+    }
+
+    #[koan_kit::app::test::test]
     fn a_swipe_down_closes(cx: &mut TestAppContext) {
         let cx = opened(cx);
         swipe(0.0, 0.4, cx);

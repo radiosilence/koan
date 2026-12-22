@@ -259,6 +259,10 @@ impl RenderOnce for Viewer {
                     d.child(turning.before.front(before))
                         .child(turning.after.front(after))
                         .child(turning.here.front(here))
+                        // Only the GPU has moved them, so what they hold is
+                        // not where it shows: nothing takes a press until
+                        // they land.
+                        .child(div().absolute().inset_0().block_mouse_except_scroll())
                 }
             })
             .when_some(sides, |d, (before, after)| {
