@@ -52,6 +52,12 @@ impl fmt::Display for Text<'_> {
     }
 }
 
+/// Where a control leads or what it asks for: anything that displays as an address, so a router's typed one passes as it
+/// is, and the kit knows of no router.
+pub(crate) fn address<'a>(to: impl fmt::Display) -> Text<'a> {
+    Text(Cow::Owned(to.to_string()))
+}
+
 /// Text a [`Text`] can borrow: the referents of everything a view passes by reference.
 ///
 /// Implemented for the string types and for `Option`s and references of them, so `&&String` from a template loop

@@ -8,7 +8,7 @@ use std::fmt;
 use askama::Template;
 
 use crate::action::Busy;
-use crate::arg::{Amount, Flag, Text};
+use crate::arg::{Amount, Flag, Text, address};
 use crate::attrs::{Attrs, component};
 
 /// The tone of a state: fine, a warning, an error, waiting, or settled but unverified.
@@ -121,8 +121,8 @@ impl<'a> Status<'a> {
 
     /// Fetches its own replacement from `url` as the page starts, for a state the server takes a moment to learn: the
     /// handler answers with this status, settled, under the same [`id`](Self::id). Busy until it does.
-    pub fn loads(mut self, url: impl Into<Text<'a>>) -> Self {
-        self.loads = url.into();
+    pub fn loads(mut self, url: impl fmt::Display) -> Self {
+        self.loads = address(url);
         self.busy = true;
         self
     }

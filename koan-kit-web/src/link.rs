@@ -5,7 +5,7 @@ use std::fmt;
 use askama::Template;
 
 use crate::action::Busy;
-use crate::arg::{Content, Flag, Markup, Text};
+use crate::arg::{Content, Flag, Markup, Text, address};
 use crate::attrs::{Attrs, component};
 use crate::button::in_place_attributes;
 use crate::slot::Wrap;
@@ -29,10 +29,10 @@ pub struct Link<'a> {
 
 impl<'a> Link<'a> {
     /// A link to `href`, saying `label`.
-    pub fn new(label: impl Into<Text<'a>>, href: impl Into<Text<'a>>) -> Self {
+    pub fn new(label: impl Into<Text<'a>>, href: impl fmt::Display) -> Self {
         Self {
             label: Content::Text(label.into()),
-            href: href.into(),
+            href: address(href),
             in_place: false,
             busy_key: Text::default(),
             current: false,
@@ -45,7 +45,7 @@ impl<'a> Link<'a> {
     /// a `{% filter kit::wrap(kit::Link::to(url).in_place()) %}` block, and it draws in the text's colour with no
     /// underline. On a page with a [`Navigation`](crate::Navigation), a plain `<a>` inside its scope loads in place
     /// without `in_place`, which suits a grid of thousands.
-    pub fn to(href: impl Into<Text<'a>>) -> Self {
+    pub fn to(href: impl fmt::Display) -> Self {
         let mut link = Self::new("", href);
         link.card = true;
         link
@@ -58,6 +58,20 @@ impl<'a> Link<'a> {
     /// copied address all name the page shown.
     pub fn in_place(mut self) -> Self {
         self.in_place = true;
+        self
+    }
+
+    /// Leaves the page where it is as it loads, for a tab or a row that opens: `data-visit="stay"`, which is for whatever
+    /// follows the page's links, as askamastar's `<body>` does. The kit's own [`in_place`](Self::in_place) does not read it.
+    pub fn stay(mut self) -> Self {
+        self.attrs.add_data("visit", "stay".into());
+        self
+    }
+
+    /// Goes on with the list it ends, and may be followed by itself as it comes near: `data-visit="more"`, read as
+    /// [`stay`](Self::stay) is.
+    pub fn more(mut self) -> Self {
+        self.attrs.add_data("visit", "more".into());
         self
     }
 
@@ -142,6 +156,26 @@ mod tests {
             html.ends_with("><img alt=\"\" src=\"/c/7\"><strong>Untrue</strong></a>"),
             "{html}"
         );
+    }
+
+    #[test]
+    fn an_address_of_any_kind_is_escaped_and_says_how_it_is_followed() {
+        struct Album(u32);
+        impl fmt::Display for Album {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, "/albums/{}?a=\"&b", self.0)
+            }
+        }
+        let html = Link::new("Untrue", Album(7)).stay().to_string();
+        assert!(
+            html.contains("href=\"/albums/7?a=&#34;&#38;b\"")
+                && html.contains("data-visit=\"stay\""),
+            "{html}"
+        );
+        let html = Link::new("Untrue", &&String::from("/albums/7"))
+            .more()
+            .to_string();
+        assert!(html.contains("data-visit=\"more\""), "{html}");
     }
 
     #[test]

@@ -8,7 +8,7 @@ use std::fmt;
 
 use askama::Template;
 
-use crate::arg::{Amount, AsText, Content, Flag, Markup, Text};
+use crate::arg::{Amount, AsText, Content, Flag, Markup, Text, address};
 use crate::attrs::{Attrs, attribute, component};
 use crate::button::Button;
 use crate::choice::Check;
@@ -811,8 +811,8 @@ impl<'a> Field<'a> {
     /// learn, such as a select filled from another service: until then the label shows and the control stands as a
     /// skeleton holding the ensō, disabled. The handler answers with this field, settled and without `loads`, under the
     /// same [`id`](Self::id), which it needs for the answer to find it.
-    pub fn loads(mut self, url: impl Into<Text<'a>>) -> Self {
-        self.loads = url.into();
+    pub fn loads(mut self, url: impl fmt::Display) -> Self {
+        self.loads = address(url);
         self.control = match self.control {
             Control::Input(control) => Control::Input(control.disabled(true)),
             Control::Select(control) => Control::Select(control.disabled(true)),

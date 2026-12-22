@@ -1,5 +1,7 @@
 //! Tabs: a row of addresses, the one shown marked, each loading in place, with actions of its own.
 
+use std::fmt;
+
 use askama::Template;
 
 use crate::arg::{Flag, Markup, Text};
@@ -47,6 +49,12 @@ impl<'a> Tabs<'a> {
         self
     }
 
+    /// Leaves the page where it is as a tab of it loads, as [`Link::stay`] does.
+    pub fn stay(mut self) -> Self {
+        self.attrs.add_data("visit", "stay".into());
+        self
+    }
+
     /// Tabs, after those already given: `searches.iter().map(…)`.
     pub fn tabs(mut self, tabs: impl IntoIterator<Item = Tab<'a>>) -> Self {
         self.each.extend(tabs);
@@ -88,7 +96,7 @@ pub struct Tab<'a> {
 
 impl<'a> Tab<'a> {
     /// A tab saying `label`, for the page at `href`.
-    pub fn new(label: impl Into<Text<'a>>, href: impl Into<Text<'a>>) -> Self {
+    pub fn new(label: impl Into<Text<'a>>, href: impl fmt::Display) -> Self {
         Self {
             link: Some(Link::new(label, href)),
             current: false,

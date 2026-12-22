@@ -11,7 +11,7 @@ use std::fmt;
 use askama::filters::HtmlSafe;
 
 use crate::action::{Busy, Method};
-use crate::arg::Text;
+use crate::arg::{Text, address};
 use crate::attrs::{Attrs, attribute};
 use crate::button::Button;
 use crate::field::Field;
@@ -52,25 +52,25 @@ impl<'a> Form<'a> {
     }
 
     /// Posts its fields to `action` through Datastar, its submit busy while the request runs.
-    pub fn post(action: impl Into<Text<'a>>) -> Self {
-        Self::of(Method::Post, action.into(), true)
+    pub fn post(action: impl fmt::Display) -> Self {
+        Self::of(Method::Post, address(action), true)
     }
 
     /// Reads `action` with its fields as the query, through Datastar: a search, a filter.
-    pub fn get(action: impl Into<Text<'a>>) -> Self {
-        Self::of(Method::Get, action.into(), true)
+    pub fn get(action: impl fmt::Display) -> Self {
+        Self::of(Method::Get, address(action), true)
     }
 
     /// Posts to `action` as a browser does, with no script: sign-in, consent, anything that must work before
     /// Datastar loads. Its route sits outside `require_datastar_on_post` and checks the request's origin itself.
-    pub fn plain(action: impl Into<Text<'a>>) -> Self {
-        Self::of(Method::Post, action.into(), false)
+    pub fn plain(action: impl fmt::Display) -> Self {
+        Self::of(Method::Post, address(action), false)
     }
 
     /// Reads `action` as a browser does, with its fields as the query and no script: a search that is a page of its
     /// own.
-    pub fn plain_get(action: impl Into<Text<'a>>) -> Self {
-        Self::of(Method::Get, action.into(), false)
+    pub fn plain_get(action: impl fmt::Display) -> Self {
+        Self::of(Method::Get, address(action), false)
     }
 
     /// Joins the busy group `key` names, as [`Button::busy_key`](crate::Button::busy_key) does: while any request of
