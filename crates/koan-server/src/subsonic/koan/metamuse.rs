@@ -303,6 +303,49 @@ pub(in crate::subsonic) async fn koan_gathered_of(
     .await
 }
 
+/// `koanPicture`: one of the pictures listed for an artist, as this server
+/// keeps it, fetched and kept first where nobody has looked at it yet. Only one
+/// that is listed: an address is never the caller's to give.
+pub(in crate::subsonic) async fn koan_picture(
+    State(state): State<Arc<AppState>>,
+    RawQuery(raw): RawQuery,
+) -> Response {
+    offload_response(move || {
+        let params = RawParams::parse(raw.as_deref());
+        let auth = params.auth();
+        let json = auth.wants_json();
+        let answer = (|| {
+            let artist = {
+                let db = authed_db(&state, &auth)?;
+                require_id(&db, params.get("id"), EntityKind::Artist)?
+            };
+            let picture: i64 = params
+                .get("picture")
+                .ok_or_else(|| SubsonicError::missing_param("picture"))?
+                .parse()
+                .map_err(|_| SubsonicError::bad_param("picture"))?;
+            let whole = params.get("whole").is_some_and(|whole| whole == "true");
+            let failed =
+                |e: koan_core::gathered::GatheredError| SubsonicError::internal(e.to_string());
+            let listed =
+                koan_core::gathered::held(&state.pool, store::GatheredKind::Artist, artist)
+                    .map_err(failed)?;
+            if !listed.pictures.iter().any(|p| p.id == picture) {
+                return Err(SubsonicError::not_found("Picture"));
+            }
+            koan_core::gathered::picture(&state.pool, picture, whole)
+                .map_err(failed)?
+                .and_then(|bytes| {
+                    let kind = koan_core::index::folder_art::image_mime(&bytes)?;
+                    Some(crate::share::picture(Some(bytes.into()), kind, true))
+                })
+                .ok_or_else(|| SubsonicError::not_found("Picture"))
+        })();
+        answer.unwrap_or_else(|e| SubsonicResponse::error(json, &e))
+    })
+    .await
+}
+
 fn gathered_node(gathered: &metamuse::Gathered) -> XmlNode {
     gathered_onto(XmlNode::new(Tag::KoanGathered), gathered)
 }
@@ -552,6 +595,31 @@ mod tests {
         assert_eq!(v["koanGathered"]["complete"], true, "nobody to ask: {v}");
         let v = ask(uuid::Uuid::now_v7().to_string()).await;
         assert_eq!(v["error"]["code"], 70, "{v}");
+    }
+
+    /// By its number among those listed, and only to somebody signed in.
+    #[tokio::test]
+    async fn a_picture_is_served_only_where_it_is_listed() {
+        let (state, _dir) = test_state();
+        let uid: String = {
+            let db = koan_core::db::connection::Database::open(state.pool.path()).unwrap();
+            db.conn
+                .query_row("SELECT uid FROM artists LIMIT 1", [], |r| r.get(0))
+                .unwrap()
+        };
+        let app = build_test_router(state);
+        for (ask, code) in [
+            (format!("{MATE}&id={uid}&picture=1"), 70),
+            (format!("{MATE}&id={uid}"), 10),
+            (format!("f=json&id={uid}&picture=1"), 10),
+        ] {
+            let (_, body) = get_response(app.clone(), &format!("/rest/koanPicture?{ask}")).await;
+            let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(
+                v["subsonic-response"]["error"]["code"], code,
+                "{ask}: {body}"
+            );
+        }
     }
 
     #[tokio::test]

@@ -4,11 +4,8 @@
 //! nobody; its live stream sends the region again as more is gathered.
 
 use std::hash::{DefaultHasher, Hash, Hasher as _};
-use std::num::NonZeroUsize;
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use askama::Template;
-use axum::body::Bytes;
 use axum::extract::Path;
 use axum::response::Response;
 use koan_core::db::queries::gathered::GatheredKind;
@@ -16,7 +13,6 @@ use koan_core::gathered::{self, Found, Picture, quotation, stars};
 use koan_core::remote::metamuse::Review;
 use koan_core::{album_info, artist_info};
 use koan_kit_web as kit;
-use lru::LruCache;
 
 use crate::html::{Html, Render};
 use crate::share::blocking;
@@ -228,50 +224,18 @@ fn hash(of: &impl Hash) -> u64 {
     hasher.finish()
 }
 
-type Passed = Option<(Bytes, &'static str)>;
-
-/// Pictures lately passed on, and those being fetched, which everyone who asks
-/// for one waits on together.
-struct Pictures(Mutex<LruCache<i64, Arc<OnceLock<Passed>>>>);
-
-/// The largest kept: small renditions are a tenth of it.
-const KEPT_BYTES: usize = 1024 * 1024;
-
-static PICTURES_KEPT: LazyLock<Pictures> = LazyLock::new(Pictures::new);
-
-impl Pictures {
-    fn new() -> Self {
-        let most = NonZeroUsize::new(256).unwrap_or(NonZeroUsize::MIN);
-        Self(Mutex::new(LruCache::new(most)))
-    }
-
-    fn held(&self) -> MutexGuard<'_, LruCache<i64, Arc<OnceLock<Passed>>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// The picture, by `fetch` unless it is held. A failure is not kept.
-    fn get(&self, id: i64, fetch: impl FnOnce() -> Passed) -> Passed {
-        let slot = self.held().get_or_insert(id, Default::default).clone();
-        let passed = slot.get_or_init(fetch).clone();
-        if passed.as_ref().is_none_or(|(b, _)| b.len() > KEPT_BYTES) {
-            self.held().pop(&id);
-        }
-        passed
-    }
-}
-
-/// A picture a page was drawn with, passed on from its source, so a browser
-/// asks nobody but this server. Only what is a picture by its bytes: a source
-/// could send anything.
-pub(in crate::ui) async fn picture(Path(id): Path<i64>) -> Response {
+/// A picture a page was drawn with, as this server keeps it, so a browser asks
+/// nobody else.
+pub(in crate::ui) async fn picture(
+    axum::extract::State(s): axum::extract::State<UiState>,
+    Path(id): Path<i64>,
+) -> Response {
     let found = blocking(move || {
-        PICTURES_KEPT.get(id, || {
-            let bytes = gathered::picture(id, false)
-                .inspect_err(|e| log::info!("web UI: picture {id}: {e}"))
-                .ok()??;
-            let kind = koan_core::index::folder_art::image_mime(&bytes)?;
-            Some((bytes.into(), kind))
-        })
+        let bytes = gathered::picture(&s.pool, id, false)
+            .inspect_err(|e| log::info!("web UI: picture {id}: {e}"))
+            .ok()??;
+        let kind = koan_core::index::folder_art::image_mime(&bytes)?;
+        Some((bytes.into(), kind))
     })
     .await;
     let (bytes, kind) = found.unzip();
@@ -481,18 +445,6 @@ mod tests {
         let one = ids(Subject::Artist(1), &["A"]);
         assert_eq!(ids(Subject::Artist(1), &["B", "A"])[1..], one[..]);
         assert_ne!(ids(Subject::Artist(2), &["A"]), one);
-    }
-
-    #[test]
-    fn a_picture_is_fetched_once_and_a_failure_again() {
-        let pictures = Pictures::new();
-        let good = || Some((Bytes::from_static(b"p"), "image/png"));
-        assert_eq!(pictures.get(1, || None), None);
-        assert_eq!(pictures.get(1, good), good());
-        assert_eq!(pictures.get(1, || panic!("held")), good());
-        let large = || Some((vec![0; KEPT_BYTES + 1].into(), "image/png"));
-        assert!(pictures.get(2, large).is_some());
-        assert_eq!(pictures.get(2, good), good(), "too large to keep");
     }
 
     #[tokio::test]

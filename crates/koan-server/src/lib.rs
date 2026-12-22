@@ -13,6 +13,7 @@ mod html;
 pub mod icon;
 pub mod mcp;
 pub mod pair;
+mod pictures;
 pub mod push;
 pub mod share;
 pub mod subsonic;

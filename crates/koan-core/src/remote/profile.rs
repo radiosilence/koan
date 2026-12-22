@@ -129,6 +129,9 @@ pub const GATHERED: &str = "koanGathered";
 /// more, and `/rest/koanGatheredOf` asks for one ahead of the rest. See
 /// `crate::gathered`.
 pub const GATHERED_FEED: &str = "koanGatheredFeed";
+/// `/rest/koanPicture`: the pictures of an artist that `koanGatheredFeed`
+/// lists, from the server's own copies. See `crate::gathered::pictures`.
+pub const PICTURES: &str = "koanPictures";
 /// What changed in the library since a version: `/rest/koanChanges`, so a
 /// sync fetches that rather than walking every album and song. See
 /// `remote::sync::sync_changes`.

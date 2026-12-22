@@ -116,6 +116,7 @@ const EXTENSIONS: &[(&str, &[i64])] = &[
     (koan_core::remote::profile::INFO_REFRESH, &[1]),
     (koan_core::remote::profile::GATHERED, &[1]),
     (koan_core::remote::profile::GATHERED_FEED, &[1]),
+    (koan_core::remote::profile::PICTURES, &[1]),
     (koan_core::remote::profile::CHANGES, &[1]),
     (koan_core::remote::profile::METAMUSE, &[1]),
 ];
@@ -317,6 +318,7 @@ fn register_subsonic_routes(router: axum::Router<Arc<AppState>>) -> axum::Router
             "/rest/koanGatheredOf",
             get(koan_gathered_of).post(koan_gathered_of),
         )
+        .route("/rest/koanPicture", get(koan_picture).post(koan_picture))
         .route(
             "/rest/koanDspProfiles",
             get(koan_dsp_profiles).post(koan_dsp_profiles),

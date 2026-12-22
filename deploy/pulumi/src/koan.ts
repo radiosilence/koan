@@ -79,6 +79,35 @@ export function createKoan(
         : { emptyDir: {} }),
   };
 
+  const picturesKey = conf.pictures
+    ? new k8s.core.v1.Secret(
+        `${NAME}-pictures`,
+        {
+          metadata: { namespace, labels: labels() },
+          stringData: { keyId: conf.pictures.keyId, secret: conf.pictures.secret },
+        },
+        options,
+      )
+    : undefined;
+  const pictures =
+    conf.pictures && picturesKey
+      ? [
+          { name: "KOAN_PICTURES__ENDPOINT", value: conf.pictures.endpoint },
+          { name: "KOAN_PICTURES__REGION", value: conf.pictures.region },
+          { name: "KOAN_PICTURES__BUCKET", value: conf.pictures.bucket },
+          ...(conf.pictures.maxBytes
+            ? [{ name: "KOAN_PICTURES__MAX_BYTES", value: String(conf.pictures.maxBytes) }]
+            : []),
+          ...[
+            { name: "KOAN_PICTURES__KEY_ID", key: "keyId" },
+            { name: "KOAN_PICTURES__SECRET", key: "secret" },
+          ].map(({ name, key }) => ({
+            name,
+            valueFrom: { secretKeyRef: { name: picturesKey.metadata.name, key } },
+          })),
+        ]
+      : [];
+
   // The new version opens a snapshot of the live database, migrations and
   // all, before the Deployment is touched. The Deployment is Recreate, so a
   // migration that fails on the real library would otherwise take the server
@@ -170,6 +199,7 @@ export function createKoan(
                   ...(conf.metamuse
                     ? [{ name: "KOAN_METAMUSE__URL", value: `http://${conf.metamuse.service}` }]
                     : []),
+                  ...pictures,
                 ],
                 ports: [{ name: "api", containerPort: conf.api.port }],
                 readinessProbe: { tcpSocket: { port: "api" }, periodSeconds: 10 },

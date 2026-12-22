@@ -1,3 +1,4 @@
+import type * as pulumi from "@pulumi/pulumi";
 import * as z from "zod";
 import { AbsolutePath, Quantity } from "./contract.ts";
 import { VERSIONS } from "./versions.ts";
@@ -88,6 +89,21 @@ export const KoanConfSchema = z.strictObject({
       service: z.string().default("metamuse-service"),
       podLabels: z.record(z.string(), z.string()).default({ app: "metamuse" }),
       port: z.number().int().positive().default(8080),
+    })
+    .optional(),
+  /**
+   * An S3 bucket to keep pictures of artists in, so that they outlive the pod.
+   * Without one they are in its cache. It needs no public access. The key is
+   * kept in a Secret.
+   */
+  pictures: z
+    .strictObject({
+      endpoint: z.url(),
+      region: z.string().default("auto"),
+      bucket: z.string(),
+      maxBytes: z.number().int().positive().optional(),
+      keyId: z.custom<pulumi.Input<string>>((v) => v !== undefined && v !== ""),
+      secret: z.custom<pulumi.Input<string>>((v) => v !== undefined && v !== ""),
     })
     .optional(),
   /**

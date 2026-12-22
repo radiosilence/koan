@@ -30,6 +30,7 @@ log = "0.4"
 lru = "0.19"
 rayon = "1"
 nucleo = "0.5"
+object_store = { version = "0.14.2", default-features = false, features = ["aws"] }
 jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 parking_lot = "0.13"
 md5 = "0.8"
