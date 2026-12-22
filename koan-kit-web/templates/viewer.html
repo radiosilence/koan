@@ -1,10 +1,10 @@
 {#- Pictures over the page, one at a time: a row each of whose slides fills the window, so a swipe is the browser's own scroll. The
-    button that opens it names the slide in `data-slide`. A page patched beneath it leaves it open. The ensō
-    turns until a picture has come; one that does not is replaced by its small rendition. -#}
+    button that opens it names the slide in `data-slide`. A page patched beneath it leaves it open. A slide shows its
+    small rendition until the whole picture has come, and the ensō where it has neither. -#}
 <dialog class="viewer{{ attrs.classes() }}" closedby="any" aria-label="{{ label }}"{{ attrs }} data-preserve-attr="open" data-on:command="{{ crate::viewer::OPEN }}" data-on:keydown="{{ crate::viewer::KEYS }}" data-on:click="evt.target.matches('li, figure') &amp;&amp; el.close()">
-  <ul data-on:scrollend="{{ crate::viewer::SETTLED }}">
+  <ul data-init="{{ crate::viewer::FETCH }}" data-on:scroll__debounce.150ms="{{ crate::viewer::SETTLED }}">
     {%- for slide in slides %}
-    <li data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="{{ slide.src }}" alt="{{ slide.alt }}" loading="lazy" decoding="async"{% if let Some(small) = slide.small.present() %} data-small="{{ small }}"{% endif %} data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; {{ crate::viewer::SHOWN }}" data-on:load="{{ crate::viewer::SHOWN }}" data-on:error="{{ crate::viewer::FAILED }}"><figcaption>{{ slide.caption }}</figcaption></figure></li>
+    <li{% if let Some(id) = slide.id.present() %} id="{{ id }}"{% endif %} data-preserve-attr="data-shown"><span class="spinner large over" aria-hidden="true"></span><figure><img src="{{ slide.first() }}" alt="{{ slide.alt }}"{% if let Some((width, height)) = slide.size %} width="{{ width }}" height="{{ height }}"{% endif %} loading="lazy" decoding="async"{% if !slide.small.is_empty() %} data-whole="{{ slide.src }}"{% if !slide.id.is_empty() %} data-preserve-attr="src"{% endif %}{% endif %} data-init="el.complete &amp;&amp; el.naturalWidth &amp;&amp; {{ crate::viewer::SHOWN }}" data-on:load="{{ crate::viewer::SHOWN }}" data-on:error="el.hidden = true, {{ crate::viewer::SHOWN }}"><figcaption>{{ slide.caption }}</figcaption></figure></li>
     {%- endfor %}
   </ul>
   {%- if slides.len() > 1 %}

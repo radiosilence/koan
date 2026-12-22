@@ -6,20 +6,23 @@ use crate::arg::{Content, Text};
 use crate::attrs::{Attrs, component};
 
 /// Shows the slide its button names, once the dialog is open and has a width to scroll by.
-pub(crate) const OPEN: &str = "evt.command == 'show-modal' && (n => requestAnimationFrame(() => \
-el.firstElementChild.children[n]?.scrollIntoView({behavior: 'instant', inline: 'start', block: 'nearest'})))\
-(+(evt.source?.dataset.slide ?? 0))";
+pub(crate) const OPEN: &str = "evt.command == 'show-modal' && (n => requestAnimationFrame(() => (\
+el.firstElementChild.children[n]?.scrollIntoView({behavior: 'instant', inline: 'start', block: 'nearest'}), \
+el.firstElementChild._kitshow())))(+(evt.source?.dataset.slide ?? 0))";
 
-/// A slide whose picture has come, or will not.
+/// Has a slide whose picture has come, or will not, say so.
 pub(crate) const SHOWN: &str = "el.closest('li').setAttribute('data-shown', '')";
 
-/// A picture that cannot be had is shown small, or not at all.
-pub(crate) const FAILED: &str = "el.dataset.small && el.getAttribute('src') != el.dataset.small \
-? (el.src = el.dataset.small) : (el.hidden = true, el.closest('li').setAttribute('data-shown', ''))";
+/// Fetches the picture shown whole, and only then the ones beside it, and tells a screen reader which it is. One that
+/// cannot be had whole stays small.
+pub(crate) const FETCH: &str = "el._kitwhole = (n, then) => (i => i && (!i.dataset.whole || i.getAttribute('src') == i.dataset.whole \
+? then?.() : (w => (w.onload = () => (i.src = i.dataset.whole, then?.()), w.onerror = () => then?.(), \
+w.src = i.dataset.whole))(new Image())))(el.children[n]?.querySelector('img')), \
+el._kitshow = () => (n => (el.parentElement.querySelector('.said').textContent = el.children[n]?.querySelector('img').alt ?? '', \
+el._kitwhole(n, () => (el._kitwhole(n + 1), el._kitwhole(n - 1)))))(Math.round(el.scrollLeft / el.clientWidth))";
 
-/// Once a turn has ended, the next starts from where it stands, and a screen reader is told what is shown.
-pub(crate) const SETTLED: &str = "el._kitto = undefined, el.parentElement.querySelector('.said').textContent = \
-el.children[Math.round(el.scrollLeft / el.clientWidth)]?.querySelector('img').alt ?? ''";
+/// Once a turn has ended, the next starts from where it stands. A dialog that is closed has no width.
+pub(crate) const SETTLED: &str = "el._kitto = undefined, el.clientWidth && el._kitshow()";
 
 /// The arrow keys turn to the next and the one before. With a modifier they are the browser's.
 pub(crate) const KEYS: &str = "!(evt.altKey || evt.ctrlKey || evt.metaKey || evt.shiftKey) && ['ArrowLeft', 'ArrowRight'].includes(evt.key) && (evt.preventDefault(), evt.stopPropagation(), \
@@ -29,24 +32,41 @@ el.querySelector(evt.key == 'ArrowLeft' ? ':scope > .back' : ':scope > .on')?.cl
 #[must_use = "a slide shows nothing until a viewer has it"]
 #[derive(Clone, Debug)]
 pub struct Slide<'a> {
+    id: Text<'a>,
     src: Text<'a>,
     small: Text<'a>,
+    size: Option<(u32, u32)>,
     alt: Text<'a>,
     caption: Content<'a>,
 }
 
 impl<'a> Slide<'a> {
-    /// The picture at `src`, full size. It is fetched as it comes near to being seen.
+    /// The picture at `src`, full size.
     pub fn new(src: impl Into<Text<'a>>) -> Self {
         Self {
+            id: Text::default(),
             src: src.into(),
             small: Text::default(),
+            size: None,
             alt: Text::default(),
             caption: Content::default(),
         }
     }
 
-    /// The same picture, small, for when the full size cannot be had.
+    /// An id of its picture's own, which keeps the picture it shows as the page is patched and others come before it.
+    pub fn id(mut self, id: impl Into<Text<'a>>) -> Self {
+        self.id = id.into();
+        self
+    }
+
+    /// How large the full size is, in pixels, so the small rendition stands in for it at that size.
+    pub fn size(mut self, width: u32, height: u32) -> Self {
+        self.size = Some((width, height));
+        self
+    }
+
+    /// The same picture, small, shown until the full size has come and where it cannot be had. With one, the full size
+    /// is fetched only once the slide is turned to, or is beside the one that is.
     pub fn small(mut self, small: impl Into<Text<'a>>) -> Self {
         self.small = small.into();
         self
@@ -62,6 +82,14 @@ impl<'a> Slide<'a> {
     pub fn caption(mut self, caption: impl Into<Content<'a>>) -> Self {
         self.caption = caption.into();
         self
+    }
+
+    fn first(&self) -> &Text<'a> {
+        if self.small.is_empty() {
+            &self.src
+        } else {
+            &self.small
+        }
     }
 }
 
@@ -149,8 +177,9 @@ mod tests {
             "{html}"
         );
         assert!(html.contains("data-preserve-attr=\"open\""), "{html}");
-        assert_eq!(html.matches("data-small=").count(), 1, "{html}");
-        for script in [OPEN, KEYS, SHOWN, FAILED, SETTLED] {
+        assert_eq!(html.matches("data-whole=\"/1\"").count(), 1, "{html}");
+        assert!(html.contains("<img src=\"/1s\""), "small first: {html}");
+        for script in [OPEN, KEYS, SHOWN, FETCH, SETTLED] {
             assert!(!script.contains('"'), "{script}");
         }
     }

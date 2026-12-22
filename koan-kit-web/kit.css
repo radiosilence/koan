@@ -1519,6 +1519,10 @@
     @apply hidden;
   }
 
+  dialog.viewer li:not([data-shown]) figcaption {
+    @apply invisible;
+  }
+
   dialog.viewer > .said {
     @apply sr-only;
   }
@@ -1528,7 +1532,7 @@
   }
 
   dialog.viewer img {
-    @apply h-auto w-auto max-w-full object-contain;
+    @apply h-auto max-w-full object-contain;
     max-height: calc(100dvh - 9rem);
   }
 

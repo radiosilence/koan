@@ -184,7 +184,13 @@ impl About {
                 url: &p.url,
                 credit: &p.credit,
             };
-            kit::Slide::new(format!("{}?whole=true", paths::picture(p.id)))
+            let slide = kit::Slide::new(format!("{}?whole=true", paths::picture(p.id)));
+            let slide = match p.width.zip(p.aspect.filter(|aspect| *aspect > 0.0)) {
+                Some((width, aspect)) => slide.size(width, (width as f32 / aspect) as u32),
+                None => slide,
+            };
+            slide
+                .id(self.id(&format!("picture-{}", p.id)))
                 .small(paths::picture(p.id))
                 .alt(format!("Picture {} of {count}", n + 1))
                 .caption(kit::Markup::render(&credit).logged().unwrap_or_default())
