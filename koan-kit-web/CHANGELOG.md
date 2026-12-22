@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.1
+
+### Fixed
+
+- **"Select all" takes in rows that arrive later.** A row added to a `Selection` while "all" is ticked, by a list that goes on or a live update, is ticked too. It used to look left out while the form sent it.
+- **A form sent by something other than the kit shows that it is busy.** The submit of a form with `aria-busy="true"` has the spinner, as a kit button's own request gives it.
+
 ## 0.25.0
 
 ### Added

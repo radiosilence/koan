@@ -1,4 +1,4 @@
-// The page side of transfer_moves.rs: stands in for the display's clocks and for Datastar, runs one scenario and
+// The page side of the browser tests: stands in for the display's clocks and for Datastar, runs one scenario and
 // writes what it saw into #kit-result as JSON, which the browser's --dump-dom hands back to the test.
 //
 // `performance.now()` and `requestAnimationFrame` are the test's: the clock moves only when a frame is stepped, so
@@ -14,6 +14,8 @@
   // transfer's starts it.
   const init = (el, attr) => Function("el", el.getAttribute(attr))(el);
   const kit = {
+    init,
+    settle,
     transfer: (id) => document.getElementById(id),
     value: (t) => t.querySelector("progress").value,
     done: (t) => t.querySelector("[data-kit-done]").textContent,
