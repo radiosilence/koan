@@ -48,14 +48,10 @@ const POSITION_TABLE: &str = "
     );
 ";
 
-/// For a server as it starts, since a database already at this version is not
-/// given new tables.
-pub fn prepare_to_follow(conn: &Connection) -> Result<(), DbError> {
-    Ok(conn.execute_batch(POSITION_TABLE)?)
-}
-
-/// Where the list of the metamuse at `url` has been read to.
+/// Where the list of the metamuse at `url` has been read to. Makes the table,
+/// since a database already at this version is given no new ones.
 pub fn metamuse_position(conn: &Connection, url: &str) -> Result<Option<String>, DbError> {
+    conn.execute_batch(POSITION_TABLE)?;
     Ok(conn
         .prepare_cached("SELECT position FROM metamuse_position WHERE url = ?1")?
         .query_row([url], |r| r.get(0))

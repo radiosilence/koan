@@ -100,6 +100,9 @@ pub enum MetamuseError {
     Key,
     #[error("it refused the question: {0}")]
     Refused(String),
+    /// Nothing is wrong with the question, which is asked again later.
+    #[error("it could not answer: {0}")]
+    Failed(String),
     #[error("it no longer knows the position its changes were read to")]
     PositionUnknown,
 }
@@ -995,15 +998,19 @@ fn ask<T: serde::de::DeserializeOwned>(
         return Err(MetamuseError::PositionUnknown);
     }
     match response.data.filter(|data| !data.is_null()) {
-        Some(data) => serde_json::from_value(data)
-            .map_err(|e| MetamuseError::Refused(format!("its answer makes no sense: {e}"))),
-        None => Err(MetamuseError::Refused(
-            response
-                .errors
-                .into_iter()
-                .next()
-                .map_or_else(|| "it gave no answer".into(), |e| e.message),
-        )),
+        Some(data) => {
+            serde_json::from_value(data).map_err(|e| MetamuseError::Failed(e.to_string()))
+        }
+        None => {
+            let first = response.errors.into_iter().next();
+            let why = first.map_or_else(|| "it gave no answer".into(), |e| e.message);
+            // How it words a fault of its own.
+            Err(if why.ends_with("try again") {
+                MetamuseError::Failed(why)
+            } else {
+                MetamuseError::Refused(why)
+            })
+        }
     }
 }
 

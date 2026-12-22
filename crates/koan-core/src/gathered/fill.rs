@@ -16,6 +16,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
+use unicode_normalization::UnicodeNormalization;
 
 use super::GatheredError;
 use crate::config::{Config, MetamuseConfig};
@@ -131,10 +132,10 @@ pub fn start() {
 }
 
 fn run(pool: &Pool) {
-    if let Err(e) = pool.get().and_then(|db| {
-        store::prepare_to_follow(&db.conn)?;
-        store::begin_gathered_era(&db.conn)
-    }) {
+    if let Err(e) = pool
+        .get()
+        .and_then(|db| store::begin_gathered_era(&db.conn))
+    {
         log::warn!("gathering from metamuse: {e}");
     }
     let (tx, rung) = mpsc::channel();
@@ -225,7 +226,7 @@ fn follow(pool: &Pool, service: &MetamuseConfig) -> Result<Duration, GatheredErr
                 after = None;
                 continue;
             }
-            Err(MetamuseError::Refused(why)) => {
+            Err(MetamuseError::Refused(why)) if why.contains("Unknown field") => {
                 log::debug!("metamuse lists no changes: {why}");
                 // Went back to one without: what was left to the list is due.
                 in_transaction(pool, |conn| {
@@ -270,7 +271,7 @@ fn listed(conn: &rusqlite::Connection, changed: &[Changed]) -> Result<Vec<Subjec
     // As metamuse compares them.
     let folded = |s: &str| {
         let words: Vec<&str> = s.split_whitespace().collect();
-        words.join(" ").to_lowercase()
+        words.join(" ").nfc().collect::<String>().to_lowercase()
     };
     let mut found = Vec::new();
     for kind in [GatheredKind::Artist, GatheredKind::Album] {
@@ -446,6 +447,14 @@ fn ask(
             }
             if !albums.is_empty() {
                 let found = metamuse::gathered_albums(service, &albums)?;
+                let found = found
+                    .into_iter()
+                    .zip(albums)
+                    .map(|(found, album)| Gathered {
+                        // Listed under what it was asked by until it is known.
+                        mbid: found.mbid.or(album.release_group),
+                        ..found
+                    });
                 answers.extend(asked.into_iter().zip(found));
             }
         }
@@ -557,7 +566,6 @@ mod tests {
         let path = dir.path().join("koan.db");
         let db = crate::db::connection::Database::open(&path).unwrap();
         crate::db::schema::create_tables(&db.conn).unwrap();
-        store::prepare_to_follow(&db.conn).unwrap();
         db.conn
             .execute_batch(
                 "INSERT INTO artists (id, name, uid, mbid) VALUES
@@ -811,18 +819,19 @@ mod tests {
     fn an_unknown_position_begins_again_and_no_list_is_done_without() {
         let (_dir, pool) = library();
         let entity = serde_json::json!({ "unavailable": [] });
-        let refusal = |code: Option<&str>| {
+        let refusal = |why: &str, code: Option<&str>| {
             serde_json::json!({ "data": null, "errors": [
-                { "message": "no", "extensions": { "code": code } },
+                { "message": why, "extensions": { "code": code } },
             ] })
         };
         let (service, asked) = metamuse(vec![
             page(serde_json::json!([]), "p1", false),
             found(entity.clone(), None),
-            refusal(Some("POSITION_UNKNOWN")),
+            refusal("no", Some("POSITION_UNKNOWN")),
             page(serde_json::json!([]), "q1", false),
             found(entity, None),
-            refusal(None),
+            refusal("listing changes failed; try again", None),
+            refusal("Unknown field \"changes\" on type \"Query\".", None),
         ]);
         let low = || ask(&pool, &service, GatheredKind::Artist, &["low".to_owned()]).unwrap();
         follow(&pool, &service).unwrap();
@@ -831,6 +840,11 @@ mod tests {
         follow(&pool, &service).unwrap();
         assert!(due(&pool, GatheredKind::Artist).contains(&"low".to_owned()));
         low();
+        // A fault of its own costs neither the position nor another pass.
+        assert!(follow(&pool, &service).is_err());
+        assert!(!due(&pool, GatheredKind::Artist).contains(&"low".to_owned()));
+        let at = store::metamuse_position(&pool.get().unwrap().conn, &service.url).unwrap();
+        assert_eq!(at.as_deref(), Some("q1"));
         // An older metamuse in its place, which will not say what changed.
         assert_eq!(follow(&pool, &service).unwrap(), NO_LIST);
         assert!(due(&pool, GatheredKind::Artist).contains(&"low".to_owned()));

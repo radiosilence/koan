@@ -825,6 +825,10 @@ fn walk(pool: &Pool) -> Ended {
             ended = Ended::NotNow;
             break;
         }
+        // A server starts gathering after this has begun.
+        if gathers != crate::gathered::fill::gathers() {
+            return walk(pool);
+        }
         // Gone since the walk began, as a whole library is at a sign-out.
         match in_library(pool, artist_id) {
             Ok(false) => continue,
