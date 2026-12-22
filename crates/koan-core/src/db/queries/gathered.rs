@@ -25,6 +25,8 @@ pub(crate) const GATHERED_TABLES: &str = "
         asked_at  INTEGER NOT NULL,
         -- 0 while there is nothing to say of it but that it was asked.
         seq       INTEGER NOT NULL,
+        -- The question it was last asked by, as `asks:seq`; see `ADDED_COLUMNS`.
+        asks      TEXT,
         PRIMARY KEY (kind, uid)
     ) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS idx_gathered_seq ON gathered(seq);
@@ -219,8 +221,9 @@ pub fn store_gathered(
 }
 
 /// The uids most due a question, at most `limit`: those never asked about, the
-/// latest added first, then those last asked an earlier question, unfinished since `unfinished`, and those
-/// whose answer may have been bettered since `finished`.
+/// latest added first, then those last asked an earlier question, those
+/// unfinished since `unfinished`, and those whose answer may have been bettered
+/// since `finished`.
 pub fn gathered_due(
     conn: &Connection,
     kind: GatheredKind,

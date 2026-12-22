@@ -714,6 +714,10 @@ mod rebuild_tests {
 
     #[test]
     fn a_queue_item_whose_file_went_is_fetched_again() {
+        // The cache directory is the configuration's, which other tests move.
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         // Under the cache: only a download is fetched again.
         let cache = Config::cached().cache_dir();
         std::fs::create_dir_all(&cache).unwrap();
