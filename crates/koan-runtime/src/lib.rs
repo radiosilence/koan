@@ -2326,6 +2326,45 @@ impl KoanEngine {
         .await
     }
 
+    /// Pictures of the artist and controversies about them, as metamuse has
+    /// them now. Hits the network, and holds for some seconds while sources
+    /// answer; empty with no metamuse.
+    pub async fn artist_gathered(self: Arc<Self>, artist_id: i64) -> Result<Gathered, KoanError> {
+        offload::offload(move || {
+            koan_core::gathered::artist(koan_core::db::pool::shared(), artist_id)
+                .map(Gathered::from)
+                .map_err(gathered_error)
+        })
+        .await
+    }
+
+    /// As `artist_gathered`: reviews of the album, and controversies.
+    pub async fn album_gathered(self: Arc<Self>, album_id: i64) -> Result<Gathered, KoanError> {
+        offload::offload(move || {
+            koan_core::gathered::album(koan_core::db::pool::shared(), album_id)
+                .map(Gathered::from)
+                .map_err(gathered_error)
+        })
+        .await
+    }
+
+    /// One of the pictures `artist_gathered` listed, from its source: `whole`,
+    /// or a rendition of a thousand pixels or so. The caller caches it.
+    pub async fn picture(
+        self: Arc<Self>,
+        id: i64,
+        whole: bool,
+    ) -> Result<Option<CoverArt>, KoanError> {
+        offload::offload(move || {
+            let data = koan_core::gathered::picture(id, whole).map_err(gathered_error)?;
+            Ok(data.map(|data| CoverArt {
+                mime: sniff_mime(&data).to_string(),
+                data,
+            }))
+        })
+        .await
+    }
+
     /// The artist's photograph. Hits the network; the caller caches it.
     /// `None` when the artist has no photograph, or has not been looked up yet
     /// (`fetch_artist_info`): a download that failed is an error, worth asking
@@ -3603,6 +3642,12 @@ impl KoanEngine {
         koan_core::upnp::discovery::search();
     }
 
+    /// The app's window came to the front: search again if what is known of
+    /// the renderers has gone stale, once something has searched at all.
+    pub fn renew_renderers(&self) {
+        koan_core::upnp::discovery::returned();
+    }
+
     /// The app is quitting: stop the renderer playing, if one is, waiting at
     /// most a second and a half for it. Blocks, on purpose: termination does
     /// not wait for a task. Call it after the last save, which records the
@@ -4502,8 +4547,11 @@ impl KoanEngine {
         name: String,
     ) -> impl Future<Output = Result<String, KoanError>> + Send + 'static {
         offload::sequenced(move || {
-            koan_core::audio::dsp::profiles::save_preset(&device, &name)
-                .map_err(|message| KoanError::BadArgument { message })
+            let saved = koan_core::audio::dsp::profiles::save_preset(&device, &name)
+                .map_err(|message| KoanError::BadArgument { message })?;
+            // What plays is called by its new name.
+            self.send_local(PlayerCommand::ReloadDsp)?;
+            Ok(saved)
         })
     }
 
@@ -8635,6 +8683,12 @@ fn scrobbling_error(e: koan_core::remote::scrobbling::ScrobblingError) -> KoanEr
         e @ ScrobblingError::NotSignedIn => KoanError::BadArgument {
             message: e.to_string(),
         },
+    }
+}
+
+fn gathered_error(e: koan_core::gathered::GatheredError) -> KoanError {
+    KoanError::Remote {
+        message: e.to_string(),
     }
 }
 

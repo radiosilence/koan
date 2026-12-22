@@ -15,6 +15,7 @@ pub mod covers;
 pub mod drag;
 pub mod feed;
 pub mod format;
+pub mod gathered;
 pub mod header;
 pub mod history;
 pub mod info;

@@ -268,6 +268,8 @@ mod tests {
     /// is given up on when the window closes, and the music stays here.
     #[test]
     fn a_remembered_renderer_is_found_or_given_up_on() {
+        // Its search keeps whatever answers on the network it runs on.
+        crate::config::isolate_config_for_tests();
         let fake = fake::FakeRenderer::start("http-get:*:audio/wav:*", true, false);
         let renderer = fake.renderer();
         discovery::remember(renderer.clone(), std::time::Duration::from_secs(60));
@@ -286,6 +288,7 @@ mod tests {
     /// to it; an idle one is gone back to.
     #[test]
     fn a_busy_renderer_is_not_taken_at_launch() {
+        crate::config::isolate_config_for_tests();
         let fake = fake::FakeRenderer::start("http-get:*:audio/wav:*", true, false);
         let renderer = fake.renderer();
         discovery::remember(renderer.clone(), std::time::Duration::from_secs(60));

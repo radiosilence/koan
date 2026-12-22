@@ -663,12 +663,14 @@ fn output_menu(menu: ThemeMenu, view: &OutputView) -> ThemeMenu {
             (Some(problem), _) => problem.clone(),
             (None, true) => "in use by something else; picking it takes over".to_owned(),
             (None, false) => {
-                let kind = if renderer.detail.is_empty() {
-                    "upnp".to_owned()
+                // Its EQ first, as under a device: a long make and model is
+                // cut short.
+                let made = if renderer.detail.is_empty() {
+                    "upnp"
                 } else {
-                    format!("{} · upnp", renderer.detail)
+                    &renderer.detail
                 };
-                format!("{kind} · {}", preset(renderer))
+                format!("{} · {made}", preset(renderer))
             }
         };
         let shaped = renderer.preset.is_some() || renderer.unsaved;

@@ -109,7 +109,8 @@ Third-party material: kōan plays only what the user has on their own server. Th
 the developer and holds only music whose licence permits redistribution.
 
 External services: the user's own music server (library, streams, artwork, favourites, playlists); MusicBrainz, \
-Wikidata, Wikipedia and Wikimedia Commons (artist biographies and photos); LRCLIB (lyrics); Apple Push Notification \
+Wikidata, Wikipedia and Wikimedia Commons (artist biographies and photos); TheAudioDB and Deezer (more artist \
+pictures, where a metamuse service is set up); LRCLIB (lyrics); Apple Push Notification \
 service, through kōan's push relay (kōan servers only); the local network (Bonjour to find other kōan devices, SSDP \
 to find UPnP amplifiers). No analytics, advertising, payments or AI services.
 

@@ -24,6 +24,8 @@ pub struct Anchor {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Anchored {
     Header,
+    /// The band of pictures under it.
+    Pictures,
     Heading(Heading),
     /// The row of records that starts with this one.
     Album {

@@ -90,7 +90,7 @@ pub struct Shell {
     _asking: Subscription,
     /// Watches the artwork viewer, and while it shows, the sleeve it waits
     /// for.
-    _artwork: [Subscription; 2],
+    _artwork: [Subscription; 3],
     /// The library page's ends, giving under a trackpad; its top pulled
     /// syncs with the server.
     elastic: crate::components::Elastic,
@@ -131,7 +131,12 @@ impl Shell {
         // Whatever moved the navigator, the page it lands on takes the keys.
         let arrivals = cx.observe_in(&nav, window, |this, _, window, cx| this.arrived(window, cx));
         let activation = cx.observe_window_activation(window, |_, window, cx| {
-            if !window.is_window_active() {
+            if window.is_window_active() {
+                let engine = crate::engine::engine(cx);
+                cx.background_executor()
+                    .spawn(async move { engine.renew_renderers() })
+                    .detach();
+            } else {
                 Session::save_if_changed(cx);
             }
         });
@@ -206,6 +211,7 @@ impl Shell {
             _artwork: {
                 let viewer = crate::artwork::artwork(cx);
                 let sleeves = crate::artwork::sleeves(cx);
+                let pictures = crate::pictures::pictures(cx);
                 [
                     // Closed, the page it was over takes the keys again.
                     cx.observe_in(&viewer, window, |this, _, window, cx| {
@@ -215,6 +221,11 @@ impl Shell {
                         cx.notify();
                     }),
                     cx.observe(&sleeves, |_, _, cx| {
+                        if crate::artwork::is_showing(cx) {
+                            cx.notify();
+                        }
+                    }),
+                    cx.observe(&pictures, |_, _, cx| {
                         if crate::artwork::is_showing(cx) {
                             cx.notify();
                         }
