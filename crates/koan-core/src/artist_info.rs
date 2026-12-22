@@ -763,6 +763,7 @@ fn walk(pool: &Pool) -> Ended {
         return Ended::NotNow;
     }
     let skip_remote = leaves_remote(crate::remote::profile::ARTIST_INFO);
+    let gathers = crate::gathered::fill::gathers();
     let due = match pool.get() {
         Ok(db) => {
             match prune_stranded_artists(&db.conn) {
@@ -775,7 +776,13 @@ fn walk(pool: &Pool) -> Ended {
                 }
                 Err(e) => log::warn!("dropping artists with nothing in the library: {e}"),
             }
-            let due = due(&db.conn, crate::clock::unix_secs(), skip_remote).and_then(|mut due| {
+            // Left to what is gathered, all but the photographs.
+            let due = if gathers {
+                Ok(Vec::new())
+            } else {
+                due(&db.conn, crate::clock::unix_secs(), skip_remote)
+            };
+            let due = due.and_then(|mut due| {
                 let unkept = unkept(&db.conn, skip_remote)?;
                 let listed: HashSet<i64> = due.iter().copied().collect();
                 due.extend(unkept.into_iter().filter(|id| !listed.contains(id)));
@@ -824,7 +831,15 @@ fn walk(pool: &Pool) -> Ended {
             Ok(true) => {}
             Err(e) => log::warn!("artist info for {artist_id}: {e}"),
         }
-        match look_up_ahead(pool, artist_id) {
+        let looked_up = if gathers {
+            pool.get()
+                .map_err(ArtistInfoError::from)
+                .and_then(|db| Ok(cached(&db.conn, artist_id)?))
+                .and_then(|info| keep_photo(pool, artist_id, info.unwrap_or_default()))
+        } else {
+            look_up_ahead(pool, artist_id)
+        };
+        match looked_up {
             Ok(()) => failures = 0,
             // The server has no metamuse, for this artist or any other.
             Err(ArtistInfoError::Nowhere) => break,
@@ -896,6 +911,11 @@ fn look_up_ahead(pool: &Pool, artist_id: i64) -> Result<(), ArtistInfoError> {
         )?;
         return Ok(());
     };
+    keep_photo(pool, artist_id, info)
+}
+
+/// Fetch the photograph `info` names, where it is not kept.
+fn keep_photo(pool: &Pool, artist_id: i64, info: ArtistInfo) -> Result<(), ArtistInfoError> {
     let Some(url) = info.image_url.filter(|u| !u.is_empty()) else {
         return Ok(());
     };
