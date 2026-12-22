@@ -54,6 +54,7 @@ const GATHERED_ARTIST: &str = "query($about: [ArtistRef!]!, $wait: Int!) {
     retryAfterMs
     entity: artist {
       mbid
+      unavailable
       biographies { text source url }
       images { url thumbnailUrl width height kind source credit licence }
       controversies { heading text source url }
@@ -65,6 +66,7 @@ const GATHERED_ALBUM: &str = "query($about: [AlbumRef!]!, $wait: Int!) {
   found: albums(refs: $about, waitMs: $wait) {
     retryAfterMs
     entity: album {
+      unavailable
       descriptions { text source url }
       reviews { publication url rating author publishedAt excerpt text }
       controversies { heading text source url }
@@ -201,9 +203,8 @@ pub enum About<'a> {
 }
 
 /// Which question `Gathered` is the answer to. Raised with each part added to
-/// it, so that a part missing from an answer to this one is known to be absent,
-/// and an answer to an earlier one is asked for again.
-pub const ASKS: u32 = 2;
+/// it, so that what was answered before is asked about again.
+pub(crate) const ASKS: u32 = 2;
 
 /// Everything a page shows of an artist or album that is not the library's own.
 /// Read alike from metamuse and from a server passing it on.
@@ -216,8 +217,9 @@ pub struct Gathered {
     pub pictures: Vec<GatheredPicture>,
     #[serde(rename = "controversy")]
     pub controversies: Vec<Controversy>,
-    /// The `ASKS` of whoever asked. From 2 it says of `text` and `portrait`.
-    pub asks: u32,
+    /// Whether what is missing is known not to exist: metamuse knew who or what
+    /// was meant, and heard from every source.
+    pub certain: bool,
     /// The biography, or the album's description.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<Text>,
@@ -241,7 +243,6 @@ pub struct Portrait {
 impl Gathered {
     pub fn finished() -> Self {
         Self {
-            asks: ASKS,
             complete: true,
             ..Default::default()
         }
@@ -257,7 +258,7 @@ impl Gathered {
 
     /// Whether a missing text or photograph means that there is none.
     pub fn is_the_last_word(&self) -> bool {
-        self.complete && self.asks >= 2
+        self.complete && self.certain
     }
 
     /// Whether `other` holds the same, complete or not.
@@ -265,6 +266,7 @@ impl Gathered {
         self.reviews == other.reviews
             && self.pictures == other.pictures
             && self.controversies == other.controversies
+            && self.certain == other.certain
             && self.text == other.text
             && self.portrait == other.portrait
     }
@@ -365,6 +367,9 @@ struct GatheredLookup {
 #[serde(default)]
 struct GatheredEntity {
     mbid: Option<String>,
+    /// The sources that could not be asked. Absent from a metamuse before 0.9,
+    /// which does not say.
+    unavailable: Option<Vec<String>>,
     /// Of an artist.
     biographies: Vec<Text>,
     /// Of an album.
@@ -603,13 +608,22 @@ fn gathered_page(
     about: &[serde_json::Value],
     wait: Duration,
 ) -> Result<Vec<Gathered>, MetamuseError> {
-    let answer = ask::<GatheredAnswer>(
-        service,
-        &json!({ "query": query, "variables": {
-            "about": about,
-            "wait": u64::try_from(wait.min(HOLD).as_millis()).unwrap_or(0),
-        } }),
-    )?;
+    let put = |query: &str| {
+        ask::<GatheredAnswer>(
+            service,
+            &json!({ "query": query, "variables": {
+                "about": about,
+                "wait": u64::try_from(wait.min(HOLD).as_millis()).unwrap_or(0),
+            } }),
+        )
+    };
+    let answer = match put(query) {
+        // One from before 0.9.
+        Err(MetamuseError::Refused(why)) if why.contains("unavailable") => {
+            put(&query.replace("      unavailable\n", ""))
+        }
+        answer => answer,
+    }?;
     Ok(answer.found.into_iter().map(read_gathered).collect())
 }
 
@@ -619,7 +633,7 @@ fn read_gathered(lookup: GatheredLookup) -> Gathered {
         text: first_written(entity.biographies).or(first_written(entity.descriptions)),
         portrait: portrait(&entity.images).map(portrayed),
         mbid: entity.mbid,
-        asks: ASKS,
+        certain: entity.unavailable.is_some_and(|u| u.is_empty()),
         reviews: entity
             .reviews
             .into_iter()
@@ -924,6 +938,22 @@ fn credit(author: Option<String>, licence: Option<String>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blank_is_certain_only_where_every_source_answered() {
+        let read = |lookup| read_gathered(serde_json::from_value(lookup).unwrap());
+        let of = |entity, retry: Option<u64>| {
+            read(serde_json::json!({ "retryAfterMs": retry, "entity": entity }))
+        };
+        let certain = serde_json::json!({ "unavailable": [] });
+        assert!(of(certain.clone(), None).is_the_last_word());
+        assert!(!of(certain, Some(1000)).is_the_last_word());
+        let down = serde_json::json!({ "unavailable": ["Deezer"] });
+        assert!(!of(down, None).is_the_last_word());
+        // One that does not say, and one that does not know who is meant.
+        assert!(!of(serde_json::json!({}), None).is_the_last_word());
+        assert!(!of(serde_json::Value::Null, None).is_the_last_word());
+    }
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
 

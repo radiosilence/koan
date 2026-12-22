@@ -154,7 +154,7 @@ pub fn begin_gathered_era(conn: &Connection) -> Result<(), DbError> {
 
 /// Keep `gathered` as the latest about `uid`. True when that is news, which
 /// alone gives the row a new number: it says something else than what was
-/// held, answers a later question, or says that there is no more to come.
+/// held, or that there is no more to come.
 ///
 /// Nothing yet, from sources still to answer, is not news and replaces
 /// nothing: it records only that they were asked.
@@ -171,25 +171,15 @@ pub fn store_gathered(
     let nothing_yet = !gathered.complete && gathered.is_empty();
     let news = match &held {
         _ if nothing_yet => false,
-        Some(held) => {
-            !held.says_the_same(gathered)
-                || held.asks < gathered.asks
-                || (gathered.complete && !held.complete)
-        }
+        Some(held) => !held.says_the_same(gathered) || (gathered.complete && !held.complete),
         None => true,
     };
     if !news && held.is_some() {
         conn.prepare_cached(
-            "UPDATE gathered SET asked_at = ?3, complete = ?4, asks = ?5
+            "UPDATE gathered SET asked_at = ?3, complete = ?4, asks = ?5 || ':' || seq
               WHERE kind = ?1 AND uid = ?2",
         )?
-        .execute(params![
-            kind.as_str(),
-            uid,
-            now,
-            gathered.complete,
-            gathered.asks
-        ])?;
+        .execute(params![kind.as_str(), uid, now, gathered.complete, ASKS])?;
         return Ok(false);
     }
     let body = serde_json::to_string(gathered)
@@ -211,7 +201,7 @@ pub fn store_gathered(
     };
     conn.prepare_cached(
         "INSERT INTO gathered (kind, uid, body, complete, asked_at, seq, asks)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7 || ':' || ?6)
          ON CONFLICT(kind, uid) DO UPDATE SET
              body = excluded.body, complete = excluded.complete,
              asked_at = excluded.asked_at, seq = excluded.seq, asks = excluded.asks",
@@ -223,13 +213,13 @@ pub fn store_gathered(
         gathered.complete,
         now,
         seq,
-        gathered.asks
+        ASKS
     ])?;
     Ok(news)
 }
 
-/// The uids most due a question, at most `limit`: those never asked about,
-/// the latest added first, then those last asked an earlier question, unfinished since `unfinished`, and those
+/// The uids most due a question, at most `limit`: those never asked about, the
+/// latest added first, then those last asked an earlier question, unfinished since `unfinished`, and those
 /// whose answer may have been bettered since `finished`.
 pub fn gathered_due(
     conn: &Connection,
@@ -250,7 +240,8 @@ pub fn gathered_due(
             "SELECT e.uid FROM {table} e
                LEFT JOIN gathered g ON g.kind = ?1 AND g.uid = e.uid
               WHERE e.uid IS NOT NULL
-                AND (g.uid IS NULL OR g.asks < ?5 OR g.asked_at < IIF(g.complete, ?3, ?2))
+                AND (g.uid IS NULL OR g.asks IS NOT ?5 || ':' || g.seq
+                     OR g.asked_at < IIF(g.complete, ?3, ?2))
               ORDER BY g.uid IS NOT NULL, g.complete, g.asked_at, {added} DESC
               LIMIT ?4"
         ))?
@@ -289,9 +280,9 @@ pub fn note_gathered_asked(
 ) -> Result<(), DbError> {
     conn.prepare_cached(
         "INSERT INTO gathered (kind, uid, body, complete, asked_at, seq, asks)
-         VALUES (?1, ?2, '{}', 0, ?3, 0, ?4)
+         VALUES (?1, ?2, '{}', 0, ?3, 0, ?4 || ':0')
          ON CONFLICT(kind, uid) DO UPDATE SET
-             asked_at = excluded.asked_at, asks = excluded.asks",
+             asked_at = excluded.asked_at, asks = ?4 || ':' || gathered.seq",
     )?
     .execute(params![kind.as_str(), uid, now, ASKS])?;
     Ok(())
@@ -380,7 +371,7 @@ pub fn gathered_uid(
 pub fn gathered_cursor(conn: &Connection, url: &str) -> Result<Option<String>, DbError> {
     Ok(conn
         .prepare_cached(
-            "SELECT gathered_cursor FROM remote_servers WHERE url = ?1 AND gathered_asks >= ?2",
+            "SELECT gathered_cursor FROM remote_servers WHERE url = ?1 AND gathered_asks = ?2 || ':' || gathered_cursor",
         )?
         .query_row(params![url, ASKS], |r| r.get(0))
         .optional()?
@@ -396,7 +387,7 @@ pub fn set_gathered_cursor(
 ) -> Result<(), DbError> {
     conn.prepare_cached(
         "INSERT INTO remote_servers (url, username, gathered_cursor, gathered_asks)
-         VALUES (?1, ?2, ?3, ?4)
+         VALUES (?1, ?2, ?3, ?4 || ':' || ?3)
          ON CONFLICT(url) DO UPDATE SET
              gathered_cursor = excluded.gathered_cursor,
              gathered_asks = excluded.gathered_asks",
@@ -534,7 +525,6 @@ mod tests {
 
     fn saying(text: &str, complete: bool) -> Gathered {
         Gathered {
-            asks: ASKS,
             controversies: vec![Controversy {
                 heading: "H".into(),
                 text: text.into(),
@@ -544,6 +534,36 @@ mod tests {
             complete,
             ..Default::default()
         }
+    }
+
+    /// A build from before the text knows neither column, and leaves in them what
+    /// this one wrote beside something else.
+    #[test]
+    fn what_an_earlier_build_wrote_since_is_gone_over_again() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::create_tables(&conn).unwrap();
+        conn.execute("INSERT INTO artists (name, uid) VALUES ('Low', 'low')", [])
+            .unwrap();
+        let due = || gathered_due(&conn, GatheredKind::Artist, 500, 500, 9).unwrap();
+        store_gathered(&conn, GatheredKind::Artist, "low", &saying("x", true), 1000).unwrap();
+        set_gathered_cursor(&conn, "https://s", "u", Some("1:a")).unwrap();
+        assert_eq!(due(), [""; 0]);
+        let cursor = || gathered_cursor(&conn, "https://s").unwrap();
+        assert_eq!(cursor().as_deref(), Some("1:a"));
+        conn.execute_batch(
+            "INSERT INTO gathered (kind, uid, body, complete, asked_at, seq)
+             VALUES ('artist', 'low', '{}', 1, 1001, 2)
+             ON CONFLICT(kind, uid) DO UPDATE SET
+                 body = excluded.body, complete = excluded.complete,
+                 asked_at = excluded.asked_at, seq = excluded.seq;
+             INSERT INTO remote_servers (url, username, gathered_cursor)
+             VALUES ('https://s', 'u', '2:a')
+             ON CONFLICT(url) DO UPDATE SET gathered_cursor = excluded.gathered_cursor;",
+        )
+        .unwrap();
+        crate::db::schema::create_tables(&conn).unwrap();
+        assert_eq!(due(), ["low"]);
+        assert_eq!(cursor(), None);
     }
 
     /// Answers to an earlier question are asked for again, and kept until then.
@@ -560,21 +580,28 @@ mod tests {
         assert_eq!(due(), [""; 0]);
         conn.execute_batch(
             "ALTER TABLE gathered DROP COLUMN asks;
-             ALTER TABLE remote_servers DROP COLUMN gathered_asks;
-             UPDATE gathered SET body = json_remove(body, '$.asks');",
+             ALTER TABLE remote_servers DROP COLUMN gathered_asks;",
         )
         .unwrap();
         crate::db::schema::create_tables(&conn).unwrap();
         assert_eq!(due(), ["low"]);
-        let held = Gathered { asks: 0, ..held };
         let now = gathered_of(&conn, GatheredKind::Artist, "low").unwrap();
         assert_eq!(now, Some(held));
         // A copy reads its server's again from the beginning.
         assert_eq!(gathered_cursor(&conn, "https://s").unwrap(), None);
-        // The same said in answer to it is news: what it lacks, there is not.
-        let answer = saying("x", true);
-        assert!(store_gathered(&conn, GatheredKind::Artist, "low", &answer, 1001).unwrap());
-        assert!(!store_gathered(&conn, GatheredKind::Artist, "low", &answer, 1002).unwrap());
+        // That what it lacks does not exist is news.
+        let certain = Gathered {
+            certain: true,
+            ..saying("x", true)
+        };
+        let store = |now| store_gathered(&conn, GatheredKind::Artist, "low", &certain, now);
+        assert!(store(1001).unwrap());
+        assert!(!store(1002).unwrap());
+        assert_eq!(due(), [""; 0]);
+        // Refused, it has its turn all the same.
+        conn.execute("UPDATE gathered SET asks = 'x'", []).unwrap();
+        assert_eq!(due(), ["low"]);
+        note_gathered_asked(&conn, GatheredKind::Artist, "low", 1003).unwrap();
         assert_eq!(due(), [""; 0]);
         // What is a server's to ask about is not waited for here.
         conn.execute("DELETE FROM artists", []).unwrap();

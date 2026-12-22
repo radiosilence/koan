@@ -27,6 +27,8 @@ use crate::{album_info, artist_info};
 const UNFINISHED_AGAIN: Duration = Duration::from_secs(15 * 60);
 /// It does not say when a finished answer has since been bettered.
 const FINISHED_AGAIN: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// Nor does it renew before this an answer that some source is missing from.
+const UNCERTAIN_AGAIN: Duration = Duration::from_secs(6 * 60 * 60);
 /// Between one large question and the next.
 const PACE: Duration = Duration::from_secs(1);
 /// After metamuse failed to answer.
@@ -309,7 +311,13 @@ fn ask(
         rusqlite::Transaction::new_unchecked(&db.conn, rusqlite::TransactionBehavior::Immediate)?;
     let (mut news, mut awaited, mut replaced) = (false, false, false);
     for (uid, gathered) in answers {
-        if store::store_gathered(&tx, kind, &uid, &gathered, now)? {
+        // As though asked long enough ago to fall due with the finished ones.
+        let asked_at = if gathered.complete && !gathered.certain {
+            now - (FINISHED_AGAIN - UNCERTAIN_AGAIN).as_secs() as i64
+        } else {
+            now
+        };
+        if store::store_gathered(&tx, kind, &uid, &gathered, asked_at)? {
             news = true;
             replaced |= super::keep_text(&tx, kind, &uid, &gathered, now)?;
             awaited |= WANTED.lock().0.contains_key(&(kind, uid.clone()));

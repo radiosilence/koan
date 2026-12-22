@@ -892,15 +892,13 @@ const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
     // How far this copy has read what the server gathered; see
     // `queries::gathered`.
     ("remote_servers", "gathered_cursor", "TEXT"),
-    // The `metamuse::ASKS` of the build that read that far: a later one starts
-    // over, for what this one passed over.
-    (
-        "remote_servers",
-        "gathered_asks",
-        "INTEGER NOT NULL DEFAULT 0",
-    ),
-    // The `metamuse::ASKS` each was last asked by.
-    ("gathered", "asks", "INTEGER NOT NULL DEFAULT 0"),
+    // The `metamuse::ASKS` it was read with and the cursor itself, as
+    // `asks:cursor`. Another build moves the one and not the other, and what it
+    // passed over is read again.
+    ("remote_servers", "gathered_asks", "TEXT"),
+    // The `metamuse::ASKS` a row was last asked by and its `seq`, as `asks:seq`,
+    // for the same reason.
+    ("gathered", "asks", "TEXT"),
     // OAuth grants, for reuse detection; see `queries::auth::revoke_replayed_grant`.
     ("refresh_tokens", "grant_id", "TEXT"),
     ("refresh_tokens", "client_name", "TEXT"),

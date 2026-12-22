@@ -162,7 +162,7 @@ What the server's metamuse has gathered about any artist or album: the biography
 | `controversy` | `heading`, `text`, `source` and `url` |
 | `text` | The biography, or the album's description: `text`, `source` and `url`. Absent where there is none |
 | `portrait` | The photograph that heads an artist's page: `url` and `credit`. Absent where there is none |
-| `asks` | Which parts the answer speaks of. From `2` it speaks of `text` and `portrait`: with `complete` true, one that is missing is known not to exist, and a client drops the one it holds. Lower or absent, it says nothing of them, and a client keeps what it has |
+| `certain` | With `complete`, whether every source could be asked and what is missing is known not to exist. A client then drops a `text` or `portrait` it holds and the answer lacks. Where it is `false` or absent, a client keeps what it has |
 
 The lists are empty, `text` and `portrait` absent, and `complete` true, on a server with no metamuse. The addresses are the sources' own, so a client fetches a picture from where it is published.
 

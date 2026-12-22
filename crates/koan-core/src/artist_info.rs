@@ -1169,8 +1169,9 @@ pub(crate) fn photo_replaced() {
 
 /// Keep the biography and photograph among what was gathered. The last word
 /// stands as it is, blanks included: what is held may be of somebody else by
-/// the same name. Until then it only fills gaps, since a better source may yet
-/// answer, and a lookup is still due. True as for `replace`.
+/// the same name. A finished answer that is not takes nothing away. An
+/// unfinished one only fills gaps, since a better source may yet answer, and a
+/// lookup is still due. True as for `replace`.
 pub(crate) fn keep_gathered(
     conn: &Connection,
     artist_id: i64,
@@ -1188,11 +1189,12 @@ pub(crate) fn keep_gathered(
         bio_url: text.map(|t| t.url.clone()).filter(|url| !url.is_empty()),
         image_url: portrait.map(|p| p.url.clone()),
         image_credit: portrait.map(|p| p.credit.clone()),
-        fetched_at: if last_word { now } else { 0 },
+        fetched_at: if gathered.complete { now } else { 0 },
     };
     let info = match &held {
-        Some(held) if !last_word => held.clone().or(Some(&found)),
-        _ => found,
+        _ if last_word => found,
+        Some(held) if !gathered.complete => held.clone().or(Some(&found)),
+        held => found.or(held.as_ref()),
     };
     replace(conn, artist_id, held.as_ref(), &info)
 }
@@ -1295,7 +1297,7 @@ mod tests {
                 source: "S".into(),
                 url: "https://s".into(),
             }),
-            asks: metamuse::ASKS,
+            certain: true,
             ..Default::default()
         };
         assert!(!keep_gathered(&conn, 1, &gathered, 2).unwrap());
@@ -1309,7 +1311,15 @@ mod tests {
         assert!(!keep_gathered(&conn, 1, &silent, 2).unwrap());
         assert_eq!(cached(&conn, 1).unwrap(), Some(held));
 
+        // Finished, with a source that could not be asked: takes nothing away.
         gathered.complete = true;
+        gathered.certain = false;
+        keep_gathered(&conn, 1, &gathered, 2).unwrap();
+        let now = cached(&conn, 1).unwrap().unwrap();
+        assert_eq!(now.bio.as_deref(), Some("A trio."));
+        assert_eq!(now.image_url.as_deref(), Some("https://n/photo"));
+
+        gathered.certain = true;
         assert!(
             keep_gathered(&conn, 1, &gathered, 2).unwrap(),
             "photo let go"
@@ -1318,8 +1328,52 @@ mod tests {
         assert_eq!(now.bio.as_deref(), Some("A trio."));
         assert_eq!((now.image_url, now.image_credit), (None, None));
 
-        keep_gathered(&conn, 1, &metamuse::Gathered::finished(), 3).unwrap();
+        gathered.text = None;
+        keep_gathered(&conn, 1, &gathered, 3).unwrap();
         assert!(cached(&conn, 1).unwrap().unwrap().is_empty());
+    }
+
+    /// A photograph put right on the server replaces the wrong one here, and the
+    /// file kept of it.
+    #[test]
+    fn a_new_portrait_replaces_the_photograph_and_its_file() {
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::create_tables(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO artists (id, name, uid) VALUES (1, 'Low', 'low-portrait')",
+            [],
+        )
+        .unwrap();
+        let of = |url: &str| metamuse::Gathered {
+            portrait: Some(metamuse::Portrait {
+                url: url.into(),
+                credit: "P".into(),
+            }),
+            complete: true,
+            ..Default::default()
+        };
+        keep_gathered(&conn, 1, &of("https://wrong"), 1).unwrap();
+        keep("low-portrait", "https://wrong", b"wrong");
+        assert!(keep_gathered(&conn, 1, &of("https://right"), 2).unwrap());
+        let now = cached(&conn, 1).unwrap().unwrap().image_url.unwrap();
+        assert_eq!(now, "https://right");
+        let evicted: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM art_evictions WHERE kind = 'artist' AND id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(evicted, 1, "what windows drew is let go");
+        assert_eq!(kept("low-portrait", &now), None, "the old file is not it");
+        assert_eq!(unkept(&conn, false).unwrap(), [1], "for the walk to fetch");
+        keep("low-portrait", &now, b"right");
+        assert_eq!(kept("low-portrait", "https://wrong"), None);
     }
 
     /// A lookup that began before a finished answer was stored ends after it.
@@ -1347,7 +1401,7 @@ mod tests {
                 url: "https://s".into(),
             }),
             complete,
-            asks: metamuse::ASKS,
+            certain: true,
             ..Default::default()
         };
         keep_gathered(&db.conn, 1, &gathered("finished", true), 101).unwrap();

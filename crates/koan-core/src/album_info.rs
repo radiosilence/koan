@@ -286,8 +286,8 @@ fn keep_found(
 }
 
 /// Keep the description among what was gathered. The last word stands as it is,
-/// none included. Until then a better source may yet answer: it replaces none
-/// that is held, and a lookup is still due.
+/// none included. An unfinished answer replaces none that is held, since a
+/// better source may yet answer, and a lookup is still due.
 pub(crate) fn keep_gathered(
     conn: &Connection,
     album_id: i64,
@@ -295,10 +295,9 @@ pub(crate) fn keep_gathered(
     now: i64,
 ) -> rusqlite::Result<()> {
     let last_word = gathered.is_the_last_word();
-    if !last_word
-        && (gathered.text.is_none()
-            || cached(conn, album_id)?.is_some_and(|held| held.about.is_some()))
-    {
+    let may_replace =
+        gathered.complete || cached(conn, album_id)?.is_none_or(|held| held.about.is_none());
+    if !last_word && (gathered.text.is_none() || !may_replace) {
         return Ok(());
     }
     let text = gathered.text.as_ref();
@@ -306,7 +305,7 @@ pub(crate) fn keep_gathered(
         about: text.map(|t| t.text.clone()),
         url: text.map(|t| t.url.clone()),
         source: text.map(|t| t.source.clone()),
-        fetched_at: if last_word { now } else { 0 },
+        fetched_at: if gathered.complete { now } else { 0 },
     };
     store(conn, album_id, &info)
 }
