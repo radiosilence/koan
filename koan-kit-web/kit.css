@@ -33,6 +33,11 @@
     @apply text-brand hover:underline;
   }
 
+  /* A finger has no hover to say where it is, so a press shows as it is made, whatever becomes of it. */
+  a:not(.button):active {
+    @apply opacity-60;
+  }
+
   p {
     @apply my-[1em];
   }
@@ -661,6 +666,7 @@
   }
 
   .busy:is(button, .button, a)::after,
+  a[aria-busy="true"]::after,
   form[aria-busy="true"]:not([data-kit-selection]) button[type="submit"]:is(:focus, :not(:has(~ button[type="submit"]), button[type="submit"] ~ *))::after,
   .spinner,
   .status.busy::before,
@@ -685,6 +691,27 @@
   .busy:is(button, .button),
   form[aria-busy="true"]:not([data-kit-selection]) button[type="submit"]:is(:focus, :not(:has(~ button[type="submit"]), button[type="submit"] ~ *)) {
     @apply cursor-progress;
+  }
+
+  /* A link whose page is on its way, which askamastar says of the one that was pressed: what it holds fades and the ensō
+   * turns over the middle of it, so nothing moves in a bar, a tile or a row. The fill rather than the colour, which a
+   * link's own classes say. */
+  a[aria-busy="true"] {
+    @apply relative cursor-progress;
+    -webkit-text-fill-color: color-mix(in srgb, currentColor 30%, transparent);
+  }
+
+  a[aria-busy="true"] :is(.artwork, .icon) {
+    @apply opacity-40;
+  }
+
+  a[aria-busy="true"]::after {
+    content: "";
+    @apply absolute inset-0 m-auto size-[1.4em] bg-ink;
+  }
+
+  a[aria-busy="true"]:has(.artwork)::after {
+    @apply size-8;
   }
 
   /* The spinner standing alone: at the size of the text beside it, two lines tall for a wait that fills a region, or
