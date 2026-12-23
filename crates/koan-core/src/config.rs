@@ -1708,13 +1708,17 @@ pub fn layer_of(path: &str) -> Layer {
     }
 }
 
-/// Mtimes of the two files `figment()` layers. Keyed on these so a config
+/// When a file was written and how long it is. Emptying a file and writing it
+/// can fall into one tick of the filesystem's clock.
+type FileStamp = (Option<SystemTime>, u64);
+
+/// Stamps of the two files `figment()` layers. Keyed on these so a config
 /// edited by hand is picked up without koan being told about it; `KOAN_*` env
 /// vars are not tracked, since they are fixed for the life of the process.
-/// Which directory, and its two files' mtimes. The directory is part of it:
+/// Which directory, and its two files' stamps. The directory is part of it:
 /// two directories' files can share an mtime, and a read in one must never
 /// be served what was read in the other.
-type ConfigStamp = (PathBuf, Option<SystemTime>, Option<SystemTime>);
+type ConfigStamp = (PathBuf, Option<FileStamp>, Option<FileStamp>);
 
 type CachedConfig = Option<(ConfigStamp, Arc<Config>)>;
 
@@ -1733,9 +1737,9 @@ fn config_stamp() -> ConfigStamp {
 }
 
 /// A file that does not exist stamps as `None`, so creating one is a change.
-fn stamp_of(base: &Path, local: &Path) -> (Option<SystemTime>, Option<SystemTime>) {
-    let mtime = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
-    (mtime(base), mtime(local))
+fn stamp_of(base: &Path, local: &Path) -> (Option<FileStamp>, Option<FileStamp>) {
+    let stamp = |p: &Path| fs::metadata(p).ok().map(|m| (m.modified().ok(), m.len()));
+    (stamp(base), stamp(local))
 }
 
 impl Config {
@@ -3290,6 +3294,22 @@ fps = 30
             stamp_of(&base, &local),
             "a config edited by hand has to be picked up"
         );
+    }
+
+    #[test]
+    fn a_file_written_in_the_tick_that_emptied_it_has_another_stamp() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("config.toml");
+        let local = dir.path().join("config.local.toml");
+        fs::write(&base, "").unwrap();
+        let emptied = fs::metadata(&base).unwrap().modified().unwrap();
+        let before = stamp_of(&base, &local);
+
+        fs::write(&base, "[playback]\ntarget_fps = 30\n").unwrap();
+        let file = fs::File::options().write(true).open(&base).unwrap();
+        file.set_modified(emptied).unwrap();
+
+        assert_ne!(before, stamp_of(&base, &local));
     }
 
     #[test]
