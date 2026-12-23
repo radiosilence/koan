@@ -169,7 +169,7 @@ pub(super) async fn respond(
     whole(s, user, section, body, &url)
 }
 
-fn whole(s: &UiState, user: &AuthUser, section: Section, mut body: Body, url: &str) -> Response {
+fn whole(s: &UiState, user: &AuthUser, section: Section, body: Body, url: &str) -> Response {
     let signals = page_signals(url);
     let layout = Layout {
         base: s.base(),

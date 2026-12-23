@@ -199,8 +199,11 @@ fn routes(state: UiState) -> axum::Router {
         .route(p::TOTP, post(account::two_step::begin_totp))
         .route(p::TOTP_CONFIRM, post(account::two_step::confirm_totp))
         .route(p::TOTP_REMOVE, post(account::two_step::remove_totp))
-        .route(p::SECURITY_KEYS, post(account::two_step::finish_key))
-        .route(p::SECURITY_KEYS_BEGIN, post(account::two_step::begin_key))
+        .route(p::SECURITY_KEYS, post(account::two_step::keys::finish_key))
+        .route(
+            p::SECURITY_KEYS_BEGIN,
+            post(account::two_step::keys::begin_key),
+        )
         .route(p::SECURITY_KEY_REMOVE, post(account::two_step::remove_key))
         .route(
             p::RECOVERY_CODES,
@@ -221,9 +224,9 @@ fn routes(state: UiState) -> axum::Router {
             p::USERS,
             get(page::serve::<users::Users>).post(users::create),
         )
-        .route(p::USER_INVITE, post(users::invite))
-        .route(p::USER_PASSWORD, post(users::set_password))
-        .route(p::USER_PASSWORD_FORM, post(users::password_form))
+        .route(p::USER_INVITE, post(users::invites::invite))
+        .route(p::USER_PASSWORD, post(users::password::set_password))
+        .route(p::USER_PASSWORD_FORM, post(users::password::password_form))
         .route(p::USER_ROLE, post(users::set_role))
         .route(p::USER_DELETE, post(users::delete))
         .route(p::USER_TWO_STEP_REMOVE, post(users::remove_second_factor))
