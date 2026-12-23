@@ -98,7 +98,7 @@ fn reason(job: &Job) -> String {
 /// Starts a scan, or joins the one of the same kind that runs.
 #[post("/library/scan")]
 pub(in crate::ui) struct Rescan {
-    #[serde(default, deserialize_with = "crate::ui::parts::browse::flag")]
+    #[default(false)]
     reread: bool,
 }
 
@@ -190,7 +190,7 @@ mod tests {
             "{}",
             r.body
         );
-        send(&f.app, scan(&admin, "reread=1")).await;
+        send(&f.app, scan(&admin, "reread=true")).await;
         settled().await;
         let r = send(&f.app, library(&admin)).await;
         assert!(
