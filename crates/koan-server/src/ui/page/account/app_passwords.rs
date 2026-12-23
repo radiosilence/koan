@@ -6,7 +6,7 @@ use koan_core::db::connection::DbError;
 use koan_core::db::queries::app_passwords::{self, CreateAppPasswordError};
 use rusqlite::Connection;
 
-use super::credentials::{Credential, Credentials, Kind, named};
+use super::credentials::{Credential, Credentials, Kind, Listed, named};
 use crate::ui::cx::{Cx, Failed};
 
 const KIND: Kind = Kind {
@@ -25,19 +25,18 @@ const KIND: Kind = Kind {
 
 /// `user`'s app passwords.
 pub(super) fn section(conn: &Connection, user: i64) -> Result<Credentials, DbError> {
+    Ok(Credentials::new(list(conn, user)?, None))
+}
+
+fn list(conn: &Connection, user: i64) -> Result<Listed, DbError> {
     let passwords = app_passwords::list_app_passwords(conn, user)?.into_iter();
-    Ok(Credentials {
-        of: &KIND,
-        rows: passwords
-            .map(|p| Credential {
-                id: p.id,
-                name: p.name,
-                created: p.created_at,
-                used: p.last_used_at,
-            })
-            .collect(),
-        made: None,
-    })
+    let rows = passwords.map(|p| Credential {
+        id: p.id,
+        name: p.name,
+        created: p.created_at,
+        used: p.last_used_at,
+    });
+    Ok(Listed::new(&KIND, rows))
 }
 
 #[post("/account/app-passwords")]
@@ -53,9 +52,8 @@ pub(in crate::ui) async fn create(
     let made = cx.act(move |db, cx| {
         let user = cx.user.user_id;
         let key = koan_core::auth::app_password_key(&cx.ui.auth.private_pem);
-        let made = app_passwords::create_app_password(&db.conn, &key, user, &name);
-        let (_, password) = made?;
-        Ok(section(&db.conn, user)?.made(password))
+        let made = app_passwords::create_app_password(&db.conn, &key, user, &name)?;
+        Ok(Credentials::new(list(&db.conn, user)?, Some(made)))
     });
     made.await
 }
@@ -68,11 +66,11 @@ pub(in crate::ui) struct RevokeAppPassword {
 pub(in crate::ui) async fn revoke(
     cx: Cx,
     RevokeAppPassword { id }: RevokeAppPassword,
-) -> Result<Credentials, Failed> {
+) -> Result<Listed, Failed> {
     let left = cx.act(move |db, cx| {
         let user = cx.user.user_id;
         app_passwords::revoke_app_password(&db.conn, id, user)?;
-        Ok(section(&db.conn, user)?)
+        Ok(list(&db.conn, user)?.without(id))
     });
     left.await
 }
