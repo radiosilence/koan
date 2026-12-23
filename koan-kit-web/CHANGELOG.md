@@ -5,6 +5,7 @@
 ### Fixed
 
 - **The ensō of a pressed link is by its words where the link is as wide as its row.** It turned over the middle of the row, away from them. A link that centres its words at any width, as a tab bar's do, sets `--busy-at: 50%`.
+- **A post that nothing answers leaves no uncaught error in the browser's console.** The page says it already.
 
 ## 0.29.1
 

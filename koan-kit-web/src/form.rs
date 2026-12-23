@@ -161,10 +161,13 @@ impl fmt::Display for FormAttrs<'_, '_> {
         if form.datastar {
             // A form left invalid would start a request Datastar abandons unsettled, keeping its submit busy for good;
             // one marked novalidate is the server's to check, as Datastar's own form fetch has it.
-            let options = form.method.options("contentType: 'form'", form.busy());
             let request = format!(
-                "(el.noValidate || el.checkValidity()) && {}(el.getAttribute('action'){options})",
-                form.method.action()
+                "(el.noValidate || el.checkValidity()) && {}",
+                form.method.ask(
+                    "el.getAttribute('action')",
+                    "contentType: 'form'",
+                    form.busy()
+                )
             );
             write!(
                 f,
@@ -195,7 +198,7 @@ mod tests {
         );
         assert!(
             attrs.contains(
-                "data-on:submit=\"(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0})\""
+                "data-on:submit=\"(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() => {})\""
             ),
             "{attrs}"
         );

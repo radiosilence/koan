@@ -281,7 +281,8 @@ fn what_a_control_asks_for_is_sent_once_and_its_failure_said() {
     let scenario = r"async (kit, wait) => {
         const fetch = window.fetch;
         window.fetch = (at, options) => fetch(AT + new URL(at, 'http://page').pathname, options);
-        const flash = document.getElementById('flash'), yes = 'dialog[open] > header button:last-child', seen = [];
+        const flash = document.getElementById('flash'), yes = 'dialog[open] > header button:last-child', seen = [], thrown = [];
+        addEventListener('unhandledrejection', event => thrown.push(String(event.reason)));
         for (const [id, inside] of [['save'], ['rename'], ['tidy'], ['ban', yes], ['clear', yes], ['add', yes], ['add', '#look']]) {
             flash.replaceChildren();
             document.getElementById(id).click();
@@ -294,13 +295,13 @@ fn what_a_control_asks_for_is_sent_once_and_its_failure_said() {
             seen.push([why().checkVisibility() && why().textContent.trim(), button.disabled || button.classList.contains('busy')]);
             sheet?.close();
         }
-        return seen;
+        return [seen, thrown];
     }"
     .replace("AT", &json!(at).to_string());
     let Some(seen) = run(&scenario) else {
         return;
     };
-    assert_eq!(seen, json!(vec![json!(["It is gone.", false]); 7]));
+    assert_eq!(seen, json!([vec![json!(["It is gone.", false]); 7], []]));
     let posts: Vec<String> = posts.try_iter().collect();
     let asked = ["/save", "/name", "/tidy", "/ban", "/clear", "/add", "/look"];
     assert_eq!(posts, asked);
