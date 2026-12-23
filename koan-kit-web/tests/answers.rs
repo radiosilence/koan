@@ -25,33 +25,40 @@ struct Page {
     datastar: &'static str,
 }
 
-/// Presses `button`, and the last in the head of the sheet that opens if one does, with every request answered by `event`.
-/// Says if that is still open, what went wrong according to it, and what is said over the page.
+/// What is last in the head of the sheet that is open.
+const ANSWER: &str = "dialog[open] > header button:last-child";
+
+/// Presses `button`, and the sheet's answer if one opens, with every request answered by `event`. Says if the sheet is still
+/// open, what went wrong according to it, and what is said over the page.
 fn pressed(button: &str, event: &str) -> Option<Value> {
-    then_pressed(button, "dialog[open] > header button:last-child", event)
+    then_pressed(button, &[(ANSWER, event)])
 }
 
-/// The same, with the button that `inside` finds pressed in the sheet.
-fn then_pressed(button: &str, inside: &str, event: &str) -> Option<Value> {
+/// The same, with each of `then` pressed in the sheet in its turn and answered by the event beside it.
+fn then_pressed(button: &str, then: &[(&str, &str)]) -> Option<Value> {
     let scenario = r"async kit => {
         // As askamastar's body does with the error that comes in an event.
         document.addEventListener('datastar-fetch', ({detail}) => detail.type == 'datastar-failed' && (detail.type = 'error'), true);
-        window.fetch = async () => new Response(EVENT, {headers: {'content-type': 'text/event-stream'}});
+        const then = THEN;
+        let answer = then[0][1];
+        window.fetch = async () => new Response(answer, {headers: {'content-type': 'text/event-stream'}});
         const wait = async until => { for (let i = 0; i < 200 && !until(); i++) await kit.settle(); };
         // Until Datastar has begun: the question's yes waits to be asked.
         await wait(() => document.querySelector('#kit-confirm > header button:last-child').disabled);
         document.getElementById(BUTTON).click();
-        await wait(() => document.querySelector(INSIDE)?.disabled === false);
+        await wait(() => document.querySelector(then[0][0])?.disabled === false);
         const sheet = document.querySelector('dialog[open]');
-        document.querySelector(INSIDE)?.click();
-        await wait(() => false);
+        for (const [inside, event] of then) {
+            answer = event;
+            document.querySelector(inside)?.click();
+            await wait(() => false);
+        }
         const wrong = sheet?.querySelector(':scope > .notice:not([hidden])')?.textContent ?? null;
         const said = document.getElementById('flash').firstElementChild;
         return [!!sheet?.open, wrong, said && [said.className, said.textContent]];
     }"
-    .replace("EVENT", &json!(event).to_string())
-    .replace("BUTTON", &json!(button).to_string())
-    .replace("INSIDE", &json!(inside).to_string());
+    .replace("THEN", &json!(then).to_string())
+    .replace("BUTTON", &json!(button).to_string());
     let page = Page {
         datastar: script::SOURCE,
     };
@@ -111,8 +118,8 @@ fn a_sheet_closes_once_its_action_is_done() {
 #[test]
 fn a_sheet_says_why_what_was_asked_from_inside_it_failed() {
     let failed = "event: datastar-failed\ndata: status 422\ndata: text <b> is no link\n\n";
-    for inside in ["dialog[open] > header button:last-child", "#look"] {
-        let Some(seen) = then_pressed("add", inside, failed) else {
+    for inside in [ANSWER, "#look"] {
+        let Some(seen) = then_pressed("add", &[(inside, failed)]) else {
             return;
         };
         assert_eq!(seen, json!([true, "<b> is no link", null]), "{inside}");
@@ -123,7 +130,17 @@ fn a_sheet_says_why_what_was_asked_from_inside_it_failed() {
 #[test]
 fn a_sheet_stays_for_a_button_of_its_body() {
     let went = "event: datastar-go\ndata: to /\n\n";
-    let Some(seen) = then_pressed("add", "#look", went) else {
+    let Some(seen) = then_pressed("add", &[("#look", went)]) else {
+        return;
+    };
+    assert_eq!(seen, json!([true, null, null]));
+}
+
+#[test]
+fn what_went_wrong_in_a_sheet_goes_as_something_else_is_asked() {
+    let failed = "event: datastar-failed\ndata: status 422\ndata: text That is no link.\n\n";
+    let went = "event: datastar-go\ndata: to /\n\n";
+    let Some(seen) = then_pressed("add", &[(ANSWER, failed), ("#look", went)]) else {
         return;
     };
     assert_eq!(seen, json!([true, null, null]));
