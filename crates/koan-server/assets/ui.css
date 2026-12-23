@@ -1781,19 +1781,19 @@
   }
   .transfer > p {
     margin: 0px;
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: calc(var(--spacing) * 1.5);
+    display: grid;
+    column-gap: calc(var(--spacing) * 3);
     font-size: var(--text-meta);
     line-height: var(--tw-leading, var(--text-meta--line-height));
     color: var(--muted);
     --tw-numeric-spacing: tabular-nums;
     font-variant-numeric: var(--tw-ordinal,) var(--tw-slashed-zero,) var(--tw-numeric-figure,) var(--tw-numeric-spacing,) var(--tw-numeric-fraction,);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), max-content));
   }
-  .transfer > p > span:empty {
+  .transfer > p > span:not(:has(:not(:empty))) {
     display: none;
   }
-  .transfer > p > span:not(:empty) ~ span:not([data-kit-of])::before {
+  .transfer [data-kit-left]:not(:empty)::before {
     content: "· ";
   }
   :root {
