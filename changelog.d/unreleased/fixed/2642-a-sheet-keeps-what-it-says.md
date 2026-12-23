@@ -1,0 +1,1 @@
+- **A sheet keeps what it says went wrong when it was closed and opened again just before.** On a slow device the words of a new failure could disappear as soon as they were shown.

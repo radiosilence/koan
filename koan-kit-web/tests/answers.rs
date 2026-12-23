@@ -186,9 +186,8 @@ fn what_went_wrong_in_a_sheet_goes_as_something_else_is_asked() {
 /// A browser says `close` with a later frame, by when the sheet may be open again and have failed at something else.
 #[test]
 fn what_went_wrong_in_a_sheet_goes_as_it_closes_and_not_later() {
-    let failed = "event: datastar-failed\ndata: status 422\ndata: text That is no link.\n\n";
     let scenario = r"async (kit, wait) => {
-        window.fetch = async () => new Response(FAILED, {headers: {'content-type': 'text/event-stream'}});
+        window.fetch = async () => { throw new TypeError('nothing answers'); };
         const sheet = document.getElementById('adds'), why = sheet.querySelector(':scope > .notice');
         const fails = async () => {
             document.getElementById('add').click();
@@ -202,9 +201,8 @@ fn what_went_wrong_in_a_sheet_goes_as_it_closes_and_not_later() {
         const gone = why.hidden, second = await fails();
         sheet.dispatchEvent(new Event('close'));
         return [first, gone, second, why.checkVisibility()];
-    }"
-    .replace("FAILED", &json!(failed).to_string());
-    let Some(seen) = run(&scenario) else {
+    }";
+    let Some(seen) = run(scenario) else {
         return;
     };
     assert_eq!(seen, json!([true, true, true, true]));
