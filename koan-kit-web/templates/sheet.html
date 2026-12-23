@@ -1,6 +1,6 @@
 {#- A sheet: named by its title, closed by its header's button through commandfor, a press outside it or Escape, and kept
     above an on-screen keyboard. One that loads empties its body, shows the ensō and reads it again each time a button
-    opens it; its actions, in its head, are hidden until the body arrives, and it closes if the read fails, leaving the failure to
+    opens it, and as Datastar starts if a button has by then, which the browser sees to by itself; its actions, in its head, are hidden until the body arrives, and it closes if the read fails, leaving the failure to
     the flash region. A server it cannot reach is tried once more, not for the minutes Datastar's retries would
     take, since the person is waiting on the sheet. Opening focuses what the body marks `autofocus`, or else the button that
     closes it, or else the title: never an action, which a stray Enter would press.
@@ -8,8 +8,8 @@
     What is asked from inside it is answered inside it, since a flash is under the dimmed page: an error's words show beneath
     its head until something else is asked, or it closes. It closes by itself once the answer to one of its actions says where to go or what was done,
     and the form that action sent is as it was. -#}
-<dialog class="sheet{{ attrs.classes() }}" closedby="any" aria-labelledby="{{ attrs.id() }}-title"{{ attrs }} data-init="{{ crate::sheet::KEYBOARD_INSET }}"
-{%- if let Some(url) = loads.present() %} data-url="{{ url }}" data-on:command="evt.command == 'show-modal' &amp;&amp; (s => (s.replaceChildren(), s.ariaBusy = 'true', @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(':scope > section'))"{% endif %}
+<dialog class="sheet{{ attrs.classes() }}" closedby="any" aria-labelledby="{{ attrs.id() }}-title"{{ attrs }} data-init="{{ crate::sheet::KEYBOARD_INSET }}{% if !loads.is_empty() %}, el.open &amp;&amp; {{ crate::sheet::READ }}{% endif %}"
+{%- if let Some(url) = loads.present() %} data-url="{{ url }}" data-on:command="evt.command == 'show-modal' &amp;&amp; {{ crate::sheet::READ }}"{% endif %}
   data-on:close="el.querySelector(':scope > .notice').hidden = true"
   data-on:datastar-fetch="(({type, el: from, argsRaw}) => from === el ? ['error', 'retries-failed'].includes(type) &amp;&amp; el.close() : from?.closest?.('dialog') === el &amp;&amp; (type == 'started' ? el.querySelector(':scope > .notice').hidden = true : type == 'error' &amp;&amp; argsRaw.text ? {{ crate::sheet::FAILED }} : ['datastar-go', 'datastar-said'].includes(type) &amp;&amp; from.closest('dialog > header') &amp;&amp; (from.form?.reset(), el.close())))(evt.detail)">
   <header class="frost">

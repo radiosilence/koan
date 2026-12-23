@@ -29,6 +29,9 @@ pub(crate) const CONFIRM_ID: &str = "kit-confirm";
 /// every pan.
 pub(crate) const KEYBOARD_INSET: &str = "(r => !r || r._kitkeyboard || (r._kitkeyboard = () => (n => n != r._kitinset && (r._kitinset = n, r.style.setProperty('--keyboard-inset', n + 'px')))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener('resize', r._kitkeyboard), visualViewport.addEventListener('scroll', r._kitkeyboard), r._kitkeyboard()))(window.visualViewport && document.documentElement)";
 
+/// Has a sheet that loads read its body, in place of what it had.
+pub(crate) const READ: &str = "(s => (s.replaceChildren(), s.ariaBusy = 'true', @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(':scope > section'))";
+
 /// Shows the words of the answer that failed in the sheet it was asked from, as text.
 pub(crate) const FAILED: &str = "(why => (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(':scope > .notice'))";
 
