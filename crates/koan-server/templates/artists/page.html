@@ -1,12 +1,12 @@
 {% extends "frame.html" %}
 {% import "parts/macros.html" as m %}
 {% block main %}
-<h1>Artists</h1>{% if filtered %}<p class="mt-0 mb-3.5 text-muted">{{ artists.len() }} {% if artists.len() == 1 %}artist{% else %}artists{% endif %}</p>{% endif %}{{ toolbar }}
+<h1>Artists</h1>{% if let Some(found) = found %}<p class="mt-0 mb-3.5 text-muted">{{ self.counted(found) }}</p>{% endif %}{{ toolbar }}
 {%- if artists.is_empty() %}
 {{ kit::Empty::new("No artists match.").icon(crate::icon::ARTIST) }}
 {%- else %}
 <ul>
 {%- for a in artists %}{% call m::list_row(Artist::at(a.id), a.name, self.albums(a)) %}{% endcall %}{% endfor %}
-</ul>
+</ul>{% call m::more(more) %}{% endcall %}
 {%- endif %}
 {% endblock %}
