@@ -74,10 +74,11 @@ async fn opening_a_page_reads_it_and_no_more() {
     let asked = asked(&f);
     // The filters' choices are read once for as long as the library stays as it is.
     open(&f, &asked, "/albums").await;
+    // A stream is asked for as a page is, so the gate reads whose it is.
     for (at, [loaded, followed]) in [
         ("/albums".to_owned(), [9, 0]),
-        (format!("/album/{}", f.album_id), [11, 0]),
-        (format!("/artist/{artist}"), [12, 0]),
+        (format!("/album/{}", f.album_id), [11, 1]),
+        (format!("/artist/{artist}"), [12, 1]),
     ] {
         assert_eq!(open(&f, &asked, &at).await, [loaded, followed], "{at}");
     }
