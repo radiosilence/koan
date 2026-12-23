@@ -291,24 +291,60 @@ async fn with_auth_off_everything_is_open() {
 #[tokio::test]
 async fn under_a_path_every_address_on_a_page_has_it() {
     let f = setup_at(true, Some("https://koan.test/koan/"));
-    for at in ["/koan/albums", "/albums"] {
-        let r = send(&f.app, authed(&f.state, at).body(Body::empty()).unwrap()).await;
-        assert_eq!(r.status, StatusCode::OK, "{at}");
-        for name in ["href", "src", "action", "data-renew"] {
-            for address in r.body.split(&format!(" {name}=\"")).skip(1) {
+    let (album, track) = (f.album_id, f.track_id);
+    let (artist, list, boss) = {
+        let db = Database::open(f.state.pool.path()).unwrap();
+        let of = queries::tracks_by_ids(&db.conn, &[track]).unwrap()[0].artist_id;
+        let boss = queries::auth::create_user(&db.conn, "boss", "sesame", Role::Admin).unwrap();
+        queries::add_favourite(&db.conn, boss, track).unwrap();
+        queries::record_play(&db.conn, boss, track, None).unwrap();
+        let list = queries::create_playlist(&db.conn, boss, "Evening", None).unwrap();
+        (of.unwrap(), list, boss)
+    };
+    let boss = auth::mint_access_token(&f.state.private_pem, boss, "boss", Role::Admin, 900);
+    let boss = format!("koan_access={}", boss.unwrap());
+    let pages = [
+        "/".to_owned(),
+        "/albums".into(),
+        "/artists".into(),
+        "/tracks".into(),
+        "/playlists".into(),
+        "/favourites".into(),
+        "/recent".into(),
+        "/search?q=moss".into(),
+        "/history".into(),
+        "/queue".into(),
+        "/library".into(),
+        "/account".into(),
+        "/scrobbling".into(),
+        "/assistants".into(),
+        "/users".into(),
+        format!("/album/{album}"),
+        format!("/album/{}", album + 100),
+        format!("/artist/{artist}"),
+        format!("/playlist/{list}"),
+        format!("/track/{track}/properties"),
+    ];
+    // A track's properties say where its file is, which is no address.
+    let files = f.dir.path().to_str().unwrap();
+    for page in pages {
+        for at in [format!("/koan{page}"), page.clone()] {
+            let req = get(&at).header(header::COOKIE, &boss).body(Body::empty());
+            let r = send(&f.app, req.unwrap()).await;
+            assert!(
+                r.body.contains("href=\"/koan/albums\""),
+                "{at}: {}",
+                r.status
+            );
+            // Whatever attribute it is in: the player's script reads several of its own.
+            for value in r.body.replace(files, "file:").split("=\"/").skip(1) {
+                let value = value.split('"').next().unwrap();
                 assert!(
-                    ["/koan/", "#", "https://"]
-                        .iter()
-                        .any(|of| address.starts_with(of)),
-                    "{at}: {name}={}",
-                    address.split('"').next().unwrap()
+                    value == "koan" || value.starts_with("koan/"),
+                    "{at}: /{value}"
                 );
             }
         }
-        assert!(
-            r.body
-                .contains(&format!("href=\"/koan/album/{}\"", f.album_id))
-        );
     }
     let r = send(&f.app, get("/login").body(Body::empty()).unwrap()).await;
     assert!(r.body.contains("action=\"/koan/login\""), "{}", r.body);

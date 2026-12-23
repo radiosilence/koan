@@ -66,19 +66,23 @@ impl Page for Artist {
             let credits = Credits::load(db, &[], &ids);
             let hearts = Hearts::read(db, &cx.user, heart::Kind::Album);
             let tiles = |of| Tiles::of(of, &versions, &credits, hearts.as_ref());
+            let (albums, features) = (tiles(albums), tiles(features));
+            let heart = Hearts::read(db, &cx.user, heart::Kind::Artist).map(|h| h.of(id));
             let about = About::opened(db, &cx.ui.pool, Subject::Artist(id));
-            Ok(Some(ArtistPage {
-                frame: Frame::of(cx, Section::Artists, artist.name.as_str()),
-                heart: Hearts::read(db, &cx.user, heart::Kind::Artist).map(|h| h.of(id)),
-                share: Shared::region(&cx.user),
-                albums: tiles(albums),
-                features: tiles(features),
-                about: about.into_live(&cx.ui),
-                artist,
-            }))
+            Ok(Some((artist, heart, albums, features, about)))
         });
         let found = read.await?;
-        found.ok_or_else(|| cx.refuse(Section::Artists, Refusal::NotFound))
+        let (artist, heart, albums, features, about) =
+            found.ok_or_else(|| cx.refuse(Section::Artists, Refusal::NotFound))?;
+        Ok(ArtistPage {
+            frame: Frame::of(cx, Section::Artists, artist.name.as_str()),
+            share: Shared::region(&cx.user),
+            about: about.into_live(&cx.ui),
+            artist,
+            heart,
+            albums,
+            features,
+        })
     }
 }
 

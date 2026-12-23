@@ -105,23 +105,25 @@ impl Page for Album {
             };
             let tracks = queries::tracks_for_album(db, id)?;
             let rows = Rows::read(db, &cx.user, &tracks);
-            let (filed, share) = (Some(album.artist_id), Shared::region(&cx.user));
             let hearts = Hearts::read(db, &cx.user, heart::Kind::Album);
             let about = About::opened(db, &cx.ui.pool, Subject::Album(id));
-            Ok(Some(AlbumPage {
-                frame: Frame::of(cx, Section::Albums, album.title.as_str()),
-                cover: rows.versions.cover(id, LARGE),
-                credit: Credit::links(rows.credits.album(Some(id), &album.artist_name, filed)),
-                heart: hearts.map(|h| h.of(id)),
-                length: tracks.iter().filter_map(|t| t.duration_ms).sum(),
-                rows: placed(tracks, &rows, share.is_some()),
-                share,
-                about: about.into_live(&cx.ui),
-                album,
-            }))
+            Ok(Some((album, tracks, rows, hearts, about)))
         });
         let found = read.await?;
-        found.ok_or_else(|| cx.refuse(Section::Albums, Refusal::NotFound))
+        let (album, tracks, rows, hearts, about) =
+            found.ok_or_else(|| cx.refuse(Section::Albums, Refusal::NotFound))?;
+        let (filed, share) = (Some(album.artist_id), Shared::region(&cx.user));
+        Ok(AlbumPage {
+            frame: Frame::of(cx, Section::Albums, album.title.as_str()),
+            cover: rows.versions.cover(id, LARGE),
+            credit: Credit::links(rows.credits.album(Some(id), &album.artist_name, filed)),
+            heart: hearts.map(|h| h.of(id)),
+            length: tracks.iter().filter_map(|t| t.duration_ms).sum(),
+            rows: placed(tracks, &rows, share.is_some()),
+            share,
+            about: about.into_live(&cx.ui),
+            album,
+        })
     }
 }
 
