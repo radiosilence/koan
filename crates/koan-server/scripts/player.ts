@@ -28,13 +28,48 @@ export type Track = {
 
 type Options<T extends Track> = {
   onChange?: (player: Player<T>) => void;
-  // Called when a stream is refused, to renew the session before one retry.
-  renew?: () => Promise<boolean>;
 };
 
 const LONG = 900; // seconds
 
 const decodable = (t: Track | undefined) => t && t.dur > 0 && t.dur <= LONG;
+
+// A track whose bytes did not all come, as against one the browser cannot
+// decode, which is null and streams.
+const LOST = Symbol("lost");
+type Decoded = AudioBuffer | null | typeof LOST;
+
+// Whether the server answers for itself. A proxy in front of it answers in its
+// place while it restarts, with an error or a page of its own, so it is asked
+// for this script, which is the server's alone.
+const answers = () =>
+  fetch(import.meta.url, { method: "HEAD", cache: "no-store" })
+    .then((r) => r.ok && !!r.headers.get("Content-Type")?.includes("javascript"), () => false);
+
+// Why a track did not come: the server is away, or it has no such track, or it
+// has it and the line or the browser failed.
+async function why(src: string) {
+  const r = await fetch(src, { method: "HEAD", cache: "no-store" }).catch(() => null);
+  if (r?.ok) return "there";
+  if (!await answers()) return "away";
+  return r && r.status < 500 ? "missing" : "there";
+}
+
+// Settles after `ms`, or as the browser finds a network or the page is looked
+// at again.
+const pause = (ms: number) => new Promise<void>((done) => {
+  const over = new AbortController();
+  const end = () => { clearTimeout(timer); over.abort(); done(); };
+  const timer = setTimeout(end, ms);
+  window.addEventListener("online", end, over);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) end(); }, over);
+});
+
+// A track that the server has and that fails is asked for this often again
+// before it is passed over.
+const TRIES = 2;
+// How long a stream may stand waiting for more before the server is asked for.
+const DRY = 3000;
 
 // Every iOS browser is WebKit and reports Apple as its vendor.
 const webkit = navigator.vendor === "Apple Computer, Inc.";
@@ -58,7 +93,6 @@ function hush() {
 
 export class Player<T extends Track> {
   #changed: (player: Player<T>) => void;
-  #renew: (() => Promise<boolean>) | null;
 
   #queue: T[] = [];
   #cur = -1;                // playing (or paused) track
@@ -71,15 +105,17 @@ export class Player<T extends Track> {
   #source: AudioBufferSourceNode | null = null; // buffer mode
   #startedAt = 0;
   #queued: { source: AudioBufferSourceNode; at: number } | null = null; // the next track, scheduled gaplessly
-  #buffers = new Map<string, { audio: Promise<AudioBuffer | null>; fraction: number }>(); // by src
+  #buffers = new Map<string, { audio: Promise<Decoded>; fraction: number }>(); // by src
   #el = new Audio();        // stream mode
   #dest: MediaStreamAudioDestinationNode | null = null; // MediaStream the graph plays into
   #out = new Audio();       // what is heard in buffer mode, or what holds its media session
   #elUnlocked = false;
+  #trouble: "away" | "unplayable" | null = null;
+  #faults = { src: "", count: 0 }; // of a track that the server has, without getting on
+  #passed = -1;             // the first of a run of tracks passed over, or -1
 
-  constructor({ onChange, renew }: Options<T> = {}) {
+  constructor({ onChange }: Options<T> = {}) {
     this.#changed = onChange ?? (() => {});
-    this.#renew = renew ?? null;
     this.#el.preload = "auto";
     this.#out.setAttribute("playsinline", "");
     // Paused or played from outside (lock screen, headphones, another app's
@@ -107,10 +143,17 @@ export class Player<T extends Track> {
   get playing() { return this.#playing; }
   get track() { return this.#queue[this.#cur] || null; }
 
+  // What keeps the current track from playing, in words for the page.
+  get trouble() {
+    if (this.#trouble === "away") return "The server could not be reached.";
+    return this.#trouble === "unplayable" ? "This track could not be played." : "";
+  }
+
   get position() {
     if (this.#cur < 0) return 0;
     if (this.#mode === "buffer" && this.#ctx) return Math.max(this.#resumeAt, this.#ctx.currentTime - this.#startedAt);
-    if (this.#mode === "stream") return this.#el.currentTime;
+    // An element that has read nothing yet says 0, wherever it is to start.
+    if (this.#mode === "stream" && this.#el.readyState > 0) return this.#el.currentTime;
     return this.#resumeAt;
   }
 
@@ -155,36 +198,52 @@ export class Player<T extends Track> {
 
   #hear() { this.#out.play().catch(() => {}); }
 
-  #buffer(i: number) {
+  // A track's audio, decoded.
+  async #decode(src: string, ctx: AudioContext, arrived: (fraction: number) => void): Promise<Decoded> {
+    let whole: ArrayBuffer;
+    try {
+      const r = await fetch(src, { credentials: "same-origin" });
+      if (!r.ok) return LOST;
+      const total = Number(r.headers.get("Content-Length"));
+      if (!r.body || !(total > 0) || r.headers.has("Content-Encoding")) {
+        whole = await r.arrayBuffer();
+      } else {
+        let bytes = 0;
+        const counted = r.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            bytes += chunk.byteLength;
+            arrived(Math.min(1, bytes / total));
+            controller.enqueue(chunk);
+          },
+        }));
+        whole = await new Response(counted).arrayBuffer();
+        if (whole.byteLength < total) return LOST;
+      }
+    } catch {
+      return LOST;
+    }
+    return ctx.decodeAudioData(whole).catch(() => null);
+  }
+
+  #buffer(i: number): Promise<Decoded> {
     const t = this.#queue[i], ctx = this.#ctx;
     if (!ctx || !t || !decodable(t)) return Promise.resolve(null);
-    if (!this.#buffers.has(t.src)) {
-      const audio = fetch(t.src, { credentials: "same-origin" })
-        .then((r) => {
-          if (!r.ok) throw new Error(r.statusText);
-          const total = Number(r.headers.get("Content-Length"));
-          if (!r.body || !(total > 0) || r.headers.has("Content-Encoding")) return r.arrayBuffer();
-          let bytes = 0;
-          const counted = r.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-            transform(chunk, controller) {
-              bytes += chunk.byteLength;
-              entry.fraction = Math.min(1, bytes / total);
-              controller.enqueue(chunk);
-            },
-          }));
-          return new Response(counted).arrayBuffer();
-        })
-        .then((b) => ctx.decodeAudioData(b))
-        .catch(() => null);
-      const entry = { audio, fraction: 0 };
-      this.#buffers.set(t.src, entry);
+    let entry = this.#buffers.get(t.src);
+    if (!entry) {
+      const fresh = { audio: Promise.resolve<Decoded>(null), fraction: 0 };
+      fresh.audio = this.#decode(t.src, ctx, (fraction) => { fresh.fraction = fraction; }).then((got) => {
+        // Asked for anew the next time it is wanted.
+        if (got === LOST && this.#buffers.get(t.src) === fresh) this.#buffers.delete(t.src);
+        return got;
+      });
+      this.#buffers.set(t.src, entry = fresh);
     }
     // Hold the playing track and the next only: decoded audio is large, about
     // 345 MB for fifteen minutes.
     const cur = this.#cur;
     const keep = new Set([cur, cur + 1, i].map((k) => this.#queue[k]?.src));
     for (const k of this.#buffers.keys()) if (!keep.has(k)) this.#buffers.delete(k);
-    return this.#buffers.get(t.src)?.audio;
+    return entry.audio;
   }
 
   #unqueue() {
@@ -199,9 +258,49 @@ export class Player<T extends Track> {
     if (this.#source) { this.#source.onended = null; try { this.#source.stop(); } catch {} }
     this.#source = null;
     this.#unqueue();
-    this.#el.onended = this.#el.onerror = null;
+    this.#el.onended = this.#el.onerror = this.#el.onwaiting = this.#el.onplaying = null;
     this.#el.pause(); this.#el.removeAttribute("src"); this.#el.load();
     this.#mode = null;
+    this.#trouble = null;
+  }
+
+  // Settles once the server answers again, or play `g` is over. Nothing tells
+  // a page that a server is back, so it is asked, less often the longer it has
+  // been away, and only while there is music to go on with.
+  async #back(g: number) {
+    const since = Date.now();
+    while (g === this.#gen) {
+      await pause(Math.min(Math.max((Date.now() - since) / 4, 1000), 30_000));
+      if (g !== this.#gen || await answers()) return;
+    }
+  }
+
+  // The current track did not come, or stopped coming. It keeps its place while
+  // the server is away and goes on from there once it is back; one that the
+  // server has not got, or that will not play, is passed over.
+  async #lost() {
+    const t = this.track, at = this.position;
+    if (!t) return;
+    if (this.#faults.src !== t.src || at > this.#resumeAt + 1) this.#faults = { src: t.src, count: 0 };
+    this.#stop();
+    this.#resumeAt = at;
+    // Paused, it is asked for again as it is played.
+    if (!this.#playing) { this.#notify(); return; }
+    const g = this.#gen;
+    const fault = await why(t.src);
+    if (g !== this.#gen) return;
+    if (fault === "away") {
+      this.#trouble = "away";
+      // Silence, which keeps a phone from putting a locked page to sleep.
+      this.#hear();
+      this.#notify();
+      await this.#back(g);
+    } else if (fault === "missing" || this.#faults.count++ >= TRIES) {
+      if (this.#passed < 0) this.#passed = this.#cur;
+      this.#go(this.#cur + 1, 0);
+      return;
+    }
+    if (g === this.#gen) this.#go(this.#cur, this.#resumeAt);
   }
 
   #session() {
@@ -252,6 +351,11 @@ export class Player<T extends Track> {
     if (this.#mode !== "buffer" || !ctx || !this.#source || this.#queued || !decodable(this.#queue[i])) return;
     const buf = await this.#buffer(i);
     if (g !== this.#gen || !buf || !this.#source?.buffer || this.#queued || this.#cur + 1 !== i) return;
+    if (buf === LOST) {
+      await this.#back(g);
+      if (this.#cur + 1 === i) this.#queueNext(g);
+      return;
+    }
     const at = this.#startedAt + this.#source.buffer.duration;
     if (at < ctx.currentTime + 0.05) return; // too late to be seamless; onended will follow on
     this.#queued = { source: this.#startBuffer(ctx, buf, 0, at), at };
@@ -266,7 +370,16 @@ export class Player<T extends Track> {
 
   async #go(i: number, from: number) {
     this.#stop();
-    if (i < 0 || i >= this.#queue.length) { this.#cur = -1; this.#resumeAt = 0; this.#setPlaying(false); this.#out.pause(); return; }
+    if (i < 0 || i >= this.#queue.length) {
+      // A queue that ends with tracks passed over stays at the first of them.
+      this.#cur = this.#passed;
+      this.#trouble = this.#passed < 0 ? null : "unplayable";
+      this.#passed = -1;
+      this.#resumeAt = 0;
+      this.#setPlaying(false);
+      this.#out.pause();
+      return;
+    }
     const g = this.#gen;
     this.#cur = i;
     this.#resumeAt = from;
@@ -276,7 +389,9 @@ export class Player<T extends Track> {
     const ctx = this.#ctx;
     const buf = ctx && decodable(this.#queue[i]) ? await this.#buffer(i) : null;
     if (g !== this.#gen) return;
+    if (buf === LOST) { this.#lost(); return; }
     if (ctx && buf) {
+      this.#passed = -1;
       this.#hear();
       if (ctx.state !== "running") await ctx.resume();
       if (g !== this.#gen) return;
@@ -291,23 +406,25 @@ export class Player<T extends Track> {
       this.#mode = "stream";
       this.#out.pause();
       const el = this.#el, t = this.#queue[i];
-      let retried = false;
       el.src = t.src;
       el.currentTime = this.#resumeAt;
       el.onended = () => { if (g === this.#gen) this.#go(this.#cur + 1, 0); };
-      el.onerror = async () => {
-        if (g !== this.#gen) return;
-        if (!retried && this.#renew && await this.#renew() && g === this.#gen) {
-          retried = true;
-          const at = el.currentTime;
-          el.src = t.src;
-          el.currentTime = at;
-          el.play().catch(() => {});
-          return;
+      el.onerror = () => { if (g === this.#gen) this.#lost(); };
+      el.onplaying = () => { this.#passed = -1; };
+      // A browser asks again by itself for a stream that was cut, for as long
+      // as a minute, and says nothing of it meanwhile.
+      el.onwaiting = async () => {
+        while (true) {
+          await pause(DRY);
+          if (g !== this.#gen || !this.#playing || el.readyState > HTMLMediaElement.HAVE_CURRENT_DATA) return;
+          if (!await answers()) break;
         }
-        this.#go(this.#cur + 1, 0);
+        if (g === this.#gen) this.#lost();
       };
-      el.play().catch(() => { if (g === this.#gen) this.#setPlaying(false); });
+      // Any other failure is an error of the element's.
+      el.play().catch((e) => {
+        if (g === this.#gen && e instanceof DOMException && e.name === "NotAllowedError") this.#setPlaying(false);
+      });
     }
     this.#buffer(i + 1);
     this.#session();
@@ -316,7 +433,15 @@ export class Player<T extends Track> {
   async toggle() {
     this.#wake(this.#playing ? null : this.#queue[Math.max(this.#cur, 0)]);
     if (!this.#queue.length) return;
-    if (this.#mode === null) return this.#go(Math.max(this.#cur, 0), this.#resumeAt);
+    if (this.#mode === null) {
+      if (!this.#playing) return this.#go(Math.max(this.#cur, 0), this.#resumeAt);
+      // Still loading, or waiting for the server.
+      this.#stop();
+      this.#playing = false;
+      this.#out.pause();
+      this.#notify();
+      return;
+    }
     // `playing` flips first, so the output element's own events see it and
     // leave it alone.
     if (this.#playing) {
@@ -394,7 +519,7 @@ export class Player<T extends Track> {
   seek(s: number) {
     if (this.#cur < 0) return;
     if (this.#mode === "stream") {
-      this.#el.currentTime = s;
+      this.#el.currentTime = this.#resumeAt = s;
       this.#notify();
       return;
     }

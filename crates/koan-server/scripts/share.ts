@@ -7,8 +7,8 @@ const $ = (id: string) => document.getElementById(id);
 const rows = [...document.querySelectorAll<HTMLElement>("#tracks li[data-src]")];
 const start = Number($("tracks")?.dataset.start);
 const play = $("play"), prev = $("prev"), next = $("next");
-const seek = $("seek"), pos = $("pos"), len = $("len"), cover = $("cover");
-if (!play || !prev || !next || !(seek instanceof HTMLInputElement) || !pos || !len || !cover) {
+const seek = $("seek"), pos = $("pos"), len = $("len"), cover = $("cover"), said = $("trouble");
+if (!play || !prev || !next || !(seek instanceof HTMLInputElement) || !pos || !len || !cover || !said) {
   throw new Error("the share page is missing its player controls");
 }
 cover.addEventListener("error", () => { cover.hidden = true; });
@@ -35,9 +35,10 @@ const show = () => {
 const ticking = clock(show);
 
 const player = new Player<Track>({
-  onChange({ cur, playing, track }) {
+  onChange({ cur, playing, track, trouble }) {
     rows.forEach((li, k) => li.classList.toggle("playing", k === cur));
     play.textContent = playing ? "Pause" : "Play";
+    said.textContent = trouble;
     len.textContent = fmt(track ? track.dur : 0);
     seek.max = String(track ? track.dur : 0);
     show();

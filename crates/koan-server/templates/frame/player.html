@@ -5,5 +5,5 @@
 <a class="flex-none hover:no-underline" href="{{ Queue::at() }}" tabindex="-1" aria-hidden="true">{{ kit::Artwork::scripted("np", "cover").class("size-10") }}</a>
 <span class="flex min-w-0 flex-col items-start">
 <a class="max-w-full truncate text-meta text-strong hover:no-underline" href="{{ Queue::at() }}" data-np="title">Nothing playing</a>
-<span class="credit max-w-full truncate text-fine text-muted" data-np="artist"></span></span></div>
+<span class="credit max-w-full truncate text-fine text-muted" data-np="artist"></span><span class="max-w-full truncate text-fine text-ink" data-np="trouble" role="status"></span></span></div>
 <div class="flex min-w-0 flex-col items-center gap-1">{{ Transport::bar() }}{{ Scrub::bar() }}</div></footer>

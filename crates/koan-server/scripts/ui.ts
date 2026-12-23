@@ -144,7 +144,7 @@ const save = (from?: number) => {
 // so hiding it and closing it save where the music had got to.
 document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
 window.addEventListener("pagehide", () => save());
-const player = new Player<UiTrack>({ onChange: render, renew });
+const player = new Player<UiTrack>({ onChange: render });
 
 function parseCredit(text: string | undefined): Credit {
   if (!text) return [];
@@ -184,10 +184,13 @@ function linkNode(href: string, text: string) {
 const creditNodes = (t: UiTrack) =>
   creditOf(t).map(({ text, href }) => (href ? linkNode(href, text) : document.createTextNode(text)));
 
-function render({ queue, cur, playing, track }: Player<UiTrack>) {
+function render({ queue, cur, playing, track, trouble }: Player<UiTrack>) {
   for (const el of all("[data-ctl=play]")) el.setAttribute("aria-pressed", String(playing));
   for (const el of all("[data-np=title]")) el.textContent = track ? track.title ?? "" : "Nothing playing";
   for (const el of all("[data-np=artist]")) el.replaceChildren(...(track ? creditNodes(track) : []));
+  // In the bar the trouble takes the artist's line.
+  for (const el of all("[data-np=trouble]")) el.textContent = trouble;
+  for (const el of all("#player [data-np=artist]")) el.hidden = !!trouble;
   for (const el of all("[data-np=sep]")) el.hidden = !(track && creditOf(track).length && track.album);
   for (const el of all<HTMLAnchorElement>("a[data-np=album]")) {
     el.textContent = track?.album ?? "";
