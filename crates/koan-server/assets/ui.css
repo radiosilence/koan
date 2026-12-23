@@ -801,6 +801,10 @@
       border-style: var(--tw-border-style);
       border-width: var(--hairline);
     }
+    .max-wide\:border-t {
+      border-top-style: var(--tw-border-style);
+      border-top-width: var(--hairline);
+    }
     .max-wide\:border-r-0 {
       border-right-style: var(--tw-border-style);
       border-right-width: 0px;
@@ -3684,6 +3688,14 @@
   }
 }
 @layer components {
+  @media (width < 721px) {
+    :is(#player, #nav)::before {
+      background-color: var(--bg);
+      opacity: 100%;
+      animation: none;
+      backdrop-filter: none;
+    }
+  }
   @media (width >= 721px) {
     .browse > summary {
       display: none;
