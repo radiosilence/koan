@@ -3,7 +3,8 @@
 
 use std::fs;
 use std::path::Path;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use koan_core::config::set_config_dir;
@@ -31,63 +32,101 @@ fn write_config(dir: &Path, text: &str) {
     fs::rename(dir.join("edit"), dir.join("config.toml")).unwrap();
 }
 
-/// The folders are read again before a share is scanned, so one that was
+static ANSWERS: AtomicBool = AtomicBool::new(true);
+
+/// A folder on a share, which now and then does not answer.
+fn share(path: &Path) -> Option<WatchedRoot> {
+    let root = WatchedRoot::resolve(path).filter(|_| ANSWERS.load(Ordering::SeqCst))?;
+    Some(WatchedRoot {
+        local: false,
+        ..root
+    })
+}
+
+fn indexed(db: &Database) -> Vec<String> {
+    let mut paths = db.conn.prepare("SELECT path FROM local_files").unwrap();
+    let paths = paths.query_map([], |row| row.get(0)).unwrap();
+    paths.collect::<Result<_, _>>().unwrap()
+}
+
+/// The list of folders is read again before a share is scanned, so one that was
 /// removed elsewhere is not indexed again, and one that was added is.
 #[test]
 fn a_share_removed_by_another_process_stays_forgotten() {
     let dir = tempfile::tempdir().unwrap();
-    let (removed, added) = (dir.path().join("removed"), dir.path().join("added"));
-    for (share, seconds) in [(&removed, 1), (&added, 2)] {
+    let (first, second) = (dir.path().join("first"), dir.path().join("second"));
+    for (share, seconds) in [(&first, 1), (&second, 2)] {
         fs::create_dir(share).unwrap();
         wav(&share.join("track.wav"), seconds);
     }
-    write_config(dir.path(), &format!("[library]\nfolders = [{removed:?}]\n"));
+    let list = |folders: &[&Path]| {
+        write_config(dir.path(), &format!("[library]\nfolders = {folders:?}\n"));
+    };
+    list(&[&first]);
     set_config_dir(dir.path());
     let db = dir.path().join("koan.db");
     let (tx, scans) = mpsc::channel();
-    let started = std::sync::Mutex::new("");
+    let hold = Arc::new(Mutex::new(()));
+    let (held, reason) = (hold.clone(), Mutex::new(""));
     spawn_library_watch_with(
         db.clone(),
         move |scan| match scan {
-            WatchScan::Started(why) => *started.lock().unwrap() = why,
+            WatchScan::Started(why) => {
+                *reason.lock().unwrap() = why;
+                let _ = tx.send((why, "begins"));
+                if why == "new folder" {
+                    drop(held.lock().unwrap());
+                }
+            }
             WatchScan::Read { .. } => {}
             WatchScan::Finished(_) => {
-                let _ = tx.send(*started.lock().unwrap());
+                let _ = tx.send((*reason.lock().unwrap(), "ends"));
             }
         },
         Duration::from_secs(2),
-        |path| {
-            WatchedRoot::resolve(path).map(|root| WatchedRoot {
-                local: false,
-                ..root
-            })
-        },
+        share,
     )
     .unwrap();
     // A share is scanned again and again, so the limit is for all of them.
-    let wait_for = |reason| {
+    let wait_for = |scan| {
         let until = Instant::now() + Duration::from_secs(30);
         while scans
             .recv_timeout(until.saturating_duration_since(Instant::now()))
-            .unwrap_or_else(|_| panic!("no {reason} scan in thirty seconds"))
-            != reason
+            .unwrap_or_else(|_| panic!("waited thirty seconds for {scan:?}"))
+            != scan
         {}
     };
-    wait_for("start-up");
-
-    write_config(dir.path(), &format!("[library]\nfolders = [{added:?}]\n"));
+    wait_for(("start-up", "ends"));
     let db = Database::open(&db).unwrap();
-    assert_eq!(forget_folder(&db, &removed).unwrap(), 1);
-    wait_for("new folder");
-    wait_for("periodic");
-    let indexed: Vec<String> = db
-        .conn
-        .prepare("SELECT path FROM local_files")
-        .unwrap()
-        .query_map([], |row| row.get(0))
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap();
-    assert_eq!(indexed.len(), 1, "{indexed:?}");
-    assert!(indexed[0].ends_with("added/track.wav"), "{indexed:?}");
+
+    // It does not answer as its time comes, and is scanned the next time.
+    ANSWERS.store(false, Ordering::SeqCst);
+    wait_for(("periodic", "ends"));
+    wait_for(("periodic", "ends"));
+    ANSWERS.store(true, Ordering::SeqCst);
+
+    // Between two scans.
+    list(&[&second]);
+    assert_eq!(forget_folder(&db, &first).unwrap(), 1);
+    wait_for(("new folder", "ends"));
+    wait_for(("periodic", "ends"));
+    let paths = indexed(&db);
+    assert!(
+        paths.len() == 1 && paths[0].ends_with("second/track.wav"),
+        "{paths:?}"
+    );
+
+    // While a share that was added is scanned.
+    let holding = hold.lock().unwrap();
+    list(&[&first, &second]);
+    wait_for(("new folder", "begins"));
+    list(&[&first]);
+    assert_eq!(forget_folder(&db, &second).unwrap(), 1);
+    drop(holding);
+    wait_for(("periodic", "ends"));
+    let paths = indexed(&db);
+    assert!(
+        paths.len() == 1 && paths[0].ends_with("first/track.wav"),
+        "{paths:?}"
+    );
 }
