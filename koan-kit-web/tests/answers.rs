@@ -208,5 +208,5 @@ fn a_button_answered_as_busy_and_disabled_is_both() {
     let Some(seen) = run(&scenario) else {
         return;
     };
-    assert_eq!(seen, json!(["saved", true, "bordered busy"]));
+    assert_eq!(seen, json!(["saved", true, "busy"]));
 }

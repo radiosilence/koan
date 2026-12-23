@@ -965,7 +965,7 @@ fn content() -> Vec<Component> {
             },
             Component {
                 name: "Time",
-                needs: vec![need(Piece::Datastar, &[]), need(Piece::ServerClock, &[])],
+                needs: vec![need(Piece::ServerClock, &[])],
                 asks: vec![],
                 entries: vec![
                     entry!(kit::Time::millis(1_795_791_315_000)),
