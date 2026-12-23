@@ -470,7 +470,7 @@ dependencies = [
 [[package]]
 name = "askamastar"
 version = "0.2.1"
-source = "git+https://github.com/radiosilence/askamastar?rev=f0b2976#f0b2976b057c02dce6144da41496460250df6114"
+source = "git+https://github.com/radiosilence/askamastar?rev=e81fb41#e81fb41c444d995b006ae60ad6e7866d782eb383"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -478,6 +478,7 @@ dependencies = [
  "axum",
  "foldhash",
  "form_urlencoded",
+ "getrandom 0.4.4",
  "futures-util",
  "http-body",
  "memchr",
@@ -492,7 +493,7 @@ dependencies = [
 [[package]]
 name = "askamastar-macros"
 version = "0.2.1"
-source = "git+https://github.com/radiosilence/askamastar?rev=f0b2976#f0b2976b057c02dce6144da41496460250df6114"
+source = "git+https://github.com/radiosilence/askamastar?rev=e81fb41#e81fb41c444d995b006ae60ad6e7866d782eb383"
 dependencies = [
  "proc-macro2",
  "quote",
