@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.28.0
+
+### Added
+
+- **What an askamastar action answers is shown.** `Flash::region().failed(…)` says an error in the answer's own words, and what an action says that it did. A `Confirm`, and a `Sheet` with an action, closes by itself once the answer says where to go or what was done, and shows an error's words inside it, so an action behind either answers as any other does. A `Confirm` closes as well where the answer is a view for the page.
+- **A page stays where nothing answers a link.** With `Flash::region().unreachable(words)`, an askamastar page says those words and is left as it was, with what plays or was typed on it, where the browser would show its own page for a server that is away.
+- **`Sheet::error(id, words)`** says in a sheet why what it asked for failed, for a handler that answers with events, as `Confirm::error` does in the page's question.
+- **`SelectionBar::inline()`** has the bar stay where it is written, such as beside a heading, for a page whose foot is something else's.
+- **`Selection::deselect(label)`** is a button that unticks every row, as `select_all` is a box that ticks them.
+- **`Transfer::still(words)`** says what a transfer waits for, where its rate is, while nothing moves and it is not done: "next file" between two files of a download.
+- **`Field::busy(on)`** draws a field whose choices are still being found out as one that `loads`, and asks for nothing: for a live page, which sends it again once they are known.
+
+### Changed
+
+- **`wrap` writes its block where the component has it**, straight on to the page, rather than drawing it to a string first. A part of an askamastar page can be inside a `Card` or a `TopBar` and still be sent by itself. The filter answers with a `Wrapped`, which takes a component that is `Clone`, as all of the kit's are.
+- **A `Disclosure` takes its summary from its block only where it is given none.** With words of its own, it writes the block as it is.
+- **A `Time` carries no script.** Each had the whole of the page's localiser in it, 2.6 kB, so most of a list with a time in every row was that, and a row that changed was sent with it. `server_clock()` installs it once, as it does the transfers' mover. **Every page with a `Time` needs `<body{{ kit::server_clock() }}>`**, without which its times stay in UTC.
+- **A `Transfer` says its bytes and how they move in two columns**, or one above the other where they do not fit, whatever they say. The rate does not move sideways as the bytes grow, and nothing beneath moves as the rate comes and goes. Each is in an element of its own within the line, so a stylesheet that names `.transfer > p > span` is to be looked at.
+- **What "all" stands for in a `Selection` is said by an element of its own**, `<span id="…-all" data-kit-all>`. `total` and `all_have` were attributes of the form around the rows, so a live page that compares what it has with what it shows now was sent every row for one that came or went.
+
+### Fixed
+
+- **A button whose request is answered with the same button, disabled, stays disabled**, and one answered as busy stays busy. The signal of the one before, let go as the answer took its place, took both off again.
+- **A `Notice` breaks a long name or path** where it has to, rather than running out of the page.
+- **A `Sheet` that loads reads its body however early it is opened.** One that a button opened before Datastar had started, as on a slow connection, stayed empty until it was closed and opened again.
+
 ## 0.27.0
 
 ### Added
@@ -15,7 +41,7 @@
 ### Added
 
 - **`Strip`:** a row of square tiles that scrolls sideways out to both edges of the page, with arrows in its heading for a pointer.
-- **`Viewer` and `Slide`:** pictures whole over the page, one at a time, turned by a swipe, the arrow keys or its buttons, each with its credit under it.
+- **`Viewer` and `Slide`:** pictures whole over the page, one at a time, turned by a swipe, the arrow keys or its buttons, each with its credit under it. The kit's rules are for `dialog.viewer`, so they reach an application's own dialog of that class too.
 
 ## 0.25.1
 

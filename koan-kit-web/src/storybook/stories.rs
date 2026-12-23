@@ -622,6 +622,11 @@ fn forms() -> Vec<Component> {
                         ("/music/held", "Polar Bear: Held on the Tips of Fingers", ""),
                     ]
                 ),
+                story!(
+                    SelectionInlineStory,
+                    "story/selection_inline.html",
+                    plays: Vec<&'static str> = vec!["Archangel", "Near Dark", "Ghost Hardware"]
+                ),
                 entry!(kit::Selection::new("story-bare", "path")),
             ],
         },
@@ -691,6 +696,11 @@ fn status() -> Vec<Component> {
                 entry!(
                     kit::Transfer::new(31_000_000_u64, 48_300_000_u64)
                         .tone(kit::Tone::Warn)
+                        .label("download")
+                ),
+                entry!(
+                    kit::Transfer::new(31_000_000_u64, 48_300_000_u64)
+                        .still("next file")
                         .label("download")
                 ),
                 entry!(
@@ -955,10 +965,7 @@ fn content() -> Vec<Component> {
             },
             Component {
                 name: "Time",
-                needs: vec![
-                    need(Piece::Datastar, &[]),
-                    need(Piece::ServerClock, &["elapsed", "remaining"]),
-                ],
+                needs: vec![need(Piece::ServerClock, &[])],
                 asks: vec![],
                 entries: vec![
                     entry!(kit::Time::millis(1_795_791_315_000)),

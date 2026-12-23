@@ -29,6 +29,12 @@ pub(crate) const CONFIRM_ID: &str = "kit-confirm";
 /// every pan.
 pub(crate) const KEYBOARD_INSET: &str = "(r => !r || r._kitkeyboard || (r._kitkeyboard = () => (n => n != r._kitinset && (r._kitinset = n, r.style.setProperty('--keyboard-inset', n + 'px')))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener('resize', r._kitkeyboard), visualViewport.addEventListener('scroll', r._kitkeyboard), r._kitkeyboard()))(window.visualViewport && document.documentElement)";
 
+/// Has a sheet that loads read its body, in place of what it had.
+pub(crate) const READ: &str = "(s => (s.replaceChildren(), s.ariaBusy = 'true', @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(':scope > section'))";
+
+/// Shows the words of the answer that failed in the sheet it was asked from, as text.
+pub(crate) const FAILED: &str = "(why => (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(':scope > .notice'))";
+
 /// What a button that asks does when pressed, alongside opening the sheet: it hands the sheet its question, yes, URL,
 /// preview, tone and form from its own attributes and class, so no text reaches the expression; marks the sheet ready
 /// at once when there is no preview to wait for; keeps the button, to tell it when the answer succeeds; and counts the
@@ -50,6 +56,11 @@ pub const CONFIRMED: &str = "kit-confirmed";
 /// Its body is [`body`](Self::body), or the markup of a `{% filter kit::wrap(sheet) %}` block, or what it
 /// [`loads`](Self::loads) as it opens; its [`actions`](Self::action) sit in its head, after its title, where they stay
 /// as the body scrolls beneath. On a phone it rises above the on-screen keyboard with no script of the app's.
+///
+/// What is asked from inside it is answered inside it, since a flash would sit under the dimmed page. An askamastar
+/// action needs nothing for that. The words of an error show beneath the sheet's head until something else is asked from
+/// inside it or it closes, and it closes by itself once the answer to one of its [`actions`](Self::action) says where to
+/// go or what was done. Another handler answers with [`Sheet::error`] or [`Sheet::dismiss`].
 ///
 /// Opening it focuses the field or button its body marks `autofocus`, such as by
 /// [`Input::autofocus`](crate::Input::autofocus); or else its [`close`](Self::close); or else its title. An action is
@@ -141,6 +152,18 @@ impl Sheet<'_> {
         Self::answer(id, Content::default(), true)
     }
 
+    /// A handler's answer when what was asked from the sheet `id` failed, or part of it did: `message` beneath its head,
+    /// beside whatever else the answer changes. Words are escaped; markup a template rendered, such as a reason with a
+    /// link, is kept. It goes as something else is asked from inside the sheet, and as that closes.
+    pub fn error<'m>(id: &str, message: impl Into<Content<'m>>) -> PatchElements {
+        render(&SheetError {
+            sheet: id,
+            message: message.into(),
+        })
+        .patch()
+        .mode(ElementPatchMode::Replace)
+    }
+
     fn answer(id: &str, body: Content<'_>, close: bool) -> PatchElements {
         render(&SheetBody { body, close })
             .patch()
@@ -198,8 +221,11 @@ component!(Sheet);
 ///
 /// Opening it empties whatever it last held and disables its yes until this button's question is in place: at once
 /// for a question, and for a preview once [`Confirm::preview`] has answered for this opening, since every opening,
-/// a question's too, aborts the last one's preview request. Its yes is busy while the request runs, and the sheet stays open until the
-/// action's handler closes it with [`Confirm::close`], so a failure is seen where it happened.
+/// a question's too, aborts the last one's preview request. Its yes is busy while the request runs, and the sheet stays
+/// open until the action's handler closes it with [`Confirm::close`], so a failure is seen where it happened.
+///
+/// An action of askamastar's needs neither that nor [`Confirm::error`]. The sheet closes by itself when the answer says
+/// where to go or what was done, or is a view to put on the page, and shows the words of one that is an error.
 #[must_use = "a sheet draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
 #[template(path = "confirm.html")]
@@ -238,11 +264,7 @@ impl Confirm<'_> {
     /// a flash would sit under the dimmed page. Words are escaped; markup a template rendered, such as a reason with a
     /// link, is kept. The next opening clears it.
     pub fn error<'m>(message: impl Into<Content<'m>>) -> PatchElements {
-        render(&ConfirmError {
-            message: message.into(),
-        })
-        .patch()
-        .mode(ElementPatchMode::Replace)
+        Sheet::error(CONFIRM_ID, message)
     }
 
     /// An action handler's last word once its change is made: the sheet closes, and the button that asked hears
@@ -271,10 +293,11 @@ impl Confirm<'_> {
 
 component!(Confirm);
 
-/// A failure said inside the page's [`Confirm`]: words in a paragraph, markup in a block.
+/// A failure said inside a sheet: words in a paragraph, markup in a block.
 #[derive(Template)]
-#[template(path = "confirm_error.html")]
-struct ConfirmError<'m> {
+#[template(path = "sheet_error.html")]
+struct SheetError<'m> {
+    sheet: &'m str,
     message: Content<'m>,
 }
 
@@ -408,14 +431,10 @@ mod tests {
             .action(Button::primary("move"))
             .to_string();
         assert!(
-            sheet.contains("data-on:datastar-fetch=\"evt.detail.el === el &amp;&amp; ['error', 'retries-failed'].includes(evt.detail.type) &amp;&amp; el.close()\""),
+            sheet.contains(
+                "from === el ? ['error', 'retries-failed'].includes(type) &amp;&amp; el.close()"
+            ),
             "a failed read must not leave the ensō turning: {sheet}"
-        );
-        assert!(
-            !Sheet::new("plain", "plain")
-                .to_string()
-                .contains("datastar-fetch"),
-            "a sheet that reads nothing hears nothing"
         );
         let css = include_str!("../kit.css");
         assert!(
@@ -462,9 +481,16 @@ mod tests {
 
     #[test]
     fn an_error_shows_inside_the_sheet_escaped() {
-        let patch = format!("{:?}", Confirm::error("refused: <403>"));
-        assert!(patch.contains("kit-confirm-error"), "{patch}");
-        assert!(patch.contains("&#60;403&#62;"), "{patch}");
+        for (patch, id) in [
+            (Confirm::error("refused: <403>"), "kit-confirm-error"),
+            (Sheet::error("add", "refused: <403>"), "add-error"),
+        ] {
+            let patch = format!("{patch:?}");
+            assert!(patch.contains(&format!("id=\\\"{id}\\\"")), "{patch}");
+            assert!(patch.contains("&#60;403&#62;"), "{patch}");
+        }
+        let sheet = Sheet::new("add", "add a download").to_string();
+        assert!(sheet.contains("<p id=\"add-error\""), "{sheet}");
     }
 
     #[test]

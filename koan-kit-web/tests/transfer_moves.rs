@@ -219,3 +219,26 @@ fn the_mover_counts_in_the_transfers_base() {
         serde_json::json!(["0 B", "50.0 MB", "47.7 MB", "1.0 MB"])
     );
 }
+
+#[test]
+fn a_transfer_says_what_it_waits_for_until_it_is_done() {
+    let Some(seen) = run(
+        &[Transfer::new(MB, 10 * MB)
+            .rate(MB, AT)
+            .still("next file")
+            .id("t")],
+        r"async kit => {
+            const t = kit.transfer('t');
+            const said = () => t.querySelector('[data-kit-rate]').textContent;
+            const seen = [said()];
+            await kit.read(t, {rate: 0, at: 0});
+            seen.push(said());
+            await kit.read(t, {bytes: 10 * MB});
+            seen.push(said());
+            return seen;
+        }",
+    ) else {
+        return;
+    };
+    assert_eq!(seen, serde_json::json!(["1.0 MB/s", "next file", ""]));
+}

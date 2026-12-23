@@ -534,7 +534,7 @@
 
   /* Something the page has to say about itself: a result, an error, a warning. A rule on its leading edge in the tone. */
   .notice {
-    @apply my-4 block border-l-2 border-brand py-1 pl-3 text-control;
+    @apply my-4 block border-l-2 border-brand py-1 pl-3 text-control wrap-anywhere;
   }
 
   .notice.bad {
@@ -634,15 +634,18 @@
     @apply grid gap-1.5;
   }
 
+  /* The bytes, and beside them how they move, at the same place however many digits the bytes have. Where the two do not
+   * fit they are one above the other whatever they say, so nothing beneath moves as a rate comes and goes. */
   .transfer > p {
-    @apply m-0 flex flex-wrap gap-x-1.5 text-meta text-muted tabular-nums;
+    @apply m-0 grid gap-x-3 text-meta text-muted tabular-nums;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), max-content));
   }
 
-  .transfer > p > span:empty {
+  .transfer > p > span:not(:has(:not(:empty))) {
     @apply hidden;
   }
 
-  .transfer > p > span:not(:empty) ~ span:not([data-kit-of])::before {
+  .transfer [data-kit-left]:not(:empty)::before {
     content: "· ";
   }
 
@@ -762,19 +765,23 @@
     @apply py-1;
   }
 
-  /* The actions on what a selection has ticked: stuck to the window's foot while its rows scroll by, clear of a phone's
-   * home indicator, and gone while nothing is ticked. A rule along its top alone. The count leads, the actions at the far
-   * end. */
+  /* The actions on what a selection has ticked, after how many that is, and gone while nothing is. */
   .selectionbar {
-    @apply sticky bottom-0 z-10 mt-2 flex w-full flex-wrap items-center gap-4 border-t border-rule bg-bg px-4 py-3 text-meta;
-    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    @apply flex flex-wrap items-center gap-2 text-meta;
   }
 
   .selectionbar[hidden] {
     @apply hidden;
   }
 
-  .selectionbar > [data-kit-count] {
+  /* Stuck to the window's foot while its rows scroll by, clear of a phone's home indicator. A rule along its top alone.
+   * The count leads, the actions at the far end. */
+  .selectionbar.foot {
+    @apply sticky bottom-0 z-10 mt-2 w-full gap-4 border-t border-rule bg-bg px-4 py-3;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .selectionbar.foot > [data-kit-count] {
     @apply me-auto text-ink;
   }
 
@@ -1205,7 +1212,8 @@
     @apply m-0 px-4 pb-4 text-control text-muted;
   }
 
-  #kit-confirm-error {
+  /* Why what was asked from inside it failed. */
+  dialog.sheet > .notice {
     @apply mx-4 mt-0;
   }
 

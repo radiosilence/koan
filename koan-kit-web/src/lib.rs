@@ -131,7 +131,7 @@ pub use repeat::RepeatField;
 pub use selection::{Selection, SelectionBar, SelectionCount};
 pub use sheet::{CONFIRMED, Confirm, Sheet};
 pub use slider::Slider;
-pub use slot::{Wrap, wrap};
+pub use slot::{Wrap, Wrapped, wrap};
 pub use spinner::Spinner;
 pub use stars::Stars;
 pub use status::{Meter, Status, Tone};
