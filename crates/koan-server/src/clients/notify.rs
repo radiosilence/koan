@@ -2,6 +2,8 @@
 //! down each link, and for a device that is away, one wake once the library
 //! has gone quiet.
 
+use tokio::sync::broadcast;
+
 use super::*;
 
 /// After `user` played or favourited something: re-evaluate their smart
@@ -26,6 +28,23 @@ pub fn smart_activity(
         Ok(_) => {}
         Err(e) => log::warn!("smart playlists not refreshed after activity: {e}"),
     }
+}
+
+/// Whose play history has moved, for what shows it on this server.
+static HISTORIES: LazyLock<broadcast::Sender<String>> = LazyLock::new(|| broadcast::channel(64).0);
+
+/// After plays of `username`'s were recorded or forgotten: tell the account's
+/// linked apps, so that each reads what changed (`koanHistory`), and whatever
+/// [`histories`] has told of it.
+pub fn history_changed(username: &str) {
+    registry().broadcast(Some(username), LinkCommand::HistoryChanged);
+    // Nothing that listens is nothing to tell.
+    let _ = HISTORIES.send(username.to_owned());
+}
+
+/// The accounts whose play history moves from here on.
+pub fn histories() -> broadcast::Receiver<String> {
+    HISTORIES.subscribe()
 }
 
 /// Have every device pull what the server just changed (a playlist edited): at

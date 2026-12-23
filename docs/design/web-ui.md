@@ -90,13 +90,17 @@ library draws no row, and the rest keep their places in the queue.
 
 A part of a page that changes on its own is an askamastar `Part`: it is read,
 drawn and sent again without the page around it. It follows a `live::Topic`:
-the scan, the caches, or what was gathered on one artist or album. What writes
-those tells no page. It rings the signal it already had (the job registry's,
-the cover cache's, the gathered store's), and `live::tell` says what each was
-about, no more than once a second for the two that move without pause.
+the scan, the caches, or what was gathered on one artist or album. History
+follows one as a page, what its account has played, so that a play shows as it
+is recorded. What writes those tells no page. It rings a signal (the job
+registry's, the cover cache's, the gathered store's, the play histories'), and
+`live::tell` says what each was about, no more than once a second for the two
+that move without pause.
 
-A page with no such part has no stream. Drawing a part starts no work: a scan
-is started by the Rescan action, and a warm by the cover cache.
+A page that follows nothing has no stream. Hearts and playlists are drawn as
+they were when the page was loaded: to follow them, every page that has a heart
+would need a stream. Drawing a part starts no work: a scan is started by the
+Rescan action, and a warm by the cover cache.
 
 A part is loaded without its page, so one that only an admin may see asks that
 in its own `load` (`Cx::admin`).

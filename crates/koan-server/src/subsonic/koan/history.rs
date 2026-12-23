@@ -2,15 +2,6 @@
 
 use super::*;
 
-/// Tell the account's linked apps that its play history moved, so each reads
-/// what changed (`koanHistory`).
-pub(in crate::subsonic) fn history_changed(username: &str) {
-    crate::clients::registry().broadcast(
-        Some(username),
-        koan_core::remote::link::LinkCommand::HistoryChanged,
-    );
-}
-
 /// The caller's play history after `since` (`play.forgotten`, from the last
 /// page; absent for the start), at most `count` plays and `count`
 /// forgettings: koan's `koanHistory`. Times are ms since the epoch.
@@ -112,7 +103,7 @@ pub(in crate::subsonic) async fn koan_forget_plays(
                 caller.user_id,
                 &[Field::PlayCount, Field::LastPlayed],
             );
-            history_changed(&caller.username);
+            crate::clients::history_changed(&caller.username);
             Ok(b)
         })
     })

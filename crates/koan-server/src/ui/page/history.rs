@@ -4,18 +4,18 @@
 //! The only grouping is the day, in the browser's own time zone, which the
 //! UI's script leaves in the `koan_tz` cookie as minutes east of UTC.
 
-use askamastar::{Address as _, Back, Page, get, post, view};
+use askamastar::{Address as _, Back, Changes, Page, get, post, view};
 use axum::http::HeaderMap;
 use axum::response::Result;
 use chrono::{DateTime, Datelike, FixedOffset, TimeZone, Utc};
 use koan_core::db::queries::{self, PlayHistoryRow};
-use koan_core::remote::link::LinkCommand;
 use koan_core::smart::Field;
 use koan_kit_web as kit;
 
 use super::Section;
 use crate::ui::cx::{Cx, Failed};
 use crate::ui::frame::Frame;
+use crate::ui::live::Topic;
 use crate::ui::parts::track::{Lead, Row, Rows};
 
 /// Plays on one page.
@@ -63,6 +63,14 @@ impl Page for History {
             })
         });
         read.await
+    }
+
+    /// A play recorded comes first on the first page. On an earlier one it
+    /// would move the rows that are being read.
+    fn changes(&self, (cx, _): &Self::Cx) -> Changes {
+        let on_top = self.page == 0;
+        let topic = on_top.then(|| Topic::History(cx.user.username.clone()));
+        cx.ui.topics.follow(topic)
     }
 }
 
@@ -143,7 +151,7 @@ pub(in crate::ui) async fn forget(
         queries::forget_shared_entries(&db.conn, user.user_id, &play)?;
         let counted = [Field::PlayCount, Field::LastPlayed];
         crate::clients::smart_activity(db, user.user_id, &counted);
-        crate::clients::registry().broadcast(Some(&user.username), LinkCommand::HistoryChanged);
+        crate::clients::history_changed(&user.username);
         Ok(())
     });
     forgot.await?;
@@ -246,5 +254,39 @@ mod page_tests {
             })
             .unwrap();
         assert_eq!(forgotten, 1);
+    }
+
+    #[tokio::test]
+    async fn a_play_shows_as_it_is_recorded_to_the_account_that_played_it() {
+        use futures_util::StreamExt as _;
+
+        let f = setup(true);
+        let db = Database::open(&f.dir.path().join("koan.db")).unwrap();
+        let bob = queries::auth::create_user(&db.conn, "bob", "hunter3", Role::User).unwrap();
+        let page = |uri| authed(&f.state, uri).body(Body::empty()).unwrap();
+        let earlier = send(&f.app, page("/history?page=1")).await;
+        assert_eq!(earlier.attribute("data-live"), None, "it stays as it is");
+
+        let opened = send(&f.app, page("/history")).await;
+        let followed = following(&f.state, "/history", &opened);
+        let followed = f.app.clone().oneshot(followed).await.unwrap();
+        let mut events = followed.into_body().into_data_stream();
+        let mut said = async |within| {
+            let next =
+                tokio::time::timeout(std::time::Duration::from_millis(within), events.next());
+            let bytes = next.await.ok()??.unwrap();
+            Some(String::from_utf8_lossy(&bytes).into_owned())
+        };
+        let play = |user, name| {
+            let now = chrono::Utc::now().timestamp();
+            queries::record_play_at(&db.conn, user, f.track_id, now, None, "local").unwrap();
+            crate::clients::history_changed(name);
+        };
+
+        play(bob, "bob");
+        assert_eq!(said(500).await, None);
+        play(1, "alice");
+        let sent = said(10_000).await.expect("the play");
+        assert!(sent.contains("Wet &#60;Moss&#62;"), "{sent}");
     }
 }

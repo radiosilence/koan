@@ -32,7 +32,7 @@ use relay::*;
 pub use gathered::follow_gathered;
 pub(crate) use gathered::gathered_version;
 pub use library::follow_library;
-pub use notify::{changed, smart_activity};
+pub use notify::{changed, histories, history_changed, smart_activity};
 pub use orders::{Order, fulfil_from};
 pub use relay::claims;
 

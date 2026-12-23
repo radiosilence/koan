@@ -2,8 +2,9 @@
 //!
 //! A part of a page follows a [`Topic`], and is read, drawn and sent again,
 //! without the page around it, once that has changed. What writes here tells
-//! no page: it rings one of three signals (the job registry's, the cover
-//! cache's, the gathered store's), and [`tell`] says what each was about.
+//! no page: it rings one of four signals (the job registry's, the cover
+//! cache's, the gathered store's, the play histories'), and [`tell`] says what
+//! each was about.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,11 +16,13 @@ use koan_core::db::queries::gathered::{
     GatheredPosition, gathered_after, gathered_position, gathered_subjects,
 };
 use koan_core::signal::gathered_written;
+use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::watch::Receiver;
 use tokio::time::sleep;
 
 use super::parts::about::Subject;
 use super::{Logged, UiState};
+use crate::clients;
 use crate::share::blocking;
 
 #[derive(Hash)]
@@ -30,6 +33,8 @@ pub(super) enum Topic {
     Caches,
     /// What has been gathered on one artist or album.
     Gathered(Subject),
+    /// What the account of this name has played.
+    History(String),
 }
 
 /// The least time between two tellings of what moves without pause: a warm
@@ -46,6 +51,7 @@ pub(super) fn tell(ui: &UiState) -> impl Future<Output = ()> + use<> {
     let (scans, counts) = (ui.jobs.subscribe(), ui.jobs.subscribe());
     let covers = ui.covers.subscribe();
     let written = gathered_written().subscribe();
+    let histories = clients::histories();
     let pool = ui.pool.clone();
     let told = pool
         .get()
@@ -58,6 +64,7 @@ pub(super) fn tell(ui: &UiState) -> impl Future<Output = ()> + use<> {
             () = tell_scans(&topics, scans) => {}
             () = tell_caches(&topics, counts, covers) => {}
             () = tell_gathered(&topics, written, pool, told) => {}
+            () = tell_histories(&topics, histories) => {}
         }
     }
 }
@@ -96,6 +103,16 @@ async fn tell_gathered(
             told = position;
         }
         sleep(PACE).await;
+    }
+}
+
+async fn tell_histories(topics: &Topics<Topic>, mut histories: broadcast::Receiver<String>) {
+    loop {
+        match histories.recv().await {
+            Ok(username) => topics.changed([Topic::History(username)]),
+            Err(RecvError::Lagged(_)) => {}
+            Err(RecvError::Closed) => return,
+        }
     }
 }
 

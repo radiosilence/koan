@@ -271,7 +271,7 @@ pub(super) async fn scrobble(
                         user,
                         &[Field::PlayCount, Field::LastPlayed],
                     );
-                    history_changed(&caller.username);
+                    crate::clients::history_changed(&caller.username);
                     Ok(b)
                 }
                 Err(koan_core::db::connection::DbError::Sqlite(
