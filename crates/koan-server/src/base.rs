@@ -58,6 +58,7 @@ const ROUTES: &[&str] = &[
     "assistants",
     "auth",
     "connect",
+    "datastar.js",
     "favicon.ico",
     "favourite",
     "favourites",

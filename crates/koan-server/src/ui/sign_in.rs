@@ -87,6 +87,7 @@ pub(super) fn routes(state: &UiState) -> axum::Router<UiState> {
 #[template(path = "sign_in/frame.html")]
 pub(super) struct Frame<'a> {
     base: String,
+    assets: &'a super::assets::Assets,
     title: &'a str,
     body: Html,
     /// The passkey script, for a page with a passkey form.
@@ -94,20 +95,8 @@ pub(super) struct Frame<'a> {
 }
 
 impl Frame<'_> {
-    fn head(&self) -> kit::Head<'static> {
-        kit::Head::new(super::ASSETS.css.as_str())
-            .datastar(&paths::asset("datastar.js"))
-            .import_map(&super::ASSETS.imports)
-            .noindex()
-            .title(format!("{} · kōan", self.title))
-    }
-
-    fn icons(&self) -> Html {
-        super::icons("./ui/assets")
-    }
-
-    fn passkey_js(&self) -> &'static str {
-        &super::ASSETS.passkey_js
+    fn head(&self) -> kit::Head<'_> {
+        self.assets.head().title(format!("{} · kōan", self.title))
     }
 }
 
@@ -121,11 +110,12 @@ pub(super) fn framed(
 ) -> Response {
     let frame = Frame {
         base: s.base(),
+        assets: &s.assets,
         title,
         body,
         passkey,
     };
-    document(status, &frame.html())
+    document(s, status, &frame.html())
 }
 
 /// Where to go after signing in: a path on this server, or the albums. Not

@@ -254,6 +254,7 @@ fn whole(
     let signals = page_signals(&mut body, url, seen);
     let layout = Layout {
         base: s.base(),
+        assets: &s.assets,
         title: Title { name: &body.title }.html(),
         nav: Nav::new(s, user, section).html(),
         main: Main { body: body.html }.html(),
@@ -261,7 +262,7 @@ fn whole(
         live: s.absolute(super::paths::LIVE),
         proxied: s.proxy_auth.is_some(),
     };
-    document(body.status, &layout.html())
+    document(s, body.status, &layout.html())
 }
 
 #[cfg(test)]
@@ -273,7 +274,7 @@ mod tests {
         let f = setup(true);
         let r = send(
             &f.app,
-            get("/ui/assets/datastar.js")
+            get("/ui/assets/ui.js")
                 .header(header::ACCEPT_ENCODING, "br, gzip")
                 .body(Body::empty())
                 .unwrap(),
@@ -385,7 +386,7 @@ mod tests {
         for (uri, html) in rendered {
             let missing = crate::share::unstyled_classes(
                 &html,
-                crate::ui::UI_CSS,
+                crate::ui::assets::UI_CSS,
                 &["page", "browse", "toolbar", "search", "group"],
             );
             assert!(
@@ -420,23 +421,17 @@ mod tests {
                 && !csp.contains("unsafe-inline")
         );
         assert!(crate::share::import_map_allowed(&full.body, csp), "{csp}");
-        // A bare relative address in an import map maps its specifier to
-        // nothing, and the player would never load.
-        for specifier in ["koan/player", "zod/mini"] {
-            assert!(
-                crate::ui::ASSETS
-                    .imports
-                    .json()
-                    .contains(&format!("\"{specifier}\":\"./ui/assets/")),
-                "{}",
-                crate::ui::ASSETS.imports.json()
-            );
+        for script in [
+            "koan/player\":\"/ui/assets/player.js?v=",
+            "zod/mini\":\"/ui/assets/zod.js?v=",
+        ] {
+            assert!(full.body.contains(script), "{}", full.body);
         }
         // The stylesheet's URL changes with its contents, so an upgrade never pairs
         // new markup with a cached stylesheet.
-        let css = &crate::ui::ASSETS.css;
-        assert!(css.starts_with("ui/assets/ui.css?v=") && full.body.contains(css.as_str()));
-        let served = send(&f.app, get(&format!("/{css}")).body(Body::empty()).unwrap()).await;
+        let assets = crate::ui::assets::Assets::under("");
+        assert!(full.body.contains(&format!("href=\"{}\"", assets.css)));
+        let served = send(&f.app, get(&assets.css).body(Body::empty()).unwrap()).await;
         assert_eq!(served.status, StatusCode::OK);
         assert!(
             served.headers[header::CACHE_CONTROL]
@@ -445,10 +440,7 @@ mod tests {
                 .contains("immutable")
         );
         // Every page and patch names it too, so an open tab can catch up.
-        assert_eq!(
-            full.headers["x-koan-css"],
-            crate::ui::ASSETS.css_hash.as_str()
-        );
+        assert_eq!(full.headers["x-koan-css"], assets.css_hash.as_str());
 
         // In place: the page's regions as a patch, never the document.
         let in_place = send(

@@ -15,9 +15,10 @@ use crate::html::Html;
 /// The document every page is drawn in, around the page's own body.
 #[derive(Template)]
 #[template(path = "layout.html")]
-pub(super) struct Layout {
+pub(super) struct Layout<'a> {
     /// What `<base href>` names.
     pub(super) base: String,
+    pub(super) assets: &'a super::assets::Assets,
     pub(super) title: Html,
     pub(super) nav: Html,
     pub(super) main: Html,
@@ -30,21 +31,9 @@ pub(super) struct Layout {
     pub(super) proxied: bool,
 }
 
-impl Layout {
-    fn assets(&self) -> &'static super::AssetUrls {
-        &super::ASSETS
-    }
-
-    fn head(&self) -> kit::Head<'static> {
-        kit::Head::new(super::ASSETS.css.as_str())
-            .datastar(&paths::asset("datastar.js"))
-            .wash(&paths::asset(kit::wash::FILE))
-            .import_map(&super::ASSETS.imports)
-            .noindex()
-    }
-
-    fn icons(&self) -> Html {
-        super::icons("./ui/assets")
+impl Layout<'_> {
+    fn head(&self) -> kit::Head<'_> {
+        self.assets.head().wash(&self.assets.wash)
     }
 
     /// The live stream, opened again whenever it ends or goes quiet, and

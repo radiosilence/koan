@@ -4,11 +4,12 @@
 <head>
 <base href="{{ base }}">
 {{ self.head() }}
+{{ askamastar::head() }}
 {{ title }}
-{{ self.icons() }}
-<link rel="modulepreload" href="{{ self.assets().player_js }}">
-<script type="module" src="{{ self.assets().ui_js }}"></script>
-<script type="module" src="{{ self.assets().passkey_js }}"></script>
+{{ assets.icons() }}
+<link rel="modulepreload" href="{{ assets.player_js }}">
+<script type="module" src="{{ assets.ui_js }}"></script>
+<script type="module" src="{{ assets.passkey_js }}"></script>
 </head>
 {%- let renew = self.renew() %}
 <body data-signals="{{ signals }}" data-renew="{{ renew[0] }}" data-renew-then="{{ renew[1] }}" data-stylesheet="{{ self.stylesheet() }}">

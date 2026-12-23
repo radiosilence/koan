@@ -22,6 +22,7 @@
 //! routes behind the gate are declared in [`routes`]; the admin's behind one
 //! more layer that refuses everyone else.
 
+mod assets;
 #[cfg(test)]
 mod cost;
 #[cfg(test)]
@@ -36,6 +37,7 @@ pub(crate) mod paths;
 mod sign_in;
 mod stream;
 
+pub(crate) use assets::icons;
 pub use oauth::RESOURCE_METADATA;
 pub use sign_in::ProxyAuth;
 pub use sign_in::setup::SetupGate;
@@ -43,9 +45,8 @@ pub use sign_in::setup::SetupGate;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use askama::Template;
-use askama_datastar::Csp;
-use axum::extract::{Path, RawQuery, Request, State};
+use askamastar::RouterExt as _;
+use axum::extract::{Path, Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, Version, header};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::sse::Event;
@@ -61,65 +62,10 @@ use tower_http::compression::predicate::{DefaultPredicate, Predicate};
 use crate::auth::AuthUser;
 use crate::auth::routes::AuthRouteState;
 use crate::covers::Covers;
-use crate::html::{Html, Render};
-use crate::share::{asset, blocking, not_found};
+use crate::html::Html;
+use crate::share::{blocking, not_found};
 
-const UI_CSS: &str = include_str!("../assets/ui.css");
-const UI_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/ui.js"));
-const PASSKEY_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/passkey.js"));
-/// Zod, which the scripts parse JSON with, bundled into one module by
-/// `mise run web:zod` (vendor/zod.ts) and committed, so `cargo build` needs no Node.
-const ZOD_JS: &str = include_str!("../assets/zod.js");
 const NO_COVER_SVG: &str = include_str!("../assets/no-cover.svg");
-
-/// The page's stylesheet and scripts, each URL carrying a hash of its asset.
-pub(crate) struct AssetUrls {
-    pub css: String,
-    pub css_hash: String,
-    pub ui_js: String,
-    pub passkey_js: String,
-    pub player_js: String,
-    pub imports: kit::ImportMap,
-}
-
-pub(crate) static ASSETS: std::sync::LazyLock<AssetUrls> = std::sync::LazyLock::new(|| {
-    use crate::share::versioned;
-    // An import map's addresses must start with `./`, `../` or `/`: a bare
-    // relative one maps the specifier to nothing.
-    let player_js = versioned(
-        &format!("./{}", paths::asset("player.js")),
-        crate::share::ENGINE_JS,
-    );
-    let zod_js = versioned(&format!("./{}", paths::asset("zod.js")), ZOD_JS);
-    AssetUrls {
-        css: versioned(&paths::asset("ui.css"), UI_CSS),
-        css_hash: crate::share::content_hash(UI_CSS),
-        ui_js: versioned(&paths::asset("ui.js"), UI_JS),
-        passkey_js: versioned(&paths::asset("passkey.js"), PASSKEY_JS),
-        imports: kit::ImportMap::new([
-            ("koan/player", player_js.as_str()),
-            ("zod/mini", zod_js.as_str()),
-        ]),
-        player_js,
-    }
-});
-
-/// Every page's policy. `'unsafe-eval'` because Datastar compiles its
-/// attribute expressions; nothing is inline but the import map naming the
-/// player and Zod, allowed by its hash. `base-uri 'self'` for the `<base
-/// href>` the pages link relatively from, `media-src` for the player, and
-/// `blob:` for the media source it may build.
-pub(crate) fn csp() -> Csp {
-    Csp::new()
-        .datastar()
-        .import_map(ASSETS.imports.json())
-        .allow("base-uri", "'self'")
-        .allow("media-src", "'self'")
-        .allow("media-src", "blob:")
-}
-
-static PAGE_CSP: std::sync::LazyLock<HeaderValue> =
-    std::sync::LazyLock::new(|| csp().header_value());
 
 #[derive(Clone)]
 pub struct UiState {
@@ -145,6 +91,7 @@ pub struct UiState {
     jobs: crate::graphql::jobs::JobRegistry,
     /// This process, as the `seen` a page carries names it.
     boot: stream::Boot,
+    assets: Arc<assets::Assets>,
 }
 
 impl UiState {
@@ -185,6 +132,7 @@ pub(crate) fn router(
     proxy_auth: Option<ProxyAuth>,
     jobs: crate::graphql::jobs::JobRegistry,
 ) -> axum::Router {
+    let path = crate::base::path_of(server_url.as_deref());
     routes(UiState {
         pool,
         covers,
@@ -198,6 +146,7 @@ pub(crate) fn router(
         proxy_auth,
         jobs,
         boot: stream::Boot::new(),
+        assets: Arc::new(assets::Assets::under(&path)),
     })
 }
 
@@ -295,23 +244,29 @@ fn routes(state: UiState) -> axum::Router {
         .merge(admin)
         .layer(from_fn(askama_datastar::require_datastar_on_post))
         .layer(from_fn_with_state(state.clone(), gate))
-        .layer(axum::middleware::map_response(stamp_stylesheet));
+        .layer(axum::middleware::map_response_with_state(
+            state.clone(),
+            stamp_stylesheet,
+        ));
     let base = crate::base::path_of(state.server_url.as_deref());
     axum::Router::new()
         .merge(gated)
         .merge(sign_in::routes(&state))
         .merge(oauth::routes(&base))
-        .route(p::ASSETS, get(ui_asset))
+        .handle(assets::serve)
+        .datastar()
         // Where anything that wants an icon for this host looks first, before
         // reading a page: without it, a favicon service settles for the parent
         // domain's.
         .route(
             p::FAVICON,
-            get(|| ui_asset(Path("icon-192.png".into()), RawQuery(None))),
+            get(|| async { crate::share::binary_asset("icon-192.png").ok_or_else(not_found) }),
         )
         .route(
             p::TOUCH_ICON,
-            get(|| ui_asset(Path("apple-touch-icon.png".into()), RawQuery(None))),
+            get(|| async {
+                crate::share::binary_asset("apple-touch-icon.png").ok_or_else(not_found)
+            }),
         )
         // The default predicate skips `text/event-stream`, since an encoder
         // buffers a live stream, and images. A body served by byte range is
@@ -337,26 +292,11 @@ async fn admin_only(req: Request, next: Next) -> Response {
 /// Which stylesheet the markup was written for. A tab open across an upgrade
 /// keeps the old one while navigation and patches bring new markup; ui.js
 /// swaps the stylesheet when this names another.
-async fn stamp_stylesheet(mut res: Response) -> Response {
-    if let Ok(v) = HeaderValue::from_str(&ASSETS.css_hash) {
+async fn stamp_stylesheet(State(s): State<UiState>, mut res: Response) -> Response {
+    if let Ok(v) = HeaderValue::from_str(&s.assets.css_hash) {
         res.headers_mut().insert("x-koan-css", v);
     }
     res
-}
-
-async fn ui_asset(Path(name): Path<String>, query: RawQuery) -> Response {
-    const JS: &str = "text/javascript; charset=utf-8";
-    match name.as_str() {
-        "ui.css" => asset(UI_CSS, "text/css; charset=utf-8", query),
-        "ui.js" => asset(UI_JS, JS, query),
-        "passkey.js" => asset(PASSKEY_JS, JS, query),
-        "zod.js" => asset(ZOD_JS, JS, query),
-        "player.js" => asset(crate::share::ENGINE_JS, JS, query),
-        "datastar.js" => askama_datastar::script::serve(query).await,
-        "geist-mono.woff2" => kit::font::serve(query).await,
-        kit::wash::FILE => kit::wash::serve(query).await,
-        other => crate::share::binary_asset(other).unwrap_or_else(not_found),
-    }
 }
 
 fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -473,8 +413,14 @@ fn document_with(status: StatusCode, body: &Html, policy: HeaderValue) -> Respon
 }
 
 /// A whole HTML document under every page's policy.
-fn document(status: StatusCode, body: &Html) -> Response {
-    document_with(status, body, PAGE_CSP.clone())
+fn document(s: &UiState, status: StatusCode, body: &Html) -> Response {
+    document_with(status, body, page_csp(s).header_value())
+}
+
+/// Every page's policy, and the page's own origin for the `<base href>` it
+/// links from.
+fn page_csp(s: &UiState) -> askama_datastar::Csp {
+    s.assets.csp().allow("base-uri", "'self'")
 }
 
 /// A rendered view, as a patch of the elements with its ids.
@@ -639,16 +585,4 @@ async fn cover(
             .into_response(),
         None => not_found(),
     }
-}
-
-/// The icons every document links, under `/ui/assets` or `/share/assets`.
-#[derive(Template)]
-#[template(path = "layout/icons.html")]
-struct Icons {
-    under: &'static str,
-}
-
-/// The `<link>`s naming the icons served under `under`.
-pub(crate) fn icons(under: &'static str) -> Html {
-    Icons { under }.html()
 }

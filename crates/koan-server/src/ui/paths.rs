@@ -330,8 +330,6 @@ pub(crate) fn audio(track: i64) -> String {
 pub(crate) fn cover(album: i64, size: u32, version: i64) -> String {
     format!("{}?size={size}&v={version}", fill(COVER, album))
 }
-/// One of the UI's assets, as `/ui/assets/<name>` serves it: relative, as a
-/// page asks for it.
 pub(crate) fn asset(name: &str) -> String {
     fill(ASSETS, name)
 }
@@ -446,7 +444,6 @@ mod tests {
             (USER_TWO_STEP_REMOVE, user_two_step_remove(7)),
             (AUDIO, audio(7)),
             (COVER, cover(7, 300, 12)),
-            (ASSETS, asset("ui.css")),
             (SIGN_OUT, sign_out().into()),
             (LOGIN, login().into()),
             (LOGIN_SECOND, login_second().into()),

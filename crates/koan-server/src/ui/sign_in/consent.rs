@@ -76,6 +76,7 @@ fn page(
 ) -> Response {
     let frame = Frame {
         base: s.base(),
+        assets: &s.assets,
         title,
         body,
         passkey: false,
@@ -95,7 +96,7 @@ fn check(s: &UiState, q: &AuthorizeParams) -> Result<(Server, Authorizing), Box<
             StatusCode::BAD_REQUEST,
             "Cannot connect",
             Refused { why }.html(),
-            crate::ui::csp(),
+            crate::ui::page_csp(s),
         ))),
     }
 }
@@ -144,7 +145,7 @@ pub(in crate::ui) async fn authorize(
     };
     // The approval answers with a redirect to the client, which a browser
     // holds the form's `form-action` to as well.
-    let policy = crate::ui::csp().allow("form-action", to.to.origin().ascii_serialization());
+    let policy = crate::ui::page_csp(&s).allow("form-action", to.to.origin().ascii_serialization());
     page(&s, StatusCode::OK, "Connect an app", view.html(), policy)
 }
 
