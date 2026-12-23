@@ -21,6 +21,8 @@ pub struct Artwork<'a> {
     src: Text<'a>,
     alt: Text<'a>,
     size: Option<Amount>,
+    smaller: Option<(Amount, Text<'a>)>,
+    sizes: &'static str,
     lazy: bool,
     scripted: Option<(&'static str, Text<'a>)>,
     attrs: Attrs<'a>,
@@ -58,6 +60,12 @@ impl<'a> Artwork<'a> {
         })
     }
 
+    /// The smaller file, what that has on a side, and what the other has.
+    fn files(&self) -> Option<(&Text<'a>, &Amount, &Amount)> {
+        let (side, src) = self.smaller.as_ref()?;
+        Some((src, side, self.size.as_ref()?))
+    }
+
     /// What it shows, for a picture that says something the words beside it do not.
     pub fn alt(mut self, alt: impl Into<Text<'a>>) -> Self {
         self.alt = alt.into();
@@ -67,6 +75,22 @@ impl<'a> Artwork<'a> {
     /// The pixels its file has on a side.
     pub fn size(mut self, side: impl Into<Amount>) -> Self {
         self.size = Some(side.into());
+        self
+    }
+
+    /// The same picture in a file of `side` pixels, at `src`, for the browser to fetch where that is enough for the
+    /// width that [`sizes`](Self::sizes) says and the screen it is on. The first needs its [`size`](Self::size) for the
+    /// two to be told apart.
+    pub fn smaller(mut self, side: impl Into<Amount>, src: impl Into<Text<'a>>) -> Self {
+        self.smaller = Some((side.into(), src.into()));
+        self
+    }
+
+    /// How wide it is drawn, as an `<img>`'s `sizes` says it, `"(max-width: 720px) 45vw, 200px"`; the width of the
+    /// window where it is not said. A width less than the one drawn has a dense screen take the smaller file, for a page
+    /// of many pictures on a phone's line.
+    pub fn sizes(mut self, sizes: &'static str) -> Self {
+        self.sizes = sizes;
         self
     }
 
@@ -90,6 +114,17 @@ mod tests {
             html.starts_with(
                 "<span class=\"artwork\"><img src=\"/c?a=1&#38;b=2\" alt=\"\" width=\"300\" height=\"300\" \
                  loading=\"lazy\" decoding=\"async\" data-on:error="
+            ),
+            "{html}"
+        );
+        let html = Artwork::new("/c?a=1&b=2")
+            .size(600)
+            .smaller(300, "/s?a=1&b=2")
+            .sizes("200px")
+            .to_string();
+        assert!(
+            html.contains(
+                "<img src=\"/c?a=1&#38;b=2\" srcset=\"/s?a=1&#38;b=2 300w, /c?a=1&#38;b=2 600w\" sizes=\"200px\" alt"
             ),
             "{html}"
         );

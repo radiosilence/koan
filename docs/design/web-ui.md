@@ -85,6 +85,14 @@ Pages extend `frame.html`. Three things in it are not the page's:
 - A class or an attribute that a script sets on `<html>` or `<body>` goes with
   the next page, so the scripts set none.
 
+A list that can be thousands long opens on its first part, and its address says
+how many are shown (`shown`). A link at its end leads to the same page with more
+(askamastar's `more`), which is followed as it comes near, and coming back from
+a record is to the same length and place. A phone given three thousand tiles at
+once laid them out for a second or more, and heard no tap meanwhile. Tracks and
+History are in pages instead. A cover comes in two files, and a phone is told of
+less width than it draws, so that it takes the smaller (`parts/covers.rs`).
+
 A live page whose connection was cut, as by a hidden tab, is sent whole if
 anything on it has changed since. So what an action put on it and the server does
 not remember is kept as well: the share link on an album's and an artist's page

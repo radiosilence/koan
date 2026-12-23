@@ -469,9 +469,9 @@ dependencies = [
 
 [[package]]
 name = "askamastar"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "586289cdb5fb50f4dd2270f8ce7bb380800a15a5858b6fd918791d2b102b20d9"
+checksum = "5b3c7327619ebe1f73e2074145255ef3bd763eee19ccccf2ee364efee1daf173"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -493,9 +493,9 @@ dependencies = [
 
 [[package]]
 name = "askamastar-macros"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "82ab18a32d04d0254ab620bb03e8170ba8676f2cb667fa1d6ea86578b67a666c"
+checksum = "a6c57d74fa9b7cd2da986d8c684351b924e203a7b30f9166b566b5c6c7749cb8"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4894,7 +4894,7 @@ dependencies = [
 
 [[package]]
 name = "koan-kit-web"
-version = "0.28.0"
+version = "0.29.0"
 dependencies = [
  "askama",
  "askama_datastar",
