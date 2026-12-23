@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.0
+
+### Changed
+
+- **Only a link of the main navigation shows that its page is on its way, and only once that takes a quarter of a second.** Every pressed link had the ensō over it at once, so a page that came quickly was drawn twice and looked slower. It is for the links in a `TopBar`, and in anything with the class `waits`, which an application puts on its own navigation. Every link still shows the press itself.
+
 ## 0.29.3
 
 ### Fixed

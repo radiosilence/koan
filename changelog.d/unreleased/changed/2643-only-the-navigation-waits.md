@@ -1,0 +1,1 @@
+- **Only the tabs and the sidebar show a wait, and only a real one.** In the web interface every pressed link had a spinner over it at once, also an album that opened straight away. That drew each quick page twice and made it look slower. The main navigation shows one now where a page takes longer than a quarter of a second, and everything else shows just the press.
