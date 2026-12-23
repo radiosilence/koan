@@ -134,9 +134,16 @@ impl Page for Users {
 
 /// The form making accounts.
 #[view("users/new.html")]
-pub(in crate::ui) struct NewUser;
+pub(in crate::ui) struct NewUser {
+    /// The account it made last.
+    made: Option<i64>,
+}
 
 impl NewUser {
+    fn after(&self) -> String {
+        self.made.map_or_else(String::new, |id| id.to_string())
+    }
+
     fn username(&self) -> kit::Input<'static> {
         kit::Input::text(Create::USERNAME)
             .placeholder("Username")
@@ -177,6 +184,7 @@ pub(in crate::ui) struct Create {
 /// was before anything was typed into it.
 #[view("users/made.html")]
 pub(in crate::ui) struct Made {
+    new: NewUser,
     panel: Panel,
     list: List,
 }
@@ -197,6 +205,9 @@ pub(in crate::ui) async fn create(
         let password = Some(made.password.as_str());
         let invited = Invited::new(&db.conn, server, made.id, username, password)?;
         Ok(Made {
+            new: NewUser {
+                made: Some(made.id),
+            },
             panel: Shown::Invite(Box::new(invited)).into(),
             list: List::read(&db.conn, cx)
                 .logged()

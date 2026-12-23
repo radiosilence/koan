@@ -340,9 +340,9 @@ mod tests {
             );
         }
         let r = send(&f.app, get("/login").body(Body::empty()).unwrap()).await;
-        assert!(r.body.contains("<base href=\"/koan/\">"), "{}", r.body);
+        assert!(r.body.contains("action=\"/koan/login\""), "{}", r.body);
         let r = send(&setup(true).app, get("/login").body(Body::empty()).unwrap()).await;
-        assert!(r.body.contains("<base href=\"/\">"));
+        assert!(r.body.contains("action=\"/login\""));
     }
 
     #[tokio::test]

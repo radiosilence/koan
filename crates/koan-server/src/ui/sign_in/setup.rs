@@ -10,24 +10,21 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use axum::Form;
+use askamastar::{Address as _, get, post, view};
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use koan_auth::setup::SetupCode;
-use serde::Deserialize;
-
 use koan_core::db::queries::auth as auth_queries;
 use koan_core::invite::{self, AccountError};
-
-use askama::Template;
 use koan_kit_web as kit;
 
-use super::{cross_site, framed, same_origin};
+use super::Frame;
+use super::login::Login;
+use super::session::signed_in;
 use crate::auth::routes::{ClientIp, SignedIn, authenticate};
-use crate::html::Render;
 use crate::share::blocking;
-use crate::ui::{UiState, capitalised, open, paths, see_other};
+use crate::ui::{UiState, capitalised, open};
 
 /// How often the code is written to the log again while the page is in use,
 /// so it is still there after the log has been rotated.
@@ -66,7 +63,7 @@ impl SetupGate {
 /// The code the setup page asks for, while the page is open: auth on and the
 /// wizard allowed (a gate given), and no account. A database that cannot be
 /// read is not an empty one.
-pub(in crate::ui) async fn open_for_setup(s: &UiState) -> Option<SetupCode> {
+pub(super) async fn open_for_setup(s: &UiState) -> Option<SetupCode> {
     let gate = s.setup.clone()?;
     let pool = s.pool.clone();
     let empty = blocking(move || {
@@ -78,31 +75,21 @@ pub(in crate::ui) async fn open_for_setup(s: &UiState) -> Option<SetupCode> {
     empty.then(|| gate.code()).flatten()
 }
 
-#[derive(Deserialize)]
-pub(in crate::ui) struct SetupForm {
-    #[serde(default)]
-    code: String,
-    username: String,
-    password: String,
-    confirm: String,
-}
+#[get("/setup")]
+pub(in crate::ui) struct Setup;
 
 /// The setup page: the setup code from the server's log, and the first
 /// admin's name and password, chosen here.
-#[derive(Template)]
-#[template(path = "sign_in/setup.html")]
-struct Setup<'a> {
-    code: &'a str,
-    username: &'a str,
-    error: Option<&'a str>,
+#[view("sign_in/setup.html")]
+struct SetupPage {
+    frame: Frame,
+    code: String,
+    username: String,
+    error: Option<String>,
 }
 
-impl Setup<'_> {
-    fn form(&self) -> kit::Form<'static> {
-        kit::Form::plain(paths::setup())
-    }
-
-    fn fields(&self) -> [kit::Field<'static>; 4] {
+impl SetupPage {
+    fn fields(&self) -> [kit::Field<'_>; 4] {
         let plain = |name: &'static str| {
             kit::Input::text(name)
                 .attr("autocapitalize", "none")
@@ -118,67 +105,71 @@ impl Setup<'_> {
         [
             kit::Field::new(
                 "setup code",
-                plain("code")
-                    .value(self.code.to_owned())
+                plain(Create::CODE)
+                    .value(self.code.as_str())
                     .autocomplete("one-time-code")
                     .autofocus(),
             ),
             kit::Field::new(
                 "username",
-                plain("username")
-                    .value(self.username.to_owned())
+                plain(Create::USERNAME)
+                    .value(self.username.as_str())
                     .autocomplete("username"),
             ),
-            kit::Field::new("password", password("password")),
-            kit::Field::new("confirm password", password("confirm")),
+            kit::Field::new("password", password(Create::PASSWORD)),
+            kit::Field::new("confirm password", password(Create::CONFIRM)),
         ]
     }
 }
 
-fn page(
-    s: &UiState,
-    status: StatusCode,
-    username: &str,
-    code: &str,
-    error: Option<&str>,
-) -> Response {
-    let view = Setup {
-        code,
-        username,
-        error,
-    };
-    framed(s, status, "Set up", view.html(), false)
-}
-
-pub(in crate::ui) async fn form(State(s): State<UiState>) -> Response {
+pub(super) async fn form(State(s): State<UiState>, _: Setup) -> Response {
     if open_for_setup(&s).await.is_none() {
-        return see_other(paths::LOGIN);
+        return Login::at().redirect().into_response();
     }
-    page(&s, StatusCode::OK, "", "", None)
+    SetupPage {
+        frame: Frame::new(&s, "Set up"),
+        code: String::new(),
+        username: String::new(),
+        error: None,
+    }
+    .into_response()
 }
 
-pub(in crate::ui) async fn create(
+#[post("/setup")]
+pub(in crate::ui) struct Create {
+    #[serde(default)]
+    code: String,
+    username: String,
+    password: String,
+    confirm: String,
+}
+
+pub(super) async fn create(
     State(s): State<UiState>,
     ClientIp(from): ClientIp,
-    headers: HeaderMap,
-    Form(f): Form<SetupForm>,
+    f: Create,
 ) -> Response {
-    if !same_origin(&headers) {
-        return cross_site();
-    }
     let Some(code) = open_for_setup(&s).await else {
-        return see_other(paths::LOGIN);
+        return Login::at().redirect().into_response();
     };
-    let again = |status, why: &str| page(&s, status, &f.username, &f.code, Some(why));
+    let again = |status: StatusCode, why: String| {
+        let page = SetupPage {
+            frame: Frame::new(&s, "Set up"),
+            code: f.code.clone(),
+            username: f.username.clone(),
+            error: Some(why),
+        };
+        (status, page).into_response()
+    };
     if !code.matches(&f.code) {
         log::warn!("web UI: a wrong setup code was entered at /setup, from {from}");
-        return again(
-            StatusCode::FORBIDDEN,
-            "That is not the setup code. The server writes it to its log while this page is open.",
-        );
+        let why =
+            "That is not the setup code. The server writes it to its log while this page is open.";
+        return again(StatusCode::FORBIDDEN, why.into());
     }
     if f.password != f.confirm {
-        return again(StatusCode::BAD_REQUEST, "The passwords do not match.");
+        let why = "The passwords do not match.";
+        return again(StatusCode::BAD_REQUEST, why.into());
     }
     let pool = s.pool.clone();
     let (username, password) = (f.username.clone(), f.password.clone());
@@ -187,28 +178,22 @@ pub(in crate::ui) async fn create(
         Some(invite::create_first_admin(&db.conn, &username, &password))
     })
     .await;
-    let username = match made {
-        Some(Ok(_)) => f.username.trim(),
+    match made {
+        Some(Ok(_)) => {}
         // Someone else finished first: theirs is the server now.
-        Some(Err(AccountError::AlreadySetUp)) => return see_other(paths::LOGIN),
-        Some(Err(e)) => return again(StatusCode::BAD_REQUEST, &capitalised(&e.to_string())),
+        Some(Err(AccountError::AlreadySetUp)) => return Login::at().redirect().into_response(),
+        Some(Err(e)) => return again(StatusCode::BAD_REQUEST, capitalised(&e.to_string())),
         None => {
-            return again(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "The account could not be made.",
-            );
+            let why = "The account could not be made.";
+            return again(StatusCode::INTERNAL_SERVER_ERROR, why.into());
         }
-    };
+    }
+    let username = f.username.trim();
     log::warn!("web UI: {username:?} made the first admin account through /setup, from {from}");
     match authenticate(&s.auth, username, &f.password, None, from).await {
-        Ok(SignedIn::Session(_, access, refresh)) => (
-            StatusCode::SEE_OTHER,
-            [(header::LOCATION, paths::HOME)],
-            s.auth.session_cookies(&access, &refresh),
-        )
-            .into_response(),
+        Ok(SignedIn::Session(_, access, refresh)) => signed_in(&s, "/", &access, &refresh),
         // Made, but not signed in: the sign-in form will do it.
-        Ok(SignedIn::NeedsSecond { .. }) | Err(_) => see_other(paths::LOGIN),
+        Ok(SignedIn::NeedsSecond { .. }) | Err(_) => Login::at().redirect().into_response(),
     }
 }
 
@@ -224,7 +209,7 @@ mod tests {
         assert_eq!((r.status, r.location()), (StatusCode::SEE_OTHER, "/setup"));
         let r = send(&app, get("/setup").body(Body::empty()).unwrap()).await;
         assert_eq!(r.status, StatusCode::OK);
-        assert!(r.body.contains("action=\"setup\""));
+        assert!(r.body.contains("action=\"/setup\""));
         assert!(r.body.contains("name=\"code\""));
 
         let mismatch = send(

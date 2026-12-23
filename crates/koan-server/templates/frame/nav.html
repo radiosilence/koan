@@ -9,7 +9,7 @@
 {#- On a wide screen the sidebar ends with who is signed in; the account page has everything else. A phone has an Account tab instead. #}
 <div class="mt-auto flex min-w-0 flex-col gap-1 max-wide:hidden">
 {%- if auth_enabled %}
-<form class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-meta text-muted" method="post" action="{{ SignOut::at() }}"><span class="min-w-0 flex-[1_0_100%] truncate px-1.5 pb-0.5 text-ink">{{ username }}</span>
+<form{{ SignOut::at().form() }} class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-meta text-muted"><span class="min-w-0 flex-[1_0_100%] truncate px-1.5 pb-0.5 text-ink">{{ username }}</span>
 <a class="{{ account }}" href="{{ Account::at() }}"{% if self.on_account() %} aria-current="page"{% endif %}>Account</a>
 {{ kit::Button::quiet("Sign out").submit().compact() }}</form>
 {%- else %}

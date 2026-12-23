@@ -1,25 +1,25 @@
 //! The web UI: sign in, browse the library and play it in the browser.
 //!
-//! Server-rendered HTML patched over server-sent events by Datastar. Each
-//! page is a module under [`page`], named as the nav names it and drawn by
-//! its own templates under `templates/<page>/` inside the shell
-//! ([`layout`]). A link or form that stays in the UI loads its page in
-//! place: the server answers with the page's body morphed into `main`, so
-//! the shell, and the player in it, stays. Playback happens in the browser,
-//! streaming from `/ui/stream`: a headless server has no speakers.
+//! Server-rendered pages on askamastar. Each is a module under [`page`], named
+//! as the nav names it: its address, what it reads, and the view it draws by
+//! its own templates under `templates/<page>/`, inside what every page has
+//! around it ([`frame`]). An action is a handler in the module of the page
+//! that posts to it. A link or a form puts what it leads to in the place of
+//! the page shown, so the player, which no page draws, plays on. Playback
+//! happens in the browser, streaming from `/ui/stream`: a headless server has
+//! no speakers.
 //!
 //! What changes on its own is a part of its page, read, drawn and sent again
-//! alone ([`live`]). Markup comes from templates and the kit's components alone, so
-//! every value is escaped exactly once, where a template writes it; every
-//! address comes from [`paths`].
+//! alone ([`live`]). Markup comes from templates and the kit's components
+//! alone, so every value is escaped exactly once, where a template writes it.
 //!
-//! Sign-in is koan's own session: the same `HttpOnly` access and refresh
+//! Sign-in is kōan's own session: the same `HttpOnly` access and refresh
 //! cookies the JSON login sets, so tokens never reach page script. The gate
 //! accepts a valid access cookie; a page load without one goes through
 //! `/auth/resume`, which spends the refresh cookie (scoped to `/auth`, so only
-//! that route sees it) for fresh cookies, or on to the sign-in form. The
-//! routes behind the gate are declared in [`routes`]; the admin's behind one
-//! more layer that refuses everyone else.
+//! that route sees it) for fresh cookies, or on to the sign-in form
+//! ([`sign_in`]). The routes behind the gate are declared in [`routes`]; the
+//! admin's behind one more layer that refuses everyone else.
 
 mod assets;
 #[cfg(test)]
@@ -35,7 +35,6 @@ mod media;
 mod oauth;
 mod page;
 mod parts;
-pub(crate) mod paths;
 mod sign_in;
 
 pub(crate) use assets::icons;
@@ -45,7 +44,7 @@ pub use sign_in::setup::SetupGate;
 
 use std::sync::Arc;
 
-use askamastar::{RouterExt as _, Topics};
+use askamastar::{Address as _, RouterExt as _, Topics};
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, Version, header};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
@@ -56,10 +55,11 @@ use koan_core::db::pool::{Handle, Pool};
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
 
+use self::sign_in::proxy::ProxyResume;
+use self::sign_in::session::Resume;
 use crate::auth::AuthUser;
 use crate::auth::routes::AuthRouteState;
 use crate::covers::Covers;
-use crate::html::Html;
 use crate::share::not_found;
 
 /// Where a browser that opens `/mcp` is sent.
@@ -97,11 +97,6 @@ impl UiState {
     /// or for an address browsers allow no security keys on.
     fn relying_party(&self) -> Option<koan_auth::webauthn::RelyingParty> {
         koan_auth::webauthn::RelyingParty::from_url(self.server_url.as_deref()?, "kōan")
-    }
-
-    /// What pages name as `<base href>`; see `crate::base`.
-    fn base(&self) -> String {
-        crate::base::href(self.server_url.as_deref())
     }
 }
 
@@ -147,7 +142,6 @@ fn routes(state: UiState) -> axum::Router {
         account, album, albums, artist, artists, assistants, favourites, history, library,
         playlist, playlists, properties, queue, recently_played, scrobbling, search, tracks, users,
     };
-    use paths as p;
 
     let pages = axum::Router::new()
         .page::<albums::Home>()
@@ -231,11 +225,11 @@ fn routes(state: UiState) -> axum::Router {
         // reading a page: without it, a favicon service settles for the parent
         // domain's.
         .route(
-            p::FAVICON,
+            "/favicon.ico",
             get(|| async { crate::share::binary_asset("icon-192.png").ok_or_else(not_found) }),
         )
         .route(
-            p::TOUCH_ICON,
+            "/apple-touch-icon.png",
             get(|| async {
                 crate::share::binary_asset("apple-touch-icon.png").ok_or_else(not_found)
             }),
@@ -332,11 +326,11 @@ async fn gate(State(s): State<UiState>, mut req: Request, next: Next) -> Respons
                 .map_or("/", |p| p.as_str())
                 .to_owned();
             let resume = if s.proxy_auth.is_some() {
-                paths::PROXY_RESUME
+                ProxyResume::at().next(here).redirect()
             } else {
-                paths::RESUME
+                Resume::at().next(here).redirect()
             };
-            see_other(&format!("{resume}?next={}", encode(&here)))
+            ([(header::CACHE_CONTROL, "no-store")], resume).into_response()
         }
         None => (
             StatusCode::UNAUTHORIZED,
@@ -345,59 +339,6 @@ async fn gate(State(s): State<UiState>, mut req: Request, next: Next) -> Respons
         )
             .into_response(),
     }
-}
-
-fn encode(s: &str) -> String {
-    form_urlencoded::byte_serialize(s.as_bytes()).collect()
-}
-
-fn see_other(location: &str) -> Response {
-    (
-        StatusCode::SEE_OTHER,
-        [
-            (header::LOCATION, location),
-            (header::CACHE_CONTROL, "no-store"),
-        ],
-    )
-        .into_response()
-}
-
-/// A whole HTML document with the UI's security headers and `policy`.
-fn document_with(status: StatusCode, body: &Html, policy: HeaderValue) -> Response {
-    let mut resp = (status, body.as_str().to_owned()).into_response();
-    let h = resp.headers_mut();
-    h.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("text/html; charset=utf-8"),
-    );
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    h.insert(header::VARY, HeaderValue::from_static("datastar-request"));
-    h.insert(header::CONTENT_SECURITY_POLICY, policy);
-    h.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("same-origin"),
-    );
-    h.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    h.insert(
-        "x-robots-tag",
-        HeaderValue::from_static("noindex, nofollow"),
-    );
-    resp
-}
-
-/// A whole HTML document under every page's policy.
-fn document(s: &UiState, status: StatusCode, body: &Html) -> Response {
-    document_with(status, body, page_csp(s).header_value())
-}
-
-/// Every page's policy, and the page's own origin for the `<base href>` it
-/// links from.
-fn page_csp(s: &UiState) -> askama_datastar::Csp {
-    s.assets.csp().allow("base-uri", "'self'")
 }
 
 fn open(pool: &Pool) -> Option<Handle<'_>> {

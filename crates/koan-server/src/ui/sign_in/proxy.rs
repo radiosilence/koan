@@ -3,18 +3,15 @@
 
 use std::net::SocketAddr;
 
-use askamastar::post;
-use axum::extract::{ConnectInfo, Query, State};
+use askamastar::{Address as _, get, post};
+use axum::extract::{ConnectInfo, State};
 use axum::http::{Extensions, HeaderMap, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 
-use super::{NextParam, cross_site, local_path, same_origin};
+use super::local_path;
+use super::session::Resume;
 use crate::auth::routes::proxied_access;
-use crate::ui::{UiState, encode, paths, see_other};
-
-/// A fresh session from the account an authenticating proxy names.
-#[post("/ui/renew")]
-pub(in crate::ui) struct ProxyRenew;
+use crate::ui::UiState;
 
 /// An authenticating reverse proxy in front of the web UI, whose header names
 /// the account signed in to it: `koan_auth::net::ProxyAuth`, configured by
@@ -57,32 +54,32 @@ pub(in crate::ui) fn vouched<'a>(
         .map_or(Vouch::Absent, |proxy| proxy.user(headers, ext))
 }
 
-/// Sign in the account the proxy names, over whatever session the browser
-/// held. Without the header, on to the refresh cookie as usual.
-pub(in crate::ui) async fn proxy_resume(
+/// Where a page load goes for a session when an authenticating proxy is
+/// trusted: signed in as the account it names, over whatever session the
+/// browser held. A UI path, so the proxy covers it: the paths operators exempt
+/// from the proxy (`/auth/login`, `/oauth/token`…) never read the header, and
+/// a client's own header reaching them through an exemption signs in no one.
+#[get("/ui/resume")]
+pub(in crate::ui) struct ProxyResume {
+    next: String,
+}
+
+pub(super) async fn resume(
     State(s): State<UiState>,
-    Query(q): Query<NextParam>,
     headers: HeaderMap,
     ext: Extensions,
+    ProxyResume { next }: ProxyResume,
 ) -> Response {
-    let next = local_path(&q.next).to_owned();
+    let next = local_path(&next);
     if !s.auth_enabled {
-        return see_other(&next);
+        return Redirect::to(next).into_response();
     }
     let vouch = vouched(&s, &headers, &ext);
     if vouch == Vouch::Absent {
-        return see_other(&format!("{}?next={}", paths::RESUME, encode(&next)));
+        return Resume::at().next(next).redirect().into_response();
     }
     match proxied(&s, vouch).await {
-        Ok(access) => (
-            StatusCode::SEE_OTHER,
-            [
-                (header::LOCATION, next),
-                (header::CACHE_CONTROL, "no-store".to_owned()),
-            ],
-            s.auth.proxied_cookies(&access),
-        )
-            .into_response(),
+        Ok(access) => (s.auth.proxied_cookies(&access), Redirect::to(next)).into_response(),
         Err(refused) => *refused,
     }
 }
@@ -104,18 +101,18 @@ async fn proxied(s: &UiState, vouch: Vouch<'_>) -> Result<String, Box<Response>>
     })
 }
 
-/// Keep an open page's session alive behind an authenticating proxy, which
+/// Keeps an open page's session alive behind an authenticating proxy, which
 /// issues no refresh cookie: a fresh access cookie for the account the header
-/// names. The page asks here when `/auth/renew` cannot renew. A UI path, like
-/// `PROXY_RESUME`, so nothing under `/auth` reads the header.
-pub(in crate::ui) async fn proxy_renew(
+/// names. A UI path, as [`ProxyResume`] is.
+#[post("/ui/renew")]
+pub(in crate::ui) struct ProxyRenew;
+
+pub(super) async fn renew(
     State(s): State<UiState>,
     headers: HeaderMap,
     ext: Extensions,
+    _: ProxyRenew,
 ) -> Response {
-    if !same_origin(&headers) {
-        return cross_site();
-    }
     match vouched(&s, &headers, &ext) {
         Vouch::Absent => StatusCode::UNAUTHORIZED.into_response(),
         vouch => match proxied(&s, vouch).await {

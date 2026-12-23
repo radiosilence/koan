@@ -39,7 +39,6 @@ const Saved = z.object({ queue: z.array(z.unknown()), start: z.optional(z.number
 // Where in the queue, written as the music plays.
 const Place = z.object({ cur: z.number(), pos: z.number() });
 
-document.documentElement.classList.add("js");
 // The server groups history by day, and only the browser knows whose day.
 document.cookie = `koan_tz=${-new Date().getTimezoneOffset()}; path=/; max-age=31536000; samesite=lax`;
 const all = <E extends Element = HTMLElement>(sel: string, root: ParentNode = document) => [...root.querySelectorAll<E>(sel)];

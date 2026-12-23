@@ -1,55 +1,46 @@
 //! OAuth's consent page: whether to let an assistant reach `/mcp` as the
 //! account signed in. The client is named by the host it returns to, since a
-//! client may give itself any name. A plain form, since it answers with a
-//! redirect to the client; it proves its origin the way the sign-in form
-//! does.
+//! client may give itself any name.
 
-use askama::Template;
-use axum::Extension;
-use axum::Form;
-use axum::extract::{Query, State};
-use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use askamastar::{get, view};
+use axum::extract::{Form, Query, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::{Extension, response};
 use koan_auth::oauth::{Authorizing, Server};
 use koan_kit_web as kit;
 
+use super::Frame;
 use super::session::SignOut;
-use super::{Frame, cross_site, same_origin};
 use crate::auth::AuthUser;
-use crate::html::Render;
 use crate::share::not_found;
+use crate::ui::UiState;
 use crate::ui::oauth::{AuthorizeParams, abilities, server};
-use crate::ui::{UiState, document_with, paths};
+
+/// Where an app sends whoever is to approve it, and where the page posts the
+/// answer: both carry the request in the parameters OAuth gives it.
+#[get("/oauth/authorize")]
+pub(in crate::ui) struct Authorize;
 
 /// Why an authorization request is not answered.
-#[derive(Template)]
-#[template(path = "sign_in/refused.html")]
-struct Refused<'a> {
-    why: &'a str,
+#[view("sign_in/refused.html")]
+struct Refused {
+    frame: Frame,
+    why: &'static str,
 }
 
-/// The consent page. `fields` carries the request on to the approval, and
-/// `here` brings the person back to it after signing in as someone else.
-#[derive(Template)]
-#[template(path = "sign_in/consent.html")]
-struct Consent<'a> {
-    host: &'a str,
-    name: &'a str,
-    abilities: &'a str,
-    user: &'a str,
-    fields: [(&'a str, &'a str); 8],
-    here: String,
+#[view("sign_in/consent.html")]
+struct Consent {
+    frame: Frame,
+    host: String,
+    name: String,
+    abilities: &'static str,
+    user: String,
+    /// The request, which the approval carries on.
+    q: AuthorizeParams,
 }
 
-impl Consent<'_> {
-    fn form(&self) -> kit::Form<'static> {
-        kit::Form::plain(paths::authorize())
-    }
-
-    fn sign_out(&self) -> kit::Form<'static> {
-        kit::Form::plain(SignOut::at())
-    }
-
+impl Consent {
     fn allow(&self) -> kit::Button<'static> {
         kit::Button::primary("Allow")
             .named("decision", "allow")
@@ -65,117 +56,65 @@ impl Consent<'_> {
     fn not_me(&self) -> kit::Button<'static> {
         kit::Button::quiet(format!("Not {}? Sign out", self.user)).submit()
     }
-}
 
-/// A page outside the shell under `policy`.
-fn page(
-    s: &UiState,
-    status: StatusCode,
-    title: &str,
-    body: crate::html::Html,
-    policy: askama_datastar::Csp,
-) -> Response {
-    let frame = Frame {
-        base: s.base(),
-        assets: &s.assets,
-        title,
-        body,
-        passkey: false,
-    };
-    document_with(status, &frame.html(), policy.header_value())
-}
-
-/// An authorization request this server will answer, or the page saying why
-/// not: never a redirect until the client and its redirect URI hold, or this
-/// would bounce users to any address.
-fn check(s: &UiState, q: &AuthorizeParams) -> Result<(Server, Authorizing), Box<Response>> {
-    let server = server(s).ok_or_else(|| Box::new(not_found()))?;
-    match server.check(&s.auth.public_pem, q) {
-        Ok(authorizing) => Ok((server, authorizing)),
-        Err(why) => Err(Box::new(page(
-            s,
-            StatusCode::BAD_REQUEST,
-            "Cannot connect",
-            Refused { why }.html(),
-            crate::ui::page_csp(s),
-        ))),
+    /// Back here, after signing in as someone else.
+    fn here(&self) -> String {
+        format!("{}?{}", Authorize::at(), self.q.query())
     }
 }
 
-/// Send the browser back to the client with `pairs`.
-fn answer(
-    server: &Server,
-    to: &Authorizing,
-    q: &AuthorizeParams,
-    pairs: &[(&str, &str)],
-) -> Response {
-    (
-        StatusCode::SEE_OTHER,
-        [
-            (header::LOCATION, server.answer(&to.to, q, pairs)),
-            (header::CACHE_CONTROL, "no-store".into()),
-        ],
-    )
-        .into_response()
+/// An authorization request this server will answer, or the answer it gets
+/// instead. That is a page saying why, never a redirect, until the client and
+/// its redirect URI hold, or this would bounce people to any address.
+fn check(s: &UiState, q: &AuthorizeParams) -> response::Result<(Server, Authorizing)> {
+    let server = server(s).ok_or_else(not_found)?;
+    let to = server.check(&s.auth.public_pem, q).map_err(|why| {
+        let frame = Frame::new(s, "Cannot connect");
+        (StatusCode::BAD_REQUEST, Refused { frame, why })
+    })?;
+    if let Some((error, why)) = server.request_error(q) {
+        let said = [("error", error), ("error_description", why)];
+        return Err(Redirect::to(&server.answer(&to.to, q, &said)).into());
+    }
+    Ok((server, to))
 }
 
-pub(in crate::ui) async fn authorize(
+pub(super) async fn ask(
     State(s): State<UiState>,
     Extension(user): Extension<AuthUser>,
     Query(q): Query<AuthorizeParams>,
-) -> Response {
-    let (server, to) = match check(&s, &q) {
-        Ok(v) => v,
-        Err(r) => return *r,
-    };
-    if let Some((error, why)) = server.request_error(&q) {
-        return answer(
-            &server,
-            &to,
-            &q,
-            &[("error", error), ("error_description", why)],
-        );
-    }
-    let view = Consent {
-        host: to.to.host_str().unwrap_or_default(),
-        name: &to.client.client_name,
-        abilities: abilities(&user),
-        user: &user.username,
-        fields: q.fields(),
-        here: format!("{}?{}", paths::AUTHORIZE, q.query()),
-    };
+) -> response::Result<Response> {
+    let (_, to) = check(&s, &q)?;
     // The approval answers with a redirect to the client, which a browser
     // holds the form's `form-action` to as well.
-    let policy = crate::ui::page_csp(&s).allow("form-action", to.to.origin().ascii_serialization());
-    page(&s, StatusCode::OK, "Connect an app", view.html(), policy)
+    let policy = s.assets.csp();
+    let policy = policy.allow("form-action", to.to.origin().ascii_serialization());
+    let page = Consent {
+        frame: Frame::new(&s, "Connect an app"),
+        host: to.to.host_str().unwrap_or_default().to_owned(),
+        name: to.client.client_name,
+        abilities: abilities(&user),
+        user: user.username,
+        q,
+    };
+    let headers = [
+        (header::CONTENT_SECURITY_POLICY, policy.header_value()),
+        (header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY")),
+    ];
+    Ok((headers, page).into_response())
 }
 
-pub(in crate::ui) async fn approve(
+pub(super) async fn settle(
     State(s): State<UiState>,
     Extension(user): Extension<AuthUser>,
-    headers: HeaderMap,
     Form(q): Form<AuthorizeParams>,
-) -> Response {
-    if !same_origin(&headers) {
-        return cross_site();
-    }
-    let (server, to) = match check(&s, &q) {
-        Ok(v) => v,
-        Err(r) => return *r,
-    };
-    if let Some((error, why)) = server.request_error(&q) {
-        return answer(
-            &server,
-            &to,
-            &q,
-            &[("error", error), ("error_description", why)],
-        );
-    }
+) -> response::Result<Redirect> {
+    let (server, to) = check(&s, &q)?;
+    let answer = |pair| Redirect::to(&server.answer(&to.to, &q, &[pair]));
     if q.decision != "allow" {
-        return answer(&server, &to, &q, &[("error", "access_denied")]);
+        return Ok(answer(("error", "access_denied")));
     }
-    let Ok(code) = s.codes.issue(&q, &to, user.user_id) else {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    };
-    answer(&server, &to, &q, &[("code", &code)])
+    let code = s.codes.issue(&q, &to, user.user_id);
+    let code = code.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(answer(("code", &code)))
 }

@@ -33,7 +33,7 @@ use koan_auth::oauth::{Exchange, OAuthError, Registration, Server, TokenRequest}
 use koan_core::auth;
 use koan_core::db::queries::auth as auth_queries;
 
-use super::{Logged, UiState, open, paths};
+use super::{Logged, UiState, open};
 use crate::auth::AuthUser;
 use crate::auth::routes::{RateLimiter, rate_limit};
 use crate::share::not_found;
@@ -41,6 +41,9 @@ use crate::share::not_found;
 pub(super) use koan_auth::oauth::{
     AuthorizeRequest as AuthorizeParams, Codes, MAX_REGISTRATION_BODY,
 };
+
+const PROTECTED_RESOURCE: &str = "/.well-known/oauth-protected-resource";
+const AUTHORIZATION_SERVER: &str = "/.well-known/oauth-authorization-server";
 
 /// The path, under this server's origin, of `/mcp`'s resource metadata.
 pub const RESOURCE_METADATA: &str = "/.well-known/oauth-protected-resource/mcp";
@@ -61,12 +64,12 @@ pub(super) fn server(s: &UiState) -> Option<Server> {
 /// and token requests are unauthenticated, so each is capped per address.
 pub(super) fn routes(base: &str) -> axum::Router<UiState> {
     let router = axum::Router::new()
-        .route(paths::PROTECTED_RESOURCE, get(protected_resource))
+        .route(PROTECTED_RESOURCE, get(protected_resource))
         .route(RESOURCE_METADATA, get(protected_resource))
-        .route(paths::AUTHORIZATION_SERVER, get(authorization_server))
+        .route(AUTHORIZATION_SERVER, get(authorization_server))
         // Registering stores nothing, but signs a client id each time.
         .route(
-            paths::REGISTER,
+            "/oauth/register",
             post(register)
                 .layer(axum::extract::DefaultBodyLimit::max(MAX_REGISTRATION_BODY))
                 .layer(from_fn_with_state(
@@ -75,7 +78,7 @@ pub(super) fn routes(base: &str) -> axum::Router<UiState> {
                 )),
         )
         .route(
-            paths::TOKEN,
+            "/oauth/token",
             post(token).layer(from_fn_with_state(
                 Arc::new(RateLimiter::new(60, 60)),
                 rate_limit,
@@ -94,11 +97,11 @@ fn path_inserted_discovery(base: &str) -> axum::Router<UiState> {
     }
     axum::Router::new()
         .route(
-            &format!("{}{base}", paths::AUTHORIZATION_SERVER),
+            &format!("{}{base}", AUTHORIZATION_SERVER),
             get(authorization_server),
         )
         .route(
-            &format!("{}{base}/mcp", paths::PROTECTED_RESOURCE),
+            &format!("{}{base}/mcp", PROTECTED_RESOURCE),
             get(protected_resource),
         )
 }

@@ -1,14 +1,18 @@
-{#- A sign-in's second step, its password passed: a security key, or a code from an authenticator app, or a recovery code. -#}
+{% extends "sign_in/frame.html" %}
+{#- A sign-in's second step, its password passed: a security key, or a code from an authenticator app, or a recovery code. #}
+{% block scripts %}{% if key_options.is_some() %}
+<script type="module" src="{{ frame.assets.passkey_js }}"></script>
+{%- endif %}{% endblock %}
+{% block page %}
 <p class="m-0 mb-3.5 text-ink">This account uses two-step sign-in.</p>
 {%- if let Some(options) = key_options %}
-{%- let key = self.form() %}
-<form {{ key.attrs() }} class="mb-3.5 grid gap-3.5" data-passkey-sign-in data-options="{{ options }}">{{ kit::Input::hidden("ticket", ticket) }}{{ kit::Input::hidden("next", next) }}{{ kit::Input::hidden("assertion", "") }}
-{{ key.submit(self.key_button()) }}
+<form{{ Second::at().form() }} class="mb-3.5 grid gap-3.5" data-passkey-sign-in data-options="{{ options }}">{{ kit::Input::hidden(Second::TICKET, ticket) }}{{ kit::Input::hidden(Second::NEXT, next) }}{{ kit::Input::hidden(Second::ASSERTION, "") }}
+{{ self.key_button().submit() }}
 {{ kit::Notice::bad("").data("passkey-error", "shown").attr("hidden", "hidden") }}</form>
 {%- endif %}
-{%- let form = self.form() %}
-<form {{ form.attrs() }} class="grid gap-3.5">{{ kit::Input::hidden("ticket", ticket) }}{{ kit::Input::hidden("next", next) }}
+<form{{ Second::at().form() }} class="grid gap-3.5">{{ kit::Input::hidden(Second::TICKET, ticket) }}{{ kit::Input::hidden(Second::NEXT, next) }}
 {{ self.code() }}
 {%- if let Some(e) = error %}{{ kit::Notice::bad(e) }}{% endif %}
-{{ form.submit(self.continue_button()) }}</form>
-<p class="mt-3.5 text-muted"><a href="{{ self.someone_else() }}">Sign in as someone else</a></p>
+{{ self.continue_button().submit() }}</form>
+<p class="mt-3.5 text-muted"><a href="{{ Login::at().next(next) }}">Sign in as someone else</a></p>
+{%- endblock %}

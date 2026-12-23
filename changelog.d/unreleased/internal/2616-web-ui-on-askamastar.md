@@ -1,1 +1,1 @@
-- **The web UI is being moved on to askamastar.** Albums is the first page: it opens with fewer reads of the library, and its filters are written `true` in its address, where `1` is still read.
+- **The web UI is built on askamastar.** Pages, live parts and actions are its own instead of hand-written on `askama_datastar`. A page is read once as it opens, one that nothing changes keeps no stream open, and only the part that changed is read and sent again. Every address is as it was; a filter is written `true` in its address, where `1` is still read.

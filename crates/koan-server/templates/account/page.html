@@ -6,7 +6,7 @@
 {%- when None %}
 {{ kit::Empty::new("This server runs without sign-in, so there are no accounts, keys or app passwords.") }}
 {%- when Some(signing_in) %}
-<form method="post" action="{{ SignOut::at() }}" class="mt-0 mb-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted"><span>Signed in as <strong class="text-ink">{{ username }}</strong></span>
+<form{{ SignOut::at().form() }} class="mt-0 mb-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted"><span>Signed in as <strong class="text-ink">{{ username }}</strong></span>
 {{ kit::Button::quiet("Sign out").compact().submit() }}</form>
 {%- if let Some(two_step) = signing_in.two_step %}{% if !two_step.factors.enabled() %}
 {{ kit::Notice::warn("Your account signs in with a password alone. Turn on two-step sign-in below, so that a stolen password is not enough.").class("mt-4 max-w-4xl") }}
