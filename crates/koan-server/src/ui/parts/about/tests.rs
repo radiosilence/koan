@@ -174,10 +174,17 @@ async fn a_page_follows_nothing_once_every_source_has_answered() {
         ..Gathered::finished()
     };
     store(&f, GatheredKind::Album, f.album_id, &gathered);
-    let again = following(&f.state, &url, &opened);
-    let (_, said) = askama_datastar::escaping::send(&f.app, again, Duration::from_secs(10)).await;
-    assert!(said.contains("Late but good"), "{said}");
-    assert!(said.contains("event: datastar-over"), "{said}");
+    // The page that is open is told, and has nothing to come back for once its
+    // stream has ended.
+    let follow = async |within| {
+        let request = following(&f.state, &url, &opened);
+        let (_, said) = askama_datastar::escaping::send(&f.app, request, within).await;
+        said
+    };
+    let told = follow(Duration::from_secs(1)).await;
+    assert!(told.contains("Late but good"), "{told}");
+    let again = follow(Duration::from_secs(10)).await;
+    assert!(again.contains("event: datastar-over"), "{again}");
     assert_eq!(open().await.attribute("data-live"), None);
 }
 
