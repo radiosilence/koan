@@ -10,6 +10,7 @@
 
 - **`wrap` writes its block where the component has it**, straight on to the page, rather than drawing it to a string first. A part of an askamastar page can be inside a `Card` or a `TopBar` and still be sent by itself. The filter answers with a `Wrapped`, which takes a component that is `Clone`, as all of the kit's are.
 - **A `Disclosure` takes its summary from its block only where it is given none.** With words of its own, it writes the block as it is.
+- **What "all" stands for in a `Selection` is said by an element of its own**, `<span id="…-all" data-kit-all>`. `total` and `all_have` were attributes of the form around the rows, so a live page that compares what it has with what it shows now was sent every row for one that came or went.
 
 ## 0.27.0
 

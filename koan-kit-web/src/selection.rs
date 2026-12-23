@@ -16,26 +16,26 @@ use crate::slot::Wrap;
 /// Its own boxes are its form's `elements` sent under its `data-name`: never those of a selection nested inside it,
 /// and including those outside that name it with `form=`. Names are compared rather than written into a selector, so
 /// none has to be escaped. Its counts, bars and conditional actions are those whose nearest selection it is. Ticking
-/// "all" stands for `data-total` rows, when more match than are drawn, and a row that arrives while it is ticked is
-/// ticked too, as one a morph resets is again. A count writes `data-one` or `data-many`, `{}`
+/// "all" stands for the `data-total` rows of the element that says so (`data-kit-all`), when more match than are drawn,
+/// and a row that arrives while it is ticked is ticked too, as one a morph resets is again. A count writes `data-one` or `data-many`, `{}`
 /// replaced by the count, as text. A conditional action (`data-kit-when`) shows while a ticked box's row carries its
-/// tag in `data-kit-tags`, or while "all" is ticked and `data-all-tags` holds it. While none is ticked, the bars are
+/// tag in `data-kit-tags`, or while "all" is ticked and that element's `data-all-tags` hold it. While none is ticked, the bars are
 /// hidden and the first box says `data-none`, which a request sending the form reports instead of sending. Patches and
 /// new rows recount at most once a frame.
 const COUNT: &str = concat!(
-    "(el._kitsel = () => (e => (b => (a => (t => (n => (has => (",
+    "(el._kitsel = () => ((e, all) => (b => (a => (t => (n => (has => (",
     "el.querySelectorAll('[data-kit-count], [data-kit-selected], [data-kit-when]').forEach(c => c.closest('[data-kit-selection]') == el",
     " && (c.dataset.kitWhen ? c.hidden = !(n && has(c.dataset.kitWhen))",
     " : 'one' in c.dataset ? (w => c.textContent != w && (c.textContent = w))((n == 1 ? c.dataset.one : c.dataset.many).replace('{}', n))",
     " : c.hidden = !n)),",
     " b[0]?.setCustomValidity(n || !el.dataset.none ? '' : el.dataset.none)))",
     "(g => (a?.checked ? b : t).some(c => (c.closest('[data-kit-tags]')?.dataset.kitTags || '').split(' ').includes(g))",
-    " || !!a?.checked && (el.dataset.allTags || '').split(' ').includes(g)))",
-    "(a?.checked ? +(el.dataset.total || b.length) : t.length))",
+    " || !!a?.checked && (all?.allTags || '').split(' ').includes(g)))",
+    "(a?.checked ? +(all?.total || b.length) : t.length))",
     "(b.filter(c => a?.checked ? c.checked = true : c.checked)))",
     "(e.find(c => c.name == 'all')))",
     "(e.filter(c => c.name == el.dataset.name)))",
-    "([...el.elements]),",
+    "([...el.elements], el.querySelector(':scope > [data-kit-all]')?.dataset),",
     " el._kitsoon = () => el._kitq || (el._kitq = requestAnimationFrame(() => (el._kitq = 0, el._kitsel()))),",
     " new MutationObserver(ms => ms.some(m => [...m.addedNodes, ...m.removedNodes].some(x => x.nodeType == 1",
     " && (x.matches('input') || !!x.querySelector('input')))) && el._kitsoon()).observe(el, {childList: true, subtree: true}),",
@@ -227,7 +227,11 @@ mod tests {
             .all_have("spare")
             .to_string();
         assert!(
-            html.starts_with("<form autocomplete=\"off\" data-kit-selection data-name=\"path\" data-total=\"240\" data-none=\"Tick an album.\" data-all-tags=\"spare\" id=\"albums\""),
+            html.starts_with("<form autocomplete=\"off\" data-kit-selection data-name=\"path\" data-none=\"Tick an album.\" id=\"albums\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("<span id=\"albums-all\" data-kit-all data-total=\"240\" data-all-tags=\"spare\" hidden></span>"),
             "{html}"
         );
         assert!(html.contains("data-on:change=\""), "{html}");
@@ -247,6 +251,16 @@ mod tests {
             !COUNT.contains("[name="),
             "the rows' name is compared, never written into a selector"
         );
+    }
+
+    #[test]
+    fn one_row_more_leaves_the_forms_own_tag_as_it_was() {
+        let tag = |total: u32, tag: &'static str| {
+            let form = Selection::new("albums", "path").total(total).all_have(tag);
+            let html = form.to_string();
+            html.split_once('>').map(|(tag, _)| tag.to_owned())
+        };
+        assert_eq!(tag(240, "spare"), tag(241, "lossy"));
     }
 
     #[test]
