@@ -39,20 +39,24 @@ const decodable = (t: Track | undefined) => t && t.dur > 0 && t.dur <= LONG;
 const LOST = Symbol("lost");
 type Decoded = AudioBuffer | null | typeof LOST;
 
+// A server that has gone may leave a question hanging rather than refuse it.
+const ask = (address: string) =>
+  fetch(address, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(8000) }).catch(() => null);
+
 // Whether the server answers for itself. A proxy in front of it answers in its
 // place while it restarts, with an error or a page of its own, so it is asked
 // for this script, which is the server's alone.
-const answers = () =>
-  fetch(import.meta.url, { method: "HEAD", cache: "no-store" })
-    .then((r) => r.ok && !!r.headers.get("Content-Type")?.includes("javascript"), () => false);
+const answers = async () => {
+  const r = await ask(import.meta.url);
+  return !!r?.ok && !!r.headers.get("Content-Type")?.includes("javascript");
+};
 
 // Why a track did not come: the server is away, or it has no such track, or it
 // has it and the line or the browser failed.
 async function why(src: string) {
-  const r = await fetch(src, { method: "HEAD", cache: "no-store" }).catch(() => null);
-  if (r?.ok) return "there";
   if (!await answers()) return "away";
-  return r && r.status < 500 ? "missing" : "there";
+  const r = await ask(src);
+  return r && !r.ok && r.status < 500 ? "missing" : "there";
 }
 
 // Settles after `ms`, or as the browser finds a network or the page is looked
@@ -114,7 +118,7 @@ export class Player<T extends Track> {
   #elUnlocked = false;
   #trouble: "away" | "unplayable" | null = null;
   #faults = { src: "", count: 0 }; // of a track that the server has, without getting on
-  #passed = -1;             // the first of a run of tracks passed over, or -1
+  #passed: T | null = null; // the first of a run of tracks passed over
 
   constructor({ onChange }: Options<T> = {}) {
     this.#changed = onChange ?? (() => {});
@@ -124,9 +128,11 @@ export class Player<T extends Track> {
     // audio): follow it, so the clock and what is heard agree.
     this.#out.addEventListener("pause", () => {
       if (this.#playing && this.#mode === "buffer") { this.#playing = false; this.#ctx?.suspend(); this.#notify(); }
+      // Nor does it start by itself once the server is back.
+      if (this.#playing && this.#trouble === "away") this.#rest();
     });
     this.#out.addEventListener("play", () => {
-      if (!this.#playing && this.#mode === "buffer") { this.#playing = true; this.#ctx?.resume(); this.#notify(); }
+      if (!this.#playing && this.#mode === "buffer") { this.#playing = true; this.#ctx?.resume(); this.#notify(); this.#queueNext(this.#gen); }
     });
 
     if ("mediaSession" in navigator) {
@@ -206,7 +212,7 @@ export class Player<T extends Track> {
     let whole: ArrayBuffer;
     try {
       const r = await fetch(src, { credentials: "same-origin" });
-      if (!r.ok) return LOST;
+      if (!r.ok || r.headers.get("Content-Type")?.startsWith("text/")) return LOST;
       const total = Number(r.headers.get("Content-Length"));
       if (!r.body || !(total > 0) || r.headers.has("Content-Encoding")) {
         whole = await r.arrayBuffer();
@@ -267,15 +273,25 @@ export class Player<T extends Track> {
     this.#trouble = null;
   }
 
-  // Settles once the server answers again, or play `g` is over. Nothing tells
-  // a page that a server is back, so it is asked, less often the longer it has
-  // been away, and only while there is music to go on with.
+  // Paused while a track loads or waits for the server; its place is kept.
+  #rest() {
+    this.#stop();
+    this.#playing = false;
+    this.#out.pause();
+    this.#notify();
+  }
+
+  // Whether the server answers again before play `g` is over or paused. Nothing
+  // tells a page that a server is back, so it is asked, less often the longer
+  // it has been away, and only while there is music to go on with.
   async #back(g: number) {
     const since = Date.now();
-    while (g === this.#gen) {
+    const wanted = () => g === this.#gen && this.#playing;
+    while (wanted()) {
       await pause(Math.min(Math.max((Date.now() - since) / 4, 1000), 30_000));
-      if (g !== this.#gen || await answers()) return;
+      if (wanted() && await answers()) return wanted();
     }
+    return false;
   }
 
   // The current track did not come, or stopped coming. It keeps its place while
@@ -297,13 +313,12 @@ export class Player<T extends Track> {
       // Silence, which keeps a phone from putting a locked page to sleep.
       this.#hear();
       this.#notify();
-      await this.#back(g);
+      if (!await this.#back(g)) return;
     } else if (fault === "missing" || this.#faults.count++ >= TRIES) {
-      if (this.#passed < 0) this.#passed = this.#cur;
-      this.#go(this.#cur + 1, 0);
+      this.#go(this.#cur + 1, 0, this.#passed ?? t);
       return;
     }
-    if (g === this.#gen) this.#go(this.#cur, this.#resumeAt);
+    this.#go(this.#cur, this.#resumeAt, this.#passed);
   }
 
   #session() {
@@ -355,8 +370,9 @@ export class Player<T extends Track> {
     const buf = await this.#buffer(i);
     if (g !== this.#gen || !buf || !this.#source?.buffer || this.#queued || this.#cur + 1 !== i) return;
     if (buf === LOST) {
-      await this.#back(g);
-      if (this.#cur + 1 === i) this.#queueNext(g);
+      // One that the server has not got is found out as its turn comes.
+      const next = this.#queue[i];
+      if (next && await why(next.src) === "away" && await this.#back(g) && this.#queue[this.#cur + 1] === next) this.#queueNext(g);
       return;
     }
     const at = this.#startedAt + this.#source.buffer.duration;
@@ -371,13 +387,13 @@ export class Player<T extends Track> {
     this.#queueNext(this.#gen);
   }
 
-  async #go(i: number, from: number) {
+  async #go(i: number, from: number, passed: T | null = null) {
     this.#stop();
+    this.#passed = passed;
     if (i < 0 || i >= this.#queue.length) {
       // A queue that ends with tracks passed over stays at the first of them.
-      this.#cur = this.#passed;
-      this.#trouble = this.#passed < 0 ? null : "unplayable";
-      this.#passed = -1;
+      this.#cur = passed ? this.#queue.indexOf(passed) : -1;
+      this.#trouble = this.#cur < 0 ? null : "unplayable";
       this.#resumeAt = 0;
       this.#setPlaying(false);
       this.#out.pause();
@@ -394,7 +410,6 @@ export class Player<T extends Track> {
     if (g !== this.#gen) return;
     if (buf === LOST) { this.#lost(); return; }
     if (ctx && buf) {
-      this.#passed = -1;
       this.#hear();
       if (ctx.state !== "running") await ctx.resume();
       if (g !== this.#gen) return;
@@ -421,7 +436,7 @@ export class Player<T extends Track> {
         if (cut) this.#lost(); else this.#go(this.#cur + 1, 0);
       };
       el.onerror = () => { if (g === this.#gen) this.#lost(); };
-      el.onplaying = () => { this.#passed = -1; };
+      el.onplaying = () => { this.#passed = null; };
       // A browser asks again by itself for a stream that was cut, for as long
       // as a minute, and says nothing of it meanwhile.
       el.onwaiting = async () => {
@@ -446,11 +461,7 @@ export class Player<T extends Track> {
     if (!this.#queue.length) return;
     if (this.#mode === null) {
       if (!this.#playing) return this.#go(Math.max(this.#cur, 0), this.#resumeAt);
-      // Still loading, or waiting for the server.
-      this.#stop();
-      this.#playing = false;
-      this.#out.pause();
-      this.#notify();
+      this.#rest();
       return;
     }
     // `playing` flips first, so the output element's own events see it and
@@ -460,7 +471,7 @@ export class Player<T extends Track> {
       if (this.#mode === "buffer") { this.#out.pause(); await this.#ctx?.suspend(); } else this.#el.pause();
     } else {
       this.#playing = true;
-      if (this.#mode === "buffer") { this.#hear(); await this.#ctx?.resume(); } else { this.#out.pause(); await this.#el.play().catch(() => {}); }
+      if (this.#mode === "buffer") { this.#hear(); this.#queueNext(this.#gen); await this.#ctx?.resume(); } else { this.#out.pause(); await this.#el.play().catch(() => {}); }
     }
     this.#notify();
   }
