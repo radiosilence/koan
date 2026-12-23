@@ -1,0 +1,1 @@
+- **Deleting an account no longer closes an invite that is open for another.** The invite holds the only copy of a new account's password. Revoking an API key or app password leaves one you have just made on the page to be copied, and a name you are typing for the next.

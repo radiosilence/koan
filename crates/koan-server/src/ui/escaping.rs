@@ -225,6 +225,7 @@ async fn every_answer_escapes_what_people_and_servers_control_exactly_once() {
         (format!("/users/{them}/password/form"), Some("")),
         (format!("/users/{them}/role"), Some("role=user")),
         (format!("/users/{them}/two-step/remove"), Some("")),
+        (format!("/users/{them}/delete"), Some("")),
     ] {
         let mut r = match body {
             Some(body) => post_form(&f.state, &url, body),

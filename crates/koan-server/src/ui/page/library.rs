@@ -1,6 +1,6 @@
 //! Library: the library's own lists, which the sidebar shows as links and a
 //! phone, with one tab for them all, as this page; and for an admin, the
-//! rescan and the caches, each a part that follows what it shows.
+//! rescan, the covers and the counts, each a part that follows what it shows.
 
 use askamastar::{Live, Page, Part as _, get, view};
 use axum::response::Result;
@@ -15,7 +15,7 @@ use super::tracks::Tracks;
 use crate::ui::cx::Cx;
 use crate::ui::frame::Frame;
 use crate::ui::is_admin;
-use caches::Caches;
+use caches::{Counts, Covers};
 use rescan::{Rescan, Scan};
 
 pub(in crate::ui) mod caches;
@@ -33,7 +33,8 @@ pub(in crate::ui) struct LibraryPage {
 /// What an admin alone sees.
 struct Admin {
     scan: Live<Scan>,
-    caches: Live<Caches>,
+    covers: Live<Covers>,
+    counts: Live<Counts>,
 }
 
 impl LibraryPage {
@@ -56,7 +57,8 @@ impl Page for Library {
         let admin = if is_admin(&cx.user) {
             Some(Admin {
                 scan: Scan::live((), cx).await?,
-                caches: Caches::live((), cx).await?,
+                covers: Covers::live((), cx).await?,
+                counts: Counts::live((), cx).await?,
             })
         } else {
             None
