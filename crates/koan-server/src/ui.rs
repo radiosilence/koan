@@ -237,7 +237,7 @@ fn routes(state: UiState) -> axum::Router {
         // The events of an open page too: an encoder passes on what it has as
         // soon as there is nothing more for the moment. A stream keeps its
         // encoder for as long as the page is open, so this is gzip alone:
-        // askamastar's reference has it at 0.4 MB for each, against 0.7 MB with
+        // askamastar's reference has it at 0.3 MB for each, against 0.7 MB with
         // brotli and 1 MB with zstd, which a browser that takes all three would
         // be given. A body served by byte range is left alone, since a range of
         // a compressed body is not the range asked for.
