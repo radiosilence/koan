@@ -126,18 +126,9 @@ fn query<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
     q.finish()
 }
 
-pub(crate) fn home() -> &'static str {
-    rel(HOME)
-}
-pub(crate) fn albums() -> &'static str {
-    rel(ALBUMS)
-}
 /// A browser with `query`, a `Browse` written out.
 pub(crate) fn browser(route: &str, query: &str) -> String {
     with_query(route, query)
-}
-pub(crate) fn artists() -> &'static str {
-    rel(ARTISTS)
 }
 pub(crate) fn picture(id: i64) -> String {
     fill(PICTURE, id)
@@ -154,12 +145,6 @@ pub(crate) fn playlist(id: i64) -> String {
 pub(crate) fn search() -> &'static str {
     rel(SEARCH)
 }
-pub(crate) fn queue() -> &'static str {
-    rel(QUEUE)
-}
-pub(crate) fn library() -> &'static str {
-    rel(LIBRARY)
-}
 pub(crate) fn recently_played() -> &'static str {
     rel(RECENTLY_PLAYED)
 }
@@ -175,9 +160,6 @@ pub(crate) fn history_page(page: u32) -> String {
     } else {
         with_query(HISTORY, &query([("page", page.to_string().as_str())]))
     }
-}
-pub(crate) fn account() -> &'static str {
-    rel(ACCOUNT)
 }
 pub(crate) fn users() -> &'static str {
     rel(USERS)
@@ -341,21 +323,15 @@ mod tests {
     async fn every_address_matches_its_route() {
         use super::*;
         let written: Vec<(&str, String)> = vec![
-            (HOME, home().into()),
-            (ALBUMS, albums().into()),
             (ALBUMS, browser(ALBUMS, "sort=year&q=a+b")),
-            (ARTISTS, artists().into()),
             (TRACKS, tracks().into()),
             (PLAYLISTS, playlists().into()),
             (PLAYLIST, playlist(7)),
             (SEARCH, search().into()),
-            (QUEUE, queue().into()),
-            (LIBRARY, library().into()),
             (RECENTLY_PLAYED, recently_played().into()),
             (FAVOURITES, favourites().into()),
             (HISTORY, history().into()),
             (HISTORY, history_page(2)),
-            (ACCOUNT, account().into()),
             (USERS, users().into()),
             (ASSISTANTS, assistants().into()),
             (SCROBBLING, scrobbling().into()),
