@@ -1,25 +1,26 @@
 //! Users, for admins: make an account, change its access or password, turn
-//! off its two-step sign-in, delete it, and produce an invite for it: the
-//! link and the email to send it in. The server sends nothing itself; the
-//! admin sends the email from their own client. Every route here sits behind
-//! the admin layer.
+//! off its two-step sign-in, delete it, and produce an invite for it. Every
+//! route here sits behind the admin layer.
 
-use askama::Template;
-use axum::Extension;
-use axum::extract::{Path, State};
-use axum::response::Response;
-use axum::response::sse::Event;
+use std::collections::HashSet;
+
+use askamastar::{Back, Page, Said, get, post, said, view};
+use axum::http::StatusCode;
+use axum::response::Result;
 use koan_core::auth::Role;
-use koan_core::db::queries::auth::{self as users, UserRow};
-use koan_core::invite;
+use koan_core::db::connection::DbError;
+use koan_core::db::queries::auth::{self as accounts, UserRow};
+use koan_core::invite::{self, AccountError};
 use koan_kit_web as kit;
+use rusqlite::Connection;
 
-use self::invites::{NO_ADDRESS, invite_panel, token_invite};
-use super::{Body, Page, Refusal, Section};
-use crate::auth::AuthUser;
-use crate::html::{Html, Render};
-use crate::share::blocking;
-use crate::ui::{Logged, Sent, UiState, flash_bad, open, patch, paths};
+use self::invites::{Invited, Reissue};
+use self::password::{AskPassword, PasswordForm};
+use super::Section;
+use crate::clients::registry;
+use crate::ui::Logged;
+use crate::ui::cx::{Cx, Failed};
+use crate::ui::frame::Frame;
 
 pub(in crate::ui) mod invites;
 pub(in crate::ui) mod password;
@@ -31,117 +32,113 @@ const ROLES: [(Role, &str); 3] = [
     (Role::Admin, "Admin"),
 ];
 
-/// The list of accounts.
-const LIST: &str = "users";
-/// Where an invite or a password form opens, under the form making accounts.
-const PANEL: &str = "user-panel";
-/// The form making accounts.
-const NEW: &str = "user-new";
-
-pub(in crate::ui) struct Users;
-
-/// Every account, and which have a second factor.
-#[derive(Default)]
-struct Listing {
-    rows: Vec<UserRow>,
-    two_step: std::collections::HashSet<i64>,
+fn role(selected: Role) -> kit::Select<'static> {
+    kit::Select::new(SetRole::ROLE)
+        .options(ROLES.iter().map(|(r, label)| (r.as_str(), *label)))
+        .selected(selected.as_str())
+        .label("Access")
 }
 
-fn listing(s: &UiState) -> Option<Listing> {
-    let db = open(&s.pool)?;
-    Some(Listing {
-        rows: users::list_users(&db.conn).logged()?,
-        two_step: koan_auth::second_factor::enabled_users(&db.conn).logged()?,
-    })
+#[get("/users")]
+pub(in crate::ui) struct Users;
+
+#[view("users/page.html")]
+pub(in crate::ui) struct UsersPage {
+    frame: Frame,
+    /// Absent on a server without sign-in, which has no accounts.
+    list: Option<List>,
 }
 
 /// Every account, with its access, an invite, and for others a new password,
 /// two-step sign-in turned off, or deletion.
-#[derive(Template)]
-#[template(path = "users/list.html")]
-struct List<'a> {
-    /// None when the accounts could not be read, which the list says.
-    listing: Option<&'a Listing>,
-    me: i64,
+#[view("users/list.html")]
+pub(in crate::ui) struct List {
+    /// None where the accounts could not be read, which the list says.
+    rows: Option<Vec<Listed>>,
 }
 
-impl List<'_> {
-    fn id(&self) -> &'static str {
-        LIST
-    }
+struct Listed {
+    id: i64,
+    username: String,
+    role: Role,
+    is_me: bool,
+    has_two_step: bool,
+}
 
-    fn two_step(&self, u: &UserRow) -> bool {
-        self.listing.is_some_and(|l| l.two_step.contains(&u.id))
+impl List {
+    fn read(conn: &Connection, cx: &Cx) -> Result<Self, DbError> {
+        let two_step: HashSet<i64> = koan_auth::second_factor::enabled_users(conn)?;
+        let rows = accounts::list_users(conn)?.into_iter().map(|u| Listed {
+            is_me: u.id == cx.user.user_id,
+            has_two_step: two_step.contains(&u.id),
+            id: u.id,
+            username: u.username,
+            role: u.role,
+        });
+        Ok(Self {
+            rows: Some(rows.collect()),
+        })
     }
+}
 
-    fn role(&self, u: &UserRow) -> kit::Select<'static> {
-        kit::Select::new("role")
-            .options(ROLES.iter().map(|(r, label)| (r.as_str(), *label)))
-            .selected(u.role.as_str())
-            .label("Access")
+impl Listed {
+    /// Chosen is sent. What cannot be done goes back to what is stored.
+    fn role(&self) -> kit::Select<'static> {
+        role(self.role)
             .compact()
-            .data("url", paths::user_role(u.id))
+            .datastar("on:change", "el.form.requestSubmit()")
             .datastar(
-                "on:change",
-                "@post(el.dataset.url, {payload: {role: el.value}})",
+                "on:datastar-fetch",
+                "evt.detail.el === el.form && evt.detail.type == 'error' && el.form.reset()",
             )
     }
 
-    fn invite(&self, u: &UserRow) -> kit::Button<'static> {
-        kit::Button::standard("Invite").post(paths::user_invite(u.id, false))
-    }
-
-    fn password(&self, u: &UserRow) -> kit::Button<'static> {
-        kit::Button::quiet("Password").post(paths::user_password_form(u.id))
-    }
-
-    fn two_step_off(&self, u: &UserRow) -> kit::Button<'static> {
+    fn two_step_off(&self) -> kit::Button<'static> {
+        let question = format!(
+            "Turn off two-step sign-in for {}? Their browsers are signed out, and their password alone signs them in.",
+            self.username
+        );
         kit::Button::quiet("Two-step off")
-            .post(paths::user_two_step_remove(u.id))
-            .confirm(
-                format!(
-                    "Turn off two-step sign-in for {}? Their browsers are signed out, and their password alone signs them in.",
-                    u.username
-                ),
-                "Turn it off",
-            )
+            .post(TurnOffTwoStep::at(self.id))
+            .confirm(question, "Turn it off")
     }
 
-    fn delete(&self, u: &UserRow) -> kit::Button<'static> {
+    fn delete(&self) -> kit::Button<'static> {
+        let question = format!(
+            "Delete {}? Their devices stop working and their playlists and favourites go.",
+            self.username
+        );
         kit::Button::quiet("Delete")
             .bad()
-            .post(paths::user_delete(u.id))
-            .confirm(
-                format!(
-                    "Delete {}? Their devices stop working and their playlists and favourites go.",
-                    u.username
-                ),
-                "Delete",
-            )
+            .post(Delete::at(self.id))
+            .confirm(question, "Delete")
     }
 }
 
-fn list(listing: Option<&Listing>, me: i64) -> Html {
-    List { listing, me }.html()
+impl Page for Users {
+    type Cx = Cx;
+    type View = UsersPage;
+
+    async fn load(&self, cx: &Cx) -> Result<UsersPage> {
+        let list = if cx.ui.auth_enabled {
+            Some(cx.read(Section::Account, List::read).await?)
+        } else {
+            None
+        };
+        Ok(UsersPage {
+            frame: Frame::of(cx, Section::Account, "Users"),
+            list,
+        })
+    }
 }
 
-/// The form making accounts: its own region, replaced once it is used so the
-/// name typed into it goes.
-#[derive(Template)]
-#[template(path = "users/new.html")]
-struct New;
+/// The form making accounts.
+#[view("users/new.html")]
+pub(in crate::ui) struct NewUser;
 
-impl New {
-    fn id(&self) -> &'static str {
-        NEW
-    }
-
-    fn form(&self) -> kit::Form<'static> {
-        kit::Form::post(paths::users())
-    }
-
+impl NewUser {
     fn username(&self) -> kit::Input<'static> {
-        kit::Input::text("username")
+        kit::Input::text(Create::USERNAME)
             .placeholder("Username")
             .label("Username")
             .attr("maxlength", "64")
@@ -151,252 +148,139 @@ impl New {
             .required()
             .class("flex-1")
     }
+}
 
-    fn role(&self) -> kit::Select<'static> {
-        kit::Select::new("role")
-            .options(ROLES.iter().map(|(r, label)| (r.as_str(), *label)))
-            .selected(Role::Readonly.as_str())
-            .label("Access")
+/// Where an invite or a password form opens, under the form making accounts.
+#[view("users/panel.html")]
+pub(in crate::ui) struct Panel {
+    shown: Option<Shown>,
+}
+
+enum Shown {
+    Invite(Invited),
+    Password(PasswordForm),
+}
+
+impl From<Shown> for Panel {
+    fn from(shown: Shown) -> Self {
+        Self { shown: Some(shown) }
     }
 }
 
-/// Where an invite or a password form opens: empty, or one of them.
-#[derive(Template)]
-#[template(path = "users/panel.html")]
-struct Panel {
-    shown: Html,
-}
-
-impl Panel {
-    fn id(&self) -> &'static str {
-        PANEL
-    }
-}
-
-fn panel(shown: Html) -> Event {
-    patch(&Panel { shown }.html())
-}
-
-/// The page. `list` is the rendered account list, absent when the server
-/// runs without sign-in.
-#[derive(Template)]
-#[template(path = "users/page.html")]
-struct UsersPage {
-    list: Option<Html>,
-}
-
-impl UsersPage {
-    fn new_user(&self) -> Html {
-        New.html()
-    }
-
-    fn panel(&self) -> Html {
-        Panel {
-            shown: Html::default(),
-        }
-        .html()
-    }
-}
-
-impl Page for Users {
-    const SECTION: Section = Section::Account;
-    type Args = ();
-
-    async fn body(s: &UiState, user: &AuthUser, (): ()) -> Result<Body, Refusal> {
-        let list = if s.auth_enabled {
-            let st = s.clone();
-            let rows = blocking(move || listing(&st))
-                .await
-                .ok_or(Refusal::Unavailable)?;
-            Some(self::list(Some(&rows), user.user_id))
-        } else {
-            None
-        };
-        Ok(Body::of("Users", &UsersPage { list }))
-    }
-}
-
-#[derive(serde::Deserialize)]
-pub(in crate::ui) struct NewUser {
+#[post("/users")]
+pub(in crate::ui) struct Create {
     username: String,
-    role: String,
+    role: Role,
 }
 
+/// An account just made: its invite, the list with it, and the form as it
+/// was before anything was typed into it.
+#[view("users/made.html")]
+pub(in crate::ui) struct Made {
+    panel: Panel,
+    list: List,
+}
+
+/// The invite is the answer whatever reading the list back does, since it
+/// holds the only copy of the password.
 pub(in crate::ui) async fn create(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    axum::Form(f): axum::Form<NewUser>,
-) -> Response {
-    if !s.auth_enabled {
-        return flash_bad("This server runs without sign-in, so it has no accounts.");
+    cx: Cx,
+    Create { username, role }: Create,
+) -> Result<Made, Failed> {
+    if !cx.ui.auth_enabled {
+        let words = "This server runs without sign-in, so it has no accounts.";
+        return Err(Failed::refused(words));
     }
-    let Ok(role) = f.role.parse::<Role>() else {
-        return flash_bad("Unknown access level.");
-    };
-    let Some(server) = s.server_url.clone() else {
-        return flash_bad(NO_ADDRESS);
-    };
-    let username = f.username.trim().to_owned();
-    let me = user.user_id;
-    // The account made and its invite are the answer whatever reading the
-    // list back does: the invite holds the only copy of the password.
-    let made = blocking(move || {
-        let db = open(&s.pool)?;
-        let made = invite::create_account(&db.conn, &username, role)
-            .and_then(|made| token_invite(&s, &server, made.id, &username, Some(&made.password)));
-        drop(db);
-        Some((made, listing(&s)))
-    })
-    .await;
-    let Some((made, rows)) = made else {
-        return flash_bad("The account could not be made.");
-    };
-    match made {
-        Ok(i) => askama_datastar::events([
-            panel(invite_panel(&i)),
-            patch(&list(rows.as_ref(), me)),
-            New.html()
-                .patch()
-                .mode(askama_datastar::ElementPatchMode::Replace)
-                .into(),
-        ]),
-        Err(e) => flash_bad(&e.to_string()),
-    }
+    let made = cx.act(move |db, cx| {
+        let (server, username) = (invites::address(cx)?, username.trim());
+        let made = invite::create_account(&db.conn, username, role)?;
+        let password = Some(made.password.as_str());
+        let invited = Invited::new(&db.conn, server, made.id, username, password)?;
+        Ok(Made {
+            panel: Shown::Invite(invited).into(),
+            list: List::read(&db.conn, cx)
+                .logged()
+                .unwrap_or(List { rows: None }),
+        })
+    });
+    made.await
 }
 
-/// What acting on one account came to: the library unreadable, no such
-/// account, or what the action did. Told apart, so a failure after the
-/// change is never reported as the account not being there.
-enum Account<T> {
-    Unavailable,
-    Missing,
-    Done(T),
+/// Account `id`, which may have gone since the page was drawn.
+fn account(conn: &Connection, id: i64) -> Result<UserRow, Failed> {
+    let found = accounts::get_user_by_id(conn, id)?;
+    found.ok_or(Failed(StatusCode::NOT_FOUND, "No such account.".into()))
 }
 
-impl<T> Account<T> {
-    /// The flash for an account that could not be acted on.
-    fn refused(self) -> Response {
-        match self {
-            Account::Missing => flash_bad("No such account."),
-            _ => flash_bad("The library is unavailable."),
-        }
-    }
-}
-
-/// `act` on account `id`. Blocking.
-fn on_account<T>(
-    s: &UiState,
+#[post("/users/{id}/role")]
+pub(in crate::ui) struct SetRole {
     id: i64,
-    act: impl FnOnce(&rusqlite::Connection, &UserRow) -> T,
-) -> Account<T> {
-    let Some(db) = open(&s.pool) else {
-        return Account::Unavailable;
-    };
-    match users::get_user_by_id(&db.conn, id).logged() {
-        None => Account::Unavailable,
-        Some(None) => Account::Missing,
-        Some(Some(row)) => Account::Done(act(&db.conn, &row)),
-    }
+    role: Role,
 }
 
-#[derive(serde::Deserialize)]
-pub(in crate::ui) struct NewRole {
-    role: String,
+/// Answered with the list alone, which leaves an invite that is open where it
+/// is.
+pub(in crate::ui) async fn set_role(cx: Cx, SetRole { id, role }: SetRole) -> Result<List, Failed> {
+    let set = cx.act(move |db, cx| {
+        let row = account(&db.conn, id)?;
+        invite::set_role(&db.conn, &row.username, role)?;
+        Ok(List::read(&db.conn, cx)?)
+    });
+    set.await
 }
 
-pub(in crate::ui) async fn set_role(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    Path(id): Path<i64>,
-    Sent(NewRole { role }): Sent<NewRole>,
-) -> Response {
-    let Ok(role) = role.parse::<Role>() else {
-        return flash_bad("Unknown access level.");
-    };
-    let me = user.user_id;
-    let done = blocking(move || {
-        let done = on_account(&s, id, |conn, row| {
-            invite::set_role(conn, &row.username, role)
-        });
-        Some((done, listing(&s)))
-    })
-    .await
-    .unwrap_or((Account::Unavailable, None));
-    match done {
-        (Account::Done(Ok(())), rows) => askama_datastar::events([patch(&list(rows.as_ref(), me))]),
-        // The list drawn again too, so the select goes back to what is stored.
-        (Account::Done(Err(e)), rows) => askama_datastar::events([
-            patch(&list(rows.as_ref(), me)),
-            kit::Flash::bad(e.to_string()).html().patch().into(),
-        ]),
-        (missing, _) => missing.refused(),
-    }
+#[post("/users/{id}/delete")]
+pub(in crate::ui) struct Delete {
+    id: i64,
 }
 
 pub(in crate::ui) async fn delete(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    Path(id): Path<i64>,
-) -> Response {
-    if id == user.user_id {
-        return flash_bad("You cannot delete your own account here.");
+    cx: Cx,
+    back: Back,
+    Delete { id }: Delete,
+) -> Result<Back, Failed> {
+    if id == cx.user.user_id {
+        let words = "You cannot delete your own account here.";
+        return Err(Failed::refused(words));
     }
-    let me = user.user_id;
-    let done = blocking(move || {
-        let done = on_account(&s, id, |conn, row| {
-            let done = invite::delete_account(conn, &row.username);
-            if done.is_ok() {
-                crate::clients::registry().disconnect(&row.username);
-            }
-            done
-        });
-        Some((done, listing(&s)))
-    })
-    .await
-    .unwrap_or((Account::Unavailable, None));
-    match done {
-        (Account::Done(Ok(())), rows) => askama_datastar::events([
-            patch(&list(rows.as_ref(), me)),
-            panel(Html::default()),
-            kit::Confirm::close().into(),
-        ]),
-        (Account::Done(Err(e)), _) => flash_bad(&e.to_string()),
-        (missing, _) => missing.refused(),
-    }
+    let deleted = cx.act(move |db, _| {
+        let row = account(&db.conn, id)?;
+        invite::delete_account(&db.conn, &row.username)?;
+        registry().disconnect(&row.username);
+        Ok(())
+    });
+    deleted.await?;
+    Ok(back)
 }
 
-/// Turn an account's two-step sign-in off, for someone who lost their app and
-/// keys: their factors and recovery codes go, and so do their browsers'
+/// Turns an account's two-step sign-in off, for someone who lost their app
+/// and keys: their factors and recovery codes go, and so do their browsers'
 /// sessions. Their apps, signed in with keys, stay signed in.
-pub(in crate::ui) async fn remove_second_factor(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    Path(id): Path<i64>,
-) -> Response {
-    let me = user.user_id;
-    let done = blocking(move || {
-        let done = on_account(&s, id, |conn, row| {
-            koan_auth::second_factor::turn_off(conn, row.id)
-                .logged()
-                .map(|_| row.username.clone())
-        });
-        Some((done, listing(&s)))
-    })
-    .await
-    .unwrap_or((Account::Unavailable, None));
-    match done {
-        (Account::Done(None), _) => flash_bad("Two-step sign-in could not be turned off."),
-        (Account::Done(Some(username)), rows) => askama_datastar::events([
-            patch(&list(rows.as_ref(), me)),
-            kit::Confirm::close().into(),
-            kit::Flash::ok(format!(
-                "{username} signs in with a password alone again, and their browsers are signed out."
-            ))
-            .html()
-            .patch()
-            .into(),
-        ]),
-        (missing, _) => missing.refused(),
+#[post("/users/{id}/two-step/remove")]
+pub(in crate::ui) struct TurnOffTwoStep {
+    id: i64,
+}
+
+pub(in crate::ui) async fn turn_off_two_step(
+    cx: Cx,
+    back: Back,
+    TurnOffTwoStep { id }: TurnOffTwoStep,
+) -> Result<(Said, Back), Failed> {
+    let turned_off = cx.act(move |db, _| {
+        let row = account(&db.conn, id)?;
+        koan_auth::second_factor::turn_off(&db.conn, row.id)?;
+        Ok(row.username)
+    });
+    let username = turned_off.await?;
+    let words = format!(
+        "{username} signs in with a password alone again, and their browsers are signed out."
+    );
+    Ok((said(words), back))
+}
+
+impl From<AccountError> for Failed {
+    fn from(e: AccountError) -> Self {
+        Self::refused(e.to_string())
     }
 }
 

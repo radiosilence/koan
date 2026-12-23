@@ -111,3 +111,10 @@ pub(super) fn count(n: impl Into<u64>, one: &str, many: &str) -> String {
 pub(super) fn year(date: Option<&str>) -> &str {
     date.and_then(|d| d.get(..4)).unwrap_or("")
 }
+
+/// A day as the account pages write it: "5 Oct 2026".
+pub(in crate::ui) fn day(secs: i64) -> String {
+    let at = chrono::DateTime::from_timestamp(secs, 0);
+    at.map(|t| t.format("%-d %b %Y").to_string())
+        .unwrap_or_default()
+}

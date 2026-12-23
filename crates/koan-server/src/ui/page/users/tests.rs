@@ -11,13 +11,8 @@ async fn admins_create_invite_and_remove_accounts() {
         auth::mint_access_token(&f.state.private_pem, id, name, role, 900).unwrap()
     };
     let admin = token(boss, "boss", Role::Admin);
-    // A form's fields, or signals as JSON where the body is an object.
     let post = |uri: &str, body: &str, access: &str| {
-        let kind = if body.starts_with('{') {
-            "application/json"
-        } else {
-            "application/x-www-form-urlencoded"
-        };
+        let kind = "application/x-www-form-urlencoded";
         Request::post(uri)
             .header(header::HOST, HOST)
             .header(header::COOKIE, format!("koan_access={access}"))
@@ -95,7 +90,7 @@ async fn admins_create_invite_and_remove_accounts() {
     // Inviting again shows no password: the server cannot read one back.
     let r = send(
         &f.app,
-        post(&format!("/users/{}/invite", row.id), "{}", &admin),
+        post(&format!("/users/{}/invite", row.id), "", &admin),
     )
     .await;
     assert!(copied(&r.body).is_some(), "{}", r.body);
@@ -104,7 +99,7 @@ async fn admins_create_invite_and_remove_accounts() {
 
     // A reset does show one, and signs the account's devices out.
     let alice_link = open_link("alice");
-    let r = send(&f.app, post("/users/1/invite?reset=true", "{}", &admin)).await;
+    let r = send(&f.app, post("/users/1/password/reset", "", &admin)).await;
     assert!(r.body.contains("<dt>Password</dt>"), "{}", r.body);
     assert_closed(alice_link);
 
@@ -114,7 +109,7 @@ async fn admins_create_invite_and_remove_accounts() {
         .unwrap()
         .unwrap()
         .password_hash;
-    let r = send(&f.app, post("/users/1/password/form", "{}", &admin)).await;
+    let r = send(&f.app, post("/users/1/password/form", "", &admin)).await;
     assert!(r.body.contains("name=\"password\""), "{}", r.body);
     assert!(r.body.contains("id=\"user-panel\""), "{}", r.body);
     let after = queries::auth::get_user_by_id(&db.conn, 1)
@@ -140,17 +135,13 @@ async fn admins_create_invite_and_remove_accounts() {
 
     let r = send(
         &f.app,
-        post(
-            &format!("/users/{}/role", row.id),
-            r#"{"role":"user"}"#,
-            &admin,
-        ),
+        post(&format!("/users/{}/role", row.id), "role=user", &admin),
     )
     .await;
     assert_eq!(r.status, StatusCode::OK);
     let r = send(
         &f.app,
-        post(&format!("/users/{boss}/role"), r#"{"role":"user"}"#, &admin),
+        post(&format!("/users/{boss}/role"), "role=user", &admin),
     )
     .await;
     assert!(r.body.contains("last admin"), "{}", r.body);
@@ -162,12 +153,12 @@ async fn admins_create_invite_and_remove_accounts() {
         Role::User
     );
 
-    let r = send(&f.app, post(&format!("/users/{boss}/delete"), "{}", &admin)).await;
+    let r = send(&f.app, post(&format!("/users/{boss}/delete"), "", &admin)).await;
     assert!(r.body.contains("own account"), "{}", r.body);
     let sarita_link = open_link("sarita");
     send(
         &f.app,
-        post(&format!("/users/{}/delete", row.id), "{}", &admin),
+        post(&format!("/users/{}/delete", row.id), "", &admin),
     )
     .await;
     assert!(
@@ -250,6 +241,6 @@ async fn an_outcome_is_drawn_whatever_reading_the_list_back_does() {
     // With the table gone the delete fails too: it says its own failure,
     // never that the account is not there.
     let r = send(&f.app, post(&format!("/users/{sarita}/delete"), "")).await;
-    assert!(r.body.contains("toast bad"), "{}", r.body);
+    assert!(r.body.contains("event: datastar-failed"), "{}", r.body);
     assert!(!r.body.contains("No such account."), "{}", r.body);
 }

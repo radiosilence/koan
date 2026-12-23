@@ -7,38 +7,8 @@
 
 // Pages
 pub(crate) const HOME: &str = "/";
-pub(crate) const ACCOUNT: &str = "/account";
-pub(crate) const USERS: &str = "/users";
-pub(crate) const SCROBBLING: &str = "/scrobbling";
-/// Where the API keys were, before the Account page held them.
-pub(crate) const OLD_KEYS: &str = "/keys";
 
-// Actions
-pub(crate) const KEYS: &str = "/account/keys";
-pub(crate) const KEY_REVOKE: &str = "/account/keys/{id}/revoke";
-pub(crate) const APP_PASSWORDS: &str = "/account/app-passwords";
-pub(crate) const APP_PASSWORD_REVOKE: &str = "/account/app-passwords/{id}/revoke";
-pub(crate) const TOTP: &str = "/account/two-step/totp";
-pub(crate) const TOTP_CONFIRM: &str = "/account/two-step/totp/confirm";
-pub(crate) const TOTP_REMOVE: &str = "/account/two-step/totp/remove";
-pub(crate) const SECURITY_KEYS: &str = "/account/two-step/keys";
-pub(crate) const SECURITY_KEYS_BEGIN: &str = "/account/two-step/keys/begin";
-pub(crate) const SECURITY_KEY_REMOVE: &str = "/account/two-step/keys/{id}/remove";
-pub(crate) const RECOVERY_CODES: &str = "/account/two-step/recovery-codes";
-pub(crate) const LASTFM_CONNECT: &str = "/scrobbling/lastfm/connect";
-pub(crate) const LASTFM_RETURN: &str = "/scrobbling/lastfm/return/{state}";
-pub(crate) const LASTFM_DISCONNECT: &str = "/scrobbling/lastfm/disconnect";
-pub(crate) const LISTENBRAINZ: &str = "/scrobbling/listenbrainz";
-pub(crate) const LISTENBRAINZ_DISCONNECT: &str = "/scrobbling/listenbrainz/disconnect";
-pub(crate) const USER_INVITE: &str = "/users/{id}/invite";
-pub(crate) const USER_PASSWORD: &str = "/users/{id}/password";
-pub(crate) const USER_PASSWORD_FORM: &str = "/users/{id}/password/form";
-pub(crate) const USER_ROLE: &str = "/users/{id}/role";
-pub(crate) const USER_DELETE: &str = "/users/{id}/delete";
-pub(crate) const USER_TWO_STEP_REMOVE: &str = "/users/{id}/two-step/remove";
-
-// The player's audio and covers, and the UI's assets
-pub(crate) const ASSETS: &str = "/ui/assets/{name}";
+// Icons
 pub(crate) const FAVICON: &str = "/favicon.ico";
 pub(crate) const TOUCH_ICON: &str = "/apple-touch-icon.png";
 
@@ -81,86 +51,6 @@ fn fill(route: &str, value: impl std::fmt::Display) -> String {
     format!("{}{value}{tail}", rel(head))
 }
 
-pub(crate) fn users() -> &'static str {
-    rel(USERS)
-}
-pub(crate) fn scrobbling() -> &'static str {
-    rel(SCROBBLING)
-}
-
-pub(crate) fn keys() -> &'static str {
-    rel(KEYS)
-}
-pub(crate) fn key_revoke(id: i64) -> String {
-    fill(KEY_REVOKE, id)
-}
-pub(crate) fn app_passwords() -> &'static str {
-    rel(APP_PASSWORDS)
-}
-pub(crate) fn app_password_revoke(id: i64) -> String {
-    fill(APP_PASSWORD_REVOKE, id)
-}
-pub(crate) fn totp() -> &'static str {
-    rel(TOTP)
-}
-pub(crate) fn totp_confirm() -> &'static str {
-    rel(TOTP_CONFIRM)
-}
-pub(crate) fn totp_remove() -> &'static str {
-    rel(TOTP_REMOVE)
-}
-pub(crate) fn security_keys() -> &'static str {
-    rel(SECURITY_KEYS)
-}
-pub(crate) fn security_keys_begin() -> &'static str {
-    rel(SECURITY_KEYS_BEGIN)
-}
-pub(crate) fn security_key_remove(id: i64) -> String {
-    fill(SECURITY_KEY_REMOVE, id)
-}
-pub(crate) fn recovery_codes() -> &'static str {
-    rel(RECOVERY_CODES)
-}
-pub(crate) fn lastfm_connect() -> &'static str {
-    rel(LASTFM_CONNECT)
-}
-pub(crate) fn lastfm_return(state: &str) -> String {
-    fill(LASTFM_RETURN, encode(state))
-}
-pub(crate) fn lastfm_disconnect() -> &'static str {
-    rel(LASTFM_DISCONNECT)
-}
-pub(crate) fn listenbrainz() -> &'static str {
-    rel(LISTENBRAINZ)
-}
-pub(crate) fn listenbrainz_disconnect() -> &'static str {
-    rel(LISTENBRAINZ_DISCONNECT)
-}
-pub(crate) fn user_invite(id: i64, reset: bool) -> String {
-    if reset {
-        format!("{}?reset=true", fill(USER_INVITE, id))
-    } else {
-        fill(USER_INVITE, id)
-    }
-}
-pub(crate) fn user_password(id: i64) -> String {
-    fill(USER_PASSWORD, id)
-}
-pub(crate) fn user_password_form(id: i64) -> String {
-    fill(USER_PASSWORD_FORM, id)
-}
-pub(crate) fn user_role(id: i64) -> String {
-    fill(USER_ROLE, id)
-}
-pub(crate) fn user_delete(id: i64) -> String {
-    fill(USER_DELETE, id)
-}
-pub(crate) fn user_two_step_remove(id: i64) -> String {
-    fill(USER_TWO_STEP_REMOVE, id)
-}
-pub(crate) fn asset(name: &str) -> String {
-    fill(ASSETS, name)
-}
 pub(crate) fn login() -> &'static str {
     rel(LOGIN)
 }
@@ -209,30 +99,6 @@ mod tests {
     async fn every_address_matches_its_route() {
         use super::*;
         let written: Vec<(&str, String)> = vec![
-            (USERS, users().into()),
-            (SCROBBLING, scrobbling().into()),
-            (KEYS, keys().into()),
-            (KEY_REVOKE, key_revoke(7)),
-            (APP_PASSWORDS, app_passwords().into()),
-            (APP_PASSWORD_REVOKE, app_password_revoke(7)),
-            (TOTP, totp().into()),
-            (TOTP_CONFIRM, totp_confirm().into()),
-            (TOTP_REMOVE, totp_remove().into()),
-            (SECURITY_KEYS, security_keys().into()),
-            (SECURITY_KEYS_BEGIN, security_keys_begin().into()),
-            (SECURITY_KEY_REMOVE, security_key_remove(7)),
-            (RECOVERY_CODES, recovery_codes().into()),
-            (LASTFM_CONNECT, lastfm_connect().into()),
-            (LASTFM_RETURN, lastfm_return("a/b c")),
-            (LASTFM_DISCONNECT, lastfm_disconnect().into()),
-            (LISTENBRAINZ, listenbrainz().into()),
-            (LISTENBRAINZ_DISCONNECT, listenbrainz_disconnect().into()),
-            (USER_INVITE, user_invite(7, true)),
-            (USER_PASSWORD, user_password(7)),
-            (USER_PASSWORD_FORM, user_password_form(7)),
-            (USER_ROLE, user_role(7)),
-            (USER_DELETE, user_delete(7)),
-            (USER_TWO_STEP_REMOVE, user_two_step_remove(7)),
             (LOGIN, login().into()),
             (LOGIN_SECOND, login_second().into()),
             (LOGIN_PASSKEY, login_passkey().into()),

@@ -30,7 +30,6 @@ mod escaping;
 #[cfg(test)]
 mod fixture;
 mod frame;
-mod layout;
 mod live;
 mod media;
 mod oauth;
@@ -50,12 +49,10 @@ use askamastar::{RouterExt as _, Topics};
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, Version, header};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
-use axum::response::sse::Event;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::get;
 use koan_core::auth::{self, Role};
 use koan_core::db::pool::{Handle, Pool};
-use koan_kit_web as kit;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
 
@@ -106,13 +103,6 @@ impl UiState {
     fn base(&self) -> String {
         crate::base::href(self.server_url.as_deref())
     }
-
-    /// `path`, a route's address as [`paths`] gives it, as the address bar
-    /// shows it: under the base path. What `$url` holds, and what a whole
-    /// load or the live stream is asked for by.
-    fn absolute(&self, path: &str) -> String {
-        format!("{}{}", self.base(), path.trim_start_matches('/'))
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -147,11 +137,11 @@ pub(crate) fn router(
     routes(ui)
 }
 
-/// Every route the UI answers, in one place: the pages, the live stream, and
-/// the actions the pages post to. A page is drawn by [`page::serve`] from the
-/// module named after it; an action is a handler in its page's module. The
-/// admin's routes sit behind [`admin_only`] as well as the gate, so a route
-/// added to them is refused to everyone else by construction.
+/// Every route the UI answers, in one place: the pages, each in the module
+/// named after it, and the actions they post to, which are handlers in the
+/// same module. The admin's routes sit behind [`admin_only`] as well as the
+/// gate, so a route added to them is refused to everyone else by
+/// construction.
 fn routes(state: UiState) -> axum::Router {
     use page::{
         account, album, albums, artist, artists, assistants, favourites, history, library,
@@ -177,12 +167,11 @@ fn routes(state: UiState) -> axum::Router {
         .page::<history::History>()
         .page::<assistants::Assistants>()
         .handle(assistants::moved)
-        .layer(axum::middleware::map_response(unstored))
-        .layer(askama_datastar::SecurityHeaders::new(&state.assets.csp()))
-        .route(p::ACCOUNT, get(page::serve::<account::Account>))
-        .route(p::SCROBBLING, get(page::serve::<scrobbling::Scrobbling>))
-        // Where pages were before they had the names the UI gives them.
-        .route(p::OLD_KEYS, get(|| async { see_other(p::ACCOUNT) }));
+        .page::<account::Account>()
+        .handle(account::moved)
+        .page::<scrobbling::Scrobbling>()
+        .page::<scrobbling::ConnectLastfm>()
+        .page::<scrobbling::LastfmReturn>();
     let actions = axum::Router::new()
         // Library pages
         .handle(album::share)
@@ -192,44 +181,31 @@ fn routes(state: UiState) -> axum::Router {
         .handle(queue::draw)
         .handle(history::forget)
         // Account
-        .route(p::KEYS, post(account::keys::create))
-        .route(p::KEY_REVOKE, post(account::keys::revoke))
-        .route(p::APP_PASSWORDS, post(account::app_passwords::create))
-        .route(p::APP_PASSWORD_REVOKE, post(account::app_passwords::revoke))
-        .route(p::TOTP, post(account::two_step::begin_totp))
-        .route(p::TOTP_CONFIRM, post(account::two_step::confirm_totp))
-        .route(p::TOTP_REMOVE, post(account::two_step::remove_totp))
-        .route(p::SECURITY_KEYS, post(account::two_step::keys::finish_key))
-        .route(
-            p::SECURITY_KEYS_BEGIN,
-            post(account::two_step::keys::begin_key),
-        )
-        .route(p::SECURITY_KEY_REMOVE, post(account::two_step::remove_key))
-        .route(
-            p::RECOVERY_CODES,
-            post(account::two_step::new_recovery_codes),
-        )
+        .handle(account::keys::create)
+        .handle(account::keys::revoke)
+        .handle(account::app_passwords::create)
+        .handle(account::app_passwords::revoke)
+        .handle(account::two_step::begin_totp)
+        .handle(account::two_step::confirm_totp)
+        .handle(account::two_step::remove_totp)
+        .handle(account::two_step::keys::begin)
+        .handle(account::two_step::keys::add)
+        .handle(account::two_step::remove_key)
+        .handle(account::two_step::new_codes)
         // Scrobbling
-        .route(p::LASTFM_CONNECT, get(scrobbling::lastfm_connect))
-        .route(p::LASTFM_RETURN, get(scrobbling::lastfm_return))
-        .route(p::LASTFM_DISCONNECT, post(scrobbling::lastfm_disconnect))
-        .route(p::LISTENBRAINZ, post(scrobbling::connect))
-        .route(p::LISTENBRAINZ_DISCONNECT, post(scrobbling::disconnect))
-        // The player's audio and covers
-        .handle(media::audio)
-        .handle(media::cover)
-        .handle(media::picture);
+        .handle(scrobbling::connect)
+        .handle(scrobbling::disconnect)
+        .handle(scrobbling::disconnect_lastfm);
     let admin = axum::Router::new()
-        .route(
-            p::USERS,
-            get(page::serve::<users::Users>).post(users::create),
-        )
-        .route(p::USER_INVITE, post(users::invites::invite))
-        .route(p::USER_PASSWORD, post(users::password::set_password))
-        .route(p::USER_PASSWORD_FORM, post(users::password::password_form))
-        .route(p::USER_ROLE, post(users::set_role))
-        .route(p::USER_DELETE, post(users::delete))
-        .route(p::USER_TWO_STEP_REMOVE, post(users::remove_second_factor))
+        .page::<users::Users>()
+        .handle(users::create)
+        .handle(users::set_role)
+        .handle(users::delete)
+        .handle(users::turn_off_two_step)
+        .handle(users::invites::reissue)
+        .handle(users::invites::reset)
+        .handle(users::password::ask)
+        .handle(users::password::set)
         .handle(library::rescan::start)
         .handle(library::caches::clear)
         .handle(library::caches::warm)
@@ -237,12 +213,13 @@ fn routes(state: UiState) -> axum::Router {
     let gated = pages
         .merge(actions)
         .merge(admin)
-        .layer(from_fn(askama_datastar::require_datastar_on_post))
-        .layer(from_fn_with_state(state.clone(), gate))
-        .layer(axum::middleware::map_response_with_state(
-            state.clone(),
-            stamp_stylesheet,
-        ));
+        .layer(axum::middleware::map_response(unstored))
+        .layer(askama_datastar::SecurityHeaders::new(&state.assets.csp()))
+        // The player's audio and covers
+        .handle(media::audio)
+        .handle(media::cover)
+        .handle(media::picture)
+        .layer(from_fn_with_state(state.clone(), gate));
     let base = crate::base::path_of(state.server_url.as_deref());
     axum::Router::new()
         .merge(gated)
@@ -297,16 +274,6 @@ async fn admin_only(req: Request, next: Next) -> Response {
         Some(user) if user.role == Role::Admin => next.run(req).await,
         _ => (StatusCode::FORBIDDEN, "admins only").into_response(),
     }
-}
-
-/// Which stylesheet the markup was written for. A tab open across an upgrade
-/// keeps the old one while navigation and patches bring new markup; ui.js
-/// swaps the stylesheet when this names another.
-async fn stamp_stylesheet(State(s): State<UiState>, mut res: Response) -> Response {
-    if let Ok(v) = HeaderValue::from_str(&s.assets.css_hash) {
-        res.headers_mut().insert("x-koan-css", v);
-    }
-    res
 }
 
 fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -431,47 +398,6 @@ fn document(s: &UiState, status: StatusCode, body: &Html) -> Response {
 /// links from.
 fn page_csp(s: &UiState) -> askama_datastar::Csp {
     s.assets.csp().allow("base-uri", "'self'")
-}
-
-/// A rendered view, as a patch of the elements with its ids.
-fn patch(html: &Html) -> Event {
-    html.patch().into()
-}
-
-/// Regions as the whole answer.
-fn answer(regions: impl IntoIterator<Item = Html>) -> Response {
-    askama_datastar::events(regions.into_iter().map(|h| patch(&h)).collect::<Vec<_>>())
-}
-
-/// What went wrong, as the flash over the page.
-fn flash_bad(message: &str) -> Response {
-    answer([kit::Flash::bad(message).html()])
-}
-
-/// Signals set from the server, as JSON: how a form is cleared once what it
-/// sent has been accepted.
-fn signals(json: serde_json::Value) -> Event {
-    askama_datastar::PatchSignals::new(json.to_string()).into()
-}
-
-/// The signals an action was sent, refused when they do not parse: an
-/// action changes something, so it acts on nothing rather than on a default.
-/// Datastar sends every signal on the page, so `T` accepts fields it does not
-/// name.
-struct Sent<T>(T);
-
-impl<T: serde::de::DeserializeOwned, S: Send + Sync> axum::extract::FromRequest<S> for Sent<T> {
-    type Rejection = Response;
-
-    async fn from_request(req: Request, state: &S) -> Result<Self, Response> {
-        let body = axum::body::Bytes::from_request(req, state)
-            .await
-            .map_err(IntoResponse::into_response)?;
-        serde_json::from_slice(&body).map(Sent).map_err(|e| {
-            log::info!("web UI: an action's signals did not parse: {e}");
-            (StatusCode::BAD_REQUEST, "the request did not parse").into_response()
-        })
-    }
 }
 
 fn open(pool: &Pool) -> Option<Handle<'_>> {

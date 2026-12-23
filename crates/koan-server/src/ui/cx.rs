@@ -88,6 +88,14 @@ impl Failed {
         Self(StatusCode::FORBIDDEN, words.into())
     }
 
+    /// Something that nobody who asked can do anything about, which only the
+    /// log says.
+    pub(super) fn broken(why: &dyn std::fmt::Display) -> Self {
+        log::error!("web UI: an action failed: {why}");
+        let words = "That did not work.";
+        Self(StatusCode::INTERNAL_SERVER_ERROR, words.into())
+    }
+
     fn unavailable() -> Self {
         let words = "The library is unavailable.";
         Self(StatusCode::SERVICE_UNAVAILABLE, words.into())

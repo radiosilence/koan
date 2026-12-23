@@ -1,27 +1,9 @@
-//! The pages, one module per page, named as the nav names it. Every page has
-//! the same shape ([`Page`]): the nav entry it is shown under, what it reads
-//! from the request, and its body. [`serve`] draws any of them: a browser
-//! asking for the address gets the shell around the body; the page itself
-//! asking (a link or form that loads in place) gets the body alone, morphed
-//! into `main`, with the address it now shows, so the shell and the player in
-//! it stay.
+//! The pages, one module per page, named as the nav names it. Each has its
+//! address, what is read for it and its view beside each other, and the
+//! actions it posts to; [`frame`](super::frame) is what all of them have
+//! around their own content.
 
-use std::future::Future;
-
-use askama::Template;
-use axum::Extension;
-use axum::extract::{FromRequestParts, State};
-use axum::http::{HeaderMap, StatusCode, Uri};
-use axum::response::sse::Event;
-use axum::response::{IntoResponse, Response};
-use koan_kit_web as kit;
-
-use super::frame::{Nav, Player};
 pub(super) use super::frame::{Refusal, Section};
-use super::layout::{Layout, Main, Title};
-use super::{UiState, document, patch};
-use crate::auth::AuthUser;
-use crate::html::{Html, Render};
 
 pub(super) mod account;
 pub(super) mod album;
@@ -41,147 +23,6 @@ pub(super) mod scrobbling;
 pub(super) mod search;
 pub(super) mod tracks;
 pub(super) mod users;
-
-/// A page: the nav entry it is shown under, what it reads from the request,
-/// and how its body is drawn for the account signed in.
-pub(super) trait Page: Send + 'static {
-    const SECTION: Section;
-    type Args: FromRequestParts<UiState, Rejection: IntoResponse> + Send;
-    fn body(
-        s: &UiState,
-        user: &AuthUser,
-        args: Self::Args,
-    ) -> impl Future<Output = Result<Body, Refusal>> + Send;
-}
-
-impl Refusal {
-    fn body(self) -> Body {
-        let (status, title, detail) = self.said();
-        Body::of(title, &Refused { title, detail }).status(status)
-    }
-}
-
-/// A page's place drawn when it has nothing of its own to show.
-#[derive(Template)]
-#[template(path = "layout/refused.html")]
-struct Refused {
-    title: &'static str,
-    detail: &'static str,
-}
-
-/// A page's body as its module draws it, with what the shell needs to know of
-/// it.
-pub(super) struct Body {
-    html: Html,
-    status: StatusCode,
-    /// What the document's title names.
-    title: String,
-}
-
-impl Body {
-    pub(super) fn of(title: impl Into<String>, view: &impl Template) -> Self {
-        Self {
-            html: view.html(),
-            status: StatusCode::OK,
-            title: title.into(),
-        }
-    }
-
-    pub(super) fn status(mut self, status: StatusCode) -> Self {
-        self.status = status;
-        self
-    }
-}
-
-async fn draw<P: Page>(s: &UiState, user: &AuthUser, args: P::Args) -> Body {
-    P::body(s, user, args).await.unwrap_or_else(Refusal::body)
-}
-
-/// The signal a page starts with: the address it shows.
-fn page_signals(url: &str) -> serde_json::Value {
-    serde_json::json!({ "url": url })
-}
-
-/// Page `P` shown in place, as a link or form that loads in place is
-/// answered: its body morphed into `main`, the nav marking it, the title,
-/// any flash cleared, and its signals. An action that takes the page
-/// somewhere answers with these too.
-pub(super) async fn shown<P: Page>(
-    s: &UiState,
-    user: &AuthUser,
-    args: P::Args,
-    url: &str,
-) -> Vec<Event> {
-    let body = draw::<P>(s, user, args).await;
-    let signals = page_signals(url);
-    vec![
-        patch(&Html::from_iter([
-            Main { body: body.html }.html(),
-            Title { name: &body.title }.html(),
-            Nav::new(s, user, P::SECTION).html(),
-            kit::Flash::region().html(),
-        ])),
-        super::signals(signals),
-    ]
-}
-
-/// Draw page `P`: whole for a browser, or in place for the page itself.
-pub(super) async fn serve<P: Page>(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    headers: HeaderMap,
-    uri: Uri,
-    args: P::Args,
-) -> Response {
-    let url = s.absolute(&askama_datastar::address(&uri));
-    if askama_datastar::is_datastar(&headers) {
-        return askama_datastar::events(shown::<P>(&s, &user, args, &url).await);
-    }
-    let body = draw::<P>(&s, &user, args).await;
-    whole(&s, &user, P::SECTION, body, &url)
-}
-
-/// A page drawn by a handler of its own rather than from its address alone,
-/// such as one carrying what an action just said: whole for a browser, in
-/// place for the page.
-pub(super) async fn respond(
-    s: &UiState,
-    user: &AuthUser,
-    headers: &HeaderMap,
-    uri: &Uri,
-    section: Section,
-    body: impl Future<Output = Result<Body, Refusal>>,
-) -> Response {
-    let url = s.absolute(&askama_datastar::address(uri));
-    let body = body.await.unwrap_or_else(Refusal::body);
-    if askama_datastar::is_datastar(headers) {
-        let signals = page_signals(&url);
-        return askama_datastar::events([
-            patch(&Html::from_iter([
-                Main { body: body.html }.html(),
-                Title { name: &body.title }.html(),
-                Nav::new(s, user, section).html(),
-                kit::Flash::region().html(),
-            ])),
-            super::signals(signals),
-        ]);
-    }
-    whole(s, user, section, body, &url)
-}
-
-fn whole(s: &UiState, user: &AuthUser, section: Section, body: Body, url: &str) -> Response {
-    let signals = page_signals(url);
-    let layout = Layout {
-        base: s.base(),
-        assets: &s.assets,
-        title: Title { name: &body.title }.html(),
-        nav: Nav::new(s, user, section),
-        main: Main { body: body.html }.html(),
-        signals: signals.to_string(),
-        player: Player::new(s),
-    };
-    document(s, body.status, &layout.html())
-}
 
 #[cfg(test)]
 mod tests {
@@ -252,15 +93,10 @@ mod tests {
                 .unwrap()
         };
         let post = |uri: &str, body: &str| {
-            let kind = if body.starts_with('{') {
-                "application/json"
-            } else {
-                "application/x-www-form-urlencoded"
-            };
             Request::post(uri)
                 .header(header::HOST, HOST)
                 .header(header::COOKIE, format!("koan_access={access}"))
-                .header(header::CONTENT_TYPE, kind)
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
                 .header("datastar-request", "true")
                 .body(Body::from(body.to_owned()))
                 .unwrap()
@@ -296,7 +132,7 @@ mod tests {
         for (uri, body) in [
             ("/account/keys", "name=phone"),
             ("/account/app-passwords", "name=Arpeggi"),
-            ("/users/1/password/form", "{}"),
+            ("/users/1/password/form", ""),
         ] {
             let r = send(&f.app, post(uri, body)).await;
             assert_eq!(r.status, StatusCode::OK, "{uri}");
@@ -383,49 +219,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pages_load_in_place_as_datastar_events_and_posts_need_datastar() {
+    async fn a_form_is_answered_without_scripts_and_only_from_this_site() {
         let f = setup(true);
-        let r = send(
-            &f.app,
-            authed(&f.state, "/account?page=1&datastar=%7B%7D")
-                .header("datastar-request", "true")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(r.status, StatusCode::OK);
-        assert!(
-            r.body.starts_with("event: datastar-patch-elements\n"),
-            "{}",
-            r.body
+        let forget = |origin: &str| {
+            Request::post("/history/forget")
+                .header(header::HOST, HOST)
+                .header(header::ORIGIN, origin)
+                .header(header::REFERER, format!("{ORIGIN}/history?page=1"))
+                .header(
+                    header::COOKIE,
+                    format!("koan_access={}", access_token(&f.state)),
+                )
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from("play=1"))
+                .unwrap()
+        };
+        let r = send(&f.app, forget(ORIGIN)).await;
+        assert_eq!(
+            (r.status, r.location()),
+            (StatusCode::SEE_OTHER, "/history?page=1")
         );
-        assert!(
-            r.body.contains("data: elements <main id=\"main\""),
-            "{}",
-            r.body
-        );
-        assert!(
-            r.body
-                .contains("<title id=\"title\">Account · kōan</title>"),
-            "{}",
-            r.body
-        );
-        assert!(
-            r.body.contains(r#""url":"/account?page=1""#),
-            "the address, without Datastar's own parameter: {}",
-            r.body
-        );
-
-        let share = format!("/album/{}/share", f.album_id);
-        let bare = Request::post(&share)
-            .header(header::HOST, HOST)
-            .header(
-                header::COOKIE,
-                format!("koan_access={}", access_token(&f.state)),
-            )
-            .body(Body::empty())
-            .unwrap();
-        assert_eq!(send(&f.app, bare).await.status, StatusCode::FORBIDDEN);
+        let r = send(&f.app, forget("https://elsewhere.test")).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]

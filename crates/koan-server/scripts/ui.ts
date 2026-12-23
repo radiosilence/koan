@@ -82,26 +82,11 @@ const sameOrigin = (input: RequestInfo | URL) =>
   new URL(input instanceof Request ? input.url : input, location.href).origin === location.origin;
 // Every request this page makes, Datastar's included, renews once on a 401
 // and retries; a session that cannot be renewed reloads into the sign-in form.
-// Responses name the stylesheet their markup was written for. A tab open
-// across an upgrade swaps it in rather than drawing new markup with the old
-// one, and keeps playing.
-const stylesheet = document.body.dataset["stylesheet"] ?? "";
-const sheet = all<HTMLLinkElement>("link[rel=stylesheet]").find((l) => l.getAttribute("href")?.startsWith(stylesheet));
-function freshen(r: Response) {
-  const v = r.headers.get("X-Koan-Css");
-  if (sheet && stylesheet && v && new URL(sheet.href).searchParams.get("v") !== v) {
-    const next = new URL(stylesheet, document.baseURI);
-    next.searchParams.set("v", v);
-    sheet.href = next.href;
-  }
-}
 window.fetch = async (input, init) => {
   const r = await rawFetch(input, init);
-  if (sameOrigin(input)) freshen(r);
   if (r.status !== 401 || !sameOrigin(input)) return r;
   if (await renew()) {
     const again = await rawFetch(input, init);
-    freshen(again);
     if (again.status !== 401) return again;
   }
   location.reload();

@@ -1,133 +1,90 @@
-//! Registering a passkey or a security key from the Account page.
+//! Registering a passkey or a security key from the Account page. The page's
+//! passkey script asks for a challenge, has the browser make a key for it, and
+//! sends what it made with the form.
 
-use axum::Extension;
-use axum::extract::State;
+use askamastar::post;
+use axum::Json;
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use koan_auth::second_factor::{self as factor, Added, Purpose, SecondFactorError};
-use koan_auth::webauthn::{self, Registration};
-use serde::Deserialize;
+use koan_auth::webauthn;
+use serde_json::json;
 
-use super::{answer, refused, section};
-use crate::auth::AuthUser;
-use crate::share::blocking;
-use crate::ui::{Logged, Sent, UiState, capitalised, flash_bad, open};
+use super::{TwoStep, added, allowed};
+use crate::ui::cx::{Cx, Failed};
 
-fn json_error(status: StatusCode, message: &str) -> Response {
-    (
-        status,
-        axum::Json(serde_json::json!({ "message": message })),
-    )
-        .into_response()
+fn key_name(name: &str) -> Result<String, Failed> {
+    let words = "Give the key a name of up to 100 characters.";
+    factor::key_name(name).ok_or_else(|| Failed::refused(words))
 }
 
-#[derive(Deserialize)]
+/// Starts registering a key: a ticket, and `navigator.credentials.create`'s
+/// options.
+#[post("/account/two-step/keys/begin")]
 pub(in crate::ui) struct BeginKey {
     name: String,
 }
 
-/// Start registering a security key: a ticket and `navigator.credentials
-/// .create`'s options, for the page's script.
-pub(in crate::ui) async fn begin_key(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    axum::Json(req): axum::Json<BeginKey>,
-) -> Response {
-    if let Some(why) = refused(&s, &user) {
-        return json_error(StatusCode::FORBIDDEN, why);
-    }
-    let Some(rp) = s.relying_party() else {
-        return json_error(
-            StatusCode::CONFLICT,
-            "Security keys need the server's address (server.url) to be https://.",
-        );
-    };
-    if factor::key_name(&req.name).is_none() {
-        return json_error(
-            StatusCode::BAD_REQUEST,
-            "Give the key a name of up to 100 characters.",
-        );
-    }
-    let Ok((ticket, held)) =
-        s.auth
-            .users
-            .registrations()
-            .open(user.user_id, &user.username, Purpose::Register)
-    else {
-        return json_error(StatusCode::INTERNAL_SERVER_ERROR, "That did not work.");
-    };
-    let (st, id) = (s.clone(), user.user_id);
-    let exclude = blocking(move || factor::key_ids(&open(&st.pool)?.conn, id).logged())
-        .await
-        .unwrap_or_default();
+pub(in crate::ui) async fn begin(
+    cx: Cx,
+    BeginKey { name }: BeginKey,
+) -> Result<Json<serde_json::Value>, Failed> {
+    allowed(&cx)?;
+    let rp = cx.ui.relying_party().ok_or_else(|| {
+        let words = "Security keys need the server's address (server.url) to be https://.";
+        Failed(StatusCode::CONFLICT, words.into())
+    })?;
+    key_name(&name)?;
+    let (user, username) = (cx.user.user_id, &cx.user.username);
+    let tickets = cx.ui.auth.users.registrations();
+    let (ticket, held) = tickets
+        .open(user, username, Purpose::Register)
+        .map_err(|e| Failed::broken(&e))?;
+    let exclude = cx.act(move |db, _| Ok(factor::key_ids(&db.conn, user)?));
     let options = webauthn::creation_options(
         &rp,
-        &factor::user_handle(user.user_id),
-        &user.username,
+        &factor::user_handle(user),
+        username,
         &held.challenge,
-        &exclude,
+        &exclude.await?,
     );
-    axum::Json(serde_json::json!({ "ticket": ticket, "options": options })).into_response()
+    Ok(Json(json!({ "ticket": ticket, "options": options })))
 }
 
-#[derive(Deserialize)]
-pub(in crate::ui) struct FinishKey {
-    ticket: String,
+/// Registers the key that the browser made: `registration` is a
+/// [`webauthn::Registration`] as JSON.
+#[post("/account/two-step/keys")]
+pub(in crate::ui) struct AddKey {
     name: String,
-    registration: Registration,
+    ticket: String,
+    registration: String,
 }
 
-/// Register the security key the page's script made, which it sends through
-/// Datastar, and answer with the section redrawn.
-pub(in crate::ui) async fn finish_key(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    Sent(req): Sent<FinishKey>,
-) -> Response {
-    if let Some(why) = refused(&s, &user) {
-        return flash_bad(why);
-    }
-    let tickets = s.auth.users.registrations();
-    let held = tickets
-        .get(&req.ticket, Purpose::Register)
-        .filter(|t| t.user_id == user.user_id);
-    tickets.close(&req.ticket);
-    let (Some(held), Some(rp)) = (held, s.relying_party()) else {
-        return flash_bad("That took too long. Try again.");
+pub(in crate::ui) async fn add(
+    cx: Cx,
+    AddKey {
+        name,
+        ticket,
+        registration,
+    }: AddKey,
+) -> Result<Response, Failed> {
+    allowed(&cx)?;
+    let tickets = cx.ui.auth.users.registrations();
+    let held = tickets.get(&ticket, Purpose::Register);
+    let held = held.filter(|t| t.user_id == cx.user.user_id);
+    tickets.close(&ticket);
+    let (Some(held), Some(rp)) = (held, cx.ui.relying_party()) else {
+        return Err(Failed::refused("That took too long. Try again."));
     };
-    let Some(name) = factor::key_name(&req.name) else {
-        return flash_bad("Give the key a name of up to 100 characters.");
-    };
-    let credential = match webauthn::register(&rp, &held.challenge, &req.registration) {
-        Ok(c) => c,
-        Err(e) => return flash_bad(&capitalised(&e.to_string())),
-    };
-    let (st, id) = (s.clone(), user.user_id);
-    let done = blocking(move || {
-        let db = open(&st.pool)?;
-        Some(match factor::add_key(&db.conn, id, &name, &credential) {
-            Ok(Added { recovery_codes }) => {
-                let first = recovery_codes.is_some();
-                Ok((section(&st, &db.conn, id, recovery_codes, None), first))
-            }
-            Err(e @ (SecondFactorError::TooManyKeys | SecondFactorError::KeyTaken)) => {
-                Err(capitalised(&e.to_string()))
-            }
-            Err(e) => {
-                log::error!("web UI: registering a security key: {e}");
-                Err("The key could not be registered.".to_owned())
-            }
-        })
-    })
-    .await;
-    match done {
-        Some(Ok((html, first))) => {
-            if first {
-                crate::clients::registry().disconnect(&user.username);
-            }
-            answer(&s, &user, html, first).await
-        }
-        Some(Err(message)) => flash_bad(&message),
-        None => flash_bad("That did not work."),
-    }
+    let name = key_name(&name)?;
+    let registration = serde_json::from_str(&registration)
+        .map_err(|_| Failed::refused("The key's answer could not be read."))?;
+    let credential =
+        webauthn::register(&rp, &held.challenge, &registration).map_err(SecondFactorError::from)?;
+    let registered = cx.act(move |db, cx| {
+        let added = factor::add_key(&db.conn, cx.user.user_id, &name, &credential);
+        let Added { recovery_codes } = added?;
+        Ok(TwoStep::showing(&db.conn, cx, recovery_codes)?)
+    });
+    Ok(added(&cx, registered.await?).await)
 }

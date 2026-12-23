@@ -1,6 +1,6 @@
-//! Two-step sign-in on the Account page: setting up an authenticator app or a
-//! security key, new recovery codes, and removing either. The rules are
-//! `koan_auth::second_factor`'s; this draws them.
+//! Two-step sign-in on the Account page: setting up an authenticator app, new
+//! recovery codes, and removing a factor; [`keys`] adds passkeys and security
+//! keys. The rules are `koan_auth::second_factor`'s; this draws them.
 //!
 //! The first factor added ends every session, key and app password the
 //! account had, this browser's session included, so the response that adds it
@@ -8,95 +8,65 @@
 //! the last one ends the sessions too, and likewise signs this browser in
 //! again.
 
-use askama::Template;
-use axum::Extension;
-use axum::extract::{Path, State};
+use askamastar::{post, view};
 use axum::response::{IntoResponse, Response};
-use koan_auth::second_factor::{self as factor, Added, Factors, SecondFactorError};
+use koan_auth::second_factor::{self as factor, Added, Factors, KeyRow, SecondFactorError};
+use koan_core::db::connection::DbError;
 use koan_kit_web as kit;
-use serde::Deserialize;
+use rusqlite::Connection;
 
-use crate::auth::AuthUser;
-use crate::html::{Html, Render};
-use crate::share::blocking;
-use crate::ui::{Logged, UiState, flash_bad, open, patch, paths};
+use self::keys::{AddKey, BeginKey};
+use crate::ui::capitalised;
+use crate::ui::cx::{Cx, Failed};
+use crate::ui::parts::day;
 
 pub(in crate::ui) mod keys;
 
-/// The section's region, which every action here redraws.
-const ID: &str = "two-step";
+/// The section, as the account's factors stand.
+#[view("account/two_step.html")]
+pub(in crate::ui) struct TwoStep {
+    pub(super) factors: Factors,
+    setup: Option<Setup>,
+    /// Security keys need `server.url` at an address browsers allow them on.
+    keys_possible: bool,
+    /// Recovery codes just made, shown this once.
+    codes: Option<Vec<String>>,
+}
 
-const REMOVE_TOTP: &str = "Remove the authenticator app?";
-const REMOVE_KEY: &str = "Remove this security key?";
-const REMOVE_LAST: &str = "This is your last second factor: removing it turns two-step sign-in off and signs out your other browsers.";
-const NEW_CODES: &str = "Make new recovery codes? The ones you have stop working.";
-
-/// An authenticator app being set up: its QR code, the secret to type
+/// An authenticator app being set up: its QR code, and the secret to type
 /// instead, grouped in fours as apps show it.
 struct Setup {
     qr: Option<kit::Qr<'static>>,
     secret: String,
 }
 
-struct Key {
-    id: i64,
-    name: String,
-    created: String,
-    used: Option<String>,
-}
-
-/// The Account page's two-step section, redrawn whole by every action here.
-#[derive(Template)]
-#[template(path = "account/two_step.html")]
-struct Section<'a> {
-    factors: Factors,
-    keys: Vec<Key>,
-    setup: Option<Setup>,
-    /// Security keys need `server.url` at an address browsers allow them on.
-    keys_possible: bool,
-    /// Recovery codes just made, shown this once.
-    codes: Option<Vec<String>>,
-    error: Option<&'a str>,
-}
-
-impl Section<'_> {
-    fn confirm_totp_removal(&self) -> &'static str {
-        if self.factors.keys.is_empty() {
-            REMOVE_LAST
+impl TwoStep {
+    pub(super) fn read(conn: &Connection, cx: &Cx) -> Result<Self, DbError> {
+        let factors = factor::factors(conn, cx.user.user_id)?;
+        let pending = if factors.totp {
+            None
         } else {
-            REMOVE_TOTP
-        }
+            let key = factor::totp_key(&cx.ui.auth.private_pem);
+            factor::pending_totp(conn, &key, cx.user.user_id)?
+        };
+        Ok(Self {
+            factors,
+            setup: pending.map(|secret| Setup::of(cx, &secret)),
+            keys_possible: cx.ui.relying_party().is_some(),
+            codes: None,
+        })
     }
 
-    fn confirm_key_removal(&self) -> &'static str {
-        if !self.factors.totp && self.factors.keys.len() == 1 {
-            REMOVE_LAST
-        } else {
-            REMOVE_KEY
-        }
-    }
-
-    fn id(&self) -> &'static str {
-        ID
-    }
-
-    fn begin_totp(&self) -> kit::Button<'static> {
-        kit::Button::standard("Set up an authenticator app").post(paths::totp())
-    }
-
-    fn remove_totp(&self) -> kit::Button<'static> {
-        kit::Button::quiet("Remove")
-            .bad()
-            .post(paths::totp_remove())
-            .confirm(self.confirm_totp_removal(), "Remove")
-    }
-
-    fn confirm_form(&self) -> kit::Form<'static> {
-        kit::Form::post(paths::totp_confirm())
+    /// With `codes` in it, where there are any.
+    fn showing(conn: &Connection, cx: &Cx, codes: Option<Vec<String>>) -> Result<Self, DbError> {
+        Ok(Self {
+            codes,
+            ..Self::read(conn, cx)?
+        })
     }
 
     fn code(&self) -> kit::Input<'static> {
-        kit::Input::text("code")
+        kit::Input::text(ConfirmTotp::CODE)
             .placeholder("Code from the app")
             .label("Code from the app")
             .attr("inputmode", "numeric")
@@ -106,124 +76,72 @@ impl Section<'_> {
             .class("flex-1")
     }
 
-    fn remove_key(&self, k: &Key) -> kit::Button<'static> {
-        kit::Button::quiet("Remove")
-            .bad()
-            .post(paths::security_key_remove(k.id))
-            .confirm(self.confirm_key_removal(), "Remove")
-    }
-
     fn key_name(&self) -> kit::Input<'static> {
-        kit::Input::text("securitykey")
+        kit::Input::text(AddKey::NAME)
             .placeholder("Name, e.g. iPhone or YubiKey")
             .label("Passkey or security key name")
-            .attr("maxlength", koan_auth::second_factor::MAX_NAME.to_string())
+            .attr("maxlength", factor::MAX_NAME.to_string())
             .autocomplete("off")
             .required()
             .class("flex-1")
     }
 
-    fn begin_key(&self) -> &'static str {
-        paths::security_keys_begin()
+    fn key_detail(&self, k: &KeyRow) -> String {
+        let added = day(k.created_at);
+        match k.last_used_at {
+            Some(used) => format!("Added {added} · last used {}", day(used)),
+            None => format!("Added {added} · never used"),
+        }
     }
 
-    fn finish_key(&self) -> &'static str {
-        paths::security_keys()
+    fn remove_totp(&self) -> kit::Button<'static> {
+        self.remove(RemoveTotp::at(), "Remove the authenticator app?")
+    }
+
+    fn remove_key(&self, k: &KeyRow) -> kit::Button<'static> {
+        self.remove(RemoveKey::at(k.id), "Remove this security key?")
+    }
+
+    fn remove(&self, at: askamastar::Action, question: &'static str) -> kit::Button<'static> {
+        let is_last = usize::from(self.factors.totp) + self.factors.keys.len() == 1;
+        let question = if is_last {
+            "This is your last second factor: removing it turns two-step sign-in off and signs out your other browsers."
+        } else {
+            question
+        };
+        kit::Button::quiet("Remove")
+            .bad()
+            .post(at)
+            .confirm(question, "Remove")
     }
 
     fn new_codes(&self) -> kit::Button<'static> {
         kit::Button::standard("Make new codes")
-            .post(paths::recovery_codes())
-            .confirm(NEW_CODES, "Make new codes")
-    }
-
-    fn key_detail(&self, k: &Key) -> String {
-        match &k.used {
-            Some(used) => format!("Added {} · last used {used}", k.created),
-            None => format!("Added {} · never used", k.created),
-        }
+            .post(NewCodes::at())
+            .confirm(
+                "Make new recovery codes? The ones you have stop working.",
+                "Make new codes",
+            )
     }
 }
 
-fn day(t: i64) -> String {
-    crate::ui::page::scrobbling::day(t)
-}
-
-/// The section as `user_id`'s factors stand, with what has just happened.
-fn section(
-    s: &UiState,
-    conn: &rusqlite::Connection,
-    user_id: i64,
-    codes: Option<Vec<String>>,
-    error: Option<&str>,
-) -> Option<Html> {
-    let factors = factor::factors(conn, user_id).logged()?;
-    let key = factor::totp_key(&s.auth.private_pem);
-    let setup = if factors.totp {
-        None
-    } else {
-        factor::pending_totp(conn, &key, user_id)
-            .logged()?
-            .map(|secret| setup(s, conn, user_id, &secret))
-    };
-    let keys = factors
-        .keys
-        .iter()
-        .map(|k| Key {
-            id: k.id,
-            name: k.name.clone(),
-            created: day(k.created_at),
-            used: k.last_used_at.map(day),
-        })
-        .collect();
-    Some(
-        Section {
-            factors,
-            keys,
-            setup,
-            keys_possible: s.relying_party().is_some(),
-            codes,
-            error,
+impl Setup {
+    fn of(cx: &Cx, secret: &[u8]) -> Self {
+        let uri = koan_auth::totp::key_uri(&issuer(cx), &cx.user.username, secret);
+        let plain = koan_auth::totp::base32(secret);
+        let fours = plain.as_bytes().chunks(4).map(String::from_utf8_lossy);
+        Self {
+            qr: kit::Qr::new(&uri).map(|q| q.label("Authenticator app setup as a QR code")),
+            secret: fours.collect::<Vec<_>>().join(" "),
         }
-        .html(),
-    )
-}
-
-/// The section for the Account page.
-pub(in crate::ui) fn for_page(
-    s: &UiState,
-    conn: &rusqlite::Connection,
-    user_id: i64,
-) -> Option<Html> {
-    section(s, conn, user_id, None, None)
-}
-
-fn setup(s: &UiState, conn: &rusqlite::Connection, user_id: i64, secret: &[u8]) -> Setup {
-    let username = koan_core::db::queries::auth::get_user_by_id(conn, user_id)
-        .logged()
-        .flatten()
-        .map(|u| u.username)
-        .unwrap_or_default();
-    let uri = koan_auth::totp::key_uri(&issuer(s), &username, secret);
-    let plain = koan_auth::totp::base32(secret);
-    let secret = plain
-        .as_bytes()
-        .chunks(4)
-        .map(|c| std::str::from_utf8(c).unwrap_or_default())
-        .collect::<Vec<_>>()
-        .join(" ");
-    Setup {
-        qr: kit::Qr::new(&uri).map(|q| q.label("Authenticator app setup as a QR code")),
-        secret,
     }
 }
 
 /// How an authenticator app lists this server: kōan, and the host when there
 /// is one, so that two servers' entries can be told apart.
-fn issuer(s: &UiState) -> String {
-    s.server_url
-        .as_deref()
-        .and_then(|u| reqwest::Url::parse(u).ok())
+fn issuer(cx: &Cx) -> String {
+    let url = cx.ui.server_url.as_deref();
+    url.and_then(|u| reqwest::Url::parse(u).ok())
         .and_then(|u| u.host_str().map(str::to_owned))
         .map_or_else(|| "kōan".to_owned(), |host| format!("kōan ({host})"))
 }
@@ -231,187 +149,147 @@ fn issuer(s: &UiState) -> String {
 /// Why the caller may not change their second factor, if they may not: a
 /// server without accounts, or the demo's shared account, which a visitor
 /// would otherwise lock everyone out of.
-fn refused(s: &UiState, user: &AuthUser) -> Option<&'static str> {
-    if !s.auth_enabled {
+pub(super) fn refused(cx: &Cx) -> Option<&'static str> {
+    if !cx.ui.auth_enabled {
         return Some("This server runs without sign-in.");
     }
-    if crate::demo::enabled() && user.username == crate::demo::USERNAME {
-        return Some("The demo's shared account cannot have two-step sign-in.");
-    }
-    None
+    let is_shared = crate::demo::enabled() && cx.user.username == crate::demo::USERNAME;
+    is_shared.then_some("The demo's shared account cannot have two-step sign-in.")
 }
 
-/// The section as a patch, with a new session for this browser when the
-/// change ended the account's sessions.
-async fn answer(s: &UiState, user: &AuthUser, html: Option<Html>, resign: bool) -> Response {
-    let Some(html) = html else {
-        return flash_bad("That did not work. Reload the page and try again.");
+fn allowed(cx: &Cx) -> Result<(), Failed> {
+    refused(cx).map_or(Ok(()), |why| Err(Failed::forbidden(why)))
+}
+
+/// The section, with a new session for this browser where the change `ended`
+/// the account's.
+async fn answer(cx: &Cx, section: TwoStep, ended: bool) -> Response {
+    let auth = &cx.ui.auth;
+    let session = if ended {
+        crate::auth::routes::session_for(auth, cx.user.user_id).await
+    } else {
+        None
     };
-    let events = askama_datastar::events([patch(&html), kit::Confirm::close().into()]);
-    if !resign {
-        return events;
-    }
-    match crate::auth::routes::session_for(&s.auth, user.user_id).await {
-        Some((access, refresh)) => {
-            (s.auth.session_cookies(&access, &refresh), events).into_response()
-        }
-        None => events,
-    }
+    let cookies = session.map(|(access, refresh)| auth.session_cookies(&access, &refresh));
+    (cookies, section).into_response()
 }
 
-/// Draw the section again, with `error` in it.
-async fn with_error(s: UiState, user: &AuthUser, error: &'static str) -> Response {
-    let id = user.user_id;
-    let st = s.clone();
-    let html = blocking(move || section(&st, &open(&st.pool)?.conn, id, None, Some(error))).await;
-    answer(&s, user, html, false).await
-}
-
-pub(in crate::ui) async fn begin_totp(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-) -> Response {
-    if let Some(why) = refused(&s, &user) {
-        return with_error(s, &user, why).await;
+/// The section after a factor was added to it. The first comes with recovery
+/// codes, and signs out the devices that are linked.
+async fn added(cx: &Cx, section: TwoStep) -> Response {
+    let is_first = section.codes.is_some();
+    if is_first {
+        crate::clients::registry().disconnect(&cx.user.username);
     }
-    let (st, id) = (s.clone(), user.user_id);
-    let html = blocking(move || {
-        let db = open(&st.pool)?;
-        let key = factor::totp_key(&st.auth.private_pem);
-        match factor::begin_totp(&db.conn, &key, id) {
-            Ok(_) => section(&st, &db.conn, id, None, None),
-            Err(SecondFactorError::AlreadyOn) => section(
-                &st,
-                &db.conn,
-                id,
-                None,
-                Some("The authenticator app is already set up."),
-            ),
-            Err(e) => {
-                log::error!("web UI: setting up an authenticator app: {e}");
-                None
-            }
-        }
-    })
-    .await;
-    answer(&s, &user, html, false).await
+    answer(cx, section, is_first).await
 }
 
-#[derive(Deserialize)]
-pub(in crate::ui) struct Code {
+/// The section after `remove` took a factor from it.
+async fn removed(
+    cx: Cx,
+    remove: impl FnOnce(&Connection, i64) -> rusqlite::Result<bool> + Send + 'static,
+) -> Result<Response, Failed> {
+    allowed(&cx)?;
+    let done = cx.act(move |db, cx| {
+        let was_on = factor::enabled(&db.conn, cx.user.user_id)?;
+        remove(&db.conn, cx.user.user_id)?;
+        let section = TwoStep::read(&db.conn, cx)?;
+        let is_off = was_on && !section.factors.enabled();
+        Ok((section, is_off))
+    });
+    let (section, is_off) = done.await?;
+    Ok(answer(&cx, section, is_off).await)
+}
+
+#[post("/account/two-step/totp")]
+pub(in crate::ui) struct BeginTotp;
+
+pub(in crate::ui) async fn begin_totp(cx: Cx, _: BeginTotp) -> Result<TwoStep, Failed> {
+    allowed(&cx)?;
+    let begun = cx.act(|db, cx| {
+        let key = factor::totp_key(&cx.ui.auth.private_pem);
+        factor::begin_totp(&db.conn, &key, cx.user.user_id)?;
+        Ok(TwoStep::read(&db.conn, cx)?)
+    });
+    begun.await
+}
+
+/// Turns the authenticator app on, with the code that it shows.
+#[post("/account/two-step/totp/confirm")]
+pub(in crate::ui) struct ConfirmTotp {
     code: String,
 }
 
-/// Confirm the authenticator app with the code the form posts.
 pub(in crate::ui) async fn confirm_totp(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    axum::Form(Code { code }): axum::Form<Code>,
-) -> Response {
-    if let Some(why) = refused(&s, &user) {
-        return with_error(s, &user, why).await;
+    cx: Cx,
+    ConfirmTotp { code }: ConfirmTotp,
+) -> Result<Response, Failed> {
+    allowed(&cx)?;
+    if cx.ui.auth.users.codes_spent(&cx.user.username) {
+        let words = "Too many wrong codes. Try again in a minute.";
+        return Err(Failed::refused(words));
     }
-    if s.auth.users.codes_spent(&user.username) {
-        return with_error(s, &user, "Too many wrong codes. Try again in a minute.").await;
-    }
-    let (st, id, name) = (s.clone(), user.user_id, user.username.clone());
-    let done = blocking(move || {
-        let db = open(&st.pool)?;
-        let key = factor::totp_key(&st.auth.private_pem);
-        Some(match factor::confirm_totp(&db.conn, &key, id, &code) {
-            Ok(Added { recovery_codes }) => {
-                let first = recovery_codes.is_some();
-                (section(&st, &db.conn, id, recovery_codes, None), first)
-            }
-            Err(e @ (SecondFactorError::WrongCode | SecondFactorError::NothingPending)) => {
-                if matches!(e, SecondFactorError::WrongCode) {
-                    st.auth.users.code_failed(&name);
-                }
-                let message = match e {
-                    SecondFactorError::WrongCode => {
-                        "That code is not right. Check the app's clock, and try the next code."
-                    }
-                    _ => "Nothing is waiting to be confirmed. Start again.",
-                };
-                (section(&st, &db.conn, id, None, Some(message)), false)
-            }
-            Err(e) => {
-                log::error!("web UI: confirming an authenticator app: {e}");
-                (None, false)
-            }
-        })
-    })
-    .await;
-    let (html, first) = done.unwrap_or((None, false));
-    if first {
-        crate::clients::registry().disconnect(&user.username);
-    }
-    answer(&s, &user, html, first).await
+    let confirmed = cx.act(move |db, cx| {
+        let key = factor::totp_key(&cx.ui.auth.private_pem);
+        let added = factor::confirm_totp(&db.conn, &key, cx.user.user_id, &code);
+        if matches!(added, Err(SecondFactorError::WrongCode)) {
+            cx.ui.auth.users.code_failed(&cx.user.username);
+        }
+        let Added { recovery_codes } = added?;
+        Ok(TwoStep::showing(&db.conn, cx, recovery_codes)?)
+    });
+    Ok(added(&cx, confirmed.await?).await)
 }
 
-pub(in crate::ui) async fn remove_totp(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-) -> Response {
-    if let Some(why) = refused(&s, &user) {
-        return with_error(s, &user, why).await;
-    }
-    let (st, id) = (s.clone(), user.user_id);
-    let done = blocking(move || {
-        let db = open(&st.pool)?;
-        let was = factor::enabled(&db.conn, id).logged()?;
-        factor::remove_totp(&db.conn, id).logged()?;
-        let off = was && !factor::enabled(&db.conn, id).logged()?;
-        Some((section(&st, &db.conn, id, None, None), off))
-    })
-    .await;
-    let (html, off) = done.unwrap_or((None, false));
-    answer(&s, &user, html, off).await
+#[post("/account/two-step/totp/remove")]
+pub(in crate::ui) struct RemoveTotp;
+
+pub(in crate::ui) async fn remove_totp(cx: Cx, _: RemoveTotp) -> Result<Response, Failed> {
+    removed(cx, factor::remove_totp).await
+}
+
+#[post("/account/two-step/keys/{id}/remove")]
+pub(in crate::ui) struct RemoveKey {
+    id: i64,
 }
 
 pub(in crate::ui) async fn remove_key(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    Path(key): Path<i64>,
-) -> Response {
-    if let Some(why) = refused(&s, &user) {
-        return with_error(s, &user, why).await;
-    }
-    let (st, id) = (s.clone(), user.user_id);
-    let done = blocking(move || {
-        let db = open(&st.pool)?;
-        let was = factor::enabled(&db.conn, id).logged()?;
-        factor::remove_key(&db.conn, id, key).logged()?;
-        let off = was && !factor::enabled(&db.conn, id).logged()?;
-        Some((section(&st, &db.conn, id, None, None), off))
-    })
-    .await;
-    let (html, off) = done.unwrap_or((None, false));
-    answer(&s, &user, html, off).await
+    cx: Cx,
+    RemoveKey { id }: RemoveKey,
+) -> Result<Response, Failed> {
+    removed(cx, move |conn, user| factor::remove_key(conn, user, id)).await
 }
 
-pub(in crate::ui) async fn new_recovery_codes(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-) -> Response {
-    if let Some(why) = refused(&s, &user) {
-        return with_error(s, &user, why).await;
-    }
-    let (st, id) = (s.clone(), user.user_id);
-    let html = blocking(move || {
-        let db = open(&st.pool)?;
-        if !factor::enabled(&db.conn, id).logged()? {
-            return section(
-                &st,
-                &db.conn,
-                id,
-                None,
-                Some("Turn two-step sign-in on first."),
-            );
+#[post("/account/two-step/recovery-codes")]
+pub(in crate::ui) struct NewCodes;
+
+pub(in crate::ui) async fn new_codes(cx: Cx, _: NewCodes) -> Result<TwoStep, Failed> {
+    allowed(&cx)?;
+    let made = cx.act(|db, cx| {
+        let user = cx.user.user_id;
+        if !factor::enabled(&db.conn, user)? {
+            return Err(Failed::refused("Turn two-step sign-in on first."));
         }
-        let codes = factor::replace_recovery_codes(&db.conn, id).logged()?;
-        section(&st, &db.conn, id, Some(codes), None)
-    })
-    .await;
-    answer(&s, &user, html, false).await
+        let codes = factor::replace_recovery_codes(&db.conn, user)?;
+        Ok(TwoStep::showing(&db.conn, cx, Some(codes))?)
+    });
+    made.await
+}
+
+impl From<SecondFactorError> for Failed {
+    fn from(e: SecondFactorError) -> Self {
+        use SecondFactorError as E;
+        match e {
+            E::AlreadyOn => Self::refused("The authenticator app is already set up."),
+            E::NothingPending => Self::refused("Nothing is waiting to be confirmed. Start again."),
+            E::WrongCode => Self::refused(
+                "That code is not right. Check the app's clock, and try the next code.",
+            ),
+            E::TooManyKeys | E::KeyTaken | E::WebAuthn(_) => {
+                Self::refused(capitalised(&e.to_string()))
+            }
+            E::Db(e) => e.into(),
+            E::Auth(_) => Self::broken(&e),
+        }
+    }
 }

@@ -1,2 +1,7 @@
 {#- Where an invite or a password form opens, under the form making accounts. -#}
-<div id="{{ self.id() }}">{{ shown }}</div>
+<div id="user-panel">
+{%- match shown %}
+{%- when None %}
+{%- when Some(Shown::Invite(invited)) %}{{ invited }}
+{%- when Some(Shown::Password(form)) %}{{ form }}
+{%- endmatch %}</div>

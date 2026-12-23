@@ -42,7 +42,6 @@ pub(super) async fn serve(Asset { name, .. }: Asset, query: RawQuery) -> Respons
 /// Where they are, on a server at a path of its own.
 pub(super) struct Assets {
     pub(super) css: String,
-    pub(super) css_hash: String,
     pub(super) ui_js: String,
     pub(super) passkey_js: String,
     pub(super) player_js: String,
@@ -60,7 +59,6 @@ impl Assets {
         let player_js = versioned("player.js", ENGINE_JS);
         Self {
             css: versioned("ui.css", UI_CSS),
-            css_hash: content_hash(UI_CSS),
             ui_js: versioned("ui.js", UI_JS),
             passkey_js: versioned("passkey.js", PASSKEY_JS),
             wash: at(kit::wash::FILE),
@@ -99,7 +97,7 @@ impl Assets {
 
 /// The icons every document links, under `/ui/assets` or `/share/assets`.
 #[derive(Template)]
-#[template(path = "layout/icons.html")]
+#[template(path = "frame/icons.html")]
 struct Icons<'a> {
     under: &'a str,
 }
