@@ -145,10 +145,11 @@ export class Player<T extends Track> {
   get playing() { return this.#playing; }
   get track() { return this.#queue[this.#cur] || null; }
 
-  // What keeps the current track from playing, in words for the page.
+  // What keeps the current track from playing, in words that fit the transport
+  // bar of a narrow phone.
   get trouble() {
-    if (this.#trouble === "away") return "The server could not be reached.";
-    return this.#trouble === "unplayable" ? "This track could not be played." : "";
+    if (this.#trouble === "away") return "Cannot reach the server.";
+    return this.#trouble === "unplayable" ? "Cannot play this track." : "";
   }
 
   get position() {
