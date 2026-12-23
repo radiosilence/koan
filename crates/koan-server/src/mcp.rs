@@ -432,7 +432,7 @@ async fn bearer_gate(
             .and_then(|v| v.to_str().ok())
             .is_some_and(|a| a.contains("text/html"));
     if browser {
-        return axum::response::Redirect::to(crate::ui::paths::ASSISTANTS).into_response();
+        return axum::response::Redirect::to(crate::ui::ASSISTANTS).into_response();
     }
     let user = if auth.auth_enabled {
         let token = req

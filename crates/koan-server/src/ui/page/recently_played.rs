@@ -1,28 +1,35 @@
 //! Recently played: what the account played lately, each once and newest
 //! first by its latest play, as the apps' Recently played shelf.
 
+use askamastar::{Page, get};
+use axum::response::Result;
 use koan_core::shelves::Shelf;
 
-use super::{Body, Page, Refusal, Section, favourites::shelf};
-use crate::auth::AuthUser;
-use crate::ui::UiState;
+use super::Section;
+use super::favourites::ShelfPage;
+use crate::ui::cx::Cx;
+use crate::ui::frame::Frame;
+use crate::ui::parts::shelf::Previews;
 
+#[get("/recent")]
 pub(in crate::ui) struct RecentlyPlayed;
 
 impl Page for RecentlyPlayed {
-    const SECTION: Section = Section::RecentlyPlayed;
-    type Args = ();
+    type Cx = Cx;
+    type View = ShelfPage;
 
-    async fn body(s: &UiState, user: &AuthUser, (): ()) -> Result<Body, Refusal> {
-        shelf(
-            s,
-            user,
-            Shelf::Recent,
-            "Recently played",
-            "Nothing played in the last 30 days.",
-            "What you play here, in the kōan apps or in a Subsonic app signed in as you, is gathered here for a month, each artist, record and track once.",
-        )
-        .await
+    async fn load(&self, cx: &Cx) -> Result<ShelfPage> {
+        let read = cx.read(Section::RecentlyPlayed, |db, cx| {
+            Previews::read(db, &cx.user, Shelf::Recent)
+        });
+        let title = "Recently played";
+        Ok(ShelfPage {
+            previews: read.await?,
+            frame: Frame::of(cx, Section::RecentlyPlayed, title),
+            title,
+            empty: "Nothing played in the last 30 days.",
+            detail: "What you play here, in the kōan apps or in a Subsonic app signed in as you, is gathered here for a month, each artist, record and track once.",
+        })
     }
 }
 
@@ -64,6 +71,6 @@ mod tests {
             1,
             "three plays, one track"
         );
-        assert!(r.body.contains(&format!("href=\"album/{}\"", f.album_id)));
+        assert!(r.body.contains(&format!("href=\"/album/{}\"", f.album_id)));
     }
 }

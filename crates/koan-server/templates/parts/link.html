@@ -1,1 +1,1 @@
-{% if let Some(href) = href %}<a href="{{ href }}">{{ name }}</a>{% else %}{{ name }}{% endif %}
+{% if let Some(id) = album %}<a href="{{ Album::at(id) }}">{{ name }}</a>{% else %}{{ name }}{% endif %}

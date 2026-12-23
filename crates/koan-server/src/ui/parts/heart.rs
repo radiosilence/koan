@@ -8,62 +8,54 @@
 
 use std::collections::HashSet;
 
-use askama::Template;
-use axum::Extension;
-use axum::extract::{Path, Query, State};
+use askamastar::{post, view};
+use axum::http::StatusCode;
 use axum::response::Response;
 use koan_core::db::queries;
 use koan_kit_web as kit;
 
 use crate::auth::AuthUser;
-use crate::html::{Html, Render};
-use crate::share::blocking;
 use crate::subsonic::EntityKind;
-use crate::ui::{UiState, flash_bad, may_edit, nothing, open, paths};
+use crate::ui::cx::{Cx, Failed};
+use crate::ui::{Logged, may_edit};
 
-/// What the signed-in account has favourited, for drawing hearts. `None` for
-/// an account that may not favourite, which is drawn none.
+/// What the signed-in account has favourited of one kind, for drawing hearts.
 pub(in crate::ui) struct Hearts {
-    tracks: HashSet<i64>,
-    albums: HashSet<i64>,
-    artists: HashSet<i64>,
+    kind: Kind,
+    on: HashSet<i64>,
 }
 
 impl Hearts {
-    pub(in crate::ui) fn load(conn: &rusqlite::Connection, user: &AuthUser) -> Option<Self> {
+    /// `None` for an account that may not favourite, which is drawn none.
+    pub(in crate::ui) fn read(
+        conn: &rusqlite::Connection,
+        user: &AuthUser,
+        kind: Kind,
+    ) -> Option<Self> {
         if !may_edit(user) {
             return None;
         }
+        let on = match kind {
+            Kind::Song => queries::load_favourites(conn, user.user_id),
+            Kind::Album => queries::favourite_album_id_set(conn, user.user_id),
+            Kind::Artist => queries::favourite_artist_id_set(conn, user.user_id),
+        };
         Some(Self {
-            tracks: queries::load_favourites(conn, user.user_id).ok()?,
-            albums: queries::favourite_album_id_set(conn, user.user_id).ok()?,
-            artists: queries::favourite_artist_id_set(conn, user.user_id).ok()?,
+            kind,
+            on: on.logged()?,
         })
     }
 
-    pub(in crate::ui) fn track(&self, id: i64) -> Html {
-        Heart::new(Kind::Song, id, self.tracks.contains(&id), false).html()
-    }
-
-    pub(in crate::ui) fn track_on(&self, id: i64) -> bool {
-        self.tracks.contains(&id)
-    }
-
-    /// A record's heart, over the corner of its tile.
-    pub(in crate::ui) fn tile(&self, id: i64) -> Html {
-        Heart::new(Kind::Album, id, self.albums.contains(&id), true).html()
-    }
-
-    pub(in crate::ui) fn album(&self, id: i64) -> Html {
-        Heart::new(Kind::Album, id, self.albums.contains(&id), false).html()
-    }
-
-    pub(in crate::ui) fn artist(&self, id: i64) -> Html {
-        Heart::new(Kind::Artist, id, self.artists.contains(&id), false).html()
+    pub(in crate::ui) fn of(&self, id: i64) -> Heart {
+        Heart {
+            kind: self.kind,
+            id,
+            on: self.on.contains(&id),
+        }
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(in crate::ui) enum Kind {
     Song,
@@ -97,30 +89,24 @@ impl Kind {
     }
 }
 
-/// A heart for one thing, filled while it is a favourite. Pressing it asks
-/// for the opposite. `tile` places it over the corner of a record's tile.
-#[derive(Template)]
-#[template(path = "parts/heart.html")]
-struct Heart {
+/// A heart for one thing, filled while it is a favourite.
+#[derive(Clone, Copy)]
+pub(in crate::ui) struct Heart {
     kind: Kind,
     id: i64,
-    on: bool,
-    tile: bool,
+    pub(in crate::ui) on: bool,
 }
 
 impl Heart {
-    fn new(kind: Kind, id: i64, on: bool, tile: bool) -> Self {
-        Self { kind, id, on, tile }
-    }
-
-    fn button(&self) -> kit::Button<'static> {
+    /// Pressing it asks for the opposite.
+    pub(in crate::ui) fn button(self) -> kit::Button<'static> {
         let verb = if self.on { "Unfavourite" } else { "Favourite" };
         kit::Button::quiet(format!("{verb} this {}", self.kind.noun()))
             .icon_only(crate::icon::HEART)
             .toggles(crate::icon::HEART_FILLED, self.on)
             .class("text-muted aria-pressed:text-brand")
             .data("fav", key(self.kind, self.id))
-            .post(paths::favourite(self.kind.as_str(), self.id, !self.on))
+            .post(Favourite::at(self.kind, self.id, !self.on))
     }
 }
 
@@ -134,53 +120,36 @@ fn key(kind: Kind, id: i64) -> String {
 /// row's own heart is in its menu: a mark, not a button. The stylesheet shows
 /// it while the row's hidden heart is pressed, so it follows a toggle made
 /// from the menu.
-#[derive(Template)]
-#[template(path = "parts/mark.html")]
+#[view("parts/mark.html")]
 pub(in crate::ui) struct Mark;
 
-#[derive(serde::Deserialize)]
-pub(in crate::ui) struct On {
-    on: u8,
+/// Makes one thing a favourite, or with `on` false no longer one.
+#[post("/favourite/{kind}/{id}/{on}")]
+pub(in crate::ui) struct Favourite {
+    kind: Kind,
+    id: i64,
+    on: bool,
 }
 
-/// Favourite or unfavourite one thing, and redraw every heart for it.
+/// Redraws every heart for it on the page.
 pub(in crate::ui) async fn toggle(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    Path((kind, id)): Path<(Kind, i64)>,
-    Query(On { on }): Query<On>,
-) -> Response {
-    let on = on != 0;
-    if !may_edit(&user) {
-        return flash_bad("This account cannot favourite.");
+    cx: Cx,
+    Favourite { kind, id, on }: Favourite,
+) -> Result<Response, Failed> {
+    if !may_edit(&cx.user) {
+        return Err(Failed::forbidden("This account cannot favourite."));
     }
-    let done = blocking(move || {
-        let db = open(&s.pool)?;
-        Some(crate::subsonic::favourite(
-            &db,
-            user.user_id,
-            &user.username,
-            kind.entity(),
-            id,
-            on,
-        ))
-    })
-    .await;
-    match done {
-        Some(Ok(())) => {
-            let selector = format!("[data-fav=\"{}\"]", key(kind, id));
-            askama_datastar::events([Heart::new(kind, id, on, false)
-                .html()
-                .patch()
-                .selector(selector)
-                .into()])
-        }
-        Some(Err(e)) => {
-            log::info!("web UI: favourite {} {id}: {e}", kind.as_str());
-            flash_bad("That could not be favourited.")
-        }
-        None => nothing(),
-    }
+    let favourited = cx.act(move |db, cx| {
+        let AuthUser {
+            user_id, username, ..
+        } = &cx.user;
+        crate::subsonic::favourite(db, *user_id, username, kind.entity(), id, on)
+            .map_err(|words| Failed(StatusCode::INTERNAL_SERVER_ERROR, words.into()))
+    });
+    favourited.await?;
+    let heart = Heart { kind, id, on }.button().html().patch();
+    let every = format!("[data-fav=\"{}\"]", key(kind, id));
+    Ok(askama_datastar::events([heart.selector(every).into()]))
 }
 
 #[cfg(test)]
@@ -225,7 +194,7 @@ mod tests {
             &f.app,
             toggle(
                 as_user(1, "alice", Role::User),
-                format!("/favourite/song/{}?on=1", f.track_id),
+                format!("/favourite/song/{}/true", f.track_id),
             ),
         )
         .await;
@@ -236,7 +205,7 @@ mod tests {
             &f.app,
             toggle(
                 as_user(1, "alice", Role::User),
-                format!("/favourite/album/{}?on=1", f.album_id),
+                format!("/favourite/album/{}/true", f.album_id),
             ),
         )
         .await;
@@ -288,7 +257,7 @@ mod tests {
             &f.app,
             toggle(
                 as_user(viewer, "viewer", Role::Readonly),
-                format!("/favourite/song/{}?on=1", f.track_id),
+                format!("/favourite/song/{}/true", f.track_id),
             ),
         )
         .await;
@@ -302,7 +271,7 @@ mod tests {
             &f.app,
             toggle(
                 as_user(1, "alice", Role::User),
-                format!("/favourite/song/{}?on=0", f.track_id),
+                format!("/favourite/song/{}/false", f.track_id),
             ),
         )
         .await;

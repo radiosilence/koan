@@ -1,4 +1,4 @@
 {#- Record tiles, each with its heart over the corner where the account may favourite. -#}
-{%- for c in tiles %}
-<div class="relative flex min-w-0 flex-col gap-0.5"><a class="group flex min-w-0 flex-col gap-0.5 text-ink hover:no-underline" href="{{ c.href }}">{{ kit::Artwork::new(c.src.as_str()).size(self.size()).lazy(true).class("mb-1.5") }}<span class="truncate group-hover:text-strong">{{ c.album.title }}</span></a><span class="credit truncate self-start max-w-full text-meta text-muted">{{ c.artist }}</span>{{ c.heart }}</div>
+{%- for t in tiles %}
+<div class="relative flex min-w-0 flex-col gap-0.5"><a class="group flex min-w-0 flex-col gap-0.5 text-ink hover:no-underline" href="{{ Album::at(t.id) }}">{{ kit::Artwork::new(t.cover.to_string()).size(GRID).lazy(true).class("mb-1.5") }}<span class="truncate group-hover:text-strong">{{ t.title }}</span></a><span class="credit truncate self-start max-w-full text-meta text-muted">{{ t.artist }}</span>{% if let Some(heart) = t.heart %}<span class="absolute top-2 right-2 bg-bg/85">{{ heart.button() }}</span>{% endif %}</div>
 {%- endfor %}

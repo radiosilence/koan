@@ -1,0 +1,1 @@
+- **The web UI's History shows a play as it is recorded.** The page used to say what had been played when it was opened.

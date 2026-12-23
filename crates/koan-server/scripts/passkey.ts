@@ -44,7 +44,6 @@ const CreationJson = z.object({
 });
 const RequestChallenge = z.object({ ticket: z.string(), options: RequestJson });
 const CreationChallenge = z.object({ ticket: z.string(), options: CreationJson });
-const Refusal = z.object({ message: z.string() });
 type Descriptor = z.infer<typeof Descriptor>;
 type RequestJson = z.infer<typeof RequestJson>;
 type CreationJson = z.infer<typeof CreationJson>;
@@ -97,19 +96,10 @@ function input(form: HTMLFormElement, name: string) {
   return field;
 }
 
-async function send(url: string, body: unknown) {
-  const res = await fetch(url, {
-    method: "POST",
-    // The Account page's routes take only the page's own posts, which say
-    // so with Datastar's header.
-    headers: { "content-type": "application/json", "datastar-request": "true" },
-    body: JSON.stringify(body),
-  });
+async function send(url: string, fields: Record<string, string>) {
+  const res = await fetch(url, { method: "POST", body: new URLSearchParams(fields) });
   if (res.ok) return res;
-  const said = res.headers.get("content-type")?.startsWith("application/json")
-    ? Refusal.safeParse(await res.json()).data?.message
-    : await res.text();
-  throw new Error(said || "That did not work.");
+  throw new Error((await res.text()) || "That did not work.");
 }
 
 // The prompt the page opened on its own, put away when a button asks
@@ -167,25 +157,20 @@ if (login && typeof PublicKeyCredential !== "undefined" && "isConditionalMediati
 async function register(form: HTMLFormElement) {
   const begin = form.dataset["begin"];
   if (!begin) throw new Error("The form names nowhere to begin.");
-  const name = input(form, "securitykey").value.trim();
+  const name = input(form, "name").value.trim();
   const { ticket, options } = CreationChallenge.parse(await (await send(begin, { name })).json());
   const credential = await navigator.credentials.create({ publicKey: creationOptions(options) });
   if (!(credential instanceof PublicKeyCredential)) throw new Error("No key answered.");
   const response = credential.response;
   if (!(response instanceof AuthenticatorAttestationResponse)) throw new Error("The key's answer could not be read.");
-  // The form sends what the key made through Datastar, whose answer draws the
-  // section again, with the key listed and, for the first factor, the
-  // recovery codes to keep.
-  form.dispatchEvent(new CustomEvent("koan-key", {
-    detail: {
-      ticket,
-      name,
-      registration: {
-        clientDataJson: toB64(response.clientDataJSON),
-        attestationObject: toB64(response.attestationObject),
-      },
-    },
-  }));
+  input(form, "ticket").value = ticket;
+  input(form, "registration").value = JSON.stringify({
+    clientDataJson: toB64(response.clientDataJSON),
+    attestationObject: toB64(response.attestationObject),
+  });
+  // The answer draws the section again, with the key listed and, for the
+  // first factor, the recovery codes to keep.
+  form.dispatchEvent(new CustomEvent("koan-key"));
 }
 
 document.addEventListener(

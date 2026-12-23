@@ -21,8 +21,8 @@ type UiTrack = Track & {
 
 // The queue as stored, written when its tracks change; `start` is where it
 // begins in the queue played, when only the rest from the playing track
-// fitted. A queue an older page stored lacks the addresses; its tracks keep
-// what they have.
+// fitted. A queue an older page stored lacks some addresses, and has the
+// others relative to the server.
 const Stored = z.object({
   id: z.number(),
   src: z.string(),
@@ -39,12 +39,14 @@ const Saved = z.object({ queue: z.array(z.unknown()), start: z.optional(z.number
 // Where in the queue, written as the music plays.
 const Place = z.object({ cur: z.number(), pos: z.number() });
 
-const body = document.body;
-document.documentElement.classList.add("js");
 // The server groups history by day, and only the browser knows whose day.
 document.cookie = `koan_tz=${-new Date().getTimezoneOffset()}; path=/; max-age=31536000; samesite=lax`;
 const all = <E extends Element = HTMLElement>(sel: string, root: ParentNode = document) => [...root.querySelectorAll<E>(sel)];
-const main = () => document.getElementById("main") ?? body;
+const main = () => document.getElementById("main") ?? document;
+// The transport bar, which stays from page to page.
+const bar = document.getElementById("player");
+// Where the server is: this script is two directories into it.
+const server = new URL("../../", import.meta.url);
 
 // --- Session ---------------------------------------------------------------
 // The access cookie lasts minutes. Renewing spends the refresh cookie, which
@@ -65,8 +67,8 @@ function renewed() {
 }
 const post = (path: string) =>
   rawFetch(path, { method: "POST", credentials: "same-origin" }).then((r) => r.ok);
-const first = body.dataset["renew"] ?? "";
-const then = body.dataset["renewThen"] ?? "";
+const first = bar?.dataset["renew"] ?? "";
+const then = bar?.dataset["renewThen"] ?? "";
 function renew() {
   renewing ??= post(first)
     .then((ok) => ok || post(then))
@@ -79,26 +81,11 @@ const sameOrigin = (input: RequestInfo | URL) =>
   new URL(input instanceof Request ? input.url : input, location.href).origin === location.origin;
 // Every request this page makes, Datastar's included, renews once on a 401
 // and retries; a session that cannot be renewed reloads into the sign-in form.
-// Responses name the stylesheet their markup was written for. A tab open
-// across an upgrade swaps it in rather than drawing new markup with the old
-// one, and keeps playing.
-const stylesheet = body.dataset["stylesheet"] ?? "";
-const sheet = all<HTMLLinkElement>("link[rel=stylesheet]").find((l) => l.getAttribute("href")?.startsWith(stylesheet));
-function freshen(r: Response) {
-  const v = r.headers.get("X-Koan-Css");
-  if (sheet && stylesheet && v && new URL(sheet.href).searchParams.get("v") !== v) {
-    const next = new URL(stylesheet, document.baseURI);
-    next.searchParams.set("v", v);
-    sheet.href = next.href;
-  }
-}
 window.fetch = async (input, init) => {
   const r = await rawFetch(input, init);
-  if (sameOrigin(input)) freshen(r);
   if (r.status !== 401 || !sameOrigin(input)) return r;
   if (await renew()) {
     const again = await rawFetch(input, init);
-    freshen(again);
     if (again.status !== 401) return again;
   }
   location.reload();
@@ -198,7 +185,6 @@ const creditNodes = (t: UiTrack) =>
   creditOf(t).map(({ text, href }) => (href ? linkNode(href, text) : document.createTextNode(text)));
 
 function render({ queue, cur, playing, track }: Player<UiTrack>) {
-  body.classList.toggle("playing", playing);
   for (const el of all("[data-ctl=play]")) el.setAttribute("aria-pressed", String(playing));
   for (const el of all("[data-np=title]")) el.textContent = track ? track.title ?? "" : "Nothing playing";
   for (const el of all("[data-np=artist]")) el.replaceChildren(...(track ? creditNodes(track) : []));
@@ -214,7 +200,7 @@ function render({ queue, cur, playing, track }: Player<UiTrack>) {
     if (src && el.getAttribute("src") !== src) { el.classList.remove("missing"); el.src = src; }
   }
   for (const el of all("[data-np=wash]")) {
-    if (track?.cover) el.dataset["wash"] = `${track.cover}&wash`;
+    if (track?.cover) el.dataset["wash"] = `${track.cover}&wash=true`;
     else delete el.dataset["wash"];
   }
   document.querySelector(".wash")?.classList.toggle("still", !playing);
@@ -261,26 +247,22 @@ function askForQueue(queue: UiTrack[]) {
   if (list.dataset["drawn"] === key) return;
   if (asked.key === key && Date.now() - asked.at < ASK_AGAIN) return;
   asked = { key, at: Date.now() };
-  window.dispatchEvent(new CustomEvent("koan-queue", { detail: queue.map((t) => t.id) }));
+  window.dispatchEvent(new CustomEvent("koan-queue", { detail: key }));
   clearTimeout(askAgain);
   askAgain = setTimeout(() => askForQueue(player.queue), ASK_AGAIN);
 }
 
-// Pages arrive in place: mark what plays on each, ask for the queue's rows,
-// and open the sort and filter row on a wide screen. Only elements arriving
-// in the page's own regions count: the player's clock rewrites its text four
-// times a second, and its Now Playing lines take their links as the track
-// changes, none of which is a page arriving.
-const arrived = (r: MutationRecord) =>
-  r.target instanceof Element &&
-  !r.target.closest("[data-np], footer") &&
-  [...r.addedNodes].some((n) => n instanceof Element);
-new MutationObserver((records) => {
-  if (!records.some(arrived)) return;
-  mark();
-  askForQueue(player.queue);
-  for (const d of all<HTMLDetailsElement>("details.browse", main())) if (wide.matches && !d.dataset["opened"]) { d.dataset["opened"] = "1"; d.open = true; }
-}).observe(body, { childList: true, subtree: true });
+// What a page shows of the player, and the sort and filter row open on a wide
+// screen: done as the page loads, and again whenever the server has put
+// something on it.
+function shown() {
+  if (wide.matches) for (const d of all<HTMLDetailsElement>("details.browse", main())) d.open = true;
+  render(player);
+}
+document.addEventListener("datastar-fetch", (e) => {
+  // Datastar hears the event too, and has changed the page once it has gone round.
+  if (e instanceof CustomEvent && e.detail.type === "datastar-patch-elements") queueMicrotask(shown);
+});
 
 const dragging = dragged("input[data-ctl=seek]");
 
@@ -339,9 +321,6 @@ function pick(li: HTMLElement) {
   player.playNow([trackOf(li)]);
 }
 
-// Load a page in place, from an address the server wrote into a row.
-const go = (href: string) => { if (href) window.dispatchEvent(new CustomEvent("koan-go", { detail: href })); };
-
 // --- Track menu ------------------------------------------------------------
 // What the apps' context menu offers on a track, for any track row: opened by
 // right-click, a long press, or the row's ⋯ on a phone. Favourite, share and
@@ -355,6 +334,14 @@ function item(label: string, run: () => void, named = false) {
   b.textContent = label;
   b.addEventListener("click", () => { menu?.hidePopover(); run(); });
   return b;
+}
+// Somewhere to go, from an address the server wrote into the row: a link, which loads in place as any other does.
+function place(label: string, href: string, named = false) {
+  const a = linkNode(href, label);
+  a.setAttribute("role", "menuitem");
+  if (named) a.className = "normal-case";
+  a.addEventListener("click", () => menu?.hidePopover());
+  return a;
 }
 const group = (items: HTMLElement[]) => (items.length ? [document.createElement("hr"), ...items] : []);
 function openMenu(li: HTMLElement, x: number, y: number) {
@@ -383,13 +370,13 @@ function openMenu(li: HTMLElement, x: number, y: number) {
     ? [item("Remove from Queue", () => player.remove(Number(li.dataset["q"])))]
     : [];
   const places = [];
-  if (t.albumHref) places.push(item("Go to Album", () => go(t.albumHref)));
+  if (t.albumHref) places.push(place("Go to Album", t.albumHref));
   // Each artist a collaboration credits, by name where there are several.
   const artists = creditOf(t).filter(({ href }) => href);
   for (const { text, href } of artists) {
-    places.push(item(artists.length === 1 ? "Go to Artist" : `Go to ${text}`, () => go(href), artists.length > 1));
+    places.push(place(artists.length === 1 ? "Go to Artist" : `Go to ${text}`, href, artists.length > 1));
   }
-  const about = t.properties ? [item("Properties…", () => go(t.properties))] : [];
+  const about = t.properties ? [place("Properties…", t.properties)] : [];
   const head = document.createElement("p");
   head.className = "heading";
   head.textContent = [t.title, t.artist].filter(Boolean).join(" · ");
@@ -536,6 +523,12 @@ document.addEventListener("error", (e) => {
 // disclosure that opens as a sheet.
 const wide = matchMedia("(min-width: 721px)");
 
+function onServer(address: string | null | undefined) {
+  if (!address) return "";
+  const { pathname, search } = new URL(address, server);
+  return pathname + search;
+}
+
 // Pick up where the last visit left off, paused.
 function restore() {
   try {
@@ -546,9 +539,10 @@ function restore() {
       const t = Stored.safeParse(raw).data;
       if (!t) return [];
       return [{
-        id: t.id, src: t.src, dur: t.dur,
-        title: t.title ?? undefined, artist: t.artist ?? undefined, album: t.album ?? undefined, cover: t.cover ?? null,
-        albumHref: t.albumHref ?? "", properties: t.properties ?? "", credit: t.credit ?? [],
+        id: t.id, src: onServer(t.src), dur: t.dur,
+        title: t.title ?? undefined, artist: t.artist ?? undefined, album: t.album ?? undefined,
+        cover: onServer(t.cover) || null, albumHref: onServer(t.albumHref), properties: onServer(t.properties),
+        credit: (t.credit ?? []).map(({ text, href }) => ({ text, href: onServer(href) })),
       }];
     });
     storedKey = saved.start ? null : queue.map((t) => t.id).join();
@@ -557,5 +551,4 @@ function restore() {
   } catch {}
 }
 restore();
-for (const d of all<HTMLDetailsElement>("details.browse")) if (wide.matches) { d.dataset["opened"] = "1"; d.open = true; }
-render(player);
+shown();

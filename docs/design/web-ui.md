@@ -1,175 +1,175 @@
 # The web UI
 
 koan-server's web UI (`crates/koan-server/src/ui.rs` and `src/ui/`) is a
-server-rendered application: askama templates and the components of
-[koan-kit-web](koan-theme.md), patched into the page over server-sent events by
-[Datastar](https://data-star.dev), with
-[askama_datastar](https://github.com/radiosilence/askama-datastar) as the glue.
-It is built the way radiosilence's other server-rendered apps are (séanced's
-`ARCHITECTURE.md` describes the shared shape); this document is koan's.
+server-rendered application on
+[askamastar](https://github.com/radiosilence/askamastar): askama templates and
+the components of [koan-kit-web](koan-theme.md), kept up to date in the page by
+[Datastar](https://data-star.dev). askamastar's own documentation says how
+addresses, pages, parts and actions work; this document is what kōan does with
+them.
 
-The one thing koan adds to that shape is a player. Music plays in the browser,
-from `/ui/stream/{id}`, and the queue lives there too, kept in local storage.
-A page that loaded whole would stop the music, so every page loads in place
-and the shell, which holds the player, never reloads.
+What kōan adds is a player. Music plays in the browser, from
+`/ui/stream/{id}`, and the queue lives there too, kept in local storage. A
+document that loaded whole would stop the music, so following a link or
+answering a form puts what it leads to in the place of the page shown, and what
+the player's script fills is left alone.
 
 ## Layout
 
 ```
-src/ui.rs                  the route table, UiState, the gate, assets, shared helpers
-src/ui/paths.rs            every address: the route patterns and the functions writing them
-src/ui/layout.rs           the shell: the nav, `main`, the transport bar, the track menu
-src/ui/page.rs             the Page shape, Body, and serve (whole or in place)
-src/ui/page/<page>.rs      one module per page, named as the nav names it
-src/ui/stream.rs           the live stream, the Live shape, the seen handover
-src/ui/stream/<page>.rs    one per page with live parts (Library)
+src/ui.rs                  the route table, UiState, the gate
+src/ui/cx.rs               what a page or an action is asked with, and how it reads the library
+src/ui/frame.rs            what every page has around it: the nav, the transport bar
+src/ui/page/<page>.rs      one module per page, named as the nav names it, with its actions
 src/ui/parts/              what several pages draw: track row, tile, credit, heart, toolbar, shelf
-src/ui/sign_in.rs          sessions; sign_in/ holds the pages outside the shell
+src/ui/live.rs             what changes on its own, and telling the pages that show it
+src/ui/assets.rs           the stylesheet, the scripts and the policy that allows them
+src/ui/media.rs            audio and covers for the player
+src/ui/sign_in.rs          signing in; sign_in/ holds the session and the pages outside the shell
 src/ui/oauth.rs            the OAuth authorization server's protocol, no pages
 src/ui/fixture.rs          tests: a throwaway library, accounts and the router
 src/ui/escaping.rs         tests: the escaping guard
-templates/layout.html, templates/layout/   the document and its regions
-templates/<page>/page.html                 each page's body, and the regions it sends again
+src/ui/cost.rs             tests: what opening a page asks of the database
+templates/frame.html, templates/frame/     the document and what is around a page
+templates/<page>/                          each page, and the parts of it that are sent alone
 templates/parts/                           the shared parts
-templates/sign_in/                         the frame and the pages outside the shell
-scripts/ui.ts              the player
+templates/sign_in/                         the pages outside the shell and their frame
+scripts/ui.ts, scripts/player.ts           the player
+scripts/passkey.ts                         passkeys and security keys
 ```
 
 Library's Rescan and Caches sections are its submodules
 (`page/library/rescan.rs`, `page/library/caches.rs`); Account's API keys, app
-passwords and two-step sign-in are Account's (`page/account/`).
+passwords and two-step sign-in are Account's (`page/account/`), and the invites
+and passwords of Users are its (`page/users/`).
 
 ## Routes and addresses
 
-`ui::routes` declares every route in one place: the pages, the live stream,
-the actions, and the admin's routes, which sit behind `admin_only` as well as
-the gate, so a route added there is refused to everyone else by construction.
-Sign-in, OAuth and the assets are merged from `sign_in::routes` and
-`oauth::routes`.
+An address is a struct under `#[get]` or `#[post]`, beside the page or the
+handler that has it, and is written only by that struct's `at`. `ui::routes`
+puts every one of them on the router in one place. The admin's sit behind
+`admin_only` as well as the gate, so a route added there is refused to everyone
+else by construction. A script formats no address: a track row carries those of
+its audio, record and properties in `data-` attributes, and the player reads
+them.
 
-Every address comes from `paths`: the route patterns as constants, and a
-function per address that writes it relative to the page's `<base href>`,
-since a proxy may serve the UI under a path. A test requests every address the
-functions write through a router of the patterns, so a misspelt one fails
-there rather than as a dead link. Scripts format no addresses: a track row
-carries its audio, record and properties addresses in `data-` attributes, and
-the player reads them.
+A server can be at a path of its host, `https://host/koan`. The routes are put
+there with askamastar's `under`, which writes the path in front of every
+address. A proxy may pass the path on or take it off, and `base::edge` puts it
+back on a request that lacks it. An app's server has no web UI, and keeps its
+routes at the root.
 
 ## Pages
 
-Every page implements `page::Page`: the nav entry it is shown under, what it
-reads from the request (`askama_datastar::View` for an address's query, which
-reads leniently, or `Path` for an id), and its body, drawn for the account
-signed in. A body that cannot be drawn is a `Refusal` (not found, or the
-library unavailable), drawn in the page's place with its status.
+A page's `Cx` is the server and the account that the gate let in. `Cx::read`
+reads the library on the threads that may block and answers with plain data;
+the page is drawn from it afterwards, since only then is it known at which
+address and under which path it is. What cannot be shown is a `Refusal` (not
+found, or the library unavailable), drawn in the page's place with its status.
 
-`page::serve::<P>` draws a page two ways. A browser asking for the address
-gets the shell around the body. The page itself asking, through a link inside
-an element marked `data-kit-in-place` or a `kit::Form::get`, gets the body
-morphed into `main`, the title, the nav marking the page, and `$url`, the
-address under the base path. `kit::Navigation::new().follows("url")`, placed
-once in the shell, pushes `$url` onto the history and loads Back and Forward in
-place, so a reload, a shared link, back and forward all draw what the address
-names, and none of them reloads the shell. A link that must load whole (one
-leaving the UI, or Last.fm's sign-in) carries `data-whole`. Sign-out, OAuth
-and the assets are whole loads.
+Pages extend `frame.html`. Three things in it are not the page's:
 
-The player's script loads a page in place from an address a row carries (Go to
-Album, Properties) by raising `koan-go`, which an element of the shell answers
-with `@get`.
+- The transport bar, the track menu and the wash behind the page say
+  `data-ignore-morph`. The player's script fills them, and they are the same on
+  every page.
+- `#kept` holds a question being asked and what was last said, which only the
+  browser knows.
+- A class or an attribute that a script sets on `<html>` or `<body>` goes with
+  the next page, so the scripts set none.
+
+A live page whose connection was cut, as by a hidden tab, is sent whole if
+anything on it has changed since. So what an action put on it and the server does
+not remember is kept as well: the share link on an album's and an artist's page
+is in `#shared`.
 
 ## The queue
 
 The queue lives in the browser, but its rows come from the server, from the
 same template as every other list's (`parts/track.html`). The queue page's list
-names the queue it was drawn for (`data-drawn`); whenever the player's queue
-differs, the script raises `koan-queue` with the tracks' ids, and the list
-posts them to `/queue/rows`, which answers with the list. A track gone from the
+names the queue it was drawn for (`data-drawn`). Whenever the player's queue
+differs, the script raises `koan-queue` with the tracks' ids, and a form posts
+them to `/queue/rows`, which answers with the list. A track gone from the
 library draws no row, and the rest keep their places in the queue.
 
-## The live stream
+## What is live
 
-One route, `/ui/live`, draws whichever page `$url` names: the Library page's
-rescan and caches for an admin (`stream::library`), and `Quiet` for every other
-page, which draws nothing but holds the stream open, so the page learns at
-once when its session ended. The shell opens the stream with
-`askama_datastar::reopen_on(…, ["url"])`, so it is opened afresh whenever the
-page moves and never tracks navigation itself.
+A part of a page that changes on its own is an askamastar `Part`: it is read,
+drawn and sent again without the page around it. It follows a `live::Topic`:
+the scan, the caches, or what was gathered on one artist or album. History
+follows one as a page, what its account has played, so that a play shows as it
+is recorded. What writes those tells no page. It rings a signal (the job
+registry's, the cover cache's, the gathered store's, the play histories'), and
+`live::tell` says what each was about, no more than once a second for the two
+that move without pause.
 
-A stream waits on the job registry's and the cover cache's signals, paced by
-`askama_datastar::paced` (at most one pass every quarter second, ended after a
-minute for the page to open another), and sends a region only when it differs
-from what it last sent (`askama_datastar::Last`). Nothing a stream draws starts
-work: a scan is started by the Rescan action, and the warm by the cover cache.
+A page that follows nothing has no stream. Hearts and playlists are drawn as
+they were when the page was loaded: to follow them, every page that has a heart
+would need a stream. Drawing a part starts no work: a scan is started by the
+Rescan action, and a warm by the cover cache.
 
-**The seen handover.** A page records what it was drawn up to as `$seen`: this
-process's boot (a random id made when the UI starts) and each topic's count,
-read before the body was drawn. The stream's first pass draws only the topics
-that moved since, and every pass that draws the page's regions sets `$seen`
-beside them in the same answer, since Datastar drops a stream without telling
-the server when the page is hidden or the network fails, and the replacement
-reads `$seen` from the page. A `$seen` from another boot is drawn whole, since
-the counts start again at zero. A pass that could not read what it draws
-withholds `$seen` and ends the stream, so the one reopened draws what it
-missed; a pass that drew nothing of the page's own leaves `$seen` alone.
+A part is loaded without its page, so one that only an admin may see asks that
+in its own `load` (`Cx::admin`).
 
 ## Actions
 
-An action answers with as little as it can: nothing, when the page's stream
-draws the change (Rescan, Warm now); the region it changed, when nothing
-streams it (a heart, the account's keys, a user's row); a kit `Flash` for a
-line of success or failure; `kit::Confirm::close` when it answered the page's
-question. A form whose fields should empty once it is used is answered with
-its region replaced rather than morphed, since a morph keeps what was typed in
-inputs it matches (the keys and app passwords, the form making an account).
+An action answers with what a browser without scripts can follow as well: a
+redirect, or `Back` to the page it was posted from, which is then drawn as it
+is now. `said` adds a line for the kit's `Flash`. An action that fails answers
+with `cx::Failed`, a status and words, which the `Flash` shows, or the
+`Confirm` that asked for it.
 
-An action reads its input strictly: a form with `axum::Form`, signals with
-`ui::Sent`, both of which refuse a body that does not parse. Only a view reads
-leniently.
+What is shown once and may be in no address is the answer itself: a key or an
+app password just made, recovery codes, an invite, the secret of an
+authenticator app. The handler answers with the view of that section, which
+takes the place of the one on the page. A form in such an answer keeps what was
+typed, unless it posts something else than before, so the forms that make one
+thing after another post what was made last beside it.
+
+## Signing in
+
+The gate is a layer. It accepts a valid access cookie, sends a browser without
+one to resume its session, and refuses everything else with a 401. `ui.ts`
+wraps `fetch`, so a request of the page's own that is refused so renews the
+session and is asked again.
+
+The pages outside the shell (sign-in, its second step, setup, pairing a device,
+OAuth's consent) are documents that their handlers answer with, and not pages
+of askamastar's: none is ever put in the place of a page, and their forms need
+no script. `sign_in::routes` puts one layer around all that they post, which
+refuses what no page of this site is known to have sent. A browser names the
+sender in `Sec-Fetch-Site` or `Origin`; a request with neither is refused too,
+where askamastar's own check lets it through.
 
 ## Markup
 
-Every view is a struct deriving `Template` with a file under `templates/`. A
-view embeds another as `Html`, which askama writes as markup, and escapes every
-other value. Nothing builds markup with `format!`, nothing calls `Html::trusted`
+Every view is a struct under `#[view]` with a file under `templates/`. A view
+writes another as `{{ part }}`, which is markup, and every other value is
+escaped. Nothing builds markup with `format!`, nothing calls `Html::trusted`
 outside the kit, and no template writes `|safe`. Every control, status, notice,
 flash, empty state, disclosure, QR code and confirmation is a kit component;
 templates add layout utilities only. The few layouts several pages share are
-classes of koan's own stylesheet (`tiles`, `hero`, `tracks`).
+classes of kōan's own stylesheet (`tiles`, `hero`, `tracks`).
 
 Datastar expressions are constants. A per-row value goes in an escaped `data-*`
-attribute that the expression reads through `el.dataset`. Signals are named by
-the program; the server reads `url`, `seen` and `forget`, so none starts with
-`_`.
+attribute that the expression reads through `el.dataset`.
 
-## Patch targets
-
-Ids exist only on the regions the server sends again, each made by one
-constant the template and its handler share:
-
-| Where | Ids |
-|---|---|
-| Shell | `title`, `nav`, `main`, the kit's `flash` and `kit-confirm` |
-| Album, Artist | `share` |
-| Queue | `queue` |
-| History | `history` |
-| Library | `rescan`, `caches` |
-| Account | `two-step`, `keys`, `app-passwords` |
-| Users | `user-new`, `user-panel`, `users` |
-| Scrobbling | `listenbrainz`, `lastfm` |
-| Search | `search`, the query field, kept by its id while the page is drawn around it |
-
-A repeated control that changes everywhere at once, a heart, is found by its
-`data-fav` key, and the answer replaces every copy.
+An `id` is on what is sent alone, a part, a section that an action answers
+with, or a row of a list, and on nothing else. A repeated control that changes
+everywhere at once, a heart, is found by its `data-fav` key.
 
 ## The escaping guard
 
 `ui::escaping` fills every field a person or a remote server controls (tags,
 playlist names, account and key names) with markup-shaped text and requests
-every page whole and in place, every page's live stream, the answers of the
-actions that draw what was typed, and the pages outside the shell, through the
-router, signed in. `askama_datastar::escaping::Guard`, told the templates' and
-the kit's element names, finds markup of the templates' own escaped, text
-escaped twice, or text left as markup; the test also fails on an id written
-twice in one answer. A new page, stream or field a person controls belongs in
-it.
+every page whole, in place and as a stream, the answers of the actions that
+draw what was typed, and the pages outside the shell, through the router,
+signed in. `askama_datastar::escaping::Guard`, told the templates' and the
+kit's element names, finds markup of the templates' own escaped, text escaped
+twice, or text left as markup; the test also fails on an id written twice in
+one answer. A new page or field that a person controls belongs in it.
+
+## What a page costs
+
+`ui::cost` counts the statements that opening Albums, an album and an artist
+asks of the database, its stream included. A page is loaded once as it opens:
+the stream goes on from what was loaded to show it.

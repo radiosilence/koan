@@ -1,195 +1,171 @@
 //! What the server keeps beside the library, for admins: the Library page's
 //! Caches section. The cover cache's size against its budget, by size, the
 //! warm's progress and the last sweep; the download cache where the server
-//! syncs from another; the library's counts and its last scan. The Library
-//! page's stream (`stream::library`) draws it again as the warm, a sweep or a
-//! scan moves, at most once a second, since a warm pass moves thousands of
-//! times.
+//! syncs from another; the library's counts and its last scan. Read again as
+//! the warm, a sweep or a scan moves.
 //!
 //! Transcodes are not listed: they are encoded as they stream and never kept.
 
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use askama::Template;
+use askamastar::{Back, Changes, Part, post, view};
 use axum::extract::State;
-use axum::response::Response;
+use axum::http::StatusCode;
+use axum::response::Result;
+use koan_core::db::queries::{self, LibraryStats};
 use koan_kit_web as kit;
 
-use crate::covers::{Report, Usage, WarmState};
-use crate::graphql::jobs::{Job, JobState, REREAD, SCAN, WATCH};
-use crate::html::{Html, Render};
-use crate::ui::{UiState, open, paths};
+use crate::covers::{Report, Usage, WARMED, WarmState};
+use crate::graphql::jobs::{JobRegistry, JobState, REREAD, SCAN, WATCH};
+use crate::share::blocking;
+use crate::ui::cx::Cx;
+use crate::ui::live::Topic;
+use crate::ui::{UiState, open};
 
-/// The region the stream redraws.
-const ID: &str = "caches";
-
-#[derive(Template)]
-#[template(path = "library/caches.html")]
-struct Section {
-    status: Html,
-}
-
-/// The section, around the status as it stands.
-pub(in crate::ui) fn section(status: Html) -> Html {
-    Section { status }.html()
-}
-
-#[derive(Template)]
-#[template(path = "library/caches_status.html")]
-struct Status {
-    covers: Option<Covers>,
+#[view("library/caches.html")]
+pub(in crate::ui) struct Caches {
+    covers: Usage,
+    report: Report,
+    /// None where the library could not be counted.
+    library: Option<LibraryStats>,
     downloads: Option<Downloads>,
-    library: Option<Library>,
+    scan: Option<Scanned>,
 }
 
-impl Status {
-    fn id(&self) -> &'static str {
-        ID
-    }
+/// How the last scan ended.
+struct Scanned {
+    outcome: &'static str,
+    finished: SystemTime,
+    took: String,
 }
 
-struct Covers {
-    used: String,
-    budget: String,
-    count: usize,
-    misses: usize,
-    pairs: kit::Pairs<'static>,
-    progress: Option<(usize, usize)>,
-    /// "Warm now", where it does anything.
-    warm: Option<kit::Button<'static>>,
-    /// "Clear covers", where there are any.
-    clear: Option<kit::Button<'static>>,
-}
-
+/// The download cache, where the server plays tracks from another server.
 struct Downloads {
     used: String,
     limit: Option<String>,
     tracks: i64,
 }
 
-struct Library {
-    tracks: i64,
-    albums: i64,
-    artists: i64,
-    scan: Option<String>,
-}
+impl Part for Caches {
+    type Key = ();
+    type Cx = Cx;
 
-/// The status as it stands: none when the library cannot be read. Lists the
-/// cover directory: blocking.
-pub(in crate::ui) fn status(s: &UiState) -> Option<Html> {
-    let db = open(&s.pool)?;
-    let usage = s.covers.usage(&db.conn);
-    let stats = koan_core::db::queries::library_stats(&db.conn).ok();
-    drop(db);
-    let report = s.covers.report();
-    let now = SystemTime::now();
-    Some(
-        Status {
-            covers: Some(covers(&usage, &report, now)),
-            downloads: stats.as_ref().and_then(downloads),
-            library: stats.map(|st| Library {
-                tracks: st.total_tracks,
-                albums: st.total_albums,
-                artists: st.total_artists,
-                scan: last_scan(&s.jobs, now),
-            }),
-        }
-        .html(),
-    )
-}
+    fn key(&self) {}
 
-fn covers(u: &Usage, report: &Report, now: SystemTime) -> Covers {
-    let warm = report.warm;
-    let sizes = crate::covers::WARMED
-        .map(|size| size.to_string())
-        .join(" and ");
-    let state = match warm.state {
-        WarmState::Off => "Off: covers are made as they are asked for".to_owned(),
-        WarmState::Running => format!("Making covers at {sizes}…"),
-        WarmState::AtBudget => {
-            "Paused: the cache is at its budget, so covers are made as asked".to_owned()
-        }
-        WarmState::Idle if u.unwarmed == 0 => format!("Every record has covers at {sizes}"),
-        WarmState::Idle => "Idle".to_owned(),
-    };
-    let mut pairs = kit::Pairs::new();
-    for size in &u.sizes {
-        let without = if size.misses > 0 {
-            format!(", {} without art", size.misses)
-        } else {
-            String::new()
-        };
-        pairs = pairs.pair(
-            format!("{} px", size.size),
-            format!("{} covers, {}{without}", size.covers, bytes(size.bytes)),
-        );
+    async fn load((): (), cx: &Cx) -> Result<Self> {
+        cx.admin()?;
+        let ui = cx.ui.clone();
+        // Lists the cover directory and counts the library.
+        let read = blocking(move || {
+            let db = open(&ui.pool)?;
+            let library = queries::library_stats(&db.conn).ok();
+            Some(Self {
+                covers: ui.covers.usage(&db.conn),
+                report: ui.covers.report(),
+                downloads: library.as_ref().and_then(downloads),
+                library,
+                scan: last_scan(&ui.jobs),
+            })
+        });
+        Ok(read.await.ok_or(StatusCode::SERVICE_UNAVAILABLE)?)
     }
-    let unwarmed = if u.unwarmed > 0 {
-        format!("; {} records without them yet", u.unwarmed)
-    } else {
-        String::new()
-    };
-    pairs = pairs.pair("Warm", format!("{state}{unwarmed}"));
-    if warm.state != WarmState::Running
-        && let Some(t) = warm.finished
-    {
+
+    fn changes((): (), cx: &Cx) -> Changes {
+        cx.ui.topics.follow([Topic::Caches])
+    }
+}
+
+impl Caches {
+    fn bytes(&self, n: &u64) -> String {
+        bytes(*n)
+    }
+
+    /// How long ago it was or how soon it is, which the page keeps right.
+    fn when(&self, at: &SystemTime) -> kit::Time<'static> {
+        let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
+        kit::Time::seconds(since.as_secs() as i64).relative()
+    }
+
+    /// How far the warm that runs has got.
+    fn progress(&self) -> Option<(usize, usize)> {
+        let warm = &self.report.warm;
+        (warm.state == WarmState::Running).then_some((warm.done, warm.total))
+    }
+
+    /// The covers by size, and what the warm is doing.
+    fn pairs(&self) -> kit::Pairs<'static> {
+        let mut pairs = kit::Pairs::new();
+        for size in &self.covers.sizes {
+            let without = if size.misses > 0 {
+                format!(", {} without art", size.misses)
+            } else {
+                String::new()
+            };
+            pairs = pairs.pair(
+                format!("{} px", size.size),
+                format!("{} covers, {}{without}", size.covers, bytes(size.bytes)),
+            );
+        }
+        pairs.pair("Warm", self.warm_state())
+    }
+
+    /// When the warm's last pass ended and what it made, unless one runs.
+    fn last_pass(&self) -> Option<(SystemTime, String)> {
+        let warm = &self.report.warm;
+        let finished = warm.finished.filter(|_| warm.state != WarmState::Running)?;
         let made = match warm.made {
             0 => "nothing to make".to_owned(),
             1 => "1 record's covers made".to_owned(),
             n => format!("{n} records' covers made"),
         };
-        pairs = pairs.pair("Last pass", format!("{}, {made}", ago(t, now)));
+        Some((finished, made))
     }
-    if let Some(t) = warm.next() {
-        pairs = pairs.pair(
-            "Next pass",
-            format!("{}, or when the library changes", until(t, now)),
-        );
+
+    fn warm_state(&self) -> String {
+        let unwarmed = self.covers.unwarmed;
+        let sizes = WARMED.map(|size| size.to_string()).join(" and ");
+        let state = match self.report.warm.state {
+            WarmState::Off => "Off: covers are made as they are asked for".to_owned(),
+            WarmState::Running => format!("Making covers at {sizes}…"),
+            WarmState::AtBudget => {
+                "Paused: the cache is at its budget, so covers are made as asked".to_owned()
+            }
+            WarmState::Idle if unwarmed == 0 => format!("Every record has covers at {sizes}"),
+            WarmState::Idle => "Idle".to_owned(),
+        };
+        if unwarmed > 0 {
+            format!("{state}; {unwarmed} records without them yet")
+        } else {
+            state
+        }
     }
-    pairs = pairs.pair(
-        "Last sweep",
-        match report.sweep {
-            Some(sw) => format!(
-                "{}, {} covers removed ({})",
-                ago(sw.at, now),
-                sw.removed,
-                bytes(sw.bytes)
-            ),
-            None => "none needed since the server started".to_owned(),
-        },
-    );
-    let warms = warm.state != WarmState::Off && warm.state != WarmState::Running;
-    Covers {
-        used: bytes(u.bytes),
-        budget: bytes(u.budget),
-        count: u.covers(),
-        misses: u.misses(),
-        pairs,
-        progress: (warm.state == WarmState::Running).then_some((warm.done, warm.total)),
-        warm: (warms && u.unwarmed > 0).then(|| {
-            kit::Button::standard("Warm now").post(paths::caches_warm()).confirm(
-                format!("Make covers now for the {} records without them?", u.unwarmed),
+
+    /// "Warm now", where it does anything.
+    fn warm(&self) -> Option<kit::Button<'static>> {
+        let unwarmed = self.covers.unwarmed;
+        let warms = !matches!(self.report.warm.state, WarmState::Off | WarmState::Running);
+        (warms && unwarmed > 0).then(|| {
+            kit::Button::standard("Warm now").post(Warm::at()).confirm(
+                format!("Make covers now for the {unwarmed} records without them?"),
                 "Warm now",
             )
-        }),
-        clear: (u.covers() > 0).then(|| {
-            kit::Button::quiet("Clear covers")
-                .bad()
-                .post(paths::caches_clear())
-                .confirm(
-                    format!(
-                        "Remove all {} kept covers ({})? Records show their covers again as they are asked for, and the warm makes the grid sizes again.",
-                        u.covers(),
-                        bytes(u.bytes)
-                    ),
-                    "Clear covers",
-                )
-        }),
+        })
+    }
+
+    /// "Clear covers", where there are any.
+    fn clear(&self) -> Option<kit::Button<'static>> {
+        let covers = self.covers.covers();
+        (covers > 0).then(|| {
+            let kept = bytes(self.covers.bytes);
+            kit::Button::quiet("Clear covers").bad().post(Clear::at()).confirm(
+                format!("Remove all {covers} kept covers ({kept})? Records show their covers again as they are asked for, and the warm makes the grid sizes again."),
+                "Clear covers",
+            )
+        })
     }
 }
 
-/// The download cache, where the server plays tracks from another server.
-fn downloads(stats: &koan_core::db::queries::LibraryStats) -> Option<Downloads> {
+fn downloads(stats: &LibraryStats) -> Option<Downloads> {
     if stats.cached_tracks == 0 {
         return None;
     }
@@ -207,45 +183,41 @@ fn downloads(stats: &koan_core::db::queries::LibraryStats) -> Option<Downloads> 
     })
 }
 
-fn last_scan(jobs: &crate::graphql::jobs::JobRegistry, now: SystemTime) -> Option<String> {
-    let job: Job = jobs.last_finished(&[SCAN, REREAD, WATCH])?;
+fn last_scan(jobs: &JobRegistry) -> Option<Scanned> {
+    let job = jobs.last_finished(&[SCAN, REREAD, WATCH])?;
     let finished = job.finished?;
-    let took = finished.duration_since(job.started).unwrap_or_default();
-    let outcome = if job.state == JobState::Failed {
-        "failed"
-    } else {
-        "finished"
-    };
-    Some(format!(
-        "{outcome} {}, taking {}",
-        ago(finished, now),
-        duration(took)
-    ))
-}
-
-/// Removes every kept cover. The page asked first, naming how many. The
-/// stream follows the cache too, but the answer draws it at once, and closes
-/// the question.
-pub(in crate::ui) async fn clear(State(s): State<UiState>) -> Response {
-    let state = s.clone();
-    let html = crate::share::blocking(move || {
-        state.covers.clear();
-        status(&state)
+    Some(Scanned {
+        outcome: if job.state == JobState::Failed {
+            "failed"
+        } else {
+            "finished"
+        },
+        finished,
+        took: duration(finished.duration_since(job.started).unwrap_or_default()),
     })
-    .await;
-    match html {
-        Some(html) => askama_datastar::events([
-            super::super::super::patch(&html),
-            kit::Confirm::close().into(),
-        ]),
-        None => crate::ui::flash_bad("The library is unavailable."),
-    }
 }
 
-/// Starts a warm pass now. The page's stream shows the pass.
-pub(in crate::ui) async fn warm(State(s): State<UiState>) -> Response {
+/// Removes every kept cover. The page asked first, naming how many.
+#[post("/library/caches/clear")]
+pub(in crate::ui) struct Clear;
+
+pub(in crate::ui) async fn clear(
+    State(s): State<UiState>,
+    back: Back,
+    _: Clear,
+) -> Result<Back, StatusCode> {
+    let cleared = blocking(move || Some(s.covers.clear()));
+    cleared.await.ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(back)
+}
+
+/// Starts a warm pass now.
+#[post("/library/caches/warm")]
+pub(in crate::ui) struct Warm;
+
+pub(in crate::ui) async fn warm(State(s): State<UiState>, back: Back, _: Warm) -> Back {
     s.covers.warm_now();
-    askama_datastar::events([kit::Confirm::close().into()])
+    back
 }
 
 /// Bytes as people read them: binary units, as the budget is set.
@@ -276,31 +248,6 @@ fn duration(d: Duration) -> String {
     }
 }
 
-/// How long ago `t` was, at the page's last patch.
-fn ago(t: SystemTime, now: SystemTime) -> String {
-    let secs = now.duration_since(t).unwrap_or_default().as_secs();
-    match secs {
-        0..60 => "just now".to_owned(),
-        60..3600 => plural(secs / 60, "minute", "ago"),
-        3600..86_400 => plural(secs / 3600, "hour", "ago"),
-        _ => plural(secs / 86_400, "day", "ago"),
-    }
-}
-
-fn until(t: SystemTime, now: SystemTime) -> String {
-    let secs = t.duration_since(now).unwrap_or_default().as_secs();
-    match secs {
-        0..60 => "in under a minute".to_owned(),
-        60..3600 => format!("in {}", plural(secs / 60, "minute", "").trim_end()),
-        _ => format!("in {}", plural(secs / 3600, "hour", "").trim_end()),
-    }
-}
-
-fn plural(n: u64, unit: &str, after: &str) -> String {
-    let s = if n == 1 { "" } else { "s" };
-    format!("{n} {unit}{s} {after}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -311,11 +258,6 @@ mod tests {
         assert_eq!(bytes(1536), "1.5 KB");
         assert_eq!(bytes(4 * 1024 * 1024 * 1024), "4.0 GB");
         assert_eq!(bytes(200 * 1024 * 1024), "200 MB");
-        let now = SystemTime::now();
-        assert_eq!(ago(now - Duration::from_secs(5), now), "just now");
-        assert_eq!(ago(now - Duration::from_secs(60), now), "1 minute ago");
-        assert_eq!(ago(now - Duration::from_secs(7200), now), "2 hours ago");
-        assert_eq!(until(now + Duration::from_secs(600), now), "in 10 minutes");
         assert_eq!(duration(Duration::from_secs(75)), "1 min 15 s");
     }
 }
@@ -345,7 +287,6 @@ mod page_tests {
                 .body(Body::empty())
                 .unwrap()
         };
-        // The section, which the page's stream keeps current.
         let follows = "id=\"caches\"";
 
         let listener = access_token(&f.state);
@@ -361,7 +302,8 @@ mod page_tests {
         let r = send(&f.app, library(&admin)).await;
         assert!(r.body.contains(follows), "{}", r.body);
         let r = send(&f.app, post("/library/caches/clear", &admin)).await;
-        assert_eq!(r.status, StatusCode::OK);
+        assert_eq!(r.status, StatusCode::NO_CONTENT);
+        let r = send(&f.app, library(&admin)).await;
         assert!(r.body.contains("of 4.0 GB, in 0 covers"), "{}", r.body);
         assert!(
             !r.body.contains("Clear covers"),

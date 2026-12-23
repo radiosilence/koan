@@ -2,61 +2,63 @@
 //! the app: type the code the device shows, or follow its link here. See
 //! `crate::pair`.
 //!
-//! Plain forms, laid out like the sign-in page, since the page is reached from
-//! a phone that may never have opened the UI. They prove their origin the way
-//! the OAuth consent form does.
+//! Laid out like the sign-in page, since it is reached from a phone that may
+//! never have opened the UI.
 
+use askamastar::{Address as _, get, post, view};
 use axum::Extension;
-use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::Response;
-
-use askama::Template;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use koan_kit_web as kit;
 
-use super::{cross_site, framed, same_origin};
+use super::Frame;
+use super::session::SignOut;
 use crate::auth::AuthUser;
-use crate::html::Render;
+use crate::pair::{PairError, pairings};
 use crate::share::blocking;
-use crate::ui::{UiState, open, paths, see_other};
+use crate::ui::{UiState, open};
 
 const LIMITED: &str =
     "Too many codes were tried that no device was waiting with. Try again in a minute.";
 
-enum View<'a> {
+#[view("sign_in/pair.html")]
+pub(super) struct PairPage {
+    frame: Frame,
+    shows: Shows,
+}
+
+enum Shows {
     Code {
-        error: Option<&'a str>,
+        error: Option<&'static str>,
     },
     NoAccounts,
     Confirm {
-        device: &'a str,
+        device: String,
         from: String,
         local: bool,
-        user: &'a str,
-        pair: &'a str,
+        user: String,
+        pair: String,
     },
     Declined {
-        device: &'a str,
+        device: String,
     },
     Approved {
-        device: &'a str,
-        user: &'a str,
+        device: String,
+        user: String,
     },
     Message {
-        heading: &'a str,
-        text: &'a str,
+        heading: &'static str,
+        text: &'static str,
     },
 }
 
-#[derive(Template)]
-#[template(path = "sign_in/pair.html")]
-struct PairPage<'a> {
-    view: View<'a>,
-}
-
-impl PairPage<'_> {
-    fn code_form(&self) -> kit::Form<'static> {
-        kit::Form::plain_get(paths::pair())
+impl PairPage {
+    fn new(s: &UiState, shows: Shows) -> Self {
+        Self {
+            frame: Frame::new(s, "Sign in a device"),
+            shows,
+        }
     }
 
     /// The code as it is typed, formatted in place, the caret kept among the
@@ -65,7 +67,7 @@ impl PairPage<'_> {
     fn code(&self) -> kit::Field<'static> {
         kit::Field::new(
             "code",
-            kit::Input::text("code")
+            kit::Input::text(Pair::CODE)
                 .placeholder("XXXX-XXXX")
                 .autocomplete("off")
                 .attr("autocapitalize", "characters")
@@ -80,159 +82,129 @@ impl PairPage<'_> {
         )
     }
 
-    fn approve(&self, pair: &str) -> kit::Form<'static> {
-        kit::Form::plain(paths::pair_approve(pair))
-    }
-
-    fn decline(&self, pair: &str) -> kit::Form<'static> {
-        kit::Form::plain(paths::pair_decline(pair))
-    }
-
-    fn sign_out(&self) -> kit::Form<'static> {
-        kit::Form::plain(paths::sign_out())
-    }
-
-    fn here(&self, pair: &str) -> String {
-        format!("/{}", paths::pairing(pair))
-    }
-
     fn not_me(&self, user: &str) -> kit::Button<'static> {
         kit::Button::quiet(format!("Not {user}? Sign out")).submit()
     }
 }
 
-fn page(s: &UiState, status: StatusCode, view: View<'_>) -> Response {
-    framed(
-        s,
-        status,
-        "Sign in a device",
-        PairPage { view }.html(),
-        false,
-    )
-}
-
-#[derive(serde::Deserialize, Default)]
-#[serde(default)]
-pub(in crate::ui) struct CodeQuery {
+/// The form asking for a code. Submitted, it goes to the pairing it names.
+#[get("/pair")]
+pub(in crate::ui) struct Pair {
     code: String,
 }
 
-/// The code form. Submitted, it goes to the pairing it names.
-pub(in crate::ui) async fn form(State(s): State<UiState>, Query(q): Query<CodeQuery>) -> Response {
-    let code = q.code.trim();
-    if !code.is_empty() {
-        return see_other(&format!("/{}", paths::pairing(code)));
+pub(super) async fn code(State(s): State<UiState>, Pair { code }: Pair) -> Response {
+    match code.trim() {
+        "" => PairPage::new(&s, asking(&s, None)).into_response(),
+        code => Pairing::at(code).redirect().into_response(),
     }
-    code_page(&s, None)
 }
 
-fn code_page(s: &UiState, error: Option<&str>) -> Response {
-    if !s.auth_enabled {
-        return without_accounts(s);
-    }
-    let status = if error.is_none() {
-        StatusCode::OK
+fn asking(s: &UiState, error: Option<&'static str>) -> Shows {
+    if s.auth_enabled {
+        Shows::Code { error }
     } else {
-        StatusCode::NOT_FOUND
-    };
-    page(s, status, View::Code { error })
-}
-
-fn without_accounts(s: &UiState) -> Response {
-    page(s, StatusCode::OK, View::NoAccounts)
+        Shows::NoAccounts
+    }
 }
 
 /// "Sign in this device as you?", for the pairing an id or a code names.
-pub(in crate::ui) async fn confirm(
+#[get("/pair/{pair}")]
+pub(in crate::ui) struct Pairing {
+    pair: String,
+}
+
+pub(super) async fn confirm(
     State(s): State<UiState>,
     Extension(user): Extension<AuthUser>,
-    Path(pair): Path<String>,
+    Pairing { pair }: Pairing,
 ) -> Response {
     if !s.auth_enabled {
-        return without_accounts(&s);
+        return PairPage::new(&s, Shows::NoAccounts).into_response();
     }
-    let info = match crate::pair::pairings().info(&pair, user.user_id) {
-        Ok(info) => info,
-        Err(crate::pair::PairError::Limited) => return code_page(&s, Some(LIMITED)),
+    let error = match pairings().info(&pair, user.user_id) {
+        Ok(info) => {
+            let shows = Shows::Confirm {
+                from: info.from.to_string(),
+                local: info.local(),
+                device: info.device,
+                user: user.username,
+                pair,
+            };
+            return PairPage::new(&s, shows).into_response();
+        }
+        Err(PairError::Limited) => LIMITED,
         Err(_) => {
-            return code_page(
-                &s,
-                Some(
-                    "No device is waiting with that code. Codes last ten minutes: check the device for a new one.",
-                ),
-            );
+            "No device is waiting with that code. Codes last ten minutes: check the device for a new one."
         }
     };
-    let view = View::Confirm {
-        device: &info.device,
-        from: info.from.to_string(),
-        local: info.local(),
-        user: &user.username,
-        pair: &pair,
-    };
-    page(&s, StatusCode::OK, view)
+    let page = PairPage::new(&s, asking(&s, Some(error)));
+    (StatusCode::NOT_FOUND, page).into_response()
 }
 
-pub(in crate::ui) async fn approve(
-    state: State<UiState>,
-    user: Extension<AuthUser>,
-    headers: HeaderMap,
-    pair: Path<String>,
-) -> Response {
-    settle(state, user, headers, pair, false).await
+#[post("/pair/{pair}/approve")]
+pub(in crate::ui) struct Approve {
+    pair: String,
 }
 
-pub(in crate::ui) async fn decline(
-    state: State<UiState>,
+pub(super) async fn approve(
+    s: State<UiState>,
     user: Extension<AuthUser>,
-    headers: HeaderMap,
-    pair: Path<String>,
-) -> Response {
-    settle(state, user, headers, pair, true).await
+    Approve { pair }: Approve,
+) -> PairPage {
+    settle(s, user, pair, false).await
+}
+
+#[post("/pair/{pair}/decline")]
+pub(in crate::ui) struct Decline {
+    pair: String,
+}
+
+pub(super) async fn decline(
+    s: State<UiState>,
+    user: Extension<AuthUser>,
+    Decline { pair }: Decline,
+) -> PairPage {
+    settle(s, user, pair, true).await
 }
 
 async fn settle(
     State(s): State<UiState>,
     Extension(user): Extension<AuthUser>,
-    headers: HeaderMap,
-    Path(pair): Path<String>,
+    pair: String,
     decline: bool,
-) -> Response {
-    if !same_origin(&headers) {
-        return cross_site();
-    }
+) -> PairPage {
     if !s.auth_enabled {
-        return without_accounts(&s);
+        return PairPage::new(&s, Shows::NoAccounts);
     }
-    let username = user.username.clone();
-    let pool = s.pool.clone();
+    let (pool, id, name) = (s.pool.clone(), user.user_id, user.username.clone());
     let settled = blocking(move || {
         let db = open(&pool)?;
-        Some(crate::pair::pairings().settle(&db.conn, &pair, user.user_id, &user.username, decline))
+        Some(pairings().settle(&db.conn, &pair, id, &name, decline))
     })
     .await;
-    let view = match &settled {
-        Some(Ok(info)) if decline => View::Declined {
-            device: &info.device,
+    let shows = match settled {
+        Some(Ok(info)) if decline => Shows::Declined {
+            device: info.device,
         },
-        Some(Ok(info)) => View::Approved {
-            device: &info.device,
-            user: &username,
+        Some(Ok(info)) => Shows::Approved {
+            device: info.device,
+            user: user.username,
         },
-        Some(Err(crate::pair::PairError::Limited)) => View::Message {
+        Some(Err(PairError::Limited)) => Shows::Message {
             heading: "Wait a minute",
             text: LIMITED,
         },
-        Some(Err(crate::pair::PairError::NotFound)) => View::Message {
+        Some(Err(PairError::NotFound)) => Shows::Message {
             heading: "Nothing to sign in",
             text: "The device stopped waiting, or its code lapsed. Check the device for a new code.",
         },
-        Some(Err(crate::pair::PairError::Internal(_))) | None => View::Message {
+        Some(Err(PairError::Internal(_))) | None => Shows::Message {
             heading: "Something went wrong",
             text: "The device could not be signed in. Try again.",
         },
     };
-    page(&s, StatusCode::OK, view)
+    PairPage::new(&s, shows)
 }
 
 #[cfg(test)]

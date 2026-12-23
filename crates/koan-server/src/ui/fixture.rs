@@ -6,6 +6,7 @@
 
 pub(in crate::ui) use std::sync::Arc;
 
+use askamastar::RouterExt as _;
 pub(in crate::ui) use axum::body::Body;
 pub(in crate::ui) use axum::http::{HeaderMap, Request, StatusCode, header};
 pub(in crate::ui) use koan_core::auth::{self, Role};
@@ -103,24 +104,35 @@ pub(in crate::ui) fn setup_full(
         users: Arc::new(crate::auth::password::PasswordVerifier::new(pool.clone())),
     };
     let jobs = crate::graphql::jobs::JobRegistry::default();
+    let ui = crate::ui::router(
+        pool,
+        state.clone(),
+        auth_enabled,
+        auth_enabled.then(crate::ui::SetupGate::default),
+        Arc::new(crate::covers::Covers::new(dir.path().join("covers"))),
+        server_url.map(str::to_owned),
+        Vec::new(),
+        proxy_auth,
+        jobs.clone(),
+    );
     Fixture {
-        app: crate::ui::router(
-            pool,
-            state.clone(),
-            auth_enabled,
-            auth_enabled.then(crate::ui::SetupGate::default),
-            Arc::new(crate::covers::Covers::new(dir.path().join("covers"))),
-            server_url.map(str::to_owned),
-            Vec::new(),
-            proxy_auth,
-            jobs.clone(),
-        ),
+        app: served(ui, server_url),
         dir,
         state,
         jobs,
         album_id,
         track_id,
     }
+}
+
+/// `ui` as the server has it: at `server_url`'s path, behind the edge.
+fn served(ui: axum::Router, server_url: Option<&str>) -> axum::Router {
+    let edge = axum::middleware::from_fn_with_state(
+        crate::base::Base::of(&crate::ServerUrl::Fixed(server_url.map(str::to_owned))),
+        crate::base::edge,
+    );
+    let ui = ui.under(&crate::base::path_of(server_url));
+    axum::Router::new().fallback_service(tower::Layer::layer(&edge, ui))
 }
 
 pub(in crate::ui) struct Reply {
@@ -140,6 +152,12 @@ impl Reply {
             .iter()
             .map(|v| v.to_str().unwrap())
             .collect()
+    }
+
+    /// What the page's `<body>`, or the first element with it, has as `name`.
+    pub(in crate::ui) fn attribute(&self, name: &str) -> Option<&str> {
+        let (_, rest) = self.body.split_once(&format!(" {name}=\""))?;
+        rest.split_once('"').map(|(value, _)| value)
     }
 
     /// The value of a cookie this reply set.
@@ -187,6 +205,17 @@ pub(in crate::ui) fn authed(state: &AuthRouteState, uri: &str) -> axum::http::re
         header::COOKIE,
         format!("koan_access={}", access_token(state)),
     )
+}
+
+/// What a browser just given `page`, at `uri`, asks its changes with.
+pub(in crate::ui) fn following(state: &AuthRouteState, uri: &str, page: &Reply) -> Request<Body> {
+    let said = |name| page.attribute(name).unwrap_or_default();
+    authed(state, uri)
+        .header("datastar-request", "true")
+        .header("last-event-id", said("data-seen"))
+        .header("askamastar-ticket", said("data-ticket"))
+        .body(Body::empty())
+        .unwrap()
 }
 
 /// The `data-id`s of the track rows on a page, in order.

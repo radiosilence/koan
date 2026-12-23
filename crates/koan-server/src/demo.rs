@@ -70,7 +70,7 @@ fn refused(path: &str) -> bool {
             | ["scrobbling", "listenbrainz"]
             | ["scrobbling", "lastfm", "connect"]
             | ["users", _, "password" | "role" | "delete"]
-            | ["users", _, "password", "form"]
+            | ["users", _, "password", "form" | "reset"]
     )
 }
 
@@ -108,6 +108,7 @@ mod tests {
             "/scrobbling/lastfm/connect",
             "/users/2/password",
             "/users/2/password/form",
+            "/users/2/password/reset",
             "/users/2/role",
             "/users/2/delete",
         ] {

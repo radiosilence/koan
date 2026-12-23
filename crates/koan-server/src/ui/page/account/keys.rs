@@ -1,103 +1,78 @@
 //! API keys: what a Subsonic client that supports them signs in with in place
 //! of the account's password.
 
-use axum::Extension;
-use axum::extract::{Path, State};
-use axum::response::Response;
+use askamastar::post;
+use koan_core::db::connection::DbError;
 use koan_core::db::queries::api_keys;
-use koan_kit_web as kit;
+use rusqlite::Connection;
 
-use super::{Credential, Credentials, MAX_NAME, NO_ACCOUNTS, Named, name};
-use crate::auth::AuthUser;
-use crate::html::{Html, Render};
-use crate::share::blocking;
-use crate::ui::{Logged, UiState, flash_bad, open, paths};
+use super::credentials::{Credential, Credentials, Kind, named};
+use crate::ui::cx::{Cx, Failed};
 
-const ID: &str = "keys";
+const KIND: Kind = Kind {
+    id: "keys",
+    heading: "API keys",
+    about: "A Subsonic client that supports API keys can sign in with one instead of your password. It acts as you, with your permissions, until you revoke it.",
+    what: "key",
+    create: "Create key",
+    label: "Key name",
+    placeholder: "Name, e.g. phone",
+    empty: "No keys yet.",
+    question: "Revoke this key? Clients using it will stop working.",
+    make: || CreateKey::at(),
+    revoke: |id| RevokeKey::at(id),
+};
 
-/// The section, as `user`'s keys stand, with `made` shown this once.
-pub(in crate::ui) fn section(
-    conn: &rusqlite::Connection,
-    user: i64,
-    made: Option<String>,
-) -> Option<Html> {
-    let keys = api_keys::list_api_keys(conn, Some(user)).logged()?;
-    Some(
-        Credentials {
-            id: ID,
-            heading: "API keys",
-            about: "A Subsonic client that supports API keys can sign in with one instead of your password. It acts as you, with your permissions, until you revoke it.",
-            what: "key",
-            form: kit::Form::post(paths::keys()),
-            field: kit::Input::text("name")
-                .placeholder("Name, e.g. phone")
-                .label("Key name")
-                .attr("maxlength", MAX_NAME.to_string())
-                .autocomplete("off")
-                .required()
-                .class("flex-1"),
-            create: "Create key",
-            rows: keys
-                .iter()
-                .map(|k| Credential::new(k.id, &k.name, k.created_at, k.last_used_at))
-                .collect(),
-            empty: "No keys yet.",
-            made,
-            revoke: paths::key_revoke,
-            question: "Revoke this key? Clients using it will stop working.",
-        }
-        .html(),
-    )
+/// `user`'s keys.
+pub(super) fn section(conn: &Connection, user: i64) -> Result<Credentials, DbError> {
+    let keys = api_keys::list_api_keys(conn, Some(user))?.into_iter();
+    Ok(Credentials {
+        of: &KIND,
+        rows: keys
+            .map(|k| Credential {
+                id: k.id,
+                name: k.name,
+                created: k.created_at,
+                used: k.last_used_at,
+            })
+            .collect(),
+        made: None,
+    })
 }
 
-/// The section replaced whole, so the form's typed name goes.
-fn replaced(html: Html) -> Response {
-    askama_datastar::events([
-        html.patch()
-            .mode(askama_datastar::ElementPatchMode::Replace)
-            .into(),
-        kit::Confirm::close().into(),
-    ])
+#[post("/account/keys")]
+pub(in crate::ui) struct CreateKey {
+    name: String,
 }
 
 pub(in crate::ui) async fn create(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    axum::Form(f): axum::Form<Named>,
-) -> Response {
-    if !s.auth_enabled {
-        return flash_bad(NO_ACCOUNTS);
-    }
-    let Some(name) = name(&f.name) else {
-        return flash_bad("Give the key a name of up to 100 characters.");
-    };
-    let html = blocking(move || {
-        let db = open(&s.pool)?;
-        let (_, key) = api_keys::create_api_key(&db.conn, user.user_id, &name).logged()?;
-        section(&db.conn, user.user_id, Some(key))
-    })
-    .await;
-    match html {
-        Some(html) => replaced(html),
-        None => flash_bad("The key could not be made."),
-    }
+    cx: Cx,
+    CreateKey { name }: CreateKey,
+) -> Result<Credentials, Failed> {
+    let name = named(&cx, &name, KIND.what)?;
+    let made = cx.act(move |db, cx| {
+        let user = cx.user.user_id;
+        let (_, key) = api_keys::create_api_key(&db.conn, user, &name)?;
+        Ok(section(&db.conn, user)?.made(key))
+    });
+    made.await
+}
+
+#[post("/account/keys/{id}/revoke")]
+pub(in crate::ui) struct RevokeKey {
+    id: i64,
 }
 
 pub(in crate::ui) async fn revoke(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    Path(id): Path<i64>,
-) -> Response {
-    let html = blocking(move || {
-        let db = open(&s.pool)?;
-        api_keys::revoke_api_key(&db.conn, id, Some(user.user_id)).logged()?;
-        section(&db.conn, user.user_id, None)
-    })
-    .await;
-    match html {
-        Some(html) => replaced(html),
-        None => flash_bad("The key could not be revoked."),
-    }
+    cx: Cx,
+    RevokeKey { id }: RevokeKey,
+) -> Result<Credentials, Failed> {
+    let left = cx.act(move |db, cx| {
+        let user = cx.user.user_id;
+        api_keys::revoke_api_key(&db.conn, id, Some(user))?;
+        Ok(section(&db.conn, user)?)
+    });
+    left.await
 }
 
 #[cfg(test)]
@@ -107,20 +82,6 @@ mod tests {
     #[tokio::test]
     async fn api_keys_are_shown_once_listed_and_revoked() {
         let f = setup(true);
-        let post = |uri: &str, body: &str, datastar: bool| {
-            let mut req = Request::post(uri)
-                .header(header::HOST, HOST)
-                .header(
-                    header::COOKIE,
-                    format!("koan_access={}", access_token(&f.state)),
-                )
-                .header(header::CONTENT_TYPE, "application/json");
-            if datastar {
-                req = req.header("datastar-request", "true");
-            }
-            req.body(Body::from(body.to_owned())).unwrap()
-        };
-
         let r = send(
             &f.app,
             authed(&f.state, "/account").body(Body::empty()).unwrap(),
@@ -128,9 +89,6 @@ mod tests {
         .await;
         assert_eq!(r.status, StatusCode::OK);
         assert!(r.body.contains("No keys yet."), "{}", r.body);
-
-        let r = send(&f.app, post("/account/keys", "name=phone", false)).await;
-        assert_eq!(r.status, StatusCode::FORBIDDEN);
 
         let r = send(&f.app, post_form(&f.state, "/account/keys", "name=phone")).await;
         let key = copied(r.body.as_str())
@@ -157,7 +115,7 @@ mod tests {
         let id = queries::api_keys::list_api_keys(&db.conn, Some(user.id)).unwrap()[0].id;
         let r = send(
             &f.app,
-            post(&format!("/account/keys/{id}/revoke"), "{}", true),
+            post_form(&f.state, &format!("/account/keys/{id}/revoke"), ""),
         )
         .await;
         assert!(r.body.contains("No keys yet."), "{}", r.body);

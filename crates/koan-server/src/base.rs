@@ -1,11 +1,14 @@
 //! Serving under a path: `https://host/koan` rather than a host of its own.
 //!
-//! The path is `server.url`'s (read as asked for an app's server). Routes and
-//! handlers never see it: [`edge`] takes it off each request before routing and
-//! puts it back on what a response names by path, its `Location` and its
-//! cookies' `Path`. A proxy may forward the path or strip it; both arrive at
-//! the same routes. Pages carry it as `<base href>` and link relatively.
+//! The path is `server.url`'s. The routes are nested at it, so handlers are
+//! written as if there were none. A proxy may forward the path or strip it;
+//! [`edge`] puts it on a request that lacks it, and on what a response names
+//! by path: its `Location` and its cookies' `Path`.
+//!
+//! An app's server reads its address as asked, since the app changes it as it
+//! runs. Its routes stay at the root, and [`edge`] takes the path off instead.
 
+use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, Uri, header};
 use axum::middleware::Next;
@@ -24,6 +27,15 @@ pub(crate) fn path_of(url: Option<&str>) -> String {
     match rest.find('/') {
         Some(at) => rest[at..].trim_end_matches('/').to_owned(),
         None => String::new(),
+    }
+}
+
+/// `routes` at `path`, or at the root where that is empty.
+pub(crate) fn at(path: &str, routes: Router) -> Router {
+    if path.is_empty() {
+        routes
+    } else {
+        Router::new().nest(path, routes)
     }
 }
 
@@ -46,6 +58,7 @@ const ROUTES: &[&str] = &[
     "assistants",
     "auth",
     "connect",
+    "datastar.js",
     "favicon.ico",
     "favourite",
     "favourites",
@@ -104,38 +117,49 @@ impl Base {
             ServerUrl::Live => Self::Live,
         }
     }
-
-    fn get(&self) -> std::borrow::Cow<'_, str> {
-        match self {
-            Self::Fixed(path) => std::borrow::Cow::Borrowed(path),
-            Self::Live => path_of(ServerUrl::Live.get().as_deref()).into(),
-        }
-    }
 }
 
-/// Wraps the whole router, outside routing, so the routes match unprefixed.
+/// Wraps the whole router, outside routing, so that a request reaches the same
+/// route with the base path or without.
 pub(crate) async fn edge(State(base): State<Base>, mut req: Request, next: Next) -> Response {
-    let base = base.get();
-    if base.is_empty() {
+    let (path, change): (_, fn(&Uri, &str) -> Option<Uri>) = match base {
+        Base::Fixed(path) => (path, add),
+        Base::Live => (path_of(ServerUrl::Live.get().as_deref()).into(), strip),
+    };
+    if path.is_empty() {
         return next.run(req).await;
     }
-    if let Some(uri) = strip(req.uri(), &base) {
+    if let Some(uri) = change(req.uri(), &path) {
         *req.uri_mut() = uri;
     }
     let mut response = next.run(req).await;
-    restore(&mut response, &base);
+    restore(&mut response, &path);
     response
 }
 
-/// The request's address without `base`, or `None` when it lacks it, as it
-/// does through a proxy that strips the path.
+/// What is left of `address` after `base`, or `None` where it is not under it.
+fn beneath<'a>(address: &'a str, base: &str) -> Option<&'a str> {
+    let rest = address.strip_prefix(base)?;
+    (rest.is_empty() || rest.starts_with(['/', '?'])).then_some(rest)
+}
+
+/// The request's address with `base`, or `None` when it has it already.
+fn add(uri: &Uri, base: &str) -> Option<Uri> {
+    match beneath(uri.path(), base) {
+        Some(_) => None,
+        None => with_path(uri, &format!("{base}{}", uri.path())),
+    }
+}
+
+/// The request's address without `base`, or `None` when it lacks it.
 fn strip(uri: &Uri, base: &str) -> Option<Uri> {
-    let rest = uri.path().strip_prefix(base)?;
-    let path = match rest {
-        "" => "/",
-        rest if rest.starts_with('/') => rest,
-        _ => return None,
-    };
+    match beneath(uri.path(), base)? {
+        "" => with_path(uri, "/"),
+        path => with_path(uri, path),
+    }
+}
+
+fn with_path(uri: &Uri, path: &str) -> Option<Uri> {
     let mut parts = uri.clone().into_parts();
     let path_and_query = match uri.query() {
         Some(q) => format!("{path}?{q}"),
@@ -145,11 +169,14 @@ fn strip(uri: &Uri, base: &str) -> Option<Uri> {
     Uri::from_parts(parts).ok()
 }
 
+/// Puts `base` on what `response` names by path, but for a `Location` written
+/// with it.
 fn restore(response: &mut Response, base: &str) {
     let headers = response.headers_mut();
     if let Some(location) = headers.get(header::LOCATION).and_then(|v| v.to_str().ok())
         && location.starts_with('/')
         && !location.starts_with("//")
+        && beneath(location, base).is_none()
         && let Ok(v) = HeaderValue::from_str(&format!("{base}{location}"))
     {
         headers.insert(header::LOCATION, v);
@@ -254,8 +281,8 @@ mod tests {
         assert_eq!(cookie_path("s=1; Secure", "/koan"), "s=1; Secure");
     }
 
-    fn app() -> axum::Router {
-        axum::Router::new()
+    fn routes() -> Router {
+        Router::new()
             .route("/", get(|| async { "root" }))
             .route(
                 "/go",
@@ -270,13 +297,17 @@ mod tests {
                     )
                 }),
             )
+            .route(
+                "/written",
+                get(|| async { axum::response::Redirect::to("/koan/go?x=1") }),
+            )
     }
 
     async fn call(base: &str, path: &str) -> Response {
         let url = ServerUrl::Fixed(Some(format!("https://host{base}")));
         let wrapped = tower::Layer::layer(
             &axum::middleware::from_fn_with_state(Base::of(&url), edge),
-            app(),
+            at(base, routes()),
         );
         wrapped
             .oneshot(Request::get(path).body(Body::empty()).unwrap())
@@ -300,13 +331,27 @@ mod tests {
             assert_eq!(text(r).await, "/go?x=1");
         }
         assert_eq!(text(call("/koan", "/koan").await).await, "root");
-        assert_eq!(text(call("/koan", "/koan/").await).await, "root");
+    }
+
+    #[tokio::test]
+    async fn a_location_written_with_the_path_keeps_it_once() {
+        let r = call("/koan", "/written").await;
+        assert_eq!(r.headers()[header::LOCATION], "/koan/go?x=1");
     }
 
     #[tokio::test]
     async fn a_neighbouring_path_is_not_taken_for_the_base() {
         let r = call("/koan", "/koanx/go").await;
         assert_eq!(r.status(), axum::http::StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn an_apps_server_takes_the_path_off() {
+        let off = |path: &str| strip(&path.parse().unwrap(), "/koan").map(|uri| uri.to_string());
+        assert_eq!(off("/koan/go?x=1").as_deref(), Some("/go?x=1"));
+        assert_eq!(off("/koan?x=1").as_deref(), Some("/?x=1"));
+        assert_eq!(off("/go"), None);
+        assert_eq!(off("/koanx/go"), None);
     }
 
     #[tokio::test]

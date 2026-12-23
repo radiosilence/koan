@@ -2,68 +2,75 @@
 //! user token, or to Last.fm, connected through Last.fm's own sign-in; what
 //! is still waiting to be sent; disconnecting.
 
-use askama::Template;
-use axum::Extension;
-use axum::extract::{OriginalUri, Path, Query, State};
-use axum::http::HeaderMap;
-use axum::response::Response;
+use askamastar::{Address as _, Page, Said, get, post, said, view};
+use axum::response::{Redirect, Result};
 use koan_core::db::queries::scrobbling::{self, LASTFM, LISTENBRAINZ, ScrobbleService};
-use koan_core::scrobbling::lastfm;
+use koan_core::scrobbling::lastfm::{self, LastfmError};
+use koan_core::scrobbling::{ConnectError, check_listenbrainz_token, connect_listenbrainz};
 use koan_kit_web as kit;
 
-use super::{Body, Page, Refusal, Section};
-use crate::auth::AuthUser;
-use crate::html::{Html, Render};
+use super::Section;
 use crate::share::blocking;
-use crate::ui::{Logged, UiState, flash_bad, open, patch, paths, see_other};
+use crate::ui::cx::{Cx, Failed};
+use crate::ui::frame::Frame;
+use crate::ui::parts::{count, day};
 
 const NO_ACCOUNTS: &str = "Scrobbling belongs to accounts, and this server runs without sign-in.";
 
-const NO_ADDRESS: &str = "This server does not know where it is reached from outside, which Last.fm needs to send you back. Its admin needs to set server.url.";
+#[get("/scrobbling")]
+pub(in crate::ui) struct Scrobbling;
 
-/// A day as the account pages write it: "5 Oct 2026".
-pub(in crate::ui) fn day(secs: i64) -> String {
-    chrono::DateTime::from_timestamp(secs, 0)
-        .map(|t| t.format("%-d %b %Y").to_string())
-        .unwrap_or_default()
+#[view("scrobbling/page.html")]
+pub(in crate::ui) struct ScrobblingPage {
+    frame: Frame,
+    /// Absent on a server without sign-in, which has no accounts.
+    services: Option<Services>,
 }
 
-fn plays(n: i64) -> String {
-    crate::ui::parts::count(n.max(0) as u64, "play", "plays")
+/// The account's connections.
+struct Services {
+    listenbrainz: Option<ScrobbleService>,
+    lastfm: Option<ScrobbleService>,
+    /// Whether Last.fm can be offered: it needs the address it sends a person
+    /// back to.
+    has_lastfm: bool,
+    /// Why Last.fm was not connected.
+    problem: Option<LastfmError>,
 }
 
-/// A connection's state, in its tone: its last error, or how many plays are
-/// still to send. Nothing while every play has been sent.
-fn state(s: &ScrobbleService) -> Option<kit::Status<'static>> {
-    match &s.error {
-        Some(e) => Some(kit::Status::bad(e.clone())),
-        None if s.pending > 0 => Some(kit::Status::wait(format!(
-            "{} waiting to be sent",
-            plays(s.pending)
-        ))),
-        None => None,
+impl Page for Scrobbling {
+    type Cx = Cx;
+    type View = ScrobblingPage;
+
+    async fn load(&self, cx: &Cx) -> Result<ScrobblingPage> {
+        let is_nowhere = lastfm::configured() && cx.ui.server_url.is_none();
+        page(cx, is_nowhere.then_some(LastfmError::NoServerUrl)).await
     }
 }
 
-/// The ListenBrainz section: the form to connect, or the connection.
-#[derive(Template)]
-#[template(path = "scrobbling/listenbrainz.html")]
-struct ListenBrainz<'a> {
-    service: Option<&'a ScrobbleService>,
-    message: Option<&'a str>,
+async fn page(cx: &Cx, problem: Option<LastfmError>) -> Result<ScrobblingPage> {
+    let services = if cx.ui.auth_enabled {
+        let read = cx.read(Section::Account, move |conn, cx| {
+            Ok(Services {
+                listenbrainz: scrobbling::service(conn, cx.user.user_id, LISTENBRAINZ)?,
+                lastfm: scrobbling::service(conn, cx.user.user_id, LASTFM)?,
+                has_lastfm: lastfm::configured() && cx.ui.server_url.is_some(),
+                problem,
+            })
+        });
+        Some(read.await?)
+    } else {
+        None
+    };
+    Ok(ScrobblingPage {
+        frame: Frame::of(cx, Section::Account, "Scrobbling"),
+        services,
+    })
 }
 
-impl ListenBrainz<'_> {
-    fn id(&self) -> &'static str {
-        "listenbrainz"
-    }
-
-    fn form(&self) -> kit::Form<'static> {
-        kit::Form::post(paths::listenbrainz())
-    }
-
+impl ScrobblingPage {
     fn token(&self) -> kit::Input<'static> {
-        kit::Input::password("lbtoken")
+        kit::Input::password(Connect::LBTOKEN)
             .placeholder("User token")
             .label("ListenBrainz user token")
             .autocomplete("off")
@@ -71,303 +78,150 @@ impl ListenBrainz<'_> {
             .class("flex-1")
     }
 
-    fn disconnect(&self) -> kit::Button<'static> {
-        kit::Button::quiet("Disconnect")
-            .bad()
-            .post(paths::listenbrainz_disconnect())
-            .confirm("Stop sending your plays to ListenBrainz?", "Disconnect")
-    }
-
-    fn state(&self, s: &ScrobbleService) -> Option<kit::Status<'static>> {
-        state(s)
-    }
-
     fn since(&self, s: &ScrobbleService) -> String {
         day(s.connected_at)
     }
-}
 
-/// The Last.fm section: what the server lacks to offer it, the link that
-/// sends the person to Last.fm, or the connection.
-#[derive(Template)]
-#[template(path = "scrobbling/lastfm.html")]
-struct Lastfm<'a> {
-    service: Option<&'a ScrobbleService>,
-    offered: bool,
-    message: Option<&'a str>,
-}
-
-impl Lastfm<'_> {
-    fn id(&self) -> &'static str {
-        "lastfm"
-    }
-
-    fn connect(&self) -> &'static str {
-        paths::lastfm_connect()
-    }
-
-    fn disconnect(&self) -> kit::Button<'static> {
-        kit::Button::quiet("Disconnect")
-            .bad()
-            .post(paths::lastfm_disconnect())
-            .confirm("Stop sending your plays to Last.fm?", "Disconnect")
-    }
-
+    /// A connection's state, in its tone: its last error, or how many plays
+    /// are still to send. Nothing while every play has been sent.
     fn state(&self, s: &ScrobbleService) -> Option<kit::Status<'static>> {
-        state(s)
-    }
-
-    fn since(&self, s: &ScrobbleService) -> String {
-        day(s.connected_at)
-    }
-}
-
-/// The page. `sections` is the rendered ListenBrainz and Last.fm sections,
-/// absent when the server runs without sign-in.
-#[derive(Template)]
-#[template(path = "scrobbling/page.html")]
-struct ScrobblingPage {
-    sections: Option<(Html, Html)>,
-}
-
-impl ScrobblingPage {
-    fn no_accounts(&self) -> &'static str {
-        NO_ACCOUNTS
-    }
-}
-
-pub(in crate::ui) struct Scrobbling;
-
-impl Page for Scrobbling {
-    const SECTION: Section = Section::Account;
-    type Args = ();
-
-    async fn body(s: &UiState, user: &AuthUser, (): ()) -> Result<Body, Refusal> {
-        body(s, user, None).await
-    }
-}
-
-fn connection(s: &UiState, user_id: i64, service: &str) -> Option<Option<ScrobbleService>> {
-    let db = open(&s.pool)?;
-    scrobbling::service(&db.conn, user_id, service).logged()
-}
-
-/// Whether Last.fm can be offered: it needs the address it sends a person
-/// back to.
-fn offered(s: &UiState) -> bool {
-    lastfm::configured() && s.server_url.is_some()
-}
-
-/// The page, with `lastfm_message` under the Last.fm section.
-async fn body(s: &UiState, user: &AuthUser, lastfm_message: Option<&str>) -> Result<Body, Refusal> {
-    let sections = if s.auth_enabled {
-        let (st, user_id) = (s.clone(), user.user_id);
-        let (brainz, fm) = blocking(move || {
-            Some((
-                connection(&st, user_id, LISTENBRAINZ)?,
-                connection(&st, user_id, LASTFM)?,
-            ))
-        })
-        .await
-        .ok_or(Refusal::Unavailable)?;
-        let message = match lastfm_message {
-            None if lastfm::configured() && s.server_url.is_none() => {
-                Some(lastfm::LastfmError::NoServerUrl.to_string())
-            }
-            other => other.map(str::to_owned),
-        };
-        Some((
-            ListenBrainz {
-                service: brainz.as_ref(),
-                message: None,
-            }
-            .html(),
-            Lastfm {
-                service: fm.as_ref(),
-                offered: offered(s),
-                message: message.as_deref(),
-            }
-            .html(),
-        ))
-    } else {
-        None
-    };
-    Ok(Body::of("Scrobbling", &ScrobblingPage { sections }))
-}
-
-/// The page with `message` under the Last.fm section, for the address it was
-/// asked at.
-async fn with_message(
-    s: &UiState,
-    user: &AuthUser,
-    headers: &HeaderMap,
-    uri: &axum::http::Uri,
-    message: &str,
-) -> Response {
-    super::respond(
-        s,
-        user,
-        headers,
-        uri,
-        Section::Account,
-        body(s, user, Some(message)),
-    )
-    .await
-}
-
-/// Send the person to Last.fm to approve kōan.
-pub(in crate::ui) async fn lastfm_connect(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    headers: HeaderMap,
-    OriginalUri(uri): OriginalUri,
-) -> Response {
-    let Some(public) = s.server_url.as_deref().filter(|_| s.auth_enabled) else {
-        return with_message(&s, &user, &headers, &uri, NO_ADDRESS).await;
-    };
-    let public = public.trim_end_matches('/').to_owned();
-    let sent = lastfm::begin(user.user_id)
-        .and_then(|state| lastfm::auth_url(&format!("{public}/{}", paths::lastfm_return(&state))));
-    match sent {
-        Ok(url) => see_other(&url),
-        Err(e) => with_message(&s, &user, &headers, &uri, &e.to_string()).await,
-    }
-}
-
-/// Where Last.fm sends the person back, with the `token` to exchange.
-pub(in crate::ui) async fn lastfm_return(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    Path(state): Path<String>,
-    Query(query): Query<std::collections::HashMap<String, String>>,
-    headers: HeaderMap,
-    OriginalUri(uri): OriginalUri,
-) -> Response {
-    if !s.auth_enabled {
-        return see_other(paths::SCROBBLING);
-    }
-    let token = query.get("token").cloned().unwrap_or_default();
-    let user_id = user.user_id;
-    let exchanged = tokio::task::spawn_blocking(move || lastfm::session(user_id, &state, &token))
-        .await
-        .unwrap_or(Err(lastfm::LastfmError::Unreachable));
-    let connected = match exchanged {
-        Ok((key, name)) => {
-            let st = s.clone();
-            blocking(move || {
-                let db = open(&st.pool)?;
-                Some(lastfm::connect(&db.conn, user_id, &key, &name))
-            })
-            .await
-            .unwrap_or(Err(lastfm::LastfmError::Saving))
+        match &s.error {
+            Some(e) => Some(kit::Status::bad(e.clone())),
+            None if s.pending > 0 => Some(kit::Status::wait(format!(
+                "{} waiting to be sent",
+                count(s.pending.unsigned_abs(), "play", "plays")
+            ))),
+            None => None,
         }
-        Err(e) => Err(e),
-    };
-    match connected {
-        // A page of its own address would be reloaded with a spent state.
-        Ok(_) => see_other(paths::SCROBBLING),
-        Err(e) => with_message(&s, &user, &headers, &uri, &e.to_string()).await,
     }
 }
 
-pub(in crate::ui) async fn lastfm_disconnect(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-) -> Response {
-    let offered = offered(&s);
-    let done = blocking(move || {
-        let db = open(&s.pool)?;
-        scrobbling::disconnect(&db.conn, user.user_id, LASTFM).logged()
-    })
-    .await;
-    if done.is_none() {
-        return flash_bad("The connection could not be removed.");
+/// Sends the person to Last.fm to approve kōan. Where that cannot be done, it
+/// is the page saying why.
+#[get("/scrobbling/lastfm/connect")]
+pub(in crate::ui) struct ConnectLastfm;
+
+impl Page for ConnectLastfm {
+    type Cx = Cx;
+    type View = ScrobblingPage;
+
+    async fn load(&self, cx: &Cx) -> Result<ScrobblingPage> {
+        let begun = begin(cx).and_then(|back| lastfm::auth_url(&back));
+        match begun {
+            Ok(url) => Err(Redirect::to(&url).into()),
+            Err(e) => page(cx, Some(e)).await,
+        }
     }
-    let html = Lastfm {
-        service: None,
-        offered,
-        message: Some("Disconnected."),
-    }
-    .html();
-    askama_datastar::events([patch(&html), kit::Confirm::close().into()])
 }
 
-#[derive(serde::Deserialize)]
-pub(in crate::ui) struct Token {
+/// Begins connecting Last.fm: where it sends the person back to, on this
+/// server's own address.
+fn begin(cx: &Cx) -> Result<String, LastfmError> {
+    let public = cx.ui.server_url.as_deref().filter(|_| cx.ui.auth_enabled);
+    let public = public.ok_or(LastfmError::NoServerUrl)?;
+    let public = reqwest::Url::parse(public).map_err(|_| LastfmError::NoServerUrl)?;
+    let back = LastfmReturn::at(lastfm::begin(cx.user.user_id)?).to_string();
+    let back = public.join(&back).map_err(|_| LastfmError::NoServerUrl)?;
+    Ok(back.into())
+}
+
+/// Where Last.fm sends the person back, with the token to exchange. It leads
+/// to Scrobbling once it has, since its address works once.
+#[get("/scrobbling/lastfm/return/{state}")]
+pub(in crate::ui) struct LastfmReturn {
+    state: String,
+    token: String,
+}
+
+impl Page for LastfmReturn {
+    type Cx = Cx;
+    type View = ScrobblingPage;
+
+    async fn load(&self, cx: &Cx) -> Result<ScrobblingPage> {
+        let connected = if cx.ui.auth_enabled {
+            self.connect(cx).await
+        } else {
+            Ok(())
+        };
+        match connected {
+            Ok(()) => Err(Scrobbling::at().redirect().into()),
+            Err(e) => page(cx, Some(e)).await,
+        }
+    }
+}
+
+impl LastfmReturn {
+    async fn connect(&self, cx: &Cx) -> Result<(), LastfmError> {
+        let (user, at) = (cx.user.user_id, self.clone());
+        let session = blocking(move || Some(lastfm::session(user, &at.state, &at.token)));
+        let (key, name) = session.await.unwrap_or(Err(LastfmError::Unreachable))?;
+        let connected = cx.act(move |db, _| Ok(lastfm::connect(&db.conn, user, &key, &name)));
+        let connected = connected.await.unwrap_or(Err(LastfmError::Saving));
+        connected.map(|_| ())
+    }
+}
+
+/// Connects ListenBrainz with the user token posted.
+#[post("/scrobbling/listenbrainz")]
+pub(in crate::ui) struct Connect {
     lbtoken: String,
 }
 
-/// Connect ListenBrainz with the user token the form posts.
 pub(in crate::ui) async fn connect(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    axum::Form(Token { lbtoken }): axum::Form<Token>,
-) -> Response {
-    if !s.auth_enabled {
-        return flash_bad(NO_ACCOUNTS);
+    cx: Cx,
+    Connect { lbtoken }: Connect,
+) -> Result<(Said, Redirect), Failed> {
+    if !cx.ui.auth_enabled {
+        return Err(Failed::refused(NO_ACCOUNTS));
     }
-    let checked = tokio::task::spawn_blocking(move || {
-        koan_core::scrobbling::check_listenbrainz_token(&lbtoken)
-    })
-    .await;
-    let (token, name) = match checked {
-        Ok(Ok(checked)) => checked,
-        Ok(Err(e)) => return flash_bad(&e.to_string()),
-        Err(_) => return flash_bad("The token could not be checked."),
-    };
-    let connected = blocking(move || {
-        let db = open(&s.pool)?;
-        Some(koan_core::scrobbling::connect_listenbrainz(
-            &db.conn,
-            user.user_id,
-            &token,
-            &name,
-        ))
-    })
-    .await;
-    let (queued, service) = match connected {
-        Some(Ok(connected)) => connected,
-        Some(Err(e)) => return flash_bad(&e.to_string()),
-        None => return flash_bad("The connection could not be saved."),
-    };
-    let message = if queued > 0 {
-        format!(
+    let checked = blocking(move || Some(check_listenbrainz_token(&lbtoken))).await;
+    let (token, name) =
+        checked.ok_or_else(|| Failed::refused("The token could not be checked."))??;
+    let connected = cx.act(move |db, cx| {
+        let user = cx.user.user_id;
+        Ok(connect_listenbrainz(&db.conn, user, &token, &name)?)
+    });
+    let (queued, _) = connected.await?;
+    let words = match queued {
+        0 => "Connected.".to_owned(),
+        n => format!(
             "Connected. {} from your history are on their way.",
-            plays(queued as i64)
-        )
-    } else {
-        "Connected.".to_owned()
+            count(n as u64, "play", "plays")
+        ),
     };
-    // Replaced rather than morphed, so the token typed into the form goes.
-    let html = ListenBrainz {
-        service: Some(&service),
-        message: Some(&message),
-    }
-    .html();
-    askama_datastar::events([html
-        .patch()
-        .mode(askama_datastar::ElementPatchMode::Replace)
-        .into()])
+    Ok((said(words), Scrobbling::at().redirect()))
 }
 
-pub(in crate::ui) async fn disconnect(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-) -> Response {
-    let done = blocking(move || {
-        let db = open(&s.pool)?;
-        scrobbling::disconnect(&db.conn, user.user_id, LISTENBRAINZ).logged()
-    })
-    .await;
-    if done.is_none() {
-        return flash_bad("The connection could not be removed.");
+impl From<ConnectError> for Failed {
+    fn from(e: ConnectError) -> Self {
+        Self::refused(e.to_string())
     }
-    let html = ListenBrainz {
-        service: None,
-        message: Some("Disconnected."),
-    }
-    .html();
-    askama_datastar::events([patch(&html), kit::Confirm::close().into()])
+}
+
+#[post("/scrobbling/listenbrainz/disconnect")]
+pub(in crate::ui) struct Disconnect;
+
+pub(in crate::ui) async fn disconnect(cx: Cx, _: Disconnect) -> Result<(Said, Redirect), Failed> {
+    disconnected(cx, LISTENBRAINZ).await
+}
+
+#[post("/scrobbling/lastfm/disconnect")]
+pub(in crate::ui) struct DisconnectLastfm;
+
+pub(in crate::ui) async fn disconnect_lastfm(
+    cx: Cx,
+    _: DisconnectLastfm,
+) -> Result<(Said, Redirect), Failed> {
+    disconnected(cx, LASTFM).await
+}
+
+async fn disconnected(cx: Cx, service: &'static str) -> Result<(Said, Redirect), Failed> {
+    let done = cx.act(move |db, cx| {
+        scrobbling::disconnect(&db.conn, cx.user.user_id, service)?;
+        Ok(())
+    });
+    done.await?;
+    Ok((said("Disconnected."), Scrobbling::at().redirect()))
 }
 
 #[cfg(test)]

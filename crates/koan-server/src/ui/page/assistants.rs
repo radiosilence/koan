@@ -1,39 +1,50 @@
 //! Assistants: how to connect Claude or another assistant to this server's
 //! `/mcp`. A browser opening `/mcp` is sent here.
 
-use askama::Template;
-
-use super::{Body, Page, Refusal, Section};
-use crate::auth::AuthUser;
-use crate::ui::{UiState, is_admin, oauth};
+use askamastar::{Address as _, Page, get, view};
+use axum::response::{Redirect, Result};
 use koan_kit_web as kit;
 
+use super::Section;
+use crate::ui::cx::Cx;
+use crate::ui::frame::Frame;
+use crate::ui::{is_admin, oauth};
+
+#[get("/assistants")]
 pub(in crate::ui) struct Assistants;
 
 /// `url` is the address to give an assistant, absent while the server does
 /// not know its own.
-#[derive(Template)]
-#[template(path = "assistants/page.html")]
-struct AssistantsPage<'a> {
+#[view("assistants/page.html")]
+pub(in crate::ui) struct AssistantsPage {
+    frame: Frame,
     url: Option<String>,
     admin: bool,
-    username: &'a str,
-    abilities: &'a str,
+    username: String,
+    abilities: &'static str,
     days: u64,
 }
 
 impl Page for Assistants {
-    const SECTION: Section = Section::Account;
-    type Args = ();
+    type Cx = Cx;
+    type View = AssistantsPage;
 
-    async fn body(s: &UiState, user: &AuthUser, (): ()) -> Result<Body, Refusal> {
-        let view = AssistantsPage {
-            url: oauth::mcp_url(s),
-            admin: is_admin(user),
-            username: &user.username,
-            abilities: oauth::abilities(user),
-            days: s.auth.refresh_ttl_secs / 86_400,
-        };
-        Ok(Body::of("Assistants", &view))
+    async fn load(&self, cx: &Cx) -> Result<AssistantsPage> {
+        Ok(AssistantsPage {
+            frame: Frame::of(cx, Section::Account, "Assistants"),
+            url: oauth::mcp_url(&cx.ui),
+            admin: is_admin(&cx.user),
+            username: cx.user.username.clone(),
+            abilities: oauth::abilities(&cx.user),
+            days: cx.ui.auth.refresh_ttl_secs / 86_400,
+        })
     }
+}
+
+/// Where Assistants was, and where an older `/mcp` sent a browser.
+#[get("/connect")]
+pub(in crate::ui) struct Before;
+
+pub(in crate::ui) async fn moved(_: Before) -> Redirect {
+    Assistants::at().redirect()
 }

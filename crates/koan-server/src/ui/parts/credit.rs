@@ -4,13 +4,13 @@
 
 use std::collections::HashMap;
 
-use askama::Template;
+use askamastar::view;
 use koan_core::db::queries::TrackRow;
 use koan_core::db::queries::batch::CreditsOf;
 use koan_core::helpers::{CreditPart, ListCredits, RowCredits, credits_by_id, record_credit};
 
-use crate::html::{Html, Render};
-use crate::ui::paths;
+use crate::ui::page::album::Album;
+use crate::ui::page::artist::Artist;
 
 /// The artists credited on a page's tracks and albums. Where the read fails
 /// each credit is one link, to the artist it is filed under.
@@ -70,47 +70,36 @@ impl Credits {
 /// A credit as it reads, each credited artist's name a link to their page and
 /// the text joining them plain. `quiet` links are left out of the tab order,
 /// as beside a tile's own link.
-#[derive(Template)]
-#[template(path = "parts/credit.html")]
-pub(in crate::ui) struct Credit<'a> {
-    parts: &'a [CreditPart],
+#[view("parts/credit.html")]
+pub(in crate::ui) struct Credit {
+    pub(super) parts: Vec<CreditPart>,
     quiet: bool,
 }
 
-impl<'a> Credit<'a> {
-    pub(in crate::ui) fn links(parts: &'a [CreditPart]) -> Html {
+impl Credit {
+    pub(in crate::ui) fn links(parts: Vec<CreditPart>) -> Self {
         Self {
             parts,
             quiet: false,
         }
-        .html()
     }
 
-    pub(in crate::ui) fn quiet(parts: &'a [CreditPart]) -> Html {
-        Self { parts, quiet: true }.html()
-    }
-
-    fn href(&self, artist: &i64) -> String {
-        paths::artist(*artist)
+    pub(in crate::ui) fn quiet(parts: Vec<CreditPart>) -> Self {
+        Self { parts, quiet: true }
     }
 }
 
-/// A name linked to its page, or the name alone where the row has no id for
-/// it.
-#[derive(Template)]
-#[template(path = "parts/link.html")]
-pub(in crate::ui) struct Link<'a> {
-    href: Option<String>,
-    name: &'a str,
+/// A record's name linked to its page, or the name alone where the row has no
+/// id for it.
+#[view("parts/link.html")]
+pub(in crate::ui) struct Link {
+    album: Option<i64>,
+    name: String,
 }
 
-impl<'a> Link<'a> {
-    pub(in crate::ui) fn album(id: Option<i64>, name: &'a str) -> Html {
-        Self {
-            href: id.map(paths::album),
-            name,
-        }
-        .html()
+impl Link {
+    pub(in crate::ui) fn album(id: Option<i64>, name: String) -> Self {
+        Self { album: id, name }
     }
 }
 
@@ -130,7 +119,10 @@ pub(in crate::ui) fn for_player(parts: &[CreditPart]) -> String {
         .iter()
         .map(|p| Part {
             text: &p.text,
-            href: p.artist_id.map(paths::artist).unwrap_or_default(),
+            href: p
+                .artist_id
+                .map(|id| Artist::at(id).to_string())
+                .unwrap_or_default(),
         })
         .collect();
     serde_json::to_string(&parts).expect("credit parts serialise")
@@ -150,13 +142,13 @@ mod tests {
         };
         let artist = ">Rrose</a>";
         let album = format!(
-            "<a href=\"album/{}\">Hymn &#60;to&#62; Moisture</a>",
+            "<a href=\"/album/{}\">Hymn &#60;to&#62; Moisture</a>",
             f.album_id
         );
 
         let tiles = page("/albums".into()).await;
         assert!(
-            tiles.contains("href=\"artist/") && tiles.contains(artist),
+            tiles.contains("href=\"/artist/") && tiles.contains(artist),
             "{tiles}"
         );
 
@@ -211,7 +203,7 @@ mod tests {
         // Two links, the "×" between them plain; never one link for the credit.
         let split = |html: &str| {
             let at = html
-                .find(">Rrose</a> × <a href=\"artist/")
+                .find(">Rrose</a> × <a href=\"/artist/")
                 .unwrap_or_else(|| panic!("a split credit: {html}"));
             assert!(html[at..].contains(">Bob Ostertag</a>"), "{html}");
             assert!(!html.contains(">Rrose × Bob Ostertag</a>"), "{html}");
@@ -235,7 +227,7 @@ mod tests {
             .unwrap_or_else(|| panic!("a track row: {search}"));
         split(row);
         assert!(
-            search.contains("&#34;text&#34;:&#34;Rrose&#34;,&#34;href&#34;:&#34;artist/1&#34;},{&#34;text&#34;:&#34; × &#34;,&#34;href&#34;:&#34;&#34;}"),
+            search.contains("&#34;text&#34;:&#34;Rrose&#34;,&#34;href&#34;:&#34;/artist/1&#34;},{&#34;text&#34;:&#34; × &#34;,&#34;href&#34;:&#34;&#34;}"),
             "the queue is drawn from the row's parts: {search}"
         );
 

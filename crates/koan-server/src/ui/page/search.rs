@@ -2,48 +2,37 @@
 //! as the apps' search shelf. A form that reads its page in place as it is
 //! typed, so the address is always the search shown.
 
-use askama::Template;
-use askama_datastar::View;
+use askamastar::{Address, Page, get, view};
+use axum::response::Result;
 use koan_core::shelves::Shelf;
 use koan_kit_web as kit;
 
-use super::{Body, Page, Refusal, Section};
-use crate::auth::AuthUser;
-use crate::html::Html;
-use crate::share::blocking;
-use crate::ui::parts::shelf::Read;
-use crate::ui::{UiState, paths};
+use super::Section;
+use crate::ui::cx::Cx;
+use crate::ui::frame::Frame;
+use crate::ui::parts::shelf::Previews;
 
-pub(in crate::ui) struct Search;
-
-#[derive(serde::Deserialize, Default)]
-#[serde(default)]
-pub(in crate::ui) struct Query {
+#[get("/search")]
+pub(in crate::ui) struct Search {
     q: String,
 }
 
-/// What the results show.
-enum Found {
-    Blank,
-    Nothing,
-    Shelf(Html),
+#[view("search/page.html")]
+pub(in crate::ui) struct SearchPage {
+    frame: Frame,
+    q: String,
+    /// What was found, where anything was searched for.
+    found: Option<Previews>,
 }
 
-#[derive(Template)]
-#[template(path = "search/page.html")]
-struct SearchPage<'a> {
-    q: &'a str,
-    found: Found,
-}
-
-impl SearchPage<'_> {
-    fn form(&self) -> kit::Form<'static> {
-        kit::Form::get(paths::search()).live()
+impl SearchPage {
+    fn nothing(&self) -> kit::Empty<'static> {
+        kit::Empty::new(format!("Nothing matches “{}”.", self.q)).compact()
     }
 
-    fn field(&self) -> kit::Input<'static> {
-        kit::Input::search("q")
-            .value(self.q.to_owned())
+    fn field(&self) -> kit::Input<'_> {
+        kit::Input::search(Search::Q)
+            .value(self.q.as_str())
             .placeholder("Albums, artists, tracks")
             .label("Search")
             .autocomplete("off")
@@ -56,35 +45,27 @@ impl SearchPage<'_> {
             .id("search")
             .class("w-full max-w-panel px-3 py-2.5 text-input")
     }
-
-    fn nothing(&self) -> String {
-        format!("Nothing matches “{}”.", self.q)
-    }
 }
 
 impl Page for Search {
-    const SECTION: Section = Section::Search;
-    type Args = View<Query>;
+    type Cx = Cx;
+    type View = SearchPage;
 
-    async fn body(s: &UiState, user: &AuthUser, View(q): View<Query>) -> Result<Body, Refusal> {
-        let query = q.q.trim().to_owned();
-        let found = if query.is_empty() {
-            Found::Blank
+    async fn load(&self, cx: &Cx) -> Result<SearchPage> {
+        let q = self.q.trim().to_owned();
+        let found = if q.is_empty() {
+            None
         } else {
-            let (st, who, text) = (s.clone(), user.clone(), query.clone());
-            blocking(move || {
-                let shelf = Shelf::Search(&text);
-                let read = Read::of(&st, &who, shelf)?;
-                Some(if read.is_empty() {
-                    Found::Nothing
-                } else {
-                    Found::Shelf(read.draw(shelf))
-                })
-            })
-            .await
-            .ok_or(Refusal::Unavailable)?
+            let text = q.clone();
+            let read = cx.read(Section::Search, move |db, cx| {
+                Previews::read(db, &cx.user, Shelf::Search(&text))
+            });
+            Some(read.await?)
         };
-        let view = SearchPage { q: &query, found };
-        Ok(Body::of("Search", &view))
+        Ok(SearchPage {
+            frame: Frame::of(cx, Section::Search, "Search"),
+            q,
+            found,
+        })
     }
 }

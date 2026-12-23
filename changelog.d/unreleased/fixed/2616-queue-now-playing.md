@@ -1,0 +1,1 @@
+- **The web UI's Queue shows what is playing as it opens.** Opened from another page while a track played, its heading said "Nothing playing", with a play button, until the track changed or was paused.

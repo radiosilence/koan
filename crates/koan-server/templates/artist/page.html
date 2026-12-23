@@ -1,15 +1,18 @@
-{%- import "parts/macros.html" as m -%}
-<h1 class="normal-case">{{ artist.name }}</h1><p class="mt-0 mb-3.5 text-muted">{{ self.sub() }}</p>
+{#- An artist: their own records, the ones they feature on, then what has been written about them. -#}
+{% extends "frame.html" %}
+{% import "parts/macros.html" as m %}
+{% block main %}
+<h1 class="normal-case">{{ artist.name }}</h1><p class="mt-0 mb-3.5 text-muted">{{ self.detail() }}</p>
 {%- if let Some(heart) = heart %}
-{#- Sharing and favouriting are the same accounts' to do. #}
-<div class="mb-5 flex flex-wrap items-center gap-2">{{ self.share_button() }}{{ heart }}</div>
+<div class="mb-5 flex flex-wrap items-center gap-2">{{ kit::Button::standard("Share").post(ShareArtist::at(artist.id)) }}{{ heart.button() }}</div>
 {%- endif %}
-{%- if let Some(region) = share %}{{ region }}{% endif %}
-{%- if let Some(tiles) = tiles %}
-<div class="tiles">{{ tiles }}</div>
+{%- if let Some(share) = share %}<div{{ askamastar::keep("shared") }}>{{ share }}</div>{% endif %}
+{%- if albums.len() > 0 %}
+<div class="tiles">{{ albums }}</div>
 {%- endif %}
-{%- if let Some(features) = features %}
+{%- if features.len() > 0 %}
 <div class="{% call m::list_head() %}{% endcall %}"><h2 class="section-title">Features on</h2></div>
 <div class="tiles">{{ features }}</div>
 {%- endif %}
 {{ about }}
+{% endblock %}

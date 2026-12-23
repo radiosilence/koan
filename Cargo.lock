@@ -468,6 +468,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "askamastar"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c83036d5ba78e2024d945c99ce0f216bbbae7bca83e0b4d949ab7cfd45e96446"
+dependencies = [
+ "askama",
+ "askama_datastar",
+ "askamastar-macros",
+ "axum",
+ "foldhash",
+ "form_urlencoded",
+ "futures-util",
+ "getrandom 0.4.4",
+ "http-body",
+ "memchr",
+ "percent-encoding",
+ "serde",
+ "serde_html_form",
+ "smallvec",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "askamastar-macros"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf0764a9730a94aa463dbb033e1c50dc9601a063c65a891bbe5d13969fb8979f"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "async-broadcast"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -916,6 +951,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
 dependencies = [
  "axum-core",
+ "axum-macros",
  "base64 0.22.1",
  "bytes",
  "form_urlencoded",
@@ -962,6 +998,17 @@ dependencies = [
  "tower-layer",
  "tower-service",
  "tracing",
+]
+
+[[package]]
+name = "axum-macros"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7aa268c23bfbbd2c4363b9cd302a4f504fb2a9dfe7e3451d66f35dd392e20aca"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -4906,6 +4953,7 @@ version = "0.83.1"
 dependencies = [
  "askama",
  "askama_datastar",
+ "askamastar",
  "async-graphql",
  "async-graphql-axum",
  "async-stream",
@@ -8752,7 +8800,9 @@ checksum = "5cb47bbdfe5aaf62921705c1be39c4bde7da0ac74cb3d64f3038869c7097ae2f"
 dependencies = [
  "form_urlencoded",
  "indexmap",
+ "itoa",
  "serde_core",
+ "zmij",
 ]
 
 [[package]]

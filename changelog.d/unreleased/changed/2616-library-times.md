@@ -1,0 +1,1 @@
+- **The web UI's Library page keeps its times right.** How long ago the last scan, warm and sweep were, and when the next warm is due, move on while the page is open, in the browser's language; the date and time show on hover. They used to say what was true when the page was last drawn.

@@ -1,5 +1,6 @@
+{#- A shelf's page: its previews, or what it says while it has none. -#}
+{% extends "frame.html" %}
+{% block main %}
 <h1>{{ title }}</h1>
-{%- match sections %}
-{%- when Some(html) %}{{ html }}
-{%- when None %}{{ kit::Empty::new(empty).detail(detail) }}
-{%- endmatch %}
+{%- if previews.is_empty() %}{{ kit::Empty::new(*empty).detail(*detail) }}{% else %}{{ previews }}{% endif %}
+{% endblock %}

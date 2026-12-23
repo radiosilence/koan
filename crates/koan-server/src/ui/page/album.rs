@@ -1,52 +1,62 @@
 //! A record: its cover, credit and tracks, disc by disc, to play, queue,
 //! favourite and share.
 
-use askama::Template;
-use axum::Extension;
-use axum::extract::{Path, Query, State};
-use axum::response::Response;
-use koan_core::db::queries::{self, AlbumRow};
+use std::collections::BTreeSet;
+
+use askamastar::{Live, Page, Part as _, get, post, view};
+use axum::response::Result;
+use koan_core::db::queries::{self, AlbumRow, TrackRow};
 use koan_core::helpers::ShareTarget;
 use koan_kit_web as kit;
 
-use super::{Body, Page, Refusal, Section};
-use crate::auth::AuthUser;
-use crate::html::{Html, Render};
-use crate::share::{blocking, duration};
-use crate::ui::parts::about::Subject;
-use crate::ui::parts::covers::Versions;
-use crate::ui::parts::credit::{Credit, Credits};
-use crate::ui::parts::heart::Hearts;
+use super::{Refusal, Section};
+use crate::covers::LARGE;
+use crate::share::duration;
+use crate::ui::cx::{Cx, Failed};
+use crate::ui::frame::Frame;
+use crate::ui::media::Cover;
+use crate::ui::parts::about::{About, Subject};
+use crate::ui::parts::credit::Credit;
+use crate::ui::parts::heart::{self, Heart, Hearts};
 use crate::ui::parts::share::{self, Shared};
 use crate::ui::parts::track::{Lead, Row, Rows};
 use crate::ui::parts::{count, year};
-use crate::ui::{Logged, UiState, may_edit, open, paths};
 
-pub(in crate::ui) struct Album;
-
-#[derive(Template)]
-#[template(path = "album/page.html")]
-struct AlbumPage<'a> {
-    album: &'a AlbumRow,
-    cover: String,
-    credit: Html,
-    /// What follows the credit under the title.
-    sub: Vec<String>,
-    /// The share button and its region, where the account may share.
-    share: Option<Html>,
-    heart: Html,
-    /// Each row, after its disc's heading where the album has several discs.
-    rows: Vec<(Option<i32>, Html)>,
-    about: Html,
+#[get("/album/{id}")]
+pub(in crate::ui) struct Album {
+    id: i64,
 }
 
-impl AlbumPage<'_> {
-    fn share_button(&self) -> koan_kit_web::Button<'static> {
-        koan_kit_web::Button::standard("Share").post(paths::album_share(self.album.id, None))
-    }
+#[view("album/page.html")]
+pub(in crate::ui) struct AlbumPage {
+    frame: Frame,
+    album: AlbumRow,
+    cover: Cover,
+    credit: Credit,
+    /// Where the link to it is shown, for an account that may share.
+    share: Option<Shared>,
+    heart: Option<Heart>,
+    rows: Vec<Placed>,
+    length: i64,
+    about: Live<About>,
+}
 
-    fn size(&self) -> u32 {
-        crate::covers::LARGE
+/// A row, and the disc it is the first of where the record has several.
+struct Placed {
+    disc: Option<i32>,
+    row: Row,
+}
+
+impl AlbumPage {
+    /// What follows the credit under the title.
+    fn detail(&self) -> String {
+        let year = Some(year(self.album.date.as_deref())).filter(|y| !y.is_empty());
+        let tracks = count(self.rows.len() as u64, "track", "tracks");
+        let length = duration(Some(self.length));
+        let mut said: Vec<&str> = year.into_iter().collect();
+        said.extend([tracks.as_str(), length.as_str()]);
+        said.extend(self.album.codec.as_deref());
+        said.join(" · ")
     }
 
     /// Its own, so that the next album's page does not open with this one's.
@@ -56,110 +66,94 @@ impl AlbumPage<'_> {
 
     /// The cover as large as it is served, over the page.
     fn viewer(&self) -> kit::Viewer<'_> {
-        let cover = kit::Slide::new(self.cover.as_str())
+        let cover = kit::Slide::new(self.cover.to_string())
             .alt("Cover")
             .caption(self.album.title.as_str());
         kit::Viewer::new(self.viewer_id(), self.album.title.as_str()).slides([cover])
     }
 }
 
-impl Page for Album {
-    const SECTION: Section = Section::Albums;
-    type Args = Path<i64>;
+/// Each track by its number on the record, or its place where it has none.
+fn placed(tracks: Vec<TrackRow>, rows: &Rows, share: bool) -> Vec<Placed> {
+    let disc = |t: &TrackRow| t.disc.unwrap_or(1);
+    let several = tracks.iter().map(disc).collect::<BTreeSet<_>>().len() > 1;
+    let mut last = None;
+    let tracks = tracks.into_iter().enumerate();
+    let place = |(i, t): (usize, TrackRow)| {
+        let at = disc(&t);
+        let first = last.replace(at) != Some(at);
+        let number = t.track_number.map_or(i + 1, |n| n as usize);
+        let credited = rows.credits.row(&t).differ();
+        let row = rows.row(t, Lead::Number(number));
+        Placed {
+            disc: (several && first).then_some(at),
+            row: row.on_its_record(credited).shared(share),
+        }
+    };
+    tracks.map(place).collect()
+}
 
-    async fn body(s: &UiState, user: &AuthUser, Path(id): Path<i64>) -> Result<Body, Refusal> {
-        let (st, who) = (s.clone(), user.clone());
-        let ((album, credit, heart, n, total), rows, versions, about) = blocking(move || {
-            let db = open(&st.pool)?;
-            let Some(album) = queries::get_album(&db.conn, id).logged()? else {
-                return Some(Err(Refusal::NotFound));
+impl Page for Album {
+    type Cx = Cx;
+    type View = AlbumPage;
+
+    async fn load(&self, cx: &Cx) -> Result<AlbumPage> {
+        let id = self.id;
+        let read = cx.read(Section::Albums, move |db, cx| {
+            let Some(album) = queries::get_album(db, id)? else {
+                return Ok(None);
             };
-            let tracks = queries::tracks_for_album(&db.conn, id).logged()?;
-            let versions = Versions::of(&db.conn, &[id]);
-            let credits = Credits::load(&db.conn, &tracks, &[id]);
-            let hearts = Hearts::load(&db.conn, &who);
-            let share = may_edit(&who);
-            let rows = Rows {
-                versions: &versions,
-                credits: &credits,
-                hearts: hearts.as_ref(),
-            };
-            let discs = tracks
-                .iter()
-                .map(|t| t.disc.unwrap_or(1))
-                .collect::<std::collections::BTreeSet<_>>();
-            let mut disc = None;
-            let drawn: Vec<(Option<i32>, Html)> = tracks
-                .iter()
-                .enumerate()
-                .map(|(i, t)| {
-                    let d = t.disc.unwrap_or(1);
-                    let heading = (discs.len() > 1 && disc != Some(d)).then_some(d);
-                    disc = Some(d);
-                    let n = t.track_number.map_or(i + 1, |n| n as usize);
-                    let row = Row::new(t, Lead::Number(n), &rows, credits.row(t).differ(), false);
-                    (heading, if share { row.shared() } else { row }.html())
-                })
-                .collect();
-            let total: i64 = tracks.iter().filter_map(|t| t.duration_ms).sum();
-            let credit = Credit::links(&credits.album(
-                Some(album.id),
-                &album.artist_name,
-                Some(album.artist_id),
-            ));
-            let heart = hearts
-                .as_ref()
-                .map(|h| h.album(album.id))
-                .unwrap_or_default();
-            Some(Ok((
-                (album, credit, heart, tracks.len(), total),
-                drawn,
-                versions,
-                Subject::Album(id).opened(&st),
-            )))
+            let tracks = queries::tracks_for_album(db, id)?;
+            let rows = Rows::read(db, &cx.user, &tracks);
+            let hearts = Hearts::read(db, &cx.user, heart::Kind::Album);
+            let about = About::opened(db, &cx.ui.pool, Subject::Album(id));
+            Ok(Some((album, tracks, rows, hearts, about)))
+        });
+        let found = read.await?;
+        let (album, tracks, rows, hearts, about) =
+            found.ok_or_else(|| cx.refuse(Section::Albums, Refusal::NotFound))?;
+        let (filed, share) = (Some(album.artist_id), Shared::region(&cx.user));
+        Ok(AlbumPage {
+            frame: Frame::of(cx, Section::Albums, album.title.as_str()),
+            cover: rows.versions.cover(id, LARGE),
+            credit: Credit::links(rows.credits.album(Some(id), &album.artist_name, filed)),
+            heart: hearts.map(|h| h.of(id)),
+            length: tracks.iter().filter_map(|t| t.duration_ms).sum(),
+            rows: placed(tracks, &rows, share.is_some()),
+            share,
+            about: about.into_live(&cx.ui),
+            album,
         })
-        .await
-        .ok_or(Refusal::Unavailable)??;
-        let mut sub = Vec::new();
-        let y = year(album.date.as_deref());
-        if !y.is_empty() {
-            sub.push(y.to_owned());
-        }
-        sub.push(count(n as u64, "track", "tracks"));
-        sub.push(duration(Some(total)));
-        if let Some(codec) = &album.codec {
-            sub.push(codec.clone());
-        }
-        let view = AlbumPage {
-            album: &album,
-            cover: versions.url(album.id, crate::covers::LARGE),
-            credit,
-            sub,
-            share: may_edit(user).then(Shared::empty),
-            heart,
-            rows,
-            about,
-        };
-        Ok(Body::of(album.title.clone(), &view))
     }
 }
 
-#[derive(serde::Deserialize, Default)]
-#[serde(default)]
-pub(in crate::ui) struct Cue {
-    track: Option<i64>,
+#[post("/album/{id}/share")]
+pub(in crate::ui) struct ShareAlbum {
+    id: i64,
 }
 
-/// Share the album, or with `?track=` the album cued to that track.
-pub(in crate::ui) async fn share(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    Path(id): Path<i64>,
-    Query(cue): Query<Cue>,
-) -> Response {
+/// The album, cued to one of its tracks.
+#[post("/album/{id}/share/{track}")]
+pub(in crate::ui) struct ShareTrack {
+    id: i64,
+    track: i64,
+}
+
+pub(in crate::ui) async fn share(cx: Cx, ShareAlbum { id }: ShareAlbum) -> Result<Shared, Failed> {
     let target = ShareTarget::Album {
         album_id: id,
-        start_track_id: cue.track,
+        start_track_id: None,
     };
-    share::make(s, user, target).await
+    share::make(cx, target).await
+}
+
+pub(in crate::ui) async fn share_track(
+    cx: Cx,
+    ShareTrack { id, track }: ShareTrack,
+) -> Result<Shared, Failed> {
+    let target = ShareTarget::Album {
+        album_id: id,
+        start_track_id: Some(track),
+    };
+    share::make(cx, target).await
 }

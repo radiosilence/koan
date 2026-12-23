@@ -14,7 +14,7 @@ async-graphql = { version = "7", features = ["dataloader"] }
 async-graphql-axum = "7"
 async-stream = "0.3"
 async-trait = "0.1"
-axum = { version = "0.8", features = ["ws"] }
+axum = { version = "0.8", features = ["macros", "ws"] }
 base64 = "0.23"
 crossbeam-channel = "0.5"
 form_urlencoded = "1"
@@ -51,8 +51,9 @@ uuid = { version = "1.29.0", features = ["v7"] }
 zip = { version = "9.1.3", default-features = false }
 chrono = "0.4"
 qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
-askama = "0.16"
-askama_datastar = "0.3.2"
+askama = "0.16.1"
+askama_datastar = "0.3.3"
+askamastar = "0.3.0"
 
 # Strips the types from scripts/*.ts (build.rs). Pinned exactly: oxc's minor
 # releases break its API.
@@ -60,5 +61,6 @@ askama_datastar = "0.3.2"
 oxc = { version = "=0.163.0", default-features = false, features = ["codegen", "semantic", "transformer"] }
 
 [dev-dependencies]
+rusqlite = { workspace = true, features = ["trace"] }
 tempfile = "3"
 tungstenite = "0.30.0"
