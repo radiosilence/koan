@@ -266,6 +266,7 @@
   <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Sheet</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/dialogs/#a-sheet">a sheet for GPUI</a><a href="#Sheet-contract">contract</a></div></div>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A sheet: <code class="text-strong">kit::Sheet::new(&#34;add&#34;, &#34;add a download&#34;)</code>, opened by <code class="text-strong">kit::Button::primary(&#34;add&#34;).opens(&#34;add&#34;)</code>.</p>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Its body is <code class="text-strong">body</code>, or the markup of a <code class="text-strong">{% filter kit::wrap(sheet) %}</code> block, or what it <code class="text-strong">loads</code> as it opens; its <code class="text-strong">actions</code> sit in its head, after its title, where they stay as the body scrolls beneath. On a phone it rises above the on-screen keyboard with no script of the app&#39;s.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">What is asked from inside it is answered inside it, since a flash would sit under the dimmed page. An askamastar action needs nothing for that: the words of an error show beneath the sheet&#39;s head until it closes, and the sheet closes by itself once the answer to one of its <code class="text-strong">actions</code> says where to go or what was done. Another handler answers with <a href="../dialogs/#Sheet">Sheet::error</a> or <a href="../dialogs/#Sheet">Sheet::dismiss</a>.</p>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Opening it focuses the field or button its body marks <code class="text-strong">autofocus</code>, such as by <a href="../fields/#Input">Input::autofocus</a>; or else its <code class="text-strong">close</code>; or else its title. An action is never focused for it, so a stray Enter commits nothing.</p>
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -281,7 +282,9 @@
 
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="sheet" closedby="any" aria-labelledby="story-sheet-title" id="story-sheet" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="sheet" closedby="any" aria-labelledby="story-sheet-title" id="story-sheet" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
+  data-on:close="el.querySelector(':scope > .notice').hidden = true"
+  data-on:datastar-fetch="(({type, el: from, argsRaw}) => from === el ? ['error', 'retries-failed'].includes(type) &amp;&amp; el.close() : from?.closest?.('dialog') === el &amp;&amp; (type == 'error' &amp;&amp; argsRaw.text ? (why =&#62; (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(&#39;:scope &#62; .notice&#39;)) : ['datastar-go', 'datastar-said'].includes(type) &amp;&amp; from.closest('dialog > header') &amp;&amp; (from.form?.reset(), el.close())))(evt.detail)">
   <header class="frost">
     <h2 id="story-sheet-title">add a server</h2>
     <div class="actions">
@@ -289,6 +292,7 @@
       <button type="button" class="primary" commandfor="story-sheet" command="close">add</button>
     </div>
   </header>
+  <p id="story-sheet-error" class="notice bad" role="alert" hidden></p>
   <section>A dialog that rises from the bottom on a phone and is a centred panel elsewhere.</section>
 </dialog></div>
   <figcaption class="min-w-0">
@@ -300,7 +304,9 @@
     .action(kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;add&#34;</span>).closes(<span class="text-brand">&#34;story-sheet&#34;</span>))</pre>
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;sheet&#34; closedby=&#34;any&#34; aria-labelledby=&#34;story-sheet-title&#34; id=&#34;story-sheet&#34; data-init=&#34;(r =&#38;#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#38;#62; (n =&#38;#62; n != r._kitinset &#38;#38;&#38;#38; (r._kitinset = n, r.style.setProperty(&#38;#39;--keyboard-inset&#38;#39;, n + &#38;#39;px&#38;#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#38;#39;resize&#38;#39;, r._kitkeyboard), visualViewport.addEventListener(&#38;#39;scroll&#38;#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;#38;&#38;#38; document.documentElement)&#34;&#62;
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;sheet&#34; closedby=&#34;any&#34; aria-labelledby=&#34;story-sheet-title&#34; id=&#34;story-sheet&#34; data-init=&#34;(r =&#38;#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#38;#62; (n =&#38;#62; n != r._kitinset &#38;#38;&#38;#38; (r._kitinset = n, r.style.setProperty(&#38;#39;--keyboard-inset&#38;#39;, n + &#38;#39;px&#38;#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#38;#39;resize&#38;#39;, r._kitkeyboard), visualViewport.addEventListener(&#38;#39;scroll&#38;#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;#38;&#38;#38; document.documentElement)&#34;
+  data-on:close=&#34;el.querySelector(&#39;:scope &#62; .notice&#39;).hidden = true&#34;
+  data-on:datastar-fetch=&#34;(({type, el: from, argsRaw}) =&#62; from === el ? [&#39;error&#39;, &#39;retries-failed&#39;].includes(type) &#38;amp;&#38;amp; el.close() : from?.closest?.(&#39;dialog&#39;) === el &#38;amp;&#38;amp; (type == &#39;error&#39; &#38;amp;&#38;amp; argsRaw.text ? (why =&#38;#62; (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(&#38;#39;:scope &#38;#62; .notice&#38;#39;)) : [&#39;datastar-go&#39;, &#39;datastar-said&#39;].includes(type) &#38;amp;&#38;amp; from.closest(&#39;dialog &#62; header&#39;) &#38;amp;&#38;amp; (from.form?.reset(), el.close())))(evt.detail)&#34;&#62;
   &#60;header class=&#34;frost&#34;&#62;
     &#60;h2 id=&#34;story-sheet-title&#34;&#62;add a server&#60;/h2&#62;
     &#60;div class=&#34;actions&#34;&#62;
@@ -308,6 +314,7 @@
       &#60;button type=&#34;button&#34; class=&#34;primary&#34; commandfor=&#34;story-sheet&#34; command=&#34;close&#34;&#62;add&#60;/button&#62;
     &#60;/div&#62;
   &#60;/header&#62;
+  &#60;p id=&#34;story-sheet-error&#34; class=&#34;notice bad&#34; role=&#34;alert&#34; hidden&#62;&#60;/p&#62;
   &#60;section&#62;A dialog that rises from the bottom on a phone and is a centred panel elsewhere.&#60;/section&#62;
 &#60;/dialog&#62;</pre></div>
 </details>
@@ -328,26 +335,32 @@
 
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="sheet" closedby="any" aria-labelledby="story-loads-title" id="story-loads" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)" data-url="/stub/sheet" data-on:command="evt.command == 'show-modal' &amp;&amp; (s => (s.replaceChildren(), s.ariaBusy = 'true', @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(':scope > section'))" data-on:datastar-fetch="evt.detail.el === el &amp;&amp; ['error', 'retries-failed'].includes(evt.detail.type) &amp;&amp; el.close()">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="sheet" closedby="any" aria-labelledby="story-loads-title" id="story-loads" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)" data-url="/stub/sheet" data-on:command="evt.command == 'show-modal' &amp;&amp; (s => (s.replaceChildren(), s.ariaBusy = 'true', @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(':scope > section'))"
+  data-on:close="el.querySelector(':scope > .notice').hidden = true"
+  data-on:datastar-fetch="(({type, el: from, argsRaw}) => from === el ? ['error', 'retries-failed'].includes(type) &amp;&amp; el.close() : from?.closest?.('dialog') === el &amp;&amp; (type == 'error' &amp;&amp; argsRaw.text ? (why =&#62; (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(&#39;:scope &#62; .notice&#39;)) : ['datastar-go', 'datastar-said'].includes(type) &amp;&amp; from.closest('dialog > header') &amp;&amp; (from.form?.reset(), el.close())))(evt.detail)">
   <header class="frost">
     <h2 id="story-loads-title">move to</h2>
     <div class="actions">
       <button type="button" commandfor="story-loads" command="close" autofocus>close</button>
     </div>
   </header>
+  <p id="story-loads-error" class="notice bad" role="alert" hidden></p>
   <section></section>
 </dialog></div>
   <figcaption class="min-w-0">
     <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Sheet</span>::new(<span class="text-brand">&#34;story-loads&#34;</span>, <span class="text-brand">&#34;move to&#34;</span>).loads(<span class="text-brand">&#34;/stub/sheet&#34;</span>).close(<span class="text-brand">&#34;close&#34;</span>)</pre>
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;sheet&#34; closedby=&#34;any&#34; aria-labelledby=&#34;story-loads-title&#34; id=&#34;story-loads&#34; data-init=&#34;(r =&#38;#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#38;#62; (n =&#38;#62; n != r._kitinset &#38;#38;&#38;#38; (r._kitinset = n, r.style.setProperty(&#38;#39;--keyboard-inset&#38;#39;, n + &#38;#39;px&#38;#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#38;#39;resize&#38;#39;, r._kitkeyboard), visualViewport.addEventListener(&#38;#39;scroll&#38;#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;#38;&#38;#38; document.documentElement)&#34; data-url=&#34;/stub/sheet&#34; data-on:command=&#34;evt.command == &#39;show-modal&#39; &#38;amp;&#38;amp; (s =&#62; (s.replaceChildren(), s.ariaBusy = &#39;true&#39;, @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(&#39;:scope &#62; section&#39;))&#34; data-on:datastar-fetch=&#34;evt.detail.el === el &#38;amp;&#38;amp; [&#39;error&#39;, &#39;retries-failed&#39;].includes(evt.detail.type) &#38;amp;&#38;amp; el.close()&#34;&#62;
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;sheet&#34; closedby=&#34;any&#34; aria-labelledby=&#34;story-loads-title&#34; id=&#34;story-loads&#34; data-init=&#34;(r =&#38;#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#38;#62; (n =&#38;#62; n != r._kitinset &#38;#38;&#38;#38; (r._kitinset = n, r.style.setProperty(&#38;#39;--keyboard-inset&#38;#39;, n + &#38;#39;px&#38;#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#38;#39;resize&#38;#39;, r._kitkeyboard), visualViewport.addEventListener(&#38;#39;scroll&#38;#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;#38;&#38;#38; document.documentElement)&#34; data-url=&#34;/stub/sheet&#34; data-on:command=&#34;evt.command == &#39;show-modal&#39; &#38;amp;&#38;amp; (s =&#62; (s.replaceChildren(), s.ariaBusy = &#39;true&#39;, @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(&#39;:scope &#62; section&#39;))&#34;
+  data-on:close=&#34;el.querySelector(&#39;:scope &#62; .notice&#39;).hidden = true&#34;
+  data-on:datastar-fetch=&#34;(({type, el: from, argsRaw}) =&#62; from === el ? [&#39;error&#39;, &#39;retries-failed&#39;].includes(type) &#38;amp;&#38;amp; el.close() : from?.closest?.(&#39;dialog&#39;) === el &#38;amp;&#38;amp; (type == &#39;error&#39; &#38;amp;&#38;amp; argsRaw.text ? (why =&#38;#62; (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(&#38;#39;:scope &#38;#62; .notice&#38;#39;)) : [&#39;datastar-go&#39;, &#39;datastar-said&#39;].includes(type) &#38;amp;&#38;amp; from.closest(&#39;dialog &#62; header&#39;) &#38;amp;&#38;amp; (from.form?.reset(), el.close())))(evt.detail)&#34;&#62;
   &#60;header class=&#34;frost&#34;&#62;
     &#60;h2 id=&#34;story-loads-title&#34;&#62;move to&#60;/h2&#62;
     &#60;div class=&#34;actions&#34;&#62;
       &#60;button type=&#34;button&#34; commandfor=&#34;story-loads&#34; command=&#34;close&#34; autofocus&#62;close&#60;/button&#62;
     &#60;/div&#62;
   &#60;/header&#62;
+  &#60;p id=&#34;story-loads-error&#34; class=&#34;notice bad&#34; role=&#34;alert&#34; hidden&#62;&#60;/p&#62;
   &#60;section&#62;&#60;/section&#62;
 &#60;/dialog&#62;</pre></div>
 </details>
@@ -368,13 +381,16 @@
 
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="sheet" closedby="any" aria-labelledby="story-wrapped-title" id="story-wrapped" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><dialog class="sheet" closedby="any" aria-labelledby="story-wrapped-title" id="story-wrapped" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
+  data-on:close="el.querySelector(':scope > .notice').hidden = true"
+  data-on:datastar-fetch="(({type, el: from, argsRaw}) => from === el ? ['error', 'retries-failed'].includes(type) &amp;&amp; el.close() : from?.closest?.('dialog') === el &amp;&amp; (type == 'error' &amp;&amp; argsRaw.text ? (why =&#62; (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(&#39;:scope &#62; .notice&#39;)) : ['datastar-go', 'datastar-said'].includes(type) &amp;&amp; from.closest('dialog > header') &amp;&amp; (from.form?.reset(), el.close())))(evt.detail)">
   <header class="frost">
     <h2 id="story-wrapped-title">rename</h2>
     <div class="actions">
       <button type="button" commandfor="story-wrapped" command="close" autofocus>close</button>
     </div>
   </header>
+  <p id="story-wrapped-error" class="notice bad" role="alert" hidden></p>
   <section>
   <p>The sheet holds whatever the block renders.</p>
 </section>
@@ -385,13 +401,16 @@
 {% endfilter %}</pre>
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;sheet&#34; closedby=&#34;any&#34; aria-labelledby=&#34;story-wrapped-title&#34; id=&#34;story-wrapped&#34; data-init=&#34;(r =&#38;#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#38;#62; (n =&#38;#62; n != r._kitinset &#38;#38;&#38;#38; (r._kitinset = n, r.style.setProperty(&#38;#39;--keyboard-inset&#38;#39;, n + &#38;#39;px&#38;#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#38;#39;resize&#38;#39;, r._kitkeyboard), visualViewport.addEventListener(&#38;#39;scroll&#38;#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;#38;&#38;#38; document.documentElement)&#34;&#62;
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;dialog class=&#34;sheet&#34; closedby=&#34;any&#34; aria-labelledby=&#34;story-wrapped-title&#34; id=&#34;story-wrapped&#34; data-init=&#34;(r =&#38;#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#38;#62; (n =&#38;#62; n != r._kitinset &#38;#38;&#38;#38; (r._kitinset = n, r.style.setProperty(&#38;#39;--keyboard-inset&#38;#39;, n + &#38;#39;px&#38;#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#38;#39;resize&#38;#39;, r._kitkeyboard), visualViewport.addEventListener(&#38;#39;scroll&#38;#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;#38;&#38;#38; document.documentElement)&#34;
+  data-on:close=&#34;el.querySelector(&#39;:scope &#62; .notice&#39;).hidden = true&#34;
+  data-on:datastar-fetch=&#34;(({type, el: from, argsRaw}) =&#62; from === el ? [&#39;error&#39;, &#39;retries-failed&#39;].includes(type) &#38;amp;&#38;amp; el.close() : from?.closest?.(&#39;dialog&#39;) === el &#38;amp;&#38;amp; (type == &#39;error&#39; &#38;amp;&#38;amp; argsRaw.text ? (why =&#38;#62; (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(&#38;#39;:scope &#38;#62; .notice&#38;#39;)) : [&#39;datastar-go&#39;, &#39;datastar-said&#39;].includes(type) &#38;amp;&#38;amp; from.closest(&#39;dialog &#62; header&#39;) &#38;amp;&#38;amp; (from.form?.reset(), el.close())))(evt.detail)&#34;&#62;
   &#60;header class=&#34;frost&#34;&#62;
     &#60;h2 id=&#34;story-wrapped-title&#34;&#62;rename&#60;/h2&#62;
     &#60;div class=&#34;actions&#34;&#62;
       &#60;button type=&#34;button&#34; commandfor=&#34;story-wrapped&#34; command=&#34;close&#34; autofocus&#62;close&#60;/button&#62;
     &#60;/div&#62;
   &#60;/header&#62;
+  &#60;p id=&#34;story-wrapped-error&#34; class=&#34;notice bad&#34; role=&#34;alert&#34; hidden&#62;&#60;/p&#62;
   &#60;section&#62;
   &#60;p&#62;The sheet holds whatever the block renders.&#60;/p&#62;
 &#60;/section&#62;
@@ -479,6 +498,12 @@
     <dt class="wrap-anywhere text-strong">dismiss(id: &#38;str)</dt>
     <dd class="m-0 grid gap-2 text-ink">
       <span>An action handler&#39;s answer once the sheet <code class="text-strong">id</code> has done its work: it closes, its body emptied, so it reads its body again when next opened.</span>
+    </dd>
+  </div>
+  <div id="Sheet.error" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">error(id: &#38;str, message: Content)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A handler&#39;s answer when what was asked from the sheet <code class="text-strong">id</code> failed, or part of it did: <code class="text-strong">message</code> beneath its head, beside whatever else the answer changes. Words are escaped; markup a template rendered, such as a reason with a link, is kept. It goes as the sheet closes.</span>
     </dd>
   </div>
 </dl>
@@ -660,7 +685,7 @@ kit::<span class="text-strong">Confirm</span>::new(<span class="text-brand">&#34
 </main>
 </div>
 <dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
-  data-on:datastar-fetch="(({type, el: from, argsRaw}) => from?.closest?.('dialog') === el &amp;&amp; (type == 'error' &amp;&amp; argsRaw.text ? (error => (error.textContent = argsRaw.text, error.hidden = false))(document.getElementById('kit-confirm-error')) : ['datastar-go', 'datastar-said'].includes(type) &amp;&amp; $_kitconfirmbusy &amp;&amp; ($_kitconfirm.done = true, $_kitconfirm.open = false)))(evt.detail)"
+  data-on:datastar-fetch="(({type, el: from, argsRaw}) => from?.closest?.('dialog') === el &amp;&amp; (type == 'error' &amp;&amp; argsRaw.text ? (why =&#62; (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(&#39;:scope &#62; .notice&#39;)) : ['datastar-go', 'datastar-said'].includes(type) &amp;&amp; $_kitconfirmbusy &amp;&amp; ($_kitconfirm.done = true, $_kitconfirm.open = false)))(evt.detail)"
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
   <header class="frost" data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
     <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
@@ -677,7 +702,7 @@ kit::<span class="text-strong">Confirm</span>::new(<span class="text-brand">&#34
     data-effect="$_kitconfirm.n &amp;&amp; (el._kitpreview?.abort(), el.replaceChildren(), document.getElementById('kit-confirm-error').hidden = true, $_kitconfirm.preview &amp;&amp; @get($_kitconfirm.preview, {requestCancellation: el._kitpreview = new AbortController()}))"></section>
 </dialog>
 <div id="flash-failures" hidden data-failed="That did not work. Try again." data-unreachable="The storybook&#39;s server could not be reached."
-  data-on:datastar-fetch__document="(({type, el: from, argsRaw}) => type == 'error' &amp;&amp; argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (message => message &amp;&amp; !from?.dataset?.reopenUrl &amp;&amp; dispatchEvent(new CustomEvent('kit-flash', {detail: {message, bad: type != 'datastar-said'}})))(type == 'error' ? argsRaw.text ? !from?.closest?.('#kit-confirm') &amp;&amp; argsRaw.text : el.dataset.failed : type == 'retries-failed' ? el.dataset.unreachable : type == 'datastar-said' &amp;&amp; argsRaw.text))(evt.detail)"></div>
+  data-on:datastar-fetch__document="(({type, el: from, argsRaw}) => type == 'error' &amp;&amp; argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (message => message &amp;&amp; !from?.dataset?.reopenUrl &amp;&amp; dispatchEvent(new CustomEvent('kit-flash', {detail: {message, bad: type != 'datastar-said'}})))(type == 'error' ? argsRaw.text ? !from?.parentElement?.closest('dialog.sheet') &amp;&amp; argsRaw.text : el.dataset.failed : type == 'retries-failed' ? el.dataset.unreachable : type == 'datastar-said' &amp;&amp; argsRaw.text))(evt.detail)"></div>
 <div id="flash" role="status"
   data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)"></div>
 <div hidden id="kit-navigation" data-indicator="_kitnavbusy"

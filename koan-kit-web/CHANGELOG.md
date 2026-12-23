@@ -4,13 +4,18 @@
 
 ### Added
 
-- **What an askamastar action answers is shown.** `Flash::region().failed(…)` says an error in the answer's own words, and what an action says that it did. A `Confirm` closes by itself once the answer says where to go or what was done, and shows an error's words in the sheet, so an action behind a question answers as any other does.
+- **What an askamastar action answers is shown.** `Flash::region().failed(…)` says an error in the answer's own words, and what an action says that it did. A `Confirm`, and a `Sheet` with an action, closes by itself once the answer says where to go or what was done, and shows an error's words inside it, so an action behind either answers as any other does.
+- **`Sheet::error(id, words)`** says in a sheet why what it asked for failed, for a handler that answers with events, as `Confirm::error` does in the page's question.
 
 ### Changed
 
 - **`wrap` writes its block where the component has it**, straight on to the page, rather than drawing it to a string first. A part of an askamastar page can be inside a `Card` or a `TopBar` and still be sent by itself. The filter answers with a `Wrapped`, which takes a component that is `Clone`, as all of the kit's are.
 - **A `Disclosure` takes its summary from its block only where it is given none.** With words of its own, it writes the block as it is.
 - **What "all" stands for in a `Selection` is said by an element of its own**, `<span id="…-all" data-kit-all>`. `total` and `all_have` were attributes of the form around the rows, so a live page that compares what it has with what it shows now was sent every row for one that came or went.
+
+### Fixed
+
+- **A `Notice` breaks a long name or path** where it has to, rather than running out of the page.
 
 ## 0.27.0
 

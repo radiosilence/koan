@@ -534,7 +534,7 @@
 
   /* Something the page has to say about itself: a result, an error, a warning. A rule on its leading edge in the tone. */
   .notice {
-    @apply my-4 block border-l-2 border-brand py-1 pl-3 text-control;
+    @apply my-4 block border-l-2 border-brand py-1 pl-3 text-control wrap-anywhere;
   }
 
   .notice.bad {
@@ -1205,7 +1205,8 @@
     @apply m-0 px-4 pb-4 text-control text-muted;
   }
 
-  #kit-confirm-error {
+  /* Why what was asked from inside it failed. */
+  dialog.sheet > .notice {
     @apply mx-4 mt-0;
   }
 
