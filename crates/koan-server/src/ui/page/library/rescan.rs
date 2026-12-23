@@ -162,7 +162,7 @@ mod tests {
         assert_eq!(r.status, StatusCode::OK);
         assert!(!r.body.contains("/library/scan"), "{}", r.body);
         assert!(!r.body.contains(wide_link), "{}", r.body);
-        let hidden_lists = "<ul class=\"wide:hidden\">";
+        let hidden_lists = "<ul class=\"waits wide:hidden\">";
         assert!(
             !r.body.contains(hidden_lists),
             "the lists are all a listener's page has: {}",
