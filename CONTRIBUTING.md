@@ -20,7 +20,7 @@ mise run check
 # format
 mise run fmt
 
-# format before every commit (lefthook, from mise)
+# format before every commit (hk, from mise)
 mise run setup:hooks
 ```
 
