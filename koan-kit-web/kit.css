@@ -666,7 +666,7 @@
   }
 
   .busy:is(button, .button, a)::after,
-  a[aria-busy="true"]::after,
+  :is(.topbar, .waits) a[aria-busy="true"]::after,
   form[aria-busy="true"]:not([data-kit-selection]) button[type="submit"]:is(:focus, :not(:has(~ button[type="submit"]), button[type="submit"] ~ *))::after,
   .spinner,
   .status.busy::before,
@@ -693,30 +693,43 @@
     @apply cursor-progress;
   }
 
-  /* A link whose page is on its way, which askamastar says of the one that was pressed: what it holds fades and the ensō
-   * turns over it, so nothing moves in a bar, a tile or a row. It turns over the middle of the link, or over the start of
-   * its words where the link is far wider than they are, as a row is. One whose words are centred in it says so with
-   * `--busy-at: 50%`. The fill rather than the colour, which a link's own classes say. */
-  a[aria-busy="true"] {
-    @apply relative cursor-progress;
-    -webkit-text-fill-color: color-mix(in srgb, currentColor 30%, transparent);
+  /* A link of the main navigation whose page is on its way, which askamastar says of the one that was pressed: once it
+   * has taken a quarter of a second, what the link holds fades and the ensō turns over it, so nothing moves in the bar.
+   * A page that comes sooner is drawn once. Any other link leads to what is quick, and only shows the press. The ensō
+   * is over the middle of the link, or over the start of its words where the link is far wider than they are, as a
+   * sidebar's is. One whose words are centred in it says so with `--busy-at: 50%`. The fill rather than the colour,
+   * which a link's own classes say. */
+  :is(.topbar, .waits) a[aria-busy="true"] {
+    @apply relative;
+    animation: waits-words 1ms 250ms forwards;
   }
 
-  a[aria-busy="true"] :is(.artwork, .icon) {
-    @apply opacity-40;
+  :is(.topbar, .waits) a[aria-busy="true"] .icon {
+    animation: waits-icon 1ms 250ms forwards;
   }
 
-  a[aria-busy="true"]::after {
+  :is(.topbar, .waits) a[aria-busy="true"]::after {
     content: "";
-    @apply absolute inset-y-0 start-[calc(var(--busy-at,min(50%,3em))-.7em)] my-auto size-[1.4em] bg-ink;
+    @apply absolute inset-y-0 start-[calc(var(--busy-at,min(50%,3em))-.7em)] my-auto size-[1.4em] bg-ink opacity-0;
+    animation: waits-enso 1ms 250ms forwards;
   }
 
-  a.button[aria-busy="true"]:not(.menu > *, .choices > li > *) {
-    --busy-at: 50%;
+  @keyframes waits-words {
+    to {
+      -webkit-text-fill-color: color-mix(in srgb, currentColor 30%, transparent);
+    }
   }
 
-  a[aria-busy="true"]:has(.artwork)::after {
-    @apply start-[calc(50%-1rem)] size-8;
+  @keyframes waits-icon {
+    to {
+      opacity: 40%;
+    }
+  }
+
+  @keyframes waits-enso {
+    to {
+      opacity: 100%;
+    }
   }
 
   /* The spinner standing alone: at the size of the text beside it, two lines tall for a wait that fills a region, or

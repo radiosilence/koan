@@ -134,7 +134,7 @@ Three weights, assigned by the [rules](#rules); labels are lowercase and stay on
 - **Toolbar button** (Mac): the glyph in `ink` centred in a 36 × 36 pt cell, the size of the platform’s toolbar button. `strong` under the pointer, `accent` pressed, with no fill. Back, forward, the sidebar and lyrics toggles, filter, sort and select.
 - **Disabled:** label and outline at 40 % opacity. A filled button fades its fill alone, so the label still reads on it.
 - **Busy:** the label stays and the ensō ([Loader](#loader)) turns after it, in the label's colour, until the request ends.
-- **A pressed link (web):** faded a little while the finger is on it. Until its page has come, what it holds is faded further and the ensō turns over the middle of it, on a bar, a tile and a row alike. *Why:* a finger has no hover, and on a slow line nothing else says that the press was heard; a mark after the label would move the others in a bar.
+- **A pressed link (web):** faded a little while the finger is on it. In the main navigation, and in the lists on a phone's Library page, once its page has taken a quarter of a second, what it holds is faded further and the ensō turns over it. No other link shows a wait. *Why:* a finger has no hover, so the press has to show. Those lead to whole libraries, which can be slow. A wait drawn for a page that comes at once is a second redraw, and makes it look slower.
 - **Focus** (keyboard, and tvOS): a 2-point `accent` ring 2 points outside the control, on buttons and fields alike. On a television, no lift, shadow or glass.
 
 Whatever a button draws takes the click: its outline, its padding and the cell around its glyph, not only the glyph's own strokes. A label drawn by hand in a plain button sets a content shape over all of it.
