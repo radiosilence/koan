@@ -2,7 +2,7 @@
 {% import "parts/macros.html" as m %}
 {% block main %}
 <header class="hero">
-{%- if let Some(cover) = cover %}{{ kit::Artwork::new(cover.to_string()).size(LARGE).class("hero-cover") }}{% endif %}
+{%- if let Some(cover) = cover %}{{ covers::hero(cover).class("hero-cover") }}{% endif %}
 <div class="min-w-0 flex-1"><h1 class="mb-1 normal-case">{{ list.name }}</h1><p class="mt-0 mb-3.5 text-muted">{{ self.detail() }}</p>
 {%- if let Some(comment) = self.comment() %}<p class="mt-0 mb-3.5 text-muted wrap-anywhere">{{ comment }}</p>{% endif %}
 <div class="flex flex-wrap items-center gap-2">{% call m::play_buttons(true) %}{% endcall %}</div></div></header>

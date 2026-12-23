@@ -40,7 +40,7 @@ impl Rows {
             lead,
             cover: t
                 .album_id
-                .map(|a| self.versions.cover(a, crate::covers::LARGE)),
+                .map(|a| self.versions.cover(a, crate::covers::GRID)),
             credit: Credit::links(self.credits.track(&t)),
             credited: true,
             album: (!t.album_title.is_empty())

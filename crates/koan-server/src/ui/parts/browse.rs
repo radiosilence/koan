@@ -44,7 +44,7 @@ pub(in crate::ui) struct Browse {
 
 /// The address of a page that lists by a [`Browse`], and what more it says.
 macro_rules! browser {
-    ($(#[$doc:meta])* $name:ident at $path:tt $(, $more:ident: $of:ty)?) => {
+    ($(#[$doc:meta])* $name:ident at $path:tt $(, $(#[$said:meta])* $more:ident: $of:ty)?) => {
         $(#[$doc])*
         #[askamastar::get($path)]
         pub(in crate::ui) struct $name {
@@ -61,7 +61,7 @@ macro_rules! browser {
             from: Option<i32>,
             to: Option<i32>,
             genre: String,
-            $($more: $of,)?
+            $($(#[$said])* $more: $of,)?
         }
 
         impl From<$name> for $crate::ui::parts::browse::Browse {
@@ -94,7 +94,7 @@ macro_rules! browser {
                     from: by.from,
                     to: by.to,
                     genre: by.genre,
-                    $($more: Default::default(),)?
+                    $($more: Self::at().$more,)?
                 }
             }
         }

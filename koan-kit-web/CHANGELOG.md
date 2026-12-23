@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.0
+
+### Added
+
+- **A pressed link shows that its page is on its way.** `a[aria-busy="true"]`, which askamastar sets on the link that was pressed from 0.3.2 on, fades what the link holds and turns the ensō over the middle of it. Nothing moves in a bar, a tile or a row. On a slow line a press had no answer to be seen until the page had come.
+- **A link shows that it is pressed**, by fading a little under the finger, where only a button did.
+- **`Artwork::smaller(side, src)`** gives the browser a second, smaller file of the same picture, and **`Artwork::sizes(…)`** says how wide it is drawn, for the browser to fetch the one that is enough.
+
 ## 0.28.0
 
 ### Added
