@@ -190,6 +190,9 @@ mod tests {
             "{}",
             r.body
         );
+        // The browser says how long ago, and goes on saying it.
+        assert!(r.body.contains("Last scan finished <time "), "{}", r.body);
+        assert!(r.body.contains(" data-kit-now=\""), "{}", r.body);
         send(&f.app, scan(&admin, "reread=true")).await;
         settled().await;
         let r = send(&f.app, library(&admin)).await;

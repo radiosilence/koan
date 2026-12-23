@@ -6,7 +6,7 @@
 //!
 //! Transcodes are not listed: they are encoded as they stream and never kept.
 
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use askamastar::{Back, Changes, Part, post, view};
 use axum::extract::State;
@@ -29,9 +29,14 @@ pub(in crate::ui) struct Caches {
     /// None where the library could not be counted.
     library: Option<LibraryStats>,
     downloads: Option<Downloads>,
-    scan: Option<String>,
-    /// When it was read, which the times on it are told from.
-    now: SystemTime,
+    scan: Option<Scanned>,
+}
+
+/// How the last scan ended.
+struct Scanned {
+    outcome: &'static str,
+    finished: SystemTime,
+    took: String,
 }
 
 /// The download cache, where the server plays tracks from another server.
@@ -54,14 +59,12 @@ impl Part for Caches {
         let read = blocking(move || {
             let db = open(&ui.pool)?;
             let library = queries::library_stats(&db.conn).ok();
-            let now = SystemTime::now();
             Some(Self {
                 covers: ui.covers.usage(&db.conn),
                 report: ui.covers.report(),
                 downloads: library.as_ref().and_then(downloads),
                 library,
-                scan: last_scan(&ui.jobs, now),
-                now,
+                scan: last_scan(&ui.jobs),
             })
         });
         Ok(read.await.ok_or(StatusCode::SERVICE_UNAVAILABLE)?)
@@ -77,15 +80,20 @@ impl Caches {
         bytes(*n)
     }
 
+    /// How long ago it was or how soon it is, which the page keeps right.
+    fn when(&self, at: &SystemTime) -> kit::Time<'static> {
+        let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
+        kit::Time::seconds(since.as_secs() as i64).relative()
+    }
+
     /// How far the warm that runs has got.
     fn progress(&self) -> Option<(usize, usize)> {
         let warm = &self.report.warm;
         (warm.state == WarmState::Running).then_some((warm.done, warm.total))
     }
 
-    /// The covers by size, then the warm's passes and the last sweep.
+    /// The covers by size, and what the warm is doing.
     fn pairs(&self) -> kit::Pairs<'static> {
-        let (warm, now) = (&self.report.warm, self.now);
         let mut pairs = kit::Pairs::new();
         for size in &self.covers.sizes {
             let without = if size.misses > 0 {
@@ -98,31 +106,19 @@ impl Caches {
                 format!("{} covers, {}{without}", size.covers, bytes(size.bytes)),
             );
         }
-        pairs = pairs.pair("Warm", self.warm_state());
-        if warm.state != WarmState::Running
-            && let Some(finished) = warm.finished
-        {
-            let made = match warm.made {
-                0 => "nothing to make".to_owned(),
-                1 => "1 record's covers made".to_owned(),
-                n => format!("{n} records' covers made"),
-            };
-            pairs = pairs.pair("Last pass", format!("{}, {made}", ago(finished, now)));
-        }
-        if let Some(next) = warm.next() {
-            let next = until(next, now);
-            pairs = pairs.pair("Next pass", format!("{next}, or when the library changes"));
-        }
-        let sweep = match &self.report.sweep {
-            Some(sweep) => format!(
-                "{}, {} covers removed ({})",
-                ago(sweep.at, now),
-                sweep.removed,
-                bytes(sweep.bytes)
-            ),
-            None => "none needed since the server started".to_owned(),
+        pairs.pair("Warm", self.warm_state())
+    }
+
+    /// When the warm's last pass ended and what it made, unless one runs.
+    fn last_pass(&self) -> Option<(SystemTime, String)> {
+        let warm = &self.report.warm;
+        let finished = warm.finished.filter(|_| warm.state != WarmState::Running)?;
+        let made = match warm.made {
+            0 => "nothing to make".to_owned(),
+            1 => "1 record's covers made".to_owned(),
+            n => format!("{n} records' covers made"),
         };
-        pairs.pair("Last sweep", sweep)
+        Some((finished, made))
     }
 
     fn warm_state(&self) -> String {
@@ -187,20 +183,18 @@ fn downloads(stats: &LibraryStats) -> Option<Downloads> {
     })
 }
 
-fn last_scan(jobs: &JobRegistry, now: SystemTime) -> Option<String> {
+fn last_scan(jobs: &JobRegistry) -> Option<Scanned> {
     let job = jobs.last_finished(&[SCAN, REREAD, WATCH])?;
     let finished = job.finished?;
-    let took = finished.duration_since(job.started).unwrap_or_default();
-    let outcome = if job.state == JobState::Failed {
-        "failed"
-    } else {
-        "finished"
-    };
-    Some(format!(
-        "{outcome} {}, taking {}",
-        ago(finished, now),
-        duration(took)
-    ))
+    Some(Scanned {
+        outcome: if job.state == JobState::Failed {
+            "failed"
+        } else {
+            "finished"
+        },
+        finished,
+        took: duration(finished.duration_since(job.started).unwrap_or_default()),
+    })
 }
 
 /// Removes every kept cover. The page asked first, naming how many.
@@ -254,31 +248,6 @@ fn duration(d: Duration) -> String {
     }
 }
 
-/// How long ago `t` was, at the page's last patch.
-fn ago(t: SystemTime, now: SystemTime) -> String {
-    let secs = now.duration_since(t).unwrap_or_default().as_secs();
-    match secs {
-        0..60 => "just now".to_owned(),
-        60..3600 => plural(secs / 60, "minute", "ago"),
-        3600..86_400 => plural(secs / 3600, "hour", "ago"),
-        _ => plural(secs / 86_400, "day", "ago"),
-    }
-}
-
-fn until(t: SystemTime, now: SystemTime) -> String {
-    let secs = t.duration_since(now).unwrap_or_default().as_secs();
-    match secs {
-        0..60 => "in under a minute".to_owned(),
-        60..3600 => format!("in {}", plural(secs / 60, "minute", "").trim_end()),
-        _ => format!("in {}", plural(secs / 3600, "hour", "").trim_end()),
-    }
-}
-
-fn plural(n: u64, unit: &str, after: &str) -> String {
-    let s = if n == 1 { "" } else { "s" };
-    format!("{n} {unit}{s} {after}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,11 +258,6 @@ mod tests {
         assert_eq!(bytes(1536), "1.5 KB");
         assert_eq!(bytes(4 * 1024 * 1024 * 1024), "4.0 GB");
         assert_eq!(bytes(200 * 1024 * 1024), "200 MB");
-        let now = SystemTime::now();
-        assert_eq!(ago(now - Duration::from_secs(5), now), "just now");
-        assert_eq!(ago(now - Duration::from_secs(60), now), "1 minute ago");
-        assert_eq!(ago(now - Duration::from_secs(7200), now), "2 hours ago");
-        assert_eq!(until(now + Duration::from_secs(600), now), "in 10 minutes");
         assert_eq!(duration(Duration::from_secs(75)), "1 min 15 s");
     }
 }
