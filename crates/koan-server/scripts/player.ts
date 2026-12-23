@@ -70,6 +70,8 @@ const pause = (ms: number) => new Promise<void>((done) => {
 const TRIES = 2;
 // How long a stream may stand waiting for more before the server is asked for.
 const DRY = 3000;
+// How far before its length, in seconds, a stream that ends was cut.
+const SHORT = 5;
 
 // Every iOS browser is WebKit and reports Apple as its vendor.
 const webkit = navigator.vendor === "Apple Computer, Inc.";
@@ -408,7 +410,15 @@ export class Player<T extends Track> {
       const el = this.#el, t = this.#queue[i];
       el.src = t.src;
       el.currentTime = this.#resumeAt;
-      el.onended = () => { if (g === this.#gen) this.#go(this.#cur + 1, 0); };
+      el.onended = async () => {
+        // WebKit takes a stream that was cut for one at its end. A track may be
+        // shorter than its tags say, though: it ends there again as it is
+        // taken up from that point, with the server there.
+        const at = el.currentTime;
+        const cut = t.dur - at > SHORT && (at > this.#resumeAt + 1 || !await answers());
+        if (g !== this.#gen) return;
+        if (cut) this.#lost(); else this.#go(this.#cur + 1, 0);
+      };
       el.onerror = () => { if (g === this.#gen) this.#lost(); };
       el.onplaying = () => { this.#passed = -1; };
       // A browser asks again by itself for a stream that was cut, for as long
