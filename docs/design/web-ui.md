@@ -77,9 +77,10 @@ Pages extend `frame.html`. Three things in it are not the page's:
 - A class or an attribute that a script sets on `<html>` or `<body>` goes with
   the next page, so the scripts set none.
 
-A live page that connects again after a change is sent whole, so what an action
-put on it and the server does not remember is kept as well: the share link on an
-album's and an artist's page is in `#shared`.
+A live page whose connection was cut, as by a hidden tab, is sent whole if
+anything on it has changed since. So what an action put on it and the server does
+not remember is kept as well: the share link on an album's and an artist's page
+is in `#shared`.
 
 ## The queue
 
