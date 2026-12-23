@@ -21,7 +21,29 @@ pub enum Method {
     Post,
 }
 
+/// A change is sent once: where the connection fails, the server may have made it and only the answer be lost, and
+/// Datastar by itself would ask ten times more. With no retries it says `retries-failed` at the first failure, which the
+/// [`Flash`](crate::Flash) region hears; with `retry: 'never'` it says nothing.
+pub(crate) const ONCE: &str = "retryMaxCount: 0";
+
 impl Method {
+    /// The options of its request, after the URL: the `fields` it sends, and those of its `busy` signal.
+    pub(crate) fn options(self, fields: &str, busy: Busy) -> String {
+        let once = match self {
+            Self::Get => "",
+            Self::Post => ONCE,
+        };
+        let given: Vec<&str> = [fields, busy.options(), once]
+            .into_iter()
+            .filter(|option| !option.is_empty())
+            .collect();
+        if given.is_empty() {
+            String::new()
+        } else {
+            format!(", {{{}}}", given.join(", "))
+        }
+    }
+
     /// The Datastar action: `@get` or `@post`.
     pub(crate) fn action(self) -> &'static str {
         match self {
@@ -70,7 +92,7 @@ impl Busy {
     }
 
     /// Datastar's request options beyond the default: cancellation off for a shared signal.
-    pub(crate) fn options(self) -> &'static str {
+    fn options(self) -> &'static str {
         match self {
             Self::Own(_) => "",
             Self::Keyed(_) => "requestCancellation: 'disabled'",

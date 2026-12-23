@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.29.1
+
+### Fixed
+
+- **A change is asked for once.** Where a connection failed, a button's post, a `Confirm`'s and a `Form`'s were sent again, up to ten times, as Datastar does by itself. If the server had made the change and only its answer was lost, it was made again: one press made two albums. The first failure is said at once now, in the words of `Flash::region().unreachable(…)`, and the button can be pressed again. A read is still tried again.
+- **An askamastar action whose answer is lost says so**, in the same words. Its form is sent once as well, and raises no event where nothing answers, so the page said nothing.
+
 ## 0.29.0
 
 ### Added

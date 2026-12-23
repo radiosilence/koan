@@ -2,6 +2,11 @@
 
 mod page;
 
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::sync::mpsc;
+use std::thread;
+
 use askama::Template;
 use askama_datastar::script;
 use koan_kit_web as kit;
@@ -14,6 +19,11 @@ use serde_json::{Value, json};
 {{ kit::Confirm::new("cancel") }}
 {{ kit::Button::bordered("ban").post("/ban").confirm("Ban them?", "ban").id("ban") }}
 {{ kit::Button::bordered("save").post("/save").id("save") }}
+{% let form = kit::Form::post("/name").id("naming") %}
+<form{{ form.attrs() }}><input name="name" value="as drawn">{{ form.submit(kit::Button::primary("rename").id("rename")) }}</form>
+<form id="action" data-on:submit="@post('/add', {contentType: 'form', retry: 'never'}).catch(() => {}).then(() => el.dataset.failed = '')"><input name="name" value="x"></form>
+{{ kit::Button::bordered("tidy").post("/tidy").sends("naming").id("tidy") }}
+{{ kit::Button::bordered("clear").post("/clear").sends("naming").confirm("Clear them?", "clear").id("clear") }}
 <p id="codes"></p>
 {{ kit::Button::bordered("add").opens("adds").id("add") }}
 {% filter kit::wrap(kit::Sheet::new("adds", "add one").close("cancel").action(kit::Button::primary("add").post("/add").sends("adding"))) %}
@@ -237,4 +247,85 @@ fn a_button_answered_as_busy_and_disabled_is_both() {
         return;
     };
     assert_eq!(seen, json!(["saved", true, "busy"]));
+}
+
+/// A server that takes what is posted to it and never answers, and where it is. Each POST's path is sent on.
+fn hangs_up() -> (String, mpsc::Receiver<String>) {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}", server.local_addr().unwrap());
+    let (asked, posts) = mpsc::channel();
+    thread::spawn(move || {
+        for connection in server.incoming() {
+            let mut connection = connection.unwrap();
+            let mut head = [0; 4096];
+            let read = connection.read(&mut head).unwrap_or(0);
+            let head = String::from_utf8_lossy(&head[..read]).into_owned();
+            if head.starts_with("OPTIONS ") {
+                let allowed = "HTTP/1.1 204 No Content\r\naccess-control-allow-origin: *\r\n\
+                    access-control-allow-headers: *\r\naccess-control-allow-methods: *\r\nconnection: close\r\n\r\n";
+                connection.write_all(allowed.as_bytes()).unwrap();
+            } else if let Some(path) = head.strip_prefix("POST ") {
+                let path = path.split(' ').next().unwrap_or_default();
+                asked.send(path.to_owned()).unwrap();
+            }
+        }
+    });
+    (at, posts)
+}
+
+/// The server may have done what it was asked, and only its answer be lost.
+#[test]
+fn what_a_control_asks_for_is_sent_once_and_its_failure_said() {
+    let (at, posts) = hangs_up();
+    let scenario = r"async (kit, wait) => {
+        const fetch = window.fetch;
+        window.fetch = (at, options) => fetch(AT + new URL(at, 'http://page').pathname, options);
+        const flash = document.getElementById('flash'), seen = [];
+        for (const id of ['save', 'rename', 'tidy', 'ban', 'clear']) {
+            flash.replaceChildren();
+            const button = document.getElementById(id);
+            button.click();
+            const yes = document.querySelector('#kit-confirm[open] > header button:last-child');
+            await wait(() => !yes || !yes.disabled);
+            yes?.click();
+            await wait(() => flash.firstElementChild);
+            await wait(() => false);
+            seen.push([flash.textContent.trim(), (yes ?? button).disabled || (yes ?? button).classList.contains('busy')]);
+            document.querySelector('#kit-confirm[open]')?.close();
+        }
+        return seen;
+    }"
+    .replace("AT", &json!(at).to_string());
+    let Some(seen) = run(&scenario) else {
+        return;
+    };
+    assert_eq!(seen, json!(vec![json!(["It is gone.", false]); 5]));
+    let posts: Vec<String> = posts.try_iter().collect();
+    assert_eq!(posts, ["/save", "/name", "/tidy", "/ban", "/clear"]);
+}
+
+/// The form of an askamastar action catches what its request throws, and is told of it by an empty `data-failed`, as it
+/// is of an error without words, which the region hears of itself.
+#[test]
+fn an_action_whose_answer_is_lost_says_so_once() {
+    let (at, posts) = hangs_up();
+    let scenario = r"async (kit, wait) => {
+        const fetch = window.fetch, said = [];
+        addEventListener('kit-flash', event => said.push(event.detail.message));
+        const form = document.getElementById('action');
+        for (const answer of [() => fetch(AT + '/add', {method: 'POST'}), async () => new Response('', {status: 500})]) {
+            window.fetch = answer;
+            form.removeAttribute('data-failed');
+            form.requestSubmit();
+            await wait(() => form.dataset.failed == '');
+            await wait(() => false);
+        }
+        return said;
+    }"
+    .replace("AT", &json!(at).to_string());
+    let Some(seen) = run(&scenario) else {
+        return;
+    };
+    assert_eq!(seen, json!(["It is gone.", "It failed."]));
+    assert_eq!(posts.try_iter().collect::<Vec<_>>(), ["/add"]);
 }
