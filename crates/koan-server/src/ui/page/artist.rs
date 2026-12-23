@@ -83,7 +83,7 @@ impl Page for Artist {
             }))
         });
         let found = read.await?;
-        Ok(found.ok_or_else(|| cx.refuse(Section::Artists, Refusal::NotFound))?)
+        found.ok_or_else(|| cx.refuse(Section::Artists, Refusal::NotFound))
     }
 }
 

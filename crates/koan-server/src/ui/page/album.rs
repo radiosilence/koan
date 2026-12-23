@@ -126,7 +126,7 @@ impl Page for Album {
             }))
         });
         let found = read.await?;
-        Ok(found.ok_or_else(|| cx.refuse(Section::Albums, Refusal::NotFound))?)
+        found.ok_or_else(|| cx.refuse(Section::Albums, Refusal::NotFound))
     }
 }
 
