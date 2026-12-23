@@ -844,6 +844,9 @@
     .max-wide\:underline-offset-4 {
       text-underline-offset: 4px;
     }
+    .max-wide\:\[--busy-at\:50\%\] {
+      --busy-at: 50%;
+    }
     .max-wide\:aria-\[current\=page\]\:underline[aria-current="page"] {
       text-decoration-line: underline;
     }
@@ -1836,13 +1839,18 @@
   a[aria-busy="true"]::after {
     content: "";
     position: absolute;
-    inset: 0px;
-    margin: auto;
+    inset-block: 0px;
+    inset-inline-start: calc(var(--busy-at,min(50%, 3em)) - .7em);
+    margin-block: auto;
     width: 1.4em;
     height: 1.4em;
     background-color: var(--ink);
   }
+  a.button[aria-busy="true"] {
+    --busy-at: 50%;
+  }
   a[aria-busy="true"]:has(.artwork)::after {
+    inset-inline-start: calc(50% - 1rem);
     width: calc(var(--spacing) * 8);
     height: calc(var(--spacing) * 8);
   }
