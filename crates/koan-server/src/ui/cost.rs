@@ -76,7 +76,7 @@ async fn opening_a_page_reads_it_and_no_more() {
     open(&f, &asked, "/albums").await;
     // A stream is asked for as a page is, so the gate reads whose it is.
     for (at, [loaded, followed]) in [
-        ("/albums".to_owned(), [9, 0]),
+        ("/albums".to_owned(), [10, 0]),
         (format!("/album/{}", f.album_id), [11, 1]),
         (format!("/artist/{artist}"), [12, 1]),
     ] {

@@ -35,9 +35,10 @@ use koan_core::db::queries::TrackRow;
 /// (`koan_core::remote::client::COVER_SIZES`). A request is rounded up to
 /// one of these, which bounds what the cache can hold per album.
 pub(crate) const SIZES: [u32; 4] = koan_core::remote::client::COVER_SIZES;
-/// Grid tiles, at 2x: the web UI's and the desktop app's.
+/// Grid tiles, at 2x: the web UI's and the desktop app's. The web UI's
+/// headers and player too, which draw a cover smaller than that.
 pub(crate) const GRID: u32 = 600;
-/// Headers, the player, and link previews.
+/// A cover opened over the page, the apps' headers, and link previews.
 pub(crate) const LARGE: u32 = 1200;
 /// What the warm makes for every album: the desktop's and the web UI's grid,
 /// and the phones' thumbnails. The Apple apps' 1200 is made as asked: a
