@@ -1,0 +1,1 @@
+- **A playlist of thousands opens at once in the web UI.** It drew every track it had, and 3,000 of them held a phone for a second, on the playlist and again on Queue. Both open on the first 150 now, and the rest follows as they are scrolled. Play, Shuffle and Add to queue still take in the whole playlist.

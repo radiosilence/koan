@@ -497,6 +497,16 @@ pub fn playlist_track_ids(conn: &Connection, id: i64) -> Result<Vec<i64>, DbErro
 
 /// The tracks in this playlist, in order, with full metadata.
 pub fn playlist_tracks(conn: &Connection, id: i64) -> Result<Vec<TrackRow>, DbError> {
+    playlist_tracks_part(conn, id, 0, None)
+}
+
+/// The tracks of a playlist from place `from` on, at most `limit` of them.
+pub fn playlist_tracks_part(
+    conn: &Connection,
+    id: i64,
+    from: u32,
+    limit: Option<u32>,
+) -> Result<Vec<TrackRow>, DbError> {
     let mut stmt = conn.prepare(
         "SELECT t.id, t.album_id, t.artist_id, a.name, aa.name, al.title,
                 t.disc, t.track_number, t.title, t.duration_ms, t.path,
@@ -508,10 +518,13 @@ pub fn playlist_tracks(conn: &Connection, id: i64) -> Result<Vec<TrackRow>, DbEr
          LEFT JOIN albums al ON t.album_id = al.id
          LEFT JOIN artists aa ON al.artist_id = aa.id
          WHERE pt.playlist_id = ?1
-         ORDER BY pt.position",
+         ORDER BY pt.position
+         LIMIT ?2 OFFSET ?3",
     )?;
+    // A negative limit is none.
+    let limit = limit.map_or(-1, i64::from);
     let rows = stmt
-        .query_map(params![id], super::tracks::row_to_track_row)?
+        .query_map(params![id, limit, from], super::tracks::row_to_track_row)?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(rows)
 }
