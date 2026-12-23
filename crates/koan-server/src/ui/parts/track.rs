@@ -34,6 +34,10 @@ impl Rows {
         }
     }
 
+    pub(in crate::ui) fn hearts(&self) -> Option<&Hearts> {
+        self.hearts.as_ref()
+    }
+
     /// The row for `t`, with its credit and record under the title.
     pub(in crate::ui) fn row(&self, t: TrackRow, lead: Lead) -> Row {
         Row {

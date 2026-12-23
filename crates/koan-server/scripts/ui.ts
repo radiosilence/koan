@@ -225,14 +225,21 @@ function render({ queue, cur, playing, track, trouble }: Player<UiTrack>) {
 let queueKey = "";
 
 // The rows of the track playing marked, in the library and in the queue.
-function mark() {
+function mark(rows = all("li[data-id]", main())) {
   const { track, cur } = player;
-  for (const li of all("li[data-id]", main())) {
+  for (const li of rows) {
     const queued = li.dataset["q"];
     const on = queued !== undefined ? Number(queued) === cur : !!track && Number(li.dataset["id"]) === track.id;
     li.classList.toggle("playing", on);
   }
 }
+// The pieces of a long list come by themselves, after the page has been drawn.
+new MutationObserver((changes) => {
+  for (const { target, addedNodes } of changes) {
+    if (!(target instanceof Element) || !target.matches("[data-pieces]")) continue;
+    for (const piece of addedNodes) if (piece instanceof Element) mark(all("li[data-id]", piece));
+  }
+}).observe(main(), { childList: true, subtree: true });
 
 // The queue page's list asks the server for the rows of the queue held here
 // whenever the two differ. The list names the queue it was drawn for.
@@ -298,21 +305,24 @@ const shuffle = (a: UiTrack[]) => {
   }
   return a;
 };
-const rowsOf = (el: Element) => all("li[data-id]", el.closest("ol") ?? main());
 
 // The page's list to be played whole: a record's, or a playlist's.
-const LIST = "ol[data-context=album]";
+const LIST = "[data-context=album]";
 const listed = () => all(`${LIST} li[data-id]`, main()).map(trackOf);
 
-// The tracks of a list after those that the page shows, where it shows a part.
-async function restOf(list: HTMLElement | null) {
-  const at = list?.dataset["rest"];
-  if (!at) return [];
+// The tracks of a list after the first `had`, where the page does not have all
+// of them yet. The server is asked for them, since the page stops at what it
+// has as soon as it is left.
+async function restOf(list: HTMLElement | null, had: number) {
+  const at = list?.dataset["others"];
+  if (!at || !list.querySelector("a[data-visit=rest]:not([hidden])")) return [];
+  const first = all("li[data-id]", list).length - all("[data-pieces] li[data-id]", list).length;
   try {
     const r = await fetch(at);
     // A proxy in front may lead to a sign-in page of its own.
     if (!r.ok || r.redirected) throw new Error(r.statusText);
-    return all("li[data-id]", new DOMParser().parseFromString(await r.text(), "text/html")).map(trackOf);
+    const others = all("li[data-id]", new DOMParser().parseFromString(await r.text(), "text/html"));
+    return others.slice(had - first).map(trackOf);
   } catch {
     window.dispatchEvent(new CustomEvent("kit-flash", { detail: { message: "The rest of the list could not be read. Try again.", bad: true } }));
     return null;
@@ -326,7 +336,7 @@ async function playList(tracks: UiTrack[], i: number, list: HTMLElement | null, 
   longest = PART;
   player.play(tracks, i);
   const played = player.queue;
-  const rest = await restOf(list);
+  const rest = await restOf(list, tracks.length);
   if (!rest?.length || player.queue !== played) return;
   if (shuffled) player.follow(shuffle([...played.slice(player.cur + 1), ...rest]));
   else player.append(rest);
@@ -337,7 +347,7 @@ async function queueList(button: Element) {
   if (button.classList.contains("busy")) return;
   const tracks = listed();
   button.classList.add("busy");
-  const rest = await restOf(main().querySelector<HTMLElement>(LIST));
+  const rest = await restOf(main().querySelector<HTMLElement>(LIST), tracks.length);
   button.classList.remove("busy");
   if (rest) player.append([...tracks, ...rest]);
 }
@@ -363,10 +373,10 @@ function act(name: string | undefined, el: Element) {
 function pick(li: HTMLElement) {
   const queued = li.dataset["q"];
   if (queued !== undefined) return player.playAt(Number(queued));
-  const ol = li.closest("ol");
-  if (ol && ol.dataset["context"] === "album") {
-    const rows = rowsOf(li);
-    return playList(rows.map(trackOf), rows.indexOf(li), ol);
+  const list = li.closest<HTMLElement>(LIST);
+  if (list) {
+    const rows = all("li[data-id]", list);
+    return playList(rows.map(trackOf), rows.indexOf(li), list);
   }
   player.playNow([trackOf(li)]);
 }

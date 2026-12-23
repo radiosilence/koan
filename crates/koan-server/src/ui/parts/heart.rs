@@ -7,6 +7,7 @@
 //! replaces them all, so a track listed twice lights up twice.
 
 use std::collections::HashSet;
+use std::hash::{BuildHasher as _, BuildHasherDefault, DefaultHasher};
 
 use askamastar::{post, view};
 use axum::http::StatusCode;
@@ -44,6 +45,13 @@ impl Hearts {
             kind,
             on: on.logged()?,
         })
+    }
+
+    /// Another number once anything is favourited or no longer is.
+    pub(in crate::ui) fn version(&self) -> u64 {
+        let one = |id: &i64| BuildHasherDefault::<DefaultHasher>::default().hash_one(id);
+        // In no order, as they are.
+        self.on.iter().map(one).fold(0, u64::wrapping_add)
     }
 
     pub(in crate::ui) fn of(&self, id: i64) -> Heart {

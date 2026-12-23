@@ -1,7 +1,6 @@
-//! Artists: every artist the filters let through, in their order. A page has
-//! the first of them and grows as it is scrolled, as Albums does.
+//! Artists: every artist the filters let through, in their order.
 
-use askamastar::{Address, Page, view};
+use askamastar::{Page, view};
 use axum::response::Result;
 use koan_core::db::queries::{self, ArtistQuery, ArtistRow};
 use koan_core::shelves;
@@ -9,35 +8,32 @@ use koan_kit_web as kit;
 
 use super::Section;
 use super::artist::Artist;
-use crate::html::Html;
 use crate::ui::cx::Cx;
 use crate::ui::frame::Frame;
 use crate::ui::parts::browse::{self, Browse, Kind, Toolbar, browser};
 use crate::ui::parts::count;
-
-/// Artists on a page as it opens, and how many more each time its end is near.
-const PAGE: u32 = 150;
+use crate::ui::parts::heart::{self, Hearts};
+use crate::ui::parts::pieces::{self, Pieces};
 
 browser! {
-    /// The artists, as a [`Browse`] narrows and orders them, and how many of
-    /// them are shown.
-    Artists at "/artists", #[default(PAGE)] shown: u32
+    /// The artists, as a [`Browse`] narrows and orders them, and whether all
+    /// of them are drawn at once.
+    Artists at "/artists", whole: bool
 }
 
 #[view("artists/page.html")]
 pub(in crate::ui) struct ArtistsPage {
     frame: Frame,
-    /// How many the filters let through, where any is on.
-    found: Option<u64>,
+    /// How many there are, and whether a filter chose them.
+    total: u64,
+    filtered: bool,
     toolbar: Toolbar,
-    artists: Vec<ArtistRow>,
-    /// The link to the page with more of them.
-    more: Option<Html>,
+    artists: Pieces<Vec<ArtistRow>>,
 }
 
 impl ArtistsPage {
-    fn counted(&self, found: &u64) -> String {
-        count(*found, "artist", "artists")
+    fn counted(&self) -> String {
+        count(self.total, "artist", "artists")
     }
 
     fn albums(&self, a: &ArtistRow) -> String {
@@ -50,24 +46,30 @@ impl Page for Artists {
     type View = ArtistsPage;
 
     async fn load(&self, cx: &Cx) -> Result<ArtistsPage> {
-        let browse = Browse::from(self.clone());
-        let (by, shown) = (browse.clone(), self.shown);
+        // The rest of a random order is of the same shuffle.
+        let browse = Browse::from(self.clone()).seeded();
+        let (by, whole) = (browse.clone(), self.whole);
         let read = cx.read(Section::Artists, move |db, cx| {
+            // A filter goes by them, though no row has one.
+            let hearts = Hearts::read(db, &cx.user, heart::Kind::Artist);
+            let library = queries::library_stamp(db)?;
+            let version = pieces::version(library, hearts.as_ref(), ());
             let by = ArtistQuery {
-                limit: Some(shown),
+                limit: pieces::limit(whole),
                 ..by.artists(cx.user.user_id, shelves::now())
             };
             let (artists, total) = queries::list_artists_counted(db, &by)?;
-            Ok((artists, total, browse::options(&cx.ui, db)))
+            let options = browse::options(&cx.ui, db, library);
+            Ok((artists, total, version, options))
         });
-        let (artists, total, options) = read.await?;
-        let further = || self.clone().shown(shown.saturating_add(PAGE)).more();
+        let (artists, total, version, options) = read.await?;
+        let all: Self = browse.clone().into();
         Ok(ArtistsPage {
             frame: Frame::of(cx, Section::Artists, "Artists"),
-            found: browse.filtered().then_some(total),
+            total,
+            filtered: browse.filtered(),
             toolbar: Toolbar::of::<Self>(browse, Kind::Artists, options),
-            artists,
-            more: (u64::from(shown) < total).then(further),
+            artists: Pieces::of(artists, total, &all.whole(true), version, |artists| artists),
         })
     }
 }

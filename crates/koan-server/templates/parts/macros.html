@@ -15,6 +15,6 @@
 {#- A page's heading over a record, artist or playlist: what it is, its name, and a line under it. -#}
 {% macro kicker(what) %}<p class="m-0 text-fine text-muted lowercase">{{ what }}</p>{% endmacro %}
 
-{#- The end of a list that has more in it than is drawn: the link to the page with more of it, which is followed as it comes near. -#}
-{% macro more(link) %}{% if let Some(link) = link %}
-<p class="mt-5"><a class="lowercase"{{ link }}>More</a></p>{% endif %}{% endmacro %}
+{#- The link to the whole of a list that is drawn in pieces, which is hidden once all of it is there. -#}
+{% macro rest(link, all) %}{% if let Some(link) = link %}
+<a class="mt-5 inline-flex min-h-11 items-center lowercase"{{ link }}>All {{ all }}</a>{% endif %}{% endmacro %}

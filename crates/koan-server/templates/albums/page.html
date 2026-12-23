@@ -1,9 +1,11 @@
 {% extends "frame.html" %}
+{% import "parts/macros.html" as m %}
 {% block main %}
-<h1>Albums</h1>{% if let Some(found) = found %}<p class="mt-0 mb-3.5 text-muted">{{ self.counted(found) }}</p>{% endif %}{{ toolbar }}
-{%- if parts.is_empty() %}
+<h1>Albums</h1>{% if filtered %}<p class="mt-0 mb-3.5 text-muted">{{ self.counted() }}</p>{% endif %}{{ toolbar }}
+{%- if albums.is_empty() %}
 {{ kit::Empty::new("No albums match.").icon(crate::icon::ALBUM) }}
 {%- else %}
-<div class="tiles in-parts">{% for part in parts %}<div class="part">{{ part }}</div>{% endfor %}{% if let Some(rest) = rest %}<div id="rest" data-ignore-morph data-after="{{ rest.after }}" data-rest="{{ rest }}"></div>{% endif %}</div>
+<div class="in-pieces">{% for piece in albums.first %}<div class="tile-piece">{{ piece }}</div>{% endfor %}<div{{ askamastar::rest(pieces::REST) }}>{% for piece in albums.others %}<div class="tile-piece">{{ piece }}</div>{% endfor %}</div></div>
+{%- call m::rest(albums.rest, self.counted()) %}{% endcall %}
 {%- endif %}
 {% endblock %}

@@ -11,6 +11,7 @@ pub(super) mod browse;
 pub(super) mod covers;
 pub(super) mod credit;
 pub(super) mod heart;
+pub(super) mod pieces;
 pub(super) mod share;
 pub(super) mod shelf;
 pub(super) mod tile;

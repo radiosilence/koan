@@ -1,7 +1,7 @@
 //! A playlist, laid out like a record so its rows play and queue the same
 //! way: the account's own, or anyone's public one.
 
-use askamastar::{Address, Page, get, view};
+use askamastar::{Page, get, view};
 use axum::response::Result;
 use koan_core::db::connection::DbError;
 use koan_core::db::queries::{self, PlaylistRow};
@@ -10,34 +10,30 @@ use rusqlite::Connection;
 
 use super::{Refusal, Section};
 use crate::covers::LARGE;
-use crate::html::Html;
 use crate::share::duration;
 use crate::ui::cx::Cx;
 use crate::ui::frame::Frame;
 use crate::ui::media::Cover;
+use crate::ui::parts::pieces::{self, Pieces};
 use crate::ui::parts::track::{Lead, Row, Rows};
 use crate::ui::parts::{count, covers};
-
-/// How many tracks a playlist opens with, and how many more follow as its end
-/// comes near.
-const PAGE: u32 = 150;
 
 #[get("/playlist/{id}")]
 pub(in crate::ui) struct Playlist {
     id: i64,
-    #[default(PAGE)]
-    shown: u32,
+    /// Whether all of its tracks are drawn at once.
+    whole: bool,
 }
 
-/// The tracks after those that the page shows, for the player to queue.
-#[get("/ui/playlist/{id}/rest")]
-pub(in crate::ui) struct Rest {
+/// The tracks after those that the page opens with, for the player to queue
+/// where it is asked to before they are on the page.
+#[get("/ui/playlist/{id}/others")]
+pub(in crate::ui) struct Others {
     id: i64,
-    from: u32,
 }
 
-#[view("playlist/rest.html")]
-pub(in crate::ui) struct RestRows {
+#[view("playlist/others.html")]
+pub(in crate::ui) struct OtherRows {
     rows: Vec<Row>,
 }
 
@@ -47,20 +43,20 @@ pub(in crate::ui) struct PlaylistPage {
     list: PlaylistRow,
     /// Its first record's.
     cover: Option<Cover>,
-    rows: Vec<Row>,
-    /// Those that are not shown, where there are any.
-    rest: Option<Rest>,
-    /// The link to the page with more of them.
-    more: Option<Html>,
+    tracks: Pieces<Vec<Row>>,
 }
 
 impl PlaylistPage {
+    fn counted(&self) -> String {
+        count(self.list.track_count.unsigned_abs(), "track", "tracks")
+    }
+
     /// Whose it is, how many tracks it has and how long they last.
     fn detail(&self) -> String {
         let owner = self.list.owner.clone().filter(|o| !o.is_empty());
-        let tracks = count(self.list.track_count.unsigned_abs(), "track", "tracks");
         let length = duration(Some(self.list.duration_ms));
-        let said: Vec<String> = owner.into_iter().chain([tracks, length]).collect();
+        let said = owner.into_iter().chain([self.counted(), length]);
+        let said: Vec<String> = said.collect();
         said.join(" · ")
     }
 
@@ -74,28 +70,28 @@ impl Page for Playlist {
     type View = PlaylistPage;
 
     async fn load(&self, cx: &Cx) -> Result<PlaylistPage> {
-        let (id, shown) = (self.id, self.shown);
+        let (id, whole) = (self.id, self.whole);
         let read = cx.read(Section::Playlists, move |db, cx| {
             let Some(list) = readable(db, cx, id)? else {
                 return Ok(None);
             };
-            let tracks = queries::playlist_tracks_part(db, id, 0, Some(shown))?;
+            let tracks = queries::playlist_tracks_part(db, id, 0, pieces::limit(whole))?;
             let rows = Rows::read(db, &cx.user, &tracks);
+            let library = queries::library_stamp(db)?;
+            let version = pieces::version(library, rows.hearts(), list.revision);
             let first = tracks.iter().find_map(|t| t.album_id);
             let cover = first.map(|a| rows.versions.cover(a, LARGE));
-            Ok(Some((list, cover, rows.numbered(tracks, 1))))
+            Ok(Some((list, version, cover, rows.numbered(tracks, 1))))
         });
         let found = read.await?;
-        let (list, cover, rows) =
+        let (list, version, cover, rows) =
             found.ok_or_else(|| cx.refuse(Section::Playlists, Refusal::NotFound))?;
-        let part = list.track_count > i64::from(shown);
+        let (total, all) = (list.track_count.unsigned_abs(), Self::at(id).whole(true));
         Ok(PlaylistPage {
             frame: Frame::of(cx, Section::Playlists, list.name.as_str()),
             list,
             cover,
-            rows,
-            rest: part.then(|| Rest::at(id).from(shown)),
-            more: part.then(|| Self::at(id).shown(shown.saturating_add(PAGE)).more()),
+            tracks: Pieces::of(rows, total, &all, version, |rows| rows),
         })
     }
 }
@@ -106,27 +102,27 @@ fn readable(db: &Connection, cx: &Cx, id: i64) -> Result<Option<PlaylistRow>, Db
     Ok(queries::get_playlist(db, id)?.filter(|p| p.readable_by(me)))
 }
 
-pub(in crate::ui) async fn rest(cx: Cx, Rest { id, from }: Rest) -> Result<RestRows> {
+pub(in crate::ui) async fn others(cx: Cx, Others { id }: Others) -> Result<OtherRows> {
     let read = cx.read(Section::Playlists, move |db, cx| {
         if readable(db, cx, id)?.is_none() {
             return Ok(None);
         }
-        let tracks = queries::playlist_tracks_part(db, id, from, None)?;
+        let tracks = queries::playlist_tracks_part(db, id, pieces::SHOWN, None)?;
         let rows = Rows::read(db, &cx.user, &tracks);
         let bare = tracks.into_iter().map(|t| rows.row(t, Lead::Bare));
         Ok(Some(bare.collect()))
     });
     let found = read.await?;
     let rows = found.ok_or_else(|| cx.refuse(Section::Playlists, Refusal::NotFound))?;
-    Ok(RestRows { rows })
+    Ok(OtherRows { rows })
 }
 
 #[cfg(test)]
 mod tests {
     use crate::ui::fixture::*;
 
-    /// A long playlist opens on its first tracks and leads to more, and the
-    /// player is given the others.
+    /// A long playlist opens on its first tracks and leads to all of them, and
+    /// the player is given the others.
     #[tokio::test]
     async fn a_long_playlist_has_its_first_tracks_and_says_where_the_rest_are() {
         let f = setup(true);
@@ -144,25 +140,26 @@ mod tests {
             send(&f.app, authed(&f.state, &at).body(Body::empty()).unwrap()).await
         };
         let r = get(format!("/playlist/{long}")).await;
-        assert_eq!(r.body.matches("data-id=\"").count(), 150);
+        assert_eq!(r.body.matches("data-id=\"").count(), 72);
         assert!(r.body.contains("200 tracks"));
-        let rest = format!("/ui/playlist/{long}/rest?from=150");
-        assert!(r.body.contains(&format!("data-rest=\"{rest}\"")));
+        let whole = format!("/playlist/{long}?whole=true");
         assert!(
             r.body
-                .contains(&format!("href=\"/playlist/{long}?shown=300\""))
+                .contains(&format!("href=\"{whole}\" data-visit=\"rest\""))
         );
+        let others = format!("/ui/playlist/{long}/others");
+        assert!(r.body.contains(&format!("data-others=\"{others}\"")));
 
-        let r = get(rest).await;
+        let r = get(others).await;
         assert_eq!(r.status, StatusCode::OK);
-        assert_eq!(r.body.matches("data-id=\"").count(), 50);
+        assert_eq!(r.body.matches("data-id=\"").count(), 128);
         assert!(r.body.contains("data-src=\"") && !r.body.contains("<button"));
 
-        let r = get(format!("/playlist/{long}?shown=300")).await;
+        let r = get(whole).await;
         assert_eq!(r.body.matches("data-id=\"").count(), 200);
-        assert!(!r.body.contains("data-rest") && !r.body.contains("data-visit=\"more\""));
+        assert!(!r.body.contains("data-visit=\"rest\""));
 
-        let r = get(format!("/ui/playlist/{theirs}/rest?from=0")).await;
+        let r = get(format!("/ui/playlist/{theirs}/others")).await;
         assert_eq!(r.status, StatusCode::NOT_FOUND);
         assert!(!r.body.contains("data-src=\""));
     }

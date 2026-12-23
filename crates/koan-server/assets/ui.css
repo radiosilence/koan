@@ -364,6 +364,9 @@
   .h-\[calc\(var\(--bar-h\)\+env\(safe-area-inset-bottom\)\)\] {
     height: calc(var(--bar-h) + env(safe-area-inset-bottom));
   }
+  .min-h-11 {
+    min-height: calc(var(--spacing) * 11);
+  }
   .w-\(--side-w\) {
     width: var(--side-w);
   }
@@ -1622,11 +1625,16 @@
   .panel :is(.code, .panel) {
     background-color: var(--bg);
   }
-  .panel > :first-child {
-    margin-top: 0px;
+  .panel, .prose {
+    margin-trim: block;
   }
-  .panel > :last-child {
-    margin-bottom: 0px;
+  @supports not (margin-trim: block) {
+    :is(.panel, .prose) > :first-child {
+      margin-top: 0px;
+    }
+    :is(.panel, .prose) > :last-child {
+      margin-bottom: 0px;
+    }
   }
   article.card.edge-warn {
     border-left-style: var(--tw-border-style);
@@ -2003,12 +2011,10 @@
   ul.list {
     margin: 0px;
     list-style-type: square;
-    :where(& > :not(:last-child)) {
-      --tw-space-y-reverse: 0;
-      margin-block-start: calc(var(--spacing) * var(--tw-space-y-reverse));
-      margin-block-end: calc(var(--spacing) * calc(1 - var(--tw-space-y-reverse)));
-    }
     padding-inline-start: 2ch;
+  }
+  ul.list > li:not(:last-child) {
+    margin-bottom: var(--spacing);
   }
   ul.list > li {
     overflow-wrap: anywhere;
@@ -2027,12 +2033,6 @@
   }
   .prose {
     overflow-wrap: anywhere;
-  }
-  .prose > :first-child {
-    margin-top: 0px;
-  }
-  .prose > :last-child {
-    margin-bottom: 0px;
   }
   .prose :is(h1, h2, h3, h4, h5, h6) {
     margin-top: 1.5em;
@@ -2140,9 +2140,9 @@
   table.dense :is(th, td) {
     padding-block: var(--spacing);
     padding-right: calc(var(--spacing) * 4);
-    &:last-child {
-      padding-right: 0px;
-    }
+  }
+  table.dense th:last-child, table.dense td:last-child {
+    padding-right: 0px;
   }
   table.dense .num {
     text-align: right;
@@ -3673,38 +3673,47 @@
     column-gap: 18px;
     row-gap: 22px;
   }
-  @media (width < 721px) {
-    .in-parts, .in-parts > #rest {
-      display: block;
+  .in-pieces {
+    container-type: inline-size;
+  }
+  .in-pieces > #rest > * {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto calc(24 * var(--row));
+  }
+  .row-piece {
+    --row: calc(1lh + 20px);
+  }
+  .tracks.row-piece {
+    --row: calc(var(--control-height) + 8px);
+    @media (pointer: coarse) {
+      --row: 52px;
     }
   }
-  @media (width >= 721px) {
-    .in-parts > #rest {
-      display: contents;
+  .tile-piece {
+    --cols: 2;
+    margin-bottom: 22px;
+    display: grid;
+    grid-template-columns: repeat(var(--cols),minmax(0,1fr));
+    column-gap: 18px;
+    row-gap: 22px;
+    @container (width >= 516px) {
+      --cols: 3;
+    }
+    @container (width >= 694px) {
+      --cols: 4;
+    }
+    @container (width >= 1020px) {
+      --cols: 6;
+    }
+    @container (width >= 1360px) {
+      --cols: 8;
+    }
+    @container (width >= 2040px) {
+      --cols: 12;
     }
   }
-  @media (width < 721px) {
-    .in-parts .part {
-      margin-bottom: 22px;
-      display: grid;
-      grid-template-columns: repeat(auto-fill,minmax(160px,1fr));
-      column-gap: 18px;
-      row-gap: 22px;
-    }
-  }
-  @media (width >= 721px) {
-    .in-parts .part {
-      display: contents;
-    }
-  }
-  @media (width < 721px) {
-    .in-parts > #rest > .part {
-      content-visibility: auto;
-      contain-intrinsic-block-size: auto var(--part);
-    }
-  }
-  .in-parts .part.waits {
-    min-height: var(--part);
+  .in-pieces > #rest > .tile-piece {
+    contain-intrinsic-block-size: auto calc(24 / var(--cols) * ((100cqi + 18px) / var(--cols) + 53.3px) - 22px);
   }
   .reviews {
     margin: 0px;
@@ -3969,11 +3978,6 @@
   syntax: "*";
   inherits: false;
 }
-@property --tw-space-y-reverse {
-  syntax: "*";
-  inherits: false;
-  initial-value: 0;
-}
 @property --tw-duration {
   syntax: "*";
   inherits: false;
@@ -4042,7 +4046,6 @@
       --tw-drop-shadow-size: initial;
       --tw-outline-style: solid;
       --tw-leading: initial;
-      --tw-space-y-reverse: 0;
       --tw-duration: initial;
       --tw-ease: initial;
       --tw-translate-x: 0;

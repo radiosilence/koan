@@ -3,6 +3,7 @@
 
 use askamastar::{Address, Page, view};
 use axum::response::Result;
+use koan_core::db::queries;
 use koan_core::shelves;
 use koan_kit_web as kit;
 
@@ -50,7 +51,8 @@ impl Page for Tracks {
             let total = listing.count(db)?;
             let tracks = listing.page(db, PAGE, first)?;
             let rows = Rows::read(db, &cx.user, &tracks).numbered(tracks, first as usize + 1);
-            Ok((total, rows, browse::options(&cx.ui, db)))
+            let options = browse::options(&cx.ui, db, queries::library_stamp(db)?);
+            Ok((total, rows, options))
         });
         let (total, rows, options) = read.await?;
         let page = |n| self.clone().page(n);

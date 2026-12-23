@@ -5,7 +5,7 @@ use std::sync::{Arc, PoisonError};
 
 use askamastar::{Address, view};
 use koan_core::db::connection::DbError;
-use koan_core::db::queries;
+use koan_core::db::queries::{self, LibraryStamp};
 use koan_kit_web as kit;
 use rusqlite::Connection;
 
@@ -19,12 +19,12 @@ const GENRES_OFFERED: u32 = 80;
 /// The codecs and genres the filters offer.
 pub(in crate::ui) type Options = Arc<(Vec<String>, Vec<String>)>;
 
-/// The filter options, read again only when the library has moved
-/// (`library_stamp`): counting genres reads every track. Read outside the
-/// lock, and a failed read is shown as no options and not kept.
-pub(in crate::ui) fn options(s: &UiState, conn: &Connection) -> Options {
+/// The filter options, read again only when the library has moved: counting
+/// genres reads every track. Read outside the lock, and a failed read is shown
+/// as no options and not kept.
+pub(in crate::ui) fn options(s: &UiState, conn: &Connection, library: LibraryStamp) -> Options {
     let read = || -> Result<Options, DbError> {
-        let stamp = queries::library_stamp(conn)?.key();
+        let stamp = library.key();
         let held = s.options.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((at, options)) = held.as_ref()
             && *at == stamp
