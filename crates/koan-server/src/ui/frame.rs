@@ -26,7 +26,8 @@ use super::page::recently_played::RecentlyPlayed;
 use super::page::search::Search;
 use super::page::tracks::Tracks;
 use super::parts::{Scrub, Transport};
-use super::sign_in::{ProxyRenew, Renew, SignOut};
+use super::sign_in::proxy::ProxyRenew;
+use super::sign_in::session::{Renew, SignOut};
 use super::{UiState, is_admin};
 use crate::auth::AuthUser;
 

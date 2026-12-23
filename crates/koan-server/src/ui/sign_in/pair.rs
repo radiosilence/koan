@@ -14,7 +14,8 @@ use axum::response::Response;
 use askama::Template;
 use koan_kit_web as kit;
 
-use super::{SignOut, cross_site, framed, same_origin};
+use super::session::SignOut;
+use super::{cross_site, framed, same_origin};
 use crate::auth::AuthUser;
 use crate::html::Render;
 use crate::share::blocking;

@@ -9,7 +9,8 @@ use axum::response::Response;
 use koan_kit_web as kit;
 use serde::Deserialize;
 
-use super::{cross_site, framed, local_path, same_origin, signed_in};
+use super::session::signed_in;
+use super::{cross_site, framed, local_path, same_origin};
 use crate::auth::routes::{Answer, ClientIp, finish_second};
 use crate::html::Render;
 use crate::ui::{Logged, UiState, encode, open, paths};

@@ -40,7 +40,7 @@ mod sign_in;
 
 pub(crate) use assets::icons;
 pub use oauth::RESOURCE_METADATA;
-pub use sign_in::ProxyAuth;
+pub use sign_in::proxy::ProxyAuth;
 pub use sign_in::setup::SetupGate;
 
 use std::sync::Arc;
@@ -302,17 +302,17 @@ fn is_navigation(req: &Request) -> bool {
 /// one account lets no session through.
 async fn gate(State(s): State<UiState>, mut req: Request, next: Next) -> Response {
     let user = if s.auth_enabled {
-        let vouched = sign_in::vouched(&s, req.headers(), req.extensions());
-        if vouched == sign_in::Vouch::Unusable {
-            return sign_in::unusable_header(&s);
+        let vouched = sign_in::proxy::vouched(&s, req.headers(), req.extensions());
+        if vouched == sign_in::proxy::Vouch::Unusable {
+            return sign_in::proxy::unusable_header(&s);
         }
         let claims = cookie(req.headers(), "koan_access")
             .and_then(|t| auth::validate_access_token(&s.auth.public_pem, t).ok());
         match (claims, vouched) {
-            (Some(claims), sign_in::Vouch::Absent) => {
+            (Some(claims), sign_in::proxy::Vouch::Absent) => {
                 crate::auth::current_user(&s.pool, claims).await
             }
-            (Some(claims), sign_in::Vouch::Named(name)) if name == claims.username => {
+            (Some(claims), sign_in::proxy::Vouch::Named(name)) if name == claims.username => {
                 crate::auth::current_user(&s.pool, claims).await
             }
             _ => None,

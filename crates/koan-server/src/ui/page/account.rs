@@ -16,7 +16,7 @@ use super::users::Users;
 use crate::auth::AuthUser;
 use crate::ui::cx::Cx;
 use crate::ui::frame::Frame;
-use crate::ui::sign_in::SignOut;
+use crate::ui::sign_in::session::SignOut;
 use crate::ui::{Logged, is_admin};
 
 pub(in crate::ui) mod app_passwords;
