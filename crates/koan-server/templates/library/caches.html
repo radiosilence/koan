@@ -1,2 +1,16 @@
-{#- The Library page's caches section, for an admin: what the server keeps beside the library. -#}
-<h2 class="section-title">Caches</h2>{{ status }}
+{#- What the server keeps beside the library. -#}
+<div id="caches">
+<h3>Covers</h3><p class="mt-0 mb-3.5 text-muted">{{ self.bytes(covers.bytes) }} of {{ self.bytes(covers.budget) }}, in {{ covers.covers() }} covers{% if covers.misses() > 0 %}, {{ covers.misses() }} of them remembered as having no art{% endif %}.</p>
+{{ self.pairs() }}
+{%- if let Some((done, total)) = self.progress() %}{{ kit::Meter::new(done, total).label("Warm progress").class("mb-2 max-w-form") }}<p class="text-muted text-control" role="status">{{ done }} of {{ total }} records</p>{% endif %}
+<div class="mb-2 flex flex-wrap items-center gap-2">
+{%- if let Some(warm) = self.warm() %}{{ warm }}{% endif -%}
+{%- if let Some(clear) = self.clear() %}{{ clear }}{% endif -%}
+</div>
+{%- if let Some(d) = downloads %}
+<h3>Downloads</h3><p class="mt-0 mb-3.5 text-muted">{{ d.used }}{% if let Some(limit) = d.limit %} of {{ limit }}{% endif %}, {{ d.tracks }} tracks from the server this one syncs from.</p>
+{%- endif %}
+{%- if let Some(l) = library %}
+<h3>Library</h3><p class="mt-0 mb-3.5 text-muted">{{ l.total_tracks }} tracks, {{ l.total_albums }} records, {{ l.total_artists }} artists.{% if let Some(scan) = scan %} Last scan {{ scan }}.{% endif %}</p>
+{%- endif %}
+</div>

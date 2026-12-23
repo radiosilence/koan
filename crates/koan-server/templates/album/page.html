@@ -1,7 +1,12 @@
-{%- import "parts/macros.html" as m -%}
-<header class="hero"><button type="button" class="hero-cover border-0 bg-transparent p-0" commandfor="{{ self.viewer_id() }}" command="show-modal" aria-label="Show the cover">{{ kit::Artwork::new(cover.as_str()).size(self.size()).class("size-full") }}</button>{{ self.viewer() }}
-<div class="min-w-0 flex-1"><h1 class="mb-1 normal-case">{{ album.title }}</h1><p class="mt-0 mb-3.5 text-muted wrap-anywhere">{{ credit }}{% for part in sub %} · {{ part }}{% endfor %}</p>
+{#- A record: its cover, credit and tracks, disc by disc, then what has been written about it. -#}
+{% extends "frame.html" %}
+{% import "parts/macros.html" as m %}
+{% block main %}
+<header class="hero"><button type="button" class="hero-cover border-0 bg-transparent p-0" commandfor="{{ self.viewer_id() }}" command="show-modal" aria-label="Show the cover">{{ kit::Artwork::new(cover.to_string()).size(LARGE).class("size-full") }}</button>{{ self.viewer() }}
+<div class="min-w-0 flex-1"><h1 class="mb-1 normal-case">{{ album.title }}</h1><p class="mt-0 mb-3.5 text-muted wrap-anywhere">{{ credit }} · {{ self.detail() }}</p>
 <div class="flex flex-wrap items-center gap-2">{% call m::play_buttons(true) %}{% endcall %}
-{%- if share.is_some() %}{{ self.share_button() }}{% endif %}{{ heart }}</div>{% if let Some(region) = share %}{{ region }}{% endif %}</div></header>
-<ol class="tracks" data-context="album">{% for (disc, row) in rows %}{% if let Some(disc) = disc %}<li class="disc">Disc {{ disc }}</li>{% endif %}{{ row }}{% endfor %}</ol>
+{%- if share.is_some() %}{{ kit::Button::standard("Share").post(ShareAlbum::at(album.id)) }}{% endif %}
+{%- if let Some(heart) = heart %}{{ heart.button() }}{% endif %}</div>{% if let Some(share) = share %}{{ share }}{% endif %}</div></header>
+<ol class="tracks" data-context="album">{% for placed in rows %}{% if let Some(disc) = placed.disc %}<li class="disc">Disc {{ disc }}</li>{% endif %}{{ placed.row }}{% endfor %}</ol>
 {{ about }}
+{% endblock %}

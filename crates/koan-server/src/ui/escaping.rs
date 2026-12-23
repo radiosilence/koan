@@ -171,9 +171,11 @@ async fn every_answer_escapes_what_people_and_servers_control_exactly_once() {
                 found.push(format!("{url} {how}: the hostile text is missing"));
             }
         }
-        let signals = serde_json::json!({ "url": url }).to_string();
-        let live = format!("/ui/live?datastar={}", enc(&signals));
-        let (_, answer) = send(&f.app, request("GET", &live, true, ""), WAIT).await;
+        // As a tab left open across a restart asks, which is sent it whole.
+        let mut followed = request("GET", url, true, "");
+        let stale = header::HeaderValue::from_static("stale");
+        followed.headers_mut().insert("last-event-id", stale);
+        let (_, answer) = send(&f.app, followed, WAIT).await;
         found.extend(
             guard
                 .problems(&answer)

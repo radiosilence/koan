@@ -95,6 +95,6 @@ mod tests {
             authed(&f.state, "/library").body(Body::empty()).unwrap(),
         )
         .await;
-        assert!(r.body.contains("href=\"favourites\"") && r.body.contains("href=\"playlists\""));
+        assert!(r.body.contains("href=\"/favourites\"") && r.body.contains("href=\"/playlists\""));
     }
 }

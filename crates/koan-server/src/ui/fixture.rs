@@ -154,6 +154,12 @@ impl Reply {
             .collect()
     }
 
+    /// What the page's `<body>`, or the first element with it, has as `name`.
+    pub(in crate::ui) fn attribute(&self, name: &str) -> Option<&str> {
+        let (_, rest) = self.body.split_once(&format!(" {name}=\""))?;
+        rest.split_once('"').map(|(value, _)| value)
+    }
+
     /// The value of a cookie this reply set.
     pub(in crate::ui) fn cookie(&self, name: &str) -> String {
         self.cookies()
@@ -199,6 +205,17 @@ pub(in crate::ui) fn authed(state: &AuthRouteState, uri: &str) -> axum::http::re
         header::COOKIE,
         format!("koan_access={}", access_token(state)),
     )
+}
+
+/// What a browser just given `page`, at `uri`, asks its changes with.
+pub(in crate::ui) fn following(state: &AuthRouteState, uri: &str, page: &Reply) -> Request<Body> {
+    let said = |name| page.attribute(name).unwrap_or_default();
+    authed(state, uri)
+        .header("datastar-request", "true")
+        .header("last-event-id", said("data-seen"))
+        .header("askamastar-ticket", said("data-ticket"))
+        .body(Body::empty())
+        .unwrap()
 }
 
 /// The `data-id`s of the track rows on a page, in order.

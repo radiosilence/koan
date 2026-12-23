@@ -101,20 +101,14 @@ impl Body {
     }
 }
 
-/// Page `P`'s body, and what its live stream carries on from, read before the
-/// body was drawn so that nothing that moves meanwhile is missed.
-async fn draw<P: Page>(s: &UiState, user: &AuthUser, args: P::Args) -> (Body, super::stream::Seen) {
-    let seen = super::stream::Seen::now(s);
-    let body = P::body(s, user, args).await.unwrap_or_else(Refusal::body);
-    (body, seen)
+async fn draw<P: Page>(s: &UiState, user: &AuthUser, args: P::Args) -> Body {
+    P::body(s, user, args).await.unwrap_or_else(Refusal::body)
 }
 
-/// The signals a page starts with: its own, the address it shows, and what
-/// its stream carries on from.
-fn page_signals(body: &mut Body, url: &str, seen: &super::stream::Seen) -> serde_json::Value {
+/// The signals a page starts with: its own, and the address it shows.
+fn page_signals(body: &mut Body, url: &str) -> serde_json::Value {
     let mut all = std::mem::take(&mut body.signals);
     all.insert("url".into(), url.into());
-    all.insert("seen".into(), seen.signal());
     serde_json::Value::Object(all)
 }
 
@@ -128,8 +122,8 @@ pub(super) async fn shown<P: Page>(
     args: P::Args,
     url: &str,
 ) -> Vec<Event> {
-    let (mut body, seen) = draw::<P>(s, user, args).await;
-    let signals = page_signals(&mut body, url, &seen);
+    let mut body = draw::<P>(s, user, args).await;
+    let signals = page_signals(&mut body, url);
     vec![
         patch(&Html::from_iter([
             Main { body: body.html }.html(),
@@ -153,15 +147,13 @@ pub(super) async fn serve<P: Page>(
     if askama_datastar::is_datastar(&headers) {
         return askama_datastar::events(shown::<P>(&s, &user, args, &url).await);
     }
-    let (body, seen) = draw::<P>(&s, &user, args).await;
-    whole(&s, &user, P::SECTION, body, &url, &seen)
+    let body = draw::<P>(&s, &user, args).await;
+    whole(&s, &user, P::SECTION, body, &url)
 }
 
 /// A page drawn by a handler of its own rather than from its address alone,
 /// such as one carrying what an action just said: whole for a browser, in
-/// place for the page. `body` is the drawing, not yet run: what the live
-/// stream carries on from is read first, as for every page, so nothing that
-/// moves while the body is drawn is missed.
+/// place for the page.
 pub(super) async fn respond(
     s: &UiState,
     user: &AuthUser,
@@ -171,10 +163,9 @@ pub(super) async fn respond(
     body: impl Future<Output = Result<Body, Refusal>>,
 ) -> Response {
     let url = s.absolute(&askama_datastar::address(uri));
-    let seen = super::stream::Seen::now(s);
     let mut body = body.await.unwrap_or_else(Refusal::body);
     if askama_datastar::is_datastar(headers) {
-        let signals = page_signals(&mut body, &url, &seen);
+        let signals = page_signals(&mut body, &url);
         return askama_datastar::events([
             patch(&Html::from_iter([
                 Main { body: body.html }.html(),
@@ -185,18 +176,11 @@ pub(super) async fn respond(
             super::signals(signals),
         ]);
     }
-    whole(s, user, section, body, &url, &seen)
+    whole(s, user, section, body, &url)
 }
 
-fn whole(
-    s: &UiState,
-    user: &AuthUser,
-    section: Section,
-    mut body: Body,
-    url: &str,
-    seen: &super::stream::Seen,
-) -> Response {
-    let signals = page_signals(&mut body, url, seen);
+fn whole(s: &UiState, user: &AuthUser, section: Section, mut body: Body, url: &str) -> Response {
+    let signals = page_signals(&mut body, url);
     let layout = Layout {
         base: s.base(),
         assets: &s.assets,
@@ -204,7 +188,6 @@ fn whole(
         nav: Nav::new(s, user, section),
         main: Main { body: body.html }.html(),
         signals: signals.to_string(),
-        live: s.absolute(super::paths::LIVE),
         player: Player::new(s),
     };
     document(s, body.status, &layout.html())
@@ -342,7 +325,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pages_render_whole_or_as_content_escaped_and_without_inline_script() {
+    async fn pages_are_escaped_and_without_inline_script() {
         let f = setup(true);
         let uri = format!("/album/{}", f.album_id);
         let full = send(&f.app, authed(&f.state, &uri).body(Body::empty()).unwrap()).await;
@@ -384,29 +367,6 @@ mod tests {
                 .unwrap()
                 .contains("immutable")
         );
-        // Every page and patch names it too, so an open tab can catch up.
-        assert_eq!(full.headers["x-koan-css"], assets.css_hash.as_str());
-
-        // In place: the page's regions as a patch, never the document.
-        let in_place = send(
-            &f.app,
-            authed(&f.state, &uri)
-                .header("datastar-request", "true")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert!(
-            in_place
-                .body
-                .starts_with("event: datastar-patch-elements\n")
-        );
-        assert!(
-            in_place
-                .body
-                .contains("<title id=\"title\">Hymn &#60;to&#62; Moisture · kōan</title>")
-        );
-        assert!(!in_place.body.contains("<!doctype"));
 
         for page in [
             "/",

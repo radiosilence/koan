@@ -8,9 +8,8 @@
 //! the shell, and the player in it, stays. Playback happens in the browser,
 //! streaming from `/ui/stream`: a headless server has no speakers.
 //!
-//! A page with parts that change on their own has a live stream
-//! ([`stream`]), which sends a region only when it differs from what it last
-//! sent. Markup comes from templates and the kit's components alone, so
+//! What changes on its own is a part of its page, read, drawn and sent again
+//! alone ([`live`]). Markup comes from templates and the kit's components alone, so
 //! every value is escaped exactly once, where a template writes it; every
 //! address comes from [`paths`].
 //!
@@ -32,13 +31,13 @@ mod escaping;
 mod fixture;
 mod frame;
 mod layout;
+mod live;
 mod media;
 mod oauth;
 mod page;
 mod parts;
 pub(crate) mod paths;
 mod sign_in;
-mod stream;
 
 pub(crate) use assets::icons;
 pub use oauth::RESOURCE_METADATA;
@@ -47,7 +46,7 @@ pub use sign_in::setup::SetupGate;
 
 use std::sync::Arc;
 
-use askamastar::RouterExt as _;
+use askamastar::{RouterExt as _, Topics};
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, Version, header};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
@@ -88,8 +87,8 @@ pub struct UiState {
     proxy_auth: Option<ProxyAuth>,
     /// GraphQL's background jobs, which a rescan started here joins.
     jobs: crate::graphql::jobs::JobRegistry,
-    /// This process, as the `seen` a page carries names it.
-    boot: stream::Boot,
+    /// What changes on its own, for the parts of open pages that show it.
+    topics: Topics<live::Topic>,
     assets: Arc<assets::Assets>,
 }
 
@@ -111,12 +110,6 @@ impl UiState {
     fn absolute(&self, path: &str) -> String {
         format!("{}{}", self.base(), path.trim_start_matches('/'))
     }
-
-    /// The route an address the address bar shows names, the base path off.
-    fn route<'a>(&self, address: &'a str) -> &'a str {
-        let base = crate::base::path_of(self.server_url.as_deref());
-        address.strip_prefix(base.as_str()).unwrap_or(address)
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -132,7 +125,7 @@ pub(crate) fn router(
     jobs: crate::graphql::jobs::JobRegistry,
 ) -> axum::Router {
     let path = crate::base::path_of(server_url.as_deref());
-    routes(UiState {
+    let ui = UiState {
         pool,
         covers,
         options: Arc::default(),
@@ -144,9 +137,11 @@ pub(crate) fn router(
         redirect_hosts: Arc::new(redirect_hosts),
         proxy_auth,
         jobs,
-        boot: stream::Boot::new(),
+        topics: Topics::default(),
         assets: Arc::new(assets::Assets::under(&path)),
-    })
+    };
+    tokio::spawn(live::tell(&ui));
+    routes(ui)
 }
 
 /// Every route the UI answers, in one place: the pages, the live stream, and
@@ -164,20 +159,20 @@ fn routes(state: UiState) -> axum::Router {
     let pages = axum::Router::new()
         .page::<albums::Home>()
         .page::<albums::Albums>()
+        .page::<album::Album>()
         .page::<artists::Artists>()
+        .page::<artist::Artist>()
         .page::<tracks::Tracks>()
         .page::<properties::Properties>()
         .page::<playlists::Playlists>()
         .page::<playlist::Playlist>()
         .page::<search::Search>()
+        .page::<library::Library>()
         .page::<recently_played::RecentlyPlayed>()
         .page::<favourites::Favourites>()
         .layer(axum::middleware::map_response(unstored))
         .layer(askama_datastar::SecurityHeaders::new(&state.assets.csp()))
-        .route(p::ALBUM, get(page::serve::<album::Album>))
-        .route(p::ARTIST, get(page::serve::<artist::Artist>))
         .route(p::QUEUE, get(page::serve::<queue::Queue>))
-        .route(p::LIBRARY, get(page::serve::<library::Library>))
         .route(p::HISTORY, get(page::serve::<history::History>))
         .route(p::ACCOUNT, get(page::serve::<account::Account>))
         .route(p::ASSISTANTS, get(page::serve::<assistants::Assistants>))
@@ -188,7 +183,6 @@ fn routes(state: UiState) -> axum::Router {
             get(|| async { see_other(p::ASSISTANTS) }),
         )
         .route(p::OLD_KEYS, get(|| async { see_other(p::ACCOUNT) }));
-    let streams = axum::Router::new().route(p::LIVE, get(stream::serve));
     let actions = axum::Router::new()
         // Library pages
         .handle(album::share)
@@ -221,7 +215,7 @@ fn routes(state: UiState) -> axum::Router {
         // The player's audio and covers
         .handle(media::audio)
         .handle(media::cover)
-        .route(p::PICTURE, get(parts::about::picture));
+        .handle(media::picture);
     let admin = axum::Router::new()
         .route(
             p::USERS,
@@ -233,12 +227,11 @@ fn routes(state: UiState) -> axum::Router {
         .route(p::USER_ROLE, post(users::set_role))
         .route(p::USER_DELETE, post(users::delete))
         .route(p::USER_TWO_STEP_REMOVE, post(users::remove_second_factor))
-        .route(p::RESCAN, post(library::rescan::start))
-        .route(p::CACHES_CLEAR, post(library::caches::clear))
-        .route(p::CACHES_WARM, post(library::caches::warm))
+        .handle(library::rescan::start)
+        .handle(library::caches::clear)
+        .handle(library::caches::warm)
         .layer(from_fn(admin_only));
     let gated = pages
-        .merge(streams)
         .merge(actions)
         .merge(admin)
         .layer(from_fn(askama_datastar::require_datastar_on_post))
@@ -444,11 +437,6 @@ fn patch(html: &Html) -> Event {
 /// Regions as the whole answer.
 fn answer(regions: impl IntoIterator<Item = Html>) -> Response {
     askama_datastar::events(regions.into_iter().map(|h| patch(&h)).collect::<Vec<_>>())
-}
-
-/// An answer changing nothing.
-fn nothing() -> Response {
-    askama_datastar::events(Vec::new())
 }
 
 /// What went wrong, as the flash over the page.

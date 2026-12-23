@@ -16,7 +16,6 @@
 {#- The playing record's colours, still unless it plays: the player's script names the record (`data-wash`, on the transport) and starts it. #}
 {{ kit::Wash::new().still(true) }}
 {{ kit::Navigation::new().follows("url") }}
-<div hidden{{ self.live() }}></div>
 {{ nav }}
 {{ main }}
 {{ player }}

@@ -21,20 +21,12 @@ pub(super) struct Layout<'a> {
     pub(super) main: Html,
     /// The page's starting signals, as JSON.
     pub(super) signals: String,
-    /// The live stream's address, under the base path.
-    pub(super) live: String,
     pub(super) player: Player,
 }
 
 impl Layout<'_> {
     fn head(&self) -> kit::Head<'_> {
         self.assets.head().wash(&self.assets.wash)
-    }
-
-    /// The live stream, opened again whenever it ends or goes quiet, and
-    /// afresh when the page moves.
-    fn live(&self) -> Html {
-        askama_datastar::reopen_on(&self.live, &["url"])
     }
 
     /// The stylesheet's address without its version, for the script to swap

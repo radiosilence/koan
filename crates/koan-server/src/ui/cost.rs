@@ -38,31 +38,16 @@ fn asked(f: &Fixture) -> Asked {
     asked
 }
 
-/// Opens `at` as a browser does, whole and then its stream, and says how many
-/// statements each ran.
+/// Opens `at` as a browser does, whole and then its stream if it has one, and
+/// says how many statements each ran.
 async fn open(f: &Fixture, asked: &Asked, at: &str) -> [usize; 2] {
     asked.lock().clear();
     let page = send(&f.app, authed(&f.state, at).body(Body::empty()).unwrap()).await;
     assert_eq!(page.status, StatusCode::OK, "{at}");
     let loaded = std::mem::take(&mut *asked.lock());
-    if page.body.contains("data-at=") {
-        assert!(!page.body.contains("data-live="), "{at} is live");
-        println!("{at}\n  loaded: {loaded:#?}");
-        return [loaded.len(), 0];
+    if page.attribute("data-live").is_some() {
+        escaping::send(&f.app, following(&f.state, at, &page), WAIT).await;
     }
-    let signals = page
-        .body
-        .split_once("data-signals=\"")
-        .and_then(|(_, rest)| rest.split_once('"'))
-        .expect("the page's signals")
-        .0
-        .replace("&#34;", "\"");
-    let query = form_urlencoded::byte_serialize(signals.as_bytes()).collect::<String>();
-    let live = authed(&f.state, &format!("/ui/live?datastar={query}"))
-        .header("datastar-request", "true")
-        .body(Body::empty())
-        .unwrap();
-    escaping::send(&f.app, live, WAIT).await;
     let followed = asked.lock();
     println!("{at}\n  loaded: {loaded:#?}\n  followed: {followed:#?}");
     [loaded.len(), followed.len()]
@@ -91,8 +76,8 @@ async fn opening_a_page_reads_it_and_no_more() {
     open(&f, &asked, "/albums").await;
     for (at, [loaded, followed]) in [
         ("/albums".to_owned(), [9, 0]),
-        (format!("/album/{}", f.album_id), [11, 1]),
-        (format!("/artist/{artist}"), [12, 1]),
+        (format!("/album/{}", f.album_id), [11, 0]),
+        (format!("/artist/{artist}"), [12, 0]),
     ] {
         assert_eq!(open(&f, &asked, &at).await, [loaded, followed], "{at}");
     }

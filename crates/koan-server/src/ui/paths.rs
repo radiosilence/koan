@@ -7,10 +7,7 @@
 
 // Pages
 pub(crate) const HOME: &str = "/";
-pub(crate) const ALBUM: &str = "/album/{id}";
-pub(crate) const ARTIST: &str = "/artist/{id}";
 pub(crate) const QUEUE: &str = "/queue";
-pub(crate) const LIBRARY: &str = "/library";
 pub(crate) const HISTORY: &str = "/history";
 pub(crate) const ACCOUNT: &str = "/account";
 pub(crate) const USERS: &str = "/users";
@@ -21,15 +18,9 @@ pub(crate) const OLD_ASSISTANTS: &str = "/connect";
 /// Where the API keys were, before the Account page held them.
 pub(crate) const OLD_KEYS: &str = "/keys";
 
-// The live stream
-pub(crate) const LIVE: &str = "/ui/live";
-
 // Actions
 pub(crate) const QUEUE_ROWS: &str = "/queue/rows";
 pub(crate) const HISTORY_FORGET: &str = "/history/forget";
-pub(crate) const RESCAN: &str = "/library/scan";
-pub(crate) const CACHES_CLEAR: &str = "/library/caches/clear";
-pub(crate) const CACHES_WARM: &str = "/library/caches/warm";
 pub(crate) const KEYS: &str = "/account/keys";
 pub(crate) const KEY_REVOKE: &str = "/account/keys/{id}/revoke";
 pub(crate) const APP_PASSWORDS: &str = "/account/app-passwords";
@@ -54,7 +45,6 @@ pub(crate) const USER_DELETE: &str = "/users/{id}/delete";
 pub(crate) const USER_TWO_STEP_REMOVE: &str = "/users/{id}/two-step/remove";
 
 // The player's audio and covers, and the UI's assets
-pub(crate) const PICTURE: &str = "/ui/picture/{id}";
 pub(crate) const ASSETS: &str = "/ui/assets/{name}";
 pub(crate) const FAVICON: &str = "/favicon.ico";
 pub(crate) const TOUCH_ICON: &str = "/apple-touch-icon.png";
@@ -115,9 +105,6 @@ fn query<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
     q.finish()
 }
 
-pub(crate) fn picture(id: i64) -> String {
-    fill(PICTURE, id)
-}
 pub(crate) fn history_page(page: u32) -> String {
     if page == 0 {
         rel(HISTORY).to_owned()
@@ -143,15 +130,6 @@ pub(crate) fn history_forget(page: u32) -> String {
         HISTORY_FORGET,
         &query([("page", page.to_string().as_str())]),
     )
-}
-pub(crate) fn rescan() -> &'static str {
-    rel(RESCAN)
-}
-pub(crate) fn caches_clear() -> &'static str {
-    rel(CACHES_CLEAR)
-}
-pub(crate) fn caches_warm() -> &'static str {
-    rel(CACHES_WARM)
 }
 pub(crate) fn keys() -> &'static str {
     rel(KEYS)
@@ -280,9 +258,6 @@ mod tests {
             (SCROBBLING, scrobbling().into()),
             (QUEUE_ROWS, queue_rows().into()),
             (HISTORY_FORGET, history_forget(1)),
-            (RESCAN, rescan().into()),
-            (CACHES_CLEAR, caches_clear().into()),
-            (CACHES_WARM, caches_warm().into()),
             (KEYS, keys().into()),
             (KEY_REVOKE, key_revoke(7)),
             (APP_PASSWORDS, app_passwords().into()),

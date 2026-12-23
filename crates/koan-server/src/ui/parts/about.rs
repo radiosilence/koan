@@ -1,44 +1,43 @@
 //! What has been written about an artist or album: the biography or
 //! description, pictures, reviews and controversies, each credited and leading
 //! to where it is from. Drawn from what the server holds, so a page waits for
-//! nobody; its live stream sends the region again as more is gathered.
+//! nobody; a part of its own, sent again as more is gathered.
 
 use std::hash::{DefaultHasher, Hash, Hasher as _};
 
-use askama::Template;
-use axum::extract::{Path, Query};
-use axum::response::Response;
+use askamastar::{Changes, Part, view};
+use axum::http::StatusCode;
+use axum::response::Result;
+use koan_core::db::pool::Pool;
 use koan_core::db::queries::gathered::GatheredKind;
 use koan_core::gathered::{self, Found, Picture, quotation, review_url, stars};
 use koan_core::remote::metamuse::Review;
 use koan_core::{album_info, artist_info};
 use koan_kit_web as kit;
+use rusqlite::Connection;
 
-use crate::html::{Html, Render};
 use crate::share::blocking;
-use crate::ui::{Logged, UiState, open, paths};
+use crate::ui::live::Topic;
+use crate::ui::media::Picture as Address;
+use crate::ui::{Logged, UiState, open};
 
 /// What the page opens with; the rest is under "more".
 const QUOTES: usize = 4;
 const SCORES: usize = 6;
 
 /// Whose page it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(in crate::ui) enum Subject {
     Artist(i64),
     Album(i64),
 }
 
 impl Subject {
-    /// The one whose page `route` is.
-    pub(in crate::ui) fn of(route: &str) -> Option<Self> {
-        let id = |pattern: &str| {
-            let (before, _) = pattern.split_once('{')?;
-            route.strip_prefix(before)?.parse().ok()
-        };
-        id(paths::ARTIST)
-            .map(Self::Artist)
-            .or_else(|| id(paths::ALBUM).map(Self::Album))
+    pub(in crate::ui) fn new(kind: GatheredKind, id: i64) -> Self {
+        match kind {
+            GatheredKind::Artist => Self::Artist(id),
+            GatheredKind::Album => Self::Album(id),
+        }
     }
 
     fn key(self) -> (GatheredKind, i64) {
@@ -48,46 +47,22 @@ impl Subject {
         }
     }
 
-    /// The region for a page being opened: what it lacks is asked for ahead
-    /// of the rest of the library. Empty where it cannot be read, since the
-    /// records and tracks of the page are worth showing without it.
-    pub(in crate::ui) fn opened(self, s: &UiState) -> Html {
-        let (kind, id) = self.key();
-        let Some((html, complete)) = self.draw(s) else {
-            return About::new(self, None, Found::default()).html();
-        };
-        if !complete {
-            gathered::want(&s.pool, kind, id).logged();
-        }
-        html
-    }
-
-    /// The region as it stands.
-    pub(in crate::ui) fn region(self, s: &UiState) -> Option<Html> {
-        Some(self.draw(s)?.0)
-    }
-
-    /// The region, and whether every source has answered.
-    fn draw(self, s: &UiState) -> Option<(Html, bool)> {
-        let text = {
-            let db = open(&s.pool)?;
-            match self {
-                Self::Artist(id) => artist_info::cached(&db.conn, id).logged()?.and_then(|i| {
-                    let source = i
-                        .bio_url
-                        .as_deref()
-                        .map(|u| artist_info::site(u).to_owned());
-                    Some(Written::new(i.bio?, i.bio_url, source))
-                }),
-                Self::Album(id) => album_info::cached(&db.conn, id)
-                    .logged()?
-                    .and_then(|i| Some(Written::new(i.about?, i.url, i.source))),
+    /// The text its page opens with, if anything has been written.
+    fn text(self, conn: &Connection) -> Option<Written> {
+        match self {
+            Self::Artist(id) => {
+                let info = artist_info::cached(conn, id).logged()??;
+                let source = info
+                    .bio_url
+                    .as_deref()
+                    .map(|u| artist_info::site(u).to_owned());
+                Some(Written::new(info.bio?, info.bio_url, source))
             }
-        };
-        let (kind, id) = self.key();
-        let found = gathered::held(&s.pool, kind, id).logged()?;
-        let complete = found.complete;
-        Some((About::new(self, text, found).html(), complete))
+            Self::Album(id) => {
+                let info = album_info::cached(conn, id).logged()??;
+                Some(Written::new(info.about?, info.url, info.source))
+            }
+        }
     }
 }
 
@@ -134,9 +109,9 @@ impl<T> Few<T> {
     }
 }
 
-#[derive(Template)]
-#[template(path = "parts/about.html")]
-struct About {
+#[view("parts/about.html")]
+pub(in crate::ui) struct About {
+    subject: Subject,
     /// What the ids of this page's parts begin with.
     key: String,
     text: Option<Written>,
@@ -145,9 +120,49 @@ struct About {
     quoted: Few<Review>,
     scored: Few<Review>,
     controversies: Vec<Account>,
+    /// Whether every source has answered.
+    complete: bool,
+}
+
+impl Part for About {
+    type Key = Subject;
+    type Cx = UiState;
+
+    fn key(&self) -> Subject {
+        self.subject
+    }
+
+    async fn load(subject: Subject, ui: &UiState) -> Result<Self> {
+        let pool = ui.pool.clone();
+        let read = blocking(move || Some(Self::read(&open(&pool)?.conn, &pool, subject)));
+        Ok(read.await.ok_or(StatusCode::SERVICE_UNAVAILABLE)?)
+    }
+
+    fn changes(subject: Subject, ui: &UiState) -> Changes {
+        ui.topics.follow([Topic::Gathered(subject)])
+    }
 }
 
 impl About {
+    /// For a page being opened: what it lacks is asked for ahead of the rest
+    /// of the library.
+    pub(in crate::ui) fn opened(conn: &Connection, pool: &Pool, subject: Subject) -> Self {
+        let about = Self::read(conn, pool, subject);
+        if !about.complete {
+            let (kind, id) = subject.key();
+            gathered::want(pool, kind, id).logged();
+        }
+        about
+    }
+
+    /// As it stands. Empty where it cannot be read, since the records and
+    /// tracks of the page are worth showing without it.
+    fn read(conn: &Connection, pool: &Pool, subject: Subject) -> Self {
+        let (kind, id) = subject.key();
+        let found = gathered::held(pool, kind, id).logged().unwrap_or_default();
+        Self::new(subject, subject.text(conn), found)
+    }
+
     fn new(subject: Subject, text: Option<Written>, found: Found) -> Self {
         let key = match subject {
             Subject::Artist(id) => format!("about-artist-{id}"),
@@ -168,12 +183,10 @@ impl About {
                     text: Written::new(c.text, Some(c.url), Some(c.source)),
                 })
                 .collect(),
+            complete: found.complete,
             key,
+            subject,
         }
-    }
-
-    fn picture(&self, picture: &Picture) -> String {
-        paths::picture(picture.id)
     }
 
     /// The pictures full size, over the page.
@@ -184,14 +197,14 @@ impl About {
                 url: &p.url,
                 credit: &p.credit,
             };
-            let slide = kit::Slide::new(format!("{}?whole=true", paths::picture(p.id)));
+            let slide = kit::Slide::new(Address::at(p.id).whole(true).to_string());
             let slide = match p.width.zip(p.aspect.filter(|aspect| *aspect > 0.0)) {
                 Some((width, aspect)) => slide.size(width, (width as f32 / aspect) as u32),
                 None => slide,
             };
             slide
                 .id(self.id(&format!("picture-{}", p.id)))
-                .small(paths::picture(p.id))
+                .small(Address::at(p.id).to_string())
                 .alt(format!("Picture {} of {count}", n + 1))
                 .caption(kit::Markup::render(&credit).logged().unwrap_or_default())
         });
@@ -237,17 +250,11 @@ impl About {
 }
 
 /// Whose a picture is, leading to where it is from.
-#[derive(Template)]
+#[derive(askama::Template)]
 #[template(path = "parts/credited.html")]
 struct Credit<'a> {
     url: &'a str,
     credit: &'a str,
-}
-
-#[derive(serde::Deserialize)]
-pub(in crate::ui) struct Size {
-    #[serde(default)]
-    whole: bool,
 }
 
 fn hash(of: &impl Hash) -> u64 {
@@ -256,243 +263,5 @@ fn hash(of: &impl Hash) -> u64 {
     hasher.finish()
 }
 
-/// A picture a page was drawn with, as this server keeps it, so a browser asks
-/// nobody else.
-pub(in crate::ui) async fn picture(
-    axum::extract::State(s): axum::extract::State<UiState>,
-    Path(id): Path<i64>,
-    Query(Size { whole }): Query<Size>,
-) -> Response {
-    let found = blocking(move || {
-        let bytes = gathered::picture(&s.pool, id, whole)
-            .inspect_err(|e| log::info!("web UI: picture {id}: {e}"))
-            .ok()??;
-        let kind = koan_core::index::folder_art::image_mime(&bytes)?;
-        Some((bytes.into(), kind))
-    })
-    .await;
-    let (bytes, kind) = found.unzip();
-    // The id is of the address, so the same one is the same picture.
-    crate::share::picture(bytes, kind.unwrap_or_default(), true)
-}
-
 #[cfg(test)]
-mod tests {
-    use koan_core::db::queries::gathered::store_gathered;
-    use koan_core::remote::metamuse::{Controversy, Gathered, GatheredPicture};
-
-    use super::*;
-    use crate::ui::fixture::*;
-
-    fn review(n: usize, words: Option<&str>, rating: Option<&str>) -> Review {
-        Review {
-            publication: format!("Paper {n}"),
-            url: format!("https://paper.example/{n}"),
-            rating: rating.map(Into::into),
-            author: Some("A. Critic".into()),
-            published_at: Some("1997-06-01".into()),
-            excerpt: words.map(Into::into),
-        }
-    }
-
-    fn store(f: &Fixture, kind: GatheredKind, id: i64, gathered: &Gathered) {
-        let db = Database::open(&f.dir.path().join("koan.db")).unwrap();
-        let uid = queries::gathered::gathered_uid(&db.conn, kind, id, false)
-            .unwrap()
-            .unwrap();
-        store_gathered(&db.conn, kind, &uid, gathered, 1).unwrap();
-        koan_core::signal::gathered_written().bump();
-    }
-
-    async fn page(f: &Fixture, url: &str) -> String {
-        let req = authed(&f.state, url).body(Body::empty()).unwrap();
-        send(&f.app, req).await.body
-    }
-
-    fn artist(f: &Fixture) -> i64 {
-        let db = Database::open(&f.dir.path().join("koan.db")).unwrap();
-        queries::tracks_by_ids(&db.conn, &[f.track_id]).unwrap()[0]
-            .artist_id
-            .unwrap()
-    }
-
-    #[test]
-    fn a_subject_is_read_from_its_page_alone() {
-        assert_eq!(Subject::of("/artist/7"), Some(Subject::Artist(7)));
-        assert_eq!(Subject::of("/album/8"), Some(Subject::Album(8)));
-        for other in ["/artists", "/artist/7/share", "/albums", "/"] {
-            assert_eq!(Subject::of(other), None, "{other}");
-        }
-    }
-
-    #[tokio::test]
-    async fn an_album_page_quotes_a_few_reviews_and_keeps_the_rest_under_more() {
-        let f = setup(true);
-        let url = format!("/album/{}", f.album_id);
-        let empty = page(&f, &url).await;
-        assert!(empty.contains(r#"<div id="about">"#), "{empty}");
-        assert!(!empty.contains(">Reviews</h2>"), "{empty}");
-
-        let mut reviews: Vec<Review> = (0..6)
-            .map(|n| review(n, Some("Well good"), Some("4/5")))
-            .collect();
-        reviews.push(review(9, None, Some("B+")));
-        let gathered = Gathered {
-            reviews,
-            ..Gathered::finished()
-        };
-        store(&f, GatheredKind::Album, f.album_id, &gathered);
-        let html = page(&f, &url).await;
-        let (first, rest) = html
-            .split_once(&format!("about-album-{}-reviews", f.album_id))
-            .expect("more");
-        assert_eq!(first.matches("“Well good”").count(), QUOTES, "{html}");
-        assert_eq!(rest.matches("“Well good”").count(), 2, "{html}");
-        assert!(
-            first.contains("aria-label=\"4 out of 5\"") && first.contains("B+"),
-            "{html}"
-        );
-        assert!(first.contains("A. Critic, 1997"), "{html}");
-    }
-
-    #[tokio::test]
-    async fn an_artist_page_shows_text_and_pictures_through_this_server_alone() {
-        let f = setup(true);
-        let id = artist(&f);
-        {
-            let db = Database::open(&f.dir.path().join("koan.db")).unwrap();
-            db.conn
-                .execute(
-                    "INSERT INTO artist_info (artist_id, bio, bio_url, fetched_at)
-                     VALUES (?1, 'One.' || char(10) || 'Two.', 'https://www.theaudiodb.com/artist/1', 1)",
-                    [id],
-                )
-                .unwrap();
-        }
-        let gathered = Gathered {
-            pictures: vec![GatheredPicture {
-                url: "https://pictures.example/a.jpg".into(),
-                thumbnail_url: Some("https://pictures.example/small.jpg".into()),
-                width: Some(300),
-                height: Some(200),
-                source: "Wikimedia Commons".into(),
-                credit: Some("A. Person".into()),
-                licence: Some("CC BY 2.0".into()),
-            }],
-            controversies: ["javascript:alert(1)", "https://en.wikipedia.org/wiki/A"]
-                .map(|url| Controversy {
-                    heading: "The affair".into(),
-                    text: "It happened.".into(),
-                    source: "Wikipedia".into(),
-                    url: url.into(),
-                })
-                .into(),
-            ..Gathered::finished()
-        };
-        store(&f, GatheredKind::Artist, id, &gathered);
-        let html = page(&f, &format!("/artist/{id}")).await;
-        assert!(
-            html.contains(">One.</p>") && html.contains(">Two.</p>"),
-            "{html}"
-        );
-        assert!(html.contains(">TheAudioDB</a>"), "{html}");
-        assert!(html.contains("A. Person · CC BY 2.0"), "{html}");
-        assert!(html.contains(r#"src="ui/picture/"#), "{html}");
-        assert!(html.contains("?whole=true"), "{html}");
-        assert!(html.contains(r#"data-slide="0""#), "{html}");
-        let after = html.split_once(">Controversies</h2>").unwrap().1;
-        assert!(after.contains(">Pictures</h2>"), "the row is last: {html}");
-        assert!(!html.contains("small.jpg"), "{html}");
-        assert!(!html.contains("javascript:alert"), "{html}");
-    }
-
-    #[tokio::test]
-    async fn what_is_gathered_while_a_page_is_open_reaches_it() {
-        let f = setup(true);
-        let url = format!("/album/{}", f.album_id);
-        let signals = serde_json::json!({ "url": url }).to_string();
-        let query: String = form_urlencoded::byte_serialize(signals.as_bytes()).collect();
-        let req = authed(&f.state, &format!("/ui/live?datastar={query}"))
-            .header("datastar-request", "true")
-            .body(Body::empty())
-            .unwrap();
-        let mut body = f
-            .app
-            .clone()
-            .oneshot(req)
-            .await
-            .unwrap()
-            .into_body()
-            .into_data_stream();
-        let gathered = Gathered {
-            reviews: vec![review(1, Some("Late but good"), None)],
-            ..Gathered::finished()
-        };
-        let mut stored = false;
-        let read = async {
-            use futures_util::StreamExt as _;
-            let mut all = String::new();
-            while let Some(Ok(chunk)) = body.next().await {
-                all += &String::from_utf8_lossy(&chunk);
-                if !stored && all.contains("id=\"about\"") {
-                    assert!(!all.contains("Late but good"));
-                    store(&f, GatheredKind::Album, f.album_id, &gathered);
-                    stored = true;
-                }
-                if all.contains("Late but good") {
-                    return true;
-                }
-            }
-            false
-        };
-        let arrived = tokio::time::timeout(std::time::Duration::from_secs(10), read).await;
-        assert_eq!(arrived, Ok(true));
-    }
-
-    /// The rest of the page is worth having without it.
-    #[tokio::test]
-    async fn a_page_opens_when_what_is_written_cannot_be_read() {
-        let f = setup(true);
-        let gathered = Gathered::finished();
-        store(&f, GatheredKind::Album, f.album_id, &gathered);
-        let db = Database::open(&f.dir.path().join("koan.db")).unwrap();
-        db.conn
-            .execute("UPDATE gathered SET body = 'x'", [])
-            .unwrap();
-        let html = page(&f, &format!("/album/{}", f.album_id)).await;
-        assert!(html.contains(r#"<div id="about">"#), "{html}");
-        assert!(!html.contains("unavailable"), "{html}");
-    }
-
-    #[test]
-    fn a_controversy_is_known_by_what_it_is_and_whose() {
-        let ids = |subject, headings: &[&str]| -> Vec<String> {
-            let controversies = headings.iter().map(|h| Controversy {
-                heading: (*h).into(),
-                text: "It happened.".into(),
-                source: "S".into(),
-                url: "https://s".into(),
-            });
-            let found = Found {
-                controversies: controversies.collect(),
-                ..Default::default()
-            };
-            let about = About::new(subject, None, found);
-            about.controversies.into_iter().map(|c| c.id).collect()
-        };
-        let one = ids(Subject::Artist(1), &["A"]);
-        assert_eq!(ids(Subject::Artist(1), &["B", "A"])[1..], one[..]);
-        assert_ne!(ids(Subject::Artist(2), &["A"]), one);
-    }
-
-    #[tokio::test]
-    async fn a_picture_no_page_was_drawn_with_is_not_fetched() {
-        let f = setup(true);
-        let req = authed(&f.state, "/ui/picture/1")
-            .body(Body::empty())
-            .unwrap();
-        assert_eq!(send(&f.app, req).await.status, StatusCode::NOT_FOUND);
-        let req = Request::get("/ui/picture/1").body(Body::empty()).unwrap();
-        assert_eq!(send(&f.app, req).await.status, StatusCode::UNAUTHORIZED);
-    }
-}
+mod tests;

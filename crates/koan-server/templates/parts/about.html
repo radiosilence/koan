@@ -1,4 +1,4 @@
-{#- What has been written about an artist or album. Always there, if empty, for the live stream to fill. -#}
+{#- What has been written about an artist or album. Always there, if empty, for what is gathered while the page is open. -#}
 {%- macro from(text) %}{% if let Some((source, url)) = text.from %}<p class="m-0 text-fine text-muted">from <a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ source }}</a></p>{% endif %}{% endmacro -%}
 {%- macro credit(r) %}<p class="m-0 text-control">{% if let Some(url) = self.address(r) %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ r.publication }}</a>{% else %}{{ r.publication }}{% endif %}{% if let Some(by) = self.byline(r) %} <span class="text-fine text-muted">{{ by }}</span>{% endif %}</p>{% endmacro -%}
 {%- macro verdict(r) %}{% if let Some(stars) = self.stars(r) %}{{ stars }}{% else if let Some(printed) = r.rating.as_deref() %}{{ printed }}{% endif %}{% endmacro -%}
@@ -31,7 +31,7 @@
 {%- if !pictures.is_empty() %}
 <section>{% filter kit::wrap(kit::Strip::new(self.id("pictures"), "Pictures")) %}
 {%- for p in pictures %}
-<li><button type="button" commandfor="{{ self.id("viewer") }}" command="show-modal" data-slide="{{ loop.index0 }}" aria-label="Picture {{ loop.index }}: {{ p.credit }}"><img src="{{ self.picture(p) }}" alt="" loading="lazy" decoding="async"></button></li>
+<li><button type="button" commandfor="{{ self.id("viewer") }}" command="show-modal" data-slide="{{ loop.index0 }}" aria-label="Picture {{ loop.index }}: {{ p.credit }}"><img src="{{ Address::at(p.id) }}" alt="" loading="lazy" decoding="async"></button></li>
 {%- endfor %}{% endfilter %}
 {{ self.viewer() }}</section>
 {%- endif %}

@@ -392,7 +392,6 @@ mod tests {
 
         for req in [
             get("/albums").header("datastar-request", "true"),
-            get("/ui/live").header("datastar-request", "true"),
             get(&format!("/ui/stream/{}", f.track_id)),
             get("/albums").header(header::COOKIE, "koan_access=forged"),
         ] {

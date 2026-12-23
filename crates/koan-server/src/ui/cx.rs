@@ -4,12 +4,13 @@
 use askamastar::instead;
 use axum::Extension;
 use axum::extract::{FromRequestParts, State};
+use axum::http::StatusCode;
 use axum::response::{ErrorResponse, Result};
 use koan_core::db::connection::DbError;
 use rusqlite::Connection;
 
-use super::UiState;
 use super::frame::{Frame, Refusal, Refused, Section};
+use super::{UiState, is_admin};
 use crate::auth::AuthUser;
 use crate::share::blocking;
 
@@ -40,6 +41,14 @@ impl Cx {
         });
         let found = found.await;
         found.ok_or_else(|| self.refuse(section, Refusal::Unavailable))
+    }
+
+    /// Refuses all but an admin. A part is read again without the page around
+    /// it, so one that only an admin may see asks this itself.
+    pub(super) fn admin(&self) -> Result<(), StatusCode> {
+        is_admin(&self.user)
+            .then_some(())
+            .ok_or(StatusCode::FORBIDDEN)
     }
 
     /// The page of `section` with nothing of its own to show.

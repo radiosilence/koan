@@ -1,5 +1,5 @@
-//! What the player and the pages load beside markup: a track's audio and a
-//! record's cover.
+//! What the player and the pages load beside markup: a track's audio, a
+//! record's cover, and the pictures of an artist.
 
 use std::path::PathBuf;
 
@@ -8,6 +8,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use koan_core::db::queries;
+use koan_core::gathered;
 use koan_kit_web as kit;
 
 use super::{Logged, UiState, open};
@@ -99,4 +100,27 @@ pub(super) async fn cover(
             .into_response(),
         None => not_found(),
     }
+}
+
+/// A picture an artist's page was drawn with.
+#[get("/ui/picture/{id}")]
+pub(super) struct Picture {
+    id: i64,
+    /// As large as it is kept, rather than for a row of them.
+    whole: bool,
+}
+
+/// It is as this server keeps it, so a browser asks nobody else.
+pub(super) async fn picture(State(s): State<UiState>, Picture { id, whole }: Picture) -> Response {
+    let found = blocking(move || {
+        let bytes = gathered::picture(&s.pool, id, whole)
+            .inspect_err(|e| log::info!("web UI: picture {id}: {e}"))
+            .ok()??;
+        let kind = koan_core::index::folder_art::image_mime(&bytes)?;
+        Some((bytes.into(), kind))
+    })
+    .await;
+    let (bytes, kind) = found.unzip();
+    // The id is of the address, so the same one is the same picture.
+    crate::share::picture(bytes, kind.unwrap_or_default(), true)
 }
