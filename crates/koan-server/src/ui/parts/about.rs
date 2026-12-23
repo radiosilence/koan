@@ -125,20 +125,27 @@ pub(in crate::ui) struct About {
 }
 
 impl Part for About {
-    type Key = Subject;
+    /// Whose page it is, and whether every source had answered.
+    type Key = (Subject, bool);
     type Cx = UiState;
 
-    fn key(&self) -> Subject {
-        self.subject
+    fn key(&self) -> (Subject, bool) {
+        (self.subject, self.complete)
     }
 
-    async fn load(subject: Subject, ui: &UiState) -> Result<Self> {
+    async fn load((subject, _): (Subject, bool), ui: &UiState) -> Result<Self> {
         let pool = ui.pool.clone();
         let read = blocking(move || Some(Self::read(&open(&pool)?.conn, &pool, subject)));
         Ok(read.await.ok_or(StatusCode::SERVICE_UNAVAILABLE)?)
     }
 
-    fn changes(subject: Subject, ui: &UiState) -> Changes {
+    /// Nothing once every source has answered, or each page left open would be
+    /// loaded again every minute as its stream connects. What a source says
+    /// later is on the page when it is next opened.
+    fn changes((subject, complete): (Subject, bool), ui: &UiState) -> Changes {
+        if complete {
+            return Changes::default();
+        }
         ui.topics.follow([Topic::Gathered(subject)])
     }
 }
