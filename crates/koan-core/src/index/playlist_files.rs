@@ -48,7 +48,11 @@ pub fn import(db: &Database, files: &[PathBuf], settled: &[PathBuf]) -> usize {
     if let Err(e) = forget_missing(db, settled) {
         log::warn!("could not check for removed playlist files: {e}");
     }
-    if let Err(e) = set_visibility(db, crate::config::Config::cached().library.public_playlists) {
+    // The defaults that stand in for a config that cannot be read would make
+    // them all private.
+    if let Ok(config) = crate::config::Config::load()
+        && let Err(e) = set_visibility(db, config.library.public_playlists)
+    {
         log::warn!("could not set file playlists' visibility: {e}");
     }
     changed
