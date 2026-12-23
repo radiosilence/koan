@@ -1,9 +1,11 @@
 //! The library watch and auto-sync threads, and the lock that lets one process at a time run them.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::config::Config;
 use crate::index::scanner::ScanResult;
+use crate::index::watch::WatchedRoot;
 
 use super::*;
 
@@ -88,16 +90,18 @@ enum Heard {
 /// halfway through a move is corrected by the scan the rest of the move's
 /// events bring, since a directory scan removes what is no longer under it.
 ///
-/// The folder list is read again whenever koan writes its config, so a folder
-/// added is watched without a restart; one that somebody writes into the file
-/// is watched from the next start. A configured folder that is not
-/// there yet is awaited through its nearest existing ancestor, and watched
-/// once it appears. Each folder's identity
-/// is checked whenever a filesystem is mounted or unmounted, so a volume
-/// unplugged and plugged back in is watched afresh and rescanned. A folder on
-/// a network share is rescanned every quarter of an hour as well, since a
-/// file another machine writes there raises no event on this one; a local
-/// folder is never scanned on a timer.
+/// The folder list is read again whenever this process writes the config, so a
+/// folder added is watched without a restart. What another process or somebody's
+/// editor writes is not heard of: it counts from the next time the list is read,
+/// or the next start. While the config cannot be read, the folders stay as they
+/// were. A configured folder that is not there yet is awaited through its
+/// nearest existing ancestor, and watched once it appears. The list is read, and
+/// each folder's identity checked, whenever a filesystem is mounted or
+/// unmounted, so a volume unplugged and plugged back in is watched afresh and
+/// rescanned. A folder on a network share is rescanned every quarter of an hour
+/// as well, since a file another machine writes there raises no event on this
+/// one; the list is read before that too, so that a share removed elsewhere is
+/// not indexed again. A local folder is never scanned on a timer.
 ///
 /// `on_scan` is told when each scan starts, how far it has got and how it
 /// ended, so a UI can show it.
@@ -105,24 +109,36 @@ pub fn spawn_library_watch(
     db_path: std::path::PathBuf,
     on_scan: impl Fn(WatchScan) + Send + Sync + 'static,
 ) -> Option<std::thread::JoinHandle<()>> {
+    // How often a folder on a network share is scanned whole. Unchanged files
+    // are skipped on mtime and size, so an idle one is a second's work.
+    const RESCAN: Duration = Duration::from_secs(15 * 60);
+    spawn_library_watch_with(db_path, on_scan, RESCAN, WatchedRoot::resolve)
+}
+
+/// [`spawn_library_watch`] for a test, which has neither a network share nor a
+/// quarter of an hour: `resolve` says what a folder is, and `rescan` how often
+/// a shared one is scanned.
+#[doc(hidden)]
+pub fn spawn_library_watch_with(
+    db_path: PathBuf,
+    on_scan: impl Fn(WatchScan) + Send + Sync + 'static,
+    rescan: Duration,
+    resolve: fn(&Path) -> Option<WatchedRoot>,
+) -> Option<std::thread::JoinHandle<()>> {
+    use std::cell::{Cell, RefCell};
     use std::collections::BTreeSet;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use notify::{RecursiveMode, Watcher};
 
     use crate::index::scanner::{self, ScanOptions};
-    use crate::index::watch::{
-        WatchedRoot, nearest_existing, on_mount_change, scan_target, watcher,
-    };
+    use crate::index::watch::{nearest_existing, on_mount_change, scan_target, watcher};
 
     // Copying an album in is a burst of events. Wait for it to stop before
     // scanning, rather than scanning per file.
     const SETTLE: Duration = Duration::from_secs(5);
     // Past this many directories one walk of the library is cheaper than many.
     const MAX_DIRS: usize = 200;
-    // How often a folder on a network share is scanned whole. Unchanged files
-    // are skipped on mtime and size, so an idle one is a second's work.
-    const RESCAN: Duration = Duration::from_secs(15 * 60);
 
     std::thread::Builder::new()
         .name("koan-library-watch".into())
@@ -152,7 +168,28 @@ pub fn spawn_library_watch(
             };
             // One connection, opened once and kept between scans.
             let pool = crate::db::pool::Pool::new(db_path.clone());
-            let scan = |reason: &'static str, folders: &[PathBuf], dirs: Option<&[PathBuf]>| {
+            // The defaults that stand in for a config that cannot be read have
+            // no folder, and would end every watch.
+            let known = RefCell::new(Vec::new());
+            let unreadable = Cell::new(false);
+            let folders = || {
+                match Config::load() {
+                    Ok(config) => {
+                        unreadable.set(false);
+                        *known.borrow_mut() = config.library.folders;
+                    }
+                    Err(e) if !unreadable.replace(true) => {
+                        log::warn!("library watch: keeping the folders as they were: {e}");
+                    }
+                    Err(_) => {}
+                }
+                known.borrow().clone()
+            };
+            // Scans `only`, or every folder. One that was removed since, as
+            // may happen while the scan before runs, is left alone.
+            let scan = |reason, only: Option<&[PathBuf]>, dirs: Option<&[PathBuf]>| {
+                let mut folders = folders();
+                folders.retain(|f| only.is_none_or(|only| only.contains(f)));
                 if folders.is_empty() {
                     return;
                 }
@@ -171,8 +208,8 @@ pub fn spawn_library_watch(
                 // watch carries on: the next change or rescan tries again.
                 let result =
                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match dirs {
-                        Some(dirs) => scanner::scan_dirs(&db, folders, dirs, opts, None),
-                        None => scanner::full_scan(&db, folders, opts, None),
+                        Some(dirs) => scanner::scan_dirs(&db, &folders, dirs, opts, None),
+                        None => scanner::full_scan(&db, &folders, opts, None),
                     }))
                     .unwrap_or_else(|_| {
                         log::error!("{reason} scan panicked");
@@ -189,7 +226,6 @@ pub fn spawn_library_watch(
                     result.skipped
                 );
             };
-            let folders = || Config::cached().library.folders.clone();
 
             let (tx, rx) = std::sync::mpsc::channel();
             crate::signal::forward(crate::signal::config_changed(), tx.clone(), || {
@@ -218,14 +254,12 @@ pub fn spawn_library_watch(
             let mut roots: Vec<WatchedRoot> = Vec::new();
             let mut followed: Vec<PathBuf> = Vec::new();
             let mut awaited: Vec<PathBuf> = Vec::new();
-            let mut rewatch = |roots: &mut Vec<WatchedRoot>,
+            let mut rewatch = |configured: &[PathBuf],
+                               roots: &mut Vec<WatchedRoot>,
                                followed: &mut Vec<PathBuf>,
                                awaited: &mut Vec<PathBuf>| {
-                let configured = folders();
-                let wanted: Vec<WatchedRoot> = configured
-                    .iter()
-                    .filter_map(|f| WatchedRoot::resolve(f))
-                    .collect();
+                let wanted: Vec<WatchedRoot> =
+                    configured.iter().filter_map(|f| resolve(f)).collect();
                 roots.retain(|root| {
                     let keep = wanted.contains(root);
                     if !keep {
@@ -285,14 +319,15 @@ pub fn spawn_library_watch(
             };
             // After the first frame and the first track, not competing with them.
             std::thread::sleep(Duration::from_secs(3));
-            rewatch(&mut roots, &mut followed, &mut awaited);
-            scan("start-up", &folders(), None);
+            let mut listed = folders();
+            rewatch(&listed, &mut roots, &mut followed, &mut awaited);
+            scan("start-up", None, None);
 
             let mut dirs = BTreeSet::new();
             let mut everything = false;
             let mut recheck = false;
             let mut settle_at: Option<Instant> = None;
-            let mut rescan_at = Instant::now() + RESCAN;
+            let mut rescan_at = Instant::now() + rescan;
             loop {
                 // Changes heard meanwhile wait in the channel; a rescan that
                 // fell due runs as soon as this returns.
@@ -301,7 +336,7 @@ pub fn spawn_library_watch(
                 // timer, and the first share added waits its full interval.
                 let any_shared = roots.iter().any(|r| !r.local);
                 if !any_shared {
-                    rescan_at = Instant::now() + RESCAN;
+                    rescan_at = Instant::now() + rescan;
                 }
                 let rescan_due = any_shared.then_some(rescan_at);
                 let heard = match settle_at.into_iter().chain(rescan_due).min() {
@@ -341,35 +376,42 @@ pub fn spawn_library_watch(
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
                 }
 
+                let now = Instant::now();
+                let mut periodic = rescan_due.is_some_and(|at| now >= at);
+                // Nothing tells of a list that another process changed. While it
+                // is the same, the folders are not looked at: a share that does
+                // not answer just now would be given up.
+                recheck |= periodic && folders() != listed;
                 if std::mem::take(&mut recheck) {
-                    let fresh = rewatch(&mut roots, &mut followed, &mut awaited);
+                    listed = folders();
+                    let fresh = rewatch(&listed, &mut roots, &mut followed, &mut awaited);
                     if !fresh.is_empty() {
-                        scan("new folder", &fresh, None);
+                        scan("new folder", Some(&fresh), None);
                     }
                 }
-                let now = Instant::now();
                 if settle_at.is_some_and(|at| now >= at) {
                     let changed =
                         scanner::minimal_dirs(std::mem::take(&mut dirs).into_iter().collect());
                     if everything || changed.len() > MAX_DIRS {
-                        scan("folder change", &folders(), None);
-                        rescan_at = Instant::now() + RESCAN;
+                        scan("folder change", None, None);
+                        rescan_at = Instant::now() + rescan;
+                        periodic = false;
                     } else {
-                        scan("folder change", &folders(), Some(&changed));
+                        scan("folder change", None, Some(&changed));
                     }
                     everything = false;
                     settle_at = None;
                 }
-                if now >= rescan_at {
+                if periodic {
                     let shared: Vec<PathBuf> = roots
                         .iter()
                         .filter(|r| !r.local)
                         .map(|r| r.path.clone())
                         .collect();
                     if !shared.is_empty() {
-                        scan("periodic", &shared, None);
+                        scan("periodic", Some(&shared), None);
                     }
-                    rescan_at = Instant::now() + RESCAN;
+                    rescan_at = Instant::now() + rescan;
                 }
             }
         })

@@ -183,6 +183,34 @@ fn an_action_that_asked_nothing_says_what_it_did_or_why_not() {
     assert_eq!(said, json!([false, null, ["toast brief", "Saved."]]));
 }
 
+/// A page that is followed has the mark of a stream on its `<body>`, which the event names.
+#[test]
+fn a_page_stays_and_says_so_where_nothing_answers_a_link() {
+    let gone = json!(["toast bad", "It is gone."]);
+    for (has_words, cancelable, expected) in [
+        (true, true, json!([false, gone])),
+        // Where the browser cannot stay, it leaves, and there is nobody to tell.
+        (true, false, json!([true, null])),
+        (false, true, json!([true, null])),
+    ] {
+        let scenario = r"async (kit, wait) => {
+            document.body.dataset.reopenUrl = '/';
+            HAS_WORDS || delete document.getElementById('flash-failures').dataset.unreachable;
+            const detail = {type: 'datastar-unreached', el: document.body, argsRaw: {to: 'https://example.com/'}};
+            const leaves = document.dispatchEvent(new CustomEvent('datastar-fetch', {cancelable: CANCELABLE, detail}));
+            await wait(() => false);
+            const said = document.getElementById('flash').firstElementChild;
+            return [leaves, said && [said.className, said.textContent]];
+        }"
+        .replace("HAS_WORDS", &has_words.to_string())
+        .replace("CANCELABLE", &cancelable.to_string());
+        let Some(seen) = run(&scenario) else {
+            return;
+        };
+        assert_eq!(seen, expected);
+    }
+}
+
 /// The signal of the button that was pressed is let go as the answer takes its place, and takes nothing off that one.
 #[test]
 fn a_button_answered_as_busy_and_disabled_is_both() {

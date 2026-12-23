@@ -191,7 +191,9 @@ impl<'a> Flash<'a> {
     }
 
     /// For the region: says `message` as an error over the page once Datastar has given up retrying a request the
-    /// person started that it could not send: "The server could not be reached." A stream says nothing.
+    /// person started that it could not send: "The server could not be reached." A stream says nothing. Where nothing
+    /// answers a link of an askamastar page, that stays as it is and says it too, instead of leaving for the browser's own
+    /// page on a server that is away.
     pub fn unreachable(mut self, message: impl Into<Text<'a>>) -> Self {
         self.unreachable = message.into();
         self
@@ -323,7 +325,7 @@ mod tests {
             .unreachable("unreachable")
             .to_string();
         assert!(
-            region.contains("!from?.dataset?.reopenUrl &amp;&amp; dispatchEvent"),
+            region.contains(": !from?.dataset?.reopenUrl) &amp;&amp; dispatchEvent"),
             "a stream reopens by itself, so only a request the person started may flash: {region}"
         );
         let live = askama_datastar::reopen("/stream").to_string();
