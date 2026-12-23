@@ -44,7 +44,7 @@ function paced() {
   return async () => {
     if (left-- > 0) return;
     const now = await frame(), took = now - last;
-    if (last) many = took > 34 ? Math.max(1, many >> 1) : took < 25 ? Math.min(12, many + 1) : many;
+    if (last) many = took > 60 ? Math.max(1, many >> 1) : took < 40 ? Math.min(20, many + 1) : many;
     last = now;
     left = many - 1;
   };
