@@ -111,7 +111,9 @@ pub fn spawn_library_watch(
     use notify::{RecursiveMode, Watcher};
 
     use crate::index::scanner::{self, ScanOptions};
-    use crate::index::watch::{WatchedRoot, nearest_existing, on_mount_change, scan_target};
+    use crate::index::watch::{
+        WatchedRoot, nearest_existing, on_mount_change, scan_target, watcher,
+    };
 
     // Copying an album in is a burst of events. Wait for it to stop before
     // scanning, rather than scanning per file.
@@ -197,7 +199,7 @@ pub fn spawn_library_watch(
                 let tx = tx.clone();
                 on_mount_change(move || tx.send(Heard::Mounts).is_ok());
             }
-            let Ok(mut watcher) = notify::recommended_watcher(move |event| {
+            let Ok(mut watcher) = watcher(move |event| {
                 let _ = tx.send(Heard::Fs(event));
             }) else {
                 log::warn!("could not watch the library folders");

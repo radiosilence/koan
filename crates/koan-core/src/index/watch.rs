@@ -7,7 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
-use notify::event::{CreateKind, EventKind, ModifyKind, RemoveKind};
+use notify::event::{CreateKind, EventKind, EventKindMask, ModifyKind, RemoveKind};
+use notify::{EventHandler, RecommendedWatcher, Watcher as _};
 
 use super::folder_art::is_cover_file;
 use super::metadata::is_audio_file;
@@ -41,6 +42,15 @@ impl WatchedRoot {
             local: is_local(path),
         })
     }
+}
+
+/// A watcher that tells `heard` of files that change, and not of files that are
+/// opened, read or closed. inotify tells of those too unless asked not to: the
+/// config is read whenever the watch hears of its file, so each read would bring
+/// the next, without end.
+pub fn watcher(heard: impl EventHandler) -> notify::Result<RecommendedWatcher> {
+    let changes = notify::Config::default().with_event_kinds(EventKindMask::CORE);
+    RecommendedWatcher::new(heard, changes)
 }
 
 /// The nearest existing ancestor of `path`, `path` itself included, as the
@@ -321,7 +331,9 @@ pub(crate) fn is_ignored(name: &std::ffi::OsStr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use notify::RecursiveMode;
     use notify::event::{AccessKind, DataChange, MetadataKind, RenameMode};
+    use std::time::Duration;
 
     #[test]
     fn a_missing_path_is_awaited_from_its_nearest_existing_ancestor() {
@@ -340,6 +352,28 @@ mod tests {
         std::fs::create_dir(&wanted).unwrap();
         let here = real.join("a").join("b");
         assert_eq!(nearest_existing(&wanted), Some((here.clone(), here)));
+    }
+
+    /// Events come in the order of what they tell of, so a read that is heard
+    /// comes before the write.
+    #[test]
+    fn a_file_is_heard_of_when_it_is_written_and_not_when_it_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().canonicalize().unwrap().join("config.toml");
+        std::fs::write(&file, "a = 1").unwrap();
+        let (tx, heard) = std::sync::mpsc::channel();
+        let mut watcher = watcher(tx).unwrap();
+        watcher.watch(&file, RecursiveMode::NonRecursive).unwrap();
+
+        std::fs::read(&file).unwrap();
+        std::fs::write(&file, "a = 2").unwrap();
+
+        let first = heard
+            .recv_timeout(Duration::from_secs(30))
+            .unwrap()
+            .unwrap();
+        assert!(!first.kind.is_access(), "{first:?}");
+        assert_eq!(first.paths, [file]);
     }
 
     #[test]

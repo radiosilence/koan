@@ -1,0 +1,1 @@
+- **Reading the config no longer sets a Linux server going without end.** Whatever opened `config.toml`, such as a backup, was taken for a change of it. kōan read it again, which was taken for the next change, and so on: one to two cores busy, and some 3 GB more memory each hour until the machine had none left. Changing a setting did the same.
