@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.84.2
+
+### Fixed
+
+- **A playlist of thousands opens at once in the web UI.** It drew every track it had, and 3,000 of them held a phone for a second, on the playlist and again on Queue. Both open on the first 150 now, and the rest follows as they are scrolled. Play, Shuffle and Add to queue still take in the whole playlist.
+- **What is pressed in the web UI is done once.** Where the connection failed after the server had done it, the page asked for it again, up to ten times. It asks once now and says at once that the server could not be reached, as it does for a form whose answer was lost, which said nothing before. What fails in a question or a sheet is said in it, where such words were behind the dimmed page.
+
+### Internal
+
+- **askamastar 0.3.3.** A list that has grown keeps its length where an action pressed before it grew leads back to it.
+
 ## 0.84.1
 
 ### Changed
