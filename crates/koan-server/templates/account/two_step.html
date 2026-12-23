@@ -37,7 +37,7 @@
 </ul>
 <p class="mt-0 mb-3.5 text-muted">A passkey kept by this device or your password manager, or a hardware key such as a YubiKey. A passkey signs you in on its own, with no password, once it has checked it is you with Face ID, a fingerprint or the device's PIN. A key that cannot check who you are is the second step after your password.</p>
 {#- The page's passkey script asks the browser to make the key, writes what it made into the form, and raises `koan-key` on it to have it sent. #}
-<form class="mb-2 flex max-w-form gap-2" action="{{ AddKey::at() }}" method="post" data-begin="{{ BeginKey::at() }}" data-passkey-register data-on:koan-key="@post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0})">
+<form class="mb-2 flex max-w-form gap-2" action="{{ AddKey::at() }}" method="post" data-begin="{{ BeginKey::at() }}" data-passkey-register data-on:koan-key="@post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() => {})">
 {{ self.key_name() }}<input type="hidden" name="{{ AddKey::TICKET }}"><input type="hidden" name="{{ AddKey::REGISTRATION }}">{{ kit::Button::standard("Add a passkey or key").submit() }}
 {{ kit::Notice::bad("").data("passkey-error", "shown").attr("hidden", "hidden") }}</form>
 {%- else %}

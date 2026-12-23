@@ -584,8 +584,8 @@ pub(crate) fn in_place_attributes(
     let (own, group) = indicators(f, own, key)?;
     write!(
         f,
-        " data-in-place data-class:busy=\"${own}\" data-on:click=\"document.getElementById('kit-navigation') || {FOLLOW_GUARD}${group} || (@get(el.getAttribute('href'){}), {FOLLOW_HISTORY}))\"",
-        Method::Get.options("", group)
+        " data-in-place data-class:busy=\"${own}\" data-on:click=\"document.getElementById('kit-navigation') || {FOLLOW_GUARD}${group} || ({}, {FOLLOW_HISTORY}))\"",
+        Method::Get.ask("el.getAttribute('href')", "", group)
     )
 }
 
@@ -704,9 +704,8 @@ impl fmt::Display for Wiring<'_, '_> {
                 };
                 write!(
                     f,
-                    " data-on:click=\"{prevent}{}(el.dataset.url{})\"",
-                    method.action(),
-                    method.options(if sends { FIELDS } else { "" }, group)
+                    " data-on:click=\"{prevent}{}\"",
+                    method.ask("el.dataset.url", if sends { FIELDS } else { "" }, group)
                 )?;
             }
             Act::Request {
@@ -826,7 +825,9 @@ mod tests {
             "{button}"
         );
         assert!(
-            button.contains("data-on:click=\"@post(el.dataset.url, {retryMaxCount: 0})\""),
+            button.contains(
+                "data-on:click=\"@post(el.dataset.url, {retryMaxCount: 0}).catch(() =&gt; {})\""
+            ),
             "{button}"
         );
         assert!(button.contains("class=\"quiet bad\""), "{button}");
@@ -960,7 +961,7 @@ mod tests {
         assert_ne!(signal(&first), signal(&second));
         assert!(
             first.contains(
-                "@post(el.dataset.url, {requestCancellation: 'disabled', retryMaxCount: 0})"
+                "@post(el.dataset.url, {requestCancellation: 'disabled', retryMaxCount: 0}).catch(() =&gt; {})"
             ),
             "{first}"
         );
@@ -982,7 +983,7 @@ mod tests {
         );
         assert!(
             button.contains(
-                "data-on:click=\"evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id), retryMaxCount: 0})\""
+                "data-on:click=\"evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id), retryMaxCount: 0}).catch(() =&gt; {})\""
             ),
             "{button}"
         );

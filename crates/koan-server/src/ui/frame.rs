@@ -114,7 +114,7 @@ struct Entry {
 /// The nav row's look: lowercase in `muted`, the page shown in the accent
 /// with a rule on its leading edge, and no fill. On a phone, the tab bar's:
 /// the page shown in the accent and underlined.
-const ENTRY: &str = "border-l-2 border-transparent px-2.5 py-1.5 text-muted lowercase hover:text-ink hover:no-underline aria-[current=page]:border-brand aria-[current=page]:text-brand max-wide:flex max-wide:flex-auto max-wide:items-center max-wide:justify-center max-wide:border-l-0 max-wide:px-0 max-wide:text-meta max-wide:underline-offset-4 max-wide:aria-[current=page]:underline";
+const ENTRY: &str = "border-l-2 border-transparent px-2.5 py-1.5 text-muted lowercase hover:text-ink hover:no-underline aria-[current=page]:border-brand aria-[current=page]:text-brand max-wide:flex max-wide:flex-auto max-wide:items-center max-wide:justify-center max-wide:[--busy-at:50%] max-wide:border-l-0 max-wide:px-0 max-wide:text-meta max-wide:underline-offset-4 max-wide:aria-[current=page]:underline";
 
 /// Where an entry shows.
 const WIDE: &str = "max-wide:hidden";

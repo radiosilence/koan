@@ -26,29 +26,26 @@ pub enum Method {
 /// [`Flash`](crate::Flash) region hears; with `retry: 'never'` it says nothing.
 pub(crate) const ONCE: &str = "retryMaxCount: 0";
 
+/// What a change that nothing answers throws is caught, since `retries-failed` has said it. Uncaught, it is an error in
+/// the browser's console. It is written as an attribute holds it, so a tag has no `>` before its end.
+pub(crate) const SAID: &str = ".catch(() =&gt; {})";
+
 impl Method {
-    /// The options of its request, after the URL: the `fields` it sends, and those of its `busy` signal.
-    pub(crate) fn options(self, fields: &str, busy: Busy) -> String {
-        let once = match self {
-            Self::Get => "",
-            Self::Post => ONCE,
+    /// The Datastar expression, as an attribute holds it, that asks for what the expression `url` gives, with the
+    /// `fields` it sends and the options of its `busy` signal.
+    pub(crate) fn ask(self, url: &str, fields: &str, busy: Busy) -> String {
+        let (action, once, said) = match self {
+            Self::Get => ("@get", "", ""),
+            Self::Post => ("@post", ONCE, SAID),
         };
         let given: Vec<&str> = [fields, busy.options(), once]
             .into_iter()
             .filter(|option| !option.is_empty())
             .collect();
         if given.is_empty() {
-            String::new()
+            format!("{action}({url}){said}")
         } else {
-            format!(", {{{}}}", given.join(", "))
-        }
-    }
-
-    /// The Datastar action: `@get` or `@post`.
-    pub(crate) fn action(self) -> &'static str {
-        match self {
-            Self::Get => "@get",
-            Self::Post => "@post",
+            format!("{action}({url}, {{{}}}){said}", given.join(", "))
         }
     }
 

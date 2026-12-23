@@ -694,8 +694,9 @@
   }
 
   /* A link whose page is on its way, which askamastar says of the one that was pressed: what it holds fades and the ensō
-   * turns over the middle of it, so nothing moves in a bar, a tile or a row. The fill rather than the colour, which a
-   * link's own classes say. */
+   * turns over it, so nothing moves in a bar, a tile or a row. It turns over the middle of the link, or over the start of
+   * its words where the link is far wider than they are, as a row is. One whose words are centred in it says so with
+   * `--busy-at: 50%`. The fill rather than the colour, which a link's own classes say. */
   a[aria-busy="true"] {
     @apply relative cursor-progress;
     -webkit-text-fill-color: color-mix(in srgb, currentColor 30%, transparent);
@@ -707,11 +708,15 @@
 
   a[aria-busy="true"]::after {
     content: "";
-    @apply absolute inset-0 m-auto size-[1.4em] bg-ink;
+    @apply absolute inset-y-0 start-[calc(var(--busy-at,min(50%,3em))-.7em)] my-auto size-[1.4em] bg-ink;
+  }
+
+  a.button[aria-busy="true"]:not(.menu > *, .choices > li > *) {
+    --busy-at: 50%;
   }
 
   a[aria-busy="true"]:has(.artwork)::after {
-    @apply size-8;
+    @apply start-[calc(50%-1rem)] size-8;
   }
 
   /* The spinner standing alone: at the size of the text beside it, two lines tall for a wait that fills a region, or
