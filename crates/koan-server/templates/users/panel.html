@@ -1,7 +1,8 @@
-{#- Where an invite or a password form opens, under the form making accounts. -#}
+{#- Where an invite or a password form opens, under the form making accounts. What is open is named for its account, and goes with it. -#}
 <div id="user-panel">
+{%- if let Some((id, shown)) = open %}<div id="panel-{{ id }}">
 {%- match shown %}
-{%- when None %}
-{%- when Some(Shown::Invite(invited)) %}{{ invited }}
-{%- when Some(Shown::Password(form)) %}{{ form }}
+{%- when Shown::Invite(invited) %}{{ invited }}
+{%- when Shown::Password(form) %}{{ form }}
 {%- endmatch %}</div>
+{%- endif %}</div>

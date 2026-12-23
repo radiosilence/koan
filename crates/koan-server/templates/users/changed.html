@@ -1,0 +1,2 @@
+{#- What changes on the page as something is done to an account. Where the account is gone, so is what is open for it: this empty panel takes its place, and does nothing where another account's is open. -#}
+{{ self.said() }}{% if let Some(id) = gone %}<div id="panel-{{ id }}"></div>{% endif %}{{ list }}

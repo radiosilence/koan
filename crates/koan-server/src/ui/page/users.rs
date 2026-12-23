@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use askamastar::{Back, Page, get, post, view};
+use askamastar::{Page, get, post, view};
 use axum::http::StatusCode;
 use axum::response::Result;
 use koan_core::auth::Role;
@@ -78,6 +78,28 @@ impl List {
         Ok(Self {
             rows: Some(rows.collect()),
         })
+    }
+
+    /// Beside what an action did, which is told even where the accounts cannot
+    /// be read back.
+    fn after(conn: &Connection, cx: &Cx) -> Self {
+        Self::read(conn, cx).logged().unwrap_or(Self { rows: None })
+    }
+}
+
+/// What was done to an account, and the list with it. An invite that is open
+/// stays, since it may hold the only copy of a password.
+#[view("users/changed.html")]
+pub(in crate::ui) struct Changed {
+    said: String,
+    /// The account that is no more, whose own invite goes with it.
+    gone: Option<i64>,
+    list: List,
+}
+
+impl Changed {
+    fn said(&self) -> kit::Flash<'static> {
+        kit::Flash::ok(self.said.clone())
     }
 }
 
@@ -160,7 +182,8 @@ impl NewUser {
 /// Where an invite or a password form opens, under the form making accounts.
 #[view("users/panel.html")]
 pub(in crate::ui) struct Panel {
-    shown: Option<Shown>,
+    /// What is open, and for which account.
+    open: Option<(i64, Shown)>,
 }
 
 enum Shown {
@@ -168,9 +191,11 @@ enum Shown {
     Password(PasswordForm),
 }
 
-impl From<Shown> for Panel {
-    fn from(shown: Shown) -> Self {
-        Self { shown: Some(shown) }
+impl Panel {
+    fn of(id: i64, shown: Shown) -> Self {
+        Self {
+            open: Some((id, shown)),
+        }
     }
 }
 
@@ -208,10 +233,8 @@ pub(in crate::ui) async fn create(
             new: NewUser {
                 made: Some(made.id),
             },
-            panel: Shown::Invite(Box::new(invited)).into(),
-            list: List::read(&db.conn, cx)
-                .logged()
-                .unwrap_or(List { rows: None }),
+            panel: Panel::of(made.id, Shown::Invite(Box::new(invited))),
+            list: List::after(&db.conn, cx),
         })
     });
     made.await
@@ -245,23 +268,22 @@ pub(in crate::ui) struct Delete {
     id: i64,
 }
 
-pub(in crate::ui) async fn delete(
-    cx: Cx,
-    back: Back,
-    Delete { id }: Delete,
-) -> Result<Back, Failed> {
+pub(in crate::ui) async fn delete(cx: Cx, Delete { id }: Delete) -> Result<Changed, Failed> {
     if id == cx.user.user_id {
         let words = "You cannot delete your own account here.";
         return Err(Failed::refused(words));
     }
-    let deleted = cx.act(move |db, _| {
-        let row = account(&db.conn, id)?;
-        invite::delete_account(&db.conn, &row.username)?;
-        registry().disconnect(&row.username);
-        Ok(())
+    let deleted = cx.act(move |db, cx| {
+        let UserRow { username, .. } = account(&db.conn, id)?;
+        invite::delete_account(&db.conn, &username)?;
+        registry().disconnect(&username);
+        Ok(Changed {
+            said: format!("{username} is deleted."),
+            gone: Some(id),
+            list: List::after(&db.conn, cx),
+        })
     });
-    deleted.await?;
-    Ok(back)
+    deleted.await
 }
 
 /// Turns an account's two-step sign-in off, for someone who lost their app
@@ -272,33 +294,20 @@ pub(in crate::ui) struct TurnOffTwoStep {
     id: i64,
 }
 
-/// The list and what was done, which leave an invite that is open where it is.
-#[view("users/turned_off.html")]
-pub(in crate::ui) struct TurnedOff {
-    username: String,
-    list: List,
-}
-
-impl TurnedOff {
-    fn said(&self) -> kit::Flash<'static> {
-        kit::Flash::ok(format!(
-            "{} signs in with a password alone again, and their browsers are signed out.",
-            self.username
-        ))
-    }
-}
-
 pub(in crate::ui) async fn turn_off_two_step(
     cx: Cx,
     TurnOffTwoStep { id }: TurnOffTwoStep,
-) -> Result<TurnedOff, Failed> {
+) -> Result<Changed, Failed> {
     let turned_off = cx.act(move |db, cx| {
         let UserRow { id, username, .. } = account(&db.conn, id)?;
         koan_auth::second_factor::turn_off(&db.conn, id)?;
-        let list = List::read(&db.conn, cx)
-            .logged()
-            .unwrap_or(List { rows: None });
-        Ok(TurnedOff { username, list })
+        Ok(Changed {
+            said: format!(
+                "{username} signs in with a password alone again, and their browsers are signed out."
+            ),
+            gone: None,
+            list: List::after(&db.conn, cx),
+        })
     });
     turned_off.await
 }
