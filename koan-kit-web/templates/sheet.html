@@ -6,11 +6,13 @@
     closes it, or else the title: never an action, which a stray Enter would press.
 
     What is asked from inside it is answered inside it, since a flash is under the dimmed page: an error's words, or the
-    flash region's where it has none or nothing answered, show beneath its head until something else is asked, or it closes. It closes by itself once the answer to one of its actions says where to go or what was done,
-    and the form that action sent is as it was. -#}
+    flash region's where it has none or nothing answered, show beneath its head until something else is asked, or it
+    closes. They go at `beforetoggle`, since a browser says `close` with a later frame, when the sheet may be open again
+    with something new to say. It closes by itself once the answer to one of its actions says where to go or what was
+    done, and the form that action sent is as it was. -#}
 <dialog class="sheet{{ attrs.classes() }}" closedby="any" aria-labelledby="{{ attrs.id() }}-title"{{ attrs }} data-init="{{ crate::sheet::KEYBOARD_INSET }}{% if !loads.is_empty() %}, el.open &amp;&amp; {{ crate::sheet::READ }}{% endif %}"
 {%- if let Some(url) = loads.present() %} data-url="{{ url }}" data-on:command="evt.command == 'show-modal' &amp;&amp; {{ crate::sheet::READ }}"{% endif %}
-  data-on:close="el.querySelector(':scope > .notice').hidden = true"
+  data-on:beforetoggle="evt.newState == 'closed' &amp;&amp; (el.querySelector(':scope > .notice').hidden = true)"
   data-on:datastar-fetch="(({type, el: from, argsRaw}) => from === el ? ['error', 'retries-failed'].includes(type) &amp;&amp; el.close() : from?.closest?.('dialog') === el &amp;&amp; (type == 'started' ? el.querySelector(':scope > .notice').hidden = true : type == 'error' &amp;&amp; argsRaw.text ? {{ crate::sheet::FAILED }} : ['datastar-go', 'datastar-said'].includes(type) &amp;&amp; from.closest('dialog > header') &amp;&amp; (from.form?.reset(), el.close())))(evt.detail)">
   <header class="frost">
     <h2 id="{{ attrs.id() }}-title"{% if close.is_empty() && !self.body_takes_focus() %} tabindex="-1" autofocus{% endif %}>{{ title }}</h2>
