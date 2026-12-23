@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use koan_core::config::set_config_dir;
 use koan_core::db::connection::Database;
@@ -64,8 +64,14 @@ fn a_share_removed_by_another_process_stays_forgotten() {
         },
     )
     .unwrap();
+    // A share is scanned again and again, so the limit is for all of them.
     let wait_for = |reason| {
-        while scans.recv_timeout(Duration::from_secs(60)).expect(reason) != reason {}
+        let until = Instant::now() + Duration::from_secs(30);
+        while scans
+            .recv_timeout(until.saturating_duration_since(Instant::now()))
+            .unwrap_or_else(|_| panic!("no {reason} scan in thirty seconds"))
+            != reason
+        {}
     };
     wait_for("start-up");
 
