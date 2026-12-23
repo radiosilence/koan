@@ -3,10 +3,10 @@
     with a `kit-flash` event on window, whose detail is set as text: nothing in it is read as markup. A region that hears
     failures raises one itself when a request the person started is answered with an error or its retries are spent,
     its words the answer's own if the event has them and else read from its own data, and sends any 401 to the sign-in
-    page. It raises what an action says it did as well. An error the page's Confirm asked for is said there. A stream, an element `reopen_on` marks with
-    `data-reopen-url`, raises nothing: it fails and reopens by itself during a deploy or as a phone wakes, while the
-    person pressed nothing. The handlers listen from a hidden element beside the region, which no flash replaces, so a
-    flash patch cannot strip them. -#}
+    page. It raises what an action says it did as well. An error the page's Confirm asked for is said there. A stream,
+    an element `reopen_on` marks with `data-reopen-url`, raises nothing: it fails and reopens by itself during a deploy
+    or as a phone wakes, while the person pressed nothing. The handlers listen from a hidden element beside the region,
+    which no flash replaces, so a flash patch cannot strip them. -#}
 {%- if self.hears_failures() -%}
 <div id="flash-failures" hidden
   {%- if let Some(words) = failed.present() %} data-failed="{{ words }}"{% endif %}
