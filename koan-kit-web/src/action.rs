@@ -27,12 +27,12 @@ pub enum Method {
 pub(crate) const ONCE: &str = "retryMaxCount: 0";
 
 /// What a change that nothing answers throws is caught, since `retries-failed` has said it. Uncaught, it is an error in
-/// the browser's console.
-pub(crate) const SAID: &str = ".catch(() => {})";
+/// the browser's console. It is written as an attribute holds it, so a tag has no `>` before its end.
+pub(crate) const SAID: &str = ".catch(() =&gt; {})";
 
 impl Method {
-    /// The Datastar expression that asks for what the expression `url` gives, with the `fields` it sends and the
-    /// options of its `busy` signal.
+    /// The Datastar expression, as an attribute holds it, that asks for what the expression `url` gives, with the
+    /// `fields` it sends and the options of its `busy` signal.
     pub(crate) fn ask(self, url: &str, fields: &str, busy: Busy) -> String {
         let (action, once, said) = match self {
             Self::Get => ("@get", "", ""),

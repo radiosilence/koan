@@ -198,7 +198,7 @@ mod tests {
         );
         assert!(
             attrs.contains(
-                "data-on:submit=\"(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() => {})\""
+                "data-on:submit=\"(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})\""
             ),
             "{attrs}"
         );

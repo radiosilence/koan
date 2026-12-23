@@ -826,7 +826,7 @@ mod tests {
         );
         assert!(
             button.contains(
-                "data-on:click=\"@post(el.dataset.url, {retryMaxCount: 0}).catch(() => {})\""
+                "data-on:click=\"@post(el.dataset.url, {retryMaxCount: 0}).catch(() =&gt; {})\""
             ),
             "{button}"
         );
@@ -961,7 +961,7 @@ mod tests {
         assert_ne!(signal(&first), signal(&second));
         assert!(
             first.contains(
-                "@post(el.dataset.url, {requestCancellation: 'disabled', retryMaxCount: 0}).catch(() => {})"
+                "@post(el.dataset.url, {requestCancellation: 'disabled', retryMaxCount: 0}).catch(() =&gt; {})"
             ),
             "{first}"
         );
@@ -983,7 +983,7 @@ mod tests {
         );
         assert!(
             button.contains(
-                "data-on:click=\"evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id), retryMaxCount: 0}).catch(() => {})\""
+                "data-on:click=\"evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id), retryMaxCount: 0}).catch(() =&gt; {})\""
             ),
             "{button}"
         );

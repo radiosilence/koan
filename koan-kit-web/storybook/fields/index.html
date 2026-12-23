@@ -1433,7 +1433,7 @@ Text a person wrote keeps its Case.&#60;/textarea&#62;
       <button type="button" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
       <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad"
         data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
-        data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}) : @post($_kitconfirm.url, {retryMaxCount: 0})"></button>
+        data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {})"></button>
     </div>
   </header>
   <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>

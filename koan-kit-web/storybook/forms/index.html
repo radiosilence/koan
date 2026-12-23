@@ -245,7 +245,7 @@
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4">
-<form  action="/stub/slow" method="dialog" data-indicator="_busybd00a6b5fb78" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0})" id="story-form">
+<form  action="/stub/slow" method="dialog" data-indicator="_busybd00a6b5fb78" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})" id="story-form">
   <label class="field">
   <span id="story-form-name-label">name</span>
   <input type="text" name="name" aria-labelledby="story-form-name-label" aria-describedby="story-form-name-note" required>
@@ -263,7 +263,7 @@
 &#60;/form&#62;</pre>
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/slow&#34; method=&#34;post&#34; data-indicator=&#34;_busybd00a6b5fb78&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0})&#34; id=&#34;story-form&#34;&#62;
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/slow&#34; method=&#34;post&#34; data-indicator=&#34;_busybd00a6b5fb78&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34; id=&#34;story-form&#34;&#62;
   &#60;label class=&#34;field&#34;&#62;
   &#60;span id=&#34;story-form-name-label&#34;&#62;name&#60;/span&#62;
   &#60;input type=&#34;text&#34; name=&#34;name&#34; aria-labelledby=&#34;story-form-name-label&#34; aria-describedby=&#34;story-form-name-note&#34; required&#62;
@@ -302,10 +302,10 @@
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4">
-<form  action="/stub/slow" method="dialog" data-indicator="_busy1d690278a2df" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0})" id="story-actions" class="controls">
+<form  action="/stub/slow" method="dialog" data-indicator="_busy1d690278a2df" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})" id="story-actions" class="controls">
   <input type="text" placeholder="tag" name="tag" aria-label="tag" required>
-  <button type="submit" form="story-actions" formaction="/stub/slow" data-url="/stub/slow" data-indicator="_busy8b3fe8bb6fee" data-indicator:_busyf13e9bb9f8bf data-class:busy="$_busy8b3fe8bb6fee" data-attr:disabled="$_busyf13e9bb9f8bf" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id), requestCancellation: 'disabled', retryMaxCount: 0})">add</button>
-  <button type="submit" form="story-actions" formaction="/stub/slow?remove" data-url="/stub/slow?remove" data-indicator="_busy5081193eb847" data-indicator:_busyf13e9bb9f8bf data-class:busy="$_busy5081193eb847" data-attr:disabled="$_busyf13e9bb9f8bf" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id), requestCancellation: 'disabled', retryMaxCount: 0})">remove</button>
+  <button type="submit" form="story-actions" formaction="/stub/slow" data-url="/stub/slow" data-indicator="_busy8b3fe8bb6fee" data-indicator:_busyf13e9bb9f8bf data-class:busy="$_busy8b3fe8bb6fee" data-attr:disabled="$_busyf13e9bb9f8bf" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id), requestCancellation: 'disabled', retryMaxCount: 0}).catch(() =&gt; {})">add</button>
+  <button type="submit" form="story-actions" formaction="/stub/slow?remove" data-url="/stub/slow?remove" data-indicator="_busy5081193eb847" data-indicator:_busyf13e9bb9f8bf data-class:busy="$_busy5081193eb847" data-attr:disabled="$_busyf13e9bb9f8bf" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id), requestCancellation: 'disabled', retryMaxCount: 0}).catch(() =&gt; {})">remove</button>
 </form></div>
   <figcaption class="min-w-0">
     <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% let form = kit::<span class="text-strong">Form</span>::post(<span class="text-brand">&#34;/stub/slow&#34;</span>).id(<span class="text-brand">&#34;story-actions&#34;</span>) %}
@@ -316,10 +316,10 @@
 &#60;/form&#62;</pre>
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/slow&#34; method=&#34;post&#34; data-indicator=&#34;_busy1d690278a2df&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0})&#34; id=&#34;story-actions&#34; class=&#34;controls&#34;&#62;
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/slow&#34; method=&#34;post&#34; data-indicator=&#34;_busy1d690278a2df&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34; id=&#34;story-actions&#34; class=&#34;controls&#34;&#62;
   &#60;input type=&#34;text&#34; placeholder=&#34;tag&#34; name=&#34;tag&#34; aria-label=&#34;tag&#34; required&#62;
-  &#60;button type=&#34;submit&#34; form=&#34;story-actions&#34; formaction=&#34;/stub/slow&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busy8b3fe8bb6fee&#34; data-indicator:_busyf13e9bb9f8bf data-class:busy=&#34;$_busy8b3fe8bb6fee&#34; data-attr:disabled=&#34;$_busyf13e9bb9f8bf&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; @post(el.dataset.url, {contentType: &#39;form&#39;, selector: &#39;#&#39; + CSS.escape(el.form.id), requestCancellation: &#39;disabled&#39;, retryMaxCount: 0})&#34;&#62;add&#60;/button&#62;
-  &#60;button type=&#34;submit&#34; form=&#34;story-actions&#34; formaction=&#34;/stub/slow?remove&#34; data-url=&#34;/stub/slow?remove&#34; data-indicator=&#34;_busy5081193eb847&#34; data-indicator:_busyf13e9bb9f8bf data-class:busy=&#34;$_busy5081193eb847&#34; data-attr:disabled=&#34;$_busyf13e9bb9f8bf&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; @post(el.dataset.url, {contentType: &#39;form&#39;, selector: &#39;#&#39; + CSS.escape(el.form.id), requestCancellation: &#39;disabled&#39;, retryMaxCount: 0})&#34;&#62;remove&#60;/button&#62;
+  &#60;button type=&#34;submit&#34; form=&#34;story-actions&#34; formaction=&#34;/stub/slow&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busy8b3fe8bb6fee&#34; data-indicator:_busyf13e9bb9f8bf data-class:busy=&#34;$_busy8b3fe8bb6fee&#34; data-attr:disabled=&#34;$_busyf13e9bb9f8bf&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; @post(el.dataset.url, {contentType: &#39;form&#39;, selector: &#39;#&#39; + CSS.escape(el.form.id), requestCancellation: &#39;disabled&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34;&#62;add&#60;/button&#62;
+  &#60;button type=&#34;submit&#34; form=&#34;story-actions&#34; formaction=&#34;/stub/slow?remove&#34; data-url=&#34;/stub/slow?remove&#34; data-indicator=&#34;_busy5081193eb847&#34; data-indicator:_busyf13e9bb9f8bf data-class:busy=&#34;$_busy5081193eb847&#34; data-attr:disabled=&#34;$_busyf13e9bb9f8bf&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; @post(el.dataset.url, {contentType: &#39;form&#39;, selector: &#39;#&#39; + CSS.escape(el.form.id), requestCancellation: &#39;disabled&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34;&#62;remove&#60;/button&#62;
 &#60;/form&#62;</pre></div>
 </details>
   </figcaption>
@@ -328,7 +328,7 @@
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4">
-<form  action="/stub/slow" method="dialog" data-indicator="_busy4305a06810e9" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0})" id="story-ban" class="controls">
+<form  action="/stub/slow" method="dialog" data-indicator="_busy4305a06810e9" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})" id="story-ban" class="controls">
   <input type="text" placeholder="username" name="username" aria-label="username to ban" required>
   <button type="submit" class="primary bad" form="story-ban" formaction="/stub/slow" data-url="/stub/slow" data-ask="ban this user?" data-yes="ban" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; ($_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || '', $_kitconfirm.detail = el.dataset.detail || '', $_kitconfirm.form = el.getAttribute('form') || '', $_kitconfirm.bad = el.classList.contains('bad') || 'yesBad' in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById('kit-confirm')._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++, document.getElementById('kit-confirm').showModal())">ban</button>
 </form></div>
@@ -340,7 +340,7 @@
 &#60;/form&#62;</pre>
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/slow&#34; method=&#34;post&#34; data-indicator=&#34;_busy4305a06810e9&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0})&#34; id=&#34;story-ban&#34; class=&#34;controls&#34;&#62;
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/slow&#34; method=&#34;post&#34; data-indicator=&#34;_busy4305a06810e9&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34; id=&#34;story-ban&#34; class=&#34;controls&#34;&#62;
   &#60;input type=&#34;text&#34; placeholder=&#34;username&#34; name=&#34;username&#34; aria-label=&#34;username to ban&#34; required&#62;
   &#60;button type=&#34;submit&#34; class=&#34;primary bad&#34; form=&#34;story-ban&#34; formaction=&#34;/stub/slow&#34; data-url=&#34;/stub/slow&#34; data-ask=&#34;ban this user?&#34; data-yes=&#34;ban&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; ($_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || &#39;&#39;, $_kitconfirm.detail = el.dataset.detail || &#39;&#39;, $_kitconfirm.form = el.getAttribute(&#39;form&#39;) || &#39;&#39;, $_kitconfirm.bad = el.classList.contains(&#39;bad&#39;) || &#39;yesBad&#39; in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById(&#39;kit-confirm&#39;)._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++, document.getElementById(&#39;kit-confirm&#39;).showModal())&#34;&#62;ban&#60;/button&#62;
 &#60;/form&#62;</pre></div>
@@ -352,7 +352,7 @@
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
   <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4">
 
-<form  action="/stub/slow?github" method="dialog" data-indicator="_busyb0dd49db5f9c" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0})" id="story-cred-github">
+<form  action="/stub/slow?github" method="dialog" data-indicator="_busyb0dd49db5f9c" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})" id="story-cred-github">
   <label class="field">
   <span id="story-cred-github-token-label">token</span>
   <input type="password" name="token" aria-labelledby="story-cred-github-token-label" aria-describedby="story-cred-github-token-note">
@@ -362,7 +362,7 @@
 </form>
 
 
-<form  action="/stub/slow?slack" method="dialog" data-indicator="_busy86c8dcd1cab2" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0})" id="story-cred-slack">
+<form  action="/stub/slow?slack" method="dialog" data-indicator="_busy86c8dcd1cab2" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})" id="story-cred-slack">
   <label class="field">
   <span id="story-cred-slack-token-label">token</span>
   <input type="password" name="token" aria-labelledby="story-cred-slack-token-label" aria-describedby="story-cred-slack-token-note">
@@ -381,7 +381,7 @@
 {% endfor %}</pre>
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/slow?github&#34; method=&#34;post&#34; data-indicator=&#34;_busyb0dd49db5f9c&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0})&#34; id=&#34;story-cred-github&#34;&#62;
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/slow?github&#34; method=&#34;post&#34; data-indicator=&#34;_busyb0dd49db5f9c&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34; id=&#34;story-cred-github&#34;&#62;
   &#60;label class=&#34;field&#34;&#62;
   &#60;span id=&#34;story-cred-github-token-label&#34;&#62;token&#60;/span&#62;
   &#60;input type=&#34;password&#34; name=&#34;token&#34; aria-labelledby=&#34;story-cred-github-token-label&#34; aria-describedby=&#34;story-cred-github-token-note&#34;&#62;
@@ -391,7 +391,7 @@
 &#60;/form&#62;
 
 
-&#60;form  action=&#34;/stub/slow?slack&#34; method=&#34;post&#34; data-indicator=&#34;_busy86c8dcd1cab2&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0})&#34; id=&#34;story-cred-slack&#34;&#62;
+&#60;form  action=&#34;/stub/slow?slack&#34; method=&#34;post&#34; data-indicator=&#34;_busy86c8dcd1cab2&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34; id=&#34;story-cred-slack&#34;&#62;
   &#60;label class=&#34;field&#34;&#62;
   &#60;span id=&#34;story-cred-slack-token-label&#34;&#62;token&#60;/span&#62;
   &#60;input type=&#34;password&#34; name=&#34;token&#34; aria-labelledby=&#34;story-cred-slack-token-label&#34; aria-describedby=&#34;story-cred-slack-token-note&#34;&#62;
@@ -540,7 +540,7 @@
       <button type="button" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
       <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad"
         data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
-        data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}) : @post($_kitconfirm.url, {retryMaxCount: 0})"></button>
+        data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {})"></button>
     </div>
   </header>
   <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>

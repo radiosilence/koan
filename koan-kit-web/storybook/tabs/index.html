@@ -345,7 +345,7 @@
 
   
 <figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="tab"><a href="#Tab">Phace</a><small>12</small><button type="button" class="icon-button compact" data-url="/stub/slow" data-indicator="_busyfc1e434ea2e6" data-class:busy="$_busyfc1e434ea2e6" data-attr:disabled="$_busyfc1e434ea2e6" data-on:click="@post(el.dataset.url, {retryMaxCount: 0})" aria-label="close"><svg class="icon" width="15.6" height="15.6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.72" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" data-motion="wipe"><path d="M6 6L18 18M18 6L6 18"/></svg></button></span></div>
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><span class="tab"><a href="#Tab">Phace</a><small>12</small><button type="button" class="icon-button compact" data-url="/stub/slow" data-indicator="_busyfc1e434ea2e6" data-class:busy="$_busyfc1e434ea2e6" data-attr:disabled="$_busyfc1e434ea2e6" data-on:click="@post(el.dataset.url, {retryMaxCount: 0}).catch(() =&gt; {})" aria-label="close"><svg class="icon" width="15.6" height="15.6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.72" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" data-motion="wipe"><path d="M6 6L18 18M18 6L6 18"/></svg></button></span></div>
   <figcaption class="min-w-0">
     <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;Phace&#34;</span>, <span class="text-brand">&#34;/stub/place?phace&#34;</span>)
     .count(12)
@@ -357,7 +357,7 @@
     )</pre>
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;tab&#34;&#62;&#60;a href=&#34;/stub/place?phace&#34;&#62;Phace&#60;/a&#62;&#60;small&#62;12&#60;/small&#62;&#60;button type=&#34;button&#34; class=&#34;icon-button compact&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busyfc1e434ea2e6&#34; data-class:busy=&#34;$_busyfc1e434ea2e6&#34; data-attr:disabled=&#34;$_busyfc1e434ea2e6&#34; data-on:click=&#34;@post(el.dataset.url, {retryMaxCount: 0})&#34; aria-label=&#34;close&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;15.6&#34; height=&#34;15.6&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.72&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34; data-motion=&#34;wipe&#34;&#62;&#60;path d=&#34;M6 6L18 18M18 6L6 18&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;&#60;/span&#62;</pre></div>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span class=&#34;tab&#34;&#62;&#60;a href=&#34;/stub/place?phace&#34;&#62;Phace&#60;/a&#62;&#60;small&#62;12&#60;/small&#62;&#60;button type=&#34;button&#34; class=&#34;icon-button compact&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busyfc1e434ea2e6&#34; data-class:busy=&#34;$_busyfc1e434ea2e6&#34; data-attr:disabled=&#34;$_busyfc1e434ea2e6&#34; data-on:click=&#34;@post(el.dataset.url, {retryMaxCount: 0}).catch(() =&#38;gt; {})&#34; aria-label=&#34;close&#34;&#62;&#60;svg class=&#34;icon&#34; width=&#34;15.6&#34; height=&#34;15.6&#34; viewBox=&#34;0 0 24 24&#34; fill=&#34;none&#34; stroke=&#34;currentColor&#34; stroke-width=&#34;1.72&#34; stroke-linecap=&#34;square&#34; stroke-linejoin=&#34;miter&#34; aria-hidden=&#34;true&#34; data-motion=&#34;wipe&#34;&#62;&#60;path d=&#34;M6 6L18 18M18 6L6 18&#34;/&#62;&#60;/svg&#62;&#60;/button&#62;&#60;/span&#62;</pre></div>
 </details>
   </figcaption>
 </figure>
@@ -494,7 +494,7 @@
       <button type="button" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
       <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad"
         data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
-        data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}) : @post($_kitconfirm.url, {retryMaxCount: 0})"></button>
+        data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {})"></button>
     </div>
   </header>
   <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>
