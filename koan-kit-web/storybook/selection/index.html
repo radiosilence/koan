@@ -262,7 +262,7 @@
     <li><label class="check" data-kit-tags=""><input type="checkbox" name="path" value="/music/held"> Polar Bear: Held on the Tips of Fingers</label></li>
     
   </ul>
-  <div class="selectionbar" hidden data-kit-selected><span data-kit-count data-one="{} album selected" data-many="{} albums selected"></span><button type="submit" form="story-selection" formaction="/stub/slow" data-url="/stub/slow" data-indicator="_busy4ef9f64034e8" data-class:busy="$_busy4ef9f64034e8" data-attr:disabled="$_busy4ef9f64034e8" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id)})">re-file</button><span data-kit-when="spare" hidden><button type="submit" class="bad" form="story-selection" formaction="/stub/slow" data-url="/stub/slow" data-indicator="_busy4ef9f64034e8" data-class:busy="$_busy4ef9f64034e8" data-attr:disabled="$_busy4ef9f64034e8" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id)})">bin spares</button></span></div>
+  <div class="selectionbar foot" hidden data-kit-selected><span data-kit-count data-one="{} album selected" data-many="{} albums selected"></span><button type="button" class="quiet" data-on:click="(form =&#62; ([...form.elements].forEach(c =&#62; [&#39;all&#39;, form.dataset.name].includes(c.name) &#38;&#38; (c.checked = false)), form._kitsel()))(el.form)">deselect</button><button type="submit" form="story-selection" formaction="/stub/slow" data-url="/stub/slow" data-indicator="_busy4ef9f64034e8" data-class:busy="$_busy4ef9f64034e8" data-attr:disabled="$_busy4ef9f64034e8" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id)})">re-file</button><span data-kit-when="spare" hidden><button type="submit" class="bad" form="story-selection" formaction="/stub/slow" data-url="/stub/slow" data-indicator="_busy4ef9f64034e8" data-class:busy="$_busy4ef9f64034e8" data-attr:disabled="$_busy4ef9f64034e8" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id)})">bin spares</button></span></div>
 </form></div>
   <figcaption class="min-w-0">
     <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% filter kit::wrap(kit::<span class="text-strong">Selection</span>::new(<span class="text-brand">&#34;story-selection&#34;</span>, <span class="text-brand">&#34;path&#34;</span>).total(240).none(<span class="text-brand">&#34;Tick an album to re-file.&#34;</span>)) %}
@@ -272,7 +272,7 @@
     &#60;li&#62;{{ kit::<span class="text-strong">Check</span>::new(<span class="text-brand">&#34;path&#34;</span>, title).value(path).data(<span class="text-brand">&#34;kit-tags&#34;</span>, tags) }}&#60;/li&#62;
     {% endfor %}
   &#60;/ul&#62;
-  {{ kit::<span class="text-strong">SelectionBar</span>::new(kit::<span class="text-strong">SelectionCount</span>::new(<span class="text-brand">&#34;{} album selected&#34;</span>, <span class="text-brand">&#34;{} albums selected&#34;</span>)).action(kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;re-file&#34;</span>).post(<span class="text-brand">&#34;/stub/slow&#34;</span>).sends(<span class="text-brand">&#34;story-selection&#34;</span>)).action_when(<span class="text-brand">&#34;spare&#34;</span>, kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;bin spares&#34;</span>).bad().post(<span class="text-brand">&#34;/stub/slow&#34;</span>).sends(<span class="text-brand">&#34;story-selection&#34;</span>)) }}
+  {{ kit::<span class="text-strong">SelectionBar</span>::new(kit::<span class="text-strong">SelectionCount</span>::new(<span class="text-brand">&#34;{} album selected&#34;</span>, <span class="text-brand">&#34;{} albums selected&#34;</span>)).action(kit::<span class="text-strong">Selection</span>::deselect(<span class="text-brand">&#34;deselect&#34;</span>)).action(kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;re-file&#34;</span>).post(<span class="text-brand">&#34;/stub/slow&#34;</span>).sends(<span class="text-brand">&#34;story-selection&#34;</span>)).action_when(<span class="text-brand">&#34;spare&#34;</span>, kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;bin spares&#34;</span>).bad().post(<span class="text-brand">&#34;/stub/slow&#34;</span>).sends(<span class="text-brand">&#34;story-selection&#34;</span>)) }}
 {% endfilter %}</pre>
     <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
@@ -287,7 +287,57 @@
     &#60;li&#62;&#60;label class=&#34;check&#34; data-kit-tags=&#34;&#34;&#62;&#60;input type=&#34;checkbox&#34; name=&#34;path&#34; value=&#34;/music/held&#34;&#62; Polar Bear: Held on the Tips of Fingers&#60;/label&#62;&#60;/li&#62;
     
   &#60;/ul&#62;
-  &#60;div class=&#34;selectionbar&#34; hidden data-kit-selected&#62;&#60;span data-kit-count data-one=&#34;{} album selected&#34; data-many=&#34;{} albums selected&#34;&#62;&#60;/span&#62;&#60;button type=&#34;submit&#34; form=&#34;story-selection&#34; formaction=&#34;/stub/slow&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busy4ef9f64034e8&#34; data-class:busy=&#34;$_busy4ef9f64034e8&#34; data-attr:disabled=&#34;$_busy4ef9f64034e8&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; @post(el.dataset.url, {contentType: &#39;form&#39;, selector: &#39;#&#39; + CSS.escape(el.form.id)})&#34;&#62;re-file&#60;/button&#62;&#60;span data-kit-when=&#34;spare&#34; hidden&#62;&#60;button type=&#34;submit&#34; class=&#34;bad&#34; form=&#34;story-selection&#34; formaction=&#34;/stub/slow&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busy4ef9f64034e8&#34; data-class:busy=&#34;$_busy4ef9f64034e8&#34; data-attr:disabled=&#34;$_busy4ef9f64034e8&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; @post(el.dataset.url, {contentType: &#39;form&#39;, selector: &#39;#&#39; + CSS.escape(el.form.id)})&#34;&#62;bin spares&#60;/button&#62;&#60;/span&#62;&#60;/div&#62;
+  &#60;div class=&#34;selectionbar foot&#34; hidden data-kit-selected&#62;&#60;span data-kit-count data-one=&#34;{} album selected&#34; data-many=&#34;{} albums selected&#34;&#62;&#60;/span&#62;&#60;button type=&#34;button&#34; class=&#34;quiet&#34; data-on:click=&#34;(form =&#38;#62; ([...form.elements].forEach(c =&#38;#62; [&#38;#39;all&#38;#39;, form.dataset.name].includes(c.name) &#38;#38;&#38;#38; (c.checked = false)), form._kitsel()))(el.form)&#34;&#62;deselect&#60;/button&#62;&#60;button type=&#34;submit&#34; form=&#34;story-selection&#34; formaction=&#34;/stub/slow&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busy4ef9f64034e8&#34; data-class:busy=&#34;$_busy4ef9f64034e8&#34; data-attr:disabled=&#34;$_busy4ef9f64034e8&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; @post(el.dataset.url, {contentType: &#39;form&#39;, selector: &#39;#&#39; + CSS.escape(el.form.id)})&#34;&#62;re-file&#60;/button&#62;&#60;span data-kit-when=&#34;spare&#34; hidden&#62;&#60;button type=&#34;submit&#34; class=&#34;bad&#34; form=&#34;story-selection&#34; formaction=&#34;/stub/slow&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busy4ef9f64034e8&#34; data-class:busy=&#34;$_busy4ef9f64034e8&#34; data-attr:disabled=&#34;$_busy4ef9f64034e8&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; @post(el.dataset.url, {contentType: &#39;form&#39;, selector: &#39;#&#39; + CSS.escape(el.form.id)})&#34;&#62;bin spares&#60;/button&#62;&#60;/span&#62;&#60;/div&#62;
+&#60;/form&#62;</pre></div>
+</details>
+  </figcaption>
+</figure>
+
+  
+<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
+  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><form autocomplete="off" data-kit-selection data-name="play" id="story-plays" data-init="(el._kitsel = () =&#62; ((e, all) =&#62; (b =&#62; (a =&#62; (t =&#62; (n =&#62; (has =&#62; (el.querySelectorAll(&#39;[data-kit-count], [data-kit-selected], [data-kit-when]&#39;).forEach(c =&#62; c.closest(&#39;[data-kit-selection]&#39;) == el &#38;&#38; (c.dataset.kitWhen ? c.hidden = !(n &#38;&#38; has(c.dataset.kitWhen)) : &#39;one&#39; in c.dataset ? (w =&#62; c.textContent != w &#38;&#38; (c.textContent = w))((n == 1 ? c.dataset.one : c.dataset.many).replace(&#39;{}&#39;, n)) : c.hidden = !n)), b[0]?.setCustomValidity(n || !el.dataset.none ? &#39;&#39; : el.dataset.none)))(g =&#62; (a?.checked ? b : t).some(c =&#62; (c.closest(&#39;[data-kit-tags]&#39;)?.dataset.kitTags || &#39;&#39;).split(&#39; &#39;).includes(g)) || !!a?.checked &#38;&#38; (all?.allTags || &#39;&#39;).split(&#39; &#39;).includes(g)))(a?.checked ? +(all?.total || b.length) : t.length))(b.filter(c =&#62; a?.checked ? c.checked = true : c.checked)))(e.find(c =&#62; c.name == &#39;all&#39;)))(e.filter(c =&#62; c.name == el.dataset.name)))([...el.elements], el.querySelector(&#39;:scope &#62; [data-kit-all]&#39;)?.dataset), el._kitsoon = () =&#62; el._kitq || (el._kitq = requestAnimationFrame(() =&#62; (el._kitq = 0, el._kitsel()))), new MutationObserver(ms =&#62; ms.some(m =&#62; [...m.addedNodes, ...m.removedNodes].some(x =&#62; x.nodeType == 1 &#38;&#38; (x.matches(&#39;input&#39;) || !!x.querySelector(&#39;input&#39;)))) &#38;&#38; el._kitsoon()).observe(el, {childList: true, subtree: true}), el._kitsel())" data-on:change="(t =&#62; t.form == el &#38;&#38; (t.name == &#39;all&#39; ? [...el.elements].forEach(c =&#62; c.name == el.dataset.name &#38;&#38; (c.checked = t.checked)) : t.name == el.dataset.name &#38;&#38; !t.checked &#38;&#38; [...el.elements].forEach(c =&#62; c.name == &#39;all&#39; &#38;&#38; (c.checked = false)), el._kitsel()))(evt.target)" data-on:datastar-fetch__document="evt.detail.type == &#39;datastar-patch-elements&#39; &#38;&#38; el._kitsoon?.()" data-on:keydown__document="evt.key == &#39;Enter&#39; &#38;&#38; evt.target.form == el &#38;&#38; [&#39;checkbox&#39;, &#39;radio&#39;].includes(evt.target.type) &#38;&#38; evt.preventDefault()">
+  <div class="flex flex-wrap gap-4">
+    <h3>played yesterday</h3>
+    <div class="selectionbar" hidden data-kit-selected><span data-kit-count data-one="{} selected" data-many="{} selected"></span><button type="button" class="quiet" data-on:click="(form =&#62; ([...form.elements].forEach(c =&#62; [&#39;all&#39;, form.dataset.name].includes(c.name) &#38;&#38; (c.checked = false)), form._kitsel()))(el.form)">deselect</button><button type="submit" class="quiet bad" form="story-plays" formaction="/stub/slow" data-url="/stub/slow" data-indicator="_busy543e9a2e1edb" data-class:busy="$_busy543e9a2e1edb" data-attr:disabled="$_busy543e9a2e1edb" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id)})">forget</button></div>
+  </div>
+  <ul class="rows tight">
+    
+    <li><label class="check"><input type="checkbox" name="play" value="Archangel"> Archangel</label></li>
+    
+    <li><label class="check"><input type="checkbox" name="play" value="Near Dark"> Near Dark</label></li>
+    
+    <li><label class="check"><input type="checkbox" name="play" value="Ghost Hardware"> Ghost Hardware</label></li>
+    
+  </ul>
+</form></div>
+  <figcaption class="min-w-0">
+    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% filter kit::wrap(kit::<span class="text-strong">Selection</span>::new(<span class="text-brand">&#34;story-plays&#34;</span>, <span class="text-brand">&#34;play&#34;</span>)) %}
+  &#60;div class=<span class="text-brand">&#34;flex flex-wrap gap-4&#34;</span>&#62;
+    &#60;h3&#62;played yesterday&#60;/h3&#62;
+    {{ kit::<span class="text-strong">SelectionBar</span>::new(kit::<span class="text-strong">SelectionCount</span>::new(<span class="text-brand">&#34;{} selected&#34;</span>, <span class="text-brand">&#34;{} selected&#34;</span>)).inline().action(kit::<span class="text-strong">Selection</span>::deselect(<span class="text-brand">&#34;deselect&#34;</span>)).action(kit::<span class="text-strong">Button</span>::quiet(<span class="text-brand">&#34;forget&#34;</span>).bad().post(<span class="text-brand">&#34;/stub/slow&#34;</span>).sends(<span class="text-brand">&#34;story-plays&#34;</span>)) }}
+  &#60;/div&#62;
+  &#60;ul class=<span class="text-brand">&#34;rows tight&#34;</span>&#62;
+    {% for title in plays %}
+    &#60;li&#62;{{ kit::<span class="text-strong">Check</span>::new(<span class="text-brand">&#34;play&#34;</span>, title).value(title) }}&#60;/li&#62;
+    {% endfor %}
+  &#60;/ul&#62;
+{% endfilter %}</pre>
+    <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form autocomplete=&#34;off&#34; data-kit-selection data-name=&#34;play&#34; id=&#34;story-plays&#34; data-init=&#34;(el._kitsel = () =&#38;#62; ((e, all) =&#38;#62; (b =&#38;#62; (a =&#38;#62; (t =&#38;#62; (n =&#38;#62; (has =&#38;#62; (el.querySelectorAll(&#38;#39;[data-kit-count], [data-kit-selected], [data-kit-when]&#38;#39;).forEach(c =&#38;#62; c.closest(&#38;#39;[data-kit-selection]&#38;#39;) == el &#38;#38;&#38;#38; (c.dataset.kitWhen ? c.hidden = !(n &#38;#38;&#38;#38; has(c.dataset.kitWhen)) : &#38;#39;one&#38;#39; in c.dataset ? (w =&#38;#62; c.textContent != w &#38;#38;&#38;#38; (c.textContent = w))((n == 1 ? c.dataset.one : c.dataset.many).replace(&#38;#39;{}&#38;#39;, n)) : c.hidden = !n)), b[0]?.setCustomValidity(n || !el.dataset.none ? &#38;#39;&#38;#39; : el.dataset.none)))(g =&#38;#62; (a?.checked ? b : t).some(c =&#38;#62; (c.closest(&#38;#39;[data-kit-tags]&#38;#39;)?.dataset.kitTags || &#38;#39;&#38;#39;).split(&#38;#39; &#38;#39;).includes(g)) || !!a?.checked &#38;#38;&#38;#38; (all?.allTags || &#38;#39;&#38;#39;).split(&#38;#39; &#38;#39;).includes(g)))(a?.checked ? +(all?.total || b.length) : t.length))(b.filter(c =&#38;#62; a?.checked ? c.checked = true : c.checked)))(e.find(c =&#38;#62; c.name == &#38;#39;all&#38;#39;)))(e.filter(c =&#38;#62; c.name == el.dataset.name)))([...el.elements], el.querySelector(&#38;#39;:scope &#38;#62; [data-kit-all]&#38;#39;)?.dataset), el._kitsoon = () =&#38;#62; el._kitq || (el._kitq = requestAnimationFrame(() =&#38;#62; (el._kitq = 0, el._kitsel()))), new MutationObserver(ms =&#38;#62; ms.some(m =&#38;#62; [...m.addedNodes, ...m.removedNodes].some(x =&#38;#62; x.nodeType == 1 &#38;#38;&#38;#38; (x.matches(&#38;#39;input&#38;#39;) || !!x.querySelector(&#38;#39;input&#38;#39;)))) &#38;#38;&#38;#38; el._kitsoon()).observe(el, {childList: true, subtree: true}), el._kitsel())&#34; data-on:change=&#34;(t =&#38;#62; t.form == el &#38;#38;&#38;#38; (t.name == &#38;#39;all&#38;#39; ? [...el.elements].forEach(c =&#38;#62; c.name == el.dataset.name &#38;#38;&#38;#38; (c.checked = t.checked)) : t.name == el.dataset.name &#38;#38;&#38;#38; !t.checked &#38;#38;&#38;#38; [...el.elements].forEach(c =&#38;#62; c.name == &#38;#39;all&#38;#39; &#38;#38;&#38;#38; (c.checked = false)), el._kitsel()))(evt.target)&#34; data-on:datastar-fetch__document=&#34;evt.detail.type == &#38;#39;datastar-patch-elements&#38;#39; &#38;#38;&#38;#38; el._kitsoon?.()&#34; data-on:keydown__document=&#34;evt.key == &#38;#39;Enter&#38;#39; &#38;#38;&#38;#38; evt.target.form == el &#38;#38;&#38;#38; [&#38;#39;checkbox&#38;#39;, &#38;#39;radio&#38;#39;].includes(evt.target.type) &#38;#38;&#38;#38; evt.preventDefault()&#34;&#62;
+  &#60;div class=&#34;flex flex-wrap gap-4&#34;&#62;
+    &#60;h3&#62;played yesterday&#60;/h3&#62;
+    &#60;div class=&#34;selectionbar&#34; hidden data-kit-selected&#62;&#60;span data-kit-count data-one=&#34;{} selected&#34; data-many=&#34;{} selected&#34;&#62;&#60;/span&#62;&#60;button type=&#34;button&#34; class=&#34;quiet&#34; data-on:click=&#34;(form =&#38;#62; ([...form.elements].forEach(c =&#38;#62; [&#38;#39;all&#38;#39;, form.dataset.name].includes(c.name) &#38;#38;&#38;#38; (c.checked = false)), form._kitsel()))(el.form)&#34;&#62;deselect&#60;/button&#62;&#60;button type=&#34;submit&#34; class=&#34;quiet bad&#34; form=&#34;story-plays&#34; formaction=&#34;/stub/slow&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busy543e9a2e1edb&#34; data-class:busy=&#34;$_busy543e9a2e1edb&#34; data-attr:disabled=&#34;$_busy543e9a2e1edb&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; @post(el.dataset.url, {contentType: &#39;form&#39;, selector: &#39;#&#39; + CSS.escape(el.form.id)})&#34;&#62;forget&#60;/button&#62;&#60;/div&#62;
+  &#60;/div&#62;
+  &#60;ul class=&#34;rows tight&#34;&#62;
+    
+    &#60;li&#62;&#60;label class=&#34;check&#34;&#62;&#60;input type=&#34;checkbox&#34; name=&#34;play&#34; value=&#34;Archangel&#34;&#62; Archangel&#60;/label&#62;&#60;/li&#62;
+    
+    &#60;li&#62;&#60;label class=&#34;check&#34;&#62;&#60;input type=&#34;checkbox&#34; name=&#34;play&#34; value=&#34;Near Dark&#34;&#62; Near Dark&#60;/label&#62;&#60;/li&#62;
+    
+    &#60;li&#62;&#60;label class=&#34;check&#34;&#62;&#60;input type=&#34;checkbox&#34; name=&#34;play&#34; value=&#34;Ghost Hardware&#34;&#62; Ghost Hardware&#60;/label&#62;&#60;/li&#62;
+    
+  &#60;/ul&#62;
 &#60;/form&#62;</pre></div>
 </details>
   </figcaption>
@@ -367,6 +417,12 @@
       <span>The box that ticks every row, saying <code class="text-strong">label</code>: sent as <code class="text-strong">all=1</code>, and unticked when a row is.</span>
     </dd>
   </div>
+  <div id="Selection.deselect" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">deselect(label: Text)</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>A button that unticks every row, saying <code class="text-strong">label</code>: <code class="text-strong">bar.action(kit::Selection::deselect(&#34;Deselect&#34;))</code>. It is in the selection, and nothing else in the form changes.</span>
+    </dd>
+  </div>
 </dl>
 
 
@@ -404,7 +460,7 @@
 
 <section id="SelectionBar" class="mb-20 scroll-mt-24">
   <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">SelectionBar</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/selection/#SelectionBar">SelectionBar for GPUI</a><a href="#SelectionBar-contract">contract</a></div></div>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The actions on what its <a href="../selection/#Selection">Selection</a> has ticked, in a bar stuck to the foot of the window and clear of a phone&#39;s home indicator, shown only while anything is ticked: <code class="text-strong">kit::SelectionBar::new(count).action(refile)</code>.</p>
+  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The actions on what its <a href="../selection/#Selection">Selection</a> has ticked, in a bar stuck to the foot of the window and clear of a phone&#39;s home indicator, shown only while anything is ticked: <code class="text-strong">kit::SelectionBar::new(count).action(refile)</code>. With <code class="text-strong">inline</code> it stays where it is written, such as beside a heading.</p>
   <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The count leads; the actions follow, from <code class="text-strong">action</code> or the markup of a <code class="text-strong">{% filter kit::wrap(bar) %}</code> block. It sits inside the selection, so its actions send the form.</p>
   <div id="SelectionBar-contract" class="scroll-mt-24 border-t border-rule pt-8">
     <h2 class="m-0">the <span class="normal-case">SelectionBar</span> contract</h2>
@@ -431,6 +487,12 @@
 <h3 class="mt-8">props</h3>
 
 <dl class="m-0 text-meta">
+  <div id="SelectionBar.inline" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <dt class="wrap-anywhere text-strong">inline()</dt>
+    <dd class="m-0 grid gap-2 text-ink">
+      <span>Where it is written, as a row of the page with nothing around it, for a page whose foot is something else&#39;s.</span>
+    </dd>
+  </div>
   <div id="SelectionBar.action" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">action(button: Button)</dt>
     <dd class="m-0 grid gap-2 text-ink">
@@ -458,7 +520,7 @@
 </main>
 </div>
 <dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
-  data-on:datastar-fetch="(({type, el: from, argsRaw}) => from?.closest?.('dialog') === el &amp;&amp; (type == 'error' &amp;&amp; argsRaw.text ? (why =&#62; (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(&#39;:scope &#62; .notice&#39;)) : ['datastar-go', 'datastar-said'].includes(type) &amp;&amp; $_kitconfirmbusy &amp;&amp; ($_kitconfirm.done = true, $_kitconfirm.open = false)))(evt.detail)"
+  data-on:datastar-fetch="(({type, el: from, argsRaw}) => from?.closest?.('dialog') === el &amp;&amp; (type == 'error' &amp;&amp; argsRaw.text ? (why =&#62; (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(&#39;:scope &#62; .notice&#39;)) : (['datastar-go', 'datastar-said'].includes(type) || type == 'datastar-patch-elements' &amp;&amp; !argsRaw.elements?.includes(' id=&quot;kit-confirm-') &amp;&amp; !argsRaw.selector?.includes('#kit-confirm-')) &amp;&amp; $_kitconfirmbusy &amp;&amp; ($_kitconfirm.done = true, $_kitconfirm.open = false)))(evt.detail)"
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
   <header class="frost" data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
     <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>

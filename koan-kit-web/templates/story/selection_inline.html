@@ -1,5 +1,5 @@
 {% filter kit::wrap(kit::Selection::new("story-plays", "play")) %}
-  <div class="flex flex-wrap items-baseline justify-between gap-2">
+  <div class="flex flex-wrap gap-4">
     <h3>played yesterday</h3>
     {{ kit::SelectionBar::new(kit::SelectionCount::new("{} selected", "{} selected")).inline().action(kit::Selection::deselect("deselect")).action(kit::Button::quiet("forget").bad().post("/stub/slow").sends("story-plays")) }}
   </div>
