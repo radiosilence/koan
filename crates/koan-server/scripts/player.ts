@@ -181,10 +181,9 @@ export class Player<T extends Track> {
     return at;
   }
 
-  // Runs synchronously at the top of every gesture handler, before any await,
-  // and by the page itself where it has to wait for what it will play:
+  // Runs synchronously at the top of every gesture handler, before any await:
   // iOS only lets a context start from inside the gesture itself.
-  wake(t: T | null | undefined) {
+  #wake(t: T | null | undefined) {
     // Without this iOS treats Web Audio as a sound effect, silenced by the mute switch.
     if (navigator.audioSession) { try { navigator.audioSession.type = "playback"; } catch {} }
     if (!this.#ctx && window.AudioContext) this.#ctx = new AudioContext();
@@ -458,7 +457,7 @@ export class Player<T extends Track> {
   }
 
   async toggle() {
-    this.wake(this.#playing ? null : this.#queue[Math.max(this.#cur, 0)]);
+    this.#wake(this.#playing ? null : this.#queue[Math.max(this.#cur, 0)]);
     if (!this.#queue.length) return;
     if (this.#mode === null) {
       if (!this.#playing) return this.#go(Math.max(this.#cur, 0), this.#resumeAt);
@@ -491,7 +490,7 @@ export class Player<T extends Track> {
   // Replace the queue and play from track i. Buffers the new queue does not
   // start with go before the first is decoded.
   play(tracks: T[], i = 0) {
-    this.wake(tracks[i]);
+    this.#wake(tracks[i]);
     const keep = new Set([tracks[i]?.src, tracks[i + 1]?.src]);
     for (const k of this.#buffers.keys()) if (!keep.has(k)) this.#buffers.delete(k);
     this.#queue = tracks.slice();
@@ -499,11 +498,18 @@ export class Player<T extends Track> {
   }
 
   // Play these next, starting now, and keep the rest of the queue after them.
-  playNow(tracks: T[]) { this.wake(tracks[0]); this.#queue.splice(this.#cur + 1, 0, ...tracks); this.#go(this.#cur + 1, 0); }
+  playNow(tracks: T[]) { this.#wake(tracks[0]); this.#queue.splice(this.#cur + 1, 0, ...tracks); this.#go(this.#cur + 1, 0); }
 
   // Queue these after the playing track, without interrupting it.
   playNext(tracks: T[]) {
     this.#queue.splice(this.#cur + 1, 0, ...tracks);
+    if (this.#mode === "buffer") this.#requeue();
+    this.#notify();
+  }
+
+  // Put these in place of what is queued after the playing track.
+  follow(tracks: T[]) {
+    this.#queue.splice(this.#cur + 1, Infinity, ...tracks);
     if (this.#mode === "buffer") this.#requeue();
     this.#notify();
   }
@@ -515,7 +521,7 @@ export class Player<T extends Track> {
     this.#notify();
   }
 
-  playAt(i: number, from = 0) { this.wake(this.#queue[i]); this.#go(i, from); }
+  playAt(i: number, from = 0) { this.#wake(this.#queue[i]); this.#go(i, from); }
 
   remove(i: number) {
     if (i < 0 || i >= this.#queue.length) return;
@@ -532,10 +538,10 @@ export class Player<T extends Track> {
 
   clear() { this.#stop(); this.#out.pause(); this.#buffers.clear(); this.#queue = []; this.#cur = -1; this.#resumeAt = 0; this.#setPlaying(false); }
 
-  next() { this.wake(this.#queue[this.#cur + 1]); if (this.#cur + 1 < this.#queue.length) this.#go(this.#cur + 1, 0); }
+  next() { this.#wake(this.#queue[this.#cur + 1]); if (this.#cur + 1 < this.#queue.length) this.#go(this.#cur + 1, 0); }
 
   prev() {
-    this.wake(this.#queue[Math.max(this.#cur - 1, 0)]);
+    this.#wake(this.#queue[Math.max(this.#cur - 1, 0)]);
     this.#go(this.position > 3 || this.#cur <= 0 ? Math.max(this.#cur, 0) : this.#cur - 1, 0);
   }
 
@@ -548,7 +554,7 @@ export class Player<T extends Track> {
     }
     if (!this.#playing && this.#mode === "buffer") this.#stop();
     if (this.#mode === null) { this.#resumeAt = s; this.#notify(); return; }
-    this.wake(this.#queue[this.#cur]);
+    this.#wake(this.#queue[this.#cur]);
     this.#go(this.#cur, s);
   }
 }

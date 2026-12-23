@@ -310,7 +310,7 @@ async function restOf(list: HTMLElement | null) {
   if (!at) return [];
   try {
     const r = await fetch(at);
-    // A session that has ended is answered with the sign-in page.
+    // A proxy in front may lead to a sign-in page of its own.
     if (!r.ok || r.redirected) throw new Error(r.statusText);
     return all("li[data-id]", new DOMParser().parseFromString(await r.text(), "text/html")).map(trackOf);
   } catch {
@@ -320,33 +320,34 @@ async function restOf(list: HTMLElement | null) {
 }
 
 // Plays a list from track i: those that the page shows at once, and the others
-// after them as they come, unless something else has been played by then.
-async function playList(tracks: UiTrack[], i: number, list: HTMLElement | null) {
+// after them as they come, unless something else has been played by then. Of a
+// list to be shuffled, all that is still to play is shuffled again with them.
+async function playList(tracks: UiTrack[], i: number, list: HTMLElement | null, shuffled = false) {
   longest = PART;
   player.play(tracks, i);
   const played = player.queue;
   const rest = await restOf(list);
-  if (rest?.length && player.queue === played) player.append(rest);
+  if (!rest?.length || player.queue !== played) return;
+  if (shuffled) player.follow(shuffle([...played.slice(player.cur + 1), ...rest]));
+  else player.append(rest);
 }
 
-// Hands on the whole of the page's list. The button is busy while the part that
-// is not shown is on its way.
-async function wholeList(button: Element, then: (tracks: UiTrack[]) => void) {
+// Queues the whole of the page's list once the part that is not shown has come.
+async function queueList(button: Element) {
+  if (button.classList.contains("busy")) return;
   const tracks = listed();
   button.classList.add("busy");
   const rest = await restOf(main().querySelector<HTMLElement>(LIST));
   button.classList.remove("busy");
-  if (rest) then([...tracks, ...rest]);
+  if (rest) player.append([...tracks, ...rest]);
 }
 
 function act(name: string | undefined, el: Element) {
   const row = el.closest<HTMLElement>("li");
   switch (name) {
     case "play": return playList(listed(), 0, main().querySelector<HTMLElement>(LIST));
-    case "shuffle":
-      player.wake(listed()[0]);
-      return wholeList(el, (tracks) => { longest = PART; player.play(shuffle(tracks), 0); });
-    case "queue": return wholeList(el, (tracks) => player.append(tracks));
+    case "shuffle": return playList(shuffle(listed()), 0, main().querySelector<HTMLElement>(LIST), true);
+    case "queue": return queueList(el);
     case "longer": longest += PART; return askForQueue(player.queue);
     case "add": return row && player.append([trackOf(row)]);
     case "menu": {

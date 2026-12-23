@@ -30,7 +30,7 @@ pub(in crate::ui) struct Playlist {
 }
 
 /// The tracks after those that the page shows, for the player to queue.
-#[get("/playlist/{id}/rest")]
+#[get("/ui/playlist/{id}/rest")]
 pub(in crate::ui) struct Rest {
     id: i64,
     from: u32,
@@ -146,7 +146,7 @@ mod tests {
         let r = get(format!("/playlist/{long}")).await;
         assert_eq!(r.body.matches("data-id=\"").count(), 150);
         assert!(r.body.contains("200 tracks"));
-        let rest = format!("/playlist/{long}/rest?from=150");
+        let rest = format!("/ui/playlist/{long}/rest?from=150");
         assert!(r.body.contains(&format!("data-rest=\"{rest}\"")));
         assert!(
             r.body
@@ -162,7 +162,7 @@ mod tests {
         assert_eq!(r.body.matches("data-id=\"").count(), 200);
         assert!(!r.body.contains("data-rest") && !r.body.contains("data-visit=\"more\""));
 
-        let r = get(format!("/playlist/{theirs}/rest?from=0")).await;
+        let r = get(format!("/ui/playlist/{theirs}/rest?from=0")).await;
         assert_eq!(r.status, StatusCode::NOT_FOUND);
         assert!(!r.body.contains("data-src=\""));
     }

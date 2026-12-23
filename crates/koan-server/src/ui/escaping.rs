@@ -137,7 +137,7 @@ async fn every_answer_escapes_what_people_and_servers_control_exactly_once() {
         (format!("/track/{track}/properties"), true),
         ("/playlists".into(), true),
         (format!("/playlist/{playlist}"), true),
-        (format!("/playlist/{playlist}/rest?from=0"), true),
+        (format!("/ui/playlist/{playlist}/rest?from=0"), true),
         (format!("/search?q={}", enc("hostile")), true),
         (format!("/search?q={}", enc(HOSTILE)), true),
         ("/queue".into(), false),
