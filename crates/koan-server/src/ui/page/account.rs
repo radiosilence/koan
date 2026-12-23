@@ -7,6 +7,7 @@ use askamastar::get;
 use koan_core::invite::{self, Invite};
 use koan_kit_web as kit;
 
+use super::assistants::Assistants;
 use super::{Body, Page, Refusal, Section};
 use crate::auth::AuthUser;
 use crate::html::Html;
@@ -71,22 +72,22 @@ impl AccountPage<'_> {
         kit::Form::plain(SignOut::at())
     }
 
-    fn more(&self) -> Vec<(&'static str, &'static str, &'static str)> {
+    fn more(&self) -> Vec<(String, &'static str, &'static str)> {
         let mut more = Vec::new();
         if self.admin {
             more.push((
-                paths::users(),
+                paths::users().to_owned(),
                 "Users",
                 ": make accounts and invite people.",
             ));
         }
         more.push((
-            paths::assistants(),
+            Assistants::at().to_string(),
             "Assistants",
             ": connect Claude or another assistant to your music.",
         ));
         more.push((
-            paths::scrobbling(),
+            paths::scrobbling().to_owned(),
             "Scrobbling",
             ": send what you play to ListenBrainz or Last.fm.",
         ));

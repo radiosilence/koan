@@ -15,6 +15,7 @@ use super::heart::{Heart, Hearts, Kind, Mark};
 use crate::auth::AuthUser;
 use crate::ui::media::{Audio, Cover};
 use crate::ui::page::album::{Album, ShareTrack};
+use crate::ui::page::history::Forget;
 use crate::ui::page::properties::Properties;
 
 /// What a page reads once for all its rows: covers, credits and hearts.

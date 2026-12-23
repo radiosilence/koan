@@ -9,17 +9,15 @@
 use std::collections::HashSet;
 
 use askamastar::{post, view};
-use axum::Extension;
-use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
 use koan_core::db::queries;
 use koan_kit_web as kit;
 
 use crate::auth::AuthUser;
-use crate::share::blocking;
 use crate::subsonic::EntityKind;
-use crate::ui::{Logged, UiState, may_edit, open};
+use crate::ui::cx::{Cx, Failed};
+use crate::ui::{Logged, may_edit};
 
 /// What the signed-in account has favourited of one kind, for drawing hearts.
 pub(in crate::ui) struct Hearts {
@@ -135,22 +133,20 @@ pub(in crate::ui) struct Favourite {
 
 /// Redraws every heart for it on the page.
 pub(in crate::ui) async fn toggle(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
+    cx: Cx,
     Favourite { kind, id, on }: Favourite,
-) -> Result<Response, (StatusCode, &'static str)> {
-    if !may_edit(&user) {
-        return Err((StatusCode::FORBIDDEN, "This account cannot favourite."));
+) -> Result<Response, Failed> {
+    if !may_edit(&cx.user) {
+        return Err(Failed::forbidden("This account cannot favourite."));
     }
-    let favourited = blocking(move || {
-        let db = open(&s.pool)?;
-        let who = (user.user_id, &user.username);
-        crate::subsonic::favourite(&db, who.0, who.1, kind.entity(), id, on).logged()
+    let favourited = cx.act(move |db, cx| {
+        let AuthUser {
+            user_id, username, ..
+        } = &cx.user;
+        crate::subsonic::favourite(db, *user_id, username, kind.entity(), id, on)
+            .map_err(|words| Failed(StatusCode::INTERNAL_SERVER_ERROR, words.into()))
     });
-    favourited.await.ok_or((
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "That could not be favourited.",
-    ))?;
+    favourited.await?;
     let heart = Heart { kind, id, on }.button().html().patch();
     let every = format!("[data-fav=\"{}\"]", key(kind, id));
     Ok(askama_datastar::events([heart.selector(every).into()]))

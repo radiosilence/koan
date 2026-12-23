@@ -186,10 +186,6 @@ async fn every_answer_escapes_what_people_and_servers_control_exactly_once() {
     // What actions answer with: the queue's rows, a share, a heart, a key
     // made with a hostile name.
     let actions = [
-        (
-            "/queue/rows".to_owned(),
-            format!(r#"{{"ids":[{track},{}]}}"#, f.track_id),
-        ),
         (format!("/favourite/song/{track}/false"), "{}".to_owned()),
         (format!("/album/{album}/share/{track}"), "{}".to_owned()),
     ];
@@ -207,21 +203,15 @@ async fn every_answer_escapes_what_people_and_servers_control_exactly_once() {
                 .map(|p| format!("POST {url}: {p}")),
         );
     }
-    let key = Request::post("/account/keys")
-        .header(header::HOST, HOST)
-        .header(header::ORIGIN, ORIGIN)
-        .header(header::COOKIE, &cookie)
-        .header("datastar-request", "true")
-        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .body(Body::from(format!("name={}", enc("<b>k</b> & 'q'"))))
-        .unwrap();
-    let (_, answer) = send(&f.app, key, WAIT).await;
-    found.extend(
-        guard
-            .problems(&answer)
-            .iter()
-            .map(|p| format!("POST /account/keys: {p}")),
-    );
+    for (url, body) in [
+        ("/queue/rows", format!("ids={track}%2C{}", f.track_id)),
+        ("/account/keys", format!("name={}", enc("<b>k</b> & 'q'"))),
+    ] {
+        let (status, answer) = send(&f.app, post_form(&f.state, url, &body), WAIT).await;
+        assert!(status.is_success(), "POST {url}: {status}");
+        let problems = guard.problems(&answer).into_iter();
+        found.extend(problems.map(|p| format!("POST {url}: {p}")));
+    }
     // The pages outside the shell.
     for url in ["/login", &format!("/login?next={}", enc(HOSTILE)), "/pair"] {
         let r = Request::get(url)

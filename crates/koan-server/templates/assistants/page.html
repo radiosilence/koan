@@ -1,3 +1,6 @@
+{#- How to connect an assistant to this server, or what it lacks for that. -#}
+{% extends "frame.html" %}
+{% block main %}
 <h1>Assistants</h1><p class="mt-0 mb-3.5 text-muted">Claude, ChatGPT and other assistants that speak MCP can search your library, make playlists and play music on your devices, as you.</p>
 {%- match url %}
 {%- when None %}
@@ -15,3 +18,4 @@
 <h2 class="section-title">What it can do</h2><p>It acts as {{ username }}: it can {{ abilities }}.</p>
 <h2 class="section-title">Disconnecting</h2><p>Remove the connector in the assistant. A connection unused for {{ days }} days ends by itself, and changing your password ends all of yours.</p>
 {%- endmatch %}
+{% endblock %}

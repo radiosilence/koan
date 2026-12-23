@@ -7,20 +7,13 @@
 
 // Pages
 pub(crate) const HOME: &str = "/";
-pub(crate) const QUEUE: &str = "/queue";
-pub(crate) const HISTORY: &str = "/history";
 pub(crate) const ACCOUNT: &str = "/account";
 pub(crate) const USERS: &str = "/users";
-pub(crate) const ASSISTANTS: &str = "/assistants";
 pub(crate) const SCROBBLING: &str = "/scrobbling";
-/// Where Assistants was, and where an older `/mcp` sent a browser.
-pub(crate) const OLD_ASSISTANTS: &str = "/connect";
 /// Where the API keys were, before the Account page held them.
 pub(crate) const OLD_KEYS: &str = "/keys";
 
 // Actions
-pub(crate) const QUEUE_ROWS: &str = "/queue/rows";
-pub(crate) const HISTORY_FORGET: &str = "/history/forget";
 pub(crate) const KEYS: &str = "/account/keys";
 pub(crate) const KEY_REVOKE: &str = "/account/keys/{id}/revoke";
 pub(crate) const APP_PASSWORDS: &str = "/account/app-passwords";
@@ -88,49 +81,13 @@ fn fill(route: &str, value: impl std::fmt::Display) -> String {
     format!("{}{value}{tail}", rel(head))
 }
 
-/// `route`, relative, with `query` after it where it has anything.
-fn with_query(route: &str, query: &str) -> String {
-    if query.is_empty() {
-        rel(route).to_owned()
-    } else {
-        format!("{}?{query}", rel(route))
-    }
-}
-
-fn query<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
-    let mut q = form_urlencoded::Serializer::new(String::new());
-    for (k, v) in pairs {
-        q.append_pair(k, v);
-    }
-    q.finish()
-}
-
-pub(crate) fn history_page(page: u32) -> String {
-    if page == 0 {
-        rel(HISTORY).to_owned()
-    } else {
-        with_query(HISTORY, &query([("page", page.to_string().as_str())]))
-    }
-}
 pub(crate) fn users() -> &'static str {
     rel(USERS)
-}
-pub(crate) fn assistants() -> &'static str {
-    rel(ASSISTANTS)
 }
 pub(crate) fn scrobbling() -> &'static str {
     rel(SCROBBLING)
 }
 
-pub(crate) fn queue_rows() -> &'static str {
-    rel(QUEUE_ROWS)
-}
-pub(crate) fn history_forget(page: u32) -> String {
-    with_query(
-        HISTORY_FORGET,
-        &query([("page", page.to_string().as_str())]),
-    )
-}
 pub(crate) fn keys() -> &'static str {
     rel(KEYS)
 }
@@ -252,12 +209,8 @@ mod tests {
     async fn every_address_matches_its_route() {
         use super::*;
         let written: Vec<(&str, String)> = vec![
-            (HISTORY, history_page(2)),
             (USERS, users().into()),
-            (ASSISTANTS, assistants().into()),
             (SCROBBLING, scrobbling().into()),
-            (QUEUE_ROWS, queue_rows().into()),
-            (HISTORY_FORGET, history_forget(1)),
             (KEYS, keys().into()),
             (KEY_REVOKE, key_revoke(7)),
             (APP_PASSWORDS, app_passwords().into()),

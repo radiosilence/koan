@@ -263,7 +263,7 @@ function askForQueue(queue: UiTrack[]) {
   if (list.dataset["drawn"] === key) return;
   if (asked.key === key && Date.now() - asked.at < ASK_AGAIN) return;
   asked = { key, at: Date.now() };
-  window.dispatchEvent(new CustomEvent("koan-queue", { detail: queue.map((t) => t.id) }));
+  window.dispatchEvent(new CustomEvent("koan-queue", { detail: key }));
   clearTimeout(askAgain);
   askAgain = setTimeout(() => askForQueue(player.queue), ASK_AGAIN);
 }

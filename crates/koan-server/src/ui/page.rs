@@ -76,8 +76,6 @@ pub(super) struct Body {
     status: StatusCode,
     /// What the document's title names.
     title: String,
-    /// Signals of the page's own, beside those every page has.
-    signals: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Body {
@@ -86,17 +84,11 @@ impl Body {
             html: view.html(),
             status: StatusCode::OK,
             title: title.into(),
-            signals: serde_json::Map::new(),
         }
     }
 
     pub(super) fn status(mut self, status: StatusCode) -> Self {
         self.status = status;
-        self
-    }
-
-    pub(super) fn signal(mut self, name: &str, value: impl Into<serde_json::Value>) -> Self {
-        self.signals.insert(name.to_owned(), value.into());
         self
     }
 }
@@ -105,11 +97,9 @@ async fn draw<P: Page>(s: &UiState, user: &AuthUser, args: P::Args) -> Body {
     P::body(s, user, args).await.unwrap_or_else(Refusal::body)
 }
 
-/// The signals a page starts with: its own, and the address it shows.
-fn page_signals(body: &mut Body, url: &str) -> serde_json::Value {
-    let mut all = std::mem::take(&mut body.signals);
-    all.insert("url".into(), url.into());
-    serde_json::Value::Object(all)
+/// The signal a page starts with: the address it shows.
+fn page_signals(url: &str) -> serde_json::Value {
+    serde_json::json!({ "url": url })
 }
 
 /// Page `P` shown in place, as a link or form that loads in place is
@@ -122,8 +112,8 @@ pub(super) async fn shown<P: Page>(
     args: P::Args,
     url: &str,
 ) -> Vec<Event> {
-    let mut body = draw::<P>(s, user, args).await;
-    let signals = page_signals(&mut body, url);
+    let body = draw::<P>(s, user, args).await;
+    let signals = page_signals(url);
     vec![
         patch(&Html::from_iter([
             Main { body: body.html }.html(),
@@ -163,9 +153,9 @@ pub(super) async fn respond(
     body: impl Future<Output = Result<Body, Refusal>>,
 ) -> Response {
     let url = s.absolute(&askama_datastar::address(uri));
-    let mut body = body.await.unwrap_or_else(Refusal::body);
+    let body = body.await.unwrap_or_else(Refusal::body);
     if askama_datastar::is_datastar(headers) {
-        let signals = page_signals(&mut body, &url);
+        let signals = page_signals(&url);
         return askama_datastar::events([
             patch(&Html::from_iter([
                 Main { body: body.html }.html(),
@@ -180,7 +170,7 @@ pub(super) async fn respond(
 }
 
 fn whole(s: &UiState, user: &AuthUser, section: Section, mut body: Body, url: &str) -> Response {
-    let signals = page_signals(&mut body, url);
+    let signals = page_signals(url);
     let layout = Layout {
         base: s.base(),
         assets: &s.assets,
@@ -397,7 +387,7 @@ mod tests {
         let f = setup(true);
         let r = send(
             &f.app,
-            authed(&f.state, "/history?page=1&datastar=%7B%7D")
+            authed(&f.state, "/account?page=1&datastar=%7B%7D")
                 .header("datastar-request", "true")
                 .body(Body::empty())
                 .unwrap(),
@@ -416,12 +406,12 @@ mod tests {
         );
         assert!(
             r.body
-                .contains("<title id=\"title\">History · kōan</title>"),
+                .contains("<title id=\"title\">Account · kōan</title>"),
             "{}",
             r.body
         );
         assert!(
-            r.body.contains(r#""url":"/history?page=1""#),
+            r.body.contains(r#""url":"/account?page=1""#),
             "the address, without Datastar's own parameter: {}",
             r.body
         );

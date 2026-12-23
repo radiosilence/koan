@@ -3,10 +3,8 @@
 //! one template under `templates/parts/`, so the library, the queue and
 //! history draw a track the same way.
 
-use askama::Template;
+use askamastar::view;
 use koan_kit_web as kit;
-
-use crate::html::{Html, Render};
 
 pub(super) mod about;
 pub(super) mod browse;
@@ -20,19 +18,18 @@ pub(super) mod track;
 
 /// The transport buttons: in the bar, or larger on a phone on the queue
 /// page. The player's script presses play while music plays.
-#[derive(Template)]
-#[template(path = "parts/transport.html")]
+#[view("parts/transport.html")]
 pub(crate) struct Transport {
     page: bool,
 }
 
 impl Transport {
-    pub(crate) fn bar() -> Html {
-        Self { page: false }.html()
+    pub(crate) fn bar() -> Self {
+        Self { page: false }
     }
 
-    pub(crate) fn page() -> Html {
-        Self { page: true }.html()
+    pub(crate) fn page() -> Self {
+        Self { page: true }
     }
 
     fn row(&self) -> &'static str {
@@ -72,8 +69,7 @@ impl Transport {
 }
 
 /// Position and length around the seek bar.
-#[derive(Template)]
-#[template(path = "parts/scrub.html")]
+#[view("parts/scrub.html")]
 pub(crate) struct Scrub {
     place: &'static str,
     height: &'static str,
@@ -90,20 +86,18 @@ impl Scrub {
             .class(self.height)
     }
 
-    pub(crate) fn bar() -> Html {
+    pub(crate) fn bar() -> Self {
         Self {
             place: "max-wide:hidden",
             height: "h-4",
         }
-        .html()
     }
 
-    pub(crate) fn page() -> Html {
+    pub(crate) fn page() -> Self {
         Self {
             place: "max-w-form max-wide:mt-2 max-wide:text-meta",
             height: "h-11",
         }
-        .html()
     }
 }
 

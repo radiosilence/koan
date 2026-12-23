@@ -4,20 +4,15 @@
 use std::collections::BTreeSet;
 
 use askamastar::{Live, Page, Part as _, get, post, view};
-use axum::Extension;
-use axum::extract::State;
-use axum::http::StatusCode;
 use axum::response::Result;
 use koan_core::db::queries::{self, AlbumRow, TrackRow};
 use koan_core::helpers::ShareTarget;
 use koan_kit_web as kit;
 
 use super::{Refusal, Section};
-use crate::auth::AuthUser;
 use crate::covers::LARGE;
 use crate::share::duration;
-use crate::ui::UiState;
-use crate::ui::cx::Cx;
+use crate::ui::cx::{Cx, Failed};
 use crate::ui::frame::Frame;
 use crate::ui::media::Cover;
 use crate::ui::parts::about::{About, Subject};
@@ -142,26 +137,21 @@ pub(in crate::ui) struct ShareTrack {
     track: i64,
 }
 
-pub(in crate::ui) async fn share(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    ShareAlbum { id }: ShareAlbum,
-) -> Result<Shared, (StatusCode, String)> {
+pub(in crate::ui) async fn share(cx: Cx, ShareAlbum { id }: ShareAlbum) -> Result<Shared, Failed> {
     let target = ShareTarget::Album {
         album_id: id,
         start_track_id: None,
     };
-    share::make(s, user, target).await
+    share::make(cx, target).await
 }
 
 pub(in crate::ui) async fn share_track(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
+    cx: Cx,
     ShareTrack { id, track }: ShareTrack,
-) -> Result<Shared, (StatusCode, String)> {
+) -> Result<Shared, Failed> {
     let target = ShareTarget::Album {
         album_id: id,
         start_track_id: Some(track),
     };
-    share::make(s, user, target).await
+    share::make(cx, target).await
 }

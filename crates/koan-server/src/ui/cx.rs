@@ -1,12 +1,14 @@
 //! What a page, a part of one or an action is asked with, and how it reads
 //! the library.
 
+use std::borrow::Cow;
+
 use askamastar::instead;
 use axum::Extension;
 use axum::extract::{FromRequestParts, State};
 use axum::http::StatusCode;
-use axum::response::{ErrorResponse, Result};
-use koan_core::db::connection::DbError;
+use axum::response::{ErrorResponse, IntoResponse, Response, Result};
+use koan_core::db::connection::{Database, DbError};
 use rusqlite::Connection;
 
 use super::frame::{Frame, Refusal, Refused, Section};
@@ -43,6 +45,19 @@ impl Cx {
         found.ok_or_else(|| self.refuse(section, Refusal::Unavailable))
     }
 
+    /// What `act` does to the library, off the threads that answer requests.
+    pub(super) async fn act<T: Send + 'static>(
+        &self,
+        act: impl FnOnce(&Database, &Self) -> Result<T, Failed> + Send + 'static,
+    ) -> Result<T, Failed> {
+        let cx = self.clone();
+        let done = blocking(move || {
+            let db = cx.ui.pool.get().map_err(Failed::from);
+            Some(db.and_then(|db| act(&db, &cx)))
+        });
+        done.await.unwrap_or_else(|| Err(Failed::unavailable()))
+    }
+
     /// Refuses all but an admin. A part is read again without the page around
     /// it, so one that only an admin may see asks this itself.
     pub(super) fn admin(&self) -> Result<(), StatusCode> {
@@ -56,5 +71,44 @@ impl Cx {
         let (status, title, detail) = why.said();
         let frame = Frame::of(self, section, title);
         instead(status, Refused::new(frame, title, detail)).into()
+    }
+}
+
+/// Why an action did not do what it was asked: a status, and the words that
+/// the page shows.
+pub(super) struct Failed(pub(super) StatusCode, pub(super) Cow<'static, str>);
+
+impl Failed {
+    /// What was asked cannot be done as it was asked.
+    pub(super) fn refused(words: impl Into<Cow<'static, str>>) -> Self {
+        Self(StatusCode::UNPROCESSABLE_ENTITY, words.into())
+    }
+
+    pub(super) fn forbidden(words: &'static str) -> Self {
+        Self(StatusCode::FORBIDDEN, words.into())
+    }
+
+    fn unavailable() -> Self {
+        let words = "The library is unavailable.";
+        Self(StatusCode::SERVICE_UNAVAILABLE, words.into())
+    }
+}
+
+impl From<DbError> for Failed {
+    fn from(e: DbError) -> Self {
+        log::error!("web UI: an action failed: {e}");
+        Self::unavailable()
+    }
+}
+
+impl From<rusqlite::Error> for Failed {
+    fn from(e: rusqlite::Error) -> Self {
+        DbError::from(e).into()
+    }
+}
+
+impl IntoResponse for Failed {
+    fn into_response(self) -> Response {
+        (self.0, self.1).into_response()
     }
 }

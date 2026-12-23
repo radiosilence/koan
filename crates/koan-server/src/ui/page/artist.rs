@@ -2,18 +2,13 @@
 //! and share.
 
 use askamastar::{Live, Page, Part as _, get, post, view};
-use axum::Extension;
-use axum::extract::State;
-use axum::http::StatusCode;
 use axum::response::Result;
 use koan_core::db::queries::{self, AlbumOrder, AlbumQuery, ArtistRow};
 use koan_core::helpers::ShareTarget;
 use koan_kit_web as kit;
 
 use super::{Refusal, Section};
-use crate::auth::AuthUser;
-use crate::ui::UiState;
-use crate::ui::cx::Cx;
+use crate::ui::cx::{Cx, Failed};
 use crate::ui::frame::Frame;
 use crate::ui::parts::about::{About, Subject};
 use crate::ui::parts::count;
@@ -93,11 +88,10 @@ pub(in crate::ui) struct ShareArtist {
 }
 
 pub(in crate::ui) async fn share(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
+    cx: Cx,
     ShareArtist { id }: ShareArtist,
-) -> Result<Shared, (StatusCode, String)> {
-    share::make(s, user, ShareTarget::Artist(id)).await
+) -> Result<Shared, Failed> {
+    share::make(cx, ShareTarget::Artist(id)).await
 }
 
 #[cfg(test)]

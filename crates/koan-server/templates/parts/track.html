@@ -1,10 +1,10 @@
 {#- A track's row. The player reads the track from its data attributes, and the track menu its addresses. -#}
 <li tabindex="0" data-id="{{ t.id }}" data-dur="{{ t.duration_ms.unwrap_or(0) / 1000 }}" data-title="{{ t.title }}" data-artist="{{ self.text() }}" data-album="{{ t.album_title }}" data-src="{{ Audio::at(t.id) }}" data-cover="{% if let Some(cover) = cover %}{{ cover }}{% endif %}" data-album-href="{% if let Some(id) = t.album_id %}{{ Album::at(id) }}{% endif %}" data-properties="{{ Properties::at(t.id) }}"
-{%- if let Some(c) = self.for_player() %} data-credit="{{ c }}"{% endif %}{% if let Some(q) = self.queued() %} data-q="{{ q }}"{% endif %}>
+{%- if let Some(c) = self.for_player() %} data-credit="{{ c }}"{% endif %}{% if let Some(q) = self.queued() %} data-q="{{ q }}"{% endif %}{% if let Lead::Played { play, .. } = lead %} id="play-{{ play }}"{% endif %}>
 {%- match lead %}
 {%- when Lead::Number(n) %}<span class="n">{{ n }}</span>
 {%- when Lead::Queued(q) %}<span class="n">{{ q + 1 }}</span>
-{%- when Lead::Played { time, play } %}{{ kit::Check::new("play", "Select this play").bare().value(play).class("flex-none max-wide:hidden") }}<span class="n w-auto max-wide:text-meta">{{ time }}</span>
+{%- when Lead::Played { time, play } %}{{ kit::Check::new(Forget::PLAY, "Select this play").bare().value(play).class("flex-none max-wide:hidden") }}<span class="n w-auto max-wide:text-meta">{{ time }}</span>
 {%- endmatch -%}
 <span class="t">{{ t.title }}
 {%- if credited || album.is_some() %}<small>{% if credited %}{{ credit }}{% endif %}{% if credited && album.is_some() %} · {% endif %}{% if let Some(album) = album %}{{ album }}{% endif %}</small>{% endif -%}

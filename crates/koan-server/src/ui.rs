@@ -65,6 +65,9 @@ use crate::covers::Covers;
 use crate::html::Html;
 use crate::share::not_found;
 
+/// Where a browser that opens `/mcp` is sent.
+pub(crate) const ASSISTANTS: &str = <page::assistants::Assistants as askamastar::Route>::PATH;
+
 #[derive(Clone)]
 pub struct UiState {
     pool: Arc<Pool>,
@@ -170,18 +173,15 @@ fn routes(state: UiState) -> axum::Router {
         .page::<library::Library>()
         .page::<recently_played::RecentlyPlayed>()
         .page::<favourites::Favourites>()
+        .page::<queue::Queue>()
+        .page::<history::History>()
+        .page::<assistants::Assistants>()
+        .handle(assistants::moved)
         .layer(axum::middleware::map_response(unstored))
         .layer(askama_datastar::SecurityHeaders::new(&state.assets.csp()))
-        .route(p::QUEUE, get(page::serve::<queue::Queue>))
-        .route(p::HISTORY, get(page::serve::<history::History>))
         .route(p::ACCOUNT, get(page::serve::<account::Account>))
-        .route(p::ASSISTANTS, get(page::serve::<assistants::Assistants>))
         .route(p::SCROBBLING, get(page::serve::<scrobbling::Scrobbling>))
         // Where pages were before they had the names the UI gives them.
-        .route(
-            p::OLD_ASSISTANTS,
-            get(|| async { see_other(p::ASSISTANTS) }),
-        )
         .route(p::OLD_KEYS, get(|| async { see_other(p::ACCOUNT) }));
     let actions = axum::Router::new()
         // Library pages
@@ -189,8 +189,8 @@ fn routes(state: UiState) -> axum::Router {
         .handle(album::share_track)
         .handle(artist::share)
         .handle(parts::heart::toggle)
-        .route(p::QUEUE_ROWS, post(queue::rows))
-        .route(p::HISTORY_FORGET, post(history::forget))
+        .handle(queue::draw)
+        .handle(history::forget)
         // Account
         .route(p::KEYS, post(account::keys::create))
         .route(p::KEY_REVOKE, post(account::keys::revoke))

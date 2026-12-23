@@ -8,8 +8,8 @@ use koan_core::helpers::ShareTarget;
 use koan_kit_web as kit;
 
 use crate::auth::AuthUser;
-use crate::share::blocking;
-use crate::ui::{UiState, may_edit, open};
+use crate::ui::cx::{Cx, Failed};
+use crate::ui::may_edit;
 
 /// The id of the region a page that shares shows the link in.
 pub(in crate::ui) const ID: &str = "share";
@@ -33,26 +33,15 @@ impl Shared {
 }
 
 /// Makes a share link, and shows it in the page's share region.
-pub(in crate::ui) async fn make(
-    s: UiState,
-    user: AuthUser,
-    target: ShareTarget,
-) -> Result<Shared, (StatusCode, String)> {
-    if !may_edit(&user) {
-        let refused = "This account cannot make share links.";
-        return Err((StatusCode::FORBIDDEN, refused.into()));
+pub(in crate::ui) async fn make(cx: Cx, target: ShareTarget) -> Result<Shared, Failed> {
+    if !may_edit(&cx.user) {
+        return Err(Failed::forbidden("This account cannot make share links."));
     }
-    let made = blocking(move || {
-        let db = open(&s.pool)?;
+    let made = cx.act(move |db, cx| {
         let cfg = koan_core::config::Config::cached();
-        let made = koan_core::helpers::create_native_share(&db, user.user_id, &cfg, &target, None);
-        Some(made.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())))
+        koan_core::helpers::create_native_share(db, cx.user.user_id, &cfg, &target, None)
+            .map_err(|e| Failed(StatusCode::INTERNAL_SERVER_ERROR, e.to_string().into()))
     });
-    let unavailable = || "The library is unavailable.".to_owned();
-    let made = made
-        .await
-        .ok_or_else(|| (StatusCode::SERVICE_UNAVAILABLE, unavailable()))??;
-    Ok(Shared {
-        url: Some(made.url),
-    })
+    let url = Some(made.await?.url);
+    Ok(Shared { url })
 }

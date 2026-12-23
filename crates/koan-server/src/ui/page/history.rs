@@ -4,37 +4,88 @@
 //! The only grouping is the day, in the browser's own time zone, which the
 //! UI's script leaves in the `koan_tz` cookie as minutes east of UTC.
 
-use askama::Template;
-use askama_datastar::View;
-use askamastar::get;
-use axum::Extension;
-use axum::extract::{Query, State};
+use askamastar::{Address as _, Back, Page, get, post, view};
 use axum::http::HeaderMap;
-use axum::response::Response;
+use axum::response::Result;
 use chrono::{DateTime, Datelike, FixedOffset, TimeZone, Utc};
 use koan_core::db::queries::{self, PlayHistoryRow};
+use koan_core::remote::link::LinkCommand;
+use koan_core::smart::Field;
 use koan_kit_web as kit;
 
-use super::{Body, Page, Refusal, Section};
-use crate::auth::AuthUser;
-use crate::html::{Html, Render};
-use crate::share::blocking;
-use crate::ui::parts::track::{Lead, Rows};
-use crate::ui::{Logged, Sent, UiState, flash_bad, open, patch, paths, signals};
+use super::Section;
+use crate::ui::cx::{Cx, Failed};
+use crate::ui::frame::Frame;
+use crate::ui::parts::track::{Lead, Row, Rows};
 
 /// Plays on one page.
 const PAGE: u32 = 300;
 
-/// The region the forget action redraws.
+/// The id of the form that holds the plays, which the player's script knows
+/// a play by.
 const ID: &str = "history";
 
 #[get("/history")]
-pub(in crate::ui) struct History;
-
-#[derive(serde::Deserialize, Default)]
-#[serde(default)]
-pub(in crate::ui) struct Paging {
+pub(in crate::ui) struct History {
     page: u32,
+}
+
+#[view("history/page.html")]
+pub(in crate::ui) struct HistoryPage {
+    frame: Frame,
+    at: History,
+    /// Each play's row, after its day's heading where the day changes.
+    plays: Vec<(Option<String>, Row)>,
+    /// Whether there are earlier plays.
+    more: bool,
+}
+
+impl Page for History {
+    type Cx = (Cx, HeaderMap);
+    type View = HistoryPage;
+
+    async fn load(&self, (cx, headers): &(Cx, HeaderMap)) -> Result<HistoryPage> {
+        let (at, zone) = (self.clone(), zone(headers));
+        let frame = Frame::of(cx, Section::History, "History");
+        let read = cx.read(Section::History, move |db, cx| {
+            let (user, before) = (cx.user.user_id, at.page.saturating_mul(PAGE));
+            let mut plays =
+                queries::play_history_with_tracks(db, user, None, Some(PAGE + 1), before)?;
+            let more = plays.len() > PAGE as usize;
+            plays.truncate(PAGE as usize);
+            let tracks: Vec<_> = plays.iter().map(|p| p.track.clone()).collect();
+            let rows = Rows::read(db, &cx.user, &tracks);
+            Ok(HistoryPage {
+                frame,
+                plays: by_day(plays, &rows, zone),
+                more,
+                at,
+            })
+        });
+        read.await
+    }
+}
+
+impl HistoryPage {
+    fn picked(&self) -> kit::Selection<'static> {
+        kit::Selection::new(ID, Forget::PLAY)
+    }
+
+    /// Each box is pressed, so that what counts them hears of it.
+    fn deselect(&self) -> kit::Button<'static> {
+        kit::Button::quiet("Deselect").datastar(
+            "on:click",
+            "el.closest('form').querySelectorAll('input:checked').forEach(i => i.click())",
+        )
+    }
+
+    fn forget(&self) -> kit::Button<'static> {
+        kit::Button::standard("Forget")
+            .bad()
+            .data("forget", "picked")
+            .post(Forget::at())
+            .sends(ID)
+    }
 }
 
 fn zone(headers: &HeaderMap) -> FixedOffset {
@@ -43,6 +94,26 @@ fn zone(headers: &HeaderMap) -> FixedOffset {
         .filter(|m| m.abs() <= 18 * 60)
         .and_then(|m| FixedOffset::east_opt(m * 60))
         .unwrap_or(FixedOffset::east_opt(0).expect("zero is an offset"))
+}
+
+fn by_day(
+    plays: Vec<PlayHistoryRow>,
+    rows: &Rows,
+    zone: FixedOffset,
+) -> Vec<(Option<String>, Row)> {
+    let now = Utc::now().with_timezone(&zone);
+    let mut day = None;
+    let rows = plays.into_iter().map(|play| {
+        let at = zone.timestamp_opt(play.played_at, 0).single();
+        let at = at.unwrap_or(now);
+        let new = day.replace(at.date_naive()) != Some(at.date_naive());
+        let lead = Lead::Played {
+            time: at.format("%H:%M").to_string(),
+            play: play.id,
+        };
+        (new.then(|| day_label(at, now)), rows.row(play.track, lead))
+    });
+    rows.collect()
 }
 
 fn day_label(day: DateTime<FixedOffset>, now: DateTime<FixedOffset>) -> String {
@@ -59,143 +130,28 @@ fn day_label(day: DateTime<FixedOffset>, now: DateTime<FixedOffset>) -> String {
     }
 }
 
-/// The plays on one page, grouped by day, and links to newer and earlier
-/// pages: the region the forget action replaces. Blocking.
-fn list(s: &UiState, user: &AuthUser, page: u32, zone: FixedOffset) -> Option<Html> {
-    let db = open(&s.pool)?;
-    let mut plays: Vec<PlayHistoryRow> = queries::play_history_with_tracks(
-        &db.conn,
-        user.user_id,
-        None,
-        Some(PAGE + 1),
-        page * PAGE,
-    )
-    .logged()?;
-    let more = plays.len() > PAGE as usize;
-    plays.truncate(PAGE as usize);
-    let tracks: Vec<_> = plays.iter().map(|r| r.track.clone()).collect();
-    let rows = Rows::read(&db.conn, user, &tracks);
-    drop(db);
-    let now = Utc::now().with_timezone(&zone);
-    let mut day = None;
-    let drawn = plays
-        .into_iter()
-        .map(|p| {
-            let at = zone.timestamp_opt(p.played_at, 0).single().unwrap_or(now);
-            let heading = (day != Some(at.date_naive())).then(|| {
-                day = Some(at.date_naive());
-                day_label(at, now)
-            });
-            let lead = Lead::Played {
-                time: at.format("%H:%M").to_string(),
-                play: p.id,
-            };
-            (heading, rows.row(p.track, lead).html())
-        })
-        .collect();
-    Some(
-        List {
-            plays: drawn,
-            newer: match page {
-                0 => None,
-                n => Some(paths::history_page(n - 1)),
-            },
-            earlier: more.then(|| paths::history_page(page + 1)),
-            first: page == 0,
-        }
-        .html(),
-    )
-}
-
-#[derive(Template)]
-#[template(path = "history/list.html")]
-struct List {
-    /// Each play's row, after its day's heading where the day changes.
-    plays: Vec<(Option<String>, Html)>,
-    newer: Option<String>,
-    earlier: Option<String>,
-    first: bool,
-}
-
-impl List {
-    fn id(&self) -> &'static str {
-        ID
-    }
-}
-
-#[derive(Template)]
-#[template(path = "history/page.html")]
-struct HistoryPage {
-    page: u32,
-    list: Html,
-}
-
-impl HistoryPage {
-    fn forget(&self) -> kit::Button<'static> {
-        kit::Button::standard("Forget")
-            .bad()
-            .data("forget", "picked")
-            .post(paths::history_forget(self.page))
-    }
-
-    fn deselect(&self) -> kit::Button<'static> {
-        kit::Button::quiet("Deselect").datastar(
-            "on:click",
-            "document.querySelectorAll('#history input:checked').forEach(i => i.checked = false), $forget = []",
-        )
-    }
-}
-
-impl Page for History {
-    const SECTION: Section = Section::History;
-    type Args = (View<Paging>, HeaderMap);
-
-    async fn body(
-        s: &UiState,
-        user: &AuthUser,
-        (View(paging), headers): (View<Paging>, HeaderMap),
-    ) -> Result<Body, Refusal> {
-        let (st, page, who, zone) = (s.clone(), paging.page, user.clone(), zone(&headers));
-        let list = blocking(move || list(&st, &who, page, zone))
-            .await
-            .ok_or(Refusal::Unavailable)?;
-        Ok(Body::of("History", &HistoryPage { page, list }).signal("forget", Vec::<i64>::new()))
-    }
-}
-
-#[derive(serde::Deserialize)]
+/// Forgets the plays picked.
+#[post("/history/forget")]
 pub(in crate::ui) struct Forget {
-    forget: Vec<i64>,
+    #[serde(default)]
+    play: Vec<i64>,
 }
 
-/// Forget the plays picked, and draw the page of plays again without them.
 pub(in crate::ui) async fn forget(
-    State(s): State<UiState>,
-    Extension(user): Extension<AuthUser>,
-    Query(paging): Query<Paging>,
-    headers: HeaderMap,
-    Sent(Forget { forget }): Sent<Forget>,
-) -> Response {
-    let (page, zone) = (paging.page, zone(&headers));
-    let found = blocking(move || {
-        let db = open(&s.pool)?;
-        queries::forget_shared_entries(&db.conn, user.user_id, &forget).logged()?;
-        use koan_core::smart::Field;
-        crate::clients::smart_activity(&db, user.user_id, &[Field::PlayCount, Field::LastPlayed]);
-        drop(db);
-        crate::clients::registry().broadcast(
-            Some(&user.username),
-            koan_core::remote::link::LinkCommand::HistoryChanged,
-        );
-        list(&s, &user, page, zone)
-    })
-    .await;
-    match found {
-        Some(list) => {
-            askama_datastar::events([patch(&list), signals(serde_json::json!({ "forget": [] }))])
-        }
-        None => flash_bad("Those plays could not be forgotten."),
-    }
+    cx: Cx,
+    back: Back,
+    Forget { play }: Forget,
+) -> Result<Back, Failed> {
+    let forgot = cx.act(move |db, cx| {
+        let user = &cx.user;
+        queries::forget_shared_entries(&db.conn, user.user_id, &play)?;
+        let counted = [Field::PlayCount, Field::LastPlayed];
+        crate::clients::smart_activity(db, user.user_id, &counted);
+        crate::clients::registry().broadcast(Some(&user.username), LinkCommand::HistoryChanged);
+        Ok(())
+    });
+    forgot.await?;
+    Ok(back)
 }
 
 #[cfg(test)]
@@ -268,23 +224,12 @@ mod page_tests {
                 && !r.body.contains(&format!("value=\"{theirs}\""))
         );
 
-        let forget = |ids: &str| {
-            Request::post("/history/forget")
-                .header(header::HOST, HOST)
-                .header(
-                    header::COOKIE,
-                    format!("koan_access={}", access_token(&f.state)),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .header("datastar-request", "true")
-                .body(Body::from(format!("{{\"forget\":{ids}}}")))
-                .unwrap()
-        };
         // Another account's play, named by id, is left alone.
-        let r = send(&f.app, forget(&format!("[{theirs}]"))).await;
-        assert_eq!(r.status, StatusCode::OK);
-        let r = send(&f.app, forget(&format!("[{mine}]"))).await;
-        assert!(r.body.contains("datastar-patch-elements") && r.body.contains("\"forget\":[]"));
+        let picked = format!("play={theirs}&play={mine}");
+        let r = send(&f.app, post_form(&f.state, "/history/forget", &picked)).await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT);
+        let r = send(&f.app, page()).await;
+        assert_eq!(r.body.matches("type=\"checkbox\"").count(), 1);
         let db = Database::open(&f.dir.path().join("koan.db")).unwrap();
         let left: Vec<i64> = db
             .conn
