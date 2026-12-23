@@ -40,7 +40,7 @@
 ### Added
 
 - **`Strip`:** a row of square tiles that scrolls sideways out to both edges of the page, with arrows in its heading for a pointer.
-- **`Viewer` and `Slide`:** pictures whole over the page, one at a time, turned by a swipe, the arrow keys or its buttons, each with its credit under it.
+- **`Viewer` and `Slide`:** pictures whole over the page, one at a time, turned by a swipe, the arrow keys or its buttons, each with its credit under it. The kit's rules are for `dialog.viewer`, so they reach an application's own dialog of that class too.
 
 ## 0.25.1
 
