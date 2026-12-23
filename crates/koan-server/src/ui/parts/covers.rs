@@ -57,7 +57,7 @@ fn picture(cover: &Cover, sizes: &'static str) -> kit::Artwork<'static> {
 
 /// `cover` on a tile of a grid.
 pub(in crate::ui) fn tile(cover: &Cover) -> kit::Artwork<'static> {
-    picture(cover, TILE).lazy(true)
+    picture(cover, TILE).lazy(true).watched(false)
 }
 
 /// `cover` at the head of a page.

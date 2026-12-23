@@ -98,7 +98,9 @@ pub(in crate::ui) struct Heart {
 }
 
 impl Heart {
-    /// Pressing it asks for the opposite.
+    /// Pressing it asks for the opposite, which [`PRESSED`] sees to: a list may
+    /// have thousands, and a button that posts by itself is five expressions
+    /// and a signal for the browser to set up.
     pub(in crate::ui) fn button(self) -> kit::Button<'static> {
         let verb = if self.on { "Unfavourite" } else { "Favourite" };
         kit::Button::quiet(format!("{verb} this {}", self.kind.noun()))
@@ -106,9 +108,20 @@ impl Heart {
             .toggles(crate::icon::HEART_FILLED, self.on)
             .class("text-muted aria-pressed:text-brand")
             .data("fav", key(self.kind, self.id))
-            .post(Favourite::at(self.kind, self.id, !self.on))
+            .data(
+                "post",
+                Favourite::at(self.kind, self.id, !self.on).to_string(),
+            )
     }
 }
+
+/// Posts for the heart that was pressed, once, and has it busy until it is
+/// answered: for `data-on:click` on what has every heart of the page in it.
+pub(in crate::ui) const PRESSED: &str = "(heart => heart && !heart.disabled \
+    && (heart.disabled = true, heart.classList.add('busy'), \
+    @post(heart.dataset.post, {retryMaxCount: 0, requestCancellation: 'disabled'}).catch(() => {}) \
+    .then(() => (heart.disabled = false, heart.classList.remove('busy')))))\
+    (evt.target.closest('[data-fav]'))";
 
 /// What every copy of one thing's heart carries, for the answer to find them
 /// all.

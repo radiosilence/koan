@@ -50,6 +50,35 @@
     @apply grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-[18px] gap-y-[22px];
   }
 
+  /* A long grid that is put on the page a part at a time (`rest.ts`). On a phone each part is a grid of its own, which the
+   * browser passes over whole while it is out of sight, as high as `--part`, the first of them. The columns of a wide
+   * window do not divide a part, so there every tile is in the one grid. */
+  .in-parts,
+  .in-parts > #rest {
+    @apply max-wide:block;
+  }
+
+  .in-parts > #rest {
+    @apply wide:contents;
+  }
+
+  .in-parts .part {
+    @apply wide:contents max-wide:mb-[22px] max-wide:grid max-wide:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] max-wide:gap-x-[18px] max-wide:gap-y-[22px];
+
+  }
+
+  .in-parts > #rest > .part {
+    @variant max-wide {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto var(--part);
+    }
+  }
+
+  /* The place of a part that is on its way back. */
+  .in-parts .part.waits {
+    min-height: var(--part);
+  }
+
   /* Reviews of a record, two abreast where each still has a readable measure. */
   .reviews {
     @apply m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-x-6 gap-y-5 p-0;

@@ -14,6 +14,7 @@ use crate::share::{ENGINE_JS, asset, content_hash, not_found};
 pub(super) const UI_CSS: &str = include_str!("../../assets/ui.css");
 const UI_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/ui.js"));
 const PASSKEY_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/passkey.js"));
+const REST_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/rest.js"));
 /// Zod, which the scripts parse JSON with, bundled into one module by
 /// `mise run web:zod` (vendor/zod.ts) and committed, so `cargo build` needs no Node.
 const ZOD_JS: &str = include_str!("../../assets/zod.js");
@@ -31,6 +32,7 @@ pub(super) async fn serve(Asset { name, .. }: Asset, query: RawQuery) -> Respons
         "ui.css" => asset(UI_CSS, "text/css; charset=utf-8", query),
         "ui.js" => asset(UI_JS, JS, query),
         "passkey.js" => asset(PASSKEY_JS, JS, query),
+        "rest.js" => asset(REST_JS, JS, query),
         "zod.js" => asset(ZOD_JS, JS, query),
         "player.js" => asset(ENGINE_JS, JS, query),
         "geist-mono.woff2" => kit::font::serve(query).await,
@@ -44,6 +46,7 @@ pub(super) struct Assets {
     pub(super) css: String,
     pub(super) ui_js: String,
     pub(super) passkey_js: String,
+    pub(super) rest_js: String,
     pub(super) player_js: String,
     /// The script a page's wash follows its pictures by.
     pub(super) wash: String,
@@ -61,6 +64,7 @@ impl Assets {
             css: versioned("ui.css", UI_CSS),
             ui_js: versioned("ui.js", UI_JS),
             passkey_js: versioned("passkey.js", PASSKEY_JS),
+            rest_js: versioned("rest.js", REST_JS),
             wash: at(kit::wash::FILE),
             icons: format!("{path}/ui/assets"),
             imports: kit::ImportMap::new([

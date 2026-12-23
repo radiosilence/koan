@@ -3673,6 +3673,39 @@
     column-gap: 18px;
     row-gap: 22px;
   }
+  @media (width < 721px) {
+    .in-parts, .in-parts > #rest {
+      display: block;
+    }
+  }
+  @media (width >= 721px) {
+    .in-parts > #rest {
+      display: contents;
+    }
+  }
+  @media (width < 721px) {
+    .in-parts .part {
+      margin-bottom: 22px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill,minmax(160px,1fr));
+      column-gap: 18px;
+      row-gap: 22px;
+    }
+  }
+  @media (width >= 721px) {
+    .in-parts .part {
+      display: contents;
+    }
+  }
+  @media (width < 721px) {
+    .in-parts > #rest > .part {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto var(--part);
+    }
+  }
+  .in-parts .part.waits {
+    min-height: var(--part);
+  }
   .reviews {
     margin: 0px;
     display: grid;

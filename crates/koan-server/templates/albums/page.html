@@ -1,10 +1,9 @@
 {% extends "frame.html" %}
-{% import "parts/macros.html" as m %}
 {% block main %}
 <h1>Albums</h1>{% if let Some(found) = found %}<p class="mt-0 mb-3.5 text-muted">{{ self.counted(found) }}</p>{% endif %}{{ toolbar }}
-{%- if tiles.len() == 0 %}
+{%- if parts.is_empty() %}
 {{ kit::Empty::new("No albums match.").icon(crate::icon::ALBUM) }}
 {%- else %}
-<div class="tiles">{{ tiles }}</div>{% call m::more(more) %}{% endcall %}
+<div class="tiles in-parts">{% for part in parts %}<div class="part">{{ part }}</div>{% endfor %}{% if let Some(rest) = rest %}<div id="rest" data-ignore-morph data-after="{{ rest.after }}" data-rest="{{ rest }}"></div>{% endif %}</div>
 {%- endif %}
 {% endblock %}
