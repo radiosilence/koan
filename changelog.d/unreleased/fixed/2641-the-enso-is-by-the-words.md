@@ -1,0 +1,1 @@
+- **A pressed row turns its ensō by its words.** On Artists, Playlists and Library it turned in the middle of the row, far from the name that was pressed.
