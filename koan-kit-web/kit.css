@@ -711,7 +711,7 @@
     @apply absolute inset-y-0 start-[calc(var(--busy-at,min(50%,3em))-.7em)] my-auto size-[1.4em] bg-ink;
   }
 
-  a.button[aria-busy="true"] {
+  a.button[aria-busy="true"]:not(.menu > *, .choices > li > *) {
     --busy-at: 50%;
   }
 
