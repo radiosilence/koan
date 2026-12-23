@@ -155,6 +155,39 @@ async fn what_is_gathered_while_a_page_is_open_reaches_it_alone() {
     assert!(!part.contains("Hymn"), "{part}");
 }
 
+/// It would be loaded again each minute for as long as it is open.
+#[tokio::test]
+async fn a_page_follows_nothing_once_every_source_has_answered() {
+    use std::time::Duration;
+
+    let f = setup(true);
+    let url = format!("/album/{}", f.album_id);
+    let open = async || {
+        let page = authed(&f.state, &url).body(Body::empty()).unwrap();
+        send(&f.app, page).await
+    };
+    let opened = open().await;
+    assert_eq!(opened.attribute("data-live"), Some("parts"));
+
+    let gathered = Gathered {
+        reviews: vec![review(1, Some("Late but good"), None)],
+        ..Gathered::finished()
+    };
+    store(&f, GatheredKind::Album, f.album_id, &gathered);
+    // The page that is open is told, and has nothing to come back for once its
+    // stream has ended.
+    let follow = async |within| {
+        let request = following(&f.state, &url, &opened);
+        let (_, said) = askama_datastar::escaping::send(&f.app, request, within).await;
+        said
+    };
+    let told = follow(Duration::from_secs(1)).await;
+    assert!(told.contains("Late but good"), "{told}");
+    let again = follow(Duration::from_secs(10)).await;
+    assert!(again.contains("event: datastar-over"), "{again}");
+    assert_eq!(open().await.attribute("data-live"), None);
+}
+
 /// The rest of the page is worth having without it.
 #[tokio::test]
 async fn a_page_opens_when_what_is_written_cannot_be_read() {

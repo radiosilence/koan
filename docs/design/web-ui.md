@@ -103,12 +103,17 @@ library draws no row, and the rest keep their places in the queue.
 
 A part of a page that changes on its own is an askamastar `Part`: it is read,
 drawn and sent again without the page around it. It follows a `live::Topic`:
-the scan, the caches, or what was gathered on one artist or album. History
-follows one as a page, what its account has played, so that a play shows as it
-is recorded. What writes those tells no page. It rings a signal (the job
-registry's, the cover cache's, the gathered store's, the play histories'), and
-`live::tell` says what each was about, no more than once a second for the two
-that move without pause.
+the scan, what the library counts, the covers kept, or what was gathered on one
+artist or album. History follows one as a page, what its account has played, so
+that a play shows as it is recorded. What writes those tells no page. It rings a
+signal (the job registry's, the cover cache's, the gathered store's, the play
+histories'), and `live::tell` says what each was about: no more than once a
+second for the counts and what is gathered, and once in five for the covers,
+whose directory is listed to say what it holds.
+
+What was gathered is followed only until every source has answered. A page that
+follows something is loaded again every minute as its stream connects, however
+little there is to come.
 
 A page that follows nothing has no stream. Hearts and playlists are drawn as
 they were when the page was loaded: to follow them, every page that has a heart
@@ -132,6 +137,11 @@ authenticator app. The handler answers with the view of that section, which
 takes the place of the one on the page. A form in such an answer keeps what was
 typed, unless it posts something else than before, so the forms that make one
 thing after another post what was made last beside it.
+
+An action beside something shown once answers with what it changed and no more,
+since `Back` would draw the page without it: deleting an account leaves an open
+invite, and revoking a key leaves one just made. Where it is the account or the
+key shown that goes, the answer has an empty element in its place.
 
 ## Signing in
 

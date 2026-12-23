@@ -94,6 +94,8 @@ async fn admins_create_invite_and_remove_accounts() {
     )
     .await;
     assert!(copied(&r.body).is_some(), "{}", r.body);
+    let open = format!("<div id=\"panel-{}\">", row.id);
+    assert!(r.body.contains(&open), "{}", r.body);
     assert!(r.body.contains("Invite link as a QR code"), "{}", r.body);
     assert!(!r.body.contains("<dt>Password</dt>"), "{}", r.body);
 
@@ -174,12 +176,22 @@ async fn admins_create_invite_and_remove_accounts() {
 
     let r = send(&f.app, post(&format!("/users/{boss}/delete"), "", &admin)).await;
     assert!(r.body.contains("own account"), "{}", r.body);
+    // The page stays as it is but for the list, and what is open for the
+    // account that goes.
     let sarita_link = open_link("sarita");
-    send(
+    let r = send(
         &f.app,
         post(&format!("/users/{}/delete", row.id), "", &admin),
     )
     .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body.contains("sarita is deleted."), "{}", r.body);
+    assert!(r.body.contains(&format!("{open}</div>")), "{}", r.body);
+    assert!(
+        r.body.contains("id=\"users\"") && !r.body.contains("user-panel"),
+        "{}",
+        r.body
+    );
     assert!(
         queries::auth::get_user_by_username(&db.conn, "sarita")
             .unwrap()

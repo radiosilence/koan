@@ -38,7 +38,7 @@ pub(in crate::ui) struct AskPassword {
 pub(in crate::ui) async fn ask(cx: Cx, AskPassword { id }: AskPassword) -> Result<Panel, Failed> {
     let row = cx.act(move |db, _| account(&db.conn, id)).await?;
     let name = row.username;
-    Ok(Shown::Password(PasswordForm { id, name }).into())
+    Ok(Panel::of(id, Shown::Password(PasswordForm { id, name })))
 }
 
 #[post("/users/{id}/password")]

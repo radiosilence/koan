@@ -6,7 +6,7 @@ use koan_core::db::connection::DbError;
 use koan_core::db::queries::api_keys;
 use rusqlite::Connection;
 
-use super::credentials::{Credential, Credentials, Kind, named};
+use super::credentials::{Credential, Credentials, Kind, Listed, named};
 use crate::ui::cx::{Cx, Failed};
 
 const KIND: Kind = Kind {
@@ -25,19 +25,18 @@ const KIND: Kind = Kind {
 
 /// `user`'s keys.
 pub(super) fn section(conn: &Connection, user: i64) -> Result<Credentials, DbError> {
+    Ok(Credentials::new(list(conn, user)?, None))
+}
+
+fn list(conn: &Connection, user: i64) -> Result<Listed, DbError> {
     let keys = api_keys::list_api_keys(conn, Some(user))?.into_iter();
-    Ok(Credentials {
-        of: &KIND,
-        rows: keys
-            .map(|k| Credential {
-                id: k.id,
-                name: k.name,
-                created: k.created_at,
-                used: k.last_used_at,
-            })
-            .collect(),
-        made: None,
-    })
+    let rows = keys.map(|k| Credential {
+        id: k.id,
+        name: k.name,
+        created: k.created_at,
+        used: k.last_used_at,
+    });
+    Ok(Listed::new(&KIND, rows))
 }
 
 #[post("/account/keys")]
@@ -52,8 +51,8 @@ pub(in crate::ui) async fn create(
     let name = named(&cx, &name, KIND.what)?;
     let made = cx.act(move |db, cx| {
         let user = cx.user.user_id;
-        let (_, key) = api_keys::create_api_key(&db.conn, user, &name)?;
-        Ok(section(&db.conn, user)?.made(key))
+        let made = api_keys::create_api_key(&db.conn, user, &name)?;
+        Ok(Credentials::new(list(&db.conn, user)?, Some(made)))
     });
     made.await
 }
@@ -63,14 +62,11 @@ pub(in crate::ui) struct RevokeKey {
     id: i64,
 }
 
-pub(in crate::ui) async fn revoke(
-    cx: Cx,
-    RevokeKey { id }: RevokeKey,
-) -> Result<Credentials, Failed> {
+pub(in crate::ui) async fn revoke(cx: Cx, RevokeKey { id }: RevokeKey) -> Result<Listed, Failed> {
     let left = cx.act(move |db, cx| {
         let user = cx.user.user_id;
         api_keys::revoke_api_key(&db.conn, id, Some(user))?;
-        Ok(section(&db.conn, user)?)
+        Ok(list(&db.conn, user)?.without(id))
     });
     left.await
 }
@@ -112,13 +108,27 @@ mod tests {
         );
         assert!(!r.body.contains(&key));
 
+        // Another is made in its place, and it revoked before that is copied.
         let id = queries::api_keys::list_api_keys(&db.conn, Some(user.id)).unwrap()[0].id;
+        let r = send(&f.app, post_form(&f.state, "/account/keys", "name=tablet")).await;
+        assert!(copied(&r.body).is_some(), "{}", r.body);
         let r = send(
             &f.app,
             post_form(&f.state, &format!("/account/keys/{id}/revoke"), ""),
         )
         .await;
-        assert!(r.body.contains("No keys yet."), "{}", r.body);
+        assert!(r.body.contains("id=\"keys-list\""), "{}", r.body);
+        assert!(
+            r.body.contains("tablet") && !r.body.contains("phone"),
+            "{}",
+            r.body
+        );
+        // The form, and what was made with it, stay as they are.
+        assert!(
+            !r.body.contains("id=\"keys\"") && !r.body.contains("name=\"name\""),
+            "{}",
+            r.body
+        );
         assert!(
             queries::api_keys::authenticate_api_key(&db.conn, &key)
                 .unwrap()

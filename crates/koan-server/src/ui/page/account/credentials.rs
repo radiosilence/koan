@@ -29,10 +29,21 @@ pub(super) struct Kind {
 /// The account's credentials of one kind.
 #[view("account/credentials.html")]
 pub(in crate::ui) struct Credentials {
-    pub(super) of: &'static Kind,
-    pub(super) rows: Vec<Credential>,
-    /// One just made, shown this once.
-    pub(super) made: Option<String>,
+    of: &'static Kind,
+    /// One just made, by its id, shown this once.
+    made: Option<(i64, String)>,
+    list: Listed,
+}
+
+/// Those there are, each with a button revoking it. It answers for itself as
+/// one is revoked, which leaves another that was just made to be copied, and a
+/// name that is being typed.
+#[view("account/credential_list.html")]
+pub(in crate::ui) struct Listed {
+    of: &'static Kind,
+    rows: Vec<Credential>,
+    /// The one just revoked.
+    gone: Option<i64>,
 }
 
 pub(in crate::ui) struct Credential {
@@ -43,11 +54,19 @@ pub(in crate::ui) struct Credential {
 }
 
 impl Credentials {
-    pub(super) fn made(self, secret: String) -> Self {
+    pub(super) fn new(list: Listed, made: Option<(i64, String)>) -> Self {
         Self {
-            made: Some(secret),
-            ..self
+            of: list.of,
+            made,
+            list,
         }
+    }
+
+    /// Differs once another is made, which empties the form: when the newest
+    /// was, since the id of one that is revoked may be given out again.
+    fn after(&self) -> kit::Input<'static> {
+        let newest = self.list.rows.iter().map(|c| c.created).max();
+        kit::Input::hidden("after", newest.unwrap_or_default().to_string())
     }
 
     fn name(&self) -> kit::Input<'static> {
@@ -63,6 +82,23 @@ impl Credentials {
     fn copy(&self, secret: &str) -> kit::CopyField<'static> {
         kit::CopyField::new(format!("New {}", self.of.what), secret.to_owned(), "Copy")
             .copied("Copied")
+    }
+}
+
+impl Listed {
+    pub(super) fn new(of: &'static Kind, rows: impl Iterator<Item = Credential>) -> Self {
+        Self {
+            of,
+            rows: rows.collect(),
+            gone: None,
+        }
+    }
+
+    pub(super) fn without(self, id: i64) -> Self {
+        Self {
+            gone: Some(id),
+            ..self
+        }
     }
 
     fn revoke(&self, c: &Credential) -> kit::Button<'static> {

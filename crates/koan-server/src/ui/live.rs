@@ -25,12 +25,14 @@ use super::{Logged, UiState};
 use crate::clients;
 use crate::share::blocking;
 
-#[derive(Hash)]
+#[derive(Clone, Hash)]
 pub(super) enum Topic {
     /// The scan that runs, or the last that did.
     Scan,
-    /// The covers kept, and what the library counts.
-    Caches,
+    /// The covers kept, and the warm that makes them.
+    Covers,
+    /// What the library counts, which moves as a scan does.
+    Counts,
     /// What has been gathered on one artist or album.
     Gathered(Subject),
     /// What the account of this name has played.
@@ -41,6 +43,9 @@ pub(super) enum Topic {
 /// moves the covers thousands of times, and reading a library for the first
 /// time stores something every second for hours.
 const PACE: Duration = Duration::from_secs(1);
+
+/// The same for the covers, whose directory is listed to say what it holds.
+const COVERS_PACE: Duration = Duration::from_secs(5);
 
 /// Rows of what was gathered read at once.
 const ROWS: usize = 100;
@@ -61,31 +66,21 @@ pub(super) fn tell(ui: &UiState) -> impl Future<Output = ()> + use<> {
     async move {
         // Each ends with what rings it.
         tokio::select! {
-            () = tell_scans(&topics, scans) => {}
-            () = tell_caches(&topics, counts, covers) => {}
+            () = tell_of(&topics, Topic::Scan, scans, Duration::ZERO) => {}
+            () = tell_of(&topics, Topic::Counts, counts, PACE) => {}
+            () = tell_of(&topics, Topic::Covers, covers, COVERS_PACE) => {}
             () = tell_gathered(&topics, written, pool, told) => {}
             () = tell_histories(&topics, histories) => {}
         }
     }
 }
 
-async fn tell_scans(topics: &Topics<Topic>, mut jobs: Receiver<u64>) {
-    while jobs.changed().await.is_ok() {
-        topics.changed([Topic::Scan]);
-    }
-}
-
-async fn tell_caches(topics: &Topics<Topic>, mut jobs: Receiver<u64>, mut covers: Receiver<u64>) {
-    loop {
-        let moved = tokio::select! {
-            moved = jobs.changed() => moved,
-            moved = covers.changed() => moved,
-        };
-        if moved.is_err() {
-            return;
-        }
-        topics.changed([Topic::Caches]);
-        sleep(PACE).await;
+/// Tells of `topic` as `signal` rings: at once, and then no more than once in
+/// `pace`.
+async fn tell_of(topics: &Topics<Topic>, topic: Topic, mut signal: Receiver<u64>, pace: Duration) {
+    while signal.changed().await.is_ok() {
+        topics.changed([topic.clone()]);
+        sleep(pace).await;
     }
 }
 

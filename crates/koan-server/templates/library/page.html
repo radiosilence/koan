@@ -12,7 +12,7 @@
 <form{{ Rescan::at().form() }} class="mb-2 flex max-w-form flex-wrap items-center gap-3">
 {{ kit::Check::new(Rescan::REREAD, "read every file again").value("true") }}
 {{ kit::Button::standard("Rescan").submit() }}</form>{{ admin.scan }}
-<h2 class="section-title">Caches</h2>{{ admin.caches }}
+<h2 class="section-title">Caches</h2>{{ admin.covers }}{{ admin.counts }}
 {#- What puts the times above in the reader's words and moves them on. It says what the time is, so it is kept, not compared. #}
 <div{{ askamastar::keep("clock") }}{{ kit::server_clock() }} hidden></div>
 {%- endif %}
