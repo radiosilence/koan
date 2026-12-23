@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.3
+
+### Fixed
+
+- **What went wrong in a sheet stays where the sheet was closed and opened again just before.** A browser says that a dialog closed with a later frame. On a slow machine that came after the sheet was open again, and hid what it had just said. The words go as the sheet closes now.
+
 ## 0.29.2
 
 ### Fixed
