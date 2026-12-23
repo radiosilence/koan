@@ -172,6 +172,7 @@ fn routes(state: UiState) -> axum::Router {
         .handle(album::share_track)
         .handle(artist::share)
         .handle(parts::heart::toggle)
+        .handle(playlist::rest)
         .handle(queue::draw)
         .handle(history::forget)
         // Account

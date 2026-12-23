@@ -68,6 +68,8 @@ pub(in crate::ui) enum Lead {
     Played { time: String, play: i64 },
     /// A place in the queue, which the player plays from.
     Queued(usize),
+    /// Nothing, nor anything after it: the track alone, for the player to read.
+    Bare,
 }
 
 /// One track's row.
@@ -116,6 +118,10 @@ impl Row {
 
     fn duration(&self) -> String {
         crate::share::duration(self.t.duration_ms)
+    }
+
+    fn bare(&self) -> bool {
+        matches!(self.lead, Lead::Bare)
     }
 
     fn queued(&self) -> Option<usize> {

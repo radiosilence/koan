@@ -241,12 +241,17 @@ function mark() {
 // leaves the list as it was, and it is asked for again then, at most this
 // often.
 const ASK_AGAIN = 5000;
+// The list is of the first of a long queue, and this many longer each time its
+// end comes into view: a phone lays out thousands of rows for a second or more.
+const PART = 150;
+let longest = PART;
 let asked = { key: "", at: 0 };
 let askAgain = 0;
 function askForQueue(queue: UiTrack[]) {
   const list = document.getElementById("queue");
   if (!list) return;
-  const key = queue.map((t) => t.id).join(",");
+  const ids = queue.slice(0, longest).map((t) => t.id).join(",");
+  const key = queue.length > longest ? `${ids}/${queue.length}` : ids;
   if (list.dataset["drawn"] === key) return;
   if (asked.key === key && Date.now() - asked.at < ASK_AGAIN) return;
   asked = { key, at: Date.now() };
@@ -295,13 +300,55 @@ const shuffle = (a: UiTrack[]) => {
 };
 const rowsOf = (el: Element) => all("li[data-id]", el.closest("ol") ?? main());
 
+// The page's list to be played whole: a record's, or a playlist's.
+const LIST = "ol[data-context=album]";
+const listed = () => all(`${LIST} li[data-id]`, main()).map(trackOf);
+
+// The tracks of a list after those that the page shows, where it shows a part.
+async function restOf(list: HTMLElement | null) {
+  const at = list?.dataset["rest"];
+  if (!at) return [];
+  try {
+    const r = await fetch(at);
+    // A proxy in front may lead to a sign-in page of its own.
+    if (!r.ok || r.redirected) throw new Error(r.statusText);
+    return all("li[data-id]", new DOMParser().parseFromString(await r.text(), "text/html")).map(trackOf);
+  } catch {
+    window.dispatchEvent(new CustomEvent("kit-flash", { detail: { message: "The rest of the list could not be read. Try again.", bad: true } }));
+    return null;
+  }
+}
+
+// Plays a list from track i: those that the page shows at once, and the others
+// after them as they come, unless something else has been played by then. Of a
+// list to be shuffled, all that is still to play is shuffled again with them.
+async function playList(tracks: UiTrack[], i: number, list: HTMLElement | null, shuffled = false) {
+  longest = PART;
+  player.play(tracks, i);
+  const played = player.queue;
+  const rest = await restOf(list);
+  if (!rest?.length || player.queue !== played) return;
+  if (shuffled) player.follow(shuffle([...played.slice(player.cur + 1), ...rest]));
+  else player.append(rest);
+}
+
+// Queues the whole of the page's list once the part that is not shown has come.
+async function queueList(button: Element) {
+  if (button.classList.contains("busy")) return;
+  const tracks = listed();
+  button.classList.add("busy");
+  const rest = await restOf(main().querySelector<HTMLElement>(LIST));
+  button.classList.remove("busy");
+  if (rest) player.append([...tracks, ...rest]);
+}
+
 function act(name: string | undefined, el: Element) {
-  const albumRows = () => all("ol[data-context=album] li[data-id]", main()).map(trackOf);
   const row = el.closest<HTMLElement>("li");
   switch (name) {
-    case "play": return player.play(albumRows(), 0);
-    case "shuffle": return player.play(shuffle(albumRows()), 0);
-    case "queue": return player.append(albumRows());
+    case "play": return playList(listed(), 0, main().querySelector<HTMLElement>(LIST));
+    case "shuffle": return playList(shuffle(listed()), 0, main().querySelector<HTMLElement>(LIST), true);
+    case "queue": return queueList(el);
+    case "longer": longest += PART; return askForQueue(player.queue);
     case "add": return row && player.append([trackOf(row)]);
     case "menu": {
       if (!row) return;
@@ -319,7 +366,7 @@ function pick(li: HTMLElement) {
   const ol = li.closest("ol");
   if (ol && ol.dataset["context"] === "album") {
     const rows = rowsOf(li);
-    return player.play(rows.map(trackOf), rows.indexOf(li));
+    return playList(rows.map(trackOf), rows.indexOf(li), ol);
   }
   player.playNow([trackOf(li)]);
 }

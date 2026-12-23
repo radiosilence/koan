@@ -507,6 +507,13 @@ export class Player<T extends Track> {
     this.#notify();
   }
 
+  // Put these in place of what is queued after the playing track.
+  follow(tracks: T[]) {
+    this.#queue.splice(this.#cur + 1, Infinity, ...tracks);
+    if (this.#mode === "buffer") this.#requeue();
+    this.#notify();
+  }
+
   append(tracks: T[]) {
     const wasLast = this.#cur === this.#queue.length - 1;
     this.#queue.push(...tracks);

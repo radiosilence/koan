@@ -27,10 +27,22 @@ pub(in crate::ui) struct QueuePage {
 /// The rows of one queue.
 #[view("queue/list.html")]
 pub(in crate::ui) struct List {
-    /// The ids of the queue it was drawn for, as the player's script sent
-    /// them, which asks again only when the queue it holds differs.
+    /// The queue it was drawn for, as the player's script sent it, which asks
+    /// again only when the one it holds differs.
     drawn: String,
     rows: Vec<Row>,
+    /// Whether the queue goes on after them.
+    part: bool,
+}
+
+impl List {
+    fn more(&self) -> Option<kit::Button<'static>> {
+        // Asked for as it comes into view, as the link at the end of a longer
+        // list is.
+        let more = kit::Button::link("More").data("act", "longer");
+        self.part
+            .then(|| more.datastar("on-intersect", "el.click()"))
+    }
 }
 
 impl Page for Queue {
@@ -45,21 +57,27 @@ impl Page for Queue {
             list: List {
                 drawn: "-".to_owned(),
                 rows: Vec::new(),
+                part: false,
             },
         })
     }
 }
 
 /// Draws the rows of the queue whose ids it is sent, in its order: `4,8,15`.
+/// Of a long one it is sent the first and how many there are, `4,8,15/3000`,
+/// and more of them as the end of the list comes into view.
 #[post("/queue/rows")]
 pub(in crate::ui) struct Draw {
     ids: String,
 }
 
-/// A track gone from the library draws no row, and the rest keep their
-/// places. The whole queue is drawn, however long.
+/// A track gone from the library draws no row, and the rest keep their places.
 pub(in crate::ui) async fn draw(cx: Cx, Draw { ids: drawn }: Draw) -> Result<List, Failed> {
-    let ids = drawn.split(',').filter(|id| !id.is_empty());
+    let (ids, part) = match drawn.split_once('/') {
+        Some((first, _)) => (first, true),
+        None => (drawn.as_str(), false),
+    };
+    let ids = ids.split(',').filter(|id| !id.is_empty());
     let ids: Result<Vec<i64>, _> = ids.map(str::parse).collect();
     let ids = ids.map_err(|_| Failed::refused("That is not a queue."))?;
     let list = cx.act(move |db, cx| {
@@ -77,6 +95,7 @@ pub(in crate::ui) async fn draw(cx: Cx, Draw { ids: drawn }: Draw) -> Result<Lis
         Ok(List {
             rows: placed.collect(),
             drawn,
+            part,
         })
     });
     list.await
@@ -86,13 +105,19 @@ pub(in crate::ui) async fn draw(cx: Cx, Draw { ids: drawn }: Draw) -> Result<Lis
 mod tests {
     use crate::ui::fixture::*;
 
-    /// However long the player's queue, the rows drawn are named by all of
-    /// it, so the script, comparing that with the queue it holds, does not
-    /// ask again.
+    /// However much of a queue the script sends, the rows drawn are named by
+    /// all of that, so the script, comparing it with the queue it holds, does
+    /// not ask again. Those of a queue that goes on lead to more.
     #[tokio::test]
-    async fn a_long_queue_is_drawn_whole_and_named_by_all_of_it() {
+    async fn a_queue_is_drawn_as_far_as_it_was_sent_and_named_by_all_of_that() {
         let f = setup(true);
         let ids = vec![f.track_id.to_string(); 6000].join("%2C");
+        let first = format!("ids={}%2C{}%2F6000", f.track_id, f.track_id);
+        let r = send(&f.app, post_form(&f.state, "/queue/rows", &first)).await;
+        let named = format!("data-drawn=\"{},{}/6000\"", f.track_id, f.track_id);
+        assert!(r.body.contains(&named) && r.body.contains("data-act=\"longer\""));
+        assert_eq!(r.body.matches("data-q=\"").count(), 2);
+
         let asked = post_form(&f.state, "/queue/rows", &format!("ids={ids}"));
         let r = send(&f.app, asked).await;
         assert_eq!(r.status, StatusCode::OK);
@@ -104,5 +129,6 @@ mod tests {
             .unwrap();
         assert_eq!(drawn.split(',').count(), 6000);
         assert_eq!(r.body.matches("data-q=\"").count(), 6000);
+        assert!(!r.body.contains("data-act=\"longer\""));
     }
 }
