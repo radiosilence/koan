@@ -53,6 +53,14 @@ else by construction. A script formats no address: a track row carries those of
 its audio, record and properties in `data-` attributes, and the player reads
 them.
 
+The player tells a track that did not come from one that cannot be played. Where
+the server does not answer, as while it restarts, the player stays at the track
+and the moment it had got to, says so in the transport bar, and goes on once the
+server is back. A proxy may answer in the server's place meanwhile, so what the
+player asks for is its own script. A track that the server has not got, or that
+the browser cannot play, is passed over, and a queue that ends with such tracks
+stays at the first of them.
+
 A server can be at a path of its host, `https://host/koan`. The routes are put
 there with askamastar's `under`, which writes the path in front of every
 address. A proxy may pass the path on or take it off, and `base::edge` puts it
