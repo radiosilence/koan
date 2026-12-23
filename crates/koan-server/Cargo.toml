@@ -60,5 +60,6 @@ askama_datastar = "0.3.2"
 oxc = { version = "=0.163.0", default-features = false, features = ["codegen", "semantic", "transformer"] }
 
 [dev-dependencies]
+rusqlite = { workspace = true, features = ["trace"] }
 tempfile = "3"
 tungstenite = "0.30.0"

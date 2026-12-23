@@ -23,6 +23,8 @@
 //! more layer that refuses everyone else.
 
 #[cfg(test)]
+mod cost;
+#[cfg(test)]
 mod escaping;
 #[cfg(test)]
 mod fixture;
