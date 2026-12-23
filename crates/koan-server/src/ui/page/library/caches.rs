@@ -1,8 +1,9 @@
 //! What the server keeps beside the library, for admins: the Library page's
-//! Caches section. The cover cache's size against its budget, by size, the
-//! warm's progress and the last sweep; the download cache where the server
-//! syncs from another; the library's counts and its last scan. Read again as
-//! the warm, a sweep or a scan moves.
+//! Caches section, in two parts. The covers are the cache's size against its
+//! budget, by size, the warm's progress and the last sweep, read again as the
+//! warm or a sweep moves. The counts are the download cache, where the server
+//! syncs from another, and the library's own with its last scan, read again as
+//! a scan moves.
 //!
 //! Transcodes are not listed: they are encoded as they stream and never kept.
 
@@ -22,10 +23,14 @@ use crate::ui::cx::Cx;
 use crate::ui::live::Topic;
 use crate::ui::{UiState, open};
 
-#[view("library/caches.html")]
-pub(in crate::ui) struct Caches {
-    covers: Usage,
+#[view("library/covers.html")]
+pub(in crate::ui) struct Covers {
+    kept: Usage,
     report: Report,
+}
+
+#[view("library/counts.html")]
+pub(in crate::ui) struct Counts {
     /// None where the library could not be counted.
     library: Option<LibraryStats>,
     downloads: Option<Downloads>,
@@ -35,7 +40,7 @@ pub(in crate::ui) struct Caches {
 /// How the last scan ended.
 struct Scanned {
     outcome: &'static str,
-    finished: SystemTime,
+    finished: kit::Time<'static>,
     took: String,
 }
 
@@ -46,7 +51,7 @@ struct Downloads {
     tracks: i64,
 }
 
-impl Part for Caches {
+impl Part for Covers {
     type Key = ();
     type Cx = Cx;
 
@@ -55,13 +60,33 @@ impl Part for Caches {
     async fn load((): (), cx: &Cx) -> Result<Self> {
         cx.admin()?;
         let ui = cx.ui.clone();
-        // Lists the cover directory and counts the library.
+        // Lists the cover directory.
         let read = blocking(move || {
-            let db = open(&ui.pool)?;
-            let library = queries::library_stats(&db.conn).ok();
             Some(Self {
-                covers: ui.covers.usage(&db.conn),
+                kept: ui.covers.usage(&open(&ui.pool)?.conn),
                 report: ui.covers.report(),
+            })
+        });
+        Ok(read.await.ok_or(StatusCode::SERVICE_UNAVAILABLE)?)
+    }
+
+    fn changes((): (), cx: &Cx) -> Changes {
+        cx.ui.topics.follow([Topic::Covers])
+    }
+}
+
+impl Part for Counts {
+    type Key = ();
+    type Cx = Cx;
+
+    fn key(&self) {}
+
+    async fn load((): (), cx: &Cx) -> Result<Self> {
+        cx.admin()?;
+        let ui = cx.ui.clone();
+        let read = blocking(move || {
+            let library = queries::library_stats(&open(&ui.pool)?.conn).ok();
+            Some(Self {
                 downloads: library.as_ref().and_then(downloads),
                 library,
                 scan: last_scan(&ui.jobs),
@@ -71,19 +96,23 @@ impl Part for Caches {
     }
 
     fn changes((): (), cx: &Cx) -> Changes {
-        cx.ui.topics.follow([Topic::Caches])
+        cx.ui.topics.follow([Topic::Counts])
     }
 }
 
-impl Caches {
+/// How long ago it was or how soon it is, which the page keeps right.
+fn when(at: SystemTime) -> kit::Time<'static> {
+    let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
+    kit::Time::seconds(since.as_secs() as i64).relative()
+}
+
+impl Covers {
     fn bytes(&self, n: &u64) -> String {
         bytes(*n)
     }
 
-    /// How long ago it was or how soon it is, which the page keeps right.
     fn when(&self, at: &SystemTime) -> kit::Time<'static> {
-        let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
-        kit::Time::seconds(since.as_secs() as i64).relative()
+        when(*at)
     }
 
     /// How far the warm that runs has got.
@@ -95,7 +124,7 @@ impl Caches {
     /// The covers by size, and what the warm is doing.
     fn pairs(&self) -> kit::Pairs<'static> {
         let mut pairs = kit::Pairs::new();
-        for size in &self.covers.sizes {
+        for size in &self.kept.sizes {
             let without = if size.misses > 0 {
                 format!(", {} without art", size.misses)
             } else {
@@ -122,7 +151,7 @@ impl Caches {
     }
 
     fn warm_state(&self) -> String {
-        let unwarmed = self.covers.unwarmed;
+        let unwarmed = self.kept.unwarmed;
         let sizes = WARMED.map(|size| size.to_string()).join(" and ");
         let state = match self.report.warm.state {
             WarmState::Off => "Off: covers are made as they are asked for".to_owned(),
@@ -142,7 +171,7 @@ impl Caches {
 
     /// "Warm now", where it does anything.
     fn warm(&self) -> Option<kit::Button<'static>> {
-        let unwarmed = self.covers.unwarmed;
+        let unwarmed = self.kept.unwarmed;
         let warms = !matches!(self.report.warm.state, WarmState::Off | WarmState::Running);
         (warms && unwarmed > 0).then(|| {
             kit::Button::standard("Warm now").post(Warm::at()).confirm(
@@ -154,9 +183,9 @@ impl Caches {
 
     /// "Clear covers", where there are any.
     fn clear(&self) -> Option<kit::Button<'static>> {
-        let covers = self.covers.covers();
+        let covers = self.kept.covers();
         (covers > 0).then(|| {
-            let kept = bytes(self.covers.bytes);
+            let kept = bytes(self.kept.bytes);
             kit::Button::quiet("Clear covers").bad().post(Clear::at()).confirm(
                 format!("Remove all {covers} kept covers ({kept})? Records show their covers again as they are asked for, and the warm makes the grid sizes again."),
                 "Clear covers",
@@ -192,7 +221,7 @@ fn last_scan(jobs: &JobRegistry) -> Option<Scanned> {
         } else {
             "finished"
         },
-        finished,
+        finished: when(finished),
         took: duration(finished.duration_since(job.started).unwrap_or_default()),
     })
 }
@@ -264,7 +293,62 @@ mod tests {
 
 #[cfg(test)]
 mod page_tests {
+    use std::time::Duration;
+
+    use futures_util::StreamExt as _;
+
+    use crate::graphql::jobs::SCAN;
     use crate::ui::fixture::*;
+
+    /// The covers' directory is listed to draw them, so a scan leaves them.
+    #[tokio::test]
+    async fn a_scan_has_the_counts_read_again_and_a_clear_the_covers() {
+        let f = setup(true);
+        let db = Database::open(f.state.pool.path()).unwrap();
+        let boss = queries::auth::create_user(&db.conn, "boss", "sesame", Role::Admin).unwrap();
+        let admin =
+            auth::mint_access_token(&f.state.private_pem, boss, "boss", Role::Admin, 900).unwrap();
+        let by_admin = |mut request: Request<Body>| {
+            let cookie = format!("koan_access={admin}").parse().unwrap();
+            request.headers_mut().insert(header::COOKIE, cookie);
+            request
+        };
+        let keep = |album: i64| {
+            let dir = f.dir.path().join("covers");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(format!("album-{album}-300.jpg")), b"0").unwrap();
+        };
+        keep(1);
+        let page = get("/library").body(Body::empty()).unwrap();
+        let page = send(&f.app, by_admin(page)).await;
+        assert!(page.body.contains("in 1 covers"), "{}", page.body);
+        let followed = by_admin(following(&f.state, "/library", &page));
+        let followed = f.app.clone().oneshot(followed).await.unwrap();
+        let mut events = followed.into_body().into_data_stream();
+        let mut said = async |what: &str| {
+            let mut said = String::new();
+            while !said.contains(what) {
+                let next = tokio::time::timeout(Duration::from_secs(10), events.next());
+                let bytes = next.await.expect("news").expect("a stream").unwrap();
+                said.push_str(&String::from_utf8_lossy(&bytes));
+            }
+            said
+        };
+
+        // One more is kept, which is seen once they are read again.
+        keep(2);
+        let at = f.state.pool.path().to_owned();
+        let open = move || Database::open(&at).map_err(|e| e.to_string());
+        f.jobs.spawn(SCAN, open, |_, _| Ok("Done".into())).unwrap();
+        let scanned = said("Last scan finished").await;
+        assert!(scanned.contains("id=\"counts\""), "{scanned}");
+        assert!(!scanned.contains("id=\"covers\""), "{scanned}");
+
+        let clear = by_admin(post_form(&f.state, "/library/caches/clear", ""));
+        send(&f.app, clear).await;
+        let cleared = said("in 0 covers").await;
+        assert!(!cleared.contains("id=\"counts\""), "{cleared}");
+    }
 
     #[tokio::test]
     async fn only_admins_see_and_clear_the_caches() {
@@ -287,7 +371,7 @@ mod page_tests {
                 .body(Body::empty())
                 .unwrap()
         };
-        let follows = "id=\"caches\"";
+        let follows = "id=\"covers\"";
 
         let listener = access_token(&f.state);
         let r = send(&f.app, library(&listener)).await;

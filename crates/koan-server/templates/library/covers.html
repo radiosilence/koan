@@ -1,6 +1,6 @@
-{#- What the server keeps beside the library. -#}
-<div id="caches">
-<h3>Covers</h3><p class="mt-0 mb-3.5 text-muted">{{ self.bytes(covers.bytes) }} of {{ self.bytes(covers.budget) }}, in {{ covers.covers() }} covers{% if covers.misses() > 0 %}, {{ covers.misses() }} of them remembered as having no art{% endif %}.</p>
+{#- The covers the server keeps, and what makes and removes them. -#}
+<div id="covers">
+<h3>Covers</h3><p class="mt-0 mb-3.5 text-muted">{{ self.bytes(kept.bytes) }} of {{ self.bytes(kept.budget) }}, in {{ kept.covers() }} covers{% if kept.misses() > 0 %}, {{ kept.misses() }} of them remembered as having no art{% endif %}.</p>
 {% filter kit::wrap(self.pairs()) -%}
 {%- if let Some((finished, made)) = self.last_pass() %}<dt>Last pass</dt><dd>{{ self.when(finished) }}, {{ made }}</dd>{% endif -%}
 {%- if let Some(next) = report.warm.next() %}<dt>Next pass</dt><dd>{{ self.when(next) }}, or when the library changes</dd>{% endif -%}
@@ -11,10 +11,4 @@
 {%- if let Some(warm) = self.warm() %}{{ warm }}{% endif -%}
 {%- if let Some(clear) = self.clear() %}{{ clear }}{% endif -%}
 </div>
-{%- if let Some(d) = downloads %}
-<h3>Downloads</h3><p class="mt-0 mb-3.5 text-muted">{{ d.used }}{% if let Some(limit) = d.limit %} of {{ limit }}{% endif %}, {{ d.tracks }} tracks from the server this one syncs from.</p>
-{%- endif %}
-{%- if let Some(l) = library %}
-<h3>Library</h3><p class="mt-0 mb-3.5 text-muted">{{ l.total_tracks }} tracks, {{ l.total_albums }} records, {{ l.total_artists }} artists.{% if let Some(scan) = scan %} Last scan {{ scan.outcome }} {{ self.when(scan.finished) }}, taking {{ scan.took }}.{% endif %}</p>
-{%- endif %}
 </div>
