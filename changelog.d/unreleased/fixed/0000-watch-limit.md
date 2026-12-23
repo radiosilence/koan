@@ -1,0 +1,1 @@
+- **kōan scans a folder every fifteen minutes if it reaches the Linux watch limit.** Previously, kōan could miss changes and retry the watch on every recheck. The log now explains how to raise the limit.
