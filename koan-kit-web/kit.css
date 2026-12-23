@@ -695,12 +695,12 @@
 
   /* A link of the main navigation whose page is on its way, which askamastar says of the one that was pressed: once it
    * has taken a quarter of a second, what the link holds fades and the ensō turns over it, so nothing moves in the bar.
-   * A page that comes sooner is drawn once. The links of a page lead to what is quick, and only show the press. The ensō
+   * A page that comes sooner is drawn once. Any other link leads to what is quick, and only shows the press. The ensō
    * is over the middle of the link, or over the start of its words where the link is far wider than they are, as a
    * sidebar's is. One whose words are centred in it says so with `--busy-at: 50%`. The fill rather than the colour,
    * which a link's own classes say. */
   :is(.topbar, .waits) a[aria-busy="true"] {
-    @apply relative cursor-progress;
+    @apply relative;
     animation: waits-words 1ms 250ms forwards;
   }
 

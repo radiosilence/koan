@@ -4,7 +4,7 @@
 {% block main %}
 <h1>Library</h1>
 {#- The sidebar lists these on a wide screen, so there an admin sees the rescan and caches alone. Anyone else keeps them, or the page would be empty. #}
-<ul{% if admin.is_some() %} class="wide:hidden"{% endif %}>
+<ul class="waits{% if admin.is_some() %} wide:hidden{% endif %}">
 {%- for (href, name) in self.lists() %}{% call m::list_row(href, name, "") %}{% endcall %}{% endfor %}
 </ul>
 {%- if let Some(admin) = admin %}

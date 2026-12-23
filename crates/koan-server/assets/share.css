@@ -1351,7 +1351,6 @@
   }
   :is(.topbar, .waits) a[aria-busy="true"] {
     position: relative;
-    cursor: progress;
     animation: waits-words 1ms 250ms forwards;
   }
   :is(.topbar, .waits) a[aria-busy="true"] .icon {
