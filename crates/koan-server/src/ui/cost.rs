@@ -45,6 +45,11 @@ async fn open(f: &Fixture, asked: &Asked, at: &str) -> [usize; 2] {
     let page = send(&f.app, authed(&f.state, at).body(Body::empty()).unwrap()).await;
     assert_eq!(page.status, StatusCode::OK, "{at}");
     let loaded = std::mem::take(&mut *asked.lock());
+    if page.body.contains("data-at=") {
+        assert!(!page.body.contains("data-live="), "{at} is live");
+        println!("{at}\n  loaded: {loaded:#?}");
+        return [loaded.len(), 0];
+    }
     let signals = page
         .body
         .split_once("data-signals=\"")
@@ -85,7 +90,7 @@ async fn opening_a_page_reads_it_and_no_more() {
     // The filters' choices are read once for as long as the library stays as it is.
     open(&f, &asked, "/albums").await;
     for (at, [loaded, followed]) in [
-        ("/albums".to_owned(), [9, 1]),
+        ("/albums".to_owned(), [9, 0]),
         (format!("/album/{}", f.album_id), [11, 1]),
         (format!("/artist/{artist}"), [12, 1]),
     ] {

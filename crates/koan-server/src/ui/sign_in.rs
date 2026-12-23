@@ -7,6 +7,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use askama::Template;
+use askamastar::{Route as _, post};
 use axum::Form;
 use axum::extract::{ConnectInfo, Query, State};
 use axum::http::{Extensions, HeaderMap, StatusCode, header};
@@ -76,10 +77,22 @@ pub(super) fn routes(state: &UiState) -> axum::Router<UiState> {
         )
         .route(paths::RESUME, get(resume))
         .route(paths::PROXY_RESUME, get(proxy_resume))
-        .route(paths::PROXY_RENEW, post(proxy_renew))
-        .route(paths::RENEW, post(renew))
-        .route(paths::SIGN_OUT, post(signout))
+        .route(ProxyRenew::PATH, post(proxy_renew))
+        .route(Renew::PATH, post(renew))
+        .route(SignOut::PATH, post(signout))
 }
+
+/// Ends the session, and goes back to sign in.
+#[post("/auth/signout")]
+pub(super) struct SignOut;
+
+/// A fresh session for the refresh cookie, for a page that stays open.
+#[post("/auth/renew")]
+pub(super) struct Renew;
+
+/// The same from the account an authenticating proxy names.
+#[post("/ui/renew")]
+pub(super) struct ProxyRenew;
 
 /// The frame every page outside the shell is drawn in: the head, kōan's name
 /// and the page's own body.

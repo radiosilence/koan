@@ -43,8 +43,7 @@ impl Page for Artists {
             let db = open(&st.pool)?;
             let artists =
                 queries::list_artists(&db.conn, &bb.artists(id, shelves::now())).logged()?;
-            drop(db);
-            Some((artists, browse::options(&st)?))
+            Some((artists, browse::options(&st, &db.conn)))
         })
         .await
         .ok_or(Refusal::Unavailable)?;

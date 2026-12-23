@@ -16,7 +16,9 @@ use axum::response::sse::Event;
 use axum::response::{IntoResponse, Response};
 use koan_kit_web as kit;
 
-use super::layout::{Layout, Main, Nav, Title};
+use super::frame::{Nav, Player};
+pub(super) use super::frame::{Refusal, Section};
+use super::layout::{Layout, Main, Title};
 use super::{UiState, document, patch};
 use crate::auth::AuthUser;
 use crate::html::{Html, Render};
@@ -40,38 +42,6 @@ pub(super) mod search;
 pub(super) mod tracks;
 pub(super) mod users;
 
-/// An entry in the nav: the sidebar on a wide screen, the tab bar on a phone.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Section {
-    Albums,
-    Artists,
-    Tracks,
-    Playlists,
-    Library,
-    Search,
-    Queue,
-    RecentlyPlayed,
-    Favourites,
-    History,
-    Account,
-}
-
-impl Section {
-    /// Under the phone's Library tab, which stands for the lists the sidebar
-    /// names one by one.
-    pub(super) fn in_library(self) -> bool {
-        matches!(
-            self,
-            Section::Library
-                | Section::Playlists
-                | Section::RecentlyPlayed
-                | Section::Favourites
-                | Section::History
-                | Section::Tracks
-        )
-    }
-}
-
 /// A page: the nav entry it is shown under, what it reads from the request,
 /// and how its body is drawn for the account signed in.
 pub(super) trait Page: Send + 'static {
@@ -84,35 +54,10 @@ pub(super) trait Page: Send + 'static {
     ) -> impl Future<Output = Result<Body, Refusal>> + Send;
 }
 
-/// Why a page has nothing of its own to show.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Refusal {
-    /// What the address names is not there, or not this account's to see.
-    NotFound,
-    /// The library could not be read.
-    Unavailable,
-}
-
 impl Refusal {
-    fn status(self) -> StatusCode {
-        match self {
-            Refusal::NotFound => StatusCode::NOT_FOUND,
-            Refusal::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-        }
-    }
-
     fn body(self) -> Body {
-        let view = match self {
-            Refusal::NotFound => Refused {
-                title: "Not here",
-                detail: "Nothing in the library has this address: it may have been removed, or the link is wrong.",
-            },
-            Refusal::Unavailable => Refused {
-                title: "The library is unavailable",
-                detail: "The server could not read its library. Try again in a moment.",
-            },
-        };
-        Body::of(view.title, &view).status(self.status())
+        let (status, title, detail) = self.said();
+        Body::of(title, &Refused { title, detail }).status(status)
     }
 }
 
@@ -256,11 +201,11 @@ fn whole(
         base: s.base(),
         assets: &s.assets,
         title: Title { name: &body.title }.html(),
-        nav: Nav::new(s, user, section).html(),
+        nav: Nav::new(s, user, section),
         main: Main { body: body.html }.html(),
         signals: signals.to_string(),
         live: s.absolute(super::paths::LIVE),
-        proxied: s.proxy_auth.is_some(),
+        player: Player::new(s),
     };
     document(s, body.status, &layout.html())
 }
@@ -602,21 +547,31 @@ mod tests {
         assert_eq!(r.location(), "/queue");
     }
 
+    /// Through a proxy that leaves the server's path on a request, and through one that takes it off.
     #[tokio::test]
-    async fn under_a_path_pages_resolve_their_links_from_it() {
+    async fn under_a_path_every_address_on_a_page_has_it() {
         let f = setup_at(true, Some("https://koan.test/koan/"));
+        for at in ["/koan/albums", "/albums"] {
+            let r = send(&f.app, authed(&f.state, at).body(Body::empty()).unwrap()).await;
+            assert_eq!(r.status, StatusCode::OK, "{at}");
+            for name in ["href", "src", "action", "data-renew"] {
+                for address in r.body.split(&format!(" {name}=\"")).skip(1) {
+                    assert!(
+                        ["/koan/", "#", "https://"]
+                            .iter()
+                            .any(|of| address.starts_with(of)),
+                        "{at}: {name}={}",
+                        address.split('"').next().unwrap()
+                    );
+                }
+            }
+            assert!(
+                r.body
+                    .contains(&format!("href=\"/koan/album/{}\"", f.album_id))
+            );
+        }
         let r = send(&f.app, get("/login").body(Body::empty()).unwrap()).await;
         assert!(r.body.contains("<base href=\"/koan/\">"), "{}", r.body);
-        let r = send(
-            &f.app,
-            authed(&f.state, "/albums").body(Body::empty()).unwrap(),
-        )
-        .await;
-        assert!(r.body.contains("<base href=\"/koan/\">"));
-        assert!(
-            r.body.contains("href=\"albums\""),
-            "links are relative to it"
-        );
         let r = send(&setup(true).app, get("/login").body(Body::empty()).unwrap()).await;
         assert!(r.body.contains("<base href=\"/\">"));
     }

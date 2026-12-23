@@ -14,7 +14,7 @@ use axum::response::Response;
 use askama::Template;
 use koan_kit_web as kit;
 
-use super::{cross_site, framed, same_origin};
+use super::{SignOut, cross_site, framed, same_origin};
 use crate::auth::AuthUser;
 use crate::html::Render;
 use crate::share::blocking;
@@ -89,7 +89,7 @@ impl PairPage<'_> {
     }
 
     fn sign_out(&self) -> kit::Form<'static> {
-        kit::Form::plain(paths::sign_out())
+        kit::Form::plain(SignOut::at())
     }
 
     fn here(&self, pair: &str) -> String {

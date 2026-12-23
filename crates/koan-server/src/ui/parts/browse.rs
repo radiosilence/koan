@@ -10,24 +10,29 @@
 //! heading ([`shelf_browser`]) opens the listing its preview is the head of.
 
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use askama::Template;
+use askamastar::view;
+use koan_core::db::connection::DbError;
 use koan_core::db::queries::{
     self, AlbumFilter, AlbumOrder, AlbumQuery, ArtistOrder, ArtistQuery, TrackFilter, TrackOrder,
 };
 use koan_core::shelves::{Shelf, Tracks};
 use koan_kit_web as kit;
-use serde::{Deserialize, Deserializer};
+use rusqlite::Connection;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::html::{Html, Render};
-use crate::ui::{UiState, open, paths};
+use crate::ui::page::albums::Albums;
+use crate::ui::{Logged, UiState, paths};
 
 /// How many genres the filter offers.
 const GENRES_OFFERED: u32 = 80;
 
 /// The order a browser lists in.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub(in crate::ui) enum Sort {
     /// Recently added.
     Recent,
@@ -149,26 +154,26 @@ impl Kind {
 #[serde(default)]
 pub(in crate::ui) struct Browse {
     #[serde(deserialize_with = "lenient")]
-    sort: Option<Sort>,
+    pub(in crate::ui) sort: Option<Sort>,
     /// Fixes a random order, so a reload or a link lands on the same shuffle.
     #[serde(deserialize_with = "lenient")]
-    seed: Option<i64>,
+    pub(in crate::ui) seed: Option<i64>,
     /// The name filter: album title or artist name on the album browser, the
     /// artist's name on the artist browser.
-    q: String,
+    pub(in crate::ui) q: String,
     #[serde(deserialize_with = "flag")]
-    fav: bool,
+    pub(in crate::ui) fav: bool,
     /// Played in the last `shelves::RECENT_DAYS`.
     #[serde(deserialize_with = "flag")]
-    recent: bool,
+    pub(in crate::ui) recent: bool,
     #[serde(deserialize_with = "flag")]
-    lossless: bool,
-    codec: String,
+    pub(in crate::ui) lossless: bool,
+    pub(in crate::ui) codec: String,
     #[serde(deserialize_with = "lenient")]
-    from: Option<i32>,
+    pub(in crate::ui) from: Option<i32>,
     #[serde(deserialize_with = "lenient")]
-    to: Option<i32>,
-    genre: String,
+    pub(in crate::ui) to: Option<i32>,
+    pub(in crate::ui) genre: String,
     /// The track browser's page, from 0.
     #[serde(deserialize_with = "lenient_page")]
     pub(in crate::ui) page: u32,
@@ -400,6 +405,14 @@ pub(in crate::ui) fn shelf_browser(shelf: Shelf, kind: Kind) -> String {
         // The web UI downloads nothing, so it has no such shelves to link from.
         Shelf::Downloaded | Shelf::Saved => {}
     }
+    if kind == Kind::Albums {
+        return Albums::at()
+            .sort(Some(sort))
+            .fav(b.fav)
+            .recent(b.recent)
+            .q(b.q)
+            .to_string();
+    }
     b.sort = Some(sort);
     paths::browser(kind.route(), &b.query())
 }
@@ -410,65 +423,66 @@ pub(in crate::ui) type Options = Arc<(Vec<String>, Vec<String>)>;
 /// The filter options, read again only when the library has moved
 /// (`library_stamp`): counting genres reads every track. Read outside the
 /// lock, and a failed read is shown as no options and not kept.
-pub(in crate::ui) fn options(s: &UiState) -> Option<Options> {
-    let db = open(&s.pool)?;
-    let stamp = match queries::library_stamp(&db.conn) {
-        Ok(stamp) => stamp.key(),
-        Err(e) => {
-            log::warn!("library stamp: {e}");
-            return Some(Options::default());
+pub(in crate::ui) fn options(s: &UiState, conn: &Connection) -> Options {
+    let read = || -> Result<Options, DbError> {
+        let stamp = queries::library_stamp(conn)?.key();
+        let held = s.options.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((at, options)) = held.as_ref()
+            && *at == stamp
+        {
+            return Ok(options.clone());
         }
+        drop(held);
+        let options = Arc::new((
+            queries::album_codecs(conn)?,
+            queries::genres(conn, GENRES_OFFERED)?,
+        ));
+        let mut held = s.options.lock().unwrap_or_else(PoisonError::into_inner);
+        *held = Some((stamp, options.clone()));
+        Ok(options)
     };
-    if let Some((at, options)) = s.options.lock().ok()?.as_ref()
-        && *at == stamp
-    {
-        return Some(options.clone());
-    }
-    let read = queries::album_codecs(&db.conn)
-        .and_then(|codecs| Ok((codecs, queries::genres(&db.conn, GENRES_OFFERED)?)));
-    match read {
-        Ok(read) => {
-            let options = Arc::new(read);
-            *s.options.lock().ok()? = Some((stamp, options.clone()));
-            Some(options)
-        }
-        Err(e) => {
-            log::warn!("filter options: {e}");
-            Some(Options::default())
-        }
-    }
+    read().logged().unwrap_or_default()
 }
 
 /// The sort and filter controls: a row above the listing on a wide screen,
 /// one "sort · filter" disclosure on a phone. A form that reads its page in
 /// place as it changes; without script, an ordinary GET.
-#[derive(Template)]
-#[template(path = "parts/toolbar.html")]
-pub(in crate::ui) struct Toolbar<'a> {
-    b: &'a Browse,
-    kind: Kind,
-    codecs: &'a [String],
-    genres: &'a [String],
+#[view("parts/toolbar.html")]
+pub(in crate::ui) struct Toolbar {
+    pub(in crate::ui) browse: Browse,
+    pub(in crate::ui) kind: Kind,
+    pub(in crate::ui) options: Options,
+    /// The attributes of the page's form.
+    pub(in crate::ui) form: Html,
+    /// The page with nothing asked of it.
+    pub(in crate::ui) reset: String,
+    /// The address of a fresh shuffle, in a random order.
+    pub(in crate::ui) reshuffle: Option<String>,
 }
 
-impl<'a> Toolbar<'a> {
-    pub(in crate::ui) fn of(b: &'a Browse, kind: Kind, options: &'a Options) -> Html {
+impl Toolbar {
+    /// On a page the kit's navigation loads in place.
+    pub(in crate::ui) fn of(b: &Browse, kind: Kind, options: &Options) -> Html {
+        #[derive(Template)]
+        #[template(source = "{{ form.attrs() }}", ext = "html")]
+        struct Attributes {
+            form: kit::Form<'static>,
+        }
+        let form = kit::Form::get(paths::browser(kind.route(), "")).live();
         Self {
-            b,
+            browse: b.clone(),
             kind,
-            codecs: &options.0,
-            genres: &options.1,
+            options: options.clone(),
+            form: Attributes { form }.html(),
+            reset: paths::browser(kind.route(), ""),
+            reshuffle: None,
         }
         .html()
     }
 
-    fn form(&self) -> kit::Form<'static> {
-        kit::Form::get(paths::browser(self.kind.route(), "")).live()
-    }
-
     /// The phone's disclosure: "sort · filter", and how many filters are on.
     fn summary(&self) -> String {
-        match self.b.active() {
+        match self.browse.active() {
             0 => "sort · filter".to_owned(),
             n => format!("sort · filter · {n}"),
         }
@@ -476,40 +490,25 @@ impl<'a> Toolbar<'a> {
 
     fn sort(&self) -> kit::Select<'static> {
         let mut sorts: Vec<Sort> = self.kind.sorts().to_vec();
-        if self.b.recent {
+        if self.browse.recent {
             sorts.insert(0, Sort::Played);
         }
-        if set(&self.b.q).is_some() {
+        if set(&self.browse.q).is_some() {
             sorts.insert(0, Sort::Best);
         }
         let kind = self.kind;
         kit::Select::new("sort")
             .options(sorts.into_iter().map(|s| (s.as_str(), s.label(kind))))
-            .selected(self.b.sort(kind).as_str())
+            .selected(self.browse.sort(kind).as_str())
             .compact()
     }
 
     /// Kept with a random order, so applying a filter keeps the shuffle.
     fn seed(&self) -> Option<String> {
-        self.b
+        self.browse
             .seed
-            .filter(|_| self.b.sort(self.kind) == Sort::Random)
+            .filter(|_| self.browse.sort(self.kind) == Sort::Random)
             .map(|s| s.to_string())
-    }
-
-    /// The address of a fresh shuffle, on the album browser's random order.
-    fn reshuffle(&self) -> Option<String> {
-        (self.kind == Kind::Albums && self.b.sort(self.kind) == Sort::Random).then(|| {
-            let fresh = Browse {
-                seed: None,
-                ..self.b.clone()
-            };
-            paths::browser(self.kind.route(), &fresh.query())
-        })
-    }
-
-    fn reset(&self) -> String {
-        paths::browser(self.kind.route(), "")
     }
 
     fn name(&self) -> kit::Input<'static> {
@@ -525,7 +524,7 @@ impl<'a> Toolbar<'a> {
             ),
         };
         kit::Input::search("q")
-            .value(self.b.q.clone())
+            .value(self.browse.q.clone())
             .placeholder(hint)
             .label("Filter by name")
             .class(width)
@@ -535,19 +534,19 @@ impl<'a> Toolbar<'a> {
     fn checks(&self) -> Vec<kit::Check<'static>> {
         let mut checks = vec![
             kit::Check::new("fav", "favourites")
-                .value("1")
-                .checked(self.b.fav),
+                .value("true")
+                .checked(self.browse.fav),
             kit::Check::new("recent", "recently played")
-                .value("1")
-                .checked(self.b.recent),
+                .value("true")
+                .checked(self.browse.recent),
         ];
         // A track's codec says as much; the album browsers' lossless means a
         // whole record.
         if self.kind != Kind::Tracks {
             checks.push(
                 kit::Check::new("lossless", "lossless")
-                    .value("1")
-                    .checked(self.b.lossless),
+                    .value("true")
+                    .checked(self.browse.lossless),
             );
         }
         checks
@@ -575,11 +574,11 @@ impl<'a> Toolbar<'a> {
     }
 
     fn codec(&self) -> kit::Select<'static> {
-        self.choice("codec", self.codecs, &self.b.codec)
+        self.choice("codec", &self.options.0, &self.browse.codec)
     }
 
     fn genre(&self) -> kit::Select<'static> {
-        self.choice("genre", self.genres, &self.b.genre)
+        self.choice("genre", &self.options.1, &self.browse.genre)
     }
 
     fn year(
@@ -599,11 +598,11 @@ impl<'a> Toolbar<'a> {
     }
 
     fn from(&self) -> kit::Input<'static> {
-        self.year("from", self.b.from, "From year")
+        self.year("from", self.browse.from, "From year")
     }
 
     fn to(&self) -> kit::Input<'static> {
-        self.year("to", self.b.to, "To year")
+        self.year("to", self.browse.to, "To year")
     }
 }
 
@@ -664,7 +663,8 @@ mod tests {
             let open = |kind: Kind| {
                 let link = shelf_browser(shelf, kind);
                 assert!(
-                    link.starts_with(kind.route().trim_start_matches('/')),
+                    link.trim_start_matches('/')
+                        .starts_with(kind.route().trim_start_matches('/')),
                     "{link}"
                 );
                 browse(link.split_once('?').unwrap().1)
@@ -740,7 +740,7 @@ mod page_tests {
             "FLAC is lossless"
         );
         assert!(r.body.contains("<option value=\"title\" selected>"));
-        assert!(r.body.contains("name=\"lossless\" value=\"1\" checked"));
+        assert!(r.body.contains("name=\"lossless\" value=\"true\" checked"));
         assert!(r.body.contains("sort · filter · 1"), "{}", r.body);
 
         let r = page("/albums?codec=MP3").await;
@@ -815,7 +815,7 @@ mod page_tests {
             "the same tracks, in the same order"
         );
         assert!(
-            browser.contains("name=\"fav\" value=\"1\" checked"),
+            browser.contains("name=\"fav\" value=\"true\" checked"),
             "the filter shows, to be cleared"
         );
     }

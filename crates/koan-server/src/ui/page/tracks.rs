@@ -51,7 +51,6 @@ impl Page for Tracks {
             let versions = Versions::of_tracks(&db.conn, &tracks);
             let credits = Credits::load(&db.conn, &tracks, &[]);
             let hearts = Hearts::read(&db.conn, &who, heart::Kind::Song);
-            drop(db);
             let rows = Rows {
                 versions: &versions,
                 credits: &credits,
@@ -63,7 +62,12 @@ impl Page for Tracks {
                 .enumerate()
                 .map(|(i, t)| Row::new(t, Lead::Number(first + i + 1), &rows, true, true).html())
                 .collect();
-            Some((html, tracks.is_empty(), total, browse::options(&st)?))
+            Some((
+                html,
+                tracks.is_empty(),
+                total,
+                browse::options(&st, &db.conn),
+            ))
         })
         .await
         .ok_or(Refusal::Unavailable)?;

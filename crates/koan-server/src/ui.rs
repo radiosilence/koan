@@ -25,10 +25,12 @@
 mod assets;
 #[cfg(test)]
 mod cost;
+mod cx;
 #[cfg(test)]
 mod escaping;
 #[cfg(test)]
 mod fixture;
+mod frame;
 mod layout;
 mod media;
 mod oauth;
@@ -160,8 +162,10 @@ fn routes(state: UiState) -> axum::Router {
     use paths as p;
 
     let pages = axum::Router::new()
-        .route(p::HOME, get(page::serve::<albums::Albums>))
-        .route(p::ALBUMS, get(page::serve::<albums::Albums>))
+        .page::<albums::Home>()
+        .page::<albums::Albums>()
+        .layer(axum::middleware::map_response(unstored))
+        .layer(askama_datastar::SecurityHeaders::new(&state.assets.csp()))
         .route(p::ALBUM, get(page::serve::<album::Album>))
         .route(p::ARTISTS, get(page::serve::<artists::Artists>))
         .route(p::ARTIST, get(page::serve::<artist::Artist>))
@@ -276,6 +280,20 @@ fn routes(state: UiState) -> axum::Router {
             )),
         )
         .with_state(state)
+}
+
+/// What is behind a session is kept by no cache, which would show it again
+/// after signing out, and by no search engine.
+async fn unstored(mut res: Response) -> Response {
+    let headers = res.headers_mut();
+    headers
+        .entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-store"));
+    headers.insert(
+        "x-robots-tag",
+        HeaderValue::from_static("noindex, nofollow"),
+    );
+    res
 }
 
 /// The admin's routes: refused to every other account, with nothing drawn.

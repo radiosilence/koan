@@ -82,9 +82,6 @@ pub(crate) const RESUME: &str = "/auth/resume";
 /// from the proxy (`/auth/login`, `/oauth/token`…) never read the header, and
 /// a client's own header reaching them through an exemption signs in no one.
 pub(crate) const PROXY_RESUME: &str = "/ui/resume";
-pub(crate) const PROXY_RENEW: &str = "/ui/renew";
-pub(crate) const RENEW: &str = "/auth/renew";
-pub(crate) const SIGN_OUT: &str = "/auth/signout";
 pub(crate) const PAIR: &str = "/pair";
 pub(crate) const PAIRING: &str = "/pair/{pair}";
 pub(crate) const PAIR_APPROVE: &str = "/pair/{pair}/approve";
@@ -296,9 +293,6 @@ pub(crate) fn user_two_step_remove(id: i64) -> String {
 pub(crate) fn asset(name: &str) -> String {
     fill(ASSETS, name)
 }
-pub(crate) fn sign_out() -> &'static str {
-    rel(SIGN_OUT)
-}
 pub(crate) fn login() -> &'static str {
     rel(LOGIN)
 }
@@ -313,12 +307,6 @@ pub(crate) fn login_passkey_challenge() -> &'static str {
 }
 pub(crate) fn setup() -> &'static str {
     rel(SETUP)
-}
-pub(crate) fn renew() -> &'static str {
-    rel(RENEW)
-}
-pub(crate) fn proxy_renew() -> &'static str {
-    rel(PROXY_RENEW)
 }
 pub(crate) fn pair() -> &'static str {
     rel(PAIR)
@@ -401,14 +389,11 @@ mod tests {
             (USER_ROLE, user_role(7)),
             (USER_DELETE, user_delete(7)),
             (USER_TWO_STEP_REMOVE, user_two_step_remove(7)),
-            (SIGN_OUT, sign_out().into()),
             (LOGIN, login().into()),
             (LOGIN_SECOND, login_second().into()),
             (LOGIN_PASSKEY, login_passkey().into()),
             (LOGIN_PASSKEY_CHALLENGE, login_passkey_challenge().into()),
             (SETUP, setup().into()),
-            (RENEW, renew().into()),
-            (PROXY_RENEW, proxy_renew().into()),
             (PAIR, pair().into()),
             (PAIRING, pairing("AB-12")),
             (PAIR_APPROVE, pair_approve("AB-12")),

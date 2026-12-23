@@ -11,6 +11,7 @@ use super::{Body, Page, Refusal, Section};
 use crate::auth::AuthUser;
 use crate::html::Html;
 use crate::share::blocking;
+use crate::ui::sign_in::SignOut;
 use crate::ui::{Logged, UiState, is_admin, open, paths};
 
 pub(in crate::ui) mod app_passwords;
@@ -67,7 +68,7 @@ struct AccountPage<'a> {
 
 impl AccountPage<'_> {
     fn sign_out(&self) -> kit::Form<'static> {
-        kit::Form::plain(paths::sign_out())
+        kit::Form::plain(SignOut::at())
     }
 
     fn more(&self) -> Vec<(&'static str, &'static str, &'static str)> {

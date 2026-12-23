@@ -13,7 +13,7 @@ use axum::response::{IntoResponse, Response};
 use koan_auth::oauth::{Authorizing, Server};
 use koan_kit_web as kit;
 
-use super::{Frame, cross_site, same_origin};
+use super::{Frame, SignOut, cross_site, same_origin};
 use crate::auth::AuthUser;
 use crate::html::Render;
 use crate::share::not_found;
@@ -46,7 +46,7 @@ impl Consent<'_> {
     }
 
     fn sign_out(&self) -> kit::Form<'static> {
-        kit::Form::plain(paths::sign_out())
+        kit::Form::plain(SignOut::at())
     }
 
     fn allow(&self) -> kit::Button<'static> {
