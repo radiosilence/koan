@@ -13,7 +13,7 @@ use crate::share::{blocking, duration};
 use crate::ui::parts::count;
 use crate::ui::parts::covers::Versions;
 use crate::ui::parts::credit::Credits;
-use crate::ui::parts::heart::Hearts;
+use crate::ui::parts::heart::{self, Hearts};
 use crate::ui::parts::track::{Lead, Row, Rows};
 use crate::ui::{Logged, UiState, open};
 
@@ -56,7 +56,7 @@ impl Page for Playlist {
             let tracks = queries::playlist_tracks(&db.conn, id).logged()?;
             let versions = Versions::of_tracks(&db.conn, &tracks);
             let credits = Credits::load(&db.conn, &tracks, &[]);
-            let hearts = Hearts::load(&db.conn, &who);
+            let hearts = Hearts::read(&db.conn, &who, heart::Kind::Song);
             let rows = Rows {
                 versions: &versions,
                 credits: &credits,
@@ -70,7 +70,7 @@ impl Page for Playlist {
             let cover = tracks
                 .iter()
                 .find_map(|t| t.album_id)
-                .map(|a| versions.url(a, crate::covers::LARGE));
+                .map(|a| versions.cover(a, crate::covers::LARGE).to_string());
             Some(Ok((list, cover, tracks.len(), html)))
         })
         .await

@@ -36,7 +36,6 @@ pub(crate) const LIVE: &str = "/ui/live";
 // Actions
 pub(crate) const ALBUM_SHARE: &str = "/album/{id}/share";
 pub(crate) const ARTIST_SHARE: &str = "/artist/{id}/share";
-pub(crate) const FAVOURITE: &str = "/favourite/{kind}/{id}";
 pub(crate) const QUEUE_ROWS: &str = "/queue/rows";
 pub(crate) const HISTORY_FORGET: &str = "/history/forget";
 pub(crate) const RESCAN: &str = "/library/scan";
@@ -66,8 +65,6 @@ pub(crate) const USER_DELETE: &str = "/users/{id}/delete";
 pub(crate) const USER_TWO_STEP_REMOVE: &str = "/users/{id}/two-step/remove";
 
 // The player's audio and covers, and the UI's assets
-pub(crate) const AUDIO: &str = "/ui/stream/{id}";
-pub(crate) const COVER: &str = "/ui/cover/{id}";
 pub(crate) const PICTURE: &str = "/ui/picture/{id}";
 pub(crate) const ASSETS: &str = "/ui/assets/{name}";
 pub(crate) const FAVICON: &str = "/favicon.ico";
@@ -115,15 +112,6 @@ fn fill(route: &str, value: impl std::fmt::Display) -> String {
     format!("{}{value}{tail}", rel(head))
 }
 
-/// `route` with its two parameters filled, in order.
-fn fill2(route: &str, a: impl std::fmt::Display, b: impl std::fmt::Display) -> String {
-    let (head, rest) = route.split_once('{').expect("a first parameter");
-    let (_, rest) = rest.split_once('}').expect("a closed parameter");
-    let (middle, rest) = rest.split_once('{').expect("a second parameter");
-    let (_, tail) = rest.split_once('}').expect("a closed parameter");
-    format!("{}{a}{middle}{b}{tail}", rel(head))
-}
-
 /// `route`, relative, with `query` after it where it has anything.
 fn with_query(route: &str, query: &str) -> String {
     if query.is_empty() {
@@ -151,23 +139,14 @@ pub(crate) fn albums() -> &'static str {
 pub(crate) fn browser(route: &str, query: &str) -> String {
     with_query(route, query)
 }
-pub(crate) fn album(id: i64) -> String {
-    fill(ALBUM, id)
-}
 pub(crate) fn artists() -> &'static str {
     rel(ARTISTS)
-}
-pub(crate) fn artist(id: i64) -> String {
-    fill(ARTIST, id)
 }
 pub(crate) fn picture(id: i64) -> String {
     fill(PICTURE, id)
 }
 pub(crate) fn tracks() -> &'static str {
     rel(TRACKS)
-}
-pub(crate) fn properties(track: i64) -> String {
-    fill(PROPERTIES, track)
 }
 pub(crate) fn playlists() -> &'static str {
     rel(PLAYLISTS)
@@ -225,14 +204,6 @@ pub(crate) fn album_share(album: i64, track: Option<i64>) -> String {
 }
 pub(crate) fn artist_share(artist: i64) -> String {
     fill(ARTIST_SHARE, artist)
-}
-/// Favouriting `kind`'s `id`, or with `on` false unfavouriting it.
-pub(crate) fn favourite(kind: &str, id: i64, on: bool) -> String {
-    format!(
-        "{}?on={}",
-        fill2(FAVOURITE, kind, id),
-        if on { 1 } else { 0 }
-    )
 }
 pub(crate) fn queue_rows() -> &'static str {
     rel(QUEUE_ROWS)
@@ -322,14 +293,6 @@ pub(crate) fn user_delete(id: i64) -> String {
 pub(crate) fn user_two_step_remove(id: i64) -> String {
     fill(USER_TWO_STEP_REMOVE, id)
 }
-pub(crate) fn audio(track: i64) -> String {
-    fill(AUDIO, track)
-}
-/// A record's cover at `size`, at `version`: when its files last changed, so
-/// the address changes whenever the art might have.
-pub(crate) fn cover(album: i64, size: u32, version: i64) -> String {
-    format!("{}?size={size}&v={version}", fill(COVER, album))
-}
 pub(crate) fn asset(name: &str) -> String {
     fill(ASSETS, name)
 }
@@ -393,11 +356,8 @@ mod tests {
             (HOME, home().into()),
             (ALBUMS, albums().into()),
             (ALBUMS, browser(ALBUMS, "sort=year&q=a+b")),
-            (ALBUM, album(7)),
             (ARTISTS, artists().into()),
-            (ARTIST, artist(7)),
             (TRACKS, tracks().into()),
-            (PROPERTIES, properties(7)),
             (PLAYLISTS, playlists().into()),
             (PLAYLIST, playlist(7)),
             (SEARCH, search().into()),
@@ -414,7 +374,6 @@ mod tests {
             (ALBUM_SHARE, album_share(7, None)),
             (ALBUM_SHARE, album_share(7, Some(3))),
             (ARTIST_SHARE, artist_share(7)),
-            (FAVOURITE, favourite("album", 7, true)),
             (QUEUE_ROWS, queue_rows().into()),
             (HISTORY_FORGET, history_forget(1)),
             (RESCAN, rescan().into()),
@@ -442,8 +401,6 @@ mod tests {
             (USER_ROLE, user_role(7)),
             (USER_DELETE, user_delete(7)),
             (USER_TWO_STEP_REMOVE, user_two_step_remove(7)),
-            (AUDIO, audio(7)),
-            (COVER, cover(7, 300, 12)),
             (SIGN_OUT, sign_out().into()),
             (LOGIN, login().into()),
             (LOGIN_SECOND, login_second().into()),

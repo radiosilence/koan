@@ -7,7 +7,7 @@
 {%- if let Some((total, href, preview)) = artists %}
 {% call head("Artists", total, href, false) %}{% endcall %}
 <div class="mb-6 flex flex-wrap gap-2">
-{%- for a in preview %}{{ kit::Pill::new(a.name.as_str(), self.artist(a.id)).icon(kit::icon::ARTIST) }}{% endfor -%}
+{%- for a in preview %}{{ kit::Pill::new(a.name.as_str(), Artist::at(a.id)).icon(kit::icon::ARTIST) }}{% endfor -%}
 </div>
 {%- endif %}
 {%- if let Some((total, href, tiles)) = albums %}

@@ -188,7 +188,7 @@ async fn every_answer_escapes_what_people_and_servers_control_exactly_once() {
             "/queue/rows".to_owned(),
             format!(r#"{{"ids":[{track},{}]}}"#, f.track_id),
         ),
-        (format!("/favourite/song/{track}?on=0"), "{}".to_owned()),
+        (format!("/favourite/song/{track}/false"), "{}".to_owned()),
         (
             format!("/album/{album}/share?track={track}"),
             "{}".to_owned(),

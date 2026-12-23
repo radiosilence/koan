@@ -2,6 +2,7 @@
 //! and share.
 
 use askama::Template;
+use askamastar::get;
 use axum::Extension;
 use axum::extract::{Path, State};
 use axum::response::Response;
@@ -10,18 +11,21 @@ use koan_core::helpers::ShareTarget;
 
 use super::{Body, Page, Refusal, Section};
 use crate::auth::AuthUser;
-use crate::html::Html;
+use crate::html::{Html, Render};
 use crate::share::blocking;
 use crate::ui::parts::about::Subject;
 use crate::ui::parts::count;
 use crate::ui::parts::covers::Versions;
 use crate::ui::parts::credit::Credits;
-use crate::ui::parts::heart::Hearts;
+use crate::ui::parts::heart::{self, Hearts};
 use crate::ui::parts::share::{self, Shared};
 use crate::ui::parts::tile::Tiles;
 use crate::ui::{Logged, UiState, open, paths};
 
-pub(in crate::ui) struct Artist;
+#[get("/artist/{id}")]
+pub(in crate::ui) struct Artist {
+    id: i64,
+}
 
 /// `heart` and `share` are there where the account may favourite, and so
 /// share.
@@ -74,15 +78,17 @@ impl Page for Artist {
             let ids: Vec<i64> = albums.iter().chain(&features).map(|a| a.id).collect();
             let versions = Versions::of(&db.conn, &ids);
             let credits = Credits::load(&db.conn, &[], &ids);
-            let hearts = Hearts::load(&db.conn, &who);
-            let draw = |list: &[queries::AlbumRow]| {
-                (!list.is_empty()).then(|| Tiles::of(list, &versions, &credits, hearts.as_ref()))
+            let hearts = Hearts::read(&db.conn, &who, heart::Kind::Album);
+            let draw = |list: Vec<queries::AlbumRow>| {
+                (!list.is_empty())
+                    .then(|| Tiles::of(list, &versions, &credits, hearts.as_ref()).html())
             };
             Some(Ok((
                 artist.clone(),
-                hearts.as_ref().map(|h| h.artist(artist.id)),
-                draw(&albums),
-                draw(&features),
+                Hearts::read(&db.conn, &who, heart::Kind::Artist)
+                    .map(|h| h.of(artist.id).button().html()),
+                draw(albums),
+                draw(features),
                 Subject::Artist(id).opened(&st),
             )))
         })

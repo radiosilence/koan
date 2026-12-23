@@ -2,6 +2,7 @@
 //! favourite and share.
 
 use askama::Template;
+use askamastar::get;
 use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::response::Response;
@@ -16,13 +17,16 @@ use crate::share::{blocking, duration};
 use crate::ui::parts::about::Subject;
 use crate::ui::parts::covers::Versions;
 use crate::ui::parts::credit::{Credit, Credits};
-use crate::ui::parts::heart::Hearts;
+use crate::ui::parts::heart::{self, Hearts};
 use crate::ui::parts::share::{self, Shared};
 use crate::ui::parts::track::{Lead, Row, Rows};
 use crate::ui::parts::{count, year};
 use crate::ui::{Logged, UiState, may_edit, open, paths};
 
-pub(in crate::ui) struct Album;
+#[get("/album/{id}")]
+pub(in crate::ui) struct Album {
+    id: i64,
+}
 
 #[derive(Template)]
 #[template(path = "album/page.html")]
@@ -77,7 +81,7 @@ impl Page for Album {
             let tracks = queries::tracks_for_album(&db.conn, id).logged()?;
             let versions = Versions::of(&db.conn, &[id]);
             let credits = Credits::load(&db.conn, &tracks, &[id]);
-            let hearts = Hearts::load(&db.conn, &who);
+            let hearts = Hearts::read(&db.conn, &who, heart::Kind::Song);
             let share = may_edit(&who);
             let rows = Rows {
                 versions: &versions,
@@ -102,14 +106,14 @@ impl Page for Album {
                 })
                 .collect();
             let total: i64 = tracks.iter().filter_map(|t| t.duration_ms).sum();
-            let credit = Credit::links(&credits.album(
+            let credit = Credit::links(credits.album(
                 Some(album.id),
                 &album.artist_name,
                 Some(album.artist_id),
-            ));
-            let heart = hearts
-                .as_ref()
-                .map(|h| h.album(album.id))
+            ))
+            .html();
+            let heart = Hearts::read(&db.conn, &who, heart::Kind::Album)
+                .map(|h| h.of(album.id).button().html())
                 .unwrap_or_default();
             Some(Ok((
                 (album, credit, heart, tracks.len(), total),
@@ -132,7 +136,7 @@ impl Page for Album {
         }
         let view = AlbumPage {
             album: &album,
-            cover: versions.url(album.id, crate::covers::LARGE),
+            cover: versions.cover(album.id, crate::covers::LARGE).to_string(),
             credit,
             sub,
             share: may_edit(user).then(Shared::empty),

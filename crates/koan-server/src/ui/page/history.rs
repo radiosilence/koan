@@ -6,6 +6,7 @@
 
 use askama::Template;
 use askama_datastar::View;
+use askamastar::get;
 use axum::Extension;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
@@ -20,7 +21,7 @@ use crate::html::{Html, Render};
 use crate::share::blocking;
 use crate::ui::parts::covers::Versions;
 use crate::ui::parts::credit::Credits;
-use crate::ui::parts::heart::Hearts;
+use crate::ui::parts::heart::{self, Hearts};
 use crate::ui::parts::track::{Lead, Row, Rows};
 use crate::ui::{Logged, Sent, UiState, flash_bad, open, patch, paths, signals};
 
@@ -30,6 +31,7 @@ const PAGE: u32 = 300;
 /// The region the forget action redraws.
 const ID: &str = "history";
 
+#[get("/history")]
 pub(in crate::ui) struct History;
 
 #[derive(serde::Deserialize, Default)]
@@ -77,7 +79,7 @@ fn list(s: &UiState, user: &AuthUser, page: u32, zone: FixedOffset) -> Option<Ht
     let tracks: Vec<_> = plays.iter().map(|r| r.track.clone()).collect();
     let versions = Versions::of_tracks(&db.conn, &tracks);
     let credits = Credits::load(&db.conn, &tracks, &[]);
-    let hearts = Hearts::load(&db.conn, user);
+    let hearts = Hearts::read(&db.conn, user, heart::Kind::Song);
     drop(db);
     let rows = Rows {
         versions: &versions,

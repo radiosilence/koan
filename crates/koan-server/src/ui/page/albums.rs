@@ -10,12 +10,12 @@ use koan_kit_web as kit;
 
 use super::{Body, Page, Refusal, Section};
 use crate::auth::AuthUser;
-use crate::html::Html;
+use crate::html::{Html, Render};
 use crate::share::blocking;
 use crate::ui::parts::browse::{self, Browse, Kind, Toolbar};
 use crate::ui::parts::covers::Versions;
 use crate::ui::parts::credit::Credits;
-use crate::ui::parts::heart::Hearts;
+use crate::ui::parts::heart::{self, Hearts};
 use crate::ui::parts::tile::Tiles;
 use crate::ui::{Logged, UiState, open};
 
@@ -44,10 +44,10 @@ impl Page for Albums {
             let versions = Versions::of_albums(&db.conn, &albums);
             let ids: Vec<i64> = albums.iter().map(|a| a.id).collect();
             let credits = Credits::load(&db.conn, &[], &ids);
-            let hearts = Hearts::load(&db.conn, &who);
+            let hearts = Hearts::read(&db.conn, &who, heart::Kind::Album);
             drop(db);
-            let tiles = Tiles::of(&albums, &versions, &credits, hearts.as_ref());
-            Some((albums.len(), tiles, browse::options(&st)?))
+            let tiles = Tiles::of(albums, &versions, &credits, hearts.as_ref());
+            Some((tiles.len(), tiles.html(), browse::options(&st)?))
         })
         .await
         .ok_or(Refusal::Unavailable)?;

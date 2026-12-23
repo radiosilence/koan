@@ -10,8 +10,11 @@ use koan_kit_web as kit;
 
 use super::covers::Versions;
 use super::credit::{Credit, Credits, Link};
-use super::heart::Hearts;
+use super::heart::{Heart, Hearts};
 use crate::html::{Html, Render};
+use crate::ui::media::{Audio, Cover};
+use crate::ui::page::album::Album;
+use crate::ui::page::properties::Properties;
 use crate::ui::paths;
 
 /// What a page read once for all its rows: covers, credits and hearts.
@@ -37,7 +40,7 @@ pub(in crate::ui) enum Lead {
 pub(in crate::ui) struct Row<'a> {
     t: &'a TrackRow,
     lead: Lead,
-    cover: String,
+    cover: Option<Cover>,
     /// The credit as text, for the player's now-playing metadata.
     artist: String,
     /// The credit for the player's Now Playing, as `credit::for_player`
@@ -45,8 +48,7 @@ pub(in crate::ui) struct Row<'a> {
     credit: Option<String>,
     /// The credit and record under the title.
     sub: Html,
-    heart: Html,
-    mark: bool,
+    heart: Option<Heart>,
     /// Share this track: its album, cued to it.
     share: Option<String>,
 }
@@ -66,19 +68,17 @@ impl<'a> Row<'a> {
             lead,
             cover: t
                 .album_id
-                .map(|a| rows.versions.url(a, crate::covers::LARGE))
-                .unwrap_or_default(),
+                .map(|a| rows.versions.cover(a, crate::covers::LARGE)),
             artist: credit_text(&parts),
             credit: (parts.len() > 1 || parts.iter().any(|p| p.artist_id.is_some()))
                 .then(|| super::credit::for_player(&parts)),
             sub: Sub {
-                artist: artist.then(|| Credit::links(&parts)),
+                artist: artist.then(|| Credit::links(parts).html()),
                 album: (album && !t.album_title.is_empty())
                     .then(|| Link::album(t.album_id, &t.album_title)),
             }
             .html(),
-            heart: rows.hearts.map(|h| h.track(t.id)).unwrap_or_default(),
-            mark: rows.hearts.is_some_and(|h| h.track_on(t.id)),
+            heart: rows.hearts.map(|h| h.of(t.id)),
             share: None,
         }
     }
@@ -95,18 +95,6 @@ impl<'a> Row<'a> {
 
     fn duration(&self) -> String {
         crate::share::duration(self.t.duration_ms)
-    }
-
-    fn src(&self) -> String {
-        paths::audio(self.t.id)
-    }
-
-    fn album_href(&self) -> String {
-        self.t.album_id.map(paths::album).unwrap_or_default()
-    }
-
-    fn properties(&self) -> String {
-        paths::properties(self.t.id)
     }
 
     fn queued(&self) -> Option<usize> {
@@ -147,7 +135,7 @@ impl<'a> Row<'a> {
     }
 
     fn mark_html(&self) -> Html {
-        if self.mark {
+        if self.heart.is_some_and(|h| h.on) {
             super::heart::Mark.html()
         } else {
             Html::default()
@@ -189,14 +177,14 @@ mod tests {
             .expect("a track row");
         let row = &row[..row.find("</li>").unwrap()];
         assert!(
-            row.contains(&format!("data-album-href=\"album/{}\"", f.album_id)),
+            row.contains(&format!("data-album-href=\"/album/{}\"", f.album_id)),
             "for Go to Album"
         );
         assert!(row.contains(&format!(
-            "data-properties=\"track/{}/properties\"",
+            "data-properties=\"/track/{}/properties\"",
             f.track_id
         )));
-        assert!(row.contains(&format!("data-src=\"ui/stream/{}\"", f.track_id)));
+        assert!(row.contains(&format!("data-src=\"/ui/stream/{}\"", f.track_id)));
         assert!(row.contains("data-act=\"menu\""), "the phone's way in");
         assert!(row.contains("data-fav="), "the heart the menu presses");
         assert!(row.contains("data-share="), "the share the menu presses");

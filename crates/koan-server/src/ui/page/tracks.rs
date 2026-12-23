@@ -3,6 +3,7 @@
 
 use askama::Template;
 use askama_datastar::View;
+use askamastar::get;
 use koan_core::shelves;
 use koan_kit_web as kit;
 
@@ -14,13 +15,14 @@ use crate::ui::parts::browse::{self, Browse, Kind, Toolbar};
 use crate::ui::parts::count;
 use crate::ui::parts::covers::Versions;
 use crate::ui::parts::credit::Credits;
-use crate::ui::parts::heart::Hearts;
+use crate::ui::parts::heart::{self, Hearts};
 use crate::ui::parts::track::{Lead, Row, Rows};
 use crate::ui::{Logged, UiState, open};
 
 /// Tracks on one page of the track browser.
 const PAGE: u32 = 200;
 
+#[get("/tracks")]
 pub(in crate::ui) struct Tracks;
 
 #[derive(Template)]
@@ -48,7 +50,7 @@ impl Page for Tracks {
             let tracks = listing.page(&db.conn, PAGE, page * PAGE).logged()?;
             let versions = Versions::of_tracks(&db.conn, &tracks);
             let credits = Credits::load(&db.conn, &tracks, &[]);
-            let hearts = Hearts::load(&db.conn, &who);
+            let hearts = Hearts::read(&db.conn, &who, heart::Kind::Song);
             drop(db);
             let rows = Rows {
                 versions: &versions,

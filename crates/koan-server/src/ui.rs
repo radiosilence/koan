@@ -30,6 +30,7 @@ mod escaping;
 #[cfg(test)]
 mod fixture;
 mod layout;
+mod media;
 mod oauth;
 mod page;
 mod parts;
@@ -42,11 +43,10 @@ pub use oauth::RESOURCE_METADATA;
 pub use sign_in::ProxyAuth;
 pub use sign_in::setup::SetupGate;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use askamastar::RouterExt as _;
-use axum::extract::{Path, Request, State};
+use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, Version, header};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::sse::Event;
@@ -54,7 +54,6 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use koan_core::auth::{self, Role};
 use koan_core::db::pool::{Handle, Pool};
-use koan_core::db::queries;
 use koan_kit_web as kit;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{DefaultPredicate, Predicate};
@@ -63,9 +62,7 @@ use crate::auth::AuthUser;
 use crate::auth::routes::AuthRouteState;
 use crate::covers::Covers;
 use crate::html::Html;
-use crate::share::{blocking, not_found};
-
-const NO_COVER_SVG: &str = include_str!("../assets/no-cover.svg");
+use crate::share::not_found;
 
 #[derive(Clone)]
 pub struct UiState {
@@ -195,7 +192,7 @@ fn routes(state: UiState) -> axum::Router {
         // Library pages
         .route(p::ALBUM_SHARE, post(album::share))
         .route(p::ARTIST_SHARE, post(artist::share))
-        .route(p::FAVOURITE, post(parts::heart::toggle))
+        .handle(parts::heart::toggle)
         .route(p::QUEUE_ROWS, post(queue::rows))
         .route(p::HISTORY_FORGET, post(history::forget))
         // Account
@@ -220,8 +217,8 @@ fn routes(state: UiState) -> axum::Router {
         .route(p::LISTENBRAINZ, post(scrobbling::connect))
         .route(p::LISTENBRAINZ_DISCONNECT, post(scrobbling::disconnect))
         // The player's audio and covers
-        .route(p::AUDIO, get(audio))
-        .route(p::COVER, get(cover))
+        .handle(media::audio)
+        .handle(media::cover)
         .route(p::PICTURE, get(parts::about::picture));
     let admin = axum::Router::new()
         .route(
@@ -509,80 +506,4 @@ fn is_admin(user: &AuthUser) -> bool {
 /// Who may favourite, share and keep playlists.
 fn may_edit(user: &AuthUser) -> bool {
     user.role.has_permission(Role::User)
-}
-
-/// A track's audio, from a local file; Range requests are honoured, so the
-/// browser can seek a stream.
-async fn audio(State(s): State<UiState>, Path(id): Path<i64>, headers: HeaderMap) -> Response {
-    let path = blocking(move || {
-        let db = open(&s.pool)?;
-        let t = queries::tracks_by_ids(&db.conn, &[id]).logged()?.pop()?;
-        crate::subsonic::track_file_path(&t).map(PathBuf::from)
-    })
-    .await;
-    let Some(path) = path else {
-        return not_found();
-    };
-    match crate::subsonic::serve_local_file(&path, &headers).await {
-        Ok(mut resp) => {
-            resp.headers_mut().insert(
-                header::CACHE_CONTROL,
-                HeaderValue::from_static("private, max-age=3600"),
-            );
-            resp
-        }
-        Err(_) => not_found(),
-    }
-}
-
-/// Query parameters for `cover`.
-#[derive(serde::Deserialize, Default)]
-#[serde(default)]
-struct CoverQuery {
-    size: Option<u32>,
-    /// The album's cover version, from `parts::covers`. With it the URL
-    /// names these exact bytes, so the browser may keep them for good.
-    v: Option<String>,
-    /// The cover's wash rather than the cover.
-    wash: Option<String>,
-}
-
-/// An album's cover at one of `covers::SIZES`, from the art embedded in the
-/// first of its tracks that has any.
-async fn cover(
-    State(s): State<UiState>,
-    Path(id): Path<i64>,
-    axum::extract::Query(q): axum::extract::Query<CoverQuery>,
-) -> Response {
-    if q.wash.is_some() {
-        let wash = blocking(move || {
-            let tracks = queries::tracks_for_album(&open(&s.pool)?.conn, id).logged()?;
-            let wash = s.covers.wash(&tracks)?;
-            Some(wash.png(kit::wash::Level::Record).into())
-        })
-        .await;
-        return crate::share::picture(wash, "image/png", q.v.is_some());
-    }
-    let size = crate::covers::snap(q.size);
-    let found = blocking(move || {
-        let tracks = queries::tracks_for_album(&open(&s.pool)?.conn, id).logged()?;
-        (!tracks.is_empty()).then(|| s.covers.cover(&tracks, size))
-    })
-    .await;
-    match found {
-        Some(Some(art)) => crate::share::jpeg(Some(art), q.v.is_some()),
-        // A record with no artwork draws what the apps draw: over the page's
-        // own ensō, and on a lock screen, which has none. Not kept for good:
-        // art added beside the files changes no track's mtime, so the URL stays
-        // the same when it arrives.
-        Some(None) => (
-            [
-                (header::CONTENT_TYPE, "image/svg+xml"),
-                (header::CACHE_CONTROL, "private, max-age=3600"),
-            ],
-            NO_COVER_SVG,
-        )
-            .into_response(),
-        None => not_found(),
-    }
 }

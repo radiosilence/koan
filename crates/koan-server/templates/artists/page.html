@@ -4,6 +4,6 @@
 {{ kit::Empty::new("No artists match.").icon(crate::icon::ARTIST) }}
 {%- else %}
 <ul>
-{%- for a in artists %}{% call m::list_row(self.href(a), a.name, self.albums(a)) %}{% endcall %}{% endfor %}
+{%- for a in artists %}{% call m::list_row(Artist::at(a.id), a.name, self.albums(a)) %}{% endcall %}{% endfor %}
 </ul>
 {%- endif %}

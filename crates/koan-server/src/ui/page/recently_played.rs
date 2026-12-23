@@ -1,12 +1,14 @@
 //! Recently played: what the account played lately, each once and newest
 //! first by its latest play, as the apps' Recently played shelf.
 
+use askamastar::get;
 use koan_core::shelves::Shelf;
 
 use super::{Body, Page, Refusal, Section, favourites::shelf};
 use crate::auth::AuthUser;
 use crate::ui::UiState;
 
+#[get("/recent")]
 pub(in crate::ui) struct RecentlyPlayed;
 
 impl Page for RecentlyPlayed {
@@ -64,6 +66,6 @@ mod tests {
             1,
             "three plays, one track"
         );
-        assert!(r.body.contains(&format!("href=\"album/{}\"", f.album_id)));
+        assert!(r.body.contains(&format!("href=\"/album/{}\"", f.album_id)));
     }
 }

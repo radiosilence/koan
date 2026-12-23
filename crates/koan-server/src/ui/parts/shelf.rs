@@ -5,26 +5,28 @@
 //! Favourites, Recently played and Search each draw one.
 
 use askama::Template;
-use koan_core::db::queries::{self, AlbumRow};
+use koan_core::db::queries;
 use koan_core::shelves::{self, Shelf, Summary};
 use koan_kit_web as kit;
 
 use super::browse::{Kind, shelf_browser};
 use super::covers::Versions;
 use super::credit::Credits;
-use super::heart::Hearts;
+use super::heart::{self, Hearts};
 use super::tile::Tiles;
 use super::track::{Lead, Row, Rows};
 use crate::auth::AuthUser;
 use crate::html::{Html, Render};
-use crate::ui::{Logged, UiState, open, paths};
+use crate::ui::page::artist::Artist;
+use crate::ui::{Logged, UiState, open};
 
 /// A shelf as read for one account: its previews and what draws them.
 pub(in crate::ui) struct Read {
     summary: Summary,
     versions: Versions,
     credits: Credits,
-    hearts: Option<Hearts>,
+    /// Of its tracks, then of its records.
+    hearts: [Option<Hearts>; 2],
 }
 
 impl Read {
@@ -46,7 +48,8 @@ impl Read {
                 .collect::<Vec<_>>(),
         );
         Some(Self {
-            hearts: Hearts::load(&db.conn, user),
+            hearts: [heart::Kind::Song, heart::Kind::Album]
+                .map(|kind| Hearts::read(&db.conn, user, kind)),
             summary,
             versions,
             credits,
@@ -63,7 +66,7 @@ impl Read {
         let rows = Rows {
             versions: &self.versions,
             credits: &self.credits,
-            hearts: self.hearts.as_ref(),
+            hearts: self.hearts[0].as_ref(),
         };
         let browser = |kind| shelf_browser(shelf, kind);
         Sections {
@@ -78,7 +81,13 @@ impl Read {
                 (
                     s.albums.total,
                     browser(Kind::Albums),
-                    tiles(&s.albums.preview, &rows),
+                    Tiles::of(
+                        s.albums.preview.clone(),
+                        &self.versions,
+                        &self.credits,
+                        self.hearts[1].as_ref(),
+                    )
+                    .html(),
                 )
             }),
             tracks: (!s.tracks.preview.is_empty()).then(|| {
@@ -96,10 +105,6 @@ impl Read {
     }
 }
 
-fn tiles(albums: &[AlbumRow], rows: &Rows) -> Html {
-    Tiles::of(albums, rows.versions, rows.credits, rows.hearts)
-}
-
 #[derive(Template)]
 #[template(path = "parts/shelf.html")]
 struct Sections<'a> {
@@ -108,10 +113,4 @@ struct Sections<'a> {
     artists: Option<(u64, String, &'a [queries::ArtistRow])>,
     albums: Option<(u64, String, Html)>,
     tracks: Option<(u64, String, Html)>,
-}
-
-impl Sections<'_> {
-    fn artist(&self, id: &i64) -> String {
-        paths::artist(*id)
-    }
 }

@@ -2,6 +2,7 @@
 //! shelf.
 
 use askama::Template;
+use askamastar::get;
 use koan_core::shelves::Shelf;
 use koan_kit_web as kit;
 
@@ -12,6 +13,7 @@ use crate::share::blocking;
 use crate::ui::UiState;
 use crate::ui::parts::shelf::Read;
 
+#[get("/favourites")]
 pub(in crate::ui) struct Favourites;
 
 #[derive(Template)]
@@ -98,11 +100,11 @@ mod tests {
         }
         let r = send(&f.app, page()).await;
         assert!(
-            r.body.contains(&format!("href=\"artist/{artist}\"")),
+            r.body.contains(&format!("href=\"/artist/{artist}\"")),
             "the artist, as a pill"
         );
         assert!(
-            r.body.contains(&format!("href=\"album/{}\"", f.album_id)),
+            r.body.contains(&format!("href=\"/album/{}\"", f.album_id)),
             "the record, as a tile"
         );
         assert!(

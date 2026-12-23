@@ -85,9 +85,9 @@ async fn opening_a_page_reads_it_and_no_more() {
     // The filters' choices are read once for as long as the library stays as it is.
     open(&f, &asked, "/albums").await;
     for (at, [loaded, followed]) in [
-        ("/albums".to_owned(), [11, 1]),
-        (format!("/album/{}", f.album_id), [12, 1]),
-        (format!("/artist/{artist}"), [13, 1]),
+        ("/albums".to_owned(), [9, 1]),
+        (format!("/album/{}", f.album_id), [11, 1]),
+        (format!("/artist/{artist}"), [12, 1]),
     ] {
         assert_eq!(open(&f, &asked, &at).await, [loaded, followed], "{at}");
     }

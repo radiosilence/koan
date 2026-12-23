@@ -537,8 +537,8 @@ mod tests {
             authed(&f.state, "/albums").body(Body::empty()).unwrap(),
         )
         .await;
-        let src = format!("src=\"ui/cover/{}?size=600&#38;v=", f.album_id);
-        let src_raw = format!("src=\"ui/cover/{}?size=600&v=", f.album_id);
+        let src = format!("src=\"/ui/cover/{}?size=600&#38;v=", f.album_id);
+        let src_raw = format!("src=\"/ui/cover/{}?size=600&v=", f.album_id);
         assert!(
             page.body.contains(&src) || page.body.contains(&src_raw),
             "{}",

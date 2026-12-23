@@ -3,6 +3,7 @@
 //! rescan and the caches, which the page's stream keeps current.
 
 use askama::Template;
+use askamastar::get;
 
 use super::{Body, Page, Refusal, Section};
 use crate::auth::AuthUser;
@@ -13,6 +14,7 @@ use crate::ui::{UiState, is_admin, paths};
 pub(in crate::ui) mod caches;
 pub(in crate::ui) mod rescan;
 
+#[get("/library")]
 pub(in crate::ui) struct Library;
 
 #[derive(Template)]

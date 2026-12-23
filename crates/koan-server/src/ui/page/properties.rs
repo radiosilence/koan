@@ -7,18 +7,22 @@
 //! A page like any other, reached from a track row's menu.
 
 use askama::Template;
+use askamastar::get;
 use axum::extract::Path;
 use koan_core::db::queries::{self, UidKind};
 use koan_kit_web as kit;
 
 use super::{Body, Page, Refusal, Section};
 use crate::auth::AuthUser;
-use crate::html::Html;
+use crate::html::{Html, Render};
 use crate::share::{blocking, duration};
 use crate::ui::parts::credit::{Credit, Credits, Link};
 use crate::ui::{Logged, UiState, is_admin, open};
 
-pub(in crate::ui) struct Properties;
+#[get("/track/{id}/properties")]
+pub(in crate::ui) struct Properties {
+    id: i64,
+}
 
 #[derive(Template)]
 #[template(path = "properties/page.html")]
@@ -72,12 +76,13 @@ fn read(s: &UiState, id: i64, admin: bool) -> Option<Result<Body, Refusal>> {
     };
     let sources = queries::sources_of_track(conn, id).logged()?;
     let credits = Credits::load(conn, std::slice::from_ref(&t), t.album_id.as_slice());
-    let artist = Credit::links(&credits.track(&t));
-    let album_artist = Credit::links(&credits.album(
+    let artist = Credit::links(credits.track(&t)).html();
+    let album_artist = Credit::links(credits.album(
         t.album_id,
         &t.album_artist_name,
         album.as_ref().map(|a| a.artist_id),
-    ));
+    ))
+    .html();
     let first = |f: fn(&queries::TrackMeta) -> Option<String>| sources.iter().find_map(f);
     let size = first(|m| m.size_bytes.map(|b| format!("{b} bytes")));
     let date = album

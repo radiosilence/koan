@@ -3,6 +3,7 @@
 //! shown, and the server draws them with the same row as every other list.
 
 use askama::Template;
+use askamastar::get;
 use axum::Extension;
 use axum::extract::State;
 use axum::response::Response;
@@ -15,7 +16,7 @@ use crate::html::{Html, Render};
 use crate::share::blocking;
 use crate::ui::parts::covers::Versions;
 use crate::ui::parts::credit::Credits;
-use crate::ui::parts::heart::Hearts;
+use crate::ui::parts::heart::{self, Hearts};
 use crate::ui::parts::track::{Lead, Row, Rows};
 use crate::ui::parts::{Scrub, Transport};
 use crate::ui::{Logged, Sent, UiState, answer, flash_bad, open, paths};
@@ -23,6 +24,7 @@ use crate::ui::{Logged, Sent, UiState, answer, flash_bad, open, paths};
 /// The id of the list the rows go in.
 const ID: &str = "queue";
 
+#[get("/queue")]
 pub(in crate::ui) struct Queue;
 
 #[derive(Template)]
@@ -104,7 +106,7 @@ pub(in crate::ui) async fn rows(
             tracks.iter().map(|t| (t.id, t)).collect();
         let versions = Versions::of_tracks(&db.conn, &tracks);
         let credits = Credits::load(&db.conn, &tracks, &[]);
-        let hearts = Hearts::load(&db.conn, &user);
+        let hearts = Hearts::read(&db.conn, &user, heart::Kind::Song);
         let rows = Rows {
             versions: &versions,
             credits: &credits,

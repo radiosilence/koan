@@ -3,6 +3,7 @@
 //! the account's other pages.
 
 use askama::Template;
+use askamastar::get;
 use koan_core::invite::{self, Invite};
 use koan_kit_web as kit;
 
@@ -16,6 +17,7 @@ pub(in crate::ui) mod app_passwords;
 pub(in crate::ui) mod keys;
 pub(in crate::ui) mod two_step;
 
+#[get("/account")]
 pub(in crate::ui) struct Account;
 
 /// A credential as its list shows it: its name, when it was made and last

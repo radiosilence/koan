@@ -2,18 +2,21 @@
 
 use askama::Template;
 use askama_datastar::View;
+use askamastar::get;
 use koan_core::db::queries::{self, ArtistRow};
 use koan_core::shelves;
 use koan_kit_web as kit;
 
+use super::artist::Artist;
 use super::{Body, Page, Refusal, Section};
 use crate::auth::AuthUser;
 use crate::html::Html;
 use crate::share::blocking;
 use crate::ui::parts::browse::{self, Browse, Kind, Toolbar};
 use crate::ui::parts::count;
-use crate::ui::{Logged, UiState, open, paths};
+use crate::ui::{Logged, UiState, open};
 
+#[get("/artists")]
 pub(in crate::ui) struct Artists;
 
 #[derive(Template)]
@@ -25,10 +28,6 @@ struct ArtistsPage {
 }
 
 impl ArtistsPage {
-    fn href(&self, a: &ArtistRow) -> String {
-        paths::artist(a.id)
-    }
-
     fn albums(&self, a: &ArtistRow) -> String {
         count(a.album_count as u64, "album", "albums")
     }

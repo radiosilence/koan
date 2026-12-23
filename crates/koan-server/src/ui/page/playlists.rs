@@ -1,6 +1,7 @@
 //! Playlists: the account's own and anyone's public ones.
 
 use askama::Template;
+use askamastar::get;
 use koan_core::db::queries::{self, PlaylistRow};
 use koan_kit_web as kit;
 
@@ -10,6 +11,7 @@ use crate::share::{blocking, duration};
 use crate::ui::parts::count;
 use crate::ui::{Logged, UiState, open, paths};
 
+#[get("/playlists")]
 pub(in crate::ui) struct Playlists;
 
 #[derive(Template)]

@@ -214,7 +214,7 @@ function render({ queue, cur, playing, track }: Player<UiTrack>) {
     if (src && el.getAttribute("src") !== src) { el.classList.remove("missing"); el.src = src; }
   }
   for (const el of all("[data-np=wash]")) {
-    if (track?.cover) el.dataset["wash"] = `${track.cover}&wash`;
+    if (track?.cover) el.dataset["wash"] = `${track.cover}&wash=true`;
     else delete el.dataset["wash"];
   }
   document.querySelector(".wash")?.classList.toggle("still", !playing);

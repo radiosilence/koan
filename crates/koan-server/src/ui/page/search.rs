@@ -4,6 +4,7 @@
 
 use askama::Template;
 use askama_datastar::View;
+use askamastar::get;
 use koan_core::shelves::Shelf;
 use koan_kit_web as kit;
 
@@ -14,6 +15,7 @@ use crate::share::blocking;
 use crate::ui::parts::shelf::Read;
 use crate::ui::{UiState, paths};
 
+#[get("/search")]
 pub(in crate::ui) struct Search;
 
 #[derive(serde::Deserialize, Default)]

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use koan_core::db::queries::{self, AlbumRow, TrackRow};
 
-use crate::ui::paths;
+use crate::ui::media::Cover;
 
 /// Each record's cover version.
 #[derive(Default)]
@@ -35,7 +35,9 @@ impl Versions {
     }
 
     /// `album`'s cover at `size`.
-    pub(in crate::ui) fn url(&self, album: i64, size: u32) -> String {
-        paths::cover(album, size, self.0.get(&album).copied().unwrap_or(0))
+    pub(in crate::ui) fn cover(&self, album: i64, size: u32) -> Cover {
+        Cover::at(album)
+            .size(Some(size))
+            .v(Some(self.0.get(&album).copied().unwrap_or(0)))
     }
 }
