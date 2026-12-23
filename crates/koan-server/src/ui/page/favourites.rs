@@ -1,69 +1,45 @@
 //! Favourites: the account's favourite artists, records and tracks, as a
 //! shelf.
 
-use askama::Template;
-use askamastar::get;
+use askamastar::{Page, get, view};
+use axum::response::Result;
 use koan_core::shelves::Shelf;
 use koan_kit_web as kit;
 
-use super::{Body, Page, Refusal, Section};
-use crate::auth::AuthUser;
-use crate::html::Html;
-use crate::share::blocking;
-use crate::ui::UiState;
-use crate::ui::parts::shelf::Read;
+use super::Section;
+use crate::ui::cx::Cx;
+use crate::ui::frame::Frame;
+use crate::ui::parts::shelf::Previews;
 
 #[get("/favourites")]
 pub(in crate::ui) struct Favourites;
 
-#[derive(Template)]
-#[template(path = "shelf/page.html")]
+/// A shelf's page: its title, then its previews, or what it says when empty.
+#[view("shelf/page.html")]
 pub(in crate::ui) struct ShelfPage {
-    pub(in crate::ui) title: &'static str,
-    pub(in crate::ui) sections: Option<Html>,
-    pub(in crate::ui) empty: &'static str,
-    pub(in crate::ui) detail: &'static str,
-}
-
-/// A shelf page: its title, then its previews, or what it says when empty.
-pub(in crate::ui) async fn shelf(
-    s: &UiState,
-    user: &AuthUser,
-    shelf: Shelf<'static>,
-    title: &'static str,
-    empty: &'static str,
-    detail: &'static str,
-) -> Result<Body, Refusal> {
-    let (st, who) = (s.clone(), user.clone());
-    let sections = blocking(move || {
-        let read = Read::of(&st, &who, shelf)?;
-        Some((!read.is_empty()).then(|| read.draw(shelf)))
-    })
-    .await
-    .ok_or(Refusal::Unavailable)?;
-    let view = ShelfPage {
-        title,
-        sections,
-        empty,
-        detail,
-    };
-    Ok(Body::of(title, &view))
+    pub(super) frame: Frame,
+    pub(super) title: &'static str,
+    pub(super) previews: Previews,
+    pub(super) empty: &'static str,
+    pub(super) detail: &'static str,
 }
 
 impl Page for Favourites {
-    const SECTION: Section = Section::Favourites;
-    type Args = ();
+    type Cx = Cx;
+    type View = ShelfPage;
 
-    async fn body(s: &UiState, user: &AuthUser, (): ()) -> Result<Body, Refusal> {
-        shelf(
-            s,
-            user,
-            Shelf::Favourites,
-            "Favourites",
-            "Nothing favourited yet.",
-            "Artists, records and tracks favourited in the kōan apps, or in any Subsonic app signed in as you, are listed here.",
-        )
-        .await
+    async fn load(&self, cx: &Cx) -> Result<ShelfPage> {
+        let read = cx.read(Section::Favourites, |db, cx| {
+            Previews::read(db, &cx.user, Shelf::Favourites)
+        });
+        let title = "Favourites";
+        Ok(ShelfPage {
+            previews: read.await?,
+            frame: Frame::of(cx, Section::Favourites, title),
+            title,
+            empty: "Nothing favourited yet.",
+            detail: "Artists, records and tracks favourited in the kōan apps, or in any Subsonic app signed in as you, are listed here.",
+        })
     }
 }
 

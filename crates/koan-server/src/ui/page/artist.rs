@@ -2,10 +2,10 @@
 //! and share.
 
 use askama::Template;
-use askamastar::get;
+use askamastar::{get, post};
 use axum::Extension;
 use axum::extract::{Path, State};
-use axum::response::Response;
+use axum::http::StatusCode;
 use koan_core::db::queries::{self, ArtistRow};
 use koan_core::helpers::ShareTarget;
 
@@ -20,7 +20,7 @@ use crate::ui::parts::credit::Credits;
 use crate::ui::parts::heart::{self, Hearts};
 use crate::ui::parts::share::{self, Shared};
 use crate::ui::parts::tile::Tiles;
-use crate::ui::{Logged, UiState, open, paths};
+use crate::ui::{Logged, UiState, open};
 
 #[get("/artist/{id}")]
 pub(in crate::ui) struct Artist {
@@ -50,7 +50,7 @@ impl ArtistPage<'_> {
     }
 
     fn share_button(&self) -> koan_kit_web::Button<'static> {
-        koan_kit_web::Button::standard("Share").post(paths::artist_share(self.artist.id))
+        koan_kit_web::Button::standard("Share").post(ShareArtist::at(self.artist.id))
     }
 }
 
@@ -96,7 +96,7 @@ impl Page for Artist {
         .ok_or(Refusal::Unavailable)??;
         let view = ArtistPage {
             artist: &artist,
-            share: heart.is_some().then(Shared::empty),
+            share: Shared::region(user).map(|region| region.html()),
             heart,
             tiles,
             features,
@@ -106,11 +106,16 @@ impl Page for Artist {
     }
 }
 
+#[post("/artist/{id}/share")]
+pub(in crate::ui) struct ShareArtist {
+    id: i64,
+}
+
 pub(in crate::ui) async fn share(
     State(s): State<UiState>,
     Extension(user): Extension<AuthUser>,
-    Path(id): Path<i64>,
-) -> Response {
+    ShareArtist { id }: ShareArtist,
+) -> Result<Shared, (StatusCode, String)> {
     share::make(s, user, ShareTarget::Artist(id)).await
 }
 

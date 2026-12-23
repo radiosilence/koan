@@ -6,164 +6,151 @@
 //!
 //! A page like any other, reached from a track row's menu.
 
-use askama::Template;
-use askamastar::get;
-use axum::extract::Path;
-use koan_core::db::queries::{self, UidKind};
+use askamastar::{Page, get, view};
+use axum::response::Result;
+use koan_core::db::connection::DbError;
+use koan_core::db::queries::{self, AlbumRow, TrackMeta, TrackRow, UidKind};
 use koan_kit_web as kit;
+use rusqlite::Connection;
 
-use super::{Body, Page, Refusal, Section};
-use crate::auth::AuthUser;
-use crate::html::{Html, Render};
-use crate::share::{blocking, duration};
+use super::{Refusal, Section};
+use crate::share::duration;
+use crate::ui::cx::Cx;
+use crate::ui::frame::Frame;
+use crate::ui::is_admin;
 use crate::ui::parts::credit::{Credit, Credits, Link};
-use crate::ui::{Logged, UiState, is_admin, open};
 
 #[get("/track/{id}/properties")]
 pub(in crate::ui) struct Properties {
     id: i64,
 }
 
-#[derive(Template)]
-#[template(path = "properties/page.html")]
-struct PropertiesPage<'a> {
-    title: &'a str,
-    artist: &'a Html,
-    path: Option<&'a str>,
-    lists: Vec<(&'static str, kit::Pairs<'static>)>,
+#[view("properties/page.html")]
+pub(in crate::ui) struct PropertiesPage {
+    frame: Frame,
+    track: Track,
+    /// The file on the server, for an admin.
+    path: Option<String>,
 }
 
-impl Page for Properties {
-    const SECTION: Section = Section::Tracks;
-    type Args = Path<i64>;
-
-    async fn body(s: &UiState, user: &AuthUser, Path(id): Path<i64>) -> Result<Body, Refusal> {
-        let admin = is_admin(user);
-        let state = s.clone();
-        blocking(move || read(&state, id, admin))
-            .await
-            .ok_or(Refusal::Unavailable)?
-    }
+/// What the library holds of one track.
+struct Track {
+    row: TrackRow,
+    album: Option<AlbumRow>,
+    credit: Credit,
+    album_credit: Credit,
+    uid: Option<String>,
+    album_uid: Option<String>,
+    sources: Vec<TrackMeta>,
 }
 
-/// A field's value: text, or names linked to their pages.
-enum Value {
-    Text(String),
-    Links(Html),
-}
-
-fn read(s: &UiState, id: i64, admin: bool) -> Option<Result<Body, Refusal>> {
-    let db = open(&s.pool)?;
-    let conn = &db.conn;
-    let Some(t) = queries::tracks_by_ids(conn, &[id]).logged()?.pop() else {
-        return Some(Err(Refusal::NotFound));
-    };
-    let album = t
-        .album_id
-        .map(|a| queries::get_album(conn, a))
-        .transpose()
-        .logged()?
-        .flatten();
-    let uid = |kind, id: i64| {
-        queries::uids_for(conn, kind, [id])
-            .logged()
-            .map(|mut m| m.remove(&id))
-    };
-    let track_uid = uid(UidKind::Track, t.id)?;
-    let album_uid = match t.album_id {
-        Some(a) => uid(UidKind::Album, a)?,
-        None => None,
-    };
-    let sources = queries::sources_of_track(conn, id).logged()?;
-    let credits = Credits::load(conn, std::slice::from_ref(&t), t.album_id.as_slice());
-    let artist = Credit::links(credits.track(&t)).html();
-    let album_artist = Credit::links(credits.album(
-        t.album_id,
-        &t.album_artist_name,
-        album.as_ref().map(|a| a.artist_id),
-    ))
-    .html();
-    let first = |f: fn(&queries::TrackMeta) -> Option<String>| sources.iter().find_map(f);
-    let size = first(|m| m.size_bytes.map(|b| format!("{b} bytes")));
-    let date = album
-        .as_ref()
-        .and_then(|a| a.date.clone())
-        .or_else(|| first(|m| m.date.clone()));
-    let path = if admin {
-        crate::subsonic::track_file_path(&t)
-    } else {
-        None
-    };
-    let number = |v: Option<i32>| v.map(|v| v.to_string());
-    let text = |name, value: Option<String>| (name, value.map(Value::Text));
-    let html = |name, value: Option<Html>| (name, value.map(Value::Links));
-    let track = [
-        text("Title", Some(t.title.clone())),
-        html("Artist", Some(artist.clone())),
-        html("Album artist", Some(album_artist)),
-        html(
-            "Album",
-            (!t.album_title.is_empty()).then(|| Link::album(t.album_id, &t.album_title)),
-        ),
-        text("Disc", number(t.disc)),
-        text("Track", number(t.track_number)),
-        text("Discs", album.as_ref().and_then(|a| number(a.total_discs))),
-        text("Date", date),
-        text("Genre", t.genre.clone()),
-        text("Codec", t.codec.clone()),
-        text("Sample rate", t.sample_rate.map(|r| format!("{r} Hz"))),
-        text("Bit depth", t.bit_depth.map(|b| format!("{b} bit"))),
-        text("Length", Some(duration(t.duration_ms))),
-        text("Size", size),
-        text("Track uid", track_uid),
-        text("Album uid", album_uid),
-        text("MusicBrainz recording", first(|m| m.mbid.clone())),
-        text("MusicBrainz release", first(|m| m.album_mbid.clone())),
-    ];
-    let mut pairs = kit::Pairs::new();
-    for (name, value) in track {
-        pairs = match value {
-            Some(Value::Text(t)) if !t.is_empty() => pairs.pair(name, t),
-            Some(Value::Links(h)) if !h.is_empty() => {
-                match kit::Markup::render(&Linked { html: h }) {
-                    Ok(m) => pairs.pair(name, m),
-                    Err(_) => pairs,
-                }
-            }
-            _ => pairs,
+impl Track {
+    fn read(conn: &Connection, id: i64) -> Result<Option<Self>, DbError> {
+        let Some(row) = queries::tracks_by_ids(conn, &[id])?.pop() else {
+            return Ok(None);
         };
+        let album = match row.album_id {
+            Some(album) => queries::get_album(conn, album)?,
+            None => None,
+        };
+        let uid = |kind, id| Ok::<_, DbError>(queries::uids_for(conn, kind, [id])?.remove(&id));
+        let credits = Credits::load(conn, std::slice::from_ref(&row), &[]);
+        let filed = album.as_ref().map(|a| a.artist_id);
+        Ok(Some(Self {
+            credit: Credit::links(credits.track(&row)),
+            album_credit: Credit::links(credits.album(row.album_id, &row.album_artist_name, filed)),
+            uid: uid(UidKind::Track, id)?,
+            album_uid: match row.album_id {
+                Some(album) => uid(UidKind::Album, album)?,
+                None => None,
+            },
+            sources: queries::sources_of_track(conn, id)?,
+            row,
+            album,
+        }))
     }
-    let mut lists = vec![("Track", pairs)];
-    for mut source in sources {
-        if !admin {
-            source.path = None;
-            source.server_path = None;
-        }
-        let heading = if source.source == "remote" {
+
+    /// The first of its sources to say `what`.
+    fn first(&self, what: fn(&TrackMeta) -> Option<String>) -> Option<String> {
+        self.sources.iter().find_map(what)
+    }
+
+    /// Its tags as the library holds them.
+    fn tags(&self) -> askama::Result<kit::Pairs<'_>> {
+        let (t, album) = (&self.row, self.album.as_ref());
+        let number = |n: Option<i32>| n.map(|n| n.to_string());
+        let record = Link::album(t.album_id, t.album_title.clone());
+        Ok(kit::Pairs::new()
+            .optional("Title", t.title.as_str())
+            .optional("Artist", kit::Markup::render(&self.credit)?)
+            .optional("Album artist", kit::Markup::render(&self.album_credit)?)
+            .optional("Album", kit::Markup::render(&record)?)
+            .optional("Disc", number(t.disc))
+            .optional("Track", number(t.track_number))
+            .optional("Discs", number(album.and_then(|a| a.total_discs)))
+            .optional(
+                "Date",
+                album
+                    .and_then(|a| a.date.clone())
+                    .or_else(|| self.first(|m| m.date.clone())),
+            )
+            .optional("Genre", t.genre.as_deref())
+            .optional("Codec", t.codec.as_deref())
+            .optional("Sample rate", t.sample_rate.map(|r| format!("{r} Hz")))
+            .optional("Bit depth", t.bit_depth.map(|b| format!("{b} bit")))
+            .optional("Length", duration(t.duration_ms))
+            .optional(
+                "Size",
+                self.first(|m| m.size_bytes.map(|b| format!("{b} bytes"))),
+            )
+            .optional("Track uid", self.uid.as_deref())
+            .optional("Album uid", self.album_uid.as_deref())
+            .optional("MusicBrainz recording", self.first(|m| m.mbid.clone()))
+            .optional("MusicBrainz release", self.first(|m| m.album_mbid.clone())))
+    }
+}
+
+impl PropertiesPage {
+    fn heading(&self, source: &TrackMeta) -> &'static str {
+        if source.source == "remote" {
             "From the remote server"
         } else {
             "From the file"
-        };
-        let mut pairs = kit::Pairs::new();
-        for (name, value) in source.info_fields() {
-            pairs = pairs.pair(name, value);
         }
-        lists.push((heading, pairs));
     }
-    let page = PropertiesPage {
-        title: &t.title,
-        artist: &artist,
-        path,
-        lists,
-    };
-    Some(Ok(Body::of(format!("{} · Properties", t.title), &page)))
+
+    fn fields(&self, source: &TrackMeta) -> kit::Pairs<'static> {
+        source.clone().info_fields().into_iter().collect()
+    }
 }
 
-/// Linked names as a value of the list.
-#[derive(Template)]
-#[template(source = "{{ html }}", ext = "html")]
-struct Linked {
-    html: Html,
+impl Page for Properties {
+    type Cx = Cx;
+    type View = PropertiesPage;
+
+    async fn load(&self, cx: &Cx) -> Result<PropertiesPage> {
+        let id = self.id;
+        let read = cx.read(Section::Tracks, move |db, _| Track::read(db, id));
+        let found = read.await?;
+        let mut track = found.ok_or_else(|| cx.refuse(Section::Tracks, Refusal::NotFound))?;
+        let mut path = crate::subsonic::track_file_path(&track.row).map(str::to_owned);
+        if !is_admin(&cx.user) {
+            path = None;
+            for source in &mut track.sources {
+                source.path = None;
+                source.server_path = None;
+            }
+        }
+        Ok(PropertiesPage {
+            frame: Frame::of(
+                cx,
+                Section::Tracks,
+                format!("{} · Properties", track.row.title),
+            ),
+            track,
+            path,
+        })
+    }
 }
 
 #[cfg(test)]

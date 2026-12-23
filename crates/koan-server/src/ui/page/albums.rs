@@ -2,7 +2,7 @@
 //! Whole, as the apps list them: the covers load lazily, so the page costs
 //! markup and not images.
 
-use askamastar::{Address, Page, get, view};
+use askamastar::{Page, get, view};
 use axum::response::Result;
 use koan_core::db::queries;
 use koan_core::shelves;
@@ -11,46 +11,15 @@ use koan_kit_web as kit;
 use super::Section;
 use crate::ui::cx::Cx;
 use crate::ui::frame::Frame;
-use crate::ui::parts::browse::{self, Browse, Kind, Sort, Toolbar, flag};
+use crate::ui::parts::browse::{self, Browse, Kind, Toolbar, browser};
 use crate::ui::parts::covers::Versions;
 use crate::ui::parts::credit::Credits;
 use crate::ui::parts::heart::{self, Hearts};
 use crate::ui::parts::tile::Tiles;
 
-/// The records, as a [`Browse`] narrows and orders them.
-#[get("/albums")]
-pub(in crate::ui) struct Albums {
-    sort: Option<Sort>,
-    seed: Option<i64>,
-    q: String,
-    #[serde(deserialize_with = "flag")]
-    fav: bool,
-    #[serde(deserialize_with = "flag")]
-    recent: bool,
-    #[serde(deserialize_with = "flag")]
-    lossless: bool,
-    codec: String,
-    from: Option<i32>,
-    to: Option<i32>,
-    genre: String,
-}
-
-impl From<Albums> for Browse {
-    fn from(at: Albums) -> Self {
-        Self {
-            sort: at.sort,
-            seed: at.seed,
-            q: at.q,
-            fav: at.fav,
-            recent: at.recent,
-            lossless: at.lossless,
-            codec: at.codec,
-            from: at.from,
-            to: at.to,
-            genre: at.genre,
-            page: 0,
-        }
-    }
+browser! {
+    /// The records, as a [`Browse`] narrows and orders them.
+    Albums at "/albums"
 }
 
 /// The server's own address, which opens on the records.
@@ -87,15 +56,7 @@ impl Page for Albums {
         Ok(AlbumsPage {
             frame: Frame::of(cx, Section::Albums, "Albums"),
             filtered: browse.filtered(),
-            toolbar: Toolbar {
-                kind: Kind::Albums,
-                form: Self::at().live_form(),
-                reset: Self::at().to_string(),
-                reshuffle: (browse.sort == Some(Sort::Random))
-                    .then(|| self.clone().seed(None::<i64>).to_string()),
-                browse,
-                options,
-            },
+            toolbar: Toolbar::of::<Self>(browse, Kind::Albums, options),
             tiles,
         })
     }

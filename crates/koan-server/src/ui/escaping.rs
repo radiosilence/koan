@@ -189,10 +189,7 @@ async fn every_answer_escapes_what_people_and_servers_control_exactly_once() {
             format!(r#"{{"ids":[{track},{}]}}"#, f.track_id),
         ),
         (format!("/favourite/song/{track}/false"), "{}".to_owned()),
-        (
-            format!("/album/{album}/share?track={track}"),
-            "{}".to_owned(),
-        ),
+        (format!("/album/{album}/share/{track}"), "{}".to_owned()),
     ];
     for (url, body) in &actions {
         let (_, answer) = send(&f.app, request("POST", url, true, body), WAIT).await;

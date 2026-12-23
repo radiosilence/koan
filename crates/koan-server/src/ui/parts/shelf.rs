@@ -4,113 +4,78 @@
 //! and counts what the shelf has in all; the preview may show fewer.
 //! Favourites, Recently played and Search each draw one.
 
-use askama::Template;
-use koan_core::db::queries;
-use koan_core::shelves::{self, Shelf, Summary};
+use askamastar::{Address as _, view};
+use koan_core::db::connection::DbError;
+use koan_core::db::queries::ArtistRow;
+use koan_core::shelves::{self, Shelf};
 use koan_kit_web as kit;
+use rusqlite::Connection;
 
-use super::browse::{Kind, shelf_browser};
+use super::browse::{Browse, Kind};
 use super::covers::Versions;
 use super::credit::Credits;
 use super::heart::{self, Hearts};
 use super::tile::Tiles;
-use super::track::{Lead, Row, Rows};
+use super::track::{Row, Rows};
 use crate::auth::AuthUser;
-use crate::html::{Html, Render};
+use crate::ui::page::albums::Albums;
 use crate::ui::page::artist::Artist;
-use crate::ui::{Logged, UiState, open};
+use crate::ui::page::artists::Artists;
+use crate::ui::page::tracks::Tracks;
 
-/// A shelf as read for one account: its previews and what draws them.
-pub(in crate::ui) struct Read {
-    summary: Summary,
-    versions: Versions,
-    credits: Credits,
-    /// Of its tracks, then of its records.
-    hearts: [Option<Hearts>; 2],
+/// A section for each kind the shelf has any of.
+#[view("parts/shelf.html")]
+pub(in crate::ui) struct Previews {
+    artists: Option<Section<Artists, Vec<ArtistRow>>>,
+    albums: Option<Section<Albums, Tiles>>,
+    tracks: Option<Section<Tracks, Vec<Row>>>,
 }
 
-impl Read {
-    /// `shelf` for `user`, as it stands. Blocking.
-    pub(in crate::ui) fn of(s: &UiState, user: &AuthUser, shelf: Shelf) -> Option<Self> {
-        let db = open(&s.pool)?;
-        let summary =
-            shelves::summary(&db.conn, shelf, user.user_id, shelves::now(), false).logged()?;
-        let mut versions = Versions::of_albums(&db.conn, &summary.albums.preview);
-        versions.extend(Versions::of_tracks(&db.conn, &summary.tracks.preview));
-        let credits = Credits::load(
-            &db.conn,
-            &summary.tracks.preview,
-            &summary
-                .albums
-                .preview
-                .iter()
-                .map(|a| a.id)
-                .collect::<Vec<_>>(),
-        );
-        Some(Self {
-            hearts: [heart::Kind::Song, heart::Kind::Album]
-                .map(|kind| Hearts::read(&db.conn, user, kind)),
-            summary,
-            versions,
-            credits,
+struct Section<A, T> {
+    total: u64,
+    /// The browser its heading opens, which lists them all.
+    all: A,
+    preview: T,
+}
+
+impl Previews {
+    /// `shelf` for `user`, as it stands.
+    pub(in crate::ui) fn read(
+        conn: &Connection,
+        user: &AuthUser,
+        shelf: Shelf,
+    ) -> Result<Self, DbError> {
+        let found = shelves::summary(conn, shelf, user.user_id, shelves::now(), false)?;
+        let artists = found.artists.preview;
+        let (albums, tracks) = (found.albums.preview, found.tracks.preview);
+        Ok(Self {
+            artists: (!artists.is_empty()).then(|| Section {
+                total: found.artists.total,
+                all: Browse::of_shelf(shelf, Kind::Artists).into(),
+                preview: artists,
+            }),
+            albums: (!albums.is_empty()).then(|| {
+                let ids: Vec<i64> = albums.iter().map(|a| a.id).collect();
+                Section {
+                    total: found.albums.total,
+                    all: Browse::of_shelf(shelf, Kind::Albums).into(),
+                    preview: Tiles::of(
+                        albums,
+                        &Versions::of(conn, &ids),
+                        &Credits::load(conn, &[], &ids),
+                        Hearts::read(conn, user, heart::Kind::Album).as_ref(),
+                    ),
+                }
+            }),
+            tracks: (!tracks.is_empty()).then(|| Section {
+                total: found.tracks.total,
+                all: Browse::of_shelf(shelf, Kind::Tracks).into(),
+                preview: Rows::read(conn, user, &tracks).numbered(tracks, 1),
+            }),
         })
     }
 
     pub(in crate::ui) fn is_empty(&self) -> bool {
-        self.summary.is_empty()
+        self.artists.is_none() && self.albums.is_none() && self.tracks.is_none()
     }
-
-    /// The previews, drawn.
-    pub(in crate::ui) fn draw(&self, shelf: Shelf) -> Html {
-        let s = &self.summary;
-        let rows = Rows {
-            versions: &self.versions,
-            credits: &self.credits,
-            hearts: self.hearts[0].as_ref(),
-        };
-        let browser = |kind| shelf_browser(shelf, kind);
-        Sections {
-            artists: (!s.artists.preview.is_empty()).then(|| {
-                (
-                    s.artists.total,
-                    browser(Kind::Artists),
-                    &s.artists.preview[..],
-                )
-            }),
-            albums: (!s.albums.preview.is_empty()).then(|| {
-                (
-                    s.albums.total,
-                    browser(Kind::Albums),
-                    Tiles::of(
-                        s.albums.preview.clone(),
-                        &self.versions,
-                        &self.credits,
-                        self.hearts[1].as_ref(),
-                    )
-                    .html(),
-                )
-            }),
-            tracks: (!s.tracks.preview.is_empty()).then(|| {
-                let html = s
-                    .tracks
-                    .preview
-                    .iter()
-                    .enumerate()
-                    .map(|(i, t)| Row::new(t, Lead::Number(i + 1), &rows, true, true).html())
-                    .collect();
-                (s.tracks.total, browser(Kind::Tracks), html)
-            }),
-        }
-        .html()
-    }
-}
-
-#[derive(Template)]
-#[template(path = "parts/shelf.html")]
-struct Sections<'a> {
-    /// Each section's total, the browser it links to and its preview, where
-    /// it has a preview to show.
-    artists: Option<(u64, String, &'a [queries::ArtistRow])>,
-    albums: Option<(u64, String, Html)>,
-    tracks: Option<(u64, String, Html)>,
 }

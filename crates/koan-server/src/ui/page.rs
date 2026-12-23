@@ -434,7 +434,7 @@ mod tests {
         let f = setup(true);
         let r = send(
             &f.app,
-            authed(&f.state, "/search?q=moss&datastar=%7B%7D")
+            authed(&f.state, "/history?page=1&datastar=%7B%7D")
                 .header("datastar-request", "true")
                 .body(Body::empty())
                 .unwrap(),
@@ -452,12 +452,13 @@ mod tests {
             r.body
         );
         assert!(
-            r.body.contains("<title id=\"title\">Search · kōan</title>"),
+            r.body
+                .contains("<title id=\"title\">History · kōan</title>"),
             "{}",
             r.body
         );
         assert!(
-            r.body.contains(r#""url":"/search?q=moss""#),
+            r.body.contains(r#""url":"/history?page=1""#),
             "the address, without Datastar's own parameter: {}",
             r.body
         );

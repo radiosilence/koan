@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use koan_core::db::queries::{self, AlbumRow, TrackRow};
+use koan_core::db::queries::{self, TrackRow};
 
 use crate::ui::media::Cover;
 
@@ -19,19 +19,11 @@ impl Versions {
         Self(queries::album_file_versions(conn, album_ids).unwrap_or_default())
     }
 
-    pub(in crate::ui) fn of_albums(conn: &rusqlite::Connection, albums: &[AlbumRow]) -> Self {
-        Self::of(conn, &albums.iter().map(|a| a.id).collect::<Vec<_>>())
-    }
-
     pub(in crate::ui) fn of_tracks(conn: &rusqlite::Connection, tracks: &[TrackRow]) -> Self {
         let mut ids: Vec<i64> = tracks.iter().filter_map(|t| t.album_id).collect();
         ids.sort_unstable();
         ids.dedup();
         Self::of(conn, &ids)
-    }
-
-    pub(in crate::ui) fn extend(&mut self, other: Self) {
-        self.0.extend(other.0);
     }
 
     /// `album`'s cover at `size`.

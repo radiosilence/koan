@@ -5,11 +5,16 @@
 use askama::Template;
 use askamastar::get;
 
+use super::favourites::Favourites;
+use super::history::History;
+use super::playlists::Playlists;
+use super::recently_played::RecentlyPlayed;
+use super::tracks::Tracks;
 use super::{Body, Page, Refusal, Section};
 use crate::auth::AuthUser;
 use crate::html::Html;
 use crate::share::blocking;
-use crate::ui::{UiState, is_admin, paths};
+use crate::ui::{UiState, is_admin};
 
 pub(in crate::ui) mod caches;
 pub(in crate::ui) mod rescan;
@@ -25,13 +30,13 @@ struct LibraryPage {
 }
 
 impl LibraryPage {
-    fn lists(&self) -> [(&'static str, &'static str); 5] {
+    fn lists(&self) -> [(String, &'static str); 5] {
         [
-            (paths::playlists(), "Playlists"),
-            (paths::tracks(), "Tracks"),
-            (paths::recently_played(), "Recently played"),
-            (paths::favourites(), "Favourites"),
-            (paths::history(), "History"),
+            (Playlists::at().to_string(), "Playlists"),
+            (Tracks::at().to_string(), "Tracks"),
+            (RecentlyPlayed::at().to_string(), "Recently played"),
+            (Favourites::at().to_string(), "Favourites"),
+            (History::at().to_string(), "History"),
         ]
     }
 }

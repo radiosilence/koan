@@ -1,92 +1,74 @@
 //! A playlist, laid out like a record so its rows play and queue the same
 //! way: the account's own, or anyone's public one.
 
-use askama::Template;
-use axum::extract::Path;
+use askamastar::{Page, get, view};
+use axum::response::Result;
 use koan_core::db::queries::{self, PlaylistRow};
 use koan_kit_web as kit;
 
-use super::{Body, Page, Refusal, Section};
-use crate::auth::AuthUser;
-use crate::html::{Html, Render};
-use crate::share::{blocking, duration};
+use super::{Refusal, Section};
+use crate::covers::LARGE;
+use crate::share::duration;
+use crate::ui::cx::Cx;
+use crate::ui::frame::Frame;
+use crate::ui::media::Cover;
 use crate::ui::parts::count;
-use crate::ui::parts::covers::Versions;
-use crate::ui::parts::credit::Credits;
-use crate::ui::parts::heart::{self, Hearts};
-use crate::ui::parts::track::{Lead, Row, Rows};
-use crate::ui::{Logged, UiState, open};
+use crate::ui::parts::track::{Row, Rows};
 
-pub(in crate::ui) struct Playlist;
-
-#[derive(Template)]
-#[template(path = "playlist/page.html")]
-struct PlaylistPage<'a> {
-    list: &'a PlaylistRow,
-    cover: Option<String>,
-    sub: String,
-    rows: Html,
+#[get("/playlist/{id}")]
+pub(in crate::ui) struct Playlist {
+    id: i64,
 }
 
-impl PlaylistPage<'_> {
-    fn comment(&self) -> Option<&str> {
-        self.list.comment.as_deref().filter(|c| !c.is_empty())
+#[view("playlist/page.html")]
+pub(in crate::ui) struct PlaylistPage {
+    frame: Frame,
+    list: PlaylistRow,
+    /// Its first record's.
+    cover: Option<Cover>,
+    rows: Vec<Row>,
+}
+
+impl PlaylistPage {
+    /// Whose it is, how many tracks it has and how long they last.
+    fn detail(&self) -> String {
+        let owner = self.list.owner.clone().filter(|o| !o.is_empty());
+        let tracks = count(self.rows.len() as u64, "track", "tracks");
+        let length = duration(Some(self.list.duration_ms));
+        let said: Vec<String> = owner.into_iter().chain([tracks, length]).collect();
+        said.join(" · ")
     }
 
-    fn size(&self) -> u32 {
-        crate::covers::LARGE
+    fn comment(&self) -> Option<&str> {
+        self.list.comment.as_deref().filter(|c| !c.is_empty())
     }
 }
 
 impl Page for Playlist {
-    const SECTION: Section = Section::Playlists;
-    type Args = Path<i64>;
+    type Cx = Cx;
+    type View = PlaylistPage;
 
-    async fn body(s: &UiState, user: &AuthUser, Path(id): Path<i64>) -> Result<Body, Refusal> {
-        let (st, who) = (s.clone(), user.clone());
-        let (list, cover, n, rows) = blocking(move || {
-            let db = open(&st.pool)?;
-            let me = queries::auth::resolve_user(&db.conn, who.user_id).logged()?;
-            let Some(list) = queries::get_playlist(&db.conn, id)
-                .logged()?
-                .filter(|p| p.readable_by(me))
-            else {
-                return Some(Err(Refusal::NotFound));
+    async fn load(&self, cx: &Cx) -> Result<PlaylistPage> {
+        let id = self.id;
+        let read = cx.read(Section::Playlists, move |db, cx| {
+            let me = queries::auth::resolve_user(db, cx.user.user_id)?;
+            let Some(list) = queries::get_playlist(db, id)?.filter(|p| p.readable_by(me)) else {
+                return Ok(None);
             };
-            let tracks = queries::playlist_tracks(&db.conn, id).logged()?;
-            let versions = Versions::of_tracks(&db.conn, &tracks);
-            let credits = Credits::load(&db.conn, &tracks, &[]);
-            let hearts = Hearts::read(&db.conn, &who, heart::Kind::Song);
-            let rows = Rows {
-                versions: &versions,
-                credits: &credits,
-                hearts: hearts.as_ref(),
-            };
-            let html: Html = tracks
-                .iter()
-                .enumerate()
-                .map(|(i, t)| Row::new(t, Lead::Number(i + 1), &rows, true, true).html())
-                .collect();
-            let cover = tracks
-                .iter()
-                .find_map(|t| t.album_id)
-                .map(|a| versions.cover(a, crate::covers::LARGE).to_string());
-            Some(Ok((list, cover, tracks.len(), html)))
-        })
-        .await
-        .ok_or(Refusal::Unavailable)??;
-        let mut sub = Vec::new();
-        if let Some(owner) = list.owner.as_deref().filter(|o| !o.is_empty()) {
-            sub.push(owner.to_owned());
-        }
-        sub.push(count(n as u64, "track", "tracks"));
-        sub.push(duration(Some(list.duration_ms)));
-        let view = PlaylistPage {
-            list: &list,
+            let tracks = queries::playlist_tracks(db, id)?;
+            let rows = Rows::read(db, &cx.user, &tracks);
+            let first = tracks.iter().find_map(|t| t.album_id);
+            let cover = first.map(|a| rows.versions.cover(a, LARGE));
+            Ok(Some((list, cover, rows.numbered(tracks, 1))))
+        });
+        let found = read.await?;
+        let (list, cover, rows) =
+            found.ok_or_else(|| cx.refuse(Section::Playlists, Refusal::NotFound))?;
+        Ok(PlaylistPage {
+            frame: Frame::of(cx, Section::Playlists, list.name.as_str()),
+            list,
             cover,
-            sub: sub.join(" · "),
             rows,
-        };
-        Ok(Body::of(list.name.clone(), &view))
+        })
     }
 }

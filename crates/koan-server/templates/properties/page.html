@@ -1,9 +1,13 @@
 {#- A track's properties: its tags as the library holds them, the file on the server for an admin, and what each source says. -#}
-{%- import "parts/macros.html" as m -%}
-{% call m::kicker("Properties") %}{% endcall %}<h1 class="my-1 normal-case">{{ title }}</h1><p class="mt-0 mb-3.5 text-muted wrap-anywhere">{{ artist }}</p>
+{% extends "frame.html" %}
+{% import "parts/macros.html" as m %}
+{% block main %}
+{% call m::kicker("Properties") %}{% endcall %}<h1 class="my-1 normal-case">{{ track.row.title }}</h1><p class="mt-0 mb-3.5 text-muted wrap-anywhere">{{ track.credit }}</p>
 {%- if let Some(path) = path %}
-<h2 class="section-title">File on the server</h2>{{ kit::CopyField::new("File on the server", path, "Copy").copied("Copied") }}
+<h2 class="section-title">File on the server</h2>{{ kit::CopyField::new("File on the server", path.as_str(), "Copy").copied("Copied") }}
 {%- endif %}
-{%- for (heading, pairs) in lists %}
-<h2 class="section-title">{{ heading }}</h2>{{ pairs }}
+<h2 class="section-title">Track</h2>{{ track.tags()? }}
+{%- for source in track.sources %}
+<h2 class="section-title">{{ self.heading(source) }}</h2>{{ self.fields(source) }}
 {%- endfor %}
+{% endblock %}

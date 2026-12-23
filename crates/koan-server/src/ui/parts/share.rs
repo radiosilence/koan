@@ -2,30 +2,29 @@
 //! link anyone can open, shown in the page's share region with a button that
 //! copies it.
 
-use askama::Template;
-use axum::response::Response;
+use askamastar::view;
+use axum::http::StatusCode;
 use koan_core::helpers::ShareTarget;
 use koan_kit_web as kit;
 
 use crate::auth::AuthUser;
-use crate::html::{Html, Render};
 use crate::share::blocking;
-use crate::ui::{UiState, answer, may_edit, open};
+use crate::ui::{UiState, may_edit, open};
 
 /// The id of the region a page that shares shows the link in.
 pub(in crate::ui) const ID: &str = "share";
 
-/// The share region: empty, the link made, or why it could not be.
-#[derive(Template)]
-#[template(path = "parts/share.html")]
+/// The share region: empty, or with the link made.
+#[view("parts/share.html")]
 pub(in crate::ui) struct Shared {
-    result: Option<Result<String, String>>,
+    url: Option<String>,
 }
 
 impl Shared {
-    /// The region as a page draws it, before anything is shared.
-    pub(in crate::ui) fn empty() -> Html {
-        Self { result: None }.html()
+    /// The region as a page draws it, before anything is shared, for an
+    /// account that may.
+    pub(in crate::ui) fn region(user: &AuthUser) -> Option<Self> {
+        may_edit(user).then_some(Self { url: None })
     }
 
     fn id(&self) -> &'static str {
@@ -33,25 +32,27 @@ impl Shared {
     }
 }
 
-/// Make a share link and show it in the page's share region.
-pub(in crate::ui) async fn make(s: UiState, user: AuthUser, target: ShareTarget) -> Response {
-    let result = if may_edit(&user) {
-        blocking(move || {
-            let db = open(&s.pool)?;
-            let cfg = koan_core::config::Config::cached();
-            Some(
-                koan_core::helpers::create_native_share(&db, user.user_id, &cfg, &target, None)
-                    .map(|o| o.url)
-                    .map_err(|e| e.to_string()),
-            )
-        })
-        .await
-        .unwrap_or_else(|| Err("The library is unavailable.".into()))
-    } else {
-        Err("This account cannot make share links.".into())
-    };
-    answer([Shared {
-        result: Some(result),
+/// Makes a share link, and shows it in the page's share region.
+pub(in crate::ui) async fn make(
+    s: UiState,
+    user: AuthUser,
+    target: ShareTarget,
+) -> Result<Shared, (StatusCode, String)> {
+    if !may_edit(&user) {
+        let refused = "This account cannot make share links.";
+        return Err((StatusCode::FORBIDDEN, refused.into()));
     }
-    .html()])
+    let made = blocking(move || {
+        let db = open(&s.pool)?;
+        let cfg = koan_core::config::Config::cached();
+        let made = koan_core::helpers::create_native_share(&db, user.user_id, &cfg, &target, None);
+        Some(made.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())))
+    });
+    let unavailable = || "The library is unavailable.".to_owned();
+    let made = made
+        .await
+        .ok_or_else(|| (StatusCode::SERVICE_UNAVAILABLE, unavailable()))??;
+    Ok(Shared {
+        url: Some(made.url),
+    })
 }

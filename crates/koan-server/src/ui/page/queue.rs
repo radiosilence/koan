@@ -14,10 +14,7 @@ use super::{Body, Page, Refusal, Section};
 use crate::auth::AuthUser;
 use crate::html::{Html, Render};
 use crate::share::blocking;
-use crate::ui::parts::covers::Versions;
-use crate::ui::parts::credit::Credits;
-use crate::ui::parts::heart::{self, Hearts};
-use crate::ui::parts::track::{Lead, Row, Rows};
+use crate::ui::parts::track::{Lead, Rows};
 use crate::ui::parts::{Scrub, Transport};
 use crate::ui::{Logged, Sent, UiState, answer, flash_bad, open, paths};
 
@@ -104,19 +101,12 @@ pub(in crate::ui) async fn rows(
         let tracks = queries::tracks_by_ids(&db.conn, &unique).logged()?;
         let by_id: std::collections::HashMap<i64, &queries::TrackRow> =
             tracks.iter().map(|t| (t.id, t)).collect();
-        let versions = Versions::of_tracks(&db.conn, &tracks);
-        let credits = Credits::load(&db.conn, &tracks, &[]);
-        let hearts = Hearts::read(&db.conn, &user, heart::Kind::Song);
-        let rows = Rows {
-            versions: &versions,
-            credits: &credits,
-            hearts: hearts.as_ref(),
-        };
+        let rows = Rows::read(&db.conn, &user, &tracks);
         let html: Html = ids
             .iter()
             .enumerate()
-            .filter_map(|(i, id)| by_id.get(id).map(|t| (i, *t)))
-            .map(|(i, t)| Row::new(t, Lead::Queued(i), &rows, true, true).html())
+            .filter_map(|(i, id)| Some((i, (*by_id.get(id)?).clone())))
+            .map(|(i, t)| rows.row(t, Lead::Queued(i)).html())
             .collect();
         Some(
             List {

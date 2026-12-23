@@ -19,10 +19,7 @@ use super::{Body, Page, Refusal, Section};
 use crate::auth::AuthUser;
 use crate::html::{Html, Render};
 use crate::share::blocking;
-use crate::ui::parts::covers::Versions;
-use crate::ui::parts::credit::Credits;
-use crate::ui::parts::heart::{self, Hearts};
-use crate::ui::parts::track::{Lead, Row, Rows};
+use crate::ui::parts::track::{Lead, Rows};
 use crate::ui::{Logged, Sent, UiState, flash_bad, open, patch, paths, signals};
 
 /// Plays on one page.
@@ -77,19 +74,12 @@ fn list(s: &UiState, user: &AuthUser, page: u32, zone: FixedOffset) -> Option<Ht
     let more = plays.len() > PAGE as usize;
     plays.truncate(PAGE as usize);
     let tracks: Vec<_> = plays.iter().map(|r| r.track.clone()).collect();
-    let versions = Versions::of_tracks(&db.conn, &tracks);
-    let credits = Credits::load(&db.conn, &tracks, &[]);
-    let hearts = Hearts::read(&db.conn, user, heart::Kind::Song);
+    let rows = Rows::read(&db.conn, user, &tracks);
     drop(db);
-    let rows = Rows {
-        versions: &versions,
-        credits: &credits,
-        hearts: hearts.as_ref(),
-    };
     let now = Utc::now().with_timezone(&zone);
     let mut day = None;
     let drawn = plays
-        .iter()
+        .into_iter()
         .map(|p| {
             let at = zone.timestamp_opt(p.played_at, 0).single().unwrap_or(now);
             let heading = (day != Some(at.date_naive())).then(|| {
@@ -100,7 +90,7 @@ fn list(s: &UiState, user: &AuthUser, page: u32, zone: FixedOffset) -> Option<Ht
                 time: at.format("%H:%M").to_string(),
                 play: p.id,
             };
-            (heading, Row::new(&p.track, lead, &rows, true, true).html())
+            (heading, rows.row(p.track, lead).html())
         })
         .collect();
     Some(

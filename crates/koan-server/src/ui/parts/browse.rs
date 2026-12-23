@@ -7,13 +7,11 @@
 //!
 //! The shelves are filters here: `fav`, `recent` and `q` narrow a browser
 //! exactly as `koan_core::shelves` narrows a shelf, so a shelf page's section
-//! heading ([`shelf_browser`]) opens the listing its preview is the head of.
+//! heading ([`Browse::of_shelf`]) opens the listing its preview is the head of.
 
-use std::str::FromStr;
 use std::sync::{Arc, PoisonError};
 
-use askama::Template;
-use askamastar::view;
+use askamastar::{Address, view};
 use koan_core::db::connection::DbError;
 use koan_core::db::queries::{
     self, AlbumFilter, AlbumOrder, AlbumQuery, ArtistOrder, ArtistQuery, TrackFilter, TrackOrder,
@@ -23,9 +21,8 @@ use koan_kit_web as kit;
 use rusqlite::Connection;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::html::{Html, Render};
-use crate::ui::page::albums::Albums;
-use crate::ui::{Logged, UiState, paths};
+use crate::html::Html;
+use crate::ui::{Logged, UiState};
 
 /// How many genres the filter offers.
 const GENRES_OFFERED: u32 = 80;
@@ -54,21 +51,6 @@ pub(in crate::ui) enum Sort {
 }
 
 impl Sort {
-    const ALL: [Sort; 12] = [
-        Sort::Recent,
-        Sort::Title,
-        Sort::Artist,
-        Sort::Year,
-        Sort::YearAsc,
-        Sort::Random,
-        Sort::Name,
-        Sort::Albums,
-        Sort::Album,
-        Sort::Duration,
-        Sort::Played,
-        Sort::Best,
-    ];
-
     fn as_str(self) -> &'static str {
         match self {
             Sort::Recent => "recent",
@@ -86,7 +68,7 @@ impl Sort {
         }
     }
 
-    fn label(self, kind: Kind) -> &'static str {
+    fn label(self) -> &'static str {
         match self {
             Sort::Recent => "Recently added",
             Sort::Title => "Title",
@@ -96,19 +78,11 @@ impl Sort {
             Sort::Random => "Random",
             Sort::Name => "Name",
             Sort::Albums => "Most albums",
-            Sort::Album if kind == Kind::Tracks => "Album",
             Sort::Album => "Album",
             Sort::Duration => "Length",
             Sort::Played => "Last played",
             Sort::Best => "Best match",
         }
-    }
-}
-
-impl FromStr for Sort {
-    type Err = ();
-    fn from_str(s: &str) -> Result<Self, ()> {
-        Sort::ALL.into_iter().find(|v| v.as_str() == s).ok_or(())
     }
 }
 
@@ -137,57 +111,86 @@ impl Kind {
             Kind::Tracks => &[Sort::Artist, Sort::Title, Sort::Album, Sort::Duration],
         }
     }
-
-    fn route(self) -> &'static str {
-        match self {
-            Kind::Albums => paths::ALBUMS,
-            Kind::Artists => paths::ARTISTS,
-            Kind::Tracks => paths::TRACKS,
-        }
-    }
 }
 
-/// A browser's address. A value that does not parse, as a blank form field
-/// or an old link sends, is unset rather than an error, so one stale value
-/// costs only itself.
-#[derive(Deserialize, Default, Clone, Debug, PartialEq, Eq)]
-#[serde(default)]
+/// How a browser is narrowed and ordered: what its address says.
+#[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub(in crate::ui) struct Browse {
-    #[serde(deserialize_with = "lenient")]
     pub(in crate::ui) sort: Option<Sort>,
     /// Fixes a random order, so a reload or a link lands on the same shuffle.
-    #[serde(deserialize_with = "lenient")]
     pub(in crate::ui) seed: Option<i64>,
     /// The name filter: album title or artist name on the album browser, the
     /// artist's name on the artist browser.
     pub(in crate::ui) q: String,
-    #[serde(deserialize_with = "flag")]
     pub(in crate::ui) fav: bool,
     /// Played in the last `shelves::RECENT_DAYS`.
-    #[serde(deserialize_with = "flag")]
     pub(in crate::ui) recent: bool,
-    #[serde(deserialize_with = "flag")]
     pub(in crate::ui) lossless: bool,
     pub(in crate::ui) codec: String,
-    #[serde(deserialize_with = "lenient")]
     pub(in crate::ui) from: Option<i32>,
-    #[serde(deserialize_with = "lenient")]
     pub(in crate::ui) to: Option<i32>,
     pub(in crate::ui) genre: String,
-    /// The track browser's page, from 0.
-    #[serde(deserialize_with = "lenient_page")]
-    pub(in crate::ui) page: u32,
 }
 
-/// A value, or none where it is blank or does not parse.
-fn lenient<'de, D: Deserializer<'de>, T: FromStr>(d: D) -> Result<Option<T>, D::Error> {
-    let s = String::deserialize(d)?;
-    Ok(s.trim().parse().ok())
-}
+/// The address of a page that lists by a [`Browse`], and what more it says.
+macro_rules! browser {
+    ($(#[$doc:meta])* $name:ident at $path:tt $(, $more:ident: $of:ty)?) => {
+        $(#[$doc])*
+        #[askamastar::get($path)]
+        pub(in crate::ui) struct $name {
+            sort: Option<$crate::ui::parts::browse::Sort>,
+            seed: Option<i64>,
+            q: String,
+            #[serde(deserialize_with = "crate::ui::parts::browse::flag")]
+            fav: bool,
+            #[serde(deserialize_with = "crate::ui::parts::browse::flag")]
+            recent: bool,
+            #[serde(deserialize_with = "crate::ui::parts::browse::flag")]
+            lossless: bool,
+            codec: String,
+            from: Option<i32>,
+            to: Option<i32>,
+            genre: String,
+            $($more: $of,)?
+        }
 
-fn lenient_page<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
-    lenient(d).map(Option::unwrap_or_default)
+        impl From<$name> for $crate::ui::parts::browse::Browse {
+            fn from(at: $name) -> Self {
+                Self {
+                    sort: at.sort,
+                    seed: at.seed,
+                    q: at.q,
+                    fav: at.fav,
+                    recent: at.recent,
+                    lossless: at.lossless,
+                    codec: at.codec,
+                    from: at.from,
+                    to: at.to,
+                    genre: at.genre,
+                }
+            }
+        }
+
+        impl From<$crate::ui::parts::browse::Browse> for $name {
+            fn from(by: $crate::ui::parts::browse::Browse) -> Self {
+                Self {
+                    sort: by.sort,
+                    seed: by.seed,
+                    q: by.q,
+                    fav: by.fav,
+                    recent: by.recent,
+                    lossless: by.lossless,
+                    codec: by.codec,
+                    from: by.from,
+                    to: by.to,
+                    genre: by.genre,
+                    $($more: Default::default(),)?
+                }
+            }
+        }
+    };
 }
+pub(in crate::ui) use browser;
 
 /// A checkbox: on when sent with any value but a blank or `0`.
 pub(in crate::ui) fn flag<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
@@ -200,6 +203,28 @@ fn set(s: &str) -> Option<&str> {
 }
 
 impl Browse {
+    /// The listing that `shelf`'s preview of `kind` is the head of: the shelf
+    /// as the filter, and its order as the sort.
+    pub(in crate::ui) fn of_shelf(shelf: Shelf, kind: Kind) -> Self {
+        let mut by = Self {
+            sort: Some(match (shelf, kind) {
+                (Shelf::Recent, _) => Sort::Played,
+                (Shelf::Search(_), _) => Sort::Best,
+                (_, Kind::Artists) => Sort::Name,
+                _ => Sort::Artist,
+            }),
+            ..Self::default()
+        };
+        match shelf {
+            Shelf::Favourites => by.fav = true,
+            Shelf::Recent => by.recent = true,
+            Shelf::Search(q) => by.q = q.into(),
+            // The web UI downloads nothing, so it has no such shelves to link from.
+            Shelf::Downloaded | Shelf::Saved => {}
+        }
+        by
+    }
+
     /// A seed for a random order that arrived without one.
     pub(in crate::ui) fn seeded(mut self) -> Self {
         if self.sort == Some(Sort::Random) && self.seed.is_none() {
@@ -346,75 +371,6 @@ impl Browse {
         .filter(|on| *on)
         .count()
     }
-
-    /// The query string for this state, unset values left out.
-    /// Percent-encoded throughout, so it is safe inside an attribute.
-    pub(in crate::ui) fn query(&self) -> String {
-        let mut q = form_urlencoded::Serializer::new(String::new());
-        let seed = self.seed.map(|s| s.to_string());
-        let from = self.from.map(|y| y.to_string());
-        let to = self.to.map(|y| y.to_string());
-        let on = |b: bool| b.then_some("1");
-        for (k, v) in [
-            ("sort", self.sort.map(Sort::as_str)),
-            ("seed", seed.as_deref()),
-            ("q", set(&self.q)),
-            ("fav", on(self.fav)),
-            ("recent", on(self.recent)),
-            ("lossless", on(self.lossless)),
-            ("codec", set(&self.codec)),
-            ("from", from.as_deref()),
-            ("to", to.as_deref()),
-            ("genre", set(&self.genre)),
-        ] {
-            if let Some(v) = v {
-                q.append_pair(k, v);
-            }
-        }
-        q.finish()
-    }
-
-    /// This listing's address at track page `page`.
-    pub(in crate::ui) fn at_page(&self, page: u32) -> String {
-        let mut q = self.query();
-        if page > 0 {
-            if !q.is_empty() {
-                q.push('&');
-            }
-            q.push_str(&format!("page={page}"));
-        }
-        paths::browser(paths::TRACKS, &q)
-    }
-}
-
-/// Where a shelf section's heading goes: the browser for `kind` with the
-/// shelf as its filter and the shelf's order as its sort, so the listing it
-/// opens is the one the preview was the head of.
-pub(in crate::ui) fn shelf_browser(shelf: Shelf, kind: Kind) -> String {
-    let mut b = Browse::default();
-    let sort = match (shelf, kind) {
-        (Shelf::Recent, _) => Sort::Played,
-        (Shelf::Search(_), _) => Sort::Best,
-        (Shelf::Favourites | Shelf::Downloaded | Shelf::Saved, Kind::Artists) => Sort::Name,
-        (Shelf::Favourites | Shelf::Downloaded | Shelf::Saved, _) => Sort::Artist,
-    };
-    match shelf {
-        Shelf::Favourites => b.fav = true,
-        Shelf::Recent => b.recent = true,
-        Shelf::Search(q) => b.q = q.into(),
-        // The web UI downloads nothing, so it has no such shelves to link from.
-        Shelf::Downloaded | Shelf::Saved => {}
-    }
-    if kind == Kind::Albums {
-        return Albums::at()
-            .sort(Some(sort))
-            .fav(b.fav)
-            .recent(b.recent)
-            .q(b.q)
-            .to_string();
-    }
-    b.sort = Some(sort);
-    paths::browser(kind.route(), &b.query())
 }
 
 /// The codecs and genres the filters offer.
@@ -449,35 +405,38 @@ pub(in crate::ui) fn options(s: &UiState, conn: &Connection) -> Options {
 /// place as it changes; without script, an ordinary GET.
 #[view("parts/toolbar.html")]
 pub(in crate::ui) struct Toolbar {
-    pub(in crate::ui) browse: Browse,
-    pub(in crate::ui) kind: Kind,
-    pub(in crate::ui) options: Options,
+    browse: Browse,
+    kind: Kind,
+    options: Options,
     /// The attributes of the page's form.
-    pub(in crate::ui) form: Html,
+    form: Html,
     /// The page with nothing asked of it.
-    pub(in crate::ui) reset: String,
+    reset: String,
     /// The address of a fresh shuffle, in a random order.
-    pub(in crate::ui) reshuffle: Option<String>,
+    reshuffle: Option<String>,
 }
 
 impl Toolbar {
-    /// On a page the kit's navigation loads in place.
-    pub(in crate::ui) fn of(b: &Browse, kind: Kind, options: &Options) -> Html {
-        #[derive(Template)]
-        #[template(source = "{{ form.attrs() }}", ext = "html")]
-        struct Attributes {
-            form: kit::Form<'static>,
-        }
-        let form = kit::Form::get(paths::browser(kind.route(), "")).live();
+    /// Over the listing at `A`.
+    pub(in crate::ui) fn of<A: Address + From<Browse>>(
+        browse: Browse,
+        kind: Kind,
+        options: Options,
+    ) -> Self {
+        let plain = A::from(Browse::default());
+        let reshuffled = || Browse {
+            seed: None,
+            ..browse.clone()
+        };
         Self {
-            browse: b.clone(),
+            form: plain.live_form(),
+            reset: plain.to_string(),
+            reshuffle: (browse.sort(kind) == Sort::Random)
+                .then(|| A::from(reshuffled()).to_string()),
+            browse,
             kind,
-            options: options.clone(),
-            form: Attributes { form }.html(),
-            reset: paths::browser(kind.route(), ""),
-            reshuffle: None,
+            options,
         }
-        .html()
     }
 
     /// The phone's disclosure: "sort · filter", and how many filters are on.
@@ -498,7 +457,7 @@ impl Toolbar {
         }
         let kind = self.kind;
         kit::Select::new("sort")
-            .options(sorts.into_iter().map(|s| (s.as_str(), s.label(kind))))
+            .options(sorts.into_iter().map(|s| (s.as_str(), s.label())))
             .selected(self.browse.sort(kind).as_str())
             .compact()
     }
@@ -610,114 +569,92 @@ impl Toolbar {
 mod tests {
     use super::*;
 
-    fn browse(q: &str) -> Browse {
-        askama_datastar::View::<Browse>::of(&format!("/albums?{q}")).0
-    }
-
     #[test]
-    fn blank_fields_are_unset_and_the_query_round_trips() {
-        let b =
-            browse("sort=year&q=+aphex+&fav=&lossless=1&codec=&from=1990&to=&genre=Drum+%26+Bass");
+    fn blank_fields_are_unset() {
+        let b = Browse {
+            sort: Some(Sort::Year),
+            q: " aphex ".into(),
+            lossless: true,
+            codec: " ".into(),
+            from: Some(1990),
+            genre: "Drum & Bass".into(),
+            ..Browse::default()
+        };
         let q = b.albums(0, 0);
         assert_eq!(q.search, Some("aphex"));
         assert_eq!(b.artists(0, 0).search, Some("aphex"));
         assert_eq!(q.order, AlbumOrder::YearDesc);
-        assert_eq!(
-            browse("sort=year-asc").albums(0, 0).order,
-            AlbumOrder::YearAsc
-        );
         assert!(q.favourites_of.is_none() && q.filter.lossless);
         assert_eq!(
             (q.filter.codec, q.filter.year_from, q.filter.year_to),
             (None, Some(1990), None)
         );
         assert_eq!(q.filter.genre, Some("Drum & Bass"));
-        assert_eq!(
-            b.query(),
-            "sort=year&q=aphex&lossless=1&from=1990&genre=Drum+%26+Bass"
-        );
         assert_eq!(b.active(), 4);
     }
 
     #[test]
-    fn a_value_that_does_not_parse_costs_only_itself() {
-        let b = browse("sort=nonsense&from=19x0&q=moss&fav=1");
-        assert_eq!(b.sort, None);
-        assert_eq!(b.from, None);
-        assert_eq!(b.q, "moss");
-        assert!(b.fav);
-        assert_eq!(
-            browse("sort=played").albums(0, 0).order,
-            AlbumOrder::RecentlyAdded,
-            "last played only while the recent filter is on"
-        );
+    fn last_played_is_an_order_only_while_the_recent_filter_is_on() {
+        let mut b = Browse {
+            sort: Some(Sort::Played),
+            ..Browse::default()
+        };
+        assert_eq!(b.albums(0, 0).order, AlbumOrder::RecentlyAdded);
+        b.recent = true;
+        assert_eq!(b.albums(0, 0).order, AlbumOrder::LastPlayed);
     }
 
     /// A shelf's heading opens its own listing: the same narrowing, the same
     /// order. The counts and rows matching follow from that; the pages' tests
     /// check them against a library.
     #[test]
-    fn a_shelf_heading_links_to_its_shelfs_listing() {
+    fn a_shelfs_listing_is_the_shelf() {
         let (user, now) = (7, 1_800_000_000);
         for shelf in [Shelf::Favourites, Shelf::Recent, Shelf::Search("moss")] {
-            let open = |kind: Kind| {
-                let link = shelf_browser(shelf, kind);
-                assert!(
-                    link.trim_start_matches('/')
-                        .starts_with(kind.route().trim_start_matches('/')),
-                    "{link}"
-                );
-                browse(link.split_once('?').unwrap().1)
-            };
-            let (want, got) = (shelf.albums(user, now), open(Kind::Albums));
-            let got = got.albums(user, now);
+            let open = |kind| Browse::of_shelf(shelf, kind);
+            let (want, by) = (shelf.albums(user, now), open(Kind::Albums));
+            let got = by.albums(user, now);
             assert_eq!(
                 (got.order, got.favourites_of, got.played, got.search),
                 (want.order, want.favourites_of, want.played, want.search),
                 "{shelf:?} albums"
             );
-            let (want, got) = (shelf.artists(user, now), open(Kind::Artists));
-            let got = got.artists(user, now);
+            let (want, by) = (shelf.artists(user, now), open(Kind::Artists));
+            let got = by.artists(user, now);
             assert_eq!(
                 (got.order, got.favourites_of, got.played, got.search),
                 (want.order, want.favourites_of, want.played, want.search),
                 "{shelf:?} artists"
             );
-            let (want, got) = (
-                shelf.tracks(user, now),
-                open(Kind::Tracks).tracks(user, now),
-            );
+            let (want, by) = (shelf.tracks(user, now), open(Kind::Tracks));
+            let got = by.tracks(user, now);
+            assert_eq!((got.order, got.descending), (want.order, want.descending));
             assert_eq!(
                 (
-                    got.order,
-                    got.descending,
                     got.filter.favourites_of,
-                    got.filter.played
+                    got.filter.played,
+                    got.filter.search
                 ),
                 (
-                    want.order,
-                    want.descending,
                     want.filter.favourites_of,
-                    want.filter.played
+                    want.filter.played,
+                    want.filter.search
                 ),
                 "{shelf:?} tracks"
             );
-            assert_eq!(got.filter.search, want.filter.search);
         }
     }
 
     #[test]
-    fn a_random_order_keeps_its_seed_and_hostile_values_stay_encoded() {
-        let b = browse("sort=random").seeded();
+    fn a_random_order_keeps_its_seed() {
+        let b = Browse {
+            sort: Some(Sort::Random),
+            ..Browse::default()
+        }
+        .seeded();
         let seed = b.seed.unwrap();
         assert_eq!(b.albums(0, 0).order, AlbumOrder::Random(seed));
-        assert!(b.query().contains(&format!("seed={seed}")));
-        let evil = browse("genre=%27%29%3Balert(1)%2F%2F%22%3E%3C");
-        let q = evil.query();
-        assert!(
-            !q.contains('\'') && !q.contains('"') && !q.contains('<'),
-            "{q}"
-        );
+        assert_eq!(b.clone().seeded().seed, Some(seed));
     }
 }
 
@@ -742,6 +679,11 @@ mod page_tests {
         assert!(r.body.contains("<option value=\"title\" selected>"));
         assert!(r.body.contains("name=\"lossless\" value=\"true\" checked"));
         assert!(r.body.contains("sort · filter · 1"), "{}", r.body);
+
+        // A value that does not parse costs only itself.
+        let r = page("/albums?sort=nonsense&from=19x0&q=moist").await;
+        assert!(r.body.contains("sort · filter · 1"), "{}", r.body);
+        assert!(r.body.contains("Hymn &#60;to&#62; Moisture"));
 
         let r = page("/albums?codec=MP3").await;
         assert!(r.body.contains("No albums match."));
@@ -805,9 +747,9 @@ mod page_tests {
             .next()
             .unwrap()
             .replace("&#38;", "&");
-        assert!(link.starts_with("tracks?"), "{link}");
+        assert!(link.starts_with("/tracks?"), "{link}");
 
-        let browser = send(&f.app, get(&format!("/{link}"))).await.body;
+        let browser = send(&f.app, get(&link)).await.body;
         assert!(browser.contains("12 tracks"), "the count the heading gave");
         assert_eq!(
             row_ids(&browser)[..10],

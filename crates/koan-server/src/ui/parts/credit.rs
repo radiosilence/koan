@@ -4,13 +4,11 @@
 
 use std::collections::HashMap;
 
-use askama::Template;
 use askamastar::view;
 use koan_core::db::queries::TrackRow;
 use koan_core::db::queries::batch::CreditsOf;
 use koan_core::helpers::{CreditPart, ListCredits, RowCredits, credits_by_id, record_credit};
 
-use crate::html::{Html, Render};
 use crate::ui::page::album::Album;
 use crate::ui::page::artist::Artist;
 
@@ -74,7 +72,7 @@ impl Credits {
 /// as beside a tile's own link.
 #[view("parts/credit.html")]
 pub(in crate::ui) struct Credit {
-    parts: Vec<CreditPart>,
+    pub(super) parts: Vec<CreditPart>,
     quiet: bool,
 }
 
@@ -91,18 +89,17 @@ impl Credit {
     }
 }
 
-/// A name linked to its page, or the name alone where the row has no id for
-/// it.
-#[derive(Template)]
-#[template(path = "parts/link.html")]
-pub(in crate::ui) struct Link<'a> {
+/// A record's name linked to its page, or the name alone where the row has no
+/// id for it.
+#[view("parts/link.html")]
+pub(in crate::ui) struct Link {
     album: Option<i64>,
-    name: &'a str,
+    name: String,
 }
 
-impl<'a> Link<'a> {
-    pub(in crate::ui) fn album(id: Option<i64>, name: &'a str) -> Html {
-        Self { album: id, name }.html()
+impl Link {
+    pub(in crate::ui) fn album(id: Option<i64>, name: String) -> Self {
+        Self { album: id, name }
     }
 }
 

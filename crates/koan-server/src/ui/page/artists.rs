@@ -1,30 +1,29 @@
 //! Artists: every artist the filters let through, in their order.
 
-use askama::Template;
-use askama_datastar::View;
-use askamastar::get;
+use askamastar::{Page, view};
+use axum::response::Result;
 use koan_core::db::queries::{self, ArtistRow};
 use koan_core::shelves;
 use koan_kit_web as kit;
 
+use super::Section;
 use super::artist::Artist;
-use super::{Body, Page, Refusal, Section};
-use crate::auth::AuthUser;
-use crate::html::Html;
-use crate::share::blocking;
-use crate::ui::parts::browse::{self, Browse, Kind, Toolbar};
+use crate::ui::cx::Cx;
+use crate::ui::frame::Frame;
+use crate::ui::parts::browse::{self, Browse, Kind, Toolbar, browser};
 use crate::ui::parts::count;
-use crate::ui::{Logged, UiState, open};
 
-#[get("/artists")]
-pub(in crate::ui) struct Artists;
+browser! {
+    /// The artists, as a [`Browse`] narrows and orders them.
+    Artists at "/artists"
+}
 
-#[derive(Template)]
-#[template(path = "artists/page.html")]
-struct ArtistsPage {
-    artists: Vec<ArtistRow>,
+#[view("artists/page.html")]
+pub(in crate::ui) struct ArtistsPage {
+    frame: Frame,
     filtered: bool,
-    toolbar: Html,
+    toolbar: Toolbar,
+    artists: Vec<ArtistRow>,
 }
 
 impl ArtistsPage {
@@ -34,24 +33,22 @@ impl ArtistsPage {
 }
 
 impl Page for Artists {
-    const SECTION: Section = Section::Artists;
-    type Args = View<Browse>;
+    type Cx = Cx;
+    type View = ArtistsPage;
 
-    async fn body(s: &UiState, user: &AuthUser, View(b): View<Browse>) -> Result<Body, Refusal> {
-        let (st, bb, id) = (s.clone(), b.clone(), user.user_id);
-        let (artists, options) = blocking(move || {
-            let db = open(&st.pool)?;
-            let artists =
-                queries::list_artists(&db.conn, &bb.artists(id, shelves::now())).logged()?;
-            Some((artists, browse::options(&st, &db.conn)))
-        })
-        .await
-        .ok_or(Refusal::Unavailable)?;
-        let view = ArtistsPage {
-            filtered: b.filtered(),
-            toolbar: Toolbar::of(&b, Kind::Artists, &options),
+    async fn load(&self, cx: &Cx) -> Result<ArtistsPage> {
+        let browse = Browse::from(self.clone());
+        let by = browse.clone();
+        let read = cx.read(Section::Artists, move |db, cx| {
+            let artists = queries::list_artists(db, &by.artists(cx.user.user_id, shelves::now()))?;
+            Ok((artists, browse::options(&cx.ui, db)))
+        });
+        let (artists, options) = read.await?;
+        Ok(ArtistsPage {
+            frame: Frame::of(cx, Section::Artists, "Artists"),
+            filtered: browse.filtered(),
+            toolbar: Toolbar::of::<Self>(browse, Kind::Artists, options),
             artists,
-        };
-        Ok(Body::of("Artists", &view))
+        })
     }
 }

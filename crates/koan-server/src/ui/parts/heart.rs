@@ -8,8 +8,7 @@
 
 use std::collections::HashSet;
 
-use askama::Template;
-use askamastar::post;
+use askamastar::{post, view};
 use axum::Extension;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -123,8 +122,7 @@ fn key(kind: Kind, id: i64) -> String {
 /// row's own heart is in its menu: a mark, not a button. The stylesheet shows
 /// it while the row's hidden heart is pressed, so it follows a toggle made
 /// from the menu.
-#[derive(Template)]
-#[template(path = "parts/mark.html")]
+#[view("parts/mark.html")]
 pub(in crate::ui) struct Mark;
 
 /// Makes one thing a favourite, or with `on` false no longer one.

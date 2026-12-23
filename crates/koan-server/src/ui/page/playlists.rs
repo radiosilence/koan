@@ -1,30 +1,27 @@
 //! Playlists: the account's own and anyone's public ones.
 
-use askama::Template;
-use askamastar::get;
+use askamastar::{Page, get, view};
+use axum::response::Result;
 use koan_core::db::queries::{self, PlaylistRow};
 use koan_kit_web as kit;
 
-use super::{Body, Page, Refusal, Section};
-use crate::auth::AuthUser;
-use crate::share::{blocking, duration};
+use super::Section;
+use super::playlist::Playlist;
+use crate::share::duration;
+use crate::ui::cx::Cx;
+use crate::ui::frame::Frame;
 use crate::ui::parts::count;
-use crate::ui::{Logged, UiState, open, paths};
 
 #[get("/playlists")]
 pub(in crate::ui) struct Playlists;
 
-#[derive(Template)]
-#[template(path = "playlists/page.html")]
-struct PlaylistsPage {
+#[view("playlists/page.html")]
+pub(in crate::ui) struct PlaylistsPage {
+    frame: Frame,
     lists: Vec<PlaylistRow>,
 }
 
 impl PlaylistsPage {
-    fn href(&self, p: &PlaylistRow) -> String {
-        paths::playlist(p.id)
-    }
-
     fn detail(&self, p: &PlaylistRow) -> String {
         format!(
             "{} · {}",
@@ -35,15 +32,17 @@ impl PlaylistsPage {
 }
 
 impl Page for Playlists {
-    const SECTION: Section = Section::Playlists;
-    type Args = ();
+    type Cx = Cx;
+    type View = PlaylistsPage;
 
-    async fn body(s: &UiState, user: &AuthUser, (): ()) -> Result<Body, Refusal> {
-        let (st, id) = (s.clone(), user.user_id);
-        let lists = blocking(move || queries::list_playlists(&open(&st.pool)?.conn, id).logged())
-            .await
-            .ok_or(Refusal::Unavailable)?;
-        Ok(Body::of("Playlists", &PlaylistsPage { lists }))
+    async fn load(&self, cx: &Cx) -> Result<PlaylistsPage> {
+        let read = cx.read(Section::Playlists, |db, cx| {
+            queries::list_playlists(db, cx.user.user_id)
+        });
+        Ok(PlaylistsPage {
+            lists: read.await?,
+            frame: Frame::of(cx, Section::Playlists, "Playlists"),
+        })
     }
 }
 

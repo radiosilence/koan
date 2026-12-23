@@ -3,25 +3,60 @@
 //! the row's data attributes, each address among them written here, so the
 //! script formats none.
 
-use askama::Template;
+use askamastar::view;
 use koan_core::db::queries::TrackRow;
 use koan_core::helpers::credit_text;
 use koan_kit_web as kit;
+use rusqlite::Connection;
 
 use super::covers::Versions;
 use super::credit::{Credit, Credits, Link};
-use super::heart::{Heart, Hearts};
-use crate::html::{Html, Render};
+use super::heart::{Heart, Hearts, Kind, Mark};
+use crate::auth::AuthUser;
 use crate::ui::media::{Audio, Cover};
-use crate::ui::page::album::Album;
+use crate::ui::page::album::{Album, ShareTrack};
 use crate::ui::page::properties::Properties;
-use crate::ui::paths;
 
-/// What a page read once for all its rows: covers, credits and hearts.
-pub(in crate::ui) struct Rows<'a> {
-    pub(in crate::ui) versions: &'a Versions,
-    pub(in crate::ui) credits: &'a Credits,
-    pub(in crate::ui) hearts: Option<&'a Hearts>,
+/// What a page reads once for all its rows: covers, credits and hearts.
+pub(in crate::ui) struct Rows {
+    pub(in crate::ui) versions: Versions,
+    pub(in crate::ui) credits: Credits,
+    hearts: Option<Hearts>,
+}
+
+impl Rows {
+    pub(in crate::ui) fn read(conn: &Connection, user: &AuthUser, tracks: &[TrackRow]) -> Self {
+        Self {
+            versions: Versions::of_tracks(conn, tracks),
+            credits: Credits::load(conn, tracks, &[]),
+            hearts: Hearts::read(conn, user, Kind::Song),
+        }
+    }
+
+    /// The row for `t`, with its credit and record under the title.
+    pub(in crate::ui) fn row(&self, t: TrackRow, lead: Lead) -> Row {
+        Row {
+            lead,
+            cover: t
+                .album_id
+                .map(|a| self.versions.cover(a, crate::covers::LARGE)),
+            credit: Credit::links(self.credits.track(&t)),
+            credited: true,
+            album: (!t.album_title.is_empty())
+                .then(|| Link::album(t.album_id, t.album_title.clone())),
+            heart: self.hearts.as_ref().map(|h| h.of(t.id)),
+            shared: false,
+            t,
+        }
+    }
+
+    /// `tracks` in their order, numbered from `first`.
+    pub(in crate::ui) fn numbered(&self, tracks: Vec<TrackRow>, first: usize) -> Vec<Row> {
+        let numbered = tracks.into_iter().zip(first..);
+        numbered
+            .map(|(t, n)| self.row(t, Lead::Number(n)))
+            .collect()
+    }
 }
 
 /// What leads a row.
@@ -35,62 +70,47 @@ pub(in crate::ui) enum Lead {
 }
 
 /// One track's row.
-#[derive(Template)]
-#[template(path = "parts/track.html")]
-pub(in crate::ui) struct Row<'a> {
-    t: &'a TrackRow,
+#[view("parts/track.html")]
+pub(in crate::ui) struct Row {
+    t: TrackRow,
     lead: Lead,
     cover: Option<Cover>,
-    /// The credit as text, for the player's now-playing metadata.
-    artist: String,
-    /// The credit for the player's Now Playing, as `credit::for_player`
-    /// writes it, where it is more than one name.
-    credit: Option<String>,
-    /// The credit and record under the title.
-    sub: Html,
+    credit: Credit,
+    /// Whether the credit is under the title, and the record there, if any.
+    credited: bool,
+    album: Option<Link>,
     heart: Option<Heart>,
-    /// Share this track: its album, cued to it.
-    share: Option<String>,
+    /// Whether it has a button sharing it: its album, cued to it.
+    shared: bool,
 }
 
-impl<'a> Row<'a> {
-    /// `artist` and `album` choose what the line under the title names.
-    pub(in crate::ui) fn new(
-        t: &'a TrackRow,
-        lead: Lead,
-        rows: &Rows,
-        artist: bool,
-        album: bool,
-    ) -> Self {
-        let parts = rows.credits.track(t);
-        Self {
-            t,
-            lead,
-            cover: t
-                .album_id
-                .map(|a| rows.versions.cover(a, crate::covers::LARGE)),
-            artist: credit_text(&parts),
-            credit: (parts.len() > 1 || parts.iter().any(|p| p.artist_id.is_some()))
-                .then(|| super::credit::for_player(&parts)),
-            sub: Sub {
-                artist: artist.then(|| Credit::links(parts).html()),
-                album: (album && !t.album_title.is_empty())
-                    .then(|| Link::album(t.album_id, &t.album_title)),
-            }
-            .html(),
-            heart: rows.hearts.map(|h| h.of(t.id)),
-            share: None,
-        }
+impl Row {
+    /// On its record's own page: the credit only where it is not the
+    /// record's.
+    pub(in crate::ui) fn on_its_record(mut self, credited: bool) -> Self {
+        self.credited = credited;
+        self.album = None;
+        self
     }
 
     /// With a button sharing it, where the account may share and the page
     /// has the region to show the link in.
-    pub(in crate::ui) fn shared(mut self) -> Self {
-        self.share = self
-            .t
-            .album_id
-            .map(|a| paths::album_share(a, Some(self.t.id)));
+    pub(in crate::ui) fn shared(mut self, shared: bool) -> Self {
+        self.shared = shared;
         self
+    }
+
+    /// The credit as text, for the player's now-playing metadata.
+    fn text(&self) -> String {
+        credit_text(&self.credit.parts)
+    }
+
+    /// The credit for the player's Now Playing, where it is more than one
+    /// name.
+    fn for_player(&self) -> Option<String> {
+        let parts = &self.credit.parts;
+        (parts.len() > 1 || parts.iter().any(|p| p.artist_id.is_some()))
+            .then(|| super::credit::for_player(parts))
     }
 
     fn duration(&self) -> String {
@@ -104,13 +124,13 @@ impl<'a> Row<'a> {
         }
     }
 
-    fn share_button(&self) -> Option<kit::Button<'static>> {
-        let url = self.share.clone()?;
+    fn share(&self) -> Option<kit::Button<'static>> {
+        let album = self.t.album_id.filter(|_| self.shared)?;
         Some(
             kit::Button::quiet("Share this track")
                 .icon_only(crate::icon::EXPORT)
                 .data("share", "track")
-                .post(url),
+                .post(ShareTrack::at(album, self.t.id)),
         )
     }
 
@@ -133,23 +153,6 @@ impl<'a> Row<'a> {
             .data("act", "menu")
             .attr("aria-haspopup", "menu")
     }
-
-    fn mark_html(&self) -> Html {
-        if self.heart.is_some_and(|h| h.on) {
-            super::heart::Mark.html()
-        } else {
-            Html::default()
-        }
-    }
-}
-
-/// A row's subtitle: its artist credit, where given, and its album, where
-/// asked for, each named part linked to its page.
-#[derive(Template)]
-#[template(path = "parts/sub.html")]
-struct Sub {
-    artist: Option<Html>,
-    album: Option<Html>,
 }
 
 #[cfg(test)]

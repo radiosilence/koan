@@ -7,19 +7,10 @@
 
 // Pages
 pub(crate) const HOME: &str = "/";
-pub(crate) const ALBUMS: &str = "/albums";
 pub(crate) const ALBUM: &str = "/album/{id}";
-pub(crate) const ARTISTS: &str = "/artists";
 pub(crate) const ARTIST: &str = "/artist/{id}";
-pub(crate) const TRACKS: &str = "/tracks";
-pub(crate) const PROPERTIES: &str = "/track/{id}/properties";
-pub(crate) const PLAYLISTS: &str = "/playlists";
-pub(crate) const PLAYLIST: &str = "/playlist/{id}";
-pub(crate) const SEARCH: &str = "/search";
 pub(crate) const QUEUE: &str = "/queue";
 pub(crate) const LIBRARY: &str = "/library";
-pub(crate) const RECENTLY_PLAYED: &str = "/recent";
-pub(crate) const FAVOURITES: &str = "/favourites";
 pub(crate) const HISTORY: &str = "/history";
 pub(crate) const ACCOUNT: &str = "/account";
 pub(crate) const USERS: &str = "/users";
@@ -34,8 +25,6 @@ pub(crate) const OLD_KEYS: &str = "/keys";
 pub(crate) const LIVE: &str = "/ui/live";
 
 // Actions
-pub(crate) const ALBUM_SHARE: &str = "/album/{id}/share";
-pub(crate) const ARTIST_SHARE: &str = "/artist/{id}/share";
 pub(crate) const QUEUE_ROWS: &str = "/queue/rows";
 pub(crate) const HISTORY_FORGET: &str = "/history/forget";
 pub(crate) const RESCAN: &str = "/library/scan";
@@ -126,33 +115,8 @@ fn query<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
     q.finish()
 }
 
-/// A browser with `query`, a `Browse` written out.
-pub(crate) fn browser(route: &str, query: &str) -> String {
-    with_query(route, query)
-}
 pub(crate) fn picture(id: i64) -> String {
     fill(PICTURE, id)
-}
-pub(crate) fn tracks() -> &'static str {
-    rel(TRACKS)
-}
-pub(crate) fn playlists() -> &'static str {
-    rel(PLAYLISTS)
-}
-pub(crate) fn playlist(id: i64) -> String {
-    fill(PLAYLIST, id)
-}
-pub(crate) fn search() -> &'static str {
-    rel(SEARCH)
-}
-pub(crate) fn recently_played() -> &'static str {
-    rel(RECENTLY_PLAYED)
-}
-pub(crate) fn favourites() -> &'static str {
-    rel(FAVOURITES)
-}
-pub(crate) fn history() -> &'static str {
-    rel(HISTORY)
 }
 pub(crate) fn history_page(page: u32) -> String {
     if page == 0 {
@@ -171,19 +135,6 @@ pub(crate) fn scrobbling() -> &'static str {
     rel(SCROBBLING)
 }
 
-pub(crate) fn album_share(album: i64, track: Option<i64>) -> String {
-    match track {
-        None => fill(ALBUM_SHARE, album),
-        Some(t) => format!(
-            "{}?{}",
-            fill(ALBUM_SHARE, album),
-            query([("track", t.to_string().as_str())])
-        ),
-    }
-}
-pub(crate) fn artist_share(artist: i64) -> String {
-    fill(ARTIST_SHARE, artist)
-}
 pub(crate) fn queue_rows() -> &'static str {
     rel(QUEUE_ROWS)
 }
@@ -323,21 +274,10 @@ mod tests {
     async fn every_address_matches_its_route() {
         use super::*;
         let written: Vec<(&str, String)> = vec![
-            (ALBUMS, browser(ALBUMS, "sort=year&q=a+b")),
-            (TRACKS, tracks().into()),
-            (PLAYLISTS, playlists().into()),
-            (PLAYLIST, playlist(7)),
-            (SEARCH, search().into()),
-            (RECENTLY_PLAYED, recently_played().into()),
-            (FAVOURITES, favourites().into()),
-            (HISTORY, history().into()),
             (HISTORY, history_page(2)),
             (USERS, users().into()),
             (ASSISTANTS, assistants().into()),
             (SCROBBLING, scrobbling().into()),
-            (ALBUM_SHARE, album_share(7, None)),
-            (ALBUM_SHARE, album_share(7, Some(3))),
-            (ARTIST_SHARE, artist_share(7)),
             (QUEUE_ROWS, queue_rows().into()),
             (HISTORY_FORGET, history_forget(1)),
             (RESCAN, rescan().into()),

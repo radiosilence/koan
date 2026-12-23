@@ -2,10 +2,10 @@
 //! favourite and share.
 
 use askama::Template;
-use askamastar::get;
+use askamastar::{get, post};
 use axum::Extension;
-use axum::extract::{Path, Query, State};
-use axum::response::Response;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
 use koan_core::db::queries::{self, AlbumRow};
 use koan_core::helpers::ShareTarget;
 use koan_kit_web as kit;
@@ -15,13 +15,12 @@ use crate::auth::AuthUser;
 use crate::html::{Html, Render};
 use crate::share::{blocking, duration};
 use crate::ui::parts::about::Subject;
-use crate::ui::parts::covers::Versions;
-use crate::ui::parts::credit::{Credit, Credits};
+use crate::ui::parts::credit::Credit;
 use crate::ui::parts::heart::{self, Hearts};
 use crate::ui::parts::share::{self, Shared};
-use crate::ui::parts::track::{Lead, Row, Rows};
+use crate::ui::parts::track::{Lead, Rows};
 use crate::ui::parts::{count, year};
-use crate::ui::{Logged, UiState, may_edit, open, paths};
+use crate::ui::{Logged, UiState, may_edit, open};
 
 #[get("/album/{id}")]
 pub(in crate::ui) struct Album {
@@ -46,7 +45,7 @@ struct AlbumPage<'a> {
 
 impl AlbumPage<'_> {
     fn share_button(&self) -> koan_kit_web::Button<'static> {
-        koan_kit_web::Button::standard("Share").post(paths::album_share(self.album.id, None))
+        koan_kit_web::Button::standard("Share").post(ShareAlbum::at(self.album.id))
     }
 
     fn size(&self) -> u32 {
@@ -79,34 +78,29 @@ impl Page for Album {
                 return Some(Err(Refusal::NotFound));
             };
             let tracks = queries::tracks_for_album(&db.conn, id).logged()?;
-            let versions = Versions::of(&db.conn, &[id]);
-            let credits = Credits::load(&db.conn, &tracks, &[id]);
-            let hearts = Hearts::read(&db.conn, &who, heart::Kind::Song);
             let share = may_edit(&who);
-            let rows = Rows {
-                versions: &versions,
-                credits: &credits,
-                hearts: hearts.as_ref(),
-            };
+            let rows = Rows::read(&db.conn, &who, &tracks);
+            let count = tracks.len();
+            let total: i64 = tracks.iter().filter_map(|t| t.duration_ms).sum();
             let discs = tracks
                 .iter()
                 .map(|t| t.disc.unwrap_or(1))
                 .collect::<std::collections::BTreeSet<_>>();
             let mut disc = None;
             let drawn: Vec<(Option<i32>, Html)> = tracks
-                .iter()
+                .into_iter()
                 .enumerate()
                 .map(|(i, t)| {
                     let d = t.disc.unwrap_or(1);
                     let heading = (discs.len() > 1 && disc != Some(d)).then_some(d);
                     disc = Some(d);
                     let n = t.track_number.map_or(i + 1, |n| n as usize);
-                    let row = Row::new(t, Lead::Number(n), &rows, credits.row(t).differ(), false);
-                    (heading, if share { row.shared() } else { row }.html())
+                    let credited = rows.credits.row(&t).differ();
+                    let row = rows.row(t, Lead::Number(n)).on_its_record(credited);
+                    (heading, row.shared(share).html())
                 })
                 .collect();
-            let total: i64 = tracks.iter().filter_map(|t| t.duration_ms).sum();
-            let credit = Credit::links(credits.album(
+            let credit = Credit::links(rows.credits.album(
                 Some(album.id),
                 &album.artist_name,
                 Some(album.artist_id),
@@ -116,9 +110,9 @@ impl Page for Album {
                 .map(|h| h.of(album.id).button().html())
                 .unwrap_or_default();
             Some(Ok((
-                (album, credit, heart, tracks.len(), total),
+                (album, credit, heart, count, total),
                 drawn,
-                versions,
+                rows.versions,
                 Subject::Album(id).opened(&st),
             )))
         })
@@ -139,7 +133,7 @@ impl Page for Album {
             cover: versions.cover(album.id, crate::covers::LARGE).to_string(),
             credit,
             sub,
-            share: may_edit(user).then(Shared::empty),
+            share: Shared::region(user).map(|region| region.html()),
             heart,
             rows,
             about,
@@ -148,22 +142,38 @@ impl Page for Album {
     }
 }
 
-#[derive(serde::Deserialize, Default)]
-#[serde(default)]
-pub(in crate::ui) struct Cue {
-    track: Option<i64>,
+#[post("/album/{id}/share")]
+pub(in crate::ui) struct ShareAlbum {
+    id: i64,
 }
 
-/// Share the album, or with `?track=` the album cued to that track.
+/// The album, cued to one of its tracks.
+#[post("/album/{id}/share/{track}")]
+pub(in crate::ui) struct ShareTrack {
+    id: i64,
+    track: i64,
+}
+
 pub(in crate::ui) async fn share(
     State(s): State<UiState>,
     Extension(user): Extension<AuthUser>,
-    Path(id): Path<i64>,
-    Query(cue): Query<Cue>,
-) -> Response {
+    ShareAlbum { id }: ShareAlbum,
+) -> Result<Shared, (StatusCode, String)> {
     let target = ShareTarget::Album {
         album_id: id,
-        start_track_id: cue.track,
+        start_track_id: None,
+    };
+    share::make(s, user, target).await
+}
+
+pub(in crate::ui) async fn share_track(
+    State(s): State<UiState>,
+    Extension(user): Extension<AuthUser>,
+    ShareTrack { id, track }: ShareTrack,
+) -> Result<Shared, (StatusCode, String)> {
+    let target = ShareTarget::Album {
+        album_id: id,
+        start_track_id: Some(track),
     };
     share::make(s, user, target).await
 }
