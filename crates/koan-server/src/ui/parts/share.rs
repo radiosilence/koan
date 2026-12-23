@@ -45,3 +45,23 @@ pub(in crate::ui) async fn make(cx: Cx, target: ShareTarget) -> Result<Shared, F
     let url = Some(made.await?.url);
     Ok(Shared { url })
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::ui::fixture::*;
+
+    /// A page that is sent whole again knows of no link made on it.
+    #[tokio::test]
+    async fn a_link_is_shown_in_what_its_page_keeps() {
+        let f = setup(true);
+        let album = format!("/album/{}", f.album_id);
+        let page = authed(&f.state, &album).body(Body::empty()).unwrap();
+        let page = send(&f.app, page).await.body;
+        let kept = format!("<div{}><div id=\"share\"", askamastar::keep("shared"));
+        assert!(page.contains(&kept), "{page}");
+        let share = post_form(&f.state, &format!("{album}/share"), "");
+        let made = send(&f.app, share).await.body;
+        assert!(made.starts_with("<div id=\"share\""), "{made}");
+        assert!(copied(&made).is_some(), "{made}");
+    }
+}

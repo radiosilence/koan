@@ -1,4 +1,4 @@
-{#- A page's share region: empty, or the link made with a button copying it. -#}
+{#- A page's share region: empty, or the link made with a button copying it. The page keeps what is around it, since only the browser knows of the link. -#}
 <div id="{{ self.id() }}" class="mt-3 max-w-form empty:hidden">
 {%- if let Some(url) = url %}{{ kit::CopyField::new("Share link", url.as_str(), "Copy").copied("Copied") }}{% endif -%}
 </div>

@@ -6,7 +6,7 @@
 <div class="min-w-0 flex-1"><h1 class="mb-1 normal-case">{{ album.title }}</h1><p class="mt-0 mb-3.5 text-muted wrap-anywhere">{{ credit }} · {{ self.detail() }}</p>
 <div class="flex flex-wrap items-center gap-2">{% call m::play_buttons(true) %}{% endcall %}
 {%- if share.is_some() %}{{ kit::Button::standard("Share").post(ShareAlbum::at(album.id)) }}{% endif %}
-{%- if let Some(heart) = heart %}{{ heart.button() }}{% endif %}</div>{% if let Some(share) = share %}{{ share }}{% endif %}</div></header>
+{%- if let Some(heart) = heart %}{{ heart.button() }}{% endif %}</div>{% if let Some(share) = share %}<div{{ askamastar::keep("shared") }}>{{ share }}</div>{% endif %}</div></header>
 <ol class="tracks" data-context="album">{% for placed in rows %}{% if let Some(disc) = placed.disc %}<li class="disc">Disc {{ disc }}</li>{% endif %}{{ placed.row }}{% endfor %}</ol>
 {{ about }}
 {% endblock %}
