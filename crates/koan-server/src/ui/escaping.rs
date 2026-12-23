@@ -212,6 +212,38 @@ async fn every_answer_escapes_what_people_and_servers_control_exactly_once() {
         let problems = guard.problems(&answer).into_iter();
         found.extend(problems.map(|p| format!("POST {url}: {p}")));
     }
+    // What an admin sees of an account, and what acting on it answers.
+    let (boss, them) = {
+        let db = Database::open(f.state.pool.path()).unwrap();
+        let of = |name, role| queries::auth::create_user(&db.conn, name, "sesame", role).unwrap();
+        (of("boss", Role::Admin), of(HOSTILE, Role::User))
+    };
+    let boss = auth::mint_access_token(&f.state.private_pem, boss, "boss", Role::Admin, 900);
+    let boss: header::HeaderValue = format!("koan_access={}", boss.unwrap()).parse().unwrap();
+    for (url, body) in [
+        ("/users".to_owned(), None),
+        (format!("/users/{them}/password/form"), Some("")),
+        (format!("/users/{them}/role"), Some("role=user")),
+        (format!("/users/{them}/two-step/remove"), Some("")),
+    ] {
+        let mut r = match body {
+            Some(body) => post_form(&f.state, &url, body),
+            None => request("GET", &url, false, ""),
+        };
+        r.headers_mut().insert(header::COOKIE, boss.clone());
+        let (status, answer) = send(&f.app, r, WAIT).await;
+        assert!(status.is_success(), "{url}: {status}");
+        found.extend(
+            guard
+                .problems(&answer)
+                .iter()
+                .map(|p| format!("{url}: {p}")),
+        );
+        found.extend(twice(&answer).iter().map(|p| format!("{url}: {p}")));
+        if !answer.contains(&escaped(HOSTILE)) {
+            found.push(format!("{url}: the hostile text is missing"));
+        }
+    }
     // The pages outside the shell.
     for url in ["/login", &format!("/login?next={}", enc(HOSTILE)), "/pair"] {
         let r = Request::get(url)

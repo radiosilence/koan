@@ -153,6 +153,25 @@ async fn admins_create_invite_and_remove_accounts() {
         Role::User
     );
 
+    // An invite holds the only copy of a password, so what is done to another
+    // account leaves the panel out of its answer.
+    let key = koan_auth::second_factor::totp_key(&f.state.private_pem);
+    koan_auth::second_factor::begin_totp(&db.conn, &key, row.id).unwrap();
+    db.conn
+        .execute("UPDATE totp SET confirmed = 1 WHERE user_id = ?1", [row.id])
+        .unwrap();
+    let off = format!("/users/{}/two-step/remove", row.id);
+    let r = send(&f.app, post(&off, "", &admin)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body.contains("id=\"users\""), "{}", r.body);
+    assert!(
+        r.body.contains("sarita signs in with a password alone"),
+        "{}",
+        r.body
+    );
+    assert!(!r.body.contains("user-panel"), "{}", r.body);
+    assert!(!koan_auth::second_factor::enabled(&db.conn, row.id).unwrap());
+
     let r = send(&f.app, post(&format!("/users/{boss}/delete"), "", &admin)).await;
     assert!(r.body.contains("own account"), "{}", r.body);
     let sarita_link = open_link("sarita");

@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use askamastar::{Back, Page, Said, get, post, said, view};
+use askamastar::{Back, Page, get, post, view};
 use axum::http::StatusCode;
 use axum::response::Result;
 use koan_core::auth::Role;
@@ -272,21 +272,35 @@ pub(in crate::ui) struct TurnOffTwoStep {
     id: i64,
 }
 
+/// The list and what was done, which leave an invite that is open where it is.
+#[view("users/turned_off.html")]
+pub(in crate::ui) struct TurnedOff {
+    username: String,
+    list: List,
+}
+
+impl TurnedOff {
+    fn said(&self) -> kit::Flash<'static> {
+        kit::Flash::ok(format!(
+            "{} signs in with a password alone again, and their browsers are signed out.",
+            self.username
+        ))
+    }
+}
+
 pub(in crate::ui) async fn turn_off_two_step(
     cx: Cx,
-    back: Back,
     TurnOffTwoStep { id }: TurnOffTwoStep,
-) -> Result<(Said, Back), Failed> {
-    let turned_off = cx.act(move |db, _| {
-        let row = account(&db.conn, id)?;
-        koan_auth::second_factor::turn_off(&db.conn, row.id)?;
-        Ok(row.username)
+) -> Result<TurnedOff, Failed> {
+    let turned_off = cx.act(move |db, cx| {
+        let UserRow { id, username, .. } = account(&db.conn, id)?;
+        koan_auth::second_factor::turn_off(&db.conn, id)?;
+        let list = List::read(&db.conn, cx)
+            .logged()
+            .unwrap_or(List { rows: None });
+        Ok(TurnedOff { username, list })
     });
-    let username = turned_off.await?;
-    let words = format!(
-        "{username} signs in with a password alone again, and their browsers are signed out."
-    );
-    Ok((said(words), back))
+    turned_off.await
 }
 
 impl From<AccountError> for Failed {
