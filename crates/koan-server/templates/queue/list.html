@@ -1,4 +1,5 @@
 {#- The queue's rows, for the tracks the player holds. -#}
 <ol id="queue" class="tracks" data-drawn="{{ drawn }}">
 {%- if drawn.is_empty() %}<li class="disc">The queue is empty. Play an album to fill it.</li>{% endif -%}
-{%- for row in rows %}{{ row }}{% endfor %}</ol>
+{%- for row in rows %}{{ row }}{% endfor %}
+{%- if let Some(more) = self.more() %}<li class="disc">{{ more }}</li>{% endif %}</ol>
