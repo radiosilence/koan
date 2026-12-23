@@ -20,7 +20,7 @@ use crate::ui::parts::credit::Credit;
 use crate::ui::parts::heart::{self, Heart, Hearts};
 use crate::ui::parts::share::{self, Shared};
 use crate::ui::parts::track::{Lead, Row, Rows};
-use crate::ui::parts::{count, year};
+use crate::ui::parts::{count, covers, year};
 
 #[get("/album/{id}")]
 pub(in crate::ui) struct Album {

@@ -2,9 +2,8 @@
 
 use askamastar::view;
 use koan_core::db::queries::AlbumRow;
-use koan_kit_web as kit;
 
-use super::covers::Versions;
+use super::covers::{self, Versions};
 use super::credit::{Credit, Credits};
 use super::heart::{Heart, Hearts};
 use crate::covers::GRID;

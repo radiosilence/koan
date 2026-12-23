@@ -12,8 +12,8 @@ use crate::share::duration;
 use crate::ui::cx::Cx;
 use crate::ui::frame::Frame;
 use crate::ui::media::Cover;
-use crate::ui::parts::count;
 use crate::ui::parts::track::{Row, Rows};
+use crate::ui::parts::{count, covers};
 
 #[get("/playlist/{id}")]
 pub(in crate::ui) struct Playlist {

@@ -6,8 +6,18 @@
 use std::collections::HashMap;
 
 use koan_core::db::queries::{self, TrackRow};
+use koan_kit_web as kit;
 
+use crate::covers::{GRID, SIZES};
 use crate::ui::media::Cover;
+
+/// A tile is some 170 points wide, on a phone and on a desk. A phone has three
+/// pixels to a point, and would be sent the larger file for every one, three
+/// times the bytes on the slowest line of all: it is told of less, and takes
+/// the smaller.
+const TILE: &str = "(max-width: 720px) 100px, 200px";
+/// `hero-cover` is 132 points.
+const HERO: &str = "100px";
 
 /// Each record's cover version.
 #[derive(Default)]
@@ -32,4 +42,24 @@ impl Versions {
             .size(Some(size))
             .v(Some(self.0.get(&album).copied().unwrap_or(0)))
     }
+}
+
+/// A picture of `cover`, in the smaller of two files where that is enough.
+fn picture(cover: &Cover, sizes: &'static str) -> kit::Artwork<'static> {
+    let (small, large) = (SIZES[1], GRID);
+    let at = |size| cover.clone().size(Some(size)).to_string();
+    kit::Artwork::new(at(large))
+        .size(large)
+        .smaller(small, at(small))
+        .sizes(sizes)
+}
+
+/// `cover` on a tile of a grid.
+pub(in crate::ui) fn tile(cover: &Cover) -> kit::Artwork<'static> {
+    picture(cover, TILE).lazy(true)
+}
+
+/// `cover` at the head of a page.
+pub(in crate::ui) fn hero(cover: &Cover) -> kit::Artwork<'static> {
+    picture(cover, HERO)
 }
