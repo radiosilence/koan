@@ -4665,7 +4665,7 @@ dependencies = [
 
 [[package]]
 name = "koan-auth"
-version = "0.84.0"
+version = "0.84.1"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -4690,7 +4690,7 @@ dependencies = [
 
 [[package]]
 name = "koan-cli"
-version = "0.84.0"
+version = "0.84.1"
 dependencies = [
  "chrono",
  "clap",
@@ -4717,7 +4717,7 @@ dependencies = [
 
 [[package]]
 name = "koan-core"
-version = "0.84.0"
+version = "0.84.1"
 dependencies = [
  "base64 0.23.1",
  "biquad",
@@ -4783,7 +4783,7 @@ dependencies = [
 
 [[package]]
 name = "koan-ffi"
-version = "0.84.0"
+version = "0.84.1"
 dependencies = [
  "jni",
  "koan-runtime",
@@ -4794,7 +4794,7 @@ dependencies = [
 
 [[package]]
 name = "koan-gui"
-version = "0.84.0"
+version = "0.84.1"
 dependencies = [
  "block2 0.6.2",
  "chrono",
@@ -4832,7 +4832,7 @@ dependencies = [
 
 [[package]]
 name = "koan-kit"
-version = "0.84.0"
+version = "0.84.1"
 dependencies = [
  "ashpd",
  "block2 0.6.2",
@@ -4886,7 +4886,7 @@ dependencies = [
 
 [[package]]
 name = "koan-runtime"
-version = "0.84.0"
+version = "0.84.1"
 dependencies = [
  "chrono",
  "crossbeam-channel",
@@ -4910,7 +4910,7 @@ dependencies = [
 
 [[package]]
 name = "koan-server"
-version = "0.84.0"
+version = "0.84.1"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -4963,7 +4963,7 @@ dependencies = [
 
 [[package]]
 name = "koan-tui"
-version = "0.84.0"
+version = "0.84.1"
 dependencies = [
  "chrono",
  "core-foundation",
@@ -4986,7 +4986,7 @@ dependencies = [
 
 [[package]]
 name = "koan-update"
-version = "0.84.0"
+version = "0.84.1"
 dependencies = [
  "block2 0.6.2",
  "libc",

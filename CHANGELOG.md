@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.84.1
+
+### Changed
+
+- **The web UI asks less of the server while a page is open.** An album's or artist's page is read again only until everything about it has been gathered, not every minute for as long as it is open. The Library page no longer lists the whole cover cache each second of a scan, and shows a warm's progress every five seconds. Each open page takes less memory, since pages are compressed with gzip alone.
+
+### Fixed
+
+- **The web interface answers at once on a phone, however large the library.** Albums and Artists drew every one they had, and a phone heard no tap for seconds while it laid out thousands. They open on the first of the list and grow as they are scrolled, and going back returns to the same place. A phone is sent smaller covers, and a link that is pressed shows it, and that its page is on its way.
+- **Deleting an account no longer closes an invite that is open for another.** The invite holds the only copy of a new account's password. Revoking an API key or app password leaves one you have just made on the page to be copied, and a name you are typing for the next.
+- **The web player keeps its place while the server is away.** A server that restarted as a song was loading emptied the queue, and Play began it again from the first song. The player now stays where it was, says that it cannot reach the server, and goes on by itself once it is back. A song that is missing or cannot be played is still passed over.
+
+### Internal
+
+- **Git hooks shared from repo-tools.** `hk.pkl` replaces `lefthook.yml` and amends the hooks every Rust repository uses, so a fix to them reaches this one without a pull request. Commits now set unstaged changes aside while formatting, and check staged workflows and scripts with actionlint and shellcheck. Run `mise run setup:hooks` to install them.
+- **askamastar 0.3.1.** It keeps what is being typed in an action's form where somebody else changes the same field. No page of the web UI that shows changes as they happen has such a field yet.
+
 ## 0.84.0
 
 ### Changed
