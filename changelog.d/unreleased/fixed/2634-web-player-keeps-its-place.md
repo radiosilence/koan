@@ -1,0 +1,1 @@
+- **The web player keeps its place while the server is away.** A server that restarted as a song was loading emptied the queue, and Play began it again from the first song. The player now stays where it was, says that the server could not be reached, and goes on by itself once it is back. A song that is missing or cannot be played is still passed over.
