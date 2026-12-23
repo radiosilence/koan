@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.84.3
+
+### Changed
+
+- **Only the way to a whole list shows a wait, and only a real one.** In the web interface every pressed link had a spinner over it at once, also an album that opened straight away. That drew each quick page twice and made it look slower. The main navigation, and the lists on a phone's Library page, show one now where a page takes longer than a quarter of a second. Everything else shows just the press.
+
+### Fixed
+
+- **A sheet keeps what it says went wrong when it was closed and opened again just before.** On a slow device the words of a new failure could disappear as soon as they were shown.
+- **Going back in the web interface shows the page at once.** Swiping back from an album showed the album again until the server had answered, and then the list with its covers still to be drawn. The list is there straight away now, where it was left and with its covers, and what has changed on it follows.
+
 ## 0.84.2
 
 ### Fixed
