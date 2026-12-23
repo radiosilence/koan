@@ -1,0 +1,1 @@
+- **koan-kit-web 0.30.1: the current tab is in sight in a row that scrolls.** `Tabs::scrolls` started at its first tab whichever was the current one, so on a phone most pages of an app with many tabs did not show which page they were. No page of the web interface has such a row.
