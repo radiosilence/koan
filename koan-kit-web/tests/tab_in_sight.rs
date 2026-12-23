@@ -25,7 +25,14 @@ fn the_current_tab_is_brought_in_where_it_is_out_of_sight() {
         &markup,
         r"async kit => {
             const row = document.querySelector('.tabs'), tabs = [...row.children];
-            const drawn = async () => { for (let i = 0; i < 20; i++) await kit.settle(); };
+            const turns = async () => { for (let i = 0; i < 20; i++) await kit.settle(); };
+            // The page is laid out, and then the millisecond passes that the row has to move in: no frame of the
+            // browser's own ends it here.
+            const drawn = async () => {
+                await turns();
+                for (const moving of row.getAnimations({subtree: true})) moving.finish();
+                await turns();
+            };
             const beside = () => {
                 const at = row.getBoundingClientRect(), tab = row.querySelector('.current').getBoundingClientRect();
                 return Math.min(tab.left - at.left, at.right - tab.right) >= 30;
