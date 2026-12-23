@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.84.0
+
+### Changed
+
+- **The web UI's History shows a play as it is recorded.** The page used to say what had been played when it was opened.
+- **The web UI's Library page keeps its times right.** How long ago the last scan, warm and sweep were, and when the next warm is due, move on while the page is open, in the browser's language; the date and time show on hover. They used to say what was true when the page was last drawn.
+
+### Fixed
+
+- **The web UI's Queue shows what is playing as it opens.** Opened from another page while a track played, its heading said "Nothing playing", with a play button, until the track changed or was paused.
+- **A network share that you remove stays removed.** An app or a server that ran beside the kōan it was removed in still had the folder, and indexed its tracks again within fifteen minutes. It reads the list of folders again before each scan of a share now, so it also takes up a folder that was added in the other then, and not only when it is next started. A mistake in `config.toml` no longer ends the watch of every folder: they stay as they were until the file can be read.
+
+### Internal
+
+- **The web UI is built on askamastar.** Pages, live parts and actions are its own instead of hand-written on `askama_datastar`. A page is read once as it opens, one that nothing changes keeps no stream open, and only the part that changed is read and sent again. Every address is as it was; a filter is written `true` in its address, where `1` is still read.
+
 ## 0.83.1
 
 ### Fixed
