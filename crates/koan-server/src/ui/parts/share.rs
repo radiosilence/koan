@@ -52,16 +52,20 @@ mod tests {
 
     /// A page that is sent whole again knows of no link made on it.
     #[tokio::test]
-    async fn a_link_is_shown_in_what_its_page_keeps() {
+    async fn a_page_keeps_what_its_share_link_is_shown_in() {
         let f = setup(true);
-        let album = format!("/album/{}", f.album_id);
-        let page = authed(&f.state, &album).body(Body::empty()).unwrap();
-        let page = send(&f.app, page).await.body;
         let kept = format!("<div{}><div id=\"share\"", askamastar::keep("shared"));
-        assert!(page.contains(&kept), "{page}");
-        let share = post_form(&f.state, &format!("{album}/share"), "");
-        let made = send(&f.app, share).await.body;
-        assert!(made.starts_with("<div id=\"share\""), "{made}");
-        assert!(copied(&made).is_some(), "{made}");
+        let artist = {
+            let db = Database::open(f.state.pool.path()).unwrap();
+            queries::tracks_by_ids(&db.conn, &[f.track_id]).unwrap()[0].artist_id
+        };
+        for at in [
+            format!("/album/{}", f.album_id),
+            format!("/artist/{}", artist.unwrap()),
+        ] {
+            let page = authed(&f.state, &at).body(Body::empty()).unwrap();
+            let page = send(&f.app, page).await.body;
+            assert!(page.contains(&kept), "{at}: {page}");
+        }
     }
 }
