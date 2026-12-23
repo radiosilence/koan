@@ -13,6 +13,8 @@ use serde_json::json;
 {{ kit::Selection::select_all("all") }}
 <ul id="rows"><li>{{ kit::Check::new("path", "One").value("1") }}</li><li>{{ kit::Check::new("path", "Two").value("2") }}</li></ul>
 {{ kit::SelectionCount::new("{} album", "{} albums") }}
+{{ kit::Selection::deselect("none").id("none") }}
+{{ kit::Input::text("into") }}
 {% endfilter %}"#
 )]
 struct Albums;
@@ -64,4 +66,30 @@ fn a_row_that_arrives_otherwise_is_not() {
     };
     assert_eq!(seen[0], json!([[false, false, false], false, "0 albums"]));
     assert_eq!(seen[1], json!([[false, false, true], false, "1 album"]));
+}
+
+#[test]
+fn a_press_unticks_every_row_and_changes_nothing_else() {
+    let scenario = r"async kit => {
+        const form = document.getElementById('albums');
+        kit.init(form, 'data-init');
+        const named = name => [...form.elements].filter(field => field.name == name);
+        const [all] = named('all');
+        const [into] = named('into');
+        all.checked = true;
+        into.value = 'typed';
+        Function('el', 'evt', form.getAttribute('data-on:change'))(form, {target: all});
+        const count = form.querySelector('[data-kit-count]');
+        const before = count.textContent;
+        const none = document.getElementById('none');
+        Function('el', none.getAttribute('data-on:click'))(none);
+        return [before, count.textContent, all.checked, named('path').map(box => box.checked), into.value];
+    }";
+    let Some(seen) = page::run(&Albums.render().unwrap(), scenario) else {
+        return;
+    };
+    assert_eq!(
+        seen,
+        json!(["9 albums", "0 albums", false, [false, false], "typed"])
+    );
 }

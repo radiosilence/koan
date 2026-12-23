@@ -225,7 +225,7 @@ component!(Sheet);
 /// open until the action's handler closes it with [`Confirm::close`], so a failure is seen where it happened.
 ///
 /// An action of askamastar's needs neither that nor [`Confirm::error`]. The sheet closes by itself when the answer says
-/// where to go or what was done, and shows the words of one that is an error.
+/// where to go or what was done, or is a view to put on the page, and shows the words of one that is an error.
 #[must_use = "a sheet draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
 #[template(path = "confirm.html")]

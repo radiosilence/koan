@@ -8,11 +8,10 @@
 //! A `<time>` renders the same markup for the same instant every time, so a stream that sends a region only when it
 //! differs sends one holding a counter only when the instant moves.
 //!
-//! One localiser does this for the whole page, installed by the first time to start ([`LOCALISE`]). A stream that
-//! sends a region again morphs it, and the morph keeps each `<time>` but sets its text back to the server's UTC
-//! reading without starting it again, so the localiser watches the document and rewrites any time whose text or
-//! instant a morph changed. One timer recomputes every relative time each minute, through formatters made once, and
-//! another steps the counters each second while any is moving.
+//! One localiser does this for the whole page, installed by [`server_clock`] ([`LOCALISE`]), so that a time carries its
+//! instant and no script. It watches the document: a time that arrives is rewritten before it is painted, and so is one
+//! that a morph has set back to the server's UTC reading. One timer recomputes every relative time each minute, through
+//! formatters made once, and another steps the counters each second while any is moving.
 
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -21,22 +20,22 @@ use askama::Template;
 
 use crate::attrs::{Attrs, component};
 
-/// What every [`Time`] starts with: install the page's localiser if no time has yet, then localise this one.
+/// The page's localiser, installed once, by [`server_clock`].
 ///
-/// The localiser reads an element's instant from `data-at` and its style from `data-time`, and learns the server's
-/// clock once, as it installs, from the page's `data-kit-now`, so nothing in it comes from the server. Without one it
-/// reads counters against the reader's clock. It writes only a text or title that differs
-/// from what it would write, which is how its own writes, heard by its observer, come to rest. The second timer runs
-/// only while a counter is moving: an elapsed one always is, a remaining one until it reaches nought.
+/// It reads an element's instant from `data-at` and its style from `data-time`, and learns the server's clock as it
+/// installs, from the `data-kit-now` beside it, so nothing in it comes from the server. It writes only a text or title
+/// that differs from what it would write, which is how its own writes, heard by its observer, come to rest. The second
+/// timer runs only while a counter is moving: an elapsed one always is, a remaining one until it reaches nought.
 pub(crate) const LOCALISE: &str = concat!(
-    "(window.kitTime ??= (k => (",
-    "k.m = new Intl.DateTimeFormat([], {dateStyle: 'medium', timeStyle: 'short'}),",
+    "window.kitTime ??= (k => (",
+    "k.s = 'time[data-at][data-time]',",
+    " k.m = new Intl.DateTimeFormat([], {dateStyle: 'medium', timeStyle: 'short'}),",
     " k.d = new Intl.DateTimeFormat([], {dateStyle: 'medium'}),",
     " k.c = new Intl.DateTimeFormat([], {timeStyle: 'medium', hourCycle: 'h23'}),",
     " k.r = new Intl.RelativeTimeFormat([], {numeric: 'auto'}),",
     " k.span = ms => (s => s < 60 ? s + 's' : (m => m < 60 ? m + 'm ' + String(s % 60).padStart(2, '0') + 's'",
     " : Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm')(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))),",
-    " k.skew = (n => n ? n - Date.now() : 0)(+document.querySelector('[data-kit-now]')?.dataset.kitNow || 0),",
+    " k.skew = el.dataset.kitNow - Date.now(),",
     " k.now = () => Date.now() + k.skew,",
     " k.read = (t, at, s) => s == 'date' ? [k.d.format(at), ''] : s == 'clock' ? [k.c.format(at), '']",
     " : s == 'elapsed' ? [k.span(k.now(t) - at), k.m.format(at)] : s == 'remaining' ? [k.span(at - k.now(t)), k.m.format(at)]",
@@ -48,10 +47,12 @@ pub(crate) const LOCALISE: &str = concat!(
     " k.tick = () => k.ticking = [...document.querySelectorAll('time[data-time=elapsed], time[data-time=remaining]')].map(t => k.f(t))",
     ".some(Boolean) && setTimeout(k.tick, 1000 - Date.now() % 1000),",
     " k.go = t => k.f(t) && !k.ticking && (k.ticking = setTimeout(k.tick, 1000 - Date.now() % 1000)),",
-    " new MutationObserver(ms => ms.forEach(x => (t => t && k.go(t))",
-    "((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest('time[data-at][data-time]'))))",
+    " k.in = node => node.nodeType == 1 && (node.matches(k.s) ? [node] : node.querySelectorAll(k.s)).forEach(k.go),",
+    " new MutationObserver(ms => ms.forEach(x => (x.addedNodes.forEach(k.in),",
+    " (t => t && k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(k.s)))))",
     ".observe(document.documentElement, {subtree: true, childList: true, characterData: true, attributeFilter: ['data-at', 'title']}),",
-    " setInterval(() => document.querySelectorAll('time[data-time=relative]').forEach(k.f), 60000), k.go))({}))(el)",
+    " setInterval(() => document.querySelectorAll('time[data-time=relative]').forEach(k.f), 60000),",
+    " k.in(document.documentElement), k))({})",
 );
 
 /// An instant, as an `i64` since the Unix epoch, taken by value or by reference: what [`Time::millis`] and
@@ -197,10 +198,11 @@ impl Time<'_> {
 
 component!(Time);
 
-/// What the kit needs once per page, for the `<body>` of every page holding a counter or a [`Transfer`](crate::Transfer):
-/// `<body{{ kit::server_clock() }}>`. It tells the page the server's clock, which counters are read against, so a
-/// reader whose clock is wrong still sees the right time spent or left, and installs the one script that moves every
-/// transfer. It belongs on the page, rendered once with it, never in a region a stream sends again.
+/// What the kit needs once per page, for the `<body>` of every page holding a [`Time`] or a
+/// [`Transfer`](crate::Transfer): `<body{{ kit::server_clock() }}>`. It installs the one script that puts every time in
+/// the reader's zone, without which they stay in UTC, and the one that moves every transfer. It tells the page the
+/// server's clock, which counters are read against, so a reader whose clock is wrong still sees the right time spent or
+/// left. It belongs on the page, rendered once with it, never in a region a stream sends again.
 #[must_use]
 pub fn server_clock() -> ServerClock {
     ServerClock(
@@ -213,14 +215,16 @@ pub fn server_clock() -> ServerClock {
 }
 
 /// What [`server_clock`] writes into a tag: ` data-kit-now="…"`, the server's clock in milliseconds since the Unix
-/// epoch, and ` data-init__kit="…"`, which installs the transfers' mover. The `__kit` modifier, which Datastar ignores,
-/// leaves the tag's own `data-init` free.
+/// epoch, and ` data-init__kit="…"`, which installs the times' localiser and the transfers' mover. The `__kit`
+/// modifier, which Datastar ignores, leaves the tag's own `data-init` free.
 #[derive(Clone, Copy, Debug)]
 pub struct ServerClock(pub(crate) i64);
 
 impl fmt::Display for ServerClock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, " data-kit-now=\"{}\" data-init__kit=\"", self.0)?;
+        crate::attrs::escape(f, LOCALISE)?;
+        f.write_str(", ")?;
         crate::attrs::escape(f, crate::transfer::MOVE)?;
         f.write_str("\"")
     }
@@ -321,7 +325,7 @@ mod tests {
         );
         assert!(html.ends_with(">2026-11-27 14:55 UTC</time>"), "{html}");
         assert!(html.contains("data-time=\"moment\""), "{html}");
-        assert!(html.contains("window.kitTime ??="), "{html}");
+        assert!(!html.contains("data-init"), "it carries no script: {html}");
         let clock = Time::millis(1_795_791_315_000).clock().to_string();
         assert!(clock.ends_with(">14:55:15</time>"), "{clock}");
         assert!(clock.contains("data-time=\"clock\""), "{clock}");
@@ -367,7 +371,7 @@ mod tests {
             "without a reading taken, the fallback is the instant: {first}"
         );
         assert!(
-            LOCALISE.contains("'[data-kit-now]'"),
+            LOCALISE.contains("k.skew = el.dataset.kitNow"),
             "the clock is the page's, learned once"
         );
         let clock = server_clock().to_string();
@@ -404,27 +408,15 @@ mod tests {
 
     #[test]
     fn every_time_shares_one_localiser() {
-        for html in [
-            Time::millis(0).to_string(),
-            Time::millis(0).date().to_string(),
-            Time::millis(0).clock().to_string(),
+        assert_eq!(
             Time::millis(0).relative().to_string(),
-        ] {
-            assert!(
-                !html.contains("on-interval"),
-                "a timer per time would start hundreds on a long list: {html}"
-            );
-            assert_eq!(html.matches("data-init=").count(), 1, "{html}");
-        }
+            "<time datetime=\"1970-01-01T00:00:00Z\" data-at=\"0\" data-time=\"relative\">1970-01-01 00:00 UTC</time>",
+        );
         assert_eq!(LOCALISE.matches("setInterval").count(), 1);
         assert_eq!(LOCALISE.matches("new MutationObserver").count(), 1);
         assert!(
-            LOCALISE.starts_with("(window.kitTime ??="),
+            LOCALISE.starts_with("window.kitTime ??="),
             "installed once a page"
-        );
-        assert!(
-            LOCALISE.contains("new MutationObserver"),
-            "a morph sets the text back to UTC, so the localiser has to hear it"
         );
         assert!(
             !LOCALISE.contains('"'),

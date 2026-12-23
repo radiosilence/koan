@@ -133,7 +133,7 @@ Text is escaped wherever it lands. Markup is a separate type, built from a compo
 | `Head`, `ImportMap`, `SkipLink`, `TopBar`, `Wordmark`, `Footer`, `Release` | The page around the content; the wordmark alone for a page without the bar |
 | `Wash` | The page's picture blurred to colour, drifting behind everything; see [the wash](#the-wash) |
 | `scrolls_into_view()` | The attribute that brings a region the server draws into view as it arrives |
-| `server_clock()` | What a page's `<body>` carries once: the server's clock for counters, and the script that moves transfers |
+| `server_clock()` | What a page's `<body>` carries once: the script that puts its times in the reader's zone, the one that moves transfers, and the server's clock for counters |
 | `icon::*` | The kōan icon set, `kit::icon::HEART.svg(15)`. In a button or a link a glyph answers the press with a motion that says what its verb does, and a toggle's two turn into each other (`motion.css`); neither needs script |
 
 The common props, on every component: `id`, `class` for the app's own layout utilities, `italic` for words set apart without a louder tone, `data`, `attr`, and `datastar` for a Datastar attribute the kit does not write. Every component also has `html` and `patch`, so a handler answers with one: `events([kit::Flash::ok("Saved.").patch().into()])`.

@@ -1,5 +1,5 @@
 //! A list of rows to tick and act on together: a [`Selection`], its [`SelectionCount`], and the [`SelectionBar`] of
-//! actions that sticks to the foot of the window while anything is ticked.
+//! actions that is there while anything is ticked.
 
 use askama::Template;
 
@@ -57,6 +57,12 @@ const PATCHED: &str = "evt.detail.type == 'datastar-patch-elements' && el._kitso
 /// included: nothing. A browser submits a form on Enter in one through its first submit button, which in a selection
 /// is whichever action comes first, hidden or not. Enter in a text field still submits, as [`Button::sends`] says.
 const ENTER: &str = "evt.key == 'Enter' && evt.target.form == el && ['checkbox', 'radio'].includes(evt.target.type) && evt.preventDefault()";
+
+/// What unticks every box of the selection that a button is in.
+const NONE: &str = concat!(
+    "(form => ([...form.elements].forEach(c => ['all', form.dataset.name].includes(c.name) && (c.checked = false)),",
+    " form._kitsel()))(el.form)",
+);
 
 /// Rows to tick and act on together: `kit::Selection::new("albums", "path")` round a list whose rows each hold a box
 /// sent as `path`.
@@ -131,6 +137,12 @@ impl<'a> Selection<'a> {
     pub fn select_all(label: impl Into<Text<'a>>) -> Check<'a> {
         Check::new("all", label).value("1")
     }
+
+    /// A button that unticks every row, saying `label`: `bar.action(kit::Selection::deselect("Deselect"))`. It is in the
+    /// selection, and nothing else in the form changes.
+    pub fn deselect(label: impl Into<Text<'a>>) -> Button<'a> {
+        Button::quiet(label).datastar("on:click", NONE)
+    }
 }
 
 impl Wrap for Selection<'_> {
@@ -167,7 +179,8 @@ impl<'a> SelectionCount<'a> {
 component!(SelectionCount);
 
 /// The actions on what its [`Selection`] has ticked, in a bar stuck to the foot of the window and clear of a phone's
-/// home indicator, shown only while anything is ticked: `kit::SelectionBar::new(count).action(refile)`.
+/// home indicator, shown only while anything is ticked: `kit::SelectionBar::new(count).action(refile)`. With
+/// [`inline`](Self::inline) it stays where it is written, such as beside a heading.
 ///
 /// The count leads; the actions follow, from [`action`](Self::action) or the markup of a
 /// `{% filter kit::wrap(bar) %}` block. It sits inside the selection, so its actions send the form.
@@ -177,6 +190,7 @@ component!(SelectionCount);
 pub struct SelectionBar<'a> {
     count: SelectionCount<'a>,
     actions: Vec<(Option<Text<'a>>, Button<'a>)>,
+    inline: bool,
     markup: Markup,
     attrs: Attrs<'a>,
 }
@@ -187,9 +201,16 @@ impl<'a> SelectionBar<'a> {
         Self {
             count,
             actions: Vec::new(),
+            inline: false,
             markup: Markup::default(),
             attrs: Attrs::default(),
         }
+    }
+
+    /// Where it is written, as a row of the page with nothing around it, for a page whose foot is something else's.
+    pub fn inline(mut self) -> Self {
+        self.inline = true;
+        self
     }
 
     /// An action after those already given.
@@ -315,12 +336,28 @@ mod tests {
     }
 
     #[test]
+    fn a_bar_in_the_page_is_the_same_bar_without_the_foot() {
+        let bar = SelectionBar::new(SelectionCount::new("{} album", "{} albums"))
+            .inline()
+            .action(Selection::deselect("Deselect"))
+            .to_string();
+        assert!(
+            bar.starts_with("<div class=\"selectionbar\" hidden data-kit-selected>"),
+            "{bar}"
+        );
+        assert!(
+            bar.contains("<button type=\"button\" class=\"quiet\" data-on:click=\""),
+            "it sends nothing: {bar}"
+        );
+    }
+
+    #[test]
     fn the_bar_shows_only_while_anything_is_ticked() {
         let bar = SelectionBar::new(SelectionCount::new("{} album", "{} albums"))
             .action(Button::bordered("re-file"))
             .to_string();
         assert!(
-            bar.starts_with("<div class=\"selectionbar\" hidden data-kit-selected>"),
+            bar.starts_with("<div class=\"selectionbar foot\" hidden data-kit-selected>"),
             "{bar}"
         );
         assert!(
