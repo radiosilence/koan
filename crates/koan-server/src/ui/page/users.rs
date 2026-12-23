@@ -157,7 +157,7 @@ pub(in crate::ui) struct Panel {
 }
 
 enum Shown {
-    Invite(Invited),
+    Invite(Box<Invited>),
     Password(PasswordForm),
 }
 
@@ -197,7 +197,7 @@ pub(in crate::ui) async fn create(
         let password = Some(made.password.as_str());
         let invited = Invited::new(&db.conn, server, made.id, username, password)?;
         Ok(Made {
-            panel: Shown::Invite(invited).into(),
+            panel: Shown::Invite(Box::new(invited)).into(),
             list: List::read(&db.conn, cx)
                 .logged()
                 .unwrap_or(List { rows: None }),

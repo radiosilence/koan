@@ -74,7 +74,7 @@ pub(in crate::ui) async fn reissue(cx: Cx, Reissue { id }: Reissue) -> Result<Pa
     let invited = cx.act(move |db, cx| {
         let (server, row) = (address(cx)?, account(&db.conn, id)?);
         let invited = Invited::new(&db.conn, server, row.id, &row.username, None)?;
-        Ok(Shown::Invite(invited).into())
+        Ok(Shown::Invite(Box::new(invited)).into())
     });
     invited.await
 }
@@ -91,7 +91,7 @@ pub(in crate::ui) async fn reset(cx: Cx, Reset { id }: Reset) -> Result<Panel, F
         let password = invite::set_password(&db.conn, &row.username, None)?;
         registry().disconnect(&row.username);
         let invited = Invited::new(&db.conn, server, row.id, &row.username, Some(&password))?;
-        Ok(Shown::Invite(invited).into())
+        Ok(Shown::Invite(Box::new(invited)).into())
     });
     invited.await
 }
