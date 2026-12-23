@@ -57,7 +57,7 @@ use koan_core::auth::{self, Role};
 use koan_core::db::pool::{Handle, Pool};
 use koan_kit_web as kit;
 use tower_http::compression::CompressionLayer;
-use tower_http::compression::predicate::{DefaultPredicate, Predicate};
+use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
 
 use crate::auth::AuthUser;
 use crate::auth::routes::AuthRouteState;
@@ -260,16 +260,17 @@ fn routes(state: UiState) -> axum::Router {
                 crate::share::binary_asset("apple-touch-icon.png").ok_or_else(not_found)
             }),
         )
-        // The default predicate skips `text/event-stream`, since an encoder
-        // buffers a live stream, and images. A body served by byte range is
-        // left alone too: a range of a compressed body is not the range asked for.
-        .layer(
-            CompressionLayer::new().compress_when(DefaultPredicate::new().and(
+        // The events of an open page too: an encoder passes on what it has as
+        // soon as there is nothing more for the moment. A body served by byte
+        // range is left alone, since a range of a compressed body is not the
+        // range asked for.
+        .layer(CompressionLayer::new().compress_when(
+            SizeAbove::default().and(NotForContentType::IMAGES).and(
                 |_: StatusCode, _: Version, headers: &HeaderMap, _: &Extensions| {
                     !headers.contains_key(header::ACCEPT_RANGES)
                 },
-            )),
-        )
+            ),
+        ))
         .with_state(state)
 }
 

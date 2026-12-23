@@ -570,6 +570,7 @@ impl ApiServer {
                         proxy_auth,
                         jobs,
                     )
+                    .open_until(stop.clone().cancelled_owned())
                     // A template that fails to render panics; this makes it a 500.
                     .layer(tower_http::catch_panic::CatchPanicLayer::new()));
                     // An app's own server is told its path as it runs; see `base`.

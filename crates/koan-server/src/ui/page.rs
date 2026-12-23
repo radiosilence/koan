@@ -198,18 +198,21 @@ mod tests {
     use crate::ui::fixture::*;
 
     #[tokio::test]
-    async fn scripts_are_compressed_for_a_browser_that_accepts_it() {
+    async fn what_an_open_page_is_sent_is_compressed_as_scripts_are() {
         let f = setup(true);
-        let r = send(
-            &f.app,
-            get("/ui/assets/ui.js")
-                .header(header::ACCEPT_ENCODING, "br, gzip")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(r.status, StatusCode::OK);
-        assert_eq!(r.headers[header::CONTENT_ENCODING], "br");
+        let album = format!("/album/{}", f.album_id);
+        let page = authed(&f.state, &album).body(Body::empty()).unwrap();
+        let page = send(&f.app, page).await;
+        let script = get("/ui/assets/ui.js").body(Body::empty()).unwrap();
+        for mut request in [script, following(&f.state, &album, &page)] {
+            let accepted = "br, gzip".parse().unwrap();
+            request
+                .headers_mut()
+                .insert(header::ACCEPT_ENCODING, accepted);
+            let r = f.app.clone().oneshot(request).await.unwrap();
+            assert_eq!(r.status(), StatusCode::OK);
+            assert_eq!(r.headers()[header::CONTENT_ENCODING], "br");
+        }
     }
 
     #[tokio::test]
