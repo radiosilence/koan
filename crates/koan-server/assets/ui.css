@@ -1694,6 +1694,7 @@
     padding-left: calc(var(--spacing) * 3);
     font-size: var(--text-control);
     line-height: var(--tw-leading, var(--text-control--line-height));
+    overflow-wrap: anywhere;
   }
   .notice.bad {
     border-color: var(--bad);
@@ -2548,7 +2549,7 @@
     line-height: var(--tw-leading, var(--text-control--line-height));
     color: var(--muted);
   }
-  #kit-confirm-error {
+  dialog.sheet > .notice {
     margin-inline: calc(var(--spacing) * 4);
     margin-top: 0px;
   }

@@ -1,0 +1,1 @@
+- **The web UI is being moved on to askamastar.** Albums is the first page: it opens with fewer reads of the library, and its filters are written `true` in its address, where `1` is still read.
