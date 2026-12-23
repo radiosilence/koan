@@ -13,8 +13,6 @@ use std::sync::Arc;
 use askama::filters::{Escaper, HtmlSafe};
 use askama_datastar::Html;
 
-use crate::slot::Slot;
-
 /// Text a component shows or writes into an attribute: escaped wherever it lands.
 ///
 /// Built from anything a view holds as text, by value or by reference: `&str`, `String`, `Cow<str>`, `Arc<str>`, and an
@@ -281,25 +279,13 @@ impl From<&&bool> for Flag {
 /// `{% filter kit::wrap(…) %}` block, and from several of these together (`collect`). Text from anyone else is a
 /// [`Text`], which is escaped. Nothing converts a string into markup, an `Html` included, since `Html::trusted` makes
 /// one of any string: text cannot be passed where markup goes.
-#[derive(Clone, Debug)]
-pub struct Markup(Made);
-
-#[derive(Clone, Debug)]
-enum Made {
-    Html(String),
-    /// By a block that is written once the component around it is drawn.
-    Later(Slot),
-}
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Markup(String);
 
 impl Markup {
     /// Markup the kit itself wrote.
     pub(crate) fn kit(markup: String) -> Self {
-        Self(Made::Html(markup))
-    }
-
-    /// The place of a block that is yet to be written.
-    pub(crate) fn slot(slot: Slot) -> Self {
-        Self(Made::Later(slot))
+        Self(markup)
     }
 
     /// What `template` renders: an app's own view, escaped as askama escapes it, for a slot that takes markup.
@@ -308,48 +294,25 @@ impl Markup {
     ///
     /// The template's own, which askama reports with the value or filter that failed.
     pub fn render(template: &impl askama::Template) -> askama::Result<Self> {
-        template.render().map(Self::kit)
+        template.render().map(Self)
     }
 
     /// The markup.
-    ///
-    /// A component that is given a block by [`wrap`](crate::wrap) and asks for this is drawn with all of the block in hand,
-    /// where one that only writes it has the block written straight on to the page.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        match &self.0 {
-            Made::Html(html) => html,
-            Made::Later(slot) => slot.look(),
-        }
+        &self.0
     }
 
     /// Whether there is none.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.as_str().is_empty()
+        self.0.is_empty()
     }
 }
-
-impl Default for Markup {
-    fn default() -> Self {
-        Self::kit(String::new())
-    }
-}
-
-impl PartialEq for Markup {
-    fn eq(&self, other: &Self) -> bool {
-        self.as_str() == other.as_str()
-    }
-}
-
-impl Eq for Markup {}
 
 impl fmt::Display for Markup {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.0 {
-            Made::Html(html) => f.write_str(html),
-            Made::Later(slot) => slot.fmt(f),
-        }
+        f.write_str(&self.0)
     }
 }
 
@@ -358,8 +321,7 @@ impl HtmlSafe for Markup {}
 /// Pieces of markup, one after another: a row of buttons, a list of rows.
 impl FromIterator<Markup> for Markup {
     fn from_iter<I: IntoIterator<Item = Markup>>(pieces: I) -> Self {
-        let pieces = pieces.into_iter();
-        Self::kit(pieces.map(|piece| piece.to_string()).collect())
+        Self(pieces.into_iter().map(|piece| piece.0).collect())
     }
 }
 
@@ -378,7 +340,7 @@ impl From<&&Markup> for Markup {
 
 impl From<Markup> for Html {
     fn from(markup: Markup) -> Self {
-        Html::trusted(markup.to_string())
+        Html::trusted(markup.0)
     }
 }
 
@@ -422,7 +384,7 @@ impl fmt::Display for Content<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Text(text) => askama::filters::Html.write_escaped_str(f, text.as_str()),
-            Self::Markup(markup) => markup.fmt(f),
+            Self::Markup(markup) => f.write_str(markup.as_str()),
         }
     }
 }

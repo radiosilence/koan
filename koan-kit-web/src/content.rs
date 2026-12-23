@@ -142,8 +142,9 @@ component!(List);
 
 /// A summary that opens onto more: `kit::Disclosure::new("files")`.
 ///
-/// Its body is [`body`](Self::body), or the markup of a `{% filter kit::wrap(disclosure) %}` block. Where [`new`](Self::new)
-/// is given no words, the block opens with a `<summary>` element of its own, as markup with the template's own layout:
+/// Its body is [`body`](Self::body), or the markup of a `{% filter kit::wrap(disclosure) %}` block. A block that opens
+/// with a `<summary>` element gives the summary too, as markup with the template's own layout, in place of the words
+/// given to [`new`](Self::new), which may then be empty:
 ///
 /// ```html
 /// {% filter kit::wrap(kit::Disclosure::new("")) %}
@@ -234,10 +235,9 @@ impl Disclosure<'_> {
 
 impl Wrap for Disclosure<'_> {
     fn wrap(mut self, content: Markup) -> Self {
+        let markup = content.as_str().trim_start();
         let end = "</summary>";
-        if self.summary.is_empty()
-            && let markup = content.as_str().trim_start()
-            && markup.starts_with("<summary")
+        if markup.starts_with("<summary")
             && let Some(at) = markup.find(end)
         {
             let (summary, body) = markup.split_at(at + end.len());

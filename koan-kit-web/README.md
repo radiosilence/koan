@@ -168,9 +168,7 @@ A component with a slot takes its content as a prop, or from the template that p
 {% endfilter %}
 ```
 
-`Sheet`, `Menu`, `TopBar`, `Disclosure`, `Notice`, `Empty`, `Pairs`, `List`, `Choices`, `Check`, `Toggle`, `Link` and `Field::custom` have a slot. A disclosure given no words has its summary from a block that opens with its own `<summary>`, and a pairs block holds `<dt>` and `<dd>` rows built with loops.
-
-The block is written where the component has it, straight on to the page, so a part of an askamastar page can be inside one and still be sent by itself. Where a component has to look at its content first, the block is drawn before it: a `Sheet` for what takes the focus, a `List` or `Choices` for whether it is empty, and a `Disclosure` for its summary.
+`Sheet`, `Menu`, `TopBar`, `Disclosure`, `Notice`, `Empty`, `Pairs`, `List`, `Choices`, `Check`, `Toggle`, `Link` and `Field::custom` have a slot. A disclosure's block that opens with its own `<summary>` gives the summary too, and a pairs block holds `<dt>` and `<dd>` rows built with loops.
 
 ### Datastar
 
