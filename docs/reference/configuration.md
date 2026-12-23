@@ -18,7 +18,10 @@ Run `koan config` to see the merged result, the files it came from and which `KO
 
 ## Which file a setting goes in
 
-You can put any setting in either file by hand -- the merge does not care. What
+You can put any setting in either file by hand -- the merge does not care. kōan
+does not watch the files: it reads them again when it next needs a setting, and
+what waits for one to change, such as the library folders, auto-sync and
+metamuse, sees an edit when kōan is next started. What
 the split decides is where *kōan* writes when it changes a setting itself, and
 that matters because `config.toml` is meant to be committed.
 
@@ -244,7 +247,7 @@ folders = ["/Volumes/Music/library", "/Users/me/Music"]
 
 One or more directories to scan for music. Subdirectories are scanned recursively.
 
-While kōan runs it watches the folders and indexes what changes in them, rather than scanning on a timer. A folder on a network share (NFS, SMB, AFP, or any FUSE mount) is scanned whole every fifteen minutes as well, because a file another machine writes there raises no event on this one. A folder added in the apps, the TUI, the web UI or by editing the file is watched at once, and a folder that does not exist yet is watched as soon as it is created.
+While kōan runs it watches the folders and indexes what changes in them, rather than scanning on a timer. A folder on a network share (NFS, SMB, AFP, or any FUSE mount) is scanned whole every fifteen minutes as well, because a file another machine writes there raises no event on this one. A folder added in the apps, the TUI or the web UI is watched at once, one written into the file by hand when kōan is next started, and a folder that does not exist yet as soon as it is created.
 
 None by default: kōan reads no folder you have not named. Looking in `~/Music` unasked meant reading the Apple Music library inside it, and macOS asking whether kōan may. Versions before 0.61.1 used `~/Music` when no folder was set; if your library was indexed from there, the first newer kōan to open it writes `~/Music` into `config.local.toml`, so nothing is lost. A `folders` key in either file, an empty list included, is left as it is.
 
