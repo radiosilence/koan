@@ -8,13 +8,13 @@ async fn what_an_open_page_is_sent_is_compressed_as_scripts_are() {
     let page = send(&f.app, page).await;
     let script = get("/ui/assets/ui.js").body(Body::empty()).unwrap();
     for mut request in [script, following(&f.state, &album, &page)] {
-        let accepted = "br, gzip".parse().unwrap();
+        let accepted = "gzip, deflate, br, zstd".parse().unwrap();
         request
             .headers_mut()
             .insert(header::ACCEPT_ENCODING, accepted);
         let r = f.app.clone().oneshot(request).await.unwrap();
         assert_eq!(r.status(), StatusCode::OK);
-        assert_eq!(r.headers()[header::CONTENT_ENCODING], "br");
+        assert_eq!(r.headers()[header::CONTENT_ENCODING], "gzip");
     }
 }
 
@@ -26,7 +26,7 @@ async fn streams_serve_ranges_to_a_signed_in_user() {
         &f.app,
         authed(&f.state, &uri)
             .header(header::RANGE, "bytes=2-4")
-            .header(header::ACCEPT_ENCODING, "br")
+            .header(header::ACCEPT_ENCODING, "gzip")
             .body(Body::empty())
             .unwrap(),
     )
