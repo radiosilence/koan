@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::config::{Config, ConfigStamp, config_stamp};
+use crate::config::Config;
 use crate::index::scanner::ScanResult;
 
 use super::*;
@@ -88,9 +88,9 @@ enum Heard {
 /// halfway through a move is corrected by the scan the rest of the move's
 /// events bring, since a directory scan removes what is no longer under it.
 ///
-/// The folder list is read again whenever the config changes — written by
-/// koan, or edited by hand, which the watch on the config files hears — so a
-/// folder added is watched without a restart. A configured folder that is not
+/// The folder list is read again whenever koan writes its config, so a folder
+/// added is watched without a restart; one that somebody writes into the file
+/// is watched from the next start. A configured folder that is not
 /// there yet is awaited through its nearest existing ancestor, and watched
 /// once it appears. Each folder's identity
 /// is checked whenever a filesystem is mounted or unmounted, so a volume
@@ -123,10 +123,6 @@ pub fn spawn_library_watch(
     // How often a folder on a network share is scanned whole. Unchanged files
     // are skipped on mtime and size, so an idle one is a second's work.
     const RESCAN: Duration = Duration::from_secs(15 * 60);
-
-    // The config files as they were when whatever acts on a setting was last
-    // told to look.
-    let mut told = config_stamp();
 
     std::thread::Builder::new()
         .name("koan-library-watch".into())
@@ -210,31 +206,21 @@ pub fn spawn_library_watch(
                 return;
             };
 
-            // The config files, watched themselves, so a hand edit is heard as
-            // koan's own writes are.
-            let config_files = [
-                crate::config::config_file_path(),
-                crate::config::config_local_file_path(),
-            ];
-
             // Brings the watches in line with the configured folders as they
             // are now, returning the ones newly watched — added in settings, or
             // back from being unmounted — whose changes nobody heard.
             //
             // Beside the folders it keeps `followed`, watched one level deep:
-            // each config file, and for a file or configured folder that is not
-            // there yet, its nearest existing ancestor. `awaited` is those
-            // paths as the kernel spells them; an event on one, or on a
-            // directory on the way to one, is a reason to look again.
-            // `refresh` watches the followed paths afresh, as a file replaced
-            // by a rename needs on inotify, whose watch was on the old inode.
+            // the nearest existing ancestor of each configured folder that is
+            // not there yet. `awaited` is those folders as the kernel spells
+            // them; an event on one, or on a directory on the way to one, is a
+            // reason to look again.
             let mut roots: Vec<WatchedRoot> = Vec::new();
             let mut followed: Vec<PathBuf> = Vec::new();
             let mut awaited: Vec<PathBuf> = Vec::new();
             let mut rewatch = |roots: &mut Vec<WatchedRoot>,
                                followed: &mut Vec<PathBuf>,
-                               awaited: &mut Vec<PathBuf>,
-                               refresh: bool| {
+                               awaited: &mut Vec<PathBuf>| {
                 let configured = folders();
                 let wanted: Vec<WatchedRoot> = configured
                     .iter()
@@ -266,7 +252,7 @@ pub fn spawn_library_watch(
                 let missing = configured
                     .iter()
                     .filter(|f| !roots.iter().any(|r| r.path == **f));
-                for path in config_files.iter().chain(missing) {
+                for path in missing {
                     let Some((existing, spelled)) = nearest_existing(path) else {
                         continue;
                     };
@@ -280,7 +266,7 @@ pub fn spawn_library_watch(
                     }
                 }
                 followed.retain(|p| {
-                    let keep = !refresh && follow.contains(p);
+                    let keep = follow.contains(p);
                     if !keep {
                         let _ = watcher.unwatch(p);
                     }
@@ -299,14 +285,12 @@ pub fn spawn_library_watch(
             };
             // After the first frame and the first track, not competing with them.
             std::thread::sleep(Duration::from_secs(3));
-            rewatch(&mut roots, &mut followed, &mut awaited, false);
-            tell_of_config(&mut told);
+            rewatch(&mut roots, &mut followed, &mut awaited);
             scan("start-up", &folders(), None);
 
             let mut dirs = BTreeSet::new();
             let mut everything = false;
             let mut recheck = false;
-            let mut refresh = false;
             let mut settle_at: Option<Instant> = None;
             let mut rescan_at = Instant::now() + RESCAN;
             loop {
@@ -335,17 +319,6 @@ pub fn spawn_library_watch(
                     Ok(Heard::Fs(Ok(event))) => {
                         let mut changed = false;
                         for path in &event.paths {
-                            if config_files
-                                .iter()
-                                .any(|f| path.file_name() == f.file_name())
-                                && awaited.contains(path)
-                            {
-                                // Edited by hand, or written by koan: either
-                                // way whatever acts on a setting looks again.
-                                told = config_stamp();
-                                Config::invalidate_cache();
-                                refresh = true;
-                            }
                             // The folder itself coming or going: unmounted, or
                             // renamed away. Its identity says which. Or a
                             // path awaited, or a directory on the way to one,
@@ -369,9 +342,7 @@ pub fn spawn_library_watch(
                 }
 
                 if std::mem::take(&mut recheck) {
-                    let refresh = std::mem::take(&mut refresh);
-                    let fresh = rewatch(&mut roots, &mut followed, &mut awaited, refresh);
-                    tell_of_config(&mut told);
+                    let fresh = rewatch(&mut roots, &mut followed, &mut awaited);
                     if !fresh.is_empty() {
                         scan("new folder", &fresh, None);
                     }
@@ -403,17 +374,6 @@ pub fn spawn_library_watch(
             }
         })
         .ok()
-}
-
-/// Has whatever acts on a setting look again if the config files are not as they
-/// were when it was last `told`. Nothing hears of a file that is written before
-/// it is watched, or between one watch on it and the next.
-fn tell_of_config(told: &mut ConfigStamp) {
-    let now = config_stamp();
-    if *told != now {
-        *told = now;
-        Config::invalidate_cache();
-    }
 }
 
 /// What auto-sync acts on. Anything else written to the config wakes it and is

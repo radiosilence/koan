@@ -1718,7 +1718,7 @@ type FileStamp = (Option<SystemTime>, u64);
 /// Which directory, and its two files' stamps. The directory is part of it:
 /// two directories' files can share an mtime, and a read in one must never
 /// be served what was read in the other.
-pub(crate) type ConfigStamp = (PathBuf, Option<FileStamp>, Option<FileStamp>);
+type ConfigStamp = (PathBuf, Option<FileStamp>, Option<FileStamp>);
 
 type CachedConfig = Option<(ConfigStamp, Arc<Config>)>;
 
@@ -1731,7 +1731,7 @@ static CONFIG_CACHE: LazyLock<parking_lot::RwLock<CachedConfig>> =
 /// config loaded from the other directory.
 static CONFIG_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-pub(crate) fn config_stamp() -> ConfigStamp {
+fn config_stamp() -> ConfigStamp {
     let (base, local) = stamp_of(&config_file_path(), &config_local_file_path());
     (config_dir(), base, local)
 }
