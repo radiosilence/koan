@@ -2644,7 +2644,28 @@
     flex-wrap: nowrap;
     overflow-x: auto;
     overflow-y: clip;
+    --beside: 2.75rem;
+    container-type: inline-size;
+    contain-intrinsic-inline-size: 100vw;
+    scroll-snap-type: x mandatory;
     scrollbar-width: none;
+  }
+  .tabs.scrolls > .tab.current {
+    position: relative;
+  }
+  .tabs.scrolls > .tab.current::before {
+    pointer-events: none;
+    position: absolute;
+    inset-inline-end: 100%;
+    content: "";
+    width: max(1px, 100cqi - 100%);
+    scroll-margin-inline: calc(-1 * var(--beside)) calc(100cqi - var(--beside));
+    animation: tab-in-sight 1ms;
+  }
+  @keyframes tab-in-sight {
+    from, to {
+      scroll-snap-align: center;
+    }
   }
   .tabs.scrolls::-webkit-scrollbar {
     display: none;
@@ -2664,6 +2685,7 @@
     max-width: none;
     flex: none;
     padding-inline: calc(var(--spacing) * 4);
+    --beside: 0.75rem;
   }
   .tab > a {
     color: var(--muted);

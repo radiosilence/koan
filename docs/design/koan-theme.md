@@ -151,7 +151,7 @@ One glyph that switches a single thing on and off where a toolbar has no room fo
 
 ### Segmented control
 
-A row of text options, `control` type, 18 apart. Unselected: `muted`. Selected: `ink`, underlined with a 1-point `accent` line 5 points below the baseline. No track, no background and no rule under the row. The web kit's tabs, a row of addresses, are drawn the same way.
+A row of text options, `control` type, 18 apart. Unselected: `muted`. Selected: `ink`, underlined with a 1-point `accent` line 5 points below the baseline. No track, no background and no rule under the row. The web kit's tabs, a row of addresses, are drawn the same way. Where more of them than fit scroll sideways, the current one is always in sight as a page is shown, with room beside it for the next. *Why:* it says which page this is, and that the row goes on.
 
 ### Form row
 

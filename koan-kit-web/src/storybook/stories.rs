@@ -1015,11 +1015,7 @@ fn frame() -> Vec<Component> {
             entries: vec![entry!(
                 kit::Tabs::new("pages")
                     .scrolls()
-                    .tab(
-                        kit::Tab::new("search", "/stub/place?search")
-                            .current(true)
-                            .in_place()
-                    )
+                    .tab(kit::Tab::new("search", "/stub/place?search").in_place())
                     .tabs(
                         [
                             "downloads",
@@ -1033,7 +1029,9 @@ fn frame() -> Vec<Component> {
                             "settings",
                             "log"
                         ]
-                        .map(|page| kit::Tab::new(page, "/stub/place").in_place())
+                        .map(|page| kit::Tab::new(page, "/stub/place")
+                            .current(page == "messages")
+                            .in_place())
                     )
             )],
         },
