@@ -43,10 +43,12 @@ impl<'a> Tabs<'a> {
 
     /// Scrolled sideways rather than wrapped when the tabs do not fit, as a page's navigation of many tabs is: never
     /// vertically, with no scrollbar drawn and the current tab's underline whole. The current tab is in sight as the row
-    /// is drawn and as another becomes the current one; the row is left where somebody scrolled it otherwise.
+    /// is drawn and as another becomes the current one, which a tab that is added or removed before it counts as; the
+    /// row is left where somebody scrolled it otherwise.
     ///
-    /// The row takes the width that there is, whatever its tabs need. In a grid, its column must be free to shrink
-    /// (`minmax(0, 1fr)`, Tailwind's `grid-cols-1`), or it may widen past the page.
+    /// The row takes the width that there is, whatever its tabs need: what stands beside it in a flex row is given
+    /// `flex-none`, or it is squeezed. In a grid, its column must be free to shrink (`minmax(0, 1fr)`, Tailwind's
+    /// `grid-cols-1`), or it may widen past the page.
     pub fn scrolls(mut self) -> Self {
         self.attrs.add_class("scrolls");
         self

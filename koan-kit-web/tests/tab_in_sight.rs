@@ -7,10 +7,12 @@ use serde_json::json;
 
 /// What Tailwind gives the row from the `@apply` that a browser drops, with every tab as wide as the next.
 const LAYOUT: &str = ".tabs { display: flex; gap: 20px; width: 400px; overflow-x: auto }
-    .tab { flex: none; width: 60px }";
+    .tab { flex: none; width: 60px }
+    .tab.current { position: relative }
+    .tab.current::before { position: absolute; inset-inline-end: 100% }";
 
 /// The current tab is in sight with room beside it as the row is drawn and as another tab becomes the current one. A
-/// row that has it in sight already stays where somebody scrolled it, and so does one whose current tab they scrolled
+/// row that has the whole of it in sight already stays where somebody scrolled it, and so does one whose current tab they scrolled
 /// away from while the page is the same.
 #[test]
 fn the_current_tab_is_brought_in_where_it_is_out_of_sight() {
@@ -50,6 +52,13 @@ fn the_current_tab_is_brought_in_where_it_is_out_of_sight() {
             seen.in_sight = [beside(), row.scrollLeft];
             await show(2);
             seen.before_it = beside();
+            tabs[5].style.width = '200px';
+            row.scrollLeft = 160;
+            await drawn();
+            await show(5);
+            seen.wide_and_partly_in_sight = [beside(), row.scrollLeft > 160];
+            tabs[5].style.width = '';
+            await show(2);
             row.scrollLeft = 500;
             tabs[2].append(' and more');
             await drawn();
@@ -67,6 +76,7 @@ fn the_current_tab_is_brought_in_where_it_is_out_of_sight() {
             "loaded": true,
             "in_sight": [true, 300],
             "before_it": true,
+            "wide_and_partly_in_sight": [true, true],
             "scrolled_away": [false, 500],
             "gone_back_to": true,
         })

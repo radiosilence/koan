@@ -1301,14 +1301,11 @@
   /* A row of more tabs than fit, scrolled sideways rather than wrapped: never vertically, with no scrollbar drawn.
    *
    * The current tab is brought in where it is out of sight, as the row is drawn and as another tab becomes the current
-   * one. Otherwise the row stays where it was scrolled to. It snaps to the tab for the first frame in which that is
-   * current, so nothing is seen to move, and to nothing after it. A snap area that covers the whole row is in place
-   * already, and the margin has the tab's do so while the tab is in sight with room beside it, `--beside` less its own
-   * width, for the next one to show. The margin needs the row's width, so the row is a container and takes the room
-   * that there is. */
+   * one. Otherwise the row stays where it was scrolled to. It snaps for the first frame in which a tab is current, so
+   * nothing is seen to move, and to nothing after it. */
   .tabs.scrolls {
     @apply max-w-full min-w-0 flex-nowrap overflow-x-auto overflow-y-clip;
-    --beside: 8rem;
+    --beside: 2.75rem;
     container-type: inline-size;
     contain-intrinsic-inline-size: 100vw;
     scroll-snap-type: x mandatory;
@@ -1316,7 +1313,17 @@
   }
 
   .tabs.scrolls > .tab.current {
-    scroll-margin-inline: calc(100cqi - var(--beside));
+    @apply relative;
+  }
+
+  /* What the row snaps to. A row that its snap area covers does not move, and this one, a row's width less `--beside`
+   * from the tab's far edge on either side, covers it while the whole tab is in sight with that much room beside it, for
+   * the next one to show. It lies before the tab, where a box adds nothing to scroll to. */
+  .tabs.scrolls > .tab.current::before {
+    @apply pointer-events-none absolute end-full;
+    content: "";
+    width: max(1px, 100cqi - 100%);
+    scroll-margin-inline: calc(-1 * var(--beside)) calc(100cqi - var(--beside));
     animation: tab-in-sight 1ms;
   }
 
@@ -1335,15 +1342,15 @@
     @apply flex-none whitespace-nowrap;
   }
 
-  /* An app's pages in the bar: a row of their own along its foot, edge to edge, so they stay in view with it. The row's
-   * padding is room beside a tab too. */
+  /* An app's pages in the bar: a row of their own along its foot, edge to edge, so they stay in view with it. Its
+   * padding is part of the room beside a tab. */
   .topbar:has(> .tabs) {
     @apply flex-wrap pb-2;
   }
 
   .topbar > .tabs {
     @apply -mx-4 -mt-1 w-[calc(100%+2rem)] max-w-none flex-none px-4;
-    --beside: 6rem;
+    --beside: 0.75rem;
   }
 
   .tab > a {

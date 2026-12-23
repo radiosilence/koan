@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **The current tab is in sight in a row that scrolls.** `Tabs::scrolls` started at its first tab whichever was the current one, which was off the side of a phone for most pages of an app with many. The row brings it in as it is drawn and as another tab becomes the current one, before anything is seen, and with room for the tab beside it to show. A tab that is in sight already is left where it is, and so is a row that somebody has scrolled while the page stays the same. It is all in the stylesheet. The row now takes the width that there is, also where its tabs need less, which shows only where something stands beside it.
+- **The current tab is in sight in a row that scrolls.** `Tabs::scrolls` started at its first tab whichever was the current one, which was off the side of a phone for most pages of an app with many. The row brings it in as it is drawn and as another tab becomes the current one, before anything is seen, and with room for the tab beside it to show. A tab that is in sight already is left where it is, and so is a row that somebody has scrolled while the page stays the same. It is all in the stylesheet. The row now takes the width that there is, also where its tabs need less, so give what stands beside it in a flex row `flex-none`.
 
 ## 0.30.0
 
