@@ -4,8 +4,10 @@
 
 ### Added
 
-- **What an askamastar action answers is shown.** `Flash::region().failed(…)` says an error in the answer's own words, and what an action says that it did. A `Confirm`, and a `Sheet` with an action, closes by itself once the answer says where to go or what was done, and shows an error's words inside it, so an action behind either answers as any other does.
+- **What an askamastar action answers is shown.** `Flash::region().failed(…)` says an error in the answer's own words, and what an action says that it did. A `Confirm`, and a `Sheet` with an action, closes by itself once the answer says where to go or what was done, and shows an error's words inside it, so an action behind either answers as any other does. A `Confirm` closes as well where the answer is a view for the page.
 - **`Sheet::error(id, words)`** says in a sheet why what it asked for failed, for a handler that answers with events, as `Confirm::error` does in the page's question.
+- **`SelectionBar::inline()`** has the bar stay where it is written, such as beside a heading, for a page whose foot is something else's.
+- **`Selection::deselect(label)`** is a button that unticks every row, as `select_all` is a box that ticks them.
 
 ### Changed
 

@@ -762,19 +762,23 @@
     @apply py-1;
   }
 
-  /* The actions on what a selection has ticked: stuck to the window's foot while its rows scroll by, clear of a phone's
-   * home indicator, and gone while nothing is ticked. A rule along its top alone. The count leads, the actions at the far
-   * end. */
+  /* The actions on what a selection has ticked, after how many that is, and gone while nothing is. */
   .selectionbar {
-    @apply sticky bottom-0 z-10 mt-2 flex w-full flex-wrap items-center gap-4 border-t border-rule bg-bg px-4 py-3 text-meta;
-    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    @apply flex flex-wrap items-center gap-2 text-meta;
   }
 
   .selectionbar[hidden] {
     @apply hidden;
   }
 
-  .selectionbar > [data-kit-count] {
+  /* Stuck to the window's foot while its rows scroll by, clear of a phone's home indicator. A rule along its top alone.
+   * The count leads, the actions at the far end. */
+  .selectionbar.foot {
+    @apply sticky bottom-0 z-10 mt-2 w-full gap-4 border-t border-rule bg-bg px-4 py-3;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .selectionbar.foot > [data-kit-count] {
     @apply me-auto text-ink;
   }
 

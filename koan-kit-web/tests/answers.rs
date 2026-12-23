@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 {{ kit::Confirm::new("cancel") }}
 {{ kit::Button::bordered("ban").post("/ban").confirm("Ban them?", "ban").id("ban") }}
 {{ kit::Button::bordered("save").post("/save").id("save") }}
+<p id="codes"></p>
 {{ kit::Button::bordered("add").opens("adds").id("add") }}
 {% filter kit::wrap(kit::Sheet::new("adds", "add one").close("cancel").action(kit::Button::primary("add").post("/add").sends("adding"))) %}
 <form id="adding"><input name="link" value="as drawn"></form>
@@ -79,6 +80,22 @@ fn a_question_closes_when_its_answer_says_what_was_done() {
         return;
     };
     assert_eq!(seen, json!([false, null, ["toast brief", "<b> is banned"]]));
+}
+
+/// A view is what was done, such as codes that are shown once. What it puts in the sheet is not.
+#[test]
+fn a_question_closes_when_its_answer_is_put_on_the_page() {
+    let view = "event: datastar-patch-elements\ndata: elements <p id=\"codes\">1234</p>\n\n";
+    let wrong = "event: datastar-patch-elements\ndata: elements <p id=\"kit-confirm-error\" class=\"notice bad\">Not now.</p>\n\n";
+    for (answer, expected) in [
+        (view, json!([false, null, null])),
+        (wrong, json!([true, "Not now.", null])),
+    ] {
+        let Some(seen) = pressed("ban", answer) else {
+            return;
+        };
+        assert_eq!(seen, expected);
+    }
 }
 
 #[test]

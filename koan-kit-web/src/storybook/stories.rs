@@ -622,6 +622,11 @@ fn forms() -> Vec<Component> {
                         ("/music/held", "Polar Bear: Held on the Tips of Fingers", ""),
                     ]
                 ),
+                story!(
+                    SelectionInlineStory,
+                    "story/selection_inline.html",
+                    plays: Vec<&'static str> = vec!["Archangel", "Near Dark", "Ghost Hardware"]
+                ),
                 entry!(kit::Selection::new("story-bare", "path")),
             ],
         },

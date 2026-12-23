@@ -5,5 +5,5 @@
     <li>{{ kit::Check::new("path", title).value(path).data("kit-tags", tags) }}</li>
     {% endfor %}
   </ul>
-  {{ kit::SelectionBar::new(kit::SelectionCount::new("{} album selected", "{} albums selected")).action(kit::Button::bordered("re-file").post("/stub/slow").sends("story-selection")).action_when("spare", kit::Button::bordered("bin spares").bad().post("/stub/slow").sends("story-selection")) }}
+  {{ kit::SelectionBar::new(kit::SelectionCount::new("{} album selected", "{} albums selected")).action(kit::Selection::deselect("deselect")).action(kit::Button::bordered("re-file").post("/stub/slow").sends("story-selection")).action_when("spare", kit::Button::bordered("bin spares").bad().post("/stub/slow").sends("story-selection")) }}
 {% endfilter %}
