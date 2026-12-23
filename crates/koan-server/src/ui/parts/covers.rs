@@ -14,8 +14,9 @@ use crate::ui::media::Cover;
 /// A tile is some 170 points wide, on a phone and on a desk. A phone has three
 /// pixels to a point, and would be sent the larger file for every one, three
 /// times the bytes on the slowest line of all: it is told of less, and takes
-/// the smaller.
-const TILE: &str = "(max-width: 720px) 100px, 200px";
+/// the smaller. Under 370 points there is room for one column alone, and a tile
+/// is as wide as the page.
+const TILE: &str = "(max-width: 369px) 100vw, (max-width: 720px) 100px, 200px";
 /// `hero-cover` is 132 points.
 const HERO: &str = "100px";
 
