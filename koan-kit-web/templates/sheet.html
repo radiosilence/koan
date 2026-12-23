@@ -5,8 +5,8 @@
     take, since the person is waiting on the sheet. Opening focuses what the body marks `autofocus`, or else the button that
     closes it, or else the title: never an action, which a stray Enter would press.
 
-    What is asked from inside it is answered inside it, since a flash is under the dimmed page: an error's words show beneath
-    its head until something else is asked, or it closes. It closes by itself once the answer to one of its actions says where to go or what was done,
+    What is asked from inside it is answered inside it, since a flash is under the dimmed page: an error's words, or the
+    flash region's where it has none or nothing answered, show beneath its head until something else is asked, or it closes. It closes by itself once the answer to one of its actions says where to go or what was done,
     and the form that action sent is as it was. -#}
 <dialog class="sheet{{ attrs.classes() }}" closedby="any" aria-labelledby="{{ attrs.id() }}-title"{{ attrs }} data-init="{{ crate::sheet::KEYBOARD_INSET }}{% if !loads.is_empty() %}, el.open &amp;&amp; {{ crate::sheet::READ }}{% endif %}"
 {%- if let Some(url) = loads.present() %} data-url="{{ url }}" data-on:command="evt.command == 'show-modal' &amp;&amp; {{ crate::sheet::READ }}"{% endif %}

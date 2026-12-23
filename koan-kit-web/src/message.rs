@@ -327,7 +327,7 @@ mod tests {
             .unreachable("unreachable")
             .to_string();
         assert!(
-            region.contains(": !from?.dataset?.reopenUrl) &amp;&amp; dispatchEvent"),
+            region.contains(": !from?.dataset?.reopenUrl) &amp;&amp; (type == 'datastar-said'"),
             "a stream reopens by itself, so only a request the person started may flash: {region}"
         );
         let live = askama_datastar::reopen("/stream").to_string();
