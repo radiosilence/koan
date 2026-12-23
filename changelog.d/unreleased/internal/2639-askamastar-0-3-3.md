@@ -1,0 +1,1 @@
+- **askamastar 0.3.3.** A list that has grown keeps its length where an action pressed before it grew leads back to it.

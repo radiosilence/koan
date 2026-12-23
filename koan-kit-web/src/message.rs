@@ -103,9 +103,10 @@ component!(Notice);
 ///
 /// Datastar drops the body of an answer that is not a success and retries a lost connection quietly, so a request that
 /// failed would say nothing. The region says it: [`failed`](Self::failed) for an answer that is an error,
-/// [`unreachable`](Self::unreachable) once the retries are spent, and [`sign_in`](Self::sign_in) for a 401, which goes
-/// to the sign-in page rather than saying anything. These listen from a hidden element placed beside the region, which
-/// no flash replaces, so they are given to the region in the shell alone.
+/// [`unreachable`](Self::unreachable) once the retries are spent, of which a change has none, and
+/// [`sign_in`](Self::sign_in) for a 401, which goes to the sign-in page rather than saying anything. These listen from
+/// a hidden element placed beside the region, which no flash replaces, so they are given to the region in the shell
+/// alone.
 #[must_use = "a flash draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
 #[template(path = "flash.html")]
@@ -190,10 +191,11 @@ impl<'a> Flash<'a> {
         self
     }
 
-    /// For the region: says `message` as an error over the page once Datastar has given up retrying a request the
-    /// person started that it could not send: "The server could not be reached." A stream says nothing. Where nothing
-    /// answers a link of an askamastar page, that stays as it is and says it too, instead of leaving for the browser's own
-    /// page on a server that is away.
+    /// For the region: says `message` as an error over the page once Datastar has given up on a request the person
+    /// started that it could not send, or whose answer was lost: "The server could not be reached." A read is tried
+    /// again first. A change is sent once, since the server may have made it, and so is the form of an askamastar
+    /// action. A stream says nothing. Where nothing answers a link of an askamastar page, that stays as it is and says
+    /// it too, instead of leaving for the browser's own page on a server that is away.
     pub fn unreachable(mut self, message: impl Into<Text<'a>>) -> Self {
         self.unreachable = message.into();
         self
@@ -325,7 +327,7 @@ mod tests {
             .unreachable("unreachable")
             .to_string();
         assert!(
-            region.contains(": !from?.dataset?.reopenUrl) &amp;&amp; dispatchEvent"),
+            region.contains(": !from?.dataset?.reopenUrl) &amp;&amp; (type == 'datastar-said'"),
             "a stream reopens by itself, so only a request the person started may flash: {region}"
         );
         let live = askama_datastar::reopen("/stream").to_string();

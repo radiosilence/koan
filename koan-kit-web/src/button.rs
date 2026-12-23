@@ -245,7 +245,7 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// Posts to `url` when pressed, busy while its request runs. The URL travels in `data-url` and the expression
+    /// Posts to `url` when pressed, once, busy while its request runs. The URL travels in `data-url` and the expression
     /// that sends it is the kit's own, so nothing in the URL reaches script. The route sits behind
     /// `require_datastar_on_post`.
     pub fn post(mut self, url: impl fmt::Display) -> Self {
@@ -558,22 +558,8 @@ impl Button<'_> {
     }
 }
 
-/// A request's options beyond the URL: its form's fields, and cancellation off for a group.
-fn request_options(form: bool, group: Busy) -> String {
-    let mut options = Vec::with_capacity(3);
-    if form {
-        options.push("contentType: 'form', selector: '#' + CSS.escape(el.form.id)");
-    }
-    let more = group.options();
-    if !more.is_empty() {
-        options.push(more);
-    }
-    if options.is_empty() {
-        String::new()
-    } else {
-        format!(", {{{}}}", options.join(", "))
-    }
-}
+/// The fields of the form that a button sends, as its request's options have them.
+const FIELDS: &str = "contentType: 'form', selector: '#' + CSS.escape(el.form.id)";
 
 /// What a plain click on a link that loads in place does; a modified or middle click is the browser's.
 pub(crate) const FOLLOW_GUARD: &str = "evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), ";
@@ -599,7 +585,7 @@ pub(crate) fn in_place_attributes(
     write!(
         f,
         " data-in-place data-class:busy=\"${own}\" data-on:click=\"document.getElementById('kit-navigation') || {FOLLOW_GUARD}${group} || (@get(el.getAttribute('href'){}), {FOLLOW_HISTORY}))\"",
-        request_options(false, group)
+        Method::Get.options("", group)
     )
 }
 
@@ -720,7 +706,7 @@ impl fmt::Display for Wiring<'_, '_> {
                     f,
                     " data-on:click=\"{prevent}{}(el.dataset.url{})\"",
                     method.action(),
-                    request_options(sends, group)
+                    method.options(if sends { FIELDS } else { "" }, group)
                 )?;
             }
             Act::Request {
@@ -840,7 +826,7 @@ mod tests {
             "{button}"
         );
         assert!(
-            button.contains("data-on:click=\"@post(el.dataset.url)\""),
+            button.contains("data-on:click=\"@post(el.dataset.url, {retryMaxCount: 0})\""),
             "{button}"
         );
         assert!(button.contains("class=\"quiet bad\""), "{button}");
@@ -973,7 +959,9 @@ mod tests {
         }
         assert_ne!(signal(&first), signal(&second));
         assert!(
-            first.contains("@post(el.dataset.url, {requestCancellation: 'disabled'})"),
+            first.contains(
+                "@post(el.dataset.url, {requestCancellation: 'disabled', retryMaxCount: 0})"
+            ),
             "{first}"
         );
     }
@@ -994,7 +982,7 @@ mod tests {
         );
         assert!(
             button.contains(
-                "data-on:click=\"evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id)})\""
+                "data-on:click=\"evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id), retryMaxCount: 0})\""
             ),
             "{button}"
         );
