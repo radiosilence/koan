@@ -2,63 +2,53 @@
 //! config is the process's, and other tests write it.
 
 use std::fs;
-use std::time::{Duration, Instant};
+use std::sync::mpsc;
+use std::time::Duration;
 
 use koan_core::config::{Config, set_config_dir};
 use koan_core::helpers::spawn_library_watch;
 use koan_core::signal::config_changed;
 
-/// How often the config is said to have changed until a second goes by
-/// without, or in ten seconds if none does.
-fn changes_until_quiet() -> u64 {
-    let start = config_changed().generation();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let mut seen = start;
-    while Instant::now() < deadline {
-        let now = config_changed().wait_until(seen, Duration::from_secs(1));
-        if now == seen {
-            break;
-        }
-        seen = now;
-    }
-    seen - start
-}
-
 /// Whatever acts on a setting reads the config when it is told that it
 /// changed. inotify can tell of that read as of a write, and then each would
-/// bring the next.
+/// bring the next. The files are watched anew after every change, and nothing
+/// hears of one that is made just then.
 #[test]
-fn a_config_that_is_read_has_not_changed() {
+fn the_config_is_told_of_whenever_it_is_written_and_not_when_it_is_read() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("config.toml");
-    fs::write(&file, "").unwrap();
+    let (file, new) = (dir.path().join("config.toml"), dir.path().join("new"));
     set_config_dir(dir.path());
-    std::thread::spawn(|| {
+    let (tx, read) = mpsc::channel();
+    std::thread::spawn(move || {
         let mut seen = config_changed().generation();
-        loop {
+        while tx.send(Config::cached().server_url()).is_ok() {
             seen = config_changed().wait(seen);
-            Config::cached();
         }
     });
     spawn_library_watch(dir.path().join("koan.db"), |_| {}).unwrap();
 
-    // The watch begins some seconds after its thread, and has once a write is
-    // heard of.
-    let before = config_changed().generation();
-    let deadline = Instant::now() + Duration::from_secs(60);
-    for n in 0.. {
-        fs::write(&file, format!("# {n}\n")).unwrap();
-        if config_changed().wait_until(before, Duration::from_secs(1)) != before {
-            break;
+    // Each as soon as the one before was read, and the first ones before the
+    // watch begins.
+    for n in 0..50 {
+        let url = format!("http://{n}");
+        let config = format!("[server]\nurl = \"{url}\"\n");
+        if n % 2 == 0 {
+            fs::write(&file, config).unwrap();
+        } else {
+            fs::write(&new, config).unwrap();
+            fs::rename(&new, &file).unwrap();
         }
-        assert!(Instant::now() < deadline, "no write was heard of");
+        while read
+            .recv_timeout(Duration::from_secs(20))
+            .unwrap_or_else(|_| panic!("change {n} was never told of"))
+            .as_deref()
+            != Some(&url)
+        {}
     }
 
-    let written = changes_until_quiet();
     fs::read(&file).unwrap();
-    let read = changes_until_quiet();
-    assert!(
-        written < 100 && read == 0,
-        "{written} changes after a write, {read} after a read"
-    );
+    let before = config_changed().generation();
+    std::thread::sleep(Duration::from_secs(2));
+    let told = config_changed().generation() - before;
+    assert!(told < 100, "told {told} times with nothing written");
 }

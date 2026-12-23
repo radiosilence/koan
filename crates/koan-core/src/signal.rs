@@ -112,9 +112,10 @@ pub fn engine_changed() -> &'static Wake {
 }
 
 /// Rung whenever koan writes its config (`Config::persist`, and anything else
-/// that drops the cached copy). What a background thread that acts on a
-/// setting waits on, so it neither re-reads the files on a timer nor misses a
-/// change made while it slept. A file edited by hand does not ring it.
+/// that drops the cached copy), and when the library watch hears that somebody
+/// else did. What a background thread that acts on a setting waits on, so it
+/// neither re-reads the files on a timer nor misses a change made while it
+/// slept.
 pub fn config_changed() -> &'static Wake {
     static WAKE: OnceLock<Wake> = OnceLock::new();
     WAKE.get_or_init(Wake::new)

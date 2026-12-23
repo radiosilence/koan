@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::config::Config;
+use crate::config::{Config, ConfigStamp, config_stamp};
 use crate::index::scanner::ScanResult;
 
 use super::*;
@@ -123,6 +123,10 @@ pub fn spawn_library_watch(
     // How often a folder on a network share is scanned whole. Unchanged files
     // are skipped on mtime and size, so an idle one is a second's work.
     const RESCAN: Duration = Duration::from_secs(15 * 60);
+
+    // The config files as they were when whatever acts on a setting was last
+    // told to look.
+    let mut told = config_stamp();
 
     std::thread::Builder::new()
         .name("koan-library-watch".into())
@@ -296,6 +300,7 @@ pub fn spawn_library_watch(
             // After the first frame and the first track, not competing with them.
             std::thread::sleep(Duration::from_secs(3));
             rewatch(&mut roots, &mut followed, &mut awaited, false);
+            tell_of_config(&mut told);
             scan("start-up", &folders(), None);
 
             let mut dirs = BTreeSet::new();
@@ -337,6 +342,7 @@ pub fn spawn_library_watch(
                             {
                                 // Edited by hand, or written by koan: either
                                 // way whatever acts on a setting looks again.
+                                told = config_stamp();
                                 Config::invalidate_cache();
                                 refresh = true;
                             }
@@ -365,6 +371,7 @@ pub fn spawn_library_watch(
                 if std::mem::take(&mut recheck) {
                     let refresh = std::mem::take(&mut refresh);
                     let fresh = rewatch(&mut roots, &mut followed, &mut awaited, refresh);
+                    tell_of_config(&mut told);
                     if !fresh.is_empty() {
                         scan("new folder", &fresh, None);
                     }
@@ -396,6 +403,17 @@ pub fn spawn_library_watch(
             }
         })
         .ok()
+}
+
+/// Has whatever acts on a setting look again if the config files are not as they
+/// were when it was last `told`. Nothing hears of a file that is written before
+/// it is watched, or between one watch on it and the next.
+fn tell_of_config(told: &mut ConfigStamp) {
+    let now = config_stamp();
+    if *told != now {
+        *told = now;
+        Config::invalidate_cache();
+    }
 }
 
 /// What auto-sync acts on. Anything else written to the config wakes it and is

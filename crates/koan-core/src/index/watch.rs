@@ -1,8 +1,8 @@
 //! What a filesystem event under the library folders means for the index.
 //!
-//! The watcher hears about everything that happens in the library — Syncthing
-//! shuffling its temp files, access times, a download writing its `.part`, a
-//! cover image replaced. Most of it cannot change a single row. This decides,
+//! The watcher hears about every change in the library — Syncthing shuffling its
+//! temp files, a file's times set, a download writing its `.part`, a cover
+//! image replaced. Most of it cannot change a single row. This decides,
 //! per event path, whether it can and which directory a scan has to look at.
 
 use std::path::{Path, PathBuf};
