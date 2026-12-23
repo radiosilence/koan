@@ -1,0 +1,1 @@
+- **askamastar 0.3.1.** It keeps what is being typed in an action's form where somebody else changes the same field. No page of the web UI that shows changes as they happen has such a field yet.
