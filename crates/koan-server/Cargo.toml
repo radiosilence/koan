@@ -51,8 +51,9 @@ uuid = { version = "1.29.0", features = ["v7"] }
 zip = { version = "9.1.3", default-features = false }
 chrono = "0.4"
 qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
-askama = "0.16"
-askama_datastar = "0.3.2"
+askama = "0.16.1"
+askama_datastar = "0.3.3"
+askamastar = { git = "https://github.com/radiosilence/askamastar", rev = "f0b2976" }
 
 # Strips the types from scripts/*.ts (build.rs). Pinned exactly: oxc's minor
 # releases break its API.

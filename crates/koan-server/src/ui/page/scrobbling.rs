@@ -4,8 +4,8 @@
 
 use askama::Template;
 use axum::Extension;
-use axum::extract::{OriginalUri, Path, Query, State};
-use axum::http::HeaderMap;
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, Uri};
 use axum::response::Response;
 use koan_core::db::queries::scrobbling::{self, LASTFM, LISTENBRAINZ, ScrobbleService};
 use koan_core::scrobbling::lastfm;
@@ -201,7 +201,7 @@ async fn with_message(
     s: &UiState,
     user: &AuthUser,
     headers: &HeaderMap,
-    uri: &axum::http::Uri,
+    uri: &Uri,
     message: &str,
 ) -> Response {
     super::respond(
@@ -220,7 +220,7 @@ pub(in crate::ui) async fn lastfm_connect(
     State(s): State<UiState>,
     Extension(user): Extension<AuthUser>,
     headers: HeaderMap,
-    OriginalUri(uri): OriginalUri,
+    uri: Uri,
 ) -> Response {
     let Some(public) = s.server_url.as_deref().filter(|_| s.auth_enabled) else {
         return with_message(&s, &user, &headers, &uri, NO_ADDRESS).await;
@@ -241,7 +241,7 @@ pub(in crate::ui) async fn lastfm_return(
     Path(state): Path<String>,
     Query(query): Query<std::collections::HashMap<String, String>>,
     headers: HeaderMap,
-    OriginalUri(uri): OriginalUri,
+    uri: Uri,
 ) -> Response {
     if !s.auth_enabled {
         return see_other(paths::SCROBBLING);

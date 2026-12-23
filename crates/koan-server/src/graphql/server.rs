@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use askamastar::RouterExt as _;
 use crossbeam_channel::Sender;
 use koan_core::audio::viz::VizSnapshot;
 use koan_core::auth::{self, parse_duration_secs};
@@ -571,6 +572,11 @@ impl ApiServer {
                     )
                     // A template that fails to render panics; this makes it a 500.
                     .layer(tower_http::catch_panic::CatchPanicLayer::new()));
+                    // An app's own server is told its path as it runs; see `base`.
+                    let path = match embedded {
+                        true => String::new(),
+                        false => crate::base::path_of(cfg.server_url().as_deref()),
+                    };
                     let ui_routes = ui_routes.map(|ui| {
                         if demo {
                             ui.layer(axum::middleware::from_fn(crate::demo::guard))
@@ -654,9 +660,6 @@ impl ApiServer {
                         true => share_routes,
                         false => auth_app.merge(gql_app).merge(share_routes),
                     };
-                    if let Some(ui) = ui_routes {
-                        app = app.merge(ui);
-                    }
                     if let Some(mcp) = mcp_routes {
                         app = app.merge(mcp);
                     }
@@ -668,9 +671,13 @@ impl ApiServer {
                             "/graphql",
                             get(graphql_playground).with_state((
                                 introspection_key.clone(),
-                                crate::base::path_of(cfg.server_url().as_deref()),
+                                path.clone(),
                             )),
                         );
+                    }
+                    let mut app = crate::base::at(&path, app);
+                    if let Some(ui) = ui_routes {
+                        app = app.merge(ui.under(&path));
                     }
                     // Outermost: a request whose `Host` we do not recognise is refused
                     // before anything else looks at it. Without this a DNS-rebinding page
@@ -720,7 +727,7 @@ impl ApiServer {
                         let sub_server = axum::serve(
                             sub_listener,
                             axum::ServiceExt::<axum::extract::Request>::into_make_service_with_connect_info::<std::net::SocketAddr>(
-                                tower::Layer::layer(&edge, sub_app),
+                                tower::Layer::layer(&edge, crate::base::at(&path, sub_app)),
                             ),
                         )
                         .with_graceful_shutdown(stop.clone().cancelled_owned());

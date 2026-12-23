@@ -6,6 +6,7 @@
 
 pub(in crate::ui) use std::sync::Arc;
 
+use askamastar::RouterExt as _;
 pub(in crate::ui) use axum::body::Body;
 pub(in crate::ui) use axum::http::{HeaderMap, Request, StatusCode, header};
 pub(in crate::ui) use koan_core::auth::{self, Role};
@@ -103,24 +104,35 @@ pub(in crate::ui) fn setup_full(
         users: Arc::new(crate::auth::password::PasswordVerifier::new(pool.clone())),
     };
     let jobs = crate::graphql::jobs::JobRegistry::default();
+    let ui = crate::ui::router(
+        pool,
+        state.clone(),
+        auth_enabled,
+        auth_enabled.then(crate::ui::SetupGate::default),
+        Arc::new(crate::covers::Covers::new(dir.path().join("covers"))),
+        server_url.map(str::to_owned),
+        Vec::new(),
+        proxy_auth,
+        jobs.clone(),
+    );
     Fixture {
-        app: crate::ui::router(
-            pool,
-            state.clone(),
-            auth_enabled,
-            auth_enabled.then(crate::ui::SetupGate::default),
-            Arc::new(crate::covers::Covers::new(dir.path().join("covers"))),
-            server_url.map(str::to_owned),
-            Vec::new(),
-            proxy_auth,
-            jobs.clone(),
-        ),
+        app: served(ui, server_url),
         dir,
         state,
         jobs,
         album_id,
         track_id,
     }
+}
+
+/// `ui` as the server has it: at `server_url`'s path, behind the edge.
+fn served(ui: axum::Router, server_url: Option<&str>) -> axum::Router {
+    let edge = axum::middleware::from_fn_with_state(
+        crate::base::Base::of(&crate::ServerUrl::Fixed(server_url.map(str::to_owned))),
+        crate::base::edge,
+    );
+    let ui = ui.under(&crate::base::path_of(server_url));
+    axum::Router::new().fallback_service(tower::Layer::layer(&edge, ui))
 }
 
 pub(in crate::ui) struct Reply {

@@ -10,8 +10,8 @@ use std::future::Future;
 
 use askama::Template;
 use axum::Extension;
-use axum::extract::{FromRequestParts, OriginalUri, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{FromRequestParts, State};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::sse::Event;
 use axum::response::{IntoResponse, Response};
 use koan_kit_web as kit;
@@ -201,7 +201,7 @@ pub(super) async fn serve<P: Page>(
     State(s): State<UiState>,
     Extension(user): Extension<AuthUser>,
     headers: HeaderMap,
-    OriginalUri(uri): OriginalUri,
+    uri: Uri,
     args: P::Args,
 ) -> Response {
     let url = s.absolute(&askama_datastar::address(&uri));
@@ -221,7 +221,7 @@ pub(super) async fn respond(
     s: &UiState,
     user: &AuthUser,
     headers: &HeaderMap,
-    uri: &axum::http::Uri,
+    uri: &Uri,
     section: Section,
     body: impl Future<Output = Result<Body, Refusal>>,
 ) -> Response {

@@ -468,6 +468,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "askamastar"
+version = "0.2.1"
+source = "git+https://github.com/radiosilence/askamastar?rev=f0b2976#f0b2976b057c02dce6144da41496460250df6114"
+dependencies = [
+ "askama",
+ "askama_datastar",
+ "askamastar-macros",
+ "axum",
+ "foldhash",
+ "form_urlencoded",
+ "futures-util",
+ "http-body",
+ "memchr",
+ "percent-encoding",
+ "serde",
+ "serde_html_form",
+ "smallvec",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "askamastar-macros"
+version = "0.2.1"
+source = "git+https://github.com/radiosilence/askamastar?rev=f0b2976#f0b2976b057c02dce6144da41496460250df6114"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "async-broadcast"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4906,6 +4938,7 @@ version = "0.83.0"
 dependencies = [
  "askama",
  "askama_datastar",
+ "askamastar",
  "async-graphql",
  "async-graphql-axum",
  "async-stream",
@@ -8752,7 +8785,9 @@ checksum = "5cb47bbdfe5aaf62921705c1be39c4bde7da0ac74cb3d64f3038869c7097ae2f"
 dependencies = [
  "form_urlencoded",
  "indexmap",
+ "itoa",
  "serde_core",
+ "zmij",
 ]
 
 [[package]]
