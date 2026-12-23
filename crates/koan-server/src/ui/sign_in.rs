@@ -1037,7 +1037,7 @@ mod tests {
         )
         .await;
         assert_eq!(r.status, StatusCode::OK);
-        assert!(r.body.contains("data-renew=\"ui/renew\""), "{}", r.body);
+        assert!(r.body.contains("data-renew=\"/ui/renew\""), "{}", r.body);
 
         let f = setup(true);
         let r = send(
@@ -1046,7 +1046,7 @@ mod tests {
         )
         .await;
         assert_eq!(r.status, StatusCode::OK);
-        assert!(r.body.contains("data-renew=\"auth/renew\""), "{}", r.body);
+        assert!(r.body.contains("data-renew=\"/auth/renew\""), "{}", r.body);
     }
 
     /// Off the proxy, a password sign-in keeps its refresh cookie.

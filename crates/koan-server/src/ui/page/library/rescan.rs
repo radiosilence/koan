@@ -167,7 +167,7 @@ mod tests {
         };
 
         // A wide screen's sidebar links the Library page for an admin only.
-        let wide_link = "max-wide:hidden\" href=\"library\"";
+        let wide_link = "max-wide:hidden\" href=\"/library\"";
         let r = send(&f.app, library(&access_token(&f.state))).await;
         assert_eq!(r.status, StatusCode::OK);
         assert!(!r.body.contains("/library/scan"), "{}", r.body);
