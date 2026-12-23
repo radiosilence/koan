@@ -2,11 +2,12 @@
     data and opens it; the head, which holds the question and its answers, closes it when a handler sets `open` false; the section aborts the last opening's
     preview request, empties itself, and fetches this opening's preview, if it has one; yes waits for `ready`, sends
     the button's request, and is busy while it runs, during which the sheet cannot be dismissed, so its answer cannot
-    land on a later question. A handler's error shows inside the sheet, where a flash under the dimmed page would not
-    be seen. A question asked by a button that sends a form posts that form's fields. Once a handler closes the sheet
+    land on a later question. An answer that says where to go, or what it did, closes the sheet too. An error shows inside
+    it, from a handler or in the answer's own words, where a flash under the dimmed page would not be seen. A question asked by a button that sends a form posts that form's fields. Once a handler closes the sheet
     with `done`, the button that asked hears `kit-confirmed`. Busy is written as a string, since Datastar writes a bare
     `true` as an empty attribute. -#}
 <dialog class="sheet{{ attrs.classes() }}" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question"{{ attrs }} data-init="{{ crate::sheet::KEYBOARD_INSET }}"
+  data-on:datastar-fetch="(({type, el: from, argsRaw}) => from?.closest?.('dialog') === el &amp;&amp; (type == 'error' &amp;&amp; argsRaw.text ? (error => (error.textContent = argsRaw.text, error.hidden = false))(document.getElementById('kit-confirm-error')) : ['datastar-go', 'datastar-said'].includes(type) &amp;&amp; $_kitconfirmbusy &amp;&amp; ($_kitconfirm.done = true, $_kitconfirm.open = false)))(evt.detail)"
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
   <header class="frost" data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
     <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>

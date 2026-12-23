@@ -198,8 +198,11 @@ component!(Sheet);
 ///
 /// Opening it empties whatever it last held and disables its yes until this button's question is in place: at once
 /// for a question, and for a preview once [`Confirm::preview`] has answered for this opening, since every opening,
-/// a question's too, aborts the last one's preview request. Its yes is busy while the request runs, and the sheet stays open until the
-/// action's handler closes it with [`Confirm::close`], so a failure is seen where it happened.
+/// a question's too, aborts the last one's preview request. Its yes is busy while the request runs, and the sheet stays
+/// open until the action's handler closes it with [`Confirm::close`], so a failure is seen where it happened.
+///
+/// An action of askamastar's needs neither that nor [`Confirm::error`]. The sheet closes by itself when the answer says
+/// where to go or what was done, and shows the words of one that is an error.
 #[must_use = "a sheet draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
 #[template(path = "confirm.html")]

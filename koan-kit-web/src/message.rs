@@ -180,14 +180,18 @@ impl<'a> Flash<'a> {
 
     /// For the region: says `message` as an error over the page whenever a request the person started, an action or
     /// a navigation in place, is answered with an error (a status of 400 or more), whose body Datastar drops: "That did
-    /// not work. Try again." A stream opened by `askama_datastar::reopen_on` says nothing, since it reopens by itself."
+    /// not work. Try again." A stream opened by `askama_datastar::reopen_on` says nothing, since it reopens by itself.
+    ///
+    /// Where the answer's own words reach the page, as askamastar has them do in the event's `text`, those are said
+    /// instead, and what an action says that it did is said as a confirmation. A [`Confirm`](crate::Confirm) says why its
+    /// own request failed itself.
     pub fn failed(mut self, message: impl Into<Text<'a>>) -> Self {
         self.failed = message.into();
         self
     }
 
     /// For the region: says `message` as an error over the page once Datastar has given up retrying a request the
-    /// person started that it could not send: "The server could not be reached." A stream says nothing."
+    /// person started that it could not send: "The server could not be reached." A stream says nothing.
     pub fn unreachable(mut self, message: impl Into<Text<'a>>) -> Self {
         self.unreachable = message.into();
         self
@@ -319,7 +323,7 @@ mod tests {
             .unreachable("unreachable")
             .to_string();
         assert!(
-            region.contains("!d.el?.dataset?.reopenUrl &amp;&amp; dispatchEvent"),
+            region.contains("!from?.dataset?.reopenUrl &amp;&amp; dispatchEvent"),
             "a stream reopens by itself, so only a request the person started may flash: {region}"
         );
         let live = askama_datastar::reopen("/stream").to_string();
