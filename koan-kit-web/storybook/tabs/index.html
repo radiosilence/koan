@@ -310,8 +310,8 @@
   <div id="Tabs.scrolls" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dt class="wrap-anywhere text-strong">scrolls()</dt>
     <dd class="m-0 grid gap-2 text-ink">
-      <span>Scrolled sideways rather than wrapped when the tabs do not fit, as a page&#39;s navigation of many tabs is: never vertically, with no scrollbar drawn and the current tab&#39;s underline whole. The current tab is in sight as the row is drawn and as another becomes the current one; the row is left where somebody scrolled it otherwise.</span>
-      <span>The row takes the width that there is, whatever its tabs need. In a grid, its column must be free to shrink (<code class="text-strong">minmax(0, 1fr)</code>, Tailwind&#39;s <code class="text-strong">grid-cols-1</code>), or it may widen past the page.</span>
+      <span>Scrolled sideways rather than wrapped when the tabs do not fit, as a page&#39;s navigation of many tabs is: never vertically, with no scrollbar drawn and the current tab&#39;s underline whole. The current tab is in sight as the row is drawn and as another becomes the current one, which a tab that is added or removed before it counts as; the row is left where somebody scrolled it otherwise.</span>
+      <span>The row takes the width that there is, whatever its tabs need: what stands beside it in a flex row is given <code class="text-strong">flex-none</code>, or it is squeezed. In a grid, its column must be free to shrink (<code class="text-strong">minmax(0, 1fr)</code>, Tailwind&#39;s <code class="text-strong">grid-cols-1</code>), or it may widen past the page.</span>
     </dd>
   </div>
   <div id="Tabs.stay" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
