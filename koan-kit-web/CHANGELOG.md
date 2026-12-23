@@ -16,6 +16,7 @@
 ### Fixed
 
 - **A `Notice` breaks a long name or path** where it has to, rather than running out of the page.
+- **A `Sheet` that loads reads its body however early it is opened.** One that a button opened before Datastar had started, as on a slow connection, stayed empty until it was closed and opened again.
 
 ## 0.27.0
 

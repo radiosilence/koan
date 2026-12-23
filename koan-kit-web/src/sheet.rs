@@ -29,6 +29,9 @@ pub(crate) const CONFIRM_ID: &str = "kit-confirm";
 /// every pan.
 pub(crate) const KEYBOARD_INSET: &str = "(r => !r || r._kitkeyboard || (r._kitkeyboard = () => (n => n != r._kitinset && (r._kitinset = n, r.style.setProperty('--keyboard-inset', n + 'px')))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener('resize', r._kitkeyboard), visualViewport.addEventListener('scroll', r._kitkeyboard), r._kitkeyboard()))(window.visualViewport && document.documentElement)";
 
+/// Has a sheet that loads read its body, in place of what it had.
+pub(crate) const READ: &str = "(s => (s.replaceChildren(), s.ariaBusy = 'true', @get(el.dataset.url, {retryMaxCount: 1})))(el.querySelector(':scope > section'))";
+
 /// Shows the words of the answer that failed in the sheet it was asked from, as text.
 pub(crate) const FAILED: &str = "(why => (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(':scope > .notice'))";
 
@@ -55,9 +58,9 @@ pub const CONFIRMED: &str = "kit-confirmed";
 /// as the body scrolls beneath. On a phone it rises above the on-screen keyboard with no script of the app's.
 ///
 /// What is asked from inside it is answered inside it, since a flash would sit under the dimmed page. An askamastar
-/// action needs nothing for that: the words of an error show beneath the sheet's head until it closes, and the sheet
-/// closes by itself once the answer to one of its [`actions`](Self::action) says where to go or what was done. Another
-/// handler answers with [`Sheet::error`] or [`Sheet::dismiss`].
+/// action needs nothing for that. The words of an error show beneath the sheet's head until something else is asked from
+/// inside it or it closes, and it closes by itself once the answer to one of its [`actions`](Self::action) says where to
+/// go or what was done. Another handler answers with [`Sheet::error`] or [`Sheet::dismiss`].
 ///
 /// Opening it focuses the field or button its body marks `autofocus`, such as by
 /// [`Input::autofocus`](crate::Input::autofocus); or else its [`close`](Self::close); or else its title. An action is
@@ -151,7 +154,7 @@ impl Sheet<'_> {
 
     /// A handler's answer when what was asked from the sheet `id` failed, or part of it did: `message` beneath its head,
     /// beside whatever else the answer changes. Words are escaped; markup a template rendered, such as a reason with a
-    /// link, is kept. It goes as the sheet closes.
+    /// link, is kept. It goes as something else is asked from inside the sheet, and as that closes.
     pub fn error<'m>(id: &str, message: impl Into<Content<'m>>) -> PatchElements {
         render(&SheetError {
             sheet: id,
