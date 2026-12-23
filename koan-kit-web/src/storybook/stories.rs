@@ -699,6 +699,11 @@ fn status() -> Vec<Component> {
                         .label("download")
                 ),
                 entry!(
+                    kit::Transfer::new(31_000_000_u64, 48_300_000_u64)
+                        .still("next file")
+                        .label("download")
+                ),
+                entry!(
                     kit::Transfer::new(2_400_000_u64, 0_u64)
                         .rate(310_000_u64, STORY_AT)
                         .label("upload")
@@ -960,10 +965,7 @@ fn content() -> Vec<Component> {
             },
             Component {
                 name: "Time",
-                needs: vec![
-                    need(Piece::Datastar, &[]),
-                    need(Piece::ServerClock, &["elapsed", "remaining"]),
-                ],
+                needs: vec![need(Piece::Datastar, &[]), need(Piece::ServerClock, &[])],
                 asks: vec![],
                 entries: vec![
                     entry!(kit::Time::millis(1_795_791_315_000)),

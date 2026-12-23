@@ -35,7 +35,7 @@ const REPORT: Duration = Duration::from_secs(1);
 ///
 /// The mover reads a transfer's reading from its `data-bytes`, `data-total`, `data-rate` and `data-at`, and the report
 /// interval from `data-every`, and the line's words from `data-word-of`, `data-word-rate` and `data-word-left`, English
-/// where they are absent, and writes every part of its line from them, so a reading set by the page's script
+/// where they are absent, and `data-word-still`, and writes every part of its line from them, so a reading set by the page's script
 /// draws as one from the server does. It keeps when each reading arrived on the element itself, which a morph keeps, and
 /// takes a reading as new when its bytes or instant change. One animation frame loop redraws every moving transfer's
 /// meter each frame and its line every 250ms, a reading's line at once and a transfer's line as it stops, and stops once
@@ -60,7 +60,7 @@ pub(crate) const MOVE: &str = concat!(
     "(p => p && (n ? (p.max != n && (p.max = n), p.value != x && (p.value = x)) : p.hasAttribute('value') && p.removeAttribute('value')))(t.querySelector('progress')),",
     " (say || !(r > 0 && s < h && !(n && x >= n))) && (k.put(t.querySelector('[data-kit-done]'), n ? k.size(x, d.base) : ''),",
     " k.put(t.querySelector('[data-kit-of]'), n ? ('wordOf' in d ? d.wordOf : 'of {}').replace('{}', k.size(n, d.base)) : ''),",
-    " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? ('wordRate' in d ? d.wordRate : '{}/s').replace('{}', k.size(r, d.base)) : ''),",
+    " k.put(t.querySelector('[data-kit-rate]'), r > 0 ? ('wordRate' in d ? d.wordRate : '{}/s').replace('{}', k.size(r, d.base)) : n && x >= n ? '' : d.wordStill ?? ''),",
     " k.put(t.querySelector('[data-kit-left]'), r > 0 && n && x < n ? ('wordLeft' in d ? d.wordLeft : '{} left').replace('{}', k.eta(Math.ceil((n - x) / r))) : '')),",
     " r > 0 && s < h && !(n && x >= n)))",
     "((v => (f => (t._kitfloor = {n: n, b: b, x: r > 0 && s < h && f && f.n == n && b >= f.b && f.x > v && !(n && f.x >= n) ? f.x : v}).x)(t._kitfloor))",
@@ -75,7 +75,7 @@ pub(crate) const MOVE: &str = concat!(
     " new MutationObserver(ms => ms.forEach(x => (t => t && k.go(t))",
     "((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest('[data-kit-transfer]'))))",
     ".observe(document.documentElement, {subtree: true, characterData: true,",
-    " attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at', 'data-base', 'data-word-of', 'data-word-rate', 'data-word-left']}),",
+    " attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at', 'data-base', 'data-word-of', 'data-word-rate', 'data-word-left', 'data-word-still']}),",
     " document.addEventListener('visibilitychange', () => !k.ticking && k.tick()),",
     " k.ticking = setTimeout(k.tick), k.go))({})",
 );
@@ -180,6 +180,7 @@ pub struct Transfer<'a> {
     tone: Option<Tone>,
     label: Text<'a>,
     words: Option<[Text<'a>; 3]>,
+    still: Text<'a>,
     units: Units,
     attrs: Attrs<'a>,
 }
@@ -197,6 +198,7 @@ impl<'a> Transfer<'a> {
             tone: None,
             label: Text::default(),
             words: None,
+            still: Text::default(),
             units: Units::Binary,
             attrs: Attrs::default(),
         }
@@ -251,6 +253,13 @@ impl<'a> Transfer<'a> {
         self
     }
 
+    /// What is said where the rate is while it stands still and is not done, such as `"next file"` between two files of
+    /// one download: `kit::Transfer::new(bytes, total).still("next file")`. Nothing without it.
+    pub fn still(mut self, words: impl Into<Text<'a>>) -> Self {
+        self.still = words.into();
+        self
+    }
+
     /// Its sizes in steps of 1000 rather than 1024, or back: for a page whose other sizes count in 1000s, so the two
     /// agree. The mover writes them so too.
     pub fn units(mut self, units: Units) -> Self {
@@ -301,18 +310,25 @@ impl<'a> Transfer<'a> {
         }
     }
 
-    /// The rate; nothing while it stands still.
+    /// Whether every byte of a known total is done.
+    fn is_done(&self) -> bool {
+        self.total > 0 && self.bytes >= self.total
+    }
+
+    /// The rate, or while it stands still what the page says then; nothing once it is done.
     fn speed(&self) -> String {
         if self.rate > 0 {
             self.word(1, "{}/s", &self.units.size(self.rate))
-        } else {
+        } else if self.is_done() {
             String::new()
+        } else {
+            self.still.as_str().to_owned()
         }
     }
 
     /// The time left at the rate, against a known total; nothing while either is not known, or once it is done.
     fn left(&self) -> String {
-        if self.rate == 0 || self.total == 0 || self.bytes >= self.total {
+        if self.rate == 0 || self.total == 0 || self.is_done() {
             return String::new();
         }
         self.word(
@@ -395,7 +411,7 @@ mod tests {
             "{html}"
         );
         assert!(
-            html.contains("<span data-kit-done>10.0 MB</span><span data-kit-of>of 40.0 MB</span>"),
+            html.contains("<span data-kit-done>10.0 MB</span> <span data-kit-of>of 40.0 MB</span>"),
             "{html}"
         );
         assert!(
@@ -437,13 +453,28 @@ mod tests {
         let html = Transfer::new(5_u64, 10_u64).rate(0_u64, AT).to_string();
         assert!(html.contains("data-rate=\"0\" data-at=\"0\""), "{html}");
         assert!(
-            html.contains("<span data-kit-rate></span><span data-kit-left></span>"),
+            html.contains("<span data-kit-rate></span> <span data-kit-left></span>"),
             "{html}"
         );
         assert!(
-            html.contains("<span data-kit-done>5 B</span><span data-kit-of>of 10 B</span>"),
+            html.contains("<span data-kit-done>5 B</span> <span data-kit-of>of 10 B</span>"),
             "{html}"
         );
+    }
+
+    #[test]
+    fn a_still_transfer_says_what_the_page_gave_until_it_is_done() {
+        let at = |bytes: u64, rate: u64| {
+            Transfer::new(bytes, 10_u64)
+                .rate(rate, AT)
+                .still("next file")
+                .to_string()
+        };
+        let said = "<span data-kit-rate>next file</span> <span data-kit-left></span>";
+        assert!(at(5, 0).contains(said), "{}", at(5, 0));
+        assert!(at(5, 0).contains(" data-word-still=\"next file\""));
+        assert!(!at(5, 1).contains(">next file<"), "{}", at(5, 1));
+        assert!(!at(10, 0).contains(">next file<"), "{}", at(10, 0));
     }
 
     #[test]
@@ -458,7 +489,7 @@ mod tests {
         assert!(!html.contains("value="), "{html}");
         assert!(
             html.contains(
-                "<span data-kit-done></span><span data-kit-of></span><span data-kit-rate>1.0 KB/s</span><span data-kit-left></span>"
+                "<span><span data-kit-done></span> <span data-kit-of></span></span><span><span data-kit-rate>1.0 KB/s</span> <span data-kit-left></span></span>"
             ),
             "{html}"
         );
@@ -467,7 +498,7 @@ mod tests {
     #[test]
     fn an_unknown_total_draws_no_bytes() {
         let html = Transfer::new(0_u64, 0_u64).to_string();
-        let nothing = "<p><span data-kit-done></span><span data-kit-of></span><span data-kit-rate></span><span data-kit-left></span></p>";
+        let nothing = "<p><span><span data-kit-done></span> <span data-kit-of></span></span><span><span data-kit-rate></span> <span data-kit-left></span></span></p>";
         assert!(html.contains(nothing), "{html}");
         let metadata = Transfer::new(16_384_u64, 0_u64).to_string();
         assert!(metadata.contains(nothing), "{metadata}");
@@ -491,10 +522,7 @@ mod tests {
         assert!(!html.contains("kitTransfer ??="), "{html}");
         assert!(html.len() < 600, "{} bytes: {html}", html.len());
         let clock = crate::server_clock().to_string();
-        assert!(
-            clock.contains(" data-init__kit=\"window.kitTransfer ??="),
-            "{clock}"
-        );
+        assert!(clock.contains(", window.kitTransfer ??="), "{clock}");
     }
 
     #[test]
@@ -502,14 +530,14 @@ mod tests {
         for part in [
             "k.put(t.querySelector('[data-kit-done]'), n ? k.size(x, d.base) : '')",
             "k.put(t.querySelector('[data-kit-of]'), n ? ('wordOf' in d ? d.wordOf : 'of {}').replace('{}', k.size(n, d.base)) : '')",
-            "k.put(t.querySelector('[data-kit-rate]'), r > 0 ? ('wordRate' in d ? d.wordRate : '{}/s').replace('{}', k.size(r, d.base)) : '')",
+            "k.put(t.querySelector('[data-kit-rate]'), r > 0 ? ('wordRate' in d ? d.wordRate : '{}/s').replace('{}', k.size(r, d.base)) : n && x >= n ? '' : d.wordStill ?? '')",
             "p.max != n && (p.max = n), p.value != x && (p.value = x)",
             "p.hasAttribute('value') && p.removeAttribute('value')",
         ] {
             assert!(MOVE.contains(part), "{part}");
         }
         assert!(
-            MOVE.contains("attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at', 'data-base', 'data-word-of', 'data-word-rate', 'data-word-left']"),
+            MOVE.contains("attributeFilter: ['data-bytes', 'data-total', 'data-rate', 'data-at', 'data-base', 'data-word-of', 'data-word-rate', 'data-word-left', 'data-word-still']"),
             "a reading set by script is heard"
         );
     }
@@ -576,7 +604,7 @@ mod tests {
             .to_string();
         for part in [
             "data-base=\"1000\"",
-            "<span data-kit-done>10.0 MB</span><span data-kit-of>of 40.0 MB</span>",
+            "<span data-kit-done>10.0 MB</span> <span data-kit-of>of 40.0 MB</span>",
             "<span data-kit-rate>1.0 MB/s</span>",
         ] {
             assert!(html.contains(part), "{part}: {html}");

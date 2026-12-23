@@ -73,7 +73,7 @@ impl Piece {
             }
             Self::Confirm => "A button that asks first has nowhere to ask, so it does nothing.",
             Self::ServerClock => {
-                "A counter is read against the reader's own clock, and a transfer stands at its last reading."
+                "A time stays in UTC, a counter does not step, and a transfer stands at its last reading."
             }
             Self::Navigation => {
                 "An `in_place` link still loads its page and puts it in the address bar, but Back reloads the page whole. Links in a region marked `data-kit-in-place` load whole, as any link does."
@@ -97,11 +97,7 @@ impl Piece {
                 "data-attr:",
             ],
             Self::Confirm => &["$_kitconfirm"],
-            Self::ServerClock => &[
-                "data-kit-transfer",
-                "data-time=\"elapsed\"",
-                "data-time=\"remaining\"",
-            ],
+            Self::ServerClock => &["data-kit-transfer", "data-time=\""],
             Self::Navigation => &[" data-in-place"],
             // No markup shows it: it is the handlers' answers that rely on it.
             Self::Flash => &[],

@@ -535,6 +535,14 @@ impl Button<'_> {
         self.busy_by(f, signal, signal)
     }
 
+    /// Whether a signal of its own request makes it busy.
+    fn has_signal(&self) -> bool {
+        matches!(
+            self.act,
+            Act::Submit(Some(_)) | Act::Request { ask: None, .. }
+        )
+    }
+
     /// Spinning while `busy` is set, disabled while `disabled` is.
     fn busy_by(&self, f: &mut fmt::Formatter<'_>, busy: Busy, disabled: Busy) -> fmt::Result {
         let spinning = if self.busy { "true || " } else { "" };
@@ -764,6 +772,16 @@ impl fmt::Display for Wiring<'_, '_> {
             } else {
                 " disabled"
             })?;
+        }
+        if !button.has_signal() {
+            // Said to Datastar as well. Where a morph makes this of a button whose request it answers, that one's signal
+            // is let go last, and would take both off again.
+            if button.busy {
+                f.write_str(" data-class:busy=\"true\"")?;
+            }
+            if button.disabled && !link {
+                f.write_str(" data-attr:disabled=\"true\"")?;
+            }
         }
         if button.autofocus {
             f.write_str(" autofocus")?;

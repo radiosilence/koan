@@ -773,6 +773,8 @@ pub struct Field<'a> {
     scope: Text<'a>,
     /// Where it fetches itself from as the page starts.
     loads: Text<'a>,
+    /// Whether what it holds is still being found out.
+    busy: bool,
     /// The box that sends it as cleared: its name and its words.
     clear: Option<(Text<'a>, Text<'a>)>,
     attrs: Attrs<'a>,
@@ -793,6 +795,7 @@ impl<'a> Field<'a> {
             warning: Text::default(),
             scope: Text::default(),
             loads: Text::default(),
+            busy: false,
             clear: None,
             attrs: Attrs::default(),
         }
@@ -813,12 +816,21 @@ impl<'a> Field<'a> {
     /// same [`id`](Self::id), which it needs for the answer to find it.
     pub fn loads(mut self, url: impl fmt::Display) -> Self {
         self.loads = address(url);
-        self.control = match self.control {
-            Control::Input(control) => Control::Input(control.disabled(true)),
-            Control::Select(control) => Control::Select(control.disabled(true)),
-            Control::Textarea(control) => Control::Textarea(control.disabled(true)),
-            custom @ Control::Custom(_) => custom,
-        };
+        self.busy(true)
+    }
+
+    /// Still being found out, by something other than the field itself: drawn as one that [`loads`](Self::loads), and asks
+    /// for nothing. For a live page, which sends the field again once its choices are known.
+    pub fn busy(mut self, on: impl Into<Flag>) -> Self {
+        self.busy = on.into().get();
+        if self.busy {
+            self.control = match self.control {
+                Control::Input(control) => Control::Input(control.disabled(true)),
+                Control::Select(control) => Control::Select(control.disabled(true)),
+                Control::Textarea(control) => Control::Textarea(control.disabled(true)),
+                custom @ Control::Custom(_) => custom,
+            };
+        }
         self
     }
 
@@ -1300,6 +1312,22 @@ mod tests {
             first.contains("aria-describedby=\"rename-name-note\""),
             "{first}"
         );
+    }
+
+    #[test]
+    fn a_busy_field_is_drawn_as_one_that_loads_and_asks_for_nothing() {
+        let field = || Field::new("calendar", Select::new("calendar")).id("calendar");
+        let busy = field().busy(true).to_string();
+        let loads = field().loads("/calendars").to_string();
+        assert_eq!(
+            busy,
+            loads.replace(
+                " data-url=\"/calendars\" data-init=\"@get(el.dataset.url)\"",
+                ""
+            )
+        );
+        assert!(busy.contains("aria-busy=\"true\""), "{busy}");
+        assert_eq!(field().busy(false).to_string(), field().to_string());
     }
 
     #[test]
