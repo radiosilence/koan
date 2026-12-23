@@ -71,20 +71,17 @@ impl HistoryPage {
         kit::Selection::new(ID, Forget::PLAY)
     }
 
-    /// Each box is pressed, so that what counts them hears of it.
-    fn deselect(&self) -> kit::Button<'static> {
-        kit::Button::quiet("Deselect").datastar(
-            "on:click",
-            "el.closest('form').querySelectorAll('input:checked').forEach(i => i.click())",
-        )
-    }
-
-    fn forget(&self) -> kit::Button<'static> {
-        kit::Button::standard("Forget")
+    fn bar(&self) -> kit::SelectionBar<'static> {
+        let count = kit::SelectionCount::new("{} selected", "{} selected");
+        let forget = kit::Button::standard("Forget")
             .bad()
             .data("forget", "picked")
             .post(Forget::at())
-            .sends(ID)
+            .sends(ID);
+        kit::SelectionBar::new(count.class("text-muted"))
+            .inline()
+            .action(kit::Selection::deselect("Deselect"))
+            .action(forget)
     }
 }
 
@@ -133,7 +130,6 @@ fn day_label(day: DateTime<FixedOffset>, now: DateTime<FixedOffset>) -> String {
 /// Forgets the plays picked.
 #[post("/history/forget")]
 pub(in crate::ui) struct Forget {
-    #[serde(default)]
     play: Vec<i64>,
 }
 

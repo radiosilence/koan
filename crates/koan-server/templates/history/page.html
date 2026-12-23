@@ -3,9 +3,7 @@
 {% block main %}
 {% filter kit::wrap(self.picked()) %}
 <div class="flex flex-wrap items-baseline justify-between gap-2">
-<h1>History</h1><div class="flex items-center gap-2" hidden data-kit-selected>
-{{ kit::SelectionCount::new("{} selected", "{} selected").class("text-meta text-muted") }}
-{{ self.deselect() }}{{ self.forget() }}</div></div>
+<h1>History</h1>{{ self.bar() }}</div>
 {%- if plays.is_empty() && at.page == 0 %}
 {{ kit::Empty::new("Nothing played yet.").detail("What you play here, in the kōan apps or in a Subsonic app signed in as you, is listed by day.").icon(crate::icon::HISTORY) }}
 {%- else %}
