@@ -67,7 +67,7 @@ impl ShaderProgram {
 /// first, then what a finger moves. The prism's are left to when it is on.
 pub(crate) fn compile_ahead() {
     use super::chart::program::{AREA, DOT, GRID, LINE};
-    let programs: [&'static ShaderProgram; 27] = [
+    let programs: [&'static ShaderProgram; 28] = [
         &crate::theme::wash::WASH,
         &super::BARS,
         &super::slider::GLIDE,
@@ -78,6 +78,7 @@ pub(crate) fn compile_ahead() {
         &super::follow::PUSH_FRONT,
         &super::follow::PUSH_UNDER,
         &super::insets::FROST,
+        &super::insets::BAR_SHADE,
         &super::layer::ZOOM,
         &super::follow::PULL_RING,
         &super::follow::SWIPE_ACTION,

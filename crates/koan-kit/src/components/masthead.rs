@@ -4,10 +4,10 @@
 //! and dark on a light one.
 //!
 //! A picture that lands after the page is drawn comes up slowly, over the
-//! ground or over the one it takes the place of, its shades with it, and what
-//! stands on it turns light or dark once it is half way there. One that is
-//! here when the masthead is first drawn stands at once, so nothing fades in
-//! again as the page scrolls back to it.
+//! ground or over the one it takes the place of, and what stands on it turns
+//! light or dark once it is half way there. One that is here when the
+//! masthead is first drawn stands at once, so nothing fades in again as the
+//! page scrolls back to it.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -17,7 +17,7 @@ use std::time::Duration;
 use gpui::prelude::*;
 use gpui::*;
 
-use super::insets::{bar_on_picture, bar_width, picture_under_bar};
+use super::insets::{SHADE, SHADE_PAST, UnderBar, bar_on_picture, bar_width, picture_under_bar};
 use super::page::head;
 use super::{
     Clear, CoverArt, FadeIn, OnPicture, PageHeader, ToolbarMetrics, Tooltip, accessible, bar_inset,
@@ -227,80 +227,54 @@ fn reads_dark(lightness: f64, was: Option<bool>) -> bool {
         }
 }
 
-/// How much of the ground the shade over a picture is, at the bar's top and
-/// behind the header at its foot.
-const SHADE: f32 = 0.55;
-/// How far past the bar's foot, or the header's top, the shade fades out.
-const SHADE_PAST: Pixels = px(32.0);
-
-/// The window's bar where it lies whole over a picture laid out at some
-/// bounds.
-struct Bar {
-    /// Its row of buttons, in the picture.
-    buttons: Bounds<Pixels>,
-    /// What its shade covers, in the window.
-    shade: Bounds<Pixels>,
+/// The picture on top of a masthead, for the bar to be told of.
+struct Top {
+    image: Arc<RenderImage>,
+    /// It is coming up, and so far less than half way.
+    rising: bool,
+    faint: bool,
 }
 
-impl Bar {
-    fn over(bounds: Bounds<Pixels>, window: &Window, cx: &mut App) -> Option<Self> {
-        let room = bounds.size;
-        // The page is clipped to where it scrolls, whose top is the bar's.
-        let above = window.content_mask().bounds.top() - bounds.top();
-        let bar = bar_inset(window, cx);
-        if bar <= Pixels::ZERO || above + bar > room.height {
-            return None;
-        }
-        // A panel beside the page has some of the bar over it.
-        if bar_width(window, cx) > room.width + px(1.0) {
-            return None;
-        }
-        let buttons = above + system_insets(Clear::System, window).top;
-        Some(Self {
-            buttons: Bounds {
-                origin: point(Pixels::ZERO, buttons.max(Pixels::ZERO)),
-                size: size(room.width, ToolbarMetrics::HEIGHT),
-            },
-            shade: Bounds {
-                origin: bounds.origin + point(Pixels::ZERO, above),
-                size: size(room.width, bar + SHADE_PAST),
-            },
-        })
-    }
-
-    /// Whether `image`, laid in `room`, is dark behind each end of the
-    /// buttons, which `was` so.
-    fn ends(
-        &self,
-        image: &RenderImage,
-        room: Size<Pixels>,
-        ground: Rgba,
-        was: Option<[bool; 2]>,
-    ) -> Option<[bool; 2]> {
-        let [leading, trailing] = behind_ends(image, placed(image, room), self.buttons, ground)?;
-        Some([
-            reads_dark(leading, was.map(|[leading, _]| leading)),
-            reads_dark(trailing, was.map(|[_, trailing]| trailing)),
-        ])
-    }
-}
-
-/// Tells the bar what it is read on for as long as the picture lies under all
-/// of it: `image`, or while the first is still faint the page itself, which is
-/// `dark`.
-fn tells_bar(image: Option<Arc<RenderImage>>, dark: bool, ground: Rgba) -> impl IntoElement {
+/// Tells the bar of the picture on top for as long as it lies under all of it.
+/// Until it is half way up the bar's buttons stay as they are: as on the
+/// picture before it, or without one as the window is, `dark` or light.
+fn tells_bar(top: Top, dark: bool, ground: Rgba) -> impl IntoElement {
     canvas(
         move |bounds, window, cx| {
-            let Some(bar) = Bar::over(bounds, window, cx) else {
+            let room = bounds.size;
+            // The page is clipped to where it scrolls, whose top is the bar's.
+            let above = window.content_mask().bounds.top() - bounds.top();
+            let bar = bar_inset(window, cx);
+            if bar <= Pixels::ZERO || above + bar > room.height {
                 return;
+            }
+            // A panel beside the page has some of the bar over it.
+            if bar_width(window, cx) > room.width + px(1.0) {
+                return;
+            }
+            let buttons = above + system_insets(Clear::System, window).top;
+            let row = Bounds {
+                origin: point(Pixels::ZERO, buttons.max(Pixels::ZERO)),
+                size: size(room.width, ToolbarMetrics::HEIGHT),
             };
-            let was = bar_on_picture(window, cx);
-            let ends = match &image {
-                Some(image) => bar.ends(image, bounds.size, ground, was),
-                None => Some([dark; 2]),
-            };
-            if let Some(ends) = ends {
-                picture_under_bar(ends, window, cx);
+            let place = placed(&top.image, room);
+            if let Some([leading, trailing]) = behind_ends(&top.image, place, row, ground) {
+                let was = bar_on_picture(window, cx);
+                let behind = [
+                    reads_dark(leading, was.map(|was| was.behind[0])),
+                    reads_dark(trailing, was.map(|was| was.behind[1])),
+                ];
+                let buttons = if top.faint {
+                    was.map_or([dark; 2], |was| was.buttons)
+                } else {
+                    behind
+                };
+                let picture = UnderBar {
+                    behind,
+                    buttons,
+                    rising: top.rising,
+                };
+                picture_under_bar(picture, window, cx);
             }
         },
         |_, _, _, _| {},
@@ -312,37 +286,17 @@ fn tells_bar(image: Option<Arc<RenderImage>>, dark: bool, ground: Rgba) -> impl 
 /// Where the header stands, once laid out: every layer is painted after.
 type HeaderBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
 
-/// What has the bar and the header read on a picture: shades of the ground
-/// that suits it, painted as a part of it, so that they arrive as one.
-struct Shades {
-    /// The ground of the light appearance, and of the dark.
-    grounds: [Hsla; 2],
-    /// Whether the header is read as on a dark picture, and where it stands.
-    header: Option<(bool, HeaderBounds)>,
-    /// The surface under the picture, where the bar over it is clear.
-    bar: Option<Rgba>,
-    /// It is what the bar is drawn for now.
-    read: bool,
-}
+/// What has a header read on the picture behind it: the ground it is shaded
+/// with, and where the header stands.
+type Shade = (Hsla, HeaderBounds);
 
-/// `art` covering whatever it is laid out in, and its shades on it.
-fn laid(art: CoverArt, shades: Shades) -> impl IntoElement {
-    let image = match &art {
-        CoverArt::Image(image) => Some(image.clone()),
-        _ => None,
-    };
-    let (bar, read) = (shades.bar, shades.read);
+/// `art` covering whatever it is laid out in, and the header's shade on it: a
+/// part of the picture, so that the two arrive as one. The shade fills the
+/// header and a little above, whole from the title down.
+fn laid(art: CoverArt, shade: Option<Shade>) -> impl IntoElement {
     canvas(
-        move |bounds, window, cx| {
-            let (image, ground) = (image?, bar?);
-            let bar = Bar::over(bounds, window, cx)?;
-            let was = read.then(|| bar_on_picture(window, cx)).flatten();
-            let [leading, trailing] = bar.ends(&image, bounds.size, ground, was)?;
-            // Where the ends are unlike, one shade would be against one of
-            // them; each is then far enough from its buttons without it.
-            (leading == trailing).then_some((bar.shade, leading))
-        },
-        move |bounds, bar, window, _| {
+        |_, _, _| {},
+        move |bounds, _, window, _| {
             match art {
                 CoverArt::Image(image) => {
                     let mut place = placed(&image, bounds.size);
@@ -355,27 +309,18 @@ fn laid(art: CoverArt, shades: Shades) -> impl IntoElement {
                 CoverArt::Colour(colour) => window.paint_quad(fill(bounds, colour)),
                 CoverArt::Loading | CoverArt::Missing => {}
             }
-            let shade = |dark: bool, part: f32| shades.grounds[usize::from(dark)].opacity(part);
-            if let Some((at, dark)) = bar {
+            let Some((ground, header)) = shade else {
+                return;
+            };
+            if let Some(header) = header.get() {
+                let top = header.top() - SHADE_PAST;
+                let shaded = Bounds::from_corners(point(bounds.left(), top), bounds.bottom_right());
                 let gradient = linear_gradient(
                     180.,
-                    linear_color_stop(shade(dark, SHADE), 0.3),
-                    linear_color_stop(shade(dark, 0.), 1.),
+                    linear_color_stop(ground.opacity(0.), 0.),
+                    linear_color_stop(ground.opacity(SHADE), 0.5),
                 );
-                window.paint_quad(fill(at, gradient));
-            }
-            // Whole from the title down.
-            if let Some((dark, at)) = shades.header
-                && let Some(header) = at.get()
-            {
-                let top = point(bounds.left(), header.top() - SHADE_PAST);
-                let gradient = linear_gradient(
-                    180.,
-                    linear_color_stop(shade(dark, 0.), 0.),
-                    linear_color_stop(shade(dark, SHADE), 0.5),
-                );
-                let at = Bounds::from_corners(top, bounds.bottom_right());
-                window.paint_quad(fill(at, gradient));
+                window.paint_quad(fill(shaded, gradient));
             }
         },
     )
@@ -383,6 +328,7 @@ fn laid(art: CoverArt, shades: Shades) -> impl IntoElement {
 }
 
 /// A picture as it lies in the masthead.
+#[derive(Clone)]
 struct Layer {
     image: Arc<RenderImage>,
     /// The how manieth to land, which names its arrival.
@@ -501,10 +447,13 @@ impl Drawn {
         })
     }
 
-    /// The picture the bar is read on: none while the first is still faint.
-    fn read(&self) -> Option<&Layer> {
-        let mut layers = self.layers.iter().rev();
-        layers.find(|layer| layer.under == self.faint)
+    fn top(&self) -> Option<Top> {
+        let layer = self.layers.last()?;
+        Some(Top {
+            image: layer.image.clone(),
+            rising: !layer.stands,
+            faint: self.faint,
+        })
     }
 }
 
@@ -532,45 +481,35 @@ impl RenderOnce for Masthead {
             Drawn::new(&images, dark)
         });
         drawn.update(cx, |drawn, cx| drawn.draw(&images, dark, look.dark, cx));
-        // With less transparency or more contrast asked for the header stands
-        // under the picture.
+        // With less transparency asked for the bar keeps its ground, and with
+        // that or more contrast the header stands under the picture.
         let flat = look.opaque || look.contrast;
         let header_at = HeaderBounds::default();
-        let grounds = [false, true].map(|dark| {
-            drawn_on(Some(dark), window, cx, |window, cx| {
-                Look::of(window, cx).palette.bg.hsla()
+        let shade = |dark, window: &mut Window, cx: &mut App| {
+            let ground = |window: &mut Window, cx: &mut App| Look::of(window, cx).palette.bg;
+            (self.header.is_some() && !flat).then(|| {
+                let ground = drawn_on(dark, window, cx, ground);
+                (ground.hsla(), header_at.clone())
             })
-        });
-        let headed = self.header.is_some() && !flat;
-        let shades = |dark: Option<bool>, read: bool| Shades {
-            grounds,
-            header: headed.then(|| (dark.unwrap_or(look.dark), header_at.clone())),
-            bar: (!look.opaque).then(|| ground.into()),
-            read,
         };
         let layer = || div().absolute().inset_0();
-        let colours = self.layers.into_iter().filter_map(|art| {
-            matches!(art, CoverArt::Colour(_))
-                .then(|| layer().child(laid(art, shades(dark, false))))
-        });
-        let drawn = drawn.read(cx);
-        let read = drawn.read();
-        let pictures = drawn.layers.iter().map(|at| {
-            let read = read.is_some_and(|read| read.nth == at.nth);
-            let picture = laid(CoverArt::Image(at.image.clone()), shades(at.dark, read));
-            if at.stands {
+        let mut layers = Vec::new();
+        for art in self.layers {
+            if matches!(art, CoverArt::Colour(_)) {
+                layers.push(layer().child(laid(art, shade(dark, window, cx))));
+            }
+        }
+        for at in drawn.read(cx).layers.clone() {
+            let picture = laid(CoverArt::Image(at.image), shade(at.dark, window, cx));
+            layers.push(if at.stands {
                 layer().child(picture)
             } else {
                 let id = ("masthead-picture", at.nth);
                 layer().child(FadeIn::new(id, picture).fill().slowly())
-            }
-        });
-        let layers: Vec<_> = colours.chain(pictures).collect();
-        // With less transparency asked for the bar keeps its ground.
-        let tells = (!look.opaque && !drawn.layers.is_empty()).then(|| {
-            let image = read.map(|read| read.image.clone());
-            tells_bar(image, look.dark, ground.into())
-        });
+            });
+        }
+        let drawn = drawn.read(cx);
+        let top = (!look.opaque).then(|| drawn.top()).flatten();
         let dark = drawn.dark;
         let picture = accessible(div().id(self.id), Role::Button, Some(self.label))
             .overflow_hidden()
@@ -578,7 +517,7 @@ impl RenderOnce for Masthead {
             .cursor_pointer()
             .tooltip(move |window, cx| Tooltip::view(tip.clone(), window, cx))
             .children(layers)
-            .children(tells)
+            .children(top.map(|top| tells_bar(top, look.dark, ground.into())))
             .on_click(self.on_click);
         let page = div().relative().w(room.width).flex().flex_col();
         if flat {
@@ -794,8 +733,8 @@ mod tests {
         assert_eq!(*dark.borrow(), Some(false));
         let bar = |cx: &mut VisualTestContext| cx.update(|window, cx| bar_on_picture(window, cx));
         assert_eq!(bar(cx), None);
-        // The first over the ground, then one over another. The bar is clear
-        // over each from the start, and turns with the header.
+        // The first over the ground, then one over another. The bar is told of
+        // each from the start, and its buttons turn with the header.
         for (shade, reads_dark) in [(20, true), (230, false)] {
             page.update(cx, |page, cx| {
                 page.picture = CoverArt::Image(plain(shade));
@@ -803,13 +742,21 @@ mod tests {
             });
             cx.run_until_parked();
             assert_eq!(*dark.borrow(), Some(!reads_dark));
-            assert_eq!(bar(cx), Some([!reads_dark; 2]));
+            let mut told = UnderBar {
+                behind: [reads_dark; 2],
+                buttons: [!reads_dark; 2],
+                rising: true,
+            };
+            assert_eq!(bar(cx), Some(told));
             cx.executor().advance_clock(Motion::EMERGE / 2);
             cx.run_until_parked();
             assert_eq!(*dark.borrow(), Some(reads_dark));
-            assert_eq!(bar(cx), Some([reads_dark; 2]));
+            told.buttons = [reads_dark; 2];
+            assert_eq!(bar(cx), Some(told));
             cx.executor().advance_clock(Motion::EMERGE);
             cx.run_until_parked();
+            told.rising = false;
+            assert_eq!(bar(cx), Some(told));
         }
     }
 
