@@ -518,14 +518,6 @@ impl PageBehind {
     }
 }
 
-impl IntoElement for PageBehind {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for PageBehind {
     type RequestLayoutState = ();
     type PrepaintState = ();
