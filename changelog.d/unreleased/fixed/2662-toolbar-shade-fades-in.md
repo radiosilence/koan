@@ -1,0 +1,1 @@
+- **The strip under the toolbar comes up with an artist's picture.** Where the picture suited the other appearance from the window's, the toolbar blurred it until it was half way up and then cleared at once.
