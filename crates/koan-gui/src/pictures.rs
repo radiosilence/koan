@@ -296,7 +296,7 @@ mod tests {
         assert!(!cx.update(|cx| just_landed(1, cx)));
         assert!(cx.update(|cx| land(false, cx)));
         // The original landing over the small one is not another arrival.
-        cx.executor().advance_clock(Motion::EMERGE);
+        cx.advance_clock(Motion::EMERGE);
         assert!(!cx.update(|cx| land(true, cx)));
     }
 

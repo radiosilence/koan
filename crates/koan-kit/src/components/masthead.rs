@@ -883,7 +883,7 @@ mod tests {
         cx.update(crate::theme::init);
         for arriving in [false, true] {
             let dark = Rc::default();
-            let (_, cx) = cx.add_window_view(|window, cx| {
+            let (_, ref mut cx) = cx.add_window_view(|window, cx| {
                 crate::theme::pin_appearance(Some(true), window, cx);
                 Late {
                     picture: plain(230),
@@ -892,13 +892,13 @@ mod tests {
                     dark: Rc::clone(&dark),
                 }
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             // Its room is there from the first either way.
             let height = |cx: &mut VisualTestContext| cx.debug_bounds("page").unwrap().size.height;
             assert_eq!(height(cx), px(300.0));
             assert_eq!(*dark.borrow(), Some(arriving));
-            cx.executor().advance_clock(Motion::EMERGE);
-            cx.run_until_parked();
+            cx.advance_clock(Motion::EMERGE);
+            cx.run_until_parked_with_frame();
             assert_eq!(*dark.borrow(), Some(false));
         }
     }
@@ -909,7 +909,7 @@ mod tests {
         // A header alone, and one with a photo over it, taller than the room.
         for stood in [200.0, 400.0] {
             let dark = Rc::default();
-            let (_, cx) = cx.add_window_view(|window, cx| {
+            let (_, ref mut cx) = cx.add_window_view(|window, cx| {
                 crate::theme::pin_appearance(Some(true), window, cx);
                 Late {
                     picture: plain(230),
@@ -920,10 +920,8 @@ mod tests {
             });
             // It asks for each frame itself, until it is open.
             let after = |wait: Duration, cx: &mut VisualTestContext| {
-                cx.executor().advance_clock(wait);
-                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
-                assert_eq!(asked > 0, wait < Motion::EMERGE);
-                cx.run_until_parked();
+                let asked = crate::components::testing::frame(wait, cx);
+                assert_eq!(asked, wait < Motion::EMERGE);
                 f32::from(cx.debug_bounds("page").unwrap().size.height)
             };
             assert_eq!(after(Duration::ZERO, cx), stood);
