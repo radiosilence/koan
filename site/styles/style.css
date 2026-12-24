@@ -4,18 +4,23 @@
 /* The tokens alone: the site's markup is its own, so the web kit's element defaults and controls would only fight it. */
 @import "../../koan-kit-web/tokens.css";
 
-/* Syntax colours for the documentation's code, which the web UI has no use for. */
+/* The colours of the documentation's code, which the web UI has no use for: those of Monokoan, the kōan theme for editors
+   (github.com/radiosilence/monokoan-themes). Its green is the kit's mint, `--brand`. */
 :root {
-  --code-string: #d99a9a;
-  --code-number: #d9a866;
-  --code-name: #7fb4d9;
+  --code-red: #f9688a;
+  --code-orange: #f79b6e;
+  --code-yellow: #fcd973;
+  --code-cyan: #81dbe6;
+  --code-purple: #ab9eed;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --code-string: #a33a3a;
-    --code-number: #9a5b00;
-    --code-name: #1f6a9a;
+    --code-red: #c82d61;
+    --code-orange: #c04108;
+    --code-yellow: #a65700;
+    --code-cyan: #007792;
+    --code-purple: #7058be;
   }
 }
 
@@ -287,24 +292,36 @@
 
 /*
  * Code in the documentation, highlighted by syntect. Each span carries its TextMate scope as classes (`hl-keyword`,
- * `hl-string`); four colours cover them: keywords in the brand green, strings, literals and types, and names, with
- * comments muted as on the homepage.
+ * `hl-string`). Keywords, operators and tags are red, functions mint, strings yellow, literals purple, types and
+ * attributes cyan, and parameters orange, with comments muted as on the homepage.
  */
 @layer components {
   .code :is(.hl-keyword, .hl-storage) {
-    color: var(--brand);
+    color: var(--code-red);
   }
 
   .code .hl-string {
-    color: var(--code-string);
+    color: var(--code-yellow);
   }
 
-  .code :is(.hl-entity, .hl-support, .hl-variable) {
-    color: var(--code-name);
+  .code .hl-constant {
+    color: var(--code-purple);
   }
 
-  .code :is(.hl-constant, .hl-entity.hl-type, .hl-support.hl-type, .hl-storage.hl-type) {
-    color: var(--code-number);
+  .code :is(.hl-entity, .hl-support) {
+    color: var(--code-cyan);
+  }
+
+  .code :is(.hl-entity.hl-function, .hl-entity.hl-macro, .hl-support.hl-function, .hl-support.hl-macro, .hl-variable.hl-function) {
+    color: var(--brand);
+  }
+
+  .code :is(.hl-entity.hl-tag, .hl-variable.hl-language) {
+    color: var(--code-red);
+  }
+
+  .code .hl-variable.hl-parameter {
+    color: var(--code-orange);
   }
 
   .code .hl-comment {
