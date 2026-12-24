@@ -196,4 +196,5 @@
   --color-on-selection: var(--on-selection);
   --default-border-width: var(--hairline);
   --default-font-family: "Geist Mono", ui-monospace, monospace;
+  --default-mono-font-family: var(--default-font-family);
 }
