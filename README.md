@@ -1,6 +1,8 @@
-<img alt="kōan on a desktop and on an iPhone" src="site/public/screens/hero.webp" />
+<img alt="" src="site/public/icon-192.png" width="96">
 
 # kōan
+
+<img alt="kōan on a desktop and on an iPhone" src="site/public/screens/hero.webp" />
 
 A music player and server for your own library, local or on any OpenSubsonic server: a desktop app on macOS and Linux, the same GPUI app on iOS, a SwiftUI app on Apple TV, a Compose app on Android, a terminal UI on macOS (Apple silicon) and Linux, and a server with a web UI, on one Rust core. [koan.rocks](https://koan.rocks)
 
