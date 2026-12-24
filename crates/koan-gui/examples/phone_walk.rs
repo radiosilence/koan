@@ -415,8 +415,8 @@ fn across(
 }
 
 /// Goes from the library to `route`, swipes it part way back for a picture
-/// of the page under it uncovered, lets go, and counts the frames the
-/// window is asked for while the release settles: none, since the GPU
+/// of the page under it uncovered, lets go, and counts the frames
+/// drawn while the release settles: none, since the GPU
 /// moves the pages, until the move lands and the page under is laid out.
 fn swipe_back(
     cx: &mut TestAppContext,
@@ -464,26 +464,25 @@ fn swipe_back(
     // step it, and the settle's landing timer fires on it.
     // The release hands the GPU its curve in a frame or two; after that,
     // through the middle of the settle, nothing may be drawn.
-    let mut asked = 0;
+    let mut drawn = 0;
     let mut start = 0;
     for step in 0..25 {
-        cx.advance_clock(Duration::from_millis(8));
-        let frames =
-            cx.update_window(window, |_, window, cx| window.run_next_frame_callbacks(cx))?;
+        let before = cx.update_window(window, |_, window, _| window.frame_number())?;
+        tick(cx, Duration::from_millis(8));
+        let after = cx.update_window(window, |_, window, _| window.frame_number())?;
         if step < 4 {
-            start += frames;
+            start += after - before;
         } else {
-            asked += frames;
+            drawn += after - before;
         }
-        cx.run_until_parked_with_frame();
     }
     println!("swipe back: {start} frames to hand the GPU its curve");
     cx.advance_clock(Duration::from_millis(150));
     cx.run_until_parked_with_frame();
     let landed = cx.update(|cx| shell.read(cx).route(cx));
-    println!("swipe back: {asked} frames asked for mid-settle; landed on {landed:?}");
-    if asked > 0 {
-        return Err(format!("the swipe back's settle asked for {asked} frames").into());
+    println!("swipe back: {drawn} frames drawn mid-settle; landed on {landed:?}");
+    if drawn > 0 {
+        return Err(format!("the swipe back's settle drew {drawn} frames").into());
     }
     if landed != Route::Library {
         return Err(format!("the swipe back landed on {landed:?}").into());
@@ -608,7 +607,7 @@ fn carry_row(
                 cx,
             );
         })?;
-        cx.run_until_parked_with_frame();
+        tick(cx, FRAME);
         Ok::<_, Box<dyn Error>>(())
     };
     // On a row, below a playlist's header and clear of the foot.
@@ -623,11 +622,7 @@ fn carry_row(
     touch(cx, TouchPhase::Moved, height() - 40.0)?;
     let mut asked = 0;
     for _ in 0..90 {
-        cx.advance_clock(FRAME);
-        cx.update_window(window, |_, window, cx| {
-            asked += usize::from(window.run_next_frame_callbacks(cx) > 0);
-        })?;
-        cx.run_until_parked_with_frame();
+        asked += usize::from(tick(cx, FRAME));
     }
     koan_kit::rgba(cx.capture_screenshot(window)?).save(out.join(format!("phone-{name}.png")))?;
     // Let go where it is held, over the shell's foot.
@@ -683,9 +678,9 @@ fn pull(
                     cx,
                 );
             }
-            window.run_next_frame_callbacks(cx);
         })?;
-        cx.run_until_parked_with_frame();
+        cx.run_frame();
+        cx.run_until_parked();
         let main = began.elapsed();
         let began = Instant::now();
         cx.capture_screenshot(window)?;
@@ -758,9 +753,7 @@ fn swipe_close(
     // A frame of the display: its time passing, then the picture.
     let frame = |cx: &mut TestAppContext| -> Result<_, Box<dyn Error>> {
         std::thread::sleep(FRAME);
-        cx.advance_clock(FRAME);
-        cx.update_window(window, |_, window, cx| window.run_next_frame_callbacks(cx))?;
-        cx.run_until_parked_with_frame();
+        tick(cx, FRAME);
         let open = cx.update(|cx| shell.read(cx).now_playing_open());
         Ok((open, koan_kit::rgba(cx.capture_screenshot(window)?)))
     };
@@ -844,6 +837,15 @@ fn scroll(cx: &mut TestAppContext, window: AnyWindowHandle, by: f32) -> Result<(
         );
     })?;
     Ok(())
+}
+
+/// The display's next frame, `after` on the harness's clock. Whether the
+/// window wanted one.
+fn tick(cx: &mut TestAppContext, after: Duration) -> bool {
+    cx.advance_clock(after);
+    let wanted = cx.run_frame();
+    cx.run_until_parked();
+    wanted
 }
 
 /// Lets what arrives from the background land: rows, covers, the accent.
