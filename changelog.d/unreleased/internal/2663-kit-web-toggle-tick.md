@@ -1,0 +1,1 @@
+- **koan-kit-web 0.31.2: a toggle draws its tick.** Only the button that copies did. kōan has no toggle that shows one, so nothing of its own changes.

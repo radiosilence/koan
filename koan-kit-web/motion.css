@@ -77,18 +77,18 @@
       transition-timing-function: var(--ease-in-out), cubic-bezier(0.3, 2.2, 0.5, 1);
     }
 
-    /* A tick drawn along its stroke. */
-    .swap > .icon[data-motion="tick"] {
+    /* A tick drawn along its stroke as its control comes on. */
+    .swap > .icon[data-motion="tick"].pressed {
       scale: 1;
     }
 
-    .swap > .icon[data-motion="tick"] > path {
+    .swap > .icon[data-motion="tick"].pressed > path {
       stroke-dasharray: 1.02;
       stroke-dashoffset: 1.02;
       transition: stroke-dashoffset var(--duration-settle) var(--ease-in-out);
     }
 
-    .copied > .swap > .icon[data-motion="tick"] > path {
+    :is([aria-pressed="true"], .copied) > .swap > .icon[data-motion="tick"].pressed > path {
       stroke-dashoffset: 0;
     }
 
