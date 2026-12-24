@@ -1095,7 +1095,7 @@ mod tests {
     fn each_page_keeps_its_own_bar_and_all_share_the_foot(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
         let seen = Seen::default();
-        let (pages, cx) = cx.add_window_view(|window, cx| {
+        let (pages, ref mut cx) = cx.add_window_view(|window, cx| {
             crate::theme::pin_appearance(Some(false), window, cx);
             Pages {
                 front: "b",
@@ -1111,7 +1111,7 @@ mod tests {
                 (pages.front, pages.under) = (front, under);
                 cx.notify();
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             let foot = cx.update(|window, cx| {
                 let edges = edges_mut(window, cx);
                 assert!(edges.behind.is_none() && edges.pages.len() <= 2);
@@ -1153,7 +1153,7 @@ mod tests {
         }
         cx.update(crate::theme::init);
         let told = Rc::<RefCell<Vec<_>>>::default();
-        let (above, cx) = cx.add_window_view(|_, cx| {
+        let (above, ref mut cx) = cx.add_window_view(|_, cx| {
             let pages = cx.new(|_| Pages {
                 front: "b",
                 under: None,
@@ -1168,7 +1168,7 @@ mod tests {
                     cx.notify();
                 });
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             told.borrow().last().copied().flatten()
         };
         assert_eq!(show("b", None), Some(true));

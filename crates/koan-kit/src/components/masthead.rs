@@ -845,7 +845,7 @@ mod tests {
             ::image::Rgba(if y < 15 { [255; 4] } else { [0, 0, 0, 255] })
         });
         let picture = Arc::new(RenderImage::new(vec![::image::Frame::new(picture)]));
-        let (page, cx) = cx.add_window_view(|window, cx| {
+        let (page, ref mut cx) = cx.add_window_view(|window, cx| {
             crate::theme::pin_appearance(Some(true), window, cx);
             Scrolled {
                 picture: CoverArt::Image(picture),
@@ -861,7 +861,7 @@ mod tests {
                 (page.by, page.laid, page.bar) = (by, laid, bar);
                 cx.notify();
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             cx.update(|window, cx| {
                 let ends = bar_on_picture(window, cx).map(|picture| {
                     assert_eq!(picture.behind[0], picture.behind[1]);

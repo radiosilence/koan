@@ -297,7 +297,7 @@ mod tests {
     #[gpui::test]
     fn a_swipe_that_never_moves_leaves_the_page_at_rest(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
-        let (shell, cx) = cx.add_window_view(|_, _| Shell::default());
+        let (shell, ref mut cx) = cx.add_window_view(|_, _| Shell::default());
         let mut swipe = |phase, progress| {
             let event = BackGestureEvent {
                 phase,
@@ -313,8 +313,8 @@ mod tests {
         assert_eq!(swipe(BackGesturePhase::Started, 0.0), (false, false));
         assert_eq!(swipe(BackGesturePhase::Progressed, 0.1), (true, true));
         assert_eq!(swipe(BackGesturePhase::Committed, 0.6), (true, false));
-        cx.executor().advance_clock(Duration::from_secs(1));
-        cx.run_until_parked();
+        cx.advance_clock(Duration::from_secs(1));
+        cx.run_until_parked_with_frame();
         shell.update(cx, |shell, _| {
             assert_eq!((shell.stack.shows_under(), shell.backs), (false, 1));
         });
