@@ -14,7 +14,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, Global, GlobalElementId, InspectorElementId,
     InteractiveElement, IntoElement, LayoutId, ParentElement, Pixels, RenderOnce, Styled, Window,
-    WindowId, canvas, div, linear_color_stop, linear_gradient, px,
+    WindowId, canvas, div, px,
 };
 
 use super::{Animated, AnimatedQuad, CursorSpot, Ease, SHADED, ScrollSource, ShaderProgram};
@@ -518,12 +518,6 @@ impl Element for OnPicture {
     }
 }
 
-/// How much of the ground the shade over a picture is at the bar's top, and
-/// behind a header at the picture's foot.
-pub(super) const SHADE: f32 = 0.55;
-/// How far past the bar's foot, or the header's top, the shade fades out.
-pub(super) const SHADE_PAST: Pixels = px(32.0);
-
 /// The ground of what a shell draws over its pages, filling its parent,
 /// which is `relative`, and drawn before the rest of it: clear while
 /// nothing is under it, and frosted as the system's bars are while the
@@ -561,24 +555,12 @@ impl RenderOnce for Frost {
         // sets the transport apart from the page. The ground stays for less
         // transparency, and as the whole frost where nothing blurs.
         let tinted = !SHADED || look.opaque || matches!(self.edge, Edge::Foot);
+        // A page's picture brings a shade of its own for the bar over it.
         if matches!(self.edge, Edge::Bar)
             && drawing_on(cx).is_some()
-            && let Some([leading, trailing]) = bar_on_picture(window, cx)
+            && bar_on_picture(window, cx).is_some()
         {
-            let ground = look.palette.bg.hsla();
-            // Where the ends are unlike, one shade would be against one of
-            // them; each is then far enough from its buttons without it.
-            let shade = div().absolute().top_0().left_0().right_0();
-            return shade
-                .bottom(-SHADE_PAST)
-                .when(leading == trailing, |shade| {
-                    shade.bg(linear_gradient(
-                        180.,
-                        linear_color_stop(ground.opacity(SHADE), 0.3),
-                        linear_color_stop(ground.opacity(0.), 1.),
-                    ))
-                })
-                .into_any_element();
+            return div().into_any_element();
         }
         frost(&animated, under, FROST_BLUR, tinted, &look).into_any_element()
     }
