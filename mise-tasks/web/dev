@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Run the server and its web UI on http://127.0.0.1:4010, showing each change in the open page"
-#MISE tools={"github:radiosilence/sando"="0.6.0"}
+#MISE tools={"github:radiosilence/sando"="0.6.1"}
 #
 # On a library, a configuration and an account of its own, all in
 # target/web-dev/, which can be deleted to start again.
@@ -12,7 +12,8 @@ export KOAN_SERVER__URL=http://127.0.0.1:4010 KOAN_GRAPHQL__AUTH_ENABLED=true KO
 if [ ! -f "$KOAN_CONFIG_DIR/config.toml" ]; then
     mise run fixture:walk-library "$dev/library"
     mkdir -p "$KOAN_CONFIG_DIR"
-    KOAN_USERNAME=owner KOAN_PASSWORD=koan-web-dev cargo run -q -p koan-cli -- auth setup
+    # With nobody to answer, it does not offer to keep the password in 1Password.
+    KOAN_USERNAME=owner KOAN_PASSWORD=koan-web-dev cargo run -q -p koan-cli -- auth setup </dev/null
     printf '[library]\nfolders = ["%s"]\n' "$dev/library" >> "$KOAN_CONFIG_DIR/config.toml"
 fi
 echo "sign in as owner, with the password koan-web-dev"
