@@ -26,15 +26,13 @@
     
   
   <a
-    
-  
   href="https://kit.koan.rocks/gpui/"
 >gpui</a>
   <a
-    href="https://docs.rs/koan-kit-web"
+  href="https://docs.rs/koan-kit-web"
 >docs.rs</a>
   <a
-    href="https://github.com/radiosilence/koan/tree/main/koan-kit-web"
+  href="https://github.com/radiosilence/koan/tree/main/koan-kit-web"
 >github</a>
 
 </header>
@@ -755,11 +753,11 @@ events([kit::<span class="text-strong">Flash</span>::ok(<span class="text-brand"
     data-on:datastar-fetch__document__capture="(({type, el: from}) => from &amp;&amp; (type == 'started' ? from._kittold = from.matches('form[data-failed]') : ['error', 'datastar-failed'].includes(type) ? from._kittold = true : type == 'finished' &amp;&amp; !from._kittold &amp;&amp; setTimeout(() => from.matches('form[data-failed=&quot;&quot;]') &amp;&amp; el.dataset.unreachable &amp;&amp; el._kitsay(from, el.dataset.unreachable))))(evt.detail)"
     data-on:datastar-fetch__document="(({type, el: from, argsRaw}) => type == 'error' &amp;&amp; argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (message => message &amp;&amp; (type == 'datastar-unreached' ? (evt.preventDefault(), evt.defaultPrevented) : !from?.dataset?.reopenUrl) &amp;&amp; (type == 'datastar-said' ? dispatchEvent(new CustomEvent('kit-flash', {detail: {message}})) : el._kitsay(from, message)))(type == 'error' ? argsRaw.text ? !from?.parentElement?.closest('dialog.sheet') &amp;&amp; argsRaw.text : el.dataset.failed : ['retries-failed', 'datastar-unreached'].includes(type) ? el.dataset.unreachable : type == 'datastar-said' &amp;&amp; argsRaw.text))(evt.detail)"></div>
 <div id="flash" role="status"
-    data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)"></div>
+  data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)"></div>
     <div hidden id="kit-navigation" data-indicator="_kitnavbusy"
-      data-init="el._kitshown = location.pathname + location.search"
-      data-effect="$_kitnavbusy || (el._kitlink?.classList.remove('busy'), $url &amp;&amp; (el._kitshown = $url, $url != location.pathname + location.search &amp;&amp; (history.state?.kit || history.replaceState({kit: 1}, ''), el._kitpopped ? history.replaceState({kit: 1}, '', $url) : history.pushState({kit: 1}, '', $url))), el._kitpopped = 0)"
-      data-on:click__window="(a => a &amp;&amp; document.getElementById('kit-navigation') == el &amp;&amp; !evt.defaultPrevented &amp;&amp; !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button) &amp;&amp; a.origin == location.origin &amp;&amp; !(a.hash &amp;&amp; a.pathname + a.search == location.pathname + location.search) &amp;&amp; (evt.preventDefault(), el._kitlink?.classList.remove('busy'), el._kitlink = a, a.classList.add('busy'), el._kitpopped = 0, @get(a.pathname + a.search)))(evt.target.closest(':is([data-kit-in-place] a[href], a[href][data-in-place]):not([target]):not([download]):not([data-whole])'))"
-      data-on:popstate__window="(at => document.getElementById('kit-navigation') == el &amp;&amp; at != el._kitshown &amp;&amp; (el._kitpopped = 1, @get(at)))(location.pathname + location.search)"></div>
+  data-init="el._kitshown = location.pathname + location.search"
+  data-effect="$_kitnavbusy || (el._kitlink?.classList.remove('busy'), $url &amp;&amp; (el._kitshown = $url, $url != location.pathname + location.search &amp;&amp; (history.state?.kit || history.replaceState({kit: 1}, ''), el._kitpopped ? history.replaceState({kit: 1}, '', $url) : history.pushState({kit: 1}, '', $url))), el._kitpopped = 0)"
+  data-on:click__window="(a => a &amp;&amp; document.getElementById('kit-navigation') == el &amp;&amp; !evt.defaultPrevented &amp;&amp; !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button) &amp;&amp; a.origin == location.origin &amp;&amp; !(a.hash &amp;&amp; a.pathname + a.search == location.pathname + location.search) &amp;&amp; (evt.preventDefault(), el._kitlink?.classList.remove('busy'), el._kitlink = a, a.classList.add('busy'), el._kitpopped = 0, @get(a.pathname + a.search)))(evt.target.closest(':is([data-kit-in-place] a[href], a[href][data-in-place]):not([target]):not([download]):not([data-whole])'))"
+  data-on:popstate__window="(at => document.getElementById('kit-navigation') == el &amp;&amp; at != el._kitshown &amp;&amp; (el._kitpopped = 1, @get(at)))(location.pathname + location.search)"></div>
   </body>
 </html>
