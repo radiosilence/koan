@@ -746,16 +746,16 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (header, cx) = cx.add_window_view(|_, _| Header { photo: false });
+        let (header, ref mut cx) = cx.add_window_view(|_, _| Header { photo: false });
         let cx: &mut VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let before = cx.debug_bounds("page-header-title").expect("title drawn");
         assert!(before.size.width > px(600.), "{before:?}");
         header.update(cx, |h, cx| {
             h.photo = true;
             cx.notify();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let after = cx.debug_bounds("page-header-title").expect("title drawn");
         assert!(after.size.width > px(500.), "{after:?}");
         assert!(after.size.height < px(80.), "{after:?}");

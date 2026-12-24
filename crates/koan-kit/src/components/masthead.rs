@@ -479,7 +479,7 @@ mod tests {
     fn a_header_stands_on_the_picture_and_suits_it(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
         let (dark, pressed) = (Rc::default(), Rc::default());
-        let (page, cx) = cx.add_window_view(|window, cx| {
+        let (page, ref mut cx) = cx.add_window_view(|window, cx| {
             crate::theme::pin_appearance(Some(false), window, cx);
             Page {
                 picture: plain(20),
@@ -488,7 +488,7 @@ mod tests {
                 tall: px(20.0),
             }
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(*dark.borrow(), Some(true));
         let bounds = cx.debug_bounds("page").unwrap();
         assert_eq!(bounds.size, size(px(700.0), px(300.0)));
@@ -507,7 +507,7 @@ mod tests {
             page.tall = px(400.0);
             cx.notify();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(*dark.borrow(), Some(false));
         let (bounds, verb) = (
             cx.debug_bounds("page").unwrap(),

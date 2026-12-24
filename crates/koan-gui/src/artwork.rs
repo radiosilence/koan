@@ -230,7 +230,9 @@ fn fingered(e: &ScrollEvent, window: &mut Window, cx: &mut App) {
         turn(0, cx);
     }
     let width = f32::from(window.viewport_size().width).max(1.0);
-    let step = e.delta.pixel_delta(window.line_height());
+    let step = e
+        .delta
+        .pixel_delta(window.line_height(), window.viewport_size());
     let closes = artwork(cx).update(cx, |a, cx| {
         if e.touch_phase == TouchPhase::Started {
             a.finger = Some(Finger::default());
@@ -288,7 +290,9 @@ fn swiped(e: &ScrollEvent, window: &mut Window, cx: &mut App) {
     if !e.delta.precise() {
         return;
     }
-    let step = e.delta.pixel_delta(window.line_height());
+    let step = e
+        .delta
+        .pixel_delta(window.line_height(), window.viewport_size());
     let gone = artwork(cx).update(cx, |a, _| {
         let now = Instant::now();
         let under_way = a.swipe.take().filter(|s| {
@@ -505,12 +509,12 @@ mod tests {
             koan_kit::theme::init(cx);
             crate::pictures::none_there([1, 2, 3], cx);
         });
-        let (_, cx) = cx.add_window_view(|_, _| Over);
+        let (_, ref mut cx) = cx.add_window_view(|_, _| Over);
         cx.update(|window, cx| {
             show_pictures([1, 2, 3].map(picture).into(), 0, "Low", window, cx);
             window.refresh();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         cx
     }
 
@@ -544,7 +548,7 @@ mod tests {
 
     fn land(cx: &mut VisualTestContext) {
         cx.executor().advance_clock(Duration::from_secs(2));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     #[koan_kit::app::test::test]

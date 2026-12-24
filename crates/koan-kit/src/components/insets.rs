@@ -689,12 +689,12 @@ mod tests {
     fn each_end_of_the_bar_suits_the_picture_behind_it(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
         let seen = Seen::default();
-        let (_, cx) = cx.add_window_view(|window, cx| {
+        let (_, ref mut cx) = cx.add_window_view(|window, cx| {
             crate::theme::pin_appearance(Some(false), window, cx);
             edges_mut(window, cx).picture = Some([true, false]);
             Shell(seen.clone())
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let told = |name| {
             let seen = seen.borrow();
             seen.iter().rev().find(|(n, _)| *n == name).unwrap().1
@@ -707,7 +707,7 @@ mod tests {
             edges_mut(window, cx).picture = Some([true, true]);
             window.refresh();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(told("trailing"));
         assert!(!told("behind"));
     }

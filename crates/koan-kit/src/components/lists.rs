@@ -267,12 +267,12 @@ mod tests {
     /// The page with `rows` rows. Under Reduce Motion, so a release lands
     /// at once and every wait is on the test's clock: what is laid out is
     /// the same, the motion between being the GPU's.
-    fn opened(rows: usize, cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+    fn opened(rows: usize, cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
         cx.update(|cx| {
             crate::theme::init(cx);
             cx.set_reduce_motion(true);
         });
-        let (shell, cx) = cx.add_window_view(|_, cx| {
+        let (shell, mut cx) = cx.add_window_view(|_, cx| {
             let list = cx.new(|_| List {
                 rows,
                 scroll: UniformListScrollHandle::new(),
@@ -286,7 +286,7 @@ mod tests {
                 asked: Rc::default(),
             }
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         (shell, cx)
     }
 
@@ -337,7 +337,7 @@ mod tests {
         for _ in 0..1000 {
             let ran = cx.update(|window, cx| window.simulate_next_frame(cx));
             cx.executor().advance_clock(FRAME);
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             in_step(when, cx);
             if ran == 0 {
                 return;
@@ -354,7 +354,7 @@ mod tests {
             source: ScrollSource::Pointer,
             ..Default::default()
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     fn wheel(lines: f32, steps: usize, cx: &mut VisualTestContext) {
@@ -367,7 +367,7 @@ mod tests {
 
     #[gpui::test]
     fn a_wheel_past_the_top_keeps_the_header_on_the_rows(cx: &mut TestAppContext) {
-        let (_, cx) = opened(200, cx);
+        let (_, ref mut cx) = opened(200, cx);
         in_step("at rest", cx);
         wheel(3., 6, cx);
     }
@@ -376,7 +376,7 @@ mod tests {
     /// leaves the header where it was.
     #[gpui::test]
     fn a_wheel_down_a_short_list_keeps_the_header_on_the_rows(cx: &mut TestAppContext) {
-        let (_, cx) = opened(3, cx);
+        let (_, ref mut cx) = opened(3, cx);
         in_step("at rest", cx);
         wheel(-3., 6, cx);
         let (header, _) = painted(cx);
@@ -385,7 +385,7 @@ mod tests {
 
     #[gpui::test]
     fn a_trackpad_pull_keeps_the_rows_and_the_header_together(cx: &mut TestAppContext) {
-        let (shell, cx) = opened(200, cx);
+        let (shell, ref mut cx) = opened(200, cx);
         let pixels = |dy: f32| ScrollDelta::Pixels(point(px(0.), px(dy)));
         scroll(pixels(0.), TouchPhase::Started, cx);
         for step in 0..20 {

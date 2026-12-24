@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use gpui::{AppContext, HeadlessAppContext, px, size};
+use gpui::{AppContext, TestAppContext, px, size};
 use koan_kit::storybook::{Story, Storybook};
 use koan_kit::theme;
 
@@ -25,12 +25,11 @@ fn main() {
 }
 
 fn every_page_draws_in_both_appearances() {
-    let text_system = gpui_platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        Arc::new(theme::icons::Assets),
-        gpui_platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .with_assets(Arc::new(theme::icons::Assets))
+        .with_renderer_factory(gpui_platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
     });
@@ -39,7 +38,7 @@ fn every_page_draws_in_both_appearances() {
     for dark in [true, false] {
         let mut book = None;
         let window = cx
-            .open_window(size(px(1280.0), px(1100.0)), |window, cx| {
+            .open_headless_window(size(px(1280.0), px(1100.0)), |window, cx| {
                 let view = cx.new(|cx| Storybook::new(window, cx));
                 book = Some(view.clone());
                 koan_kit::components::host(view, window, cx)
@@ -50,12 +49,12 @@ fn every_page_draws_in_both_appearances() {
             theme::pin_appearance(Some(dark), window, cx);
         })
         .expect("the window");
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         for story in Story::ALL {
             cx.update(|cx| book.update(cx, |book, cx| book.show(story, cx)));
             cx.update_window(window.into(), |_, window, _| window.refresh())
                 .expect("the window");
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             let shot = cx
                 .capture_screenshot(window.into())
                 .unwrap_or_else(|e| panic!("{} did not draw: {e}", story.slug()));

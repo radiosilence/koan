@@ -708,7 +708,7 @@ impl Elastic {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let dy = f32::from(event.delta.pixel_delta(px(16.)).y);
+        let dy = f32::from(event.delta.pixel_delta(px(16.), window.viewport_size()).y);
         let pointer = event.source == ScrollSource::Pointer;
         if phase == DispatchPhase::Capture {
             if pointer {
@@ -1476,15 +1476,12 @@ mod tests {
 
     const FRAME: Duration = Duration::from_millis(8);
 
-    fn opened(
-        tall_over_window: f32,
-        cx: &mut TestAppContext,
-    ) -> (Entity<Page>, &mut VisualTestContext) {
+    fn opened(tall_over_window: f32, cx: &mut TestAppContext) -> (Entity<Page>, VisualTestContext) {
         cx.update(|cx| {
             crate::theme::init(cx);
             crate::theme::KoanTheme::set_touch(true, cx);
         });
-        let (page, cx) = cx.add_window_view(move |window, _| Page {
+        let (page, mut cx) = cx.add_window_view(move |window, _| Page {
             elastic: Elastic::new(),
             list: ScrollHandle::new(),
             tall: f32::from(window.viewport_size().height) + tall_over_window,
@@ -1493,7 +1490,7 @@ mod tests {
             busy: false,
             asked: Rc::default(),
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         (page, cx)
     }
 
@@ -1529,7 +1526,7 @@ mod tests {
             std::thread::sleep(FRAME);
             let ran = cx.update(|window, cx| window.simulate_next_frame(cx));
             cx.executor().advance_clock(FRAME);
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             if ran == 0 {
                 return;
             }
@@ -1551,7 +1548,7 @@ mod tests {
 
     #[gpui::test]
     fn a_pan_with_room_moves_the_list_and_not_the_page(cx: &mut TestAppContext) {
-        let (page, cx) = opened(3000., cx);
+        let (page, ref mut cx) = opened(3000., cx);
         let at = Instant::now();
         touch(TouchPhase::Started, 500., at, cx);
         drag(500., 200., 12, at, cx);
@@ -1563,7 +1560,7 @@ mod tests {
 
     #[gpui::test]
     fn a_pan_past_the_top_pulls_the_page_and_coming_back_scrolls(cx: &mut TestAppContext) {
-        let (page, cx) = opened(3000., cx);
+        let (page, ref mut cx) = opened(3000., cx);
         let at = Instant::now();
         touch(TouchPhase::Started, 200., at, cx);
         let at = drag(200., 320., 10, at, cx);
@@ -1582,7 +1579,7 @@ mod tests {
     /// Low Power Mode stills decoration, not the way back of a page let go.
     #[gpui::test]
     fn a_page_let_go_in_low_power_mode_springs_back(cx: &mut TestAppContext) {
-        let (page, cx) = opened(3000., cx);
+        let (page, ref mut cx) = opened(3000., cx);
         cx.update(|_, cx| crate::theme::KoanTheme::set_low_power(true, cx));
         let at = Instant::now();
         touch(TouchPhase::Started, 200., at, cx);
@@ -1609,7 +1606,7 @@ mod tests {
 
     #[gpui::test]
     fn a_fling_with_room_coasts_and_does_not_bounce(cx: &mut TestAppContext) {
-        let (page, cx) = opened(200_000., cx);
+        let (page, ref mut cx) = opened(200_000., cx);
         let at = Instant::now();
         touch(TouchPhase::Started, 700., at, cx);
         let at = drag(700., 300., 8, at, cx);
@@ -1626,7 +1623,7 @@ mod tests {
 
     #[gpui::test]
     fn a_fling_into_the_end_bounces_once(cx: &mut TestAppContext) {
-        let (page, cx) = opened(600., cx);
+        let (page, ref mut cx) = opened(600., cx);
         let at = Instant::now();
         touch(TouchPhase::Started, 700., at, cx);
         let at = drag(700., 300., 8, at, cx);
@@ -1636,7 +1633,7 @@ mod tests {
         assert_eq!(give(&page, cx).2, 1);
         // The next gesture has its give again.
         cx.executor().advance_clock(Duration::from_secs(2));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(!give(&page, cx).1);
         let at = Instant::now();
         touch(TouchPhase::Started, 300., at, cx);
@@ -1665,11 +1662,11 @@ mod tests {
         drift.pace(DRIFT);
         drift.run(true);
         let push = Push::new();
-        let (_, cx) = cx.add_window_view(|_, _| Beside {
+        let (_, ref mut cx) = cx.add_window_view(|_, _| Beside {
             drift,
             push: push.clone(),
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let cadence = |cx: &mut VisualTestContext| {
             cx.update(|window, _| {
                 let (scene, now) = (window.rendered_scene(), Instant::now());
@@ -1742,25 +1739,25 @@ mod tests {
         }
     }
 
-    fn sheet(tall: f32, cx: &mut TestAppContext) -> (Entity<Sheet>, &mut VisualTestContext) {
+    fn sheet(tall: f32, cx: &mut TestAppContext) -> (Entity<Sheet>, VisualTestContext) {
         cx.update(|cx| {
             crate::theme::init(cx);
             crate::theme::KoanTheme::set_touch(true, cx);
         });
-        let (sheet, cx) = cx.add_window_view(move |_, _| Sheet { tall, head: HEAD });
-        cx.run_until_parked();
+        let (sheet, mut cx) = cx.add_window_view(move |_, _| Sheet { tall, head: HEAD });
+        cx.run_until_parked_with_frame();
         (sheet, cx)
     }
 
     /// The layer groups in the frame drawn last: one while a list gives.
     fn groups(cx: &mut VisualTestContext) -> usize {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         cx.update(|window, _| window.rendered_scene().layer_groups.len())
     }
 
     #[gpui::test]
     fn a_sheets_body_gives_within_its_place(cx: &mut TestAppContext) {
-        let (_, cx) = sheet(3000., cx);
+        let (_, ref mut cx) = sheet(3000., cx);
         let body = cx.debug_bounds("body").unwrap();
         assert_eq!(body.size.height, px(PANEL - HEAD));
         assert_eq!(groups(cx), 0);
@@ -1779,7 +1776,7 @@ mod tests {
 
     #[gpui::test]
     fn a_body_moved_from_under_the_finger_still_springs_back(cx: &mut TestAppContext) {
-        let (sheet, cx) = sheet(3000., cx);
+        let (sheet, ref mut cx) = sheet(3000., cx);
         let at = Instant::now();
         touch(TouchPhase::Started, 100., at, cx);
         let at = drag(100., 200., 8, at, cx);
@@ -1789,7 +1786,7 @@ mod tests {
             sheet.head = 200.;
             cx.notify();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let at = drag(200., 260., 4, at, cx);
         touch(TouchPhase::Ended, 260., at + FRAME, cx);
         frames_until_still(cx);
@@ -1799,7 +1796,7 @@ mod tests {
 
     #[gpui::test]
     fn a_sheets_body_with_room_scrolls(cx: &mut TestAppContext) {
-        let (_, cx) = sheet(3000., cx);
+        let (_, ref mut cx) = sheet(3000., cx);
         let top = cx.debug_bounds("rows").unwrap().top();
         let at = Instant::now();
         touch(TouchPhase::Started, 350., at, cx);
@@ -1810,7 +1807,7 @@ mod tests {
 
     #[gpui::test]
     fn a_body_that_fits_neither_gives_nor_grows(cx: &mut TestAppContext) {
-        let (_, cx) = sheet(100., cx);
+        let (_, ref mut cx) = sheet(100., cx);
         assert_eq!(
             cx.debug_bounds("panel").unwrap().size.height,
             px(HEAD + 100.)
@@ -1841,7 +1838,7 @@ mod tests {
             page.busy = busy;
             cx.notify();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     fn placed(page: &Entity<Page>, cx: &mut VisualTestContext) -> bool {
@@ -1856,7 +1853,7 @@ mod tests {
 
     #[gpui::test]
     fn a_pull_past_the_threshold_refreshes_and_holds_until_done(cx: &mut TestAppContext) {
-        let (page, cx) = opened(3000., cx);
+        let (page, ref mut cx) = opened(3000., cx);
         let at = Instant::now();
         touch(TouchPhase::Started, 100., at, cx);
         let at = drag(100., 500., 20, at, cx);
@@ -1867,7 +1864,7 @@ mod tests {
         // Once still, laid out `HELD` down rather than moved there, so it
         // takes the pointer where it shows.
         cx.executor().advance_clock(Duration::from_secs(2));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(placed(&page, cx));
         assert_eq!(shown(&page, cx), 0.0);
         let tall = cx.update(|window, _| f32::from(window.viewport_size().height));
@@ -1876,7 +1873,7 @@ mod tests {
         set_busy(&page, false, cx);
         frames_until_still(cx);
         cx.executor().advance_clock(Duration::from_secs(2));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(give(&page, cx).0, 0.0);
         assert!(!give(&page, cx).1);
         assert_eq!(asked(&page, cx), 1);
@@ -1884,7 +1881,7 @@ mod tests {
 
     #[gpui::test]
     fn another_page_drops_a_page_held_open(cx: &mut TestAppContext) {
-        let (page, cx) = opened(3000., cx);
+        let (page, ref mut cx) = opened(3000., cx);
         let at = Instant::now();
         touch(TouchPhase::Started, 100., at, cx);
         let at = drag(100., 500., 20, at, cx);
@@ -1894,7 +1891,7 @@ mod tests {
             page.key = 1;
             cx.notify();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(give(&page, cx), (0.0, false, 0));
         assert!(!placed(&page, cx));
         assert_eq!(shown(&page, cx), 0.0);
@@ -1902,7 +1899,7 @@ mod tests {
 
     #[gpui::test]
     fn a_short_pull_does_not_refresh(cx: &mut TestAppContext) {
-        let (page, cx) = opened(3000., cx);
+        let (page, ref mut cx) = opened(3000., cx);
         let at = Instant::now();
         touch(TouchPhase::Started, 100., at, cx);
         let at = drag(100., 160., 6, at, cx);
@@ -1911,13 +1908,13 @@ mod tests {
         frames_until_still(cx);
         assert_eq!(asked(&page, cx), 0);
         cx.executor().advance_clock(Duration::from_secs(2));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(give(&page, cx), (0.0, false, 0));
     }
 
     #[gpui::test]
     fn a_pull_while_busy_holds_without_asking_again(cx: &mut TestAppContext) {
-        let (page, cx) = opened(3000., cx);
+        let (page, ref mut cx) = opened(3000., cx);
         set_busy(&page, true, cx);
         let at = Instant::now();
         touch(TouchPhase::Started, 100., at, cx);
@@ -1932,20 +1929,20 @@ mod tests {
 
     #[gpui::test]
     fn an_owner_never_busy_closes_after_asking(cx: &mut TestAppContext) {
-        let (page, cx) = opened(3000., cx);
+        let (page, ref mut cx) = opened(3000., cx);
         let at = Instant::now();
         touch(TouchPhase::Started, 100., at, cx);
         let at = drag(100., 500., 20, at, cx);
         touch(TouchPhase::Ended, 500., at + FRAME, cx);
         assert_eq!(asked(&page, cx), 1);
         cx.executor().advance_clock(super::ASKED * 2);
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(give(&page, cx).0, 0.0);
     }
 
     #[gpui::test]
     fn a_trackpad_pulls_the_top_and_refreshes(cx: &mut TestAppContext) {
-        let (page, cx) = opened(3000., cx);
+        let (page, ref mut cx) = opened(3000., cx);
         trackpad(TouchPhase::Started, 0., cx);
         for _ in 0..20 {
             trackpad(TouchPhase::Moved, 20., cx);
@@ -1958,19 +1955,19 @@ mod tests {
 
     #[gpui::test]
     fn a_trackpad_scrolling_a_list_back_to_its_top_does_not_pull(cx: &mut TestAppContext) {
-        let (page, cx) = opened(3000., cx);
+        let (page, ref mut cx) = opened(3000., cx);
         page.update(cx, |page, _| page.list.set_offset(point(px(0.), px(-400.))));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         trackpad(TouchPhase::Started, 0., cx);
         trackpad(TouchPhase::Moved, 100., cx);
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(give(&page, cx), (0.0, false, 0));
         assert!(offset(&page, cx).y > px(-400.), "{:?}", offset(&page, cx));
     }
 
     #[gpui::test]
     fn a_mouse_wheel_does_not_give(cx: &mut TestAppContext) {
-        let (page, cx) = opened(3000., cx);
+        let (page, ref mut cx) = opened(3000., cx);
         for _ in 0..20 {
             cx.simulate_event(ScrollEvent {
                 position: point(px(100.), px(300.)),

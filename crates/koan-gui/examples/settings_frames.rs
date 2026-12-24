@@ -15,9 +15,10 @@ use koan_gui::{app, theme};
 use koan_kit::app::*;
 use koan_runtime::KoanEngine;
 // A tool outside the app: GPUI's headless harness and input, driven directly.
+use koan_kit::raw::TestBackgroundExecutorExt as _;
 use koan_kit::raw::{
-    HeadlessAppContext, PlatformInput, ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, point,
-    px, size,
+    PlatformInput, ScrollDelta, ScrollEvent, ScrollSource, TestAppContext, TouchPhase, point, px,
+    size,
 };
 
 const TABS: [Tab; 5] = [
@@ -53,22 +54,20 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let engine = futures::executor::block_on(KoanEngine::open(None))?;
     // geometry and colours computed at runtime, not chosen from the theme.
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        // geometry and colours computed at runtime, not chosen from the theme.
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
         theme::init(cx);
         app::install(&engine, cx);
     });
-    cx.allow_parking();
+    cx.executor().allow_parking();
     let made = std::rc::Rc::new(std::cell::Cell::new(None));
     let held = made.clone();
-    let window = cx.open_window(size(px(900.), px(820.)), move |window, cx| {
+    let window = cx.open_headless_window(size(px(900.), px(820.)), move |window, cx| {
         let view = cx.new(|cx| SettingsWindow::new(Tab::Library, window, cx));
         held.set(Some(view.clone()));
         koan_kit::components::host(view, window, cx)
@@ -76,10 +75,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let view = made.take().expect("the window was made");
     let window: AnyWindowHandle = window.into();
     for _ in 0..3 {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         std::thread::sleep(Duration::from_millis(300));
     }
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 
     // Each switch makes the pane, lays it out and paints it.
     let mut switches = Vec::new();

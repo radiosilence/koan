@@ -159,7 +159,7 @@ mod tests {
     use crate::components::testing::{act, bounds, click_at, node, redraw, stage, tree};
 
     fn looks(cx: &mut TestAppContext, chosen: Rc<Cell<usize>>) -> &mut VisualTestContext {
-        let (_, cx) = stage(cx, move |_, _| {
+        let (_, ref mut cx) = stage(cx, move |_, _| {
             let chosen = chosen.clone();
             vec![(
                 "look",

@@ -600,8 +600,8 @@ mod tests {
     #[gpui::test]
     fn the_words_are_centred_beside_a_taller_sleeve(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
-        let (row, cx) = cx.add_window_view(|_, _| Row { title: "short" });
-        cx.run_until_parked();
+        let (row, ref mut cx) = cx.add_window_view(|_, _| Row { title: "short" });
+        cx.run_until_parked_with_frame();
         let sleeve = cx.debug_bounds("sleeve").expect("drawn");
         let title = cx.debug_bounds("title").expect("drawn");
         let figure = cx.debug_bounds("figure").expect("drawn");
@@ -618,7 +618,7 @@ mod tests {
                          after line after line after line after line after line";
             cx.notify();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let sleeve = cx.debug_bounds("sleeve").expect("drawn");
         let title = cx.debug_bounds("title").expect("drawn");
         assert!(title.size.height > sleeve.size.height, "wrapped: {title:?}");

@@ -38,12 +38,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let out = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "target/shader.png".into());
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        Arc::new(koan_gui::theme::icons::Assets),
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(Arc::new(koan_gui::theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     let uniforms = Arc::new(ShaderUniforms::new());
     for (i, level) in LEVELS.iter().enumerate() {
         uniforms.set(i, *level);
@@ -52,7 +51,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for (i, v) in [1.0, 1.0, 1.0, 1.0].into_iter().enumerate() {
         uniforms.set(4 + i, v);
     }
-    let window = cx.open_window(size(px(140.), px(140.)), {
+    let window = cx.open_headless_window(size(px(140.), px(140.)), {
         let uniforms = uniforms.clone();
         move |window, cx| {
             let scale = window.scale_factor();
@@ -62,7 +61,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             cx.new(|_| Bars(uniforms))
         }
     })?;
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let shot = koan_kit::rgba(cx.capture_screenshot(window.into())?);
     shot.save(&out)?;
 

@@ -119,7 +119,10 @@ impl RenderOnce for AccessoryBar {
                     if event.source != ScrollSource::Touch {
                         return;
                     }
-                    let dy = event.delta.pixel_delta(Pixels::from(16.)).y;
+                    let dy = event
+                        .delta
+                        .pixel_delta(Pixels::from(16.), window.viewport_size())
+                        .y;
                     // Every phase but a cancel carries movement: a flick
                     // that lifts before a frame has all of it in its lift.
                     let opened = lift.update(cx, |lift, _| {
@@ -174,7 +177,7 @@ mod tests {
         });
         let opened = Rc::new(Cell::new(0));
         let foot = Foot(opened.clone());
-        let (_, cx) = cx.add_window_view(|_, _| foot);
+        let (_, ref mut cx) = cx.add_window_view(|_, _| foot);
         for (steps, opens) in [
             (&[(Started, 0.), (Moved, -30.), (Ended, 0.)][..], 1),
             (

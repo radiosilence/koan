@@ -560,7 +560,7 @@ mod tests {
                 start.elapsed()
             });
             spent.push(took);
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         spent.sort();
         println!(

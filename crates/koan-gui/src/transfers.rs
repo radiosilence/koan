@@ -679,7 +679,7 @@ mod tests {
                     cx.notify();
                 })
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             cx.update(|cx| reach(track, cx).map(|glide| glide.drawn()))
         };
         cx.update(|cx| {
@@ -698,7 +698,7 @@ mod tests {
                 cx.notify();
             })
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         // The track downloaded once already, and its file was cleared: the
         // finished transfer is still reported as the new one starts.
         assert_eq!(report(total, cx), None, "all here: no reach");

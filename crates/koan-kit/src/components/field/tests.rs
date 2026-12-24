@@ -25,11 +25,11 @@ impl Render for Host {
     }
 }
 
-fn host(cx: &mut TestAppContext, rows: usize) -> (Entity<Host>, &mut VisualTestContext) {
+fn host(cx: &mut TestAppContext, rows: usize) -> (Entity<Host>, VisualTestContext) {
     cx.update(|cx| {
         crate::theme::init(cx);
     });
-    let (host, cx) = cx.add_window_view(|window, cx| {
+    let (host, mut cx) = cx.add_window_view(|window, cx| {
         let field = cx.new(|cx| FieldState::new(window, cx).rows(rows));
         cx.subscribe(&field, |host: &mut Host, _, event: &InputEvent, _| {
             host.events.push(event.clone())
@@ -41,13 +41,23 @@ fn host(cx: &mut TestAppContext, rows: usize) -> (Entity<Host>, &mut VisualTestC
             events: Vec::new(),
         }
     });
-    let field = host.read_with(cx, |h, _| h.field.clone());
+    let field = host.read_with(&cx, |h, _| h.field.clone());
     cx.update(|window, cx| {
         let focus = field.read(cx).focus.clone();
         window.focus(&focus, cx);
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     (host, cx)
+}
+
+fn copy_text(text: impl Into<String>, cx: &mut VisualTestContext) {
+    let item = gpui::ClipboardItem::new_string(text.into());
+    cx.update(|_, cx| cx.write_clipboard(gpui::ClipboardKind::Standard, item));
+}
+
+fn copied_text(cx: &mut VisualTestContext) -> Option<String> {
+    cx.update(|_, cx| cx.read_clipboard(gpui::ClipboardKind::Standard))
+        .and_then(|item| item.text())
 }
 
 fn field(host: &Entity<Host>, cx: &mut VisualTestContext) -> Entity<FieldState> {
@@ -68,7 +78,7 @@ fn selected(host: &Entity<Host>, cx: &mut VisualTestContext) -> std::ops::Range<
 /// around it; each change is said.
 #[gpui::test]
 fn typing_and_editing(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.simulate_input("hello world");
     assert_eq!(value(&host, cx), "hello world");
     cx.dispatch_action(Backspace);
@@ -91,7 +101,7 @@ fn typing_and_editing(cx: &mut TestAppContext) {
 /// Typing undoes as one step, as on the Mac; redo puts it back.
 #[gpui::test]
 fn typing_undoes_as_one_step(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.simulate_input("abc");
     cx.dispatch_action(SelectAll);
     cx.dispatch_action(Backspace);
@@ -108,7 +118,7 @@ fn typing_undoes_as_one_step(cx: &mut TestAppContext) {
 /// step of the history.
 #[gpui::test]
 fn an_input_method_composes_and_commits(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.simulate_input("x ");
     let f = field(&host, cx);
     cx.update(|window, cx| {
@@ -136,7 +146,7 @@ fn an_input_method_composes_and_commits(cx: &mut TestAppContext) {
 /// beyond the basic plane counts two.
 #[gpui::test]
 fn input_method_offsets_are_utf16(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.simulate_input("a😀b");
     let f = field(&host, cx);
     let (length, range) = cx.update(|window, cx| {
@@ -154,7 +164,7 @@ fn input_method_offsets_are_utf16(cx: &mut TestAppContext) {
 /// Select All takes the whole text, and typing replaces a selection.
 #[gpui::test]
 fn selecting_with_the_keys(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.simulate_input("one two three");
     cx.dispatch_action(SelectWordLeft);
     assert_eq!(selected(&host, cx), 8..13);
@@ -175,9 +185,9 @@ fn selecting_with_the_keys(cx: &mut TestAppContext) {
 /// A double click selects the word under it, a triple click the line.
 #[gpui::test]
 fn double_and_triple_clicks(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.simulate_input("alpha beta gamma");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let f = field(&host, cx);
     let (bounds, x) = f.read_with(cx, |f, _| {
         let line = &f.lines[0].shaped;
@@ -212,10 +222,10 @@ fn double_and_triple_clicks(cx: &mut TestAppContext) {
 /// pasted newlines become spaces.
 #[gpui::test]
 fn a_single_line_leaves_up_to_its_owner(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.dispatch_action(MoveUp);
     assert_eq!(host.read_with(cx, |h, _| h.ups), 1);
-    cx.write_to_clipboard(gpui::ClipboardItem::new_string("a\nb".into()));
+    copy_text("a\nb", cx);
     cx.dispatch_action(Paste);
     assert_eq!(value(&host, cx), "a b");
     cx.dispatch_action(Enter);
@@ -232,12 +242,12 @@ fn a_single_line_leaves_up_to_its_owner(cx: &mut TestAppContext) {
 /// the arrows, keeping the distance across.
 #[gpui::test]
 fn several_lines(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 4);
+    let (host, ref mut cx) = host(cx, 4);
     cx.simulate_input("abcd");
     cx.dispatch_action(Enter);
     cx.simulate_input("ef");
     assert_eq!(value(&host, cx), "abcd\nef");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.dispatch_action(MoveUp);
     assert_eq!(
         host.read_with(cx, |h, _| h.ups),
@@ -254,7 +264,7 @@ fn several_lines(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_field_tells_the_platform_what_it_holds(cx: &mut TestAppContext) {
     use gpui::{EntityInputHandler as _, TextContentType};
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     let f = field(&host, cx);
     let config = |f: &Entity<FieldState>, cx: &mut VisualTestContext| {
         cx.update(|window, cx| f.update(cx, |f, cx| f.text_input_configuration(window, cx)))
@@ -274,24 +284,21 @@ fn a_field_tells_the_platform_what_it_holds(cx: &mut TestAppContext) {
 /// A masked field draws bullets and keeps its text off the clipboard.
 #[gpui::test]
 fn a_masked_field_keeps_its_text(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     let f = field(&host, cx);
     f.update(cx, |f, _| f.masked = true);
     cx.simulate_input("secret");
     assert_eq!(f.read_with(cx, |f, _| f.drawn()), "••••••");
-    cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into()));
+    copy_text("before", cx);
     cx.dispatch_action(SelectAll);
     cx.dispatch_action(Copy);
-    assert_eq!(
-        cx.read_from_clipboard().and_then(|c| c.text()).as_deref(),
-        Some("before")
-    );
+    assert_eq!(copied_text(cx).as_deref(), Some("before"));
 }
 
 /// `set_value` says no change and starts the history afresh.
 #[gpui::test]
 fn set_value_is_the_owners(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.simulate_input("typed");
     let f = field(&host, cx);
     cx.update(|window, cx| f.update(cx, |f, cx| f.set_value("set", window, cx)));
@@ -305,14 +312,14 @@ fn set_value_is_the_owners(cx: &mut TestAppContext) {
 /// A long line scrolls to keep the caret in view, and back at Home.
 #[gpui::test]
 fn a_long_line_scrolls_to_the_caret(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.simulate_input(&"word ".repeat(40));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let f = field(&host, cx);
     let scrolled = f.read_with(cx, |f, _| f.scroll.x);
     assert!(scrolled > px(0.0), "scrolled {scrolled:?}");
     cx.dispatch_action(MoveHome);
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(f.read_with(cx, |f, _| f.scroll.x), px(0.0));
 }
 
@@ -320,7 +327,7 @@ fn a_long_line_scrolls_to_the_caret(cx: &mut TestAppContext) {
 /// then the kanji chosen committed in its place.
 #[gpui::test]
 fn a_japanese_input_method_composes_kana_into_kanji(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     let f = field(&host, cx);
     cx.update(|window, cx| {
         f.update(cx, |f, cx| {
@@ -349,7 +356,7 @@ fn a_japanese_input_method_composes_kana_into_kanji(cx: &mut TestAppContext) {
 /// one: an emoji family, a flag, a letter with its combining accent.
 #[gpui::test]
 fn the_caret_steps_over_whole_characters(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     let family = "👨\u{200d}👩\u{200d}👧";
     let accented = "e\u{301}";
     cx.simulate_input(&format!("a{family}🇯🇵{accented}"));
@@ -368,7 +375,7 @@ fn the_caret_steps_over_whole_characters(cx: &mut TestAppContext) {
 /// Greek stops where its words do.
 #[gpui::test]
 fn words_are_unicode_words(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.simulate_input("l'été καλό");
     cx.dispatch_action(MoveWordLeft);
     let at = "l'été ".len();
@@ -383,9 +390,9 @@ fn words_are_unicode_words(cx: &mut TestAppContext) {
 /// letters, and it is selected and deleted whole.
 #[gpui::test]
 fn right_to_left_text_edits_sanely(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.simulate_input("שלום");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(value(&host, cx), "שלום");
     cx.dispatch_action(MoveLeft);
     assert_eq!(selected(&host, cx), 6..6, "one letter, two bytes");
@@ -399,7 +406,7 @@ fn right_to_left_text_edits_sanely(cx: &mut TestAppContext) {
 /// whole, the paste undoes alone, and the caret ends at the end.
 #[gpui::test]
 fn long_text_types_and_pastes(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     let f = field(&host, cx);
     cx.update(|window, cx| {
         f.update(cx, |f, cx| {
@@ -409,12 +416,12 @@ fn long_text_types_and_pastes(cx: &mut TestAppContext) {
             }
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(value(&host, cx).len(), 10_000);
     let pasted = "kōan ".repeat(20_000);
-    cx.write_to_clipboard(gpui::ClipboardItem::new_string(pasted.clone()));
+    copy_text(pasted.clone(), cx);
     cx.dispatch_action(Paste);
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let text = value(&host, cx);
     assert_eq!(text.len(), 10_000 + pasted.len());
     assert_eq!(selected(&host, cx), text.len()..text.len());
@@ -426,7 +433,7 @@ fn long_text_types_and_pastes(cx: &mut TestAppContext) {
 /// and after the owner sets it.
 #[gpui::test]
 fn a_highlighter_follows_the_text(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     let f = field(&host, cx);
     f.update(cx, |f, _| {
         f.highlighter = Some(std::rc::Rc::new(|text: &str| {
@@ -467,11 +474,11 @@ fn drag_to(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
 /// its start; a word drag likewise extends by words.
 #[gpui::test]
 fn a_drag_past_the_edges_still_selects(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     let text = "word ".repeat(40);
     cx.simulate_input(&text);
     cx.dispatch_action(MoveHome);
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let f = field(&host, cx);
     let bounds = f.read_with(cx, |f, _| f.bounds.expect("drawn"));
     let middle = point(bounds.left() + px(60.0), bounds.center().y);
@@ -484,7 +491,7 @@ fn a_drag_past_the_edges_still_selects(cx: &mut TestAppContext) {
         f.offset_at(point(bounds.right(), bounds.center().y))
     });
     drag_to(cx, point(bounds.right() + px(200.0), bounds.center().y));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(
         selected(&host, cx).end > edge,
         "beyond what showed at the edge"
@@ -494,14 +501,14 @@ fn a_drag_past_the_edges_still_selects(cx: &mut TestAppContext) {
         "scrolled to it"
     );
     drag_to(cx, point(bounds.right() + px(4000.0), bounds.center().y));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(
         selected(&host, cx).end,
         text.len(),
         "to the end, past the edge"
     );
     drag_to(cx, point(bounds.left() - px(4000.0), bounds.center().y));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(selected(&host, cx), 0..from, "back to the start");
 }
 
@@ -510,9 +517,9 @@ fn a_drag_past_the_edges_still_selects(cx: &mut TestAppContext) {
 /// a character's edge and does not panic.
 #[gpui::test]
 fn moves_before_a_redraw_land_on_characters(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 4);
+    let (host, ref mut cx) = host(cx, 4);
     cx.simulate_input("abcdef\nabcdef");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let f = field(&host, cx);
     let bounds = f.read_with(cx, |f, _| f.bounds.expect("drawn"));
     cx.update(|window, cx| {
@@ -525,7 +532,7 @@ fn moves_before_a_redraw_land_on_characters(cx: &mut TestAppContext) {
             assert!(f.text.is_char_boundary(at));
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(value(&host, cx), "ééé\nüüü");
 }
 
@@ -533,17 +540,17 @@ fn moves_before_a_redraw_land_on_characters(cx: &mut TestAppContext) {
 /// mark or a screen reader does, shows no caret and starts no blink.
 #[gpui::test]
 fn an_unfocused_field_shows_no_caret(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.simulate_input("abc");
     cx.update(|window, cx| window.blur(cx));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let f = field(&host, cx);
     cx.update(|window, cx| f.update(cx, |f, cx| f.clean(window, cx)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(f.read_with(cx, |f, _| f.caret.get(0)), 0.0);
     cx.executor()
         .advance_clock(std::time::Duration::from_secs(2));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(f.read_with(cx, |f, _| f.caret.get(0)), 0.0);
 }
 
@@ -551,7 +558,7 @@ fn an_unfocused_field_shows_no_caret(cx: &mut TestAppContext) {
 /// characters.
 #[gpui::test]
 fn a_masked_field_hands_out_bullets(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     let f = field(&host, cx);
     f.update(cx, |f, _| f.masked = true);
     cx.simulate_input("pä😀d");
@@ -571,16 +578,16 @@ fn a_masked_field_hands_out_bullets(cx: &mut TestAppContext) {
 /// stands; typing after goes in at the click.
 #[gpui::test]
 fn a_click_ends_a_composition(cx: &mut TestAppContext) {
-    let (host, cx) = host(cx, 1);
+    let (host, ref mut cx) = host(cx, 1);
     cx.simulate_input("abc ");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let f = field(&host, cx);
     cx.update(|window, cx| {
         f.update(cx, |f, cx| {
             f.replace_and_mark_text_in_range(None, "に", None, window, cx)
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let bounds = f.read_with(cx, |f, _| f.bounds.expect("drawn"));
     press(cx, point(bounds.left() + px(1.0), bounds.center().y), 1);
     assert_eq!(f.read_with(cx, |f, _| f.marked.clone()), None);
@@ -621,13 +628,13 @@ impl Render for Page {
 #[gpui::test]
 fn text_from_the_platform_redraws_the_view_holding_the_field(cx: &mut TestAppContext) {
     cx.update(crate::theme::init);
-    let (root, cx) = cx.add_window_view(|window, cx| {
+    let (root, ref mut cx) = cx.add_window_view(|window, cx| {
         let field = cx.new(|cx| FieldState::new(window, cx));
         Cached {
             page: cx.new(|_| Page { field, renders: 0 }),
         }
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let page = root.read_with(cx, |root, _| root.page.clone());
     let field = page.read_with(cx, |page, _| page.field.clone());
     let before = page.read_with(cx, |page, _| page.renders);
@@ -636,6 +643,6 @@ fn text_from_the_platform_redraws_the_view_holding_the_field(cx: &mut TestAppCon
             field.replace_text_in_range(None, "k", window, cx)
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(page.read_with(cx, |page, _| page.renders) > before);
 }

@@ -603,7 +603,7 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (view, cx) = cx.add_window_view(|_, _| {
+        let (view, ref mut cx) = cx.add_window_view(|_, _| {
             let mut lines = Lines::new(Rc::new(Cell::new(None)));
             lines.lines = (0..24)
                 .map(|i| {
@@ -618,7 +618,7 @@ mod tests {
             lines
         });
         let cx: &mut VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         view.update(cx, |lines, cx| {
             lines.active = 12;
             cx.notify();
@@ -626,10 +626,10 @@ mod tests {
         // The frames the app's display would draw: the test's context draws
         // none for an animation frame asked for.
         for _ in 0..4 {
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             view.update(cx, |_, cx| cx.notify());
         }
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let panel = cx.debug_bounds("panel").expect("drawn").center().y;
         let sung = cx.debug_bounds("synced-line-12").expect("drawn").center().y;
         assert!(
@@ -644,9 +644,9 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (_, cx) = cx.add_window_view(|_, _| Lines::new(Rc::new(Cell::new(None))));
+        let (_, ref mut cx) = cx.add_window_view(|_, _| Lines::new(Rc::new(Cell::new(None))));
         let cx: &mut VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let height = |cx: &mut VisualTestContext, line: &'static str| {
             cx.debug_bounds(line).expect("drawn").size.height
         };
@@ -662,9 +662,9 @@ mod tests {
             crate::theme::init(cx);
         });
         let clicked = Rc::new(Cell::new(None));
-        let (_, cx) = cx.add_window_view(|_, _| Lines::new(clicked.clone()));
+        let (_, ref mut cx) = cx.add_window_view(|_, _| Lines::new(clicked.clone()));
         let cx: &mut VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let at = cx
             .debug_bounds("synced-line-2")
             .expect("the line is drawn")

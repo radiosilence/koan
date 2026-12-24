@@ -22,8 +22,9 @@ use koan_kit::app::{Action, AppContext, Modifiers, ScrollEvent};
 use koan_runtime::KoanEngine;
 // GPUI's start-up, headless rendering and synthetic keys, which only the
 // app's entry and tools reach.
+use koan_kit::raw::TestBackgroundExecutorExt as _;
 use koan_kit::raw::{
-    AnyWindowHandle, HeadlessAppContext, Keystroke, PlatformInput, ScrollDelta, ScrollSource,
+    AnyWindowHandle, Keystroke, PlatformInput, ScrollDelta, ScrollSource, TestAppContext,
     TouchPhase, point, px, size,
 };
 
@@ -51,12 +52,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let engine = futures::executor::block_on(KoanEngine::open(None))?;
     futures::executor::block_on(engine.clone().scan_reporting(false, None))?;
 
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
         app::install(&engine, cx);
@@ -68,7 +68,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             continue;
         }
         let mut made = None;
-        let window = cx.open_window(size(px(width), px(height)), |window, cx| {
+        let window = cx.open_headless_window(size(px(width), px(height)), |window, cx| {
             let shell = cx.new(|cx| Shell::new(window, cx));
             made = Some(shell.clone());
             let root = cx.new(|cx| WindowRoot::new(shell, window, cx));
@@ -76,7 +76,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         })?;
         let shell = made.ok_or("no shell")?;
         let window: AnyWindowHandle = window.into();
-        cx.allow_parking();
+        cx.executor().allow_parking();
         settle(&mut cx, window)?;
         for dark in [true, false] {
             let look = if dark { "dark" } else { "light" };
@@ -133,7 +133,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                             cx,
                         );
                     })?;
-                    cx.run_until_parked();
+                    cx.run_until_parked_with_frame();
                 }
                 settle(&mut cx, window)?;
                 koan_kit::rgba(cx.capture_screenshot(window)?)
@@ -145,7 +145,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             settle(&mut cx, window)?;
         }
         cx.update_window(window, |_, window, _| window.remove_window())?;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
     println!("PNGs in {}", out.display());
     Ok(())
@@ -157,7 +157,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 /// results. The harness's clock follows the wall clock while an answer is
 /// awaited, so a timer on the way counts as it would in the app.
 fn time_typing(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     shell: &koan_kit::app::Entity<Shell>,
     name: &str,
@@ -183,7 +183,7 @@ fn time_typing(
                 .map(|stage| stage.read(cx).lib().search)
         })
         .ok_or("the library's pages were never made")?;
-    let answered = |cx: &mut HeadlessAppContext| {
+    let answered = |cx: &mut TestAppContext| {
         cx.update(|cx| {
             let s = search.read(cx);
             s.query().is_empty() || s.results().is_some_and(|r| r.query == s.query())
@@ -200,7 +200,7 @@ fn time_typing(
         })?);
         let mut last = Instant::now();
         loop {
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             if answered(cx) {
                 break;
             }
@@ -216,10 +216,10 @@ fn time_typing(
             window.draw(cx).clear(cx);
             start.elapsed()
         })?);
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         // Covers land before the next keystroke, as between a person's.
         std::thread::sleep(Duration::from_millis(100));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
     let ms = |mut v: Vec<Duration>| {
         v.sort();
@@ -238,17 +238,17 @@ fn time_typing(
 
 /// An action to whatever holds the keyboard, as its key would send it.
 fn act(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     action: Box<dyn Action>,
 ) -> Result<(), Box<dyn Error>> {
     cx.update_window(window, |_, window, cx| window.dispatch_action(action, cx))?;
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     Ok(())
 }
 
 fn key(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     stroke: &'static str,
 ) -> Result<(), Box<dyn Error>> {
@@ -256,19 +256,19 @@ fn key(
     cx.update_window(window, |_, window, cx| {
         window.dispatch_keystroke(keystroke, cx);
     })?;
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     Ok(())
 }
 
 /// Lets what arrives from the background land: answers, covers.
-fn settle(cx: &mut HeadlessAppContext, window: AnyWindowHandle) -> Result<(), Box<dyn Error>> {
+fn settle(cx: &mut TestAppContext, window: AnyWindowHandle) -> Result<(), Box<dyn Error>> {
     for _ in 0..3 {
         // The harness's timers (the search's settle) keep its own clock.
         cx.advance_clock(Duration::from_millis(300));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         std::thread::sleep(Duration::from_millis(300));
         cx.update_window(window, |_, window, _| window.refresh())?;
     }
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     Ok(())
 }

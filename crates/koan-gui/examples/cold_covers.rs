@@ -16,7 +16,8 @@ use koan_gui::theme;
 use koan_kit::app::{AppContext as _, Entity};
 use koan_runtime::KoanEngine;
 // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
-use koan_kit::raw::{HeadlessAppContext, px, size};
+use koan_kit::raw::TestBackgroundExecutorExt as _;
+use koan_kit::raw::{TestAppContext, px, size};
 
 /// 2560 × 1600 points: about a hundred tiles at the grid's sizes.
 const WIDTH: f32 = 2560.0;
@@ -38,13 +39,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let engine = futures::executor::block_on(KoanEngine::open(None))?;
     // geometry and colours computed at runtime, not chosen from the theme.
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        // geometry and colours computed at runtime, not chosen from the theme.
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
         theme::init(cx);
@@ -59,16 +58,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     let held: Rc<RefCell<Option<Entity<AlbumGrid>>>> = Rc::default();
     let keep = held.clone();
     let start = Instant::now();
-    let window = cx.open_window(size(px(WIDTH), px(HEIGHT)), move |window, cx| {
+    let window = cx.open_headless_window(size(px(WIDTH), px(HEIGHT)), move |window, cx| {
         let grid = cx.new(|cx| AlbumGrid::new(lib, window, cx));
         *keep.borrow_mut() = Some(grid.clone());
         grid
     })?;
-    cx.allow_parking();
+    cx.executor().allow_parking();
     let grid = held.borrow().clone().ok_or("the grid opens")?;
     let mut frames = 0u32;
     let listed = loop {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))?;
         frames += 1;
         let (ready, shown) = cx.update(|cx| {

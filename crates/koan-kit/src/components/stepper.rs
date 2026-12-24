@@ -278,7 +278,7 @@ mod tests {
         value: Rc<Cell<i64>>,
         refused: Rc<Cell<bool>>,
     ) -> &mut VisualTestContext {
-        let (_, cx) = stage(cx, move |_, _| {
+        let (_, ref mut cx) = stage(cx, move |_, _| {
             let (value, refused) = (value.clone(), refused.clone());
             vec![
                 (

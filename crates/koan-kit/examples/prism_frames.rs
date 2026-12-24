@@ -81,12 +81,11 @@ fn percentile(sorted: &[f64], p: f64) -> f64 {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let text_system = gpui_platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        Arc::new(theme::icons::Assets),
-        gpui_platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .with_assets(Arc::new(theme::icons::Assets))
+        .with_renderer_factory(gpui_platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
     });
@@ -107,12 +106,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut windows = Vec::new();
     for layers in all {
         let window: AnyWindowHandle = cx
-            .open_window(size(px(WIDTH), px(HEIGHT)), {
+            .open_headless_window(size(px(WIDTH), px(HEIGHT)), {
                 let prism = prism.clone();
                 move |_, cx| cx.new(|_| Window_ { prism, layers })
             })?
             .into();
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         // Warm: the programs compile on their first draw.
         for _ in 0..5 {
             cx.capture_screenshot(window)?;

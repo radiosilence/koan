@@ -559,7 +559,7 @@ mod tests {
             delta: ScrollDelta::Pixels(point(px(0.0), px(-60.0))),
             ..Default::default()
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(offset(page, cx) > px(0.0), "the content scrolled");
     }
 
@@ -595,7 +595,7 @@ mod tests {
         if !SHADED {
             return;
         }
-        let (page, cx) = page(50, cx);
+        let (page, ref mut cx) = page(50, cx);
         assert_eq!(opacity(cx), 0.0, "at rest");
         scroll(&page, cx);
         assert_eq!(opacity(cx), 1.0, "shown");
@@ -608,7 +608,7 @@ mod tests {
         if !SHADED {
             return;
         }
-        let (page, cx) = page(50, cx);
+        let (page, ref mut cx) = page(50, cx);
         scroll(&page, cx);
         assert_eq!(opacity(cx), 1.0, "shown");
         let (ground, thumb) = (order(GROUND.name, cx), order(THUMB.name, cx));
@@ -658,15 +658,15 @@ mod tests {
         }
     }
 
-    fn page(rows: usize, cx: &mut TestAppContext) -> (Entity<Page>, &mut VisualTestContext) {
+    fn page(rows: usize, cx: &mut TestAppContext) -> (Entity<Page>, VisualTestContext) {
         cx.update(crate::theme::init);
-        let (page, cx) = cx.add_window_view(|_, _| Page {
+        let (page, mut cx) = cx.add_window_view(|_, _| Page {
             ground: Animated::new(),
             scroll: ScrollHandle::new(),
             rows,
             pressed: Rc::new(Cell::new(0)),
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         (page, cx)
     }
 
@@ -678,7 +678,7 @@ mod tests {
     /// neither reaches the content beneath; the content scrolls with it.
     #[gpui::test]
     fn the_thumb_is_pressed_and_dragged(cx: &mut TestAppContext) {
-        let (page, cx) = page(50, cx);
+        let (page, ref mut cx) = page(50, cx);
         let bounds = cx.debug_bounds("page").expect("drawn");
         let edge = bounds.right() - px(4.0);
         let max = page.read_with(cx, |p, _| p.scroll.max_offset().y);
@@ -688,14 +688,14 @@ mod tests {
             MouseButton::Left,
             Modifiers::default(),
         );
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(offset(&page, cx), max, "pressed at the foot: the end");
         cx.simulate_mouse_move(
             point(edge, bounds.top() - px(40.0)),
             Some(MouseButton::Left),
             Modifiers::default(),
         );
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(
             offset(&page, cx),
             px(0.0),
@@ -706,7 +706,7 @@ mod tests {
             MouseButton::Left,
             Modifiers::default(),
         );
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(page.read_with(cx, |p, _| p.pressed.get()), 0);
     }
 
@@ -714,16 +714,16 @@ mod tests {
     /// no button, does not scroll.
     #[gpui::test]
     fn a_tap_on_the_edge_lets_go(cx: &mut TestAppContext) {
-        let (page, cx) = page(50, cx);
+        let (page, ref mut cx) = page(50, cx);
         let bounds = cx.debug_bounds("page").expect("drawn");
         let edge = bounds.right() - px(4.0);
         let at = point(edge, bounds.center().y);
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let tapped = offset(&page, cx);
         cx.simulate_mouse_move(point(edge, bounds.bottom()), None, Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(
             offset(&page, cx),
             tapped,
@@ -734,33 +734,33 @@ mod tests {
     /// The wheel over the bar's edge scrolls the content behind it.
     #[gpui::test]
     fn the_wheel_over_the_edge_scrolls(cx: &mut TestAppContext) {
-        let (page, cx) = page(50, cx);
+        let (page, ref mut cx) = page(50, cx);
         let bounds = cx.debug_bounds("page").expect("drawn");
         cx.simulate_event(ScrollEvent {
             position: point(bounds.right() - px(4.0), bounds.center().y),
             delta: ScrollDelta::Pixels(point(px(0.0), px(-60.0))),
             ..Default::default()
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(offset(&page, cx) > px(0.0), "the content scrolled");
     }
 
     /// Content that fits has no bar: its edge is the content's.
     #[gpui::test]
     fn content_that_fits_has_no_bar(cx: &mut TestAppContext) {
-        let (page, cx) = page(3, cx);
+        let (page, ref mut cx) = page(3, cx);
         let bounds = cx.debug_bounds("page").expect("drawn");
         let at = point(bounds.right() - px(4.0), bounds.top() + px(10.0));
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(page.read_with(cx, |p, _| p.pressed.get()), 1);
     }
 
-    fn touch_page(cx: &mut TestAppContext) -> (Entity<Page>, &mut VisualTestContext) {
-        let (page, cx) = page(50, cx);
+    fn touch_page(cx: &mut TestAppContext) -> (Entity<Page>, VisualTestContext) {
+        let (page, mut cx) = page(50, cx);
         cx.update(|_, cx| crate::theme::KoanTheme::set_touch(true, cx));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         (page, cx)
     }
 
@@ -771,14 +771,14 @@ mod tests {
             phase,
             ..Default::default()
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     /// A finger's tap on the showing thumb, and where it was once it has
     /// faded, is the content's, and does not scroll.
     #[gpui::test]
     fn a_tap_over_the_thumb_reaches_the_content(cx: &mut TestAppContext) {
-        let (page, cx) = touch_page(cx);
+        let (page, ref mut cx) = touch_page(cx);
         scroll(&page, cx);
         let bounds = cx.debug_bounds("page").expect("drawn");
         let at = point(bounds.right() - px(20.0), bounds.top() + px(25.0));
@@ -789,7 +789,7 @@ mod tests {
             assert_eq!(page.read_with(cx, |p, _| p.pressed.get()), taps);
             assert_eq!(offset(&page, cx), before);
             cx.executor().advance_clock(LINGER * 2);
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
     }
 
@@ -797,7 +797,7 @@ mod tests {
     /// one held where the thumb has faded takes nothing.
     #[gpui::test]
     fn a_finger_held_on_the_thumb_scrubs(cx: &mut TestAppContext) {
-        let (page, cx) = touch_page(cx);
+        let (page, ref mut cx) = touch_page(cx);
         scroll(&page, cx);
         let bounds = cx.debug_bounds("page").expect("drawn");
         let at = point(bounds.right() - px(20.0), bounds.top() + px(25.0));
@@ -808,7 +808,7 @@ mod tests {
             .advance_clock(LINGER - Duration::from_millis(100));
         touch(TouchPhase::Started, at, cx);
         cx.executor().advance_clock(Duration::from_millis(600));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(offset(&page, cx), before, "taken where it is");
         let foot = point(at.x, bounds.bottom() + px(40.0));
         touch(TouchPhase::Moved, foot, cx);
@@ -817,11 +817,11 @@ mod tests {
         assert_eq!(page.read_with(cx, |p, _| p.pressed.get()), 0);
 
         cx.executor().advance_clock(LINGER * 2);
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let at = point(at.x, bounds.bottom() - px(20.0));
         touch(TouchPhase::Started, at, cx);
         cx.executor().advance_clock(Duration::from_millis(600));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         touch(TouchPhase::Moved, point(at.x, bounds.top()), cx);
         assert_eq!(offset(&page, cx), max, "faded, it takes nothing");
         touch(TouchPhase::Ended, at, cx);
@@ -831,13 +831,13 @@ mod tests {
     /// it scrolls again, a press held elsewhere does not move it.
     #[gpui::test]
     fn content_shrinking_to_fit_lets_go(cx: &mut TestAppContext) {
-        let (page, cx) = touch_page(cx);
+        let (page, ref mut cx) = touch_page(cx);
         scroll(&page, cx);
         let bounds = cx.debug_bounds("page").expect("drawn");
         let at = point(bounds.right() - px(20.0), bounds.top() + px(25.0));
         touch(TouchPhase::Started, at, cx);
         cx.executor().advance_clock(Duration::from_millis(600));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let foot = point(at.x, bounds.bottom());
         touch(TouchPhase::Moved, foot, cx);
         assert!(offset(&page, cx) > px(100.0), "held");
@@ -846,7 +846,7 @@ mod tests {
                 p.rows = rows;
                 cx.notify();
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         };
         rows(3, cx);
         touch(TouchPhase::Ended, foot, cx);
@@ -857,7 +857,7 @@ mod tests {
             start_position: bounds.center(),
             position: bounds.center(),
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(offset(&page, cx), before);
     }
 }

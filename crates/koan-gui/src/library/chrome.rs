@@ -781,7 +781,7 @@ mod tests {
         });
         let browse = cx.new(|_| Browse::fresh());
         let watched = browse.clone();
-        let (field, cx) = cx.add_window_view(move |window, cx| {
+        let (field, ref mut cx) = cx.add_window_view(move |window, cx| {
             SearchField::new(watched.clone(), "filter albums", window, cx)
         });
         cx.update(|window, cx| {
@@ -789,7 +789,7 @@ mod tests {
             window.focus(&handle, cx);
         });
         cx.simulate_input("lush");
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(
             browse.read_with(cx, |b, _| b.search()),
             Some("lush".to_string())

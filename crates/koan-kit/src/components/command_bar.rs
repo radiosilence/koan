@@ -446,12 +446,12 @@ mod tests {
         masked: bool,
     }
 
-    fn open(setup: Setup, cx: &mut TestAppContext) -> (Entity<InputState>, &mut VisualTestContext) {
+    fn open(setup: Setup, cx: &mut TestAppContext) -> (Entity<InputState>, VisualTestContext) {
         cx.update(|cx| {
             crate::theme::init(cx);
             crate::theme::KoanTheme::set_touch(setup.touch, cx);
         });
-        let (bar, cx) = cx.add_window_view(|window, cx| {
+        let (bar, mut cx) = cx.add_window_view(|window, cx| {
             let input = cx.new(|cx| {
                 FieldState::new(window, cx)
                     .placeholder("search")
@@ -468,15 +468,15 @@ mod tests {
             });
             Bar { query }
         });
-        let input = bar.read_with(cx, |b, cx| b.query.read(cx).input.clone());
-        cx.run_until_parked();
+        let input = bar.read_with(&cx, |b, cx| b.query.read(cx).input.clone());
+        cx.run_until_parked_with_frame();
         (input, cx)
     }
 
     fn typed(input: &Entity<InputState>, text: &str, cx: &mut VisualTestContext) {
         cx.update(|window, cx| input.update(cx, |i, cx| i.focus(window, cx)));
         cx.simulate_input(text);
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     fn value(input: &Entity<InputState>, cx: &mut VisualTestContext) -> String {
@@ -492,7 +492,7 @@ mod tests {
             .debug_bounds("field-clear")
             .expect("the mark shows with text");
         cx.simulate_mouse_down(clear.center(), MouseButton::Left, Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     fn tap(id: u64, at: Point<Pixels>, cx: &mut VisualTestContext) {
@@ -504,14 +504,14 @@ mod tests {
                 ..Default::default()
             });
         }
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     /// Typing shows the clear mark; a press on it empties the query and
     /// leaves the keyboard in it, and the mark goes.
     #[gpui::test]
     fn the_query_shows_a_clear_mark_that_empties_it(cx: &mut TestAppContext) {
-        let (input, cx) = open(
+        let (input, ref mut cx) = open(
             Setup {
                 observed: true,
                 ..Setup::default()
@@ -532,7 +532,7 @@ mod tests {
     /// else to tap.
     #[gpui::test]
     fn a_tap_on_the_clear_mark_keeps_the_keyboard(cx: &mut TestAppContext) {
-        let (input, cx) = open(
+        let (input, ref mut cx) = open(
             Setup {
                 touch: true,
                 observed: true,
@@ -563,7 +563,7 @@ mod tests {
     /// A disabled query draws no mark to clear it with.
     #[gpui::test]
     fn a_disabled_query_has_no_clear_mark(cx: &mut TestAppContext) {
-        let (input, cx) = open(
+        let (input, ref mut cx) = open(
             Setup {
                 observed: true,
                 disabled: true,
@@ -572,7 +572,7 @@ mod tests {
             cx,
         );
         cx.update(|window, cx| input.update(cx, |i, cx| i.set_value("abba", window, cx)));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(value(&input, cx), "abba");
         assert!(cx.debug_bounds("field-clear").is_none());
     }
@@ -581,7 +581,7 @@ mod tests {
     /// holds the field though its owner does not listen to the input.
     #[gpui::test]
     fn the_cleared_text_goes_from_a_cached_view(cx: &mut TestAppContext) {
-        let (input, cx) = open(Setup::default(), cx);
+        let (input, ref mut cx) = open(Setup::default(), cx);
         typed(&input, "abba", cx);
         press_mark(cx);
         assert_eq!(value(&input, cx), "");
@@ -591,7 +591,7 @@ mod tests {
         );
         cx.executor()
             .advance_clock(crate::theme::Motion::SETTLE * 2);
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(
             cx.debug_bounds("field-cleared").is_none(),
             "the cleared text stayed on screen"
@@ -602,7 +602,7 @@ mod tests {
     /// two never overlap.
     #[gpui::test]
     fn typing_ends_the_fade(cx: &mut TestAppContext) {
-        let (input, cx) = open(
+        let (input, ref mut cx) = open(
             Setup {
                 observed: true,
                 ..Setup::default()
@@ -613,7 +613,7 @@ mod tests {
         press_mark(cx);
         assert!(cx.update(|_, cx| input.read(cx).ghost().is_some()));
         cx.simulate_input("x");
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(value(&input, cx), "x");
         assert!(!cx.update(|_, cx| input.read(cx).ghost().is_some()));
         assert!(cx.debug_bounds("field-cleared").is_none());
@@ -623,7 +623,7 @@ mod tests {
     /// plain text.
     #[gpui::test]
     fn a_masked_query_fades_its_bullets(cx: &mut TestAppContext) {
-        let (input, cx) = open(
+        let (input, ref mut cx) = open(
             Setup {
                 observed: true,
                 masked: true,
@@ -655,14 +655,14 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (plain, cx) = cx.add_window_view(|window, cx| Plain {
+        let (plain, ref mut cx) = cx.add_window_view(|window, cx| Plain {
             input: cx.new(|cx| FieldState::new(window, cx).placeholder("name")),
         });
         let cx: &mut VisualTestContext = cx;
         let input = plain.read_with(cx, |p, _| p.input.clone());
         typed(&input, "abba", cx);
         cx.update(|window, cx| input.update(cx, |i, cx| i.clear(window, cx)));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(value(&input, cx), "");
         assert!(cx.debug_bounds("field-cleared").is_some());
     }
@@ -671,7 +671,7 @@ mod tests {
     /// nothing fading over it.
     #[gpui::test]
     fn a_read_only_query_keeps_its_text(cx: &mut TestAppContext) {
-        let (input, cx) = open(
+        let (input, ref mut cx) = open(
             Setup {
                 observed: true,
                 ..Setup::default()
@@ -684,10 +684,10 @@ mod tests {
                 i.set_read_only(true, cx);
             })
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(cx.debug_bounds("field-clear").is_none());
         cx.update(|window, cx| input.update(cx, |i, cx| i.clear(window, cx)));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(value(&input, cx), "abba");
         assert!(cx.update(|_, cx| input.read(cx).ghost().is_none()));
         assert!(cx.debug_bounds("field-cleared").is_none());
@@ -698,7 +698,7 @@ mod tests {
     /// away.
     #[gpui::test]
     fn a_tap_beside_the_mark_lets_the_keyboard_go(cx: &mut TestAppContext) {
-        let (input, cx) = open(
+        let (input, ref mut cx) = open(
             Setup {
                 touch: true,
                 observed: true,

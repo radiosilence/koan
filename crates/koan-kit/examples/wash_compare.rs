@@ -9,8 +9,8 @@ use std::error::Error;
 use std::sync::Arc;
 
 use gpui::{
-    AppContext, Context, Corners, HeadlessAppContext, IntoElement, ParentElement, Render,
-    RenderImage, Styled, Window, canvas, div, point, px, size,
+    AppContext, Context, Corners, IntoElement, ParentElement, Render, RenderImage, Styled,
+    TestAppContext, Window, canvas, div, point, px, size,
 };
 use koan_kit::components::{Animated, AnimatedQuad};
 use koan_kit::theme::{self, Palette, wash};
@@ -93,12 +93,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let out = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "target/wash-compare.png".into());
-    let text_system = gpui_platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        Arc::new(theme::icons::Assets),
-        gpui_platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .with_assets(Arc::new(theme::icons::Assets))
+        .with_renderer_factory(gpui_platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
     });
@@ -107,10 +106,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     for dark in [true, false] {
         let baked = image(wash::bake(&sleeve, dark, 1.0, wash::Level::Record));
         let field = image(wash::field(&sleeve, dark, 1.0, wash::Level::Record));
-        let window = cx.open_window(size(px(WIDTH), px(HEIGHT)), move |_, cx| {
+        let window = cx.open_headless_window(size(px(WIDTH), px(HEIGHT)), move |_, cx| {
             cx.new(|_| Baked(baked))
         })?;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let before = koan_kit::rgba(cx.capture_screenshot(window.into())?);
 
         let bg = Palette::of(dark).bg.hsla().to_rgb();
@@ -121,10 +120,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         animated.hold(1, 1.0);
         animated.hold(2, 1.0);
         let shaded = field.clone();
-        let window = cx.open_window(size(px(WIDTH), px(HEIGHT)), move |_, cx| {
+        let window = cx.open_headless_window(size(px(WIDTH), px(HEIGHT)), move |_, cx| {
             cx.new(|_| Shaded(shaded, animated))
         })?;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let after = koan_kit::rgba(cx.capture_screenshot(window.into())?);
 
         let (mut sum, mut worst, mut n) = (0u64, 0u8, 0u64);

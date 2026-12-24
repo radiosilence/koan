@@ -49,12 +49,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let out = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "target/ring.png".into());
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        Arc::new(koan_gui::theme::icons::Assets),
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(Arc::new(koan_gui::theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
         koan_gui::theme::init(cx);
@@ -62,10 +61,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (ring, reach) = (Glide::new(), Glide::new());
     ring.set(0.5, 0.0, Instant::now());
     reach.set(0.6, 0.0, Instant::now());
-    let window = cx.open_window(size(px(WIDTH), px(120.)), move |_, cx| {
+    let window = cx.open_headless_window(size(px(WIDTH), px(120.)), move |_, cx| {
         cx.new(|_| Shot { ring, reach })
     })?;
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let shot = koan_kit::rgba(cx.capture_screenshot(window.into())?);
     shot.save(&out)?;
 

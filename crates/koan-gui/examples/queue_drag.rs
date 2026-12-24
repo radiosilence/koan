@@ -23,7 +23,8 @@ use koan_kit::app::{
 use koan_runtime::KoanEngine;
 // GPUI's start-up, headless rendering and synthetic input, which only the
 // app's entry and tools reach.
-use koan_kit::raw::{AnyWindowHandle, HeadlessAppContext, PlatformInput, point, px, size};
+use koan_kit::raw::TestBackgroundExecutorExt as _;
+use koan_kit::raw::{AnyWindowHandle, PlatformInput, TestAppContext, point, px, size};
 
 fn main() -> Result<(), Box<dyn Error>> {
     koan_core::places::keep_with_config();
@@ -47,19 +48,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     futures::executor::block_on(engine.clone().replace_queue(ids, None, false))?;
     futures::executor::block_on(engine.clone().pause())?;
 
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
         app::install(&engine, cx);
         koan_gui::library::bind_keys(cx);
     });
     let mut shell: Option<Entity<Shell>> = None;
-    let window = cx.open_window(size(px(1200.), px(750.)), |window, cx| {
+    let window = cx.open_headless_window(size(px(1200.), px(750.)), |window, cx| {
         let made = cx.new(|cx| Shell::new(window, cx));
         shell = Some(made.clone());
         let root = cx.new(|cx| WindowRoot::new(made, window, cx));
@@ -67,7 +67,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     })?;
     let shell = shell.expect("the window made its shell");
     let window: AnyWindowHandle = window.into();
-    cx.allow_parking();
+    cx.executor().allow_parking();
     settle(&mut cx, window)?;
 
     // Grouped by record, as the queue opens, unless `KOAN_DRAG_FLAT` asks
@@ -79,7 +79,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         koan_gui::mirror::regroup(&queue, grouped, cx);
     });
     settle(&mut cx, window)?;
-    let order = |cx: &mut HeadlessAppContext| {
+    let order = |cx: &mut TestAppContext| {
         cx.update(|cx| {
             let queue = cx.global::<Mirror>().queue.clone();
             queue
@@ -93,7 +93,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let before = order(&mut cx);
     // The rows of the queue's first and third tracks, under whatever
     // headings the layout puts above them.
-    let row_of = |id: &String, cx: &mut HeadlessAppContext| {
+    let row_of = |id: &String, cx: &mut TestAppContext| {
         cx.update(|cx| {
             let queue = cx.global::<Mirror>().queue.clone();
             queue.read(cx).track_rows.get(id).copied()
@@ -103,7 +103,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     else {
         return Err("the queue's tracks were not laid out".into());
     };
-    let bounds = |row: usize, cx: &mut HeadlessAppContext| -> Option<Bounds<Pixels>> {
+    let bounds = |row: usize, cx: &mut TestAppContext| -> Option<Bounds<Pixels>> {
         cx.update(|cx| shell.read(cx).queue().read(cx).row_bounds(row))
     };
     let (Some(from), Some(to)) = (bounds(first, &mut cx), bounds(third, &mut cx)) else {
@@ -118,7 +118,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let queue = cx.global::<Mirror>().queue.clone();
             koan_gui::mirror::regroup(&queue, grouped, cx);
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     })?;
     settle(&mut cx, window)?;
 
@@ -137,13 +137,13 @@ fn main() -> Result<(), Box<dyn Error>> {
 /// Presses at `from`, moves to `to` in steps with the button held, as a
 /// hand would, runs `meanwhile`, and lets go there.
 fn drag(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     from: Point<Pixels>,
     to: Point<Pixels>,
-    meanwhile: impl FnOnce(&mut HeadlessAppContext),
+    meanwhile: impl FnOnce(&mut TestAppContext),
 ) -> Result<(), Box<dyn Error>> {
-    let input = |cx: &mut HeadlessAppContext, event: PlatformInput| {
+    let input = |cx: &mut TestAppContext, event: PlatformInput| {
         cx.update_window(window, |_, window, cx| {
             window.dispatch_event(event, cx);
             window.draw(cx).clear(cx);
@@ -179,7 +179,7 @@ fn drag(
                 modifiers: Modifiers::default(),
             }),
         )?;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
     meanwhile(cx);
     input(
@@ -195,12 +195,12 @@ fn drag(
 }
 
 /// Lets what arrives from the background land: the queue, its rows.
-fn settle(cx: &mut HeadlessAppContext, window: AnyWindowHandle) -> Result<(), Box<dyn Error>> {
+fn settle(cx: &mut TestAppContext, window: AnyWindowHandle) -> Result<(), Box<dyn Error>> {
     for _ in 0..3 {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         std::thread::sleep(Duration::from_millis(400));
         cx.update_window(window, |_, window, _| window.refresh())?;
     }
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     Ok(())
 }

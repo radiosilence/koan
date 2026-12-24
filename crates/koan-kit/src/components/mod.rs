@@ -862,22 +862,22 @@ pub(crate) mod testing {
     pub fn stage(
         cx: &mut TestAppContext,
         build: impl Fn(&mut Window, &mut Context<Stage>) -> Vec<(&'static str, AnyElement)> + 'static,
-    ) -> (Entity<Stage>, &mut VisualTestContext) {
+    ) -> (Entity<Stage>, VisualTestContext) {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (stage, cx) = cx.add_window_view(|_, _| Stage {
+        let (stage, mut cx) = cx.add_window_view(|_, _| Stage {
             build: Box::new(build),
         });
         cx.update(|window, _| window.set_a11y_active_for_test(true));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         (stage, cx)
     }
 
     /// Redraws and settles, after a test changed what the parts hold.
     pub fn redraw(cx: &mut VisualTestContext) {
         cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     /// Where the part named `name` was drawn.
@@ -895,13 +895,13 @@ pub(crate) mod testing {
         cx.simulate_event(KeyUpEvent {
             keystroke: Keystroke::parse(key).expect("a key"),
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     /// A click at `at`.
     pub fn click_at(cx: &mut VisualTestContext, at: Point<Pixels>) {
         cx.simulate_click(at, Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     /// A click at the centre of the part named `name`.
@@ -950,6 +950,6 @@ pub(crate) mod testing {
                 cx,
             )
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 }

@@ -37,12 +37,12 @@ impl Render for Root {
 }
 
 fn hover_finds_a_tooltip(cx: &mut gpui::VisualTestContext) -> bool {
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let before = TOOLTIPS_DRAWN.load(Ordering::Relaxed);
     (0..200).step_by(4).any(|x| {
         cx.simulate_mouse_move(point(px(x as f32), px(20.)), None, Modifiers::none());
         cx.executor().advance_clock(Duration::from_millis(700));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         TOOLTIPS_DRAWN.load(Ordering::Relaxed) > before
     })
 }
@@ -52,7 +52,7 @@ fn a_toolbar_button_in_a_cached_view_shows_its_tooltip(cx: &mut TestAppContext) 
     cx.update(|cx| {
         theme::init(cx);
     });
-    let (_, cx) = cx.add_window_view(|_, cx| Root(cx.new(|_| Page)));
+    let (_, ref mut cx) = cx.add_window_view(|_, cx| Root(cx.new(|_| Page)));
     assert!(
         hover_finds_a_tooltip(cx),
         "no tooltip over a cached toolbar"
@@ -64,14 +64,14 @@ fn a_toolbar_button_shows_its_tooltip(cx: &mut TestAppContext) {
     cx.update(|cx| {
         theme::init(cx);
     });
-    let (_, cx) = cx.add_window_view(|_, _| Page);
-    cx.run_until_parked();
+    let (_, ref mut cx) = cx.add_window_view(|_, _| Page);
+    cx.run_until_parked_with_frame();
     let before = TOOLTIPS_DRAWN.load(Ordering::Relaxed);
     // Along the toolbar's middle until a button's tooltip shows.
     let shown = (0..200).step_by(4).any(|x| {
         cx.simulate_mouse_move(point(px(x as f32), px(20.)), None, Modifiers::none());
         cx.executor().advance_clock(Duration::from_millis(700));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         TOOLTIPS_DRAWN.load(Ordering::Relaxed) > before
     });
     assert!(shown, "no tooltip over the toolbar's leading buttons");

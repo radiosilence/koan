@@ -145,15 +145,20 @@ gpui::bench_group!(
     album_grid_16000,
     album_grid_jump
 );
-// `gpui::bench_main!`, with a test library required first. Without one
-// nothing runs, as under `cargo test`: the benches open a real engine, and
-// the real configuration is never theirs to open.
+// `gpui::bench_main!`, run by `cargo bench` alone and with a test library
+// required first. The benches wait for a library's sleeves, which the empty
+// one `cargo test` runs on never shows, and the real configuration is never
+// theirs to open.
 #[global_allocator]
 static ALLOCATOR: gpui::CountingAllocator<std::alloc::System> =
     gpui::CountingAllocator::new(std::alloc::System);
 
 fn main() {
     koan_core::places::keep_with_config();
+    // Cargo passes `--bench` to a benchmark it runs as one.
+    if !std::env::args().any(|arg| arg == "--bench") {
+        return;
+    }
     if std::env::var_os("KOAN_CONFIG_DIR").is_none() {
         eprintln!("album_grid: skipped; point KOAN_CONFIG_DIR at a test library's config");
         return;

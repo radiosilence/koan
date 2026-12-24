@@ -1,7 +1,7 @@
 //! Cached views drawn again inside a dirty ancestor (#1880, #1899): a
 //! cached view whose state came into a frame through its ancestor's reuse
-//! is drawn afresh the next time that ancestor is drawn, never reusing
-//! ranges into a frame that is gone.
+//! is itself reused the next time that ancestor is drawn, from what it
+//! recorded and never from a frame that is gone.
 
 use gpui::{
     AnyWindowHandle, AppContext as _, Context, Entity, InteractiveElement, IntoElement,
@@ -91,37 +91,31 @@ fn board(cx: &mut TestAppContext) -> ([Entity<Leaf>; 2], gpui::WindowHandle<Root
     (leaves, root)
 }
 
-/// Frames come as the app's do: each change ends in one drawn frame (the
-/// test platform draws a dirty window as an update finishes), and nothing
-/// draws a frame with nothing changed.
+/// Frames come as the app's do: each change ends in one drawn frame, and
+/// nothing draws a frame with nothing changed.
 #[gpui::test]
-fn a_cached_view_carried_by_its_ancestor_is_drawn_afresh(cx: &mut TestAppContext) {
+fn a_cached_view_carried_by_its_ancestor_is_reused(cx: &mut TestAppContext) {
     let (leaves, root) = board(cx);
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(renders(&leaves, cx), (1, 1));
 
     // The root draws again with fewer lines of its own: the parent is reused
-    // whole, carrying both leaves' state into this frame without moving the
-    // ranges they recorded in the first.
+    // whole, carrying both leaves into this frame.
     root.update(cx, |root, _, cx| {
         root.lines = 0;
         cx.notify();
     })
     .expect("update root");
+    assert!(cx.run_frame());
     assert_eq!(renders(&leaves, cx), (1, 1), "the parent is reused whole");
 
-    // One leaf changes, so the parent draws again. The other leaf's ranges
-    // index the first frame, which is gone: it must be drawn afresh rather
-    // than reused, which panicked in `reuse_layouts`.
-    leaves[0].update(cx, |_, cx| cx.notify());
-    assert_eq!(renders(&leaves, cx), (2, 2));
-
-    // In the next frame the untouched leaf was drawn in the frame before, so
-    // it is reused: a change that redraws everything fails here.
-    leaves[0].update(cx, |_, cx| cx.notify());
-    assert_eq!(renders(&leaves, cx), (3, 2));
-    leaves[0].update(cx, |_, cx| cx.notify());
-    assert_eq!(renders(&leaves, cx), (4, 2));
+    // One leaf changes, so the parent draws again, and the other leaf, last
+    // drawn two frames ago, is reused inside it.
+    for drawn in 2..5 {
+        leaves[0].update(cx, |_, cx| cx.notify());
+        assert!(cx.run_frame());
+        assert_eq!(renders(&leaves, cx), (drawn, 1));
+    }
 }
 
 /// A leaf that names itself to a screen reader.
@@ -193,6 +187,7 @@ fn reused_views_stay_in_the_accessibility_tree(cx: &mut TestAppContext) {
         cx.notify();
     })
     .expect("update root");
+    cx.run_frame();
     assert!(both(&tree(cx)), "drawn: {}", tree(cx));
 
     // The parent reused whole.
@@ -201,11 +196,13 @@ fn reused_views_stay_in_the_accessibility_tree(cx: &mut TestAppContext) {
         cx.notify();
     })
     .expect("update root");
+    cx.run_frame();
     assert!(both(&tree(cx)), "parent reused: {}", tree(cx));
 
     // One leaf redrawn, its sibling carried, then reused.
     for _ in 0..2 {
         named[0].update(cx, |_, cx| cx.notify());
+        cx.run_frame();
         assert!(both(&tree(cx)), "a leaf redrawn: {}", tree(cx));
     }
 }
@@ -433,13 +430,13 @@ fn a_page_filled_by_a_spawned_read_draws_without_input(cx: &mut TestAppContext) 
         stage: stage.clone(),
     });
     let _window = cx.add_window(|_, _| Shell { content });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 
     route.update(cx, |route, cx| {
         route.album = true;
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let page = stage
         .read_with(cx, |stage, _| stage.page.clone())
         .expect("the stage made the page as it rendered");
@@ -447,11 +444,11 @@ fn a_page_filled_by_a_spawned_read_draws_without_input(cx: &mut TestAppContext) 
     // The stage draws again before the read lands (the navigator notifies
     // more than once for a move), and the page, unchanged, is reused.
     route.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(10));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let (rows, drawn) = page.read_with(cx, |page, _| (page.rows, page.drawn_with_rows));
     assert_eq!(rows, Some(12), "the read landed");
     assert!(drawn > 0, "the rows landed but no frame drew them");
@@ -515,7 +512,7 @@ fn a_notify_during_a_draw_draws_the_next_frame(cx: &mut TestAppContext) {
         model: model.clone(),
     });
     let _window = cx.add_window(|_, _| RemeasureShell { view: view.clone() });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(
         view.read_with(cx, |view, _| view.renders),
         2,

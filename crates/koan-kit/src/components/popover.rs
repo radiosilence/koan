@@ -210,19 +210,19 @@ mod tests {
         }
     }
 
-    fn page(cx: &mut TestAppContext) -> (Entity<Page>, FocusHandle, &mut VisualTestContext) {
+    fn page(cx: &mut TestAppContext) -> (Entity<Page>, FocusHandle, VisualTestContext) {
         cx.update(|cx| {
             crate::theme::init(cx);
             cx.bind_keys([KeyBinding::new("escape", Leave, Some("Page"))]);
         });
-        let (page, cx) = cx.add_window_view(|_, cx| Page {
+        let (page, mut cx) = cx.add_window_view(|_, cx| Page {
             focus: cx.focus_handle(),
             left: 0,
             shown: true,
         });
-        let focus = page.read_with(cx, |p, _| p.focus.clone());
+        let focus = page.read_with(&cx, |p, _| p.focus.clone());
         cx.update(|window, cx| window.focus(&focus, cx));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         (page, focus, cx)
     }
 
@@ -230,14 +230,14 @@ mod tests {
         let at = cx.debug_bounds(selector).expect("drawn").center();
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     fn trigger(cx: &mut VisualTestContext) {
         let at = cx.debug_bounds("outside").expect("drawn").bottom_left() + point(px(4.0), px(8.0));
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     /// The trigger opens the panel and the keyboard goes into it; Escape
@@ -245,12 +245,12 @@ mod tests {
     /// the keyboard back.
     #[gpui::test]
     fn escape_closes_the_panel_and_gives_the_keyboard_back(cx: &mut TestAppContext) {
-        let (page, focus, cx) = page(cx);
+        let (page, focus, ref mut cx) = page(cx);
         trigger(cx);
         assert!(cx.debug_bounds("panel").is_some(), "the panel opens");
         assert!(!cx.update(|window, _| focus.is_focused(window)));
         cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(cx.debug_bounds("panel").is_none(), "Escape closes it");
         assert!(cx.update(|window, _| focus.is_focused(window)));
         assert_eq!(
@@ -266,7 +266,7 @@ mod tests {
     /// shows closes it rather than opening it afresh.
     #[gpui::test]
     fn a_press_outside_or_the_trigger_closes_the_panel(cx: &mut TestAppContext) {
-        let (_, _, cx) = page(cx);
+        let (_, _, ref mut cx) = page(cx);
         trigger(cx);
         press(cx, "outside");
         assert!(
@@ -283,14 +283,14 @@ mod tests {
     /// keyboard back to what held it.
     #[gpui::test]
     fn a_panel_taken_away_gives_the_keyboard_back(cx: &mut TestAppContext) {
-        let (page, focus, cx) = page(cx);
+        let (page, focus, ref mut cx) = page(cx);
         trigger(cx);
         assert!(cx.debug_bounds("panel").is_some());
         page.update(cx, |p, cx| {
             p.shown = false;
             cx.notify();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(cx.debug_bounds("panel").is_none());
         assert!(cx.update(|window, _| focus.is_focused(window)));
     }

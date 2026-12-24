@@ -21,8 +21,9 @@ use koan_gui::{app, root::WindowRoot, shell::Shell, theme};
 use koan_kit::app::{App, AppContext, Keystroke, Modifiers, ScrollEvent, SharedString, Window};
 use koan_runtime::KoanEngine;
 // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
+use koan_kit::raw::TestBackgroundExecutorExt as _;
 use koan_kit::raw::{
-    HeadlessAppContext, PlatformInput, ScrollDelta, ScrollSource, TouchPhase, point, px, size,
+    PlatformInput, ScrollDelta, ScrollSource, TestAppContext, TouchPhase, point, px, size,
 };
 
 const WIDTH: f32 = 1180.0;
@@ -130,19 +131,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         tracks,
     };
 
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
         theme::init(cx);
         app::install(&engine, cx);
         koan_gui::library::bind_keys(cx);
     });
-    cx.allow_parking();
+    cx.executor().allow_parking();
 
     for (name, open) in SHEETS {
         if only
@@ -153,7 +153,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let mut shots = Vec::new();
         for dark in [true, false] {
-            let window = cx.open_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
+            let window = cx.open_headless_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
                 let shell = cx.new(|cx| Shell::new(window, cx));
                 let root = cx.new(|cx| WindowRoot::new(shell, window, cx));
                 koan_kit::components::host(root, window, cx)
@@ -190,7 +190,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         window.dispatch_keystroke(escape, cx);
                     }
                 })?;
-                cx.run_until_parked();
+                cx.run_until_parked_with_frame();
             }
             cx.update_window(window, |_, window, _| window.remove_window())?;
         }
@@ -208,14 +208,14 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 /// Lets what arrives from the background land: the page, covers, the wash.
 fn settle(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: koan_kit::app::AnyWindowHandle,
 ) -> Result<(), Box<dyn Error>> {
     for _ in 0..3 {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         std::thread::sleep(Duration::from_millis(400));
         cx.update_window(window, |_, window, _| window.refresh())?;
     }
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     Ok(())
 }

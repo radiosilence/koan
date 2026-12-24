@@ -189,9 +189,9 @@ mod tests {
         };
         cx.simulate_event(touch(TouchPhase::Started));
         cx.executor().advance_clock(Duration::from_secs(1));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         cx.simulate_event(touch(TouchPhase::Ended));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     /// A press held over the element drawn on top is that element's alone;
@@ -204,8 +204,8 @@ mod tests {
         });
         let heard = Rc::new(RefCell::new(Vec::new()));
         let held = heard.clone();
-        let (_, cx) = cx.add_window_view(move |_, _| Nested { heard: held });
-        cx.run_until_parked();
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| Nested { heard: held });
+        cx.run_until_parked_with_frame();
         let inner = cx.debug_bounds("inner").expect("drawn");
         press(inner.center(), cx);
         assert_eq!(*heard.borrow(), ["inner"]);

@@ -409,7 +409,7 @@ mod tests {
             )
             .detach();
         });
-        let (page, cx) = cx.add_window_view(|_, cx| Page(cx.focus_handle()));
+        let (page, ref mut cx) = cx.add_window_view(|_, cx| Page(cx.focus_handle()));
         cx.update(|window, cx| {
             let handle = page.read(cx).0.clone();
             window.focus(&handle, cx);

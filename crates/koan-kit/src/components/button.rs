@@ -594,7 +594,7 @@ mod tests {
     /// A labelled button, a glyph named by its tooltip, and a disabled one,
     /// each counting the clicks it is given.
     fn buttons(cx: &mut TestAppContext, clicks: Rc<Cell<[u32; 3]>>) -> &mut VisualTestContext {
-        let (_, cx) = stage(cx, move |_, _| {
+        let (_, ref mut cx) = stage(cx, move |_, _| {
             let count = |at: usize| {
                 let clicks = clicks.clone();
                 move |_: &ClickEvent, _: &mut Window, _: &mut App| {
@@ -672,7 +672,7 @@ mod tests {
     #[gpui::test]
     fn a_busy_button_takes_no_press(cx: &mut TestAppContext) {
         let clicks = Rc::new(Cell::new(0));
-        let (_, cx) = stage(cx, {
+        let (_, ref mut cx) = stage(cx, {
             let clicks = clicks.clone();
             move |_, _| {
                 let clicks = clicks.clone();
@@ -697,7 +697,7 @@ mod tests {
     /// glyph or without.
     #[gpui::test]
     fn a_prominent_button_is_as_tall_as_a_bordered_one(cx: &mut TestAppContext) {
-        let (_, cx) = stage(cx, |_, _| {
+        let (_, ref mut cx) = stage(cx, |_, _| {
             vec![
                 (
                     "upload",

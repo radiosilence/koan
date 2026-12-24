@@ -1120,12 +1120,12 @@ mod tests {
             cx.global_mut::<KoanTheme>().touch = touch;
             cx.set_reduce_motion(reduce_motion);
         });
-        let (_view, cx) = cx.add_window_view(|_, _| Tall { in_place });
+        let (_view, ref mut cx) = cx.add_window_view(|_, _| Tall { in_place });
         let cx: &mut VisualTestContext = cx;
         if touch {
             cx.simulate_resize(size(px(402.), px(874.)));
         }
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let height = cx.update(|window, _| window.viewport_size().height);
         let panel = cx.debug_bounds("panel").expect("the panel is drawn");
         let body = cx.debug_bounds("body").expect("the body is drawn");
@@ -1170,11 +1170,11 @@ mod tests {
     #[gpui::test]
     fn a_body_scrolls_beneath_its_head_and_foot(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
-        let (_, cx) = cx.add_window_view(|_, _| Headed { bars: true });
+        let (_, ref mut cx) = cx.add_window_view(|_, _| Headed { bars: true });
         let cx: &mut VisualTestContext = cx;
         for _ in 0..3 {
             cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         let of = |cx: &mut VisualTestContext, name: &'static str| {
             cx.debug_bounds(name).expect("it is drawn")
@@ -1195,7 +1195,7 @@ mod tests {
             source: gpui::ScrollSource::Pointer,
             ..Default::default()
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(of(cx, "rows").top() < of(cx, "head").top());
     }
 
@@ -1239,7 +1239,7 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (asker, cx) = cx.add_window_view(|_, cx| Asker {
+        let (asker, ref mut cx) = cx.add_window_view(|_, cx| Asker {
             focus: cx.focus_handle(),
         });
         let cx: &mut VisualTestContext = cx;
@@ -1261,10 +1261,10 @@ mod tests {
         });
         let host = cx.update(|_, cx| asking(cx));
         cx.update(|_, cx| host.update(cx, |_, cx| cx.notify()));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(!cx.update(|window, _| focus.is_focused(window)));
         cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(cx.update(|_, cx| host.read(cx).ask.is_none()));
         assert!(cx.update(|window, _| focus.is_focused(window)));
     }
@@ -1281,7 +1281,7 @@ mod tests {
         use crate::components::testing::{act, redraw, stage, tree};
 
         let runs = Rc::new(Cell::new(0));
-        let (_, cx) = stage(cx, |window, cx| {
+        let (_, ref mut cx) = stage(cx, |window, cx| {
             overlay(window, cx)
                 .map(|element| vec![("ask", element)])
                 .unwrap_or_default()
@@ -1325,7 +1325,7 @@ mod tests {
 
         let clicks = Rc::new(Cell::new(0));
         let page_focus = cx.update(|cx| cx.focus_handle().tab_stop(true));
-        let (_, cx) = stage(cx, {
+        let (_, ref mut cx) = stage(cx, {
             let (clicks, page_focus) = (clicks.clone(), page_focus.clone());
             move |window, cx| {
                 let clicks = clicks.clone();
@@ -1372,7 +1372,7 @@ mod tests {
         // The page is the window's one stop while the question fades.
         for _ in 0..4 {
             cx.update(|window, cx| window.focus_next(cx));
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             assert!(
                 cx.update(|window, _| page_focus.is_focused(window)),
                 "tab entered the fading question"
@@ -1387,7 +1387,7 @@ mod tests {
 
         use crate::components::testing::{act, redraw, stage, tree};
 
-        let (_, cx) = stage(cx, |window, cx| {
+        let (_, ref mut cx) = stage(cx, |window, cx| {
             overlay(window, cx)
                 .map(|element| vec![("ask", element)])
                 .unwrap_or_default()
@@ -1430,7 +1430,7 @@ mod tests {
                 .filter_map(|n| n["aria"]["label"].as_str().map(str::to_owned))
                 .collect()
         };
-        let (_, cx) = stage(cx, |window, cx| {
+        let (_, ref mut cx) = stage(cx, |window, cx| {
             overlay(window, cx)
                 .map(|element| vec![("ask", element)])
                 .unwrap_or_default()
@@ -1481,14 +1481,14 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (both, cx) = cx.add_window_view(|_, cx| Both {
+        let (both, ref mut cx) = cx.add_window_view(|_, cx| Both {
             focus: cx.focus_handle(),
         });
         let cx: &mut VisualTestContext = cx;
         let page = both.read_with(cx, |b, _| b.focus.clone());
         let redraw = |cx: &mut VisualTestContext| {
             cx.update(|_, cx| both.update(cx, |_, cx| cx.notify()));
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         };
         cx.update(|window, cx| {
             window.focus(&page, cx);
@@ -1543,7 +1543,7 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (presenter, cx) = cx.add_window_view(|_, cx| Presenter {
+        let (presenter, ref mut cx) = cx.add_window_view(|_, cx| Presenter {
             focus: cx.focus_handle(),
         });
         let cx: &mut VisualTestContext = cx;
@@ -1555,11 +1555,11 @@ mod tests {
         });
         let host = cx.update(|_, cx| asking(cx));
         cx.update(|_, cx| presenter.update(cx, |_, cx| cx.notify()));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(cx.update(|_, cx| host.read(cx).sheet.is_some()));
         cx.simulate_keystrokes("escape");
         cx.update(|_, cx| presenter.update(cx, |_, cx| cx.notify()));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(cx.update(|_, cx| host.read(cx).sheet.is_none()));
         assert!(cx.update(|window, _| focus.is_focused(window)));
     }
@@ -1571,7 +1571,7 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (presenter, cx) = cx.add_window_view(|_, cx| Presenter {
+        let (presenter, ref mut cx) = cx.add_window_view(|_, cx| Presenter {
             focus: cx.focus_handle(),
         });
         let cx: &mut VisualTestContext = cx;
@@ -1585,7 +1585,7 @@ mod tests {
         let host = cx.update(|_, cx| asking(cx));
         let redraw = |cx: &mut VisualTestContext| {
             cx.update(|_, cx| presenter.update(cx, |_, cx| cx.notify()));
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         };
         redraw(cx);
         cx.simulate_keystrokes("escape");

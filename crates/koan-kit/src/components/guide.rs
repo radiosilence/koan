@@ -426,7 +426,7 @@ mod tests {
     use crate::components::testing::{act, click, node, press, redraw, stage, tree};
 
     fn music(cx: &mut TestAppContext, chosen: Rc<Cell<Option<usize>>>) -> &mut VisualTestContext {
-        let (_, cx) = stage(cx, move |_, _| {
+        let (_, ref mut cx) = stage(cx, move |_, _| {
             let chosen = chosen.clone();
             vec![(
                 "music",
@@ -476,7 +476,7 @@ mod tests {
 
     #[gpui::test]
     fn a_check_says_its_state(cx: &mut TestAppContext) {
-        let (_, cx) = stage(cx, |_, _| {
+        let (_, ref mut cx) = stage(cx, |_, _| {
             vec![
                 (
                     "installed",
@@ -502,7 +502,7 @@ mod tests {
 
     #[gpui::test]
     fn steps_say_where_the_flow_is(cx: &mut TestAppContext) {
-        let (_, cx) = stage(cx, |_, _| {
+        let (_, ref mut cx) = stage(cx, |_, _| {
             vec![(
                 "steps",
                 Steps::new("steps", ["welcome", "your music", "playback"], 1).into_any_element(),

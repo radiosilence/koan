@@ -10,7 +10,7 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::{AppContext, HeadlessAppContext, px, size};
+use gpui::{AppContext, TestAppContext, px, size};
 use image::{ImageFormat, RgbaImage, imageops};
 use koan_kit::storybook::specimens::{self, MARGIN, SpecimenView};
 use koan_kit::theme;
@@ -22,12 +22,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         std::fs::remove_dir_all(&dir)?;
     }
     std::fs::create_dir_all(&dir)?;
-    let text_system = gpui_platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        Arc::new(theme::icons::Assets),
-        gpui_platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .with_assets(Arc::new(theme::icons::Assets))
+        .with_renderer_factory(gpui_platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
         cx.set_reduce_motion(true);
@@ -41,7 +40,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let name = format!("{}-{at}", specimen.of.replace(' ', "-"));
         let mut wide = 0;
         for dark in [true, false] {
-            let window = cx.open_window(size(px(680.0), px(420.0)), |_, cx| {
+            let window = cx.open_headless_window(size(px(680.0), px(420.0)), |_, cx| {
                 cx.new(|_| SpecimenView(specimen.draw, specimen.width))
             })?;
             cx.update_window(window.into(), |_, window, cx| {
@@ -50,10 +49,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             })?;
             // A second frame, for what measures itself in the first.
             for _ in 0..2 {
-                cx.run_until_parked();
+                cx.run_until_parked_with_frame();
                 cx.update_window(window.into(), |_, window, _| window.refresh())?;
             }
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             let shot = trimmed(
                 &koan_kit::rgba(cx.capture_screenshot(window.into())?),
                 &name,

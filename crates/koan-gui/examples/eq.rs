@@ -43,7 +43,8 @@ use koan_gui::theme;
 use koan_kit::app::{AppContext, Bounds};
 use koan_runtime::{DspStarter, DspTuningEntry, KoanEngine};
 // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
-use koan_kit::raw::{HeadlessAppContext, WindowBounds, WindowOptions, px, size};
+use koan_kit::raw::TestBackgroundExecutorExt as _;
+use koan_kit::raw::{TestAppContext, WindowBounds, WindowOptions, px, size};
 
 const WIDTH: f32 = 900.0;
 const HEIGHT: f32 = 1100.0;
@@ -122,15 +123,15 @@ fn throwaway() -> Result<(), Box<dyn Error>> {
 /// the engine is woken from its own threads, so the loop sleeps between
 /// turns.
 fn settle(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: koan_kit::app::AnyWindowHandle,
 ) -> Result<(), Box<dyn Error>> {
     for _ in 0..40 {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         std::thread::sleep(Duration::from_millis(50));
     }
     cx.update_window(window, |_, window, _| window.refresh())?;
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     Ok(())
 }
 
@@ -259,13 +260,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     // geometry and colours computed at runtime, not chosen from the theme.
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        Arc::new(theme::icons::Assets),
-        // geometry and colours computed at runtime, not chosen from the theme.
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
         theme::init(cx);
@@ -302,7 +301,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut shots = Vec::new();
     for dark in [true, false] {
         let (dsp, profile, sheet) = (dsp.clone(), profile.clone(), sheet.clone());
-        let window = cx.open_window(size(px(width), px(height)), move |window, cx| {
+        let window = cx.open_headless_window(size(px(width), px(height)), move |window, cx| {
             if in_settings {
                 let settings = cx.new(|cx| {
                     koan_gui::settings::SettingsWindow::new(koan_gui::settings::Tab::Eq, window, cx)
@@ -320,7 +319,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         cx.update_window(window.into(), |_, window, cx| {
             theme::pin_appearance(Some(dark), window, cx)
         })?;
-        cx.allow_parking();
+        cx.executor().allow_parking();
         settle(&mut cx, window.into())?;
         shots.push(koan_kit::rgba(cx.capture_screenshot(window.into())?));
     }
@@ -338,7 +337,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 /// EQ's page, with `profile`'s page and the sheet `sheet` names over it; at
 /// the page's end with `end`. Dark and light side by side into `out`.
 fn phone_shots(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     dsp: &koan_kit::app::Entity<Dsp>,
     profile: Option<String>,
     sheet: Option<String>,
@@ -350,7 +349,7 @@ fn phone_shots(
     use koan_kit::app::{Modifiers, ScrollEvent};
     use koan_kit::raw::{PlatformInput, ScrollDelta, ScrollSource, TouchPhase, point};
     let mut shell = None;
-    let window = cx.open_window(size(px(PHONE_W), px(PHONE_H)), |window, cx| {
+    let window = cx.open_headless_window(size(px(PHONE_W), px(PHONE_H)), |window, cx| {
         let made = cx.new(|cx| TouchShell::new(window, cx));
         shell = Some(made.clone());
         let root = cx.new(|cx| WindowRoot::new(made, window, cx));
@@ -358,7 +357,7 @@ fn phone_shots(
     })?;
     let window: koan_kit::app::AnyWindowHandle = window.into();
     let shell = shell.ok_or("the shell was not made")?;
-    cx.allow_parking();
+    cx.executor().allow_parking();
     settle(cx, window)?;
     cx.update_window(window, |_, window, cx| {
         shell.update(cx, |s, cx| s.go_eq(Some(DEVICE.into()), window, cx));
@@ -466,15 +465,12 @@ fn open_sheets(
     }
 }
 
-fn drag(
-    cx: &mut HeadlessAppContext,
-    dsp: koan_kit::app::Entity<Dsp>,
-) -> Result<(), Box<dyn Error>> {
+fn drag(cx: &mut TestAppContext, dsp: koan_kit::app::Entity<Dsp>) -> Result<(), Box<dyn Error>> {
     use koan_kit::raw::{
         Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, point,
     };
     let mut graph = None;
-    let window = cx.open_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
+    let window = cx.open_headless_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
         let page = cx.new(|cx| EqPage::new(dsp.clone(), Some(DEVICE.into()), window, cx));
         let sheets = page.read(cx).sheets.clone();
         let view = cx.new(|cx| {
@@ -492,7 +488,7 @@ fn drag(
         grounded(page, window, cx)
     })?;
     let graph = graph.expect("the profile page has a graph");
-    cx.allow_parking();
+    cx.executor().allow_parking();
     settle(cx, window.into())?;
     cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))?;
     let start = cx
@@ -519,7 +515,7 @@ fn drag(
                 px(-60.0 * (t * 2.0 * std::f32::consts::TAU).sin()),
             );
         let began = std::time::Instant::now();
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         cx.update_window(window.into(), |_, window, cx| {
             window.dispatch_event(
                 PlatformInput::MouseMove(MouseMoveEvent {
@@ -546,7 +542,7 @@ fn drag(
             cx,
         );
     })?;
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     times.sort();
     let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize].as_secs_f64() * 1000.0;
     println!(

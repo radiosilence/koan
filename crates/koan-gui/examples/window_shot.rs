@@ -23,7 +23,8 @@ use koan_gui::{app, root::WindowRoot, shell::Shell, theme};
 use koan_kit::app::AppContext;
 use koan_runtime::KoanEngine;
 // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
-use koan_kit::raw::{HeadlessAppContext, px, size};
+use koan_kit::raw::TestBackgroundExecutorExt as _;
+use koan_kit::raw::{TestAppContext, px, size};
 
 fn route() -> Option<Route> {
     Route::named(&std::env::var("KOAN_SHOT_ROUTE").ok()?)
@@ -74,13 +75,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     // geometry and colours computed at runtime, not chosen from the theme.
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        // geometry and colours computed at runtime, not chosen from the theme.
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
         theme::init(cx);
@@ -101,7 +100,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             dragged.unwrap_or(0.0).to_bits(),
             std::sync::atomic::Ordering::Relaxed,
         );
-        let window = cx.open_window(size(px(width), px(HEIGHT)), |window, cx| {
+        let window = cx.open_headless_window(size(px(width), px(HEIGHT)), |window, cx| {
             let shell = cx.new(|cx| Shell::new(window, cx));
             if let Some(route) = route() {
                 shell.update(cx, |shell, cx| shell.show(route, cx));
@@ -116,13 +115,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             theme::pin_appearance(Some(dark), window, cx)
         })?;
         // The queue, covers, accent and wash arrive from the background.
-        cx.allow_parking();
+        cx.executor().allow_parking();
         for _ in 0..3 {
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             std::thread::sleep(Duration::from_millis(1100));
             cx.update_window(window.into(), |_, window, _| window.refresh())?;
         }
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         shots.push(koan_kit::rgba(cx.capture_screenshot(window.into())?));
     }
 

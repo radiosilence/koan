@@ -16,7 +16,8 @@ use koan_kit::components::Slider;
 use koan_kit::storybook::Storybook;
 use koan_kit::theme;
 // A measuring tool outside the app: GPUI's headless harness and input, driven directly.
-use koan_kit::raw::{HeadlessAppContext, PlatformInput, StyleRefinement, point, px, size};
+use koan_kit::raw::TestBackgroundExecutorExt as _;
+use koan_kit::raw::{PlatformInput, StyleRefinement, TestAppContext, point, px, size};
 
 const WIDTH: f32 = 1180.0;
 const HEIGHT: f32 = 1500.0;
@@ -94,13 +95,11 @@ impl Render for Bench {
 
 fn main() -> Result<(), Box<dyn Error>> {
     // geometry and colours computed at runtime, not chosen from the theme.
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        Arc::new(theme::icons::Assets),
-        // geometry and colours computed at runtime, not chosen from the theme.
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
         theme::init(cx);
@@ -109,7 +108,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let counted = renders.clone();
     let bar_handle: Rc<Cell<Option<Entity<Bar>>>> = Rc::new(Cell::new(None));
     let held = bar_handle.clone();
-    let window = cx.open_window(size(px(WIDTH), px(HEIGHT)), move |window, cx| {
+    let window = cx.open_headless_window(size(px(WIDTH), px(HEIGHT)), move |window, cx| {
         let sheet = cx.new(|cx| Storybook::new(window, cx));
         let sheet = cx.new(|_| Counted {
             sheet,
@@ -119,10 +118,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         held.set(Some(bar.clone()));
         cx.new(|_| Bench { bar, sheet })
     })?;
-    cx.allow_parking();
-    cx.run_until_parked();
+    cx.executor().allow_parking();
+    cx.run_until_parked_with_frame();
     std::thread::sleep(Duration::from_millis(2500));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let window: AnyWindowHandle = window.into();
 
     let y = px(BAR / 2.0);

@@ -358,7 +358,7 @@ mod tests {
         on: Rc<Cell<bool>>,
         refused: Rc<Cell<bool>>,
     ) -> &mut gpui::VisualTestContext {
-        let (_, cx) = stage(cx, move |_, _| {
+        let (_, ref mut cx) = stage(cx, move |_, _| {
             let (on, refused) = (on.clone(), refused.clone());
             vec![
                 (
