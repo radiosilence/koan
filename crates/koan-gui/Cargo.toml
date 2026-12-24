@@ -100,7 +100,7 @@ objc2-foundation = { version = "0.3.2", features = ["NSData", "NSError", "NSGeom
 # The app's Swift (push, App Attest) drives the same engine, through the
 # uniffi bindings linked into this library.
 koan-ffi = { path = "../koan-ffi" }
-gpui_ios = { package = "gpui-koan-ios", git = "https://github.com/radiosilence/gpui", rev = "b0e8880fe258588cc76d89d76d6c94dd693ece2b" }
+gpui_ios = { package = "gpui-koan-ios", git = "https://github.com/radiosilence/gpui", rev = "8c3fe1fda433b39b3191ca5b1165521d0d60fa52" }
 objc2 = "0.6"
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIApplication", "UIDevice", "UIResponder"] }
 objc2-avf-audio = { version = "0.3.2", default-features = false, features = [
