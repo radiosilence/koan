@@ -13,6 +13,7 @@ use std::time::Duration;
 use askama_datastar::escaping::{Guard, escaped, send};
 
 use super::fixture::*;
+use super::parts::pieces;
 
 /// What every field a person or a server controls is filled with.
 const HOSTILE: &str = r#"<em>hostile "q" & 'x'</em>"#;
@@ -50,7 +51,10 @@ async fn every_answer_escapes_what_people_and_servers_control_exactly_once() {
         m.codec = Some(HOSTILE.into());
         let track = queries::upsert_track(&db.conn, &m).unwrap();
         let playlist = queries::create_playlist(&db.conn, 1, HOSTILE, Some(HOSTILE)).unwrap();
-        queries::set_playlist_tracks(&db.conn, playlist, &[track, f.track_id]).unwrap();
+        // Longer than its page has as it opens, so that there are others.
+        let mut tracks = vec![track; pieces::SHOWN as usize + 1];
+        tracks.push(f.track_id);
+        queries::set_playlist_tracks(&db.conn, playlist, &tracks).unwrap();
         queries::add_favourite(&db.conn, 1, track).unwrap();
         queries::record_play(&db.conn, 1, track, Some(1000)).unwrap();
         koan_core::db::queries::api_keys::create_api_key(&db.conn, 1, HOSTILE).unwrap();

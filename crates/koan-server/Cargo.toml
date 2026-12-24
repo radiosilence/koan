@@ -53,7 +53,7 @@ chrono = "0.4"
 qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
 askama = "0.16.1"
 askama_datastar = "0.3.3"
-askamastar = { git = "https://github.com/radiosilence/askamastar", rev = "01dcfa7f23632cce5b775b0e621f2d0f5f1d006f" }
+askamastar = "0.4.0"
 
 # Strips the types from scripts/*.ts (build.rs). Pinned exactly: oxc's minor
 # releases break its API.

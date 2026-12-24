@@ -85,15 +85,28 @@ Pages extend `frame.html`. Three things in it are not the page's:
 - A class or an attribute that a script sets on `<html>` or `<body>` goes with
   the next page, so the scripts set none.
 
-A list that can be thousands long opens on its first part, and its address says
-how many are shown (`shown`). A link at its end leads to the same page with more
-(askamastar's `more`), which is followed as it comes near, and coming back from
-a record is to the same length and place. A phone given three thousand tiles at
-once laid them out for a second or more, and heard no tap meanwhile. A
-playlist says where the rest of its tracks are as well, for the player to queue
-all of it, and the queue's own list is asked for in parts by the script, which
-holds the queue. Tracks and History are in pages instead. A cover comes in two
-files, and a phone is told of less width than it draws, so that it takes the
+A list that can be thousands long, as Albums, Artists and a playlist are, is
+whole on its page. It opens on the first 72, and the rest follows by itself in
+pieces of 24 (askamastar's `rest`, `parts/pieces.rs`). A phone given five
+thousand tiles at once lays them out for a second or more and hears no tap
+meanwhile, so the pieces are put in between frames, and the browser passes over
+those that are out of sight (`.in-pieces`). What it passes over needs a height
+before it is laid out, and the stylesheet works out the right one from the width
+of the list, for the place that somebody comes back to. The link to the whole
+list carries a version, made of what the list is drawn from, by which an open
+page learns that it has to ask again. A list with a piece in it that is not a
+multiple of its columns has a hole, so a grid of covers has 2, 3, 4, 6, 8 or 12.
+
+What is drawn in a tile is drawn thousands of times, so it has no Datastar
+attribute of its own: one listener for the page hears of every cover that
+fails. A rule of a stylesheet that asks of any element whether it is the last
+(`space-y`, `divide-y`, `last:`) has WebKit work out the style of the whole page
+at every patch, so such a rule names its element.
+
+A playlist that is played before all of it is there says where the rest of its
+tracks are, for the player to queue all of it. The queue's own list is asked for
+in parts by the script, which holds the queue. Tracks and History are in pages
+instead. A cover comes in two files, and a phone is told of less width than it draws, so that it takes the
 smaller (`parts/covers.rs`).
 
 A live page whose connection was cut, as by a hidden tab, is sent whole if
