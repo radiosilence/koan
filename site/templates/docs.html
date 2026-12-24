@@ -9,9 +9,14 @@
 {% block body %}
   <a class="absolute -top-12 left-4 z-10 bg-surface px-3 py-2 focus:top-4" href="#main">Skip to content</a>
 
-  <header class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-5">
+  <header
+    class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-5"
+  >
     <a class="flex items-center gap-3 text-ink no-underline" href="/"><img src="{{ assets.href("icon-32.png") }}" width="32" height="32" alt="">kōan</a>
-    <nav class="flex flex-wrap gap-x-2.5 gap-y-1 text-control whitespace-nowrap sm:gap-x-5 [&>a]:text-muted [&>a]:no-underline [&>a:hover]:text-ink" aria-label="Site">
+    <nav
+      class="flex flex-wrap gap-x-2.5 gap-y-1 text-control whitespace-nowrap sm:gap-x-5 [&>a]:text-muted [&>a]:no-underline [&>a:hover]:text-ink"
+      aria-label="Site"
+    >
       <a href="/#install">Install</a>
       <a href="/compare/">Compare</a>
       <a href="/docs/">Docs</a>
@@ -25,30 +30,38 @@
       <summary class="cursor-pointer py-2 text-control text-muted">Contents</summary>
       {% include "docs-nav.html" %}
     </details>
-    <nav class="docs-nav hidden self-start md:sticky md:top-4 md:block md:max-h-[calc(100vh-2rem)] md:overflow-y-auto" aria-label="Documentation">
+    <nav
+      class="docs-nav hidden self-start md:sticky md:top-4 md:block md:max-h-[calc(100vh-2rem)] md:overflow-y-auto"
+      aria-label="Documentation"
+    >
       {% include "docs-nav.html" %}
     </nav>
 
     <main id="main" class="doc max-w-2xl min-w-0 pt-4 pb-16">
       <h1>{{ title }}</h1>
-{% if !toc.is_empty() %}
-      <nav class="toc" aria-label="On this page">
-        <ul>
-{% for (id, text) in toc %}
-          <li><a href="#{{ id }}">{{ text }}</a></li>
-{% endfor %}
-        </ul>
-      </nav>
-{% endif %}
-{% if slug.is_empty() %}
-{% include "docs-nav.html" %}
-{% endif %}
-{{ body|safe }}
+      {% if !toc.is_empty() %}
+        <nav class="toc" aria-label="On this page">
+          <ul>
+            {% for (id, text) in toc %}
+              <li><a href="#{{ id }}">{{ text }}</a></li>
+            {% endfor %}
+          </ul>
+        </nav>
+      {% endif %}
+      {% if slug.is_empty() %}
+        {% include "docs-nav.html" %}
+      {% endif %}
+      {{ body|safe }}
     </main>
   </div>
 
-  <footer class="mx-auto max-w-5xl border-t border-rule px-5 pt-8 pb-12 text-control text-muted [&>p]:my-1">
-    <p>kōan is open source under the GNU AGPL. <a href="https://github.com/radiosilence/koan">Source</a> · <a href="https://github.com/radiosilence/koan/releases">Releases</a> · <a href="https://github.com/radiosilence/koan/tree/main/docs">Edit these pages</a></p>
+  <footer
+    class="mx-auto max-w-5xl border-t border-rule px-5 pt-8 pb-12 text-control text-muted [&>p]:my-1"
+  >
+    <p>
+      kōan is open source under the GNU AGPL. <a href="https://github.com/radiosilence/koan">Source</a> ·
+      <a href="https://github.com/radiosilence/koan/releases">Releases</a> · <a href="https://github.com/radiosilence/koan/tree/main/docs">Edit these pages</a>
+    </p>
     <p>This site has no tracking, analytics or cookies. <a href="/privacy/">Privacy</a></p>
   </footer>
 {% endblock %}

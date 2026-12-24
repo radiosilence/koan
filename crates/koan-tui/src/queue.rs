@@ -513,7 +513,7 @@ fn track_of<'e>(
         t.avail = if e.status == QueueEntryStatus::Downloading {
             Avail::Transferring(
                 e.download_progress
-                    .and_then(|(done, total)| (total > 0).then(|| done as f64 / total as f64)),
+                    .and_then(|(done, total)| (total > 0).then_some(done as f64 / total as f64)),
             )
         } else if playing {
             Avail::of(on_server, on_disk, false)

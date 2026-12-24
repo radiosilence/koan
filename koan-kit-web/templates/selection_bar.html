@@ -1,9 +1,13 @@
 {#- The actions on what is ticked, stuck to the window's foot or where it is written, and hidden while nothing is; an
     action for some rows only, hidden until a ticked row carries its tag. -#}
-<div class="selectionbar{% if !inline %} foot{% endif %}{{ attrs.classes() }}" hidden data-kit-selected{{ attrs }}>
+<div
+  class="selectionbar{% if !inline %} foot{% endif %}{{ attrs.classes() }}"
+  hidden
+  data-kit-selected{{ attrs }}
+>
   {{- count -}}
   {%- for (when, action) in actions %}
-  {%- if let Some(tag) = when %}<span data-kit-when="{{ tag }}" hidden>{{ action }}</span>{% else %}{{ action }}{% endif %}
+    {%- if let Some(tag) = when %}<span data-kit-when="{{ tag }}" hidden>{{ action }}</span>{% else %}{{ action }}{% endif %}
   {%- endfor -%}
   {{- markup -}}
 </div>

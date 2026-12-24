@@ -1,6 +1,6 @@
 {#- A shelf's page: its previews, or what it says while it has none. -#}
 {% extends "frame.html" %}
 {% block main %}
-<h1>{{ title }}</h1>
-{%- if previews.is_empty() %}{{ kit::Empty::new(*empty).detail(*detail) }}{% else %}{{ previews }}{% endif %}
+  <h1>{{ title }}</h1>
+  {%- if previews.is_empty() %}{{ kit::Empty::new(*empty).detail(*detail) }}{% else %}{{ previews }}{% endif %}
 {% endblock %}

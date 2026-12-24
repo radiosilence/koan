@@ -78,6 +78,8 @@ mod content;
 mod cover;
 mod field;
 mod filter;
+#[cfg(test)]
+mod flat;
 pub mod font;
 mod form;
 mod head;

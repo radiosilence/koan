@@ -1,9 +1,35 @@
 {#- The transport bar. The player's script fills what plays from the rows it was given, and marks the play button pressed while music plays. -#}
-<footer id="player" data-ignore-morph data-np="wash" data-renew="{{ renew[0] }}" data-renew-then="{{ renew[1] }}" class="frost foot fixed inset-x-0 bottom-(--tabs-h) z-5 grid h-[calc(var(--bar-h)+env(safe-area-inset-bottom))] grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-center gap-4 px-4 pb-[env(safe-area-inset-bottom)] max-wide:bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] max-wide:h-(--bar-h) max-wide:grid-cols-[minmax(0,1fr)_auto] max-wide:gap-2 max-wide:pr-2 max-wide:pb-0 max-wide:pl-3">
-{{ kit::Meter::new(0, 1).label("Position").data("np", "progress").class("absolute inset-x-0 top-0 hidden max-wide:block") }}
-<div class="flex min-w-0 items-center gap-2.5">
-<a class="flex-none hover:no-underline" href="{{ Queue::at() }}" tabindex="-1" aria-hidden="true">{{ kit::Artwork::scripted("np", "cover").class("size-10") }}</a>
-<span class="flex min-w-0 flex-col items-start">
-<a class="max-w-full truncate text-meta text-strong hover:no-underline" href="{{ Queue::at() }}" data-np="title">Nothing playing</a>
-<span class="credit max-w-full truncate text-fine text-muted" data-np="artist"></span><span class="max-w-full truncate text-fine text-ink" data-np="trouble" role="status"></span></span></div>
-<div class="flex min-w-0 flex-col items-center gap-1">{{ Transport::bar() }}{{ Scrub::bar() }}</div></footer>
+<footer
+  id="player"
+  data-ignore-morph
+  data-np="wash"
+  data-renew="{{ renew[0] }}"
+  data-renew-then="{{ renew[1] }}"
+  class="frost foot fixed inset-x-0 bottom-(--tabs-h) z-5 grid h-[calc(var(--bar-h)+env(safe-area-inset-bottom))] grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-center gap-4 px-4 pb-[env(safe-area-inset-bottom)] max-wide:bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] max-wide:h-(--bar-h) max-wide:grid-cols-[minmax(0,1fr)_auto] max-wide:gap-2 max-wide:pr-2 max-wide:pb-0 max-wide:pl-3"
+>
+  {{
+      kit::Meter::new(0, 1)
+          .label("Position")
+          .data("np", "progress")
+          .class("absolute inset-x-0 top-0 hidden max-wide:block")
+  }}
+  <div class="flex min-w-0 items-center gap-2.5">
+    <a
+      class="flex-none hover:no-underline"
+      href="{{ Queue::at() }}"
+      tabindex="-1"
+      aria-hidden="true"
+    >
+      {{ kit::Artwork::scripted("np", "cover").class("size-10") }}
+    </a>
+    <span class="flex min-w-0 flex-col items-start">
+      <a
+        class="max-w-full truncate text-meta text-strong hover:no-underline"
+        href="{{ Queue::at() }}"
+        data-np="title"
+      >Nothing playing</a>
+      <span class="credit max-w-full truncate text-fine text-muted" data-np="artist"></span>
+      <span class="max-w-full truncate text-fine text-ink" data-np="trouble" role="status"></span>
+    </span>
+  </div>
+  <div class="flex min-w-0 flex-col items-center gap-1">{{ Transport::bar() }}{{ Scrub::bar() }}</div></footer>

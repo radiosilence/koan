@@ -1,12 +1,17 @@
 {% extends "frame.html" %}
 {% import "parts/macros.html" as m %}
-{% macro piece(artists) %}<ul class="row-piece">{% for a in artists %}{% call m::list_row(Artist::at(a.id), a.name, self.albums(a)) %}{% endcall %}{% endfor %}</ul>{% endmacro %}
+{% macro piece(artists) %}
+  <ul class="row-piece">{% for a in artists %}{% call m::list_row(Artist::at(a.id), a.name, self.albums(a)) %}{% endcall %}{% endfor %}</ul>
+{% endmacro %}
 {% block main %}
-<h1>Artists</h1>{% if filtered %}<p class="mt-0 mb-3.5 text-muted">{{ self.counted() }}</p>{% endif %}{{ toolbar }}
-{%- if artists.is_empty() %}
-{{ kit::Empty::new("No artists match.").icon(crate::icon::ARTIST) }}
-{%- else %}
-<div class="in-pieces">{% for artists in artists.first %}{% call piece(artists) %}{% endcall %}{% endfor %}<div{{ askamastar::rest(pieces::REST) }}>{% for artists in artists.others %}{% call piece(artists) %}{% endcall %}{% endfor %}</div></div>
-{%- call m::rest(artists.rest, self.counted()) %}{% endcall %}
-{%- endif %}
+  <h1>Artists</h1>{% if filtered %}<p class="mt-0 mb-3.5 text-muted">{{ self.counted() }}</p>{% endif %}{{ toolbar }}
+  {%- if artists.is_empty() %}
+    {{ kit::Empty::new("No artists match.").icon(crate::icon::ARTIST) }}
+  {%- else %}
+    <div class="in-pieces">
+      {% for artists in artists.first %}{% call piece(artists) %}{% endcall %}{% endfor %}
+      <div{{ askamastar::rest(pieces::REST) }}>{% for artists in artists.others %}{% call piece(artists) %}{% endcall %}{% endfor %}</div>
+    </div>
+    {%- call m::rest(artists.rest, self.counted()) %}{% endcall %}
+  {%- endif %}
 {% endblock %}

@@ -377,6 +377,7 @@ impl askama::filters::HtmlSafe for ScrollsIntoView {}
 
 #[cfg(test)]
 mod tests {
+    use crate::flat::Flat as _;
     #[test]
     fn a_region_scrolls_into_view_as_it_is_drawn() {
         assert_eq!(
@@ -397,7 +398,7 @@ mod tests {
     fn a_growing_copy_field_marks_its_outer_box() {
         let bare = CopyField::new("link", "https://x.test/a", "copy")
             .grows()
-            .to_string();
+            .flat();
         assert!(
             bare.trim_start().starts_with("<span class=\"combo grows\""),
             "{bare}"
@@ -405,7 +406,7 @@ mod tests {
         let described = CopyField::new("link", "https://x.test/a", "copy")
             .description("Paste it anywhere.")
             .grows()
-            .to_string();
+            .flat();
         assert!(
             described
                 .trim_start()

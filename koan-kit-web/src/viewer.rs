@@ -161,6 +161,7 @@ component!(Viewer);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
 
     #[test]
     fn a_viewer_has_a_slide_for_each_picture_and_a_way_out() {
@@ -169,7 +170,7 @@ mod tests {
                 Slide::new("/1").small("/1s").caption("by <A>"),
                 Slide::new("/2"),
             ])
-            .to_string();
+            .flat();
         assert_eq!(html.matches("<figure>").count(), 2, "{html}");
         assert!(html.contains("by &#60;A&#62;"), "{html}");
         assert!(

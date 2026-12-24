@@ -1,8 +1,8 @@
 {#- What the current scan is doing, or the last did. -#}
 <div id="rescan" class="grid max-w-form gap-2">
-{%- if let Some(job) = job %}
-{%- if let Some(line) = self.line(job) %}<p class="m-0" role="status">{{ line }}</p>{% endif -%}
-{%- if let Some(failed) = self.failed(job) %}{{ kit::Notice::bad(failed) }}{% endif -%}
-{%- if let Some(bar) = self.bar(job) %}{{ bar }}{% endif -%}
-{%- endif %}
+  {%- if let Some(job) = job %}
+    {%- if let Some(line) = self.line(job) %}<p class="m-0" role="status">{{ line }}</p>{% endif -%}
+    {%- if let Some(failed) = self.failed(job) %}{{ kit::Notice::bad(failed) }}{% endif -%}
+    {%- if let Some(bar) = self.bar(job) %}{{ bar }}{% endif -%}
+  {%- endif %}
 </div>
