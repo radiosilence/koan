@@ -1,5 +1,6 @@
 //! What arrives after its page (a photograph, a biography) fading in rather
-//! than appearing, over `Motion::NORMAL` on the quick-out curve; with Reduce
+//! than appearing, over `Motion::NORMAL` on the quick-out curve, or `slowly`
+//! over `Motion::EMERGE` for a picture as wide as its page; with Reduce
 //! Motion or Low Power Mode it appears. `Reveal` also makes room for it: the
 //! slot grows from nothing to its size, moving what is beside it along.
 //!
@@ -13,6 +14,8 @@
 //! holds, in a column as wide as the column, so the element lays out exactly
 //! as it would unwrapped.
 
+use std::time::Duration;
+
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 
@@ -23,31 +26,22 @@ use crate::theme::tokens::Motion;
 
 /// A layer's tracks for an arrival under `id`, set going the first time it is
 /// drawn: its opacity, and with `reveal` how much of it shows, from nothing.
-fn arrival(id: ElementId, reveal: bool, window: &mut Window, cx: &mut App) -> Animated {
+fn arrival(
+    id: ElementId,
+    reveal: bool,
+    length: Duration,
+    ease: Ease,
+    window: &mut Window,
+    cx: &mut App,
+) -> Animated {
     window
         .use_keyed_state(id, cx, |_, _| {
             let animated = Animated::new();
             standing(&animated);
             let now = Animated::now();
-            animated.segment(
-                0,
-                0.0,
-                1.0,
-                now,
-                Motion::NORMAL,
-                Ease::QuickOut,
-                Repeat::Once,
-            );
+            animated.segment(0, 0.0, 1.0, now, length, ease, Repeat::Once);
             if reveal {
-                animated.segment(
-                    3,
-                    0.0,
-                    1.0,
-                    now,
-                    Motion::NORMAL,
-                    Ease::QuickOut,
-                    Repeat::Once,
-                );
+                animated.segment(3, 0.0, 1.0, now, length, ease, Repeat::Once);
             }
             animated
         })
@@ -62,11 +56,12 @@ pub struct FadeIn {
     child: AnyElement,
     fill: bool,
     leaving: bool,
+    slowly: bool,
 }
 
 impl FadeIn {
     /// How long something told it is `leaving` takes to go.
-    pub const LEAVE: std::time::Duration = Motion::LEAVE;
+    pub const LEAVE: Duration = Motion::LEAVE;
 
     /// `id` names the arrival: the fade runs once per id.
     pub fn new(id: impl Into<ElementId>, child: impl IntoElement) -> Self {
@@ -75,7 +70,15 @@ impl FadeIn {
             child: child.into_any_element(),
             fill: false,
             leaving: false,
+            slowly: false,
         }
+    }
+
+    /// Over `Motion::EMERGE` on the ease-in-out curve, for a picture as wide
+    /// as its page.
+    pub fn slowly(mut self) -> Self {
+        self.slowly = true;
+        self
     }
 
     /// Fading back out, on the GPU, for its owner to stop drawing it `LEAVE`
@@ -96,6 +99,11 @@ impl FadeIn {
 impl RenderOnce for FadeIn {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let fill = self.fill;
+        let (length, ease) = if self.slowly {
+            (Motion::EMERGE, Ease::InOut)
+        } else {
+            (Motion::NORMAL, Ease::QuickOut)
+        };
         let child = if fill {
             div().size_full().child(self.child).into_any_element()
         } else {
@@ -105,7 +113,7 @@ impl RenderOnce for FadeIn {
             return child;
         }
         if SHADED {
-            let animated = arrival(self.id, false, window, cx);
+            let animated = arrival(self.id, false, length, ease, window, cx);
             let opacity = if self.leaving { 0.0 } else { 1.0 };
             if animated.track(0).to != opacity {
                 animated.to(0, opacity, Self::LEAVE, Ease::InOut);
@@ -122,7 +130,11 @@ impl RenderOnce for FadeIn {
             .child(child)
             .with_animation(
                 self.id,
-                Animation::new(Motion::NORMAL).with_easing(Motion::quick_out),
+                Animation::new(length).with_easing(if self.slowly {
+                    Motion::ease_in_out
+                } else {
+                    Motion::quick_out
+                }),
                 |el, delta| el.opacity(delta),
             )
             .into_any_element()
@@ -164,7 +176,7 @@ impl RenderOnce for Reveal {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Size { width, height } = self.size;
         if SHADED && self.arriving && KoanTheme::motion_allowed(cx) {
-            let animated = arrival(self.id, true, window, cx);
+            let animated = arrival(self.id, true, Motion::NORMAL, Ease::QuickOut, window, cx);
             return div()
                 .flex_none()
                 .w(width)

@@ -3009,7 +3009,8 @@ Implements `RenderOnce`.
 ### components::fade
 
 What arrives after its page (a photograph, a biography) fading in rather
-than appearing, over `Motion::NORMAL` on the quick-out curve; with Reduce
+than appearing, over `Motion::NORMAL` on the quick-out curve, or `slowly`
+over `Motion::EMERGE` for a picture as wide as its page; with Reduce
 Motion or Low Power Mode it appears. `Reveal` also makes room for it: the
 slot grows from nothing to its size, moving what is beside it along.
 
@@ -3035,6 +3036,11 @@ pub struct FadeIn { /* private fields */ }
 - `pub fn new(id: impl Into<ElementId>, child: impl IntoElement) -> Self`
 
   `id` names the arrival: the fade runs once per id.
+
+- `pub fn slowly(self) -> Self`
+
+  Over `Motion::EMERGE` on the ease-in-out curve, for a picture as wide
+  as its page.
 
 - `pub fn leaving(self, leaving: bool) -> Self`
 
@@ -5460,6 +5466,12 @@ A picture across the top of a page, out to its edges and up under the
 bar, which is clear over it: whose page it is, before anything on it is
 read. The page's header stands at its foot, drawn light on a dark picture
 and dark on a light one.
+
+A picture that lands after the page is drawn comes up slowly, over the
+ground or over the one it takes the place of, and what stands on it turns
+light or dark once it is half way there. One that is here when the
+masthead is first drawn stands at once, so nothing fades in again as the
+page scrolls back to it.
 
 #### `Masthead`
 
