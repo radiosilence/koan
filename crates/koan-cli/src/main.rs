@@ -735,7 +735,16 @@ fn main() {
         return;
     }
     if cli.headless {
-        koan_server::graphql::cmd_serve(cli.port, cli.bind, cli.subsonic, cli.playground);
+        // `sdo dev` says where to listen, behind its proxy.
+        let told = std::env::var("SANDO_ADDR").ok().map(|at| {
+            at.parse::<std::net::SocketAddr>().unwrap_or_else(|_| {
+                eprintln!("koan: SANDO_ADDR must be an address and a port, not {at}");
+                std::process::exit(2);
+            })
+        });
+        let port = cli.port.or(told.map(|at| at.port()));
+        let bind = cli.bind.or(told.map(|at| at.ip()));
+        koan_server::graphql::cmd_serve(port, bind, cli.subsonic, cli.playground);
         return;
     }
 
