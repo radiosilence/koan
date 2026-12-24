@@ -1036,9 +1036,10 @@ impl FieldState {
     pub(super) fn character_palette(
         &mut self,
         _: &ShowCharacterPalette,
-        window: &mut Window,
+        #[cfg_attr(not(target_os = "macos"), expect(unused_variables))] window: &mut Window,
         _: &mut Context<Self>,
     ) {
+        #[cfg(target_os = "macos")]
         window.show_character_palette();
     }
 
