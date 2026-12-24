@@ -9,7 +9,10 @@
 //! masthead is first drawn stands at once, so nothing fades in again as the
 //! page scrolls back to it.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::*;
@@ -22,7 +25,7 @@ use super::{
 };
 use crate::theme::accent::oklch::luminance;
 use crate::theme::tokens::Motion;
-use crate::theme::{KoanTheme, Look};
+use crate::theme::{KoanTheme, Look, drawn_on};
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -261,108 +264,175 @@ fn tells_bar(image: Arc<RenderImage>, ground: Rgba) -> impl IntoElement {
     .size_full()
 }
 
-/// `image` covering whatever it is laid out in.
-fn laid(image: Arc<RenderImage>) -> impl IntoElement {
+/// Where the header stands, once laid out: every layer is painted after.
+type HeaderBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
+
+/// What has a header read on the picture behind it: the ground it is shaded
+/// with, and where the header stands.
+type Shade = (Hsla, HeaderBounds);
+
+/// `art` covering whatever it is laid out in, and the header's shade on it: a
+/// part of the picture, so that the two arrive as one. The shade fills the
+/// header and a little above, whole from the title down.
+fn laid(art: CoverArt, shade: Option<Shade>) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let mut place = placed(&image, bounds.size);
-            place.origin += bounds.origin;
-            if let Err(e) = window.paint_image(bounds, place, Corners::default(), image, 0, false) {
-                log::warn!("a page's picture: {e}");
+            match art {
+                CoverArt::Image(image) => {
+                    let mut place = placed(&image, bounds.size);
+                    place.origin += bounds.origin;
+                    let corners = Corners::default();
+                    if let Err(e) = window.paint_image(bounds, place, corners, image, 0, false) {
+                        log::warn!("a page's picture: {e}");
+                    }
+                }
+                CoverArt::Colour(colour) => window.paint_quad(fill(bounds, colour)),
+                CoverArt::Loading | CoverArt::Missing => {}
+            }
+            let Some((ground, header)) = shade else {
+                return;
+            };
+            if let Some(header) = header.get() {
+                let top = header.top() - SHADE_PAST;
+                let shaded = Bounds::from_corners(point(bounds.left(), top), bounds.bottom_right());
+                let gradient = linear_gradient(
+                    180.,
+                    linear_color_stop(ground.opacity(0.), 0.),
+                    linear_color_stop(ground.opacity(SHADE), 0.5),
+                );
+                window.paint_quad(fill(shaded, gradient));
             }
         },
     )
     .size_full()
 }
 
-/// What has a header read on the picture behind it, filling the header and a
-/// little above: a shade of the ground, whole from the title down.
-#[derive(IntoElement)]
-struct HeaderShade;
-
-impl RenderOnce for HeaderShade {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let ground = Look::of(window, cx).palette.bg.hsla();
-        div().size_full().bg(linear_gradient(
-            180.,
-            linear_color_stop(ground.opacity(0.), 0.),
-            linear_color_stop(ground.opacity(SHADE), 0.5),
-        ))
-    }
+/// A picture as it lies in the masthead.
+#[derive(Clone)]
+struct Layer {
+    image: Arc<RenderImage>,
+    /// The how manieth to land, which names its arrival.
+    nth: usize,
+    /// Drawn as it is, and not coming up.
+    stands: bool,
+    /// Of a picture that another is taking the place of.
+    under: bool,
+    /// Whether what stands on it is drawn as on a dark one.
+    dark: Option<bool>,
 }
 
-/// What a masthead has drawn, by which what lands later arrives.
+/// The pictures a masthead has drawn, from the lowest up. Each stays until
+/// those over it cover it, so a change part-way through another goes on from
+/// what is on screen.
 struct Drawn {
-    /// The pictures that were here as it was first drawn, until another takes
-    /// their place.
-    stood: Vec<ImageId>,
-    /// None was, so the header's shade comes up with the first.
-    bare: bool,
-    now: Vec<Arc<RenderImage>>,
-    /// What the picture coming up takes the place of, under it until it is
-    /// whole.
-    before: Option<Arc<RenderImage>>,
-    /// Whether what stands on the picture is drawn for a dark one.
+    layers: Vec<Layer>,
+    landed: usize,
+    /// As the header is drawn, for a dark picture or a light one.
     dark: Option<bool>,
-    /// A picture is less than half way up.
+    /// The picture is less than half way up.
     faint: bool,
-    _arriving: Option<Task<()>>,
+    _half: Option<Task<()>>,
+    _whole: Option<Task<()>>,
 }
 
 impl Drawn {
+    /// With `images` there from the first, which stand.
     fn new(images: &[Arc<RenderImage>], dark: Option<bool>) -> Self {
-        Self {
-            stood: images.iter().map(|image| image.id).collect(),
-            bare: dark.is_none(),
-            now: images.to_vec(),
-            before: None,
+        let mut drawn = Self {
+            layers: Vec::new(),
+            landed: 0,
             dark,
             faint: false,
-            _arriving: None,
+            _half: None,
+            _whole: None,
+        };
+        drawn.land(images, dark, true);
+        drawn
+    }
+
+    fn land(&mut self, images: &[Arc<RenderImage>], dark: Option<bool>, stands: bool) {
+        for image in images {
+            self.landed += 1;
+            self.layers.push(Layer {
+                image: image.clone(),
+                nth: self.landed,
+                stands,
+                under: false,
+                dark,
+            });
         }
     }
 
-    /// Takes what there is to draw now: `images`, the last over the others,
-    /// on which things are read as on a `dark` one, in a window that is
-    /// `window_dark`.
+    /// Everything that was coming up is there, and covers what was under it.
+    fn settle(&mut self) {
+        self.layers.retain(|layer| !layer.under);
+        for layer in &mut self.layers {
+            layer.stands = true;
+        }
+    }
+
+    /// Takes what there is to draw now: `images` of one picture, each better
+    /// than the one before, on which things are read as on a `dark` one, in a
+    /// window that is `window_dark`.
     fn draw(
         &mut self,
-        images: Vec<Arc<RenderImage>>,
+        images: &[Arc<RenderImage>],
         dark: Option<bool>,
         window_dark: bool,
         cx: &mut Context<Self>,
     ) {
-        let held = |image: &Arc<RenderImage>| self.now.iter().any(|now| now.id == image.id);
+        let moves = KoanTheme::motion_allowed(cx);
+        // One that lands after a better one is not wanted.
+        let known = images.iter().rposition(|image| {
+            let mut now = self.layers.iter().filter(|layer| !layer.under);
+            now.any(|layer| layer.image.id == image.id)
+        });
+        let landed = &images[known.map_or(0, |at| at + 1)..];
         if images.is_empty() {
-            (self.before, self.faint, self._arriving) = (None, false, None);
-        } else if !images.iter().any(held) && KoanTheme::motion_allowed(cx) {
-            self.stood.clear();
-            self.before = self.now.pop();
-            self.faint = true;
-            let clock = cx.background_executor().clone();
-            self._arriving = Some(cx.spawn(async move |this, cx| {
-                let half = || clock.timer(Motion::EMERGE / 2);
-                half().await;
-                this.update(cx, |this, cx| {
+            self.layers.clear();
+            self.faint = false;
+        } else if known.is_none() {
+            for layer in &mut self.layers {
+                layer.under = true;
+            }
+            self.faint = moves;
+            self._half = moves.then(|| {
+                Self::after(Motion::EMERGE / 2, cx, |this| {
                     this.faint = false;
-                    cx.notify();
                 })
-                .ok();
-                half().await;
-                this.update(cx, |this, cx| {
-                    if this.before.take().is_some() {
-                        cx.notify();
-                    }
-                })
-                .ok();
-            }));
+            });
         }
-        self.now = images;
+        if !landed.is_empty() {
+            self.land(landed, dark, !moves);
+            if moves {
+                self._whole = Some(Self::after(Motion::EMERGE, cx, Self::settle));
+            } else {
+                self.settle();
+            }
+        }
         let turns = dark.is_some_and(|dark| dark != self.dark.unwrap_or(window_dark));
         if !(turns && self.faint) {
             self.dark = dark;
         }
+    }
+
+    fn after(length: Duration, cx: &mut Context<Self>, then: fn(&mut Self)) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(length).await;
+            this.update(cx, |this, cx| {
+                then(this);
+                cx.notify();
+            })
+            .ok();
+        })
+    }
+
+    /// The picture the bar is read on.
+    fn seen(&self) -> Option<Arc<RenderImage>> {
+        let mut layers = self.layers.iter().rev();
+        let layer = layers.find(|layer| layer.under == self.faint)?;
+        Some(layer.image.clone())
     }
 }
 
@@ -389,41 +459,47 @@ impl RenderOnce for Masthead {
         let drawn = window.use_keyed_state(child(&self.id, "drawn"), cx, |_, _| {
             Drawn::new(&images, dark)
         });
-        drawn.update(cx, |drawn, cx| drawn.draw(images, dark, look.dark, cx));
-        let drawn = drawn.read(cx);
-        let (dark, bare, stood) = (drawn.dark, drawn.bare, drawn.stood.clone());
-        let before = drawn.before.clone();
-        // With less transparency asked for the bar keeps its ground.
-        let under = if look.opaque {
-            None
-        } else if drawn.faint {
-            before.clone()
-        } else {
-            drawn.now.last().cloned()
+        drawn.update(cx, |drawn, cx| drawn.draw(&images, dark, look.dark, cx));
+        // With less transparency asked for the bar keeps its ground, and with
+        // that or more contrast the header stands under the picture.
+        let flat = look.opaque || look.contrast;
+        let header_at = HeaderBounds::default();
+        let shade = |dark, window: &mut Window, cx: &mut App| {
+            let ground = |window: &mut Window, cx: &mut App| Look::of(window, cx).palette.bg;
+            (self.header.is_some() && !flat).then(|| {
+                let ground = drawn_on(dark, window, cx, ground);
+                (ground.hsla(), header_at.clone())
+            })
         };
         let layer = || div().absolute().inset_0();
-        let layers = self.layers.into_iter().filter_map(move |art| {
-            Some(match art {
-                CoverArt::Image(image) if stood.contains(&image.id) => layer().child(laid(image)),
-                CoverArt::Image(image) => {
-                    let id = ("masthead-picture", image.id.0);
-                    layer().child(FadeIn::new(id, laid(image)).fill().slowly())
-                }
-                CoverArt::Colour(colour) => layer().bg(colour),
-                CoverArt::Loading | CoverArt::Missing => return None,
-            })
-        });
+        let mut layers = Vec::new();
+        for art in self.layers {
+            if matches!(art, CoverArt::Colour(_)) {
+                layers.push(layer().child(laid(art, shade(dark, window, cx))));
+            }
+        }
+        for at in drawn.read(cx).layers.clone() {
+            let picture = laid(CoverArt::Image(at.image), shade(at.dark, window, cx));
+            layers.push(if at.stands {
+                layer().child(picture)
+            } else {
+                let id = ("masthead-picture", at.nth);
+                layer().child(FadeIn::new(id, picture).fill().slowly())
+            });
+        }
+        let drawn = drawn.read(cx);
+        let under = (!look.opaque).then(|| drawn.seen()).flatten();
+        let dark = drawn.dark;
         let picture = accessible(div().id(self.id), Role::Button, Some(self.label))
             .overflow_hidden()
             .bg(ground)
             .cursor_pointer()
             .tooltip(move |window, cx| Tooltip::view(tip.clone(), window, cx))
-            .children(before.map(|image| layer().child(laid(image))))
             .children(layers)
             .children(under.map(|image| tells_bar(image, ground.into())))
             .on_click(self.on_click);
         let page = div().relative().w(room.width).flex().flex_col();
-        if look.opaque || look.contrast {
+        if flat {
             return page
                 .child(picture.relative().w_full().h(room.height).flex_none())
                 .children(self.header.map(|header| head(header, &look)));
@@ -439,20 +515,11 @@ impl RenderOnce for Masthead {
                         .relative()
                         .w_full()
                         .flex_none()
-                        .children(dark.map(|_| {
-                            let shade = div()
+                        .child(
+                            canvas(move |at, _, _| header_at.set(Some(at)), |_, _, _, _| {})
                                 .absolute()
-                                .top(-SHADE_PAST)
-                                .bottom_0()
-                                .left_0()
-                                .right_0();
-                            if bare {
-                                let id = "masthead-shade";
-                                shade.child(FadeIn::new(id, HeaderShade).fill().slowly())
-                            } else {
-                                shade.child(HeaderShade)
-                            }
-                        }))
+                                .size_full(),
+                        )
                         .child(head(header.on_picture(), &look).relative()),
                 )
             }))
@@ -462,7 +529,6 @@ impl RenderOnce for Masthead {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
-    use std::rc::Rc;
 
     use super::*;
     use core::prelude::v1::test;
@@ -658,30 +724,45 @@ mod tests {
     fn a_picture_stands_if_it_is_here_and_comes_up_over_another(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
         let [first, small, whole] = [20, 30, 40].map(plain);
-        let ids = |images: &[Arc<RenderImage>]| -> Vec<_> { images.iter().map(|i| i.id).collect() };
         let drawn = cx.new(|_| Drawn::new(std::slice::from_ref(&first), Some(true)));
-        let mut draw = |images: &[Arc<RenderImage>]| {
-            drawn.update(cx, |drawn, cx| {
-                drawn.draw(images.to_vec(), Some(true), true, cx);
-            });
+        // Each picture from the lowest up, and whether it stands.
+        let lie = |cx: &mut TestAppContext| -> Vec<_> {
             cx.run_until_parked();
             drawn.read_with(cx, |drawn, _| {
-                let before = drawn.before.as_ref().map(|image| image.id);
-                (drawn.stood.clone(), before, drawn.faint)
+                let layers = drawn.layers.iter();
+                layers.map(|at| (at.image.id, at.stands)).collect()
             })
         };
-        let one = std::slice::from_ref(&first);
-        assert_eq!(draw(one), (ids(one), None, false));
-        let small_alone = [small.clone()];
-        assert_eq!(draw(&small_alone), (Vec::new(), Some(first.id), true));
-        // The same picture whole is no other picture.
-        assert_eq!(draw(&[small, whole]), (Vec::new(), Some(first.id), true));
-        cx.executor().advance_clock(Motion::EMERGE / 2);
-        cx.run_until_parked();
-        cx.executor().advance_clock(Motion::EMERGE / 2);
-        cx.run_until_parked();
-        drawn.read_with(cx, |drawn, _| {
-            assert!(drawn.before.is_none() && !drawn.faint);
-        });
+        let draw = |images: &[&Arc<RenderImage>], cx: &mut TestAppContext| {
+            let images: Vec<_> = images.iter().map(|image| Arc::clone(image)).collect();
+            drawn.update(cx, |drawn, cx| drawn.draw(&images, Some(true), true, cx));
+            lie(cx)
+        };
+        let wait = |cx: &mut TestAppContext| {
+            cx.executor().advance_clock(Motion::EMERGE);
+            lie(cx)
+        };
+        assert_eq!(draw(&[&first], cx), [(first.id, true)]);
+        // Over what was there, better as more of it lands, until it is whole.
+        let two = [(first.id, true), (small.id, false)];
+        assert_eq!(draw(&[&small], cx), two);
+        let three = [(first.id, true), (small.id, false), (whole.id, false)];
+        assert_eq!(draw(&[&small, &whole], cx), three);
+        assert_eq!(wait(cx), [(small.id, true), (whole.id, true)]);
+        // Changed back part-way: over the one still coming up, not instead.
+        draw(&[&first], cx);
+        let back = draw(&[&small], cx);
+        let [.., (under, false), (over, false)] = back[..] else {
+            panic!("{back:?}");
+        };
+        assert_eq!((under, over), (first.id, small.id));
+        assert_eq!(wait(cx), [(small.id, true)]);
+        // With no motion it is there at once, and does not come up later.
+        cx.update(|cx| KoanTheme::set_low_power(true, cx));
+        assert_eq!(draw(&[&whole], cx), [(whole.id, true)]);
+        cx.update(|cx| KoanTheme::set_low_power(false, cx));
+        assert_eq!(draw(&[&whole], cx), [(whole.id, true)]);
+        // The small one landing last is not laid over the whole.
+        assert_eq!(draw(&[&small, &whole], cx), [(whole.id, true)]);
     }
 }
