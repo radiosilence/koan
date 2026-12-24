@@ -405,8 +405,8 @@ export class Player<T extends Track> {
     this.#setPlaying(true);
     // A track that will stream starts without an await, so play() is still
     // inside the gesture; a decode that fails falls back to it afterwards.
-    const ctx = this.#ctx;
-    const buf = ctx && decodable(this.#queue[i]) ? await this.#buffer(i) : null;
+    const ctx = this.#ctx, t = this.#queue[i];
+    const buf = ctx && decodable(t) ? await this.#buffer(i) : null;
     if (g !== this.#gen) return;
     if (buf === LOST) { this.#lost(); return; }
     if (ctx && buf) {
@@ -423,7 +423,7 @@ export class Player<T extends Track> {
     } else {
       this.#mode = "stream";
       this.#out.pause();
-      const el = this.#el, t = this.#queue[i];
+      const el = this.#el;
       el.src = t.src;
       el.currentTime = this.#resumeAt;
       el.onended = async () => {
@@ -452,7 +452,8 @@ export class Player<T extends Track> {
         if (g === this.#gen && e instanceof DOMException && e.name === "NotAllowedError") this.#setPlaying(false);
       });
     }
-    this.#buffer(i + 1);
+    // Its place may be another by now (`surround`, `remove`).
+    this.#buffer(this.#cur + 1);
     this.#session();
   }
 
@@ -518,6 +519,15 @@ export class Player<T extends Track> {
     const wasLast = this.#cur === this.#queue.length - 1;
     this.#queue.push(...tracks);
     if (wasLast && this.#mode === "buffer") this.#requeue();
+    this.#notify();
+  }
+
+  // Put these before and after what is queued, around the playing track.
+  surround(before: T[], after: T[]) {
+    this.#queue.unshift(...before);
+    if (this.#cur >= 0) this.#cur += before.length;
+    this.#queue.push(...after);
+    if (!this.#queued) this.#queueNext(this.#gen);
     this.#notify();
   }
 

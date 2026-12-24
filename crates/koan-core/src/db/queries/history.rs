@@ -83,6 +83,20 @@ pub struct PlayedSince {
     pub since: i64,
 }
 
+impl PlayedSince {
+    /// Another value once a play of these was recorded, forgotten or has grown
+    /// too old, so that what is listed by them is read again.
+    pub fn stamp(self, conn: &Connection) -> Result<(i64, i64, i64), DbError> {
+        let stamp = conn.query_row(
+            "SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(MAX(played_at), 0)
+             FROM play_history WHERE user_id = ?1 AND played_at >= ?2",
+            params![resolve_user(conn, self.user)?, self.since],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        Ok(stamp)
+    }
+}
+
 /// How many of each a page showing all of Recently played at once lists.
 /// The window is `shelves::RECENT_DAYS`.
 pub const RECENT_LIMIT: u32 = 50;

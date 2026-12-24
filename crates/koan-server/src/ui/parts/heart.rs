@@ -124,7 +124,9 @@ impl Heart {
 }
 
 /// Posts for the heart that was pressed, once, and has it busy until it is
-/// answered: for `data-on:click` on what has every heart of the page in it.
+/// answered: for `data-on:click__document`. An iPhone highlights the nearest
+/// element that hears a click, which has to be the row that was tapped and not
+/// all of the page.
 pub(in crate::ui) const PRESSED: &str = "(heart => heart && !heart.disabled \
     && (heart.disabled = true, heart.classList.add('busy'), \
     @post(heart.dataset.post, {retryMaxCount: 0, requestCancellation: 'disabled'}).catch(() => {}) \

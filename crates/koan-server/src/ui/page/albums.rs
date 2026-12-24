@@ -1,6 +1,6 @@
 //! Albums: every record the filters let through, in their order, as tiles.
 
-use askamastar::{Page, get, view};
+use askamastar::{Address as _, Page, get, view};
 use axum::response::Result;
 use koan_core::db::queries::{self, AlbumQuery};
 use koan_core::shelves;
@@ -47,11 +47,12 @@ impl AlbumsPage {
         let read = cx.read(Section::Albums, move |db, cx| {
             let hearts = Hearts::read(db, &cx.user, heart::Kind::Album);
             let library = queries::library_stamp(db)?;
-            let version = pieces::version(library, hearts.as_ref(), ());
             let by = AlbumQuery {
                 limit: pieces::limit(whole),
                 ..by.albums(cx.user.user_id, shelves::now())
             };
+            let played = by.played.map(|played| played.stamp(db)).transpose()?;
+            let version = pieces::version(library, hearts.as_ref(), played);
             let (albums, total) = queries::list_albums_counted(db, &by)?;
             let ids: Vec<i64> = albums.iter().map(|a| a.id).collect();
             let (covers, credits) = (Versions::of(db, &ids), Credits::load(db, &[], &ids));
@@ -61,7 +62,7 @@ impl AlbumsPage {
         let (albums, total, version, covers, credits, hearts, options) = read.await?;
         let all: Albums = browse.clone().into();
         let albums = Pieces::of(albums, total, &all.whole(true), version, |albums| {
-            Tiles::of(albums, &covers, &credits, hearts.as_ref())
+            Tiles::of(albums, &covers, &credits, hearts.as_ref()).in_piece()
         });
         Ok(Self {
             frame: Frame::of(cx, Section::Albums, "Albums"),
@@ -78,8 +79,10 @@ impl Page for Albums {
     type View = AlbumsPage;
 
     async fn load(&self, cx: &Cx) -> Result<AlbumsPage> {
-        // The rest of a random order is of the same shuffle.
-        let browse = Browse::from(self.clone()).seeded();
+        let browse = Browse::from(self.clone());
+        if let Some(seed) = browse.new_seed() {
+            return Err(self.clone().seed(Some(seed)).redirect().into());
+        }
         AlbumsPage::of(cx, browse, self.whole).await
     }
 }
@@ -126,12 +129,20 @@ mod tests {
             assert_eq!(r.status, StatusCode::OK, "{at}");
             r.body
         };
+        // A random order has its seed in the address, for the way back to it.
+        let random = {
+            let at = authed(&f.state, "/albums?sort=random");
+            let r = send(&f.app, at.body(Body::empty()).unwrap()).await;
+            assert_eq!(r.status, StatusCode::SEE_OTHER);
+            r.headers[header::LOCATION].to_str().unwrap().to_owned()
+        };
+        assert!(random.contains("seed="), "{random}");
         let rest_of = |html: &str| {
             let (before, _) = html.split_once("\" data-visit=\"rest\"")?;
             let (_, at) = before.rsplit_once("href=\"")?;
             Some(at.replace("&#38;", "&"))
         };
-        for at in ["/", "/albums", "/albums?sort=title", "/albums?sort=random"] {
+        for at in ["/", "/albums", "/albums?sort=title", &random] {
             let page = get(at).await;
             let first = ids(&page);
             assert_eq!(first.len(), 72, "{at}");
@@ -162,6 +173,41 @@ mod tests {
             r.body.contains("text-muted\">200 albums</p>")
                 || r.body.contains("text-muted\">199 albums</p>")
         );
+    }
+
+    /// A play moves nothing in the library, and yet what is listed by plays.
+    #[tokio::test]
+    async fn the_rest_of_what_was_played_is_another_once_something_plays() {
+        let f = setup(true);
+        let db = Database::open(f.state.pool.path()).unwrap();
+        db.conn.execute_batch("BEGIN").unwrap();
+        let mut played = Vec::new();
+        for n in 0..80 {
+            let mut m = meta(&f.dir.path().join(format!("{n}.flac")), "Track", 1);
+            m.album = format!("Album {n}");
+            m.artist = format!("Artist {n}");
+            m.album_artist = Some(m.artist.clone());
+            played.push(queries::upsert_track(&db.conn, &m).unwrap());
+        }
+        for track in &played {
+            queries::record_play(&db.conn, 1, *track, None).unwrap();
+        }
+        db.conn.execute_batch("COMMIT").unwrap();
+        let version = async |at: &str| {
+            let r = send(&f.app, authed(&f.state, at).body(Body::empty()).unwrap()).await;
+            let (_, version) = r.body.split_once("data-version=\"").expect(at);
+            version.split('"').next().unwrap().to_owned()
+        };
+        for (at, moves) in [
+            ("/albums?recent=true", true),
+            ("/artists?recent=true", true),
+            ("/albums", false),
+        ] {
+            let was = version(at).await;
+            assert_eq!(version(at).await, was, "{at}");
+            queries::record_play(&db.conn, 1, played[3], None).unwrap();
+            assert_eq!(version(at).await != was, moves, "{at}");
+        }
     }
 
     #[tokio::test]

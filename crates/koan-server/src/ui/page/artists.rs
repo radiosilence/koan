@@ -1,6 +1,6 @@
 //! Artists: every artist the filters let through, in their order.
 
-use askamastar::{Page, view};
+use askamastar::{Address as _, Page, view};
 use axum::response::Result;
 use koan_core::db::queries::{self, ArtistQuery, ArtistRow};
 use koan_core::shelves;
@@ -46,18 +46,21 @@ impl Page for Artists {
     type View = ArtistsPage;
 
     async fn load(&self, cx: &Cx) -> Result<ArtistsPage> {
-        // The rest of a random order is of the same shuffle.
-        let browse = Browse::from(self.clone()).seeded();
+        let browse = Browse::from(self.clone());
+        if let Some(seed) = browse.new_seed() {
+            return Err(self.clone().seed(Some(seed)).redirect().into());
+        }
         let (by, whole) = (browse.clone(), self.whole);
         let read = cx.read(Section::Artists, move |db, cx| {
             // A filter goes by them, though no row has one.
             let hearts = Hearts::read(db, &cx.user, heart::Kind::Artist);
             let library = queries::library_stamp(db)?;
-            let version = pieces::version(library, hearts.as_ref(), ());
             let by = ArtistQuery {
                 limit: pieces::limit(whole),
                 ..by.artists(cx.user.user_id, shelves::now())
             };
+            let played = by.played.map(|played| played.stamp(db)).transpose()?;
+            let version = pieces::version(library, hearts.as_ref(), played);
             let (artists, total) = queries::list_artists_counted(db, &by)?;
             let options = browse::options(&cx.ui, db, library);
             Ok((artists, total, version, options))

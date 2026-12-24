@@ -79,14 +79,15 @@ fn a_shelfs_listing_is_the_shelf() {
 
 #[test]
 fn a_random_order_keeps_its_seed() {
-    let b = Browse {
+    let mut b = Browse {
         sort: Some(Sort::Random),
         ..Browse::default()
-    }
-    .seeded();
+    };
+    b.seed = b.new_seed();
     let seed = b.seed.unwrap();
     assert_eq!(b.albums(0, 0).order, AlbumOrder::Random(seed));
-    assert_eq!(b.clone().seeded().seed, Some(seed));
+    assert_eq!(b.new_seed(), None);
+    assert_eq!(Browse::default().new_seed(), None);
 }
 
 #[tokio::test]
@@ -130,15 +131,11 @@ async fn sorting_and_filtering_live_in_the_query_string() {
     for uri in [
         "/artists?sort=albums&fav=1",
         "/artists?sort=recent&lossless=1",
-        "/albums?sort=random",
     ] {
         assert_eq!(page(uri).await.status, StatusCode::OK, "{uri}");
     }
-    let r = page("/albums?sort=random").await;
-    assert!(
-        input_value(&r.body, "seed").is_some_and(|seed| !seed.is_empty()),
-        "the shuffle is pinned"
-    );
+    let r = page("/albums?sort=random&seed=7").await;
+    assert_eq!(input_value(&r.body, "seed").as_deref(), Some("7"));
 }
 
 #[tokio::test]

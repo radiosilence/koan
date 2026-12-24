@@ -14,9 +14,11 @@ use crate::ui::media::Cover;
 /// A tile is some 170 points wide, on a phone and on a desk. A phone has three
 /// pixels to a point, and would be sent the larger file for every one, three
 /// times the bytes on the slowest line of all: it is told of less, and takes
-/// the smaller. Under 370 points there is room for one column alone, and a tile
-/// is as wide as the page.
-const TILE: &str = "(max-width: 369px) 100vw, (max-width: 720px) 100px, 200px";
+/// the smaller.
+const TILE: &str = "(max-width: 720px) 100px, 200px";
+/// The same where, under 370 points, there is room for one column alone and a
+/// tile is as wide as the page: `.tiles`, and not the pieces of a long list.
+const TILE_OR_PAGE: &str = "(max-width: 369px) 100vw, (max-width: 720px) 100px, 200px";
 /// `hero-cover` is 132 points.
 const HERO: &str = "100px";
 
@@ -55,9 +57,10 @@ fn picture(cover: &Cover, sizes: &'static str) -> kit::Artwork<'static> {
         .sizes(sizes)
 }
 
-/// `cover` on a tile of a grid.
-pub(in crate::ui) fn tile(cover: &Cover) -> kit::Artwork<'static> {
-    picture(cover, TILE).lazy(true).watched(false)
+/// `cover` on a tile of a grid, which is in a piece of a long list or not.
+pub(in crate::ui) fn tile(cover: &Cover, in_piece: bool) -> kit::Artwork<'static> {
+    let sizes = if in_piece { TILE } else { TILE_OR_PAGE };
+    picture(cover, sizes).lazy(true).watched(false)
 }
 
 /// `cover` at the head of a page.

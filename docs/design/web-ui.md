@@ -94,12 +94,17 @@ those that are out of sight (`.in-pieces`). What it passes over needs a height
 before it is laid out, and the stylesheet works out the right one from the width
 of the list, for the place that somebody comes back to. The link to the whole
 list carries a version, made of what the list is drawn from, by which an open
-page learns that it has to ask again. A list with a piece in it that is not a
+page learns that it has to ask again. Whatever else orders or narrows a list has
+to be in its version, as the plays are, or in its address, as the seed of a
+random order is. A list with a piece in it that is not a
 multiple of its columns has a hole, so a grid of covers has 2, 3, 4, 6, 8 or 12.
 
 What is drawn in a tile is drawn thousands of times, so it has no Datastar
 attribute of its own: one listener for the page hears of every cover that
-fails. A rule of a stylesheet that asks of any element whether it is the last
+fails, and one of every heart that is pressed. Both are on the document. An
+iPhone highlights the nearest element that hears a click, which has to be the
+row that was tapped. A piece is kept while its page is left, so a cover that
+failed in one is asked for again as it is put back, or once the connection is. A rule of a stylesheet that asks of any element whether it is the last
 (`space-y`, `divide-y`, `last:`) has WebKit work out the style of the whole page
 at every patch, so such a rule names its element.
 

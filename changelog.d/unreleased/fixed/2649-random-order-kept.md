@@ -1,0 +1,1 @@
+- **Going back to a random order in the web interface comes to the same shuffle.** Albums and Artists in random order were shuffled anew each time the page was opened, also on the way back from a record, so the place somebody had left was gone. The shuffle is in the page's address now. Reshuffle still makes another.
