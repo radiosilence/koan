@@ -40,7 +40,6 @@ use crate::components::{
     StripState,
 };
 use crate::components::{Inset, Stack, Text};
-use crate::pictures::Seen;
 use crate::theme::Tone;
 use crate::theme::{Measure, Motion, Space, TypeRole};
 
@@ -104,9 +103,9 @@ pub struct ArtistPage {
     pictures: Rc<[Picture]>,
     /// The one across the top of the page.
     across: Option<Across>,
-    /// Which that was last chosen, and whether for the dark appearance: it
+    /// Which that was last chosen, for the appearance there is: one that suits
     /// stays while more come, until the appearance changes.
-    chosen: Option<(i64, bool)>,
+    chosen: Option<i64>,
     /// The page is dark, as of the last frame.
     dark: bool,
     /// Pictures still coming are waited for, until `_choosing` is up.
@@ -397,16 +396,8 @@ impl ArtistPage {
     /// Chooses the picture across the top of the page, passing by one that
     /// could not be fetched, and gives the window its colours.
     fn lead(&mut self, cx: &mut Context<Self>) {
-        let kept = self
-            .chosen
-            .filter(|(_, dark)| *dark == self.dark)
-            .and_then(|(id, _)| self.pictures.iter().position(|p| p.id == id))
-            .filter(|at| crate::pictures::seen(self.pictures[*at].id, cx) != Seen::Gone)
-            .map(|at| Across { at, chosen: true });
-        let across = kept.or_else(|| {
-            gathered::across(&self.pictures, self.dark, self.patient, |id| {
-                crate::pictures::seen(id, cx)
-            })
+        let across = gathered::across(&self.pictures, self.dark, self.patient, self.chosen, |id| {
+            crate::pictures::seen(id, cx)
         });
         if self.across.is_some() != across.is_some() && !self.items.is_empty() {
             self.list.remeasure_items(0..1);
@@ -414,7 +405,7 @@ impl ArtistPage {
         self.across = across;
         let chosen = across.filter(|across| across.chosen);
         if let Some(Across { at, .. }) = chosen {
-            self.chosen = Some((self.pictures[at].id, self.dark));
+            self.chosen = Some(self.pictures[at].id);
         } else if across.is_some() && self._choosing.is_none() {
             let timer = cx.background_executor().timer(CHOOSING);
             self._choosing = Some(cx.spawn(async move |this, cx| {
@@ -1460,6 +1451,7 @@ impl Render for ArtistPage {
         // The picture across the page suits the appearance, which may change
         // while it shows: one that suits the new one may yet have to come.
         if std::mem::replace(&mut self.dark, p.look.dark) != p.look.dark {
+            self.chosen = None;
             self.patient = true;
             self._choosing = None;
             self.lead(cx);

@@ -1,0 +1,1 @@
+- **A click beside an open menu only closes it.** It also pressed whatever lay under the pointer, such as a row or a record.

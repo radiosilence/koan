@@ -223,38 +223,48 @@ pub struct Across {
 /// light, or where none does the nearest to it. Only those wider than they are
 /// tall and large enough to fill a window: a portrait would lose all but a
 /// slice of itself there. While `patient`, one still coming is waited for
-/// before any after it is taken.
+/// before any after it is taken. The one `held` across the page already gives
+/// way only to one that suits where it does not.
 pub fn across(
     all: &[Picture],
     dark: bool,
     patient: bool,
+    held: Option<i64>,
     mut seen: impl FnMut(i64) -> Seen,
 ) -> Option<Across> {
+    let chosen = |at| Some(Across { at, chosen: true });
+    let unsuited = |seen| matches!(seen, Seen::Here(light) if !Masthead::suits(light, dark));
+    let held = held
+        .and_then(|id| all.iter().position(|p| p.id == id))
+        .map(|at| (at, seen(all[at].id)))
+        .filter(|(_, seen)| *seen != Seen::Gone);
+    if let Some((at, seen)) = held
+        && !unsuited(seen)
+    {
+        return chosen(at);
+    }
+    // Cut short before any is asked for: each failure would otherwise have
+    // another fetched in its place.
     let wide: Vec<(usize, Seen)> = all
         .iter()
         .enumerate()
         .filter(|(_, p)| {
             p.aspect.is_some_and(|aspect| aspect >= 1.3) && p.width.is_none_or(|w| w >= 1000)
         })
+        .take(CONSIDERED)
         .map(|(at, p)| (at, seen(p.id)))
         .filter(|(_, seen)| *seen != Seen::Gone)
-        .take(CONSIDERED)
         .collect();
     let mut nearest: Option<(usize, f64)> = None;
     for (at, seen) in &wide {
         match *seen {
-            Seen::Here(light) if Masthead::suits(light, dark) => {
-                return Some(Across {
-                    at: *at,
-                    chosen: true,
-                });
-            }
+            Seen::Here(light) if Masthead::suits(light, dark) => return chosen(*at),
             Seen::Here(light) => {
                 if nearest.is_none_or(|(_, was)| if dark { light < was } else { light > was }) {
                     nearest = Some((*at, light));
                 }
             }
-            Seen::Coming if patient => {
+            Seen::Coming if patient && held.is_none() => {
                 return Some(Across {
                     at: *at,
                     chosen: false,
@@ -263,8 +273,8 @@ pub fn across(
             Seen::Coming | Seen::Gone => {}
         }
     }
-    match nearest {
-        Some((at, _)) => Some(Across { at, chosen: true }),
+    match held.map(|(at, _)| at).or(nearest.map(|(at, _)| at)) {
+        Some(at) => chosen(at),
         None => wide.first().map(|(at, _)| Across {
             at: *at,
             chosen: false,
@@ -425,10 +435,10 @@ mod tests {
         let unknown = picture(3, None, Some(4000));
         let none = [tall.clone(), small, unknown];
         let here = |_| Seen::Here(0.0);
-        assert_eq!(across(&none, true, true, here), None);
+        assert_eq!(across(&none, true, true, None, here), None);
         let one = [tall, picture(4, Some(1.8), None)];
-        assert_eq!(across(&one, true, true, here), chosen(1));
-        assert_eq!(across(&one, true, true, |_| Seen::Gone), None);
+        assert_eq!(across(&one, true, true, None, here), chosen(1));
+        assert_eq!(across(&one, true, true, None, |_| Seen::Gone), None);
     }
 
     #[test]
@@ -439,15 +449,15 @@ mod tests {
         let of = |lights: [f64; 4]| move |id: i64| Seen::Here(lights[id as usize]);
         // The first that suits, not the darkest or the lightest.
         let mixed = of([0.4, 0.1, 0.02, 0.9]);
-        assert_eq!(across(&all, true, true, mixed), chosen(1));
-        assert_eq!(across(&all, false, true, mixed), chosen(0));
+        assert_eq!(across(&all, true, true, None, mixed), chosen(1));
+        assert_eq!(across(&all, false, true, None, mixed), chosen(0));
         // Where none does, the nearest to it.
         assert_eq!(
-            across(&all, true, true, of([0.6, 0.5, 0.3, 0.9])),
+            across(&all, true, true, None, of([0.6, 0.5, 0.3, 0.9])),
             chosen(2)
         );
         assert_eq!(
-            across(&all, false, true, of([0.01, 0.12, 0.05, 0.02])),
+            across(&all, false, true, None, of([0.01, 0.12, 0.05, 0.02])),
             chosen(1)
         );
     }
@@ -462,17 +472,57 @@ mod tests {
             1 => Seen::Coming,
             _ => Seen::Here(0.05),
         };
-        assert_eq!(across(&all, true, true, late), room(1));
-        assert_eq!(across(&all, true, false, late), chosen(2));
-        assert_eq!(across(&all, false, false, late), chosen(2));
+        assert_eq!(across(&all, true, true, None, late), room(1));
+        assert_eq!(across(&all, true, false, None, late), chosen(2));
+        assert_eq!(across(&all, false, false, None, late), chosen(2));
         // One that suits is taken whatever comes after it.
         let first = |id| match id {
             0 => Seen::Here(0.05),
             _ => Seen::Coming,
         };
-        assert_eq!(across(&all, true, true, first), chosen(0));
+        assert_eq!(across(&all, true, true, None, first), chosen(0));
         // With nothing to choose from yet the room is kept.
-        assert_eq!(across(&all, true, false, |_| Seen::Coming), room(0));
+        assert_eq!(across(&all, true, false, None, |_| Seen::Coming), room(0));
+    }
+
+    #[test]
+    fn the_picture_held_gives_way_only_to_one_that_suits() {
+        let all: Vec<Picture> = (0..3)
+            .map(|id| picture(id, Some(1.5), Some(2000)))
+            .collect();
+        let of = |lights: [f64; 3]| move |id: i64| Seen::Here(lights[id as usize]);
+        // One listed before it later on does not take its place.
+        let dark = of([0.02, 0.05, 0.9]);
+        assert_eq!(across(&all, true, true, Some(1), dark), chosen(1));
+        // One that does not suit holds it until one that does is here, and is
+        // not changed for one a little nearer.
+        let coming = |id| match id {
+            0 => Seen::Coming,
+            1 => Seen::Here(0.5),
+            _ => Seen::Here(0.9),
+        };
+        assert_eq!(across(&all, true, true, Some(2), coming), chosen(2));
+        let landed = of([0.02, 0.5, 0.9]);
+        assert_eq!(across(&all, true, false, Some(2), landed), chosen(0));
+        // One that is gone is no longer held.
+        let gone = |id| match id {
+            2 => Seen::Gone,
+            _ => Seen::Here(0.05),
+        };
+        assert_eq!(across(&all, true, true, Some(2), gone), chosen(0));
+    }
+
+    #[test]
+    fn failures_have_no_further_pictures_fetched() {
+        let all: Vec<Picture> = (0..40)
+            .map(|id| picture(id, Some(1.5), Some(2000)))
+            .collect();
+        let mut asked = 0;
+        let found = across(&all, true, true, None, |_| {
+            asked += 1;
+            Seen::Gone
+        });
+        assert_eq!((found, asked), (None, CONSIDERED));
     }
 
     #[test]

@@ -847,6 +847,11 @@ impl Render for Menu {
                 if in_ancestor || menu.submenus_hold(at, cx) {
                     return;
                 }
+                // It closes the menu and does nothing to what it lands on. The
+                // secondary button's goes on, to open the menu there.
+                if event.button == MouseButton::Left {
+                    cx.stop_propagation();
+                }
                 cx.emit(DismissEvent)
             }))
             .occlude()
@@ -1339,6 +1344,55 @@ mod tests {
         cx.simulate_click(verb.center(), Modifiers::default());
         cx.run_until_parked();
         assert_eq!(seen.get(), Some(false));
+    }
+
+    struct Beside {
+        pressed: Rc<Cell<usize>>,
+    }
+
+    impl Render for Beside {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let pressed = self.pressed.clone();
+            div()
+                .id("under")
+                .size_full()
+                .debug_selector(|| "under".into())
+                .on_click(move |_, _, _| pressed.set(pressed.get() + 1))
+                .koan_context_menu("page-menu", window, cx, |menu, window, cx| {
+                    menu.submenu("add to playlist", window, cx, |menu, _, _| {
+                        menu.item(MenuEntry::data("Morning").on_click(|_, _, _| {}))
+                    })
+                })
+        }
+    }
+
+    #[gpui::test]
+    fn a_press_beside_a_menu_only_closes_it(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let pressed = Rc::new(Cell::new(0));
+        let held = pressed.clone();
+        let (_, cx) = cx.add_window_view(move |_, _| Beside { pressed: held });
+        cx.run_until_parked();
+        let under = cx.debug_bounds("under").expect("drawn");
+        let (at, far) = (
+            under.origin + point(px(20.), px(20.)),
+            under.bottom_right() - point(px(20.), px(20.)),
+        );
+        for submenu in [false, true] {
+            pressed.set(0);
+            cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+            cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+            cx.run_until_parked();
+            if submenu {
+                cx.simulate_keystrokes("down right");
+                cx.run_until_parked();
+            }
+            cx.simulate_click(far, Modifiers::default());
+            cx.run_until_parked();
+            assert_eq!(pressed.get(), 0);
+            cx.simulate_click(far, Modifiers::default());
+            assert_eq!(pressed.get(), 1);
+        }
     }
 
     /// A playlist chosen with the pointer from "add to playlist" runs its
