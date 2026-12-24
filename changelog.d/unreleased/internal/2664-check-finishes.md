@@ -1,0 +1,1 @@
+- **`mise run check` finishes on a Mac.** The album grid benchmark ran as a test against an empty library and waited for sleeves that never came; it now runs under `cargo bench` alone.

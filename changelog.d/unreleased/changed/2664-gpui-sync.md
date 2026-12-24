@@ -1,0 +1,1 @@
+- **GPUI is synced with its main of 24 December.** A cached view inside one that is drawn again is reused rather than drawn once more, and on a Mac frames are readied off the main thread. A touch pan starts without a jump, and a hover style clears once a key is pressed.
