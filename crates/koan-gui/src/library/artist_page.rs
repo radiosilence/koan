@@ -1449,11 +1449,12 @@ impl Render for ArtistPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = &Paint::of(window, cx);
         // The picture across the page suits the appearance, which may change
-        // while it shows: one that suits the new one may yet have to come.
+        // while it shows: from those that are here, so that one goes straight
+        // to the next.
         if std::mem::replace(&mut self.dark, p.look.dark) != p.look.dark {
-            self.chosen = None;
-            self.patient = true;
-            self._choosing = None;
+            if self.chosen.take().is_some() {
+                self.patient = false;
+            }
             self.lead(cx);
         }
         let width = self.width.clone();

@@ -2,6 +2,12 @@
 //! bar, which is clear over it: whose page it is, before anything on it is
 //! read. The page's header stands at its foot, drawn light on a dark picture
 //! and dark on a light one.
+//!
+//! A picture that lands after the page is drawn comes up slowly, over the
+//! ground or over the one it takes the place of, and what stands on it turns
+//! light or dark once it is half way there. One that is here when the
+//! masthead is first drawn stands at once, so nothing fades in again as the
+//! page scrolls back to it.
 
 use std::sync::Arc;
 
@@ -12,10 +18,11 @@ use super::insets::{SHADE, SHADE_PAST, bar_on_picture, bar_width, picture_under_
 use super::page::head;
 use super::{
     Clear, CoverArt, FadeIn, OnPicture, PageHeader, ToolbarMetrics, Tooltip, accessible, bar_inset,
-    system_insets,
+    child, system_insets,
 };
-use crate::theme::Look;
 use crate::theme::accent::oklch::luminance;
+use crate::theme::tokens::Motion;
+use crate::theme::{KoanTheme, Look};
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -277,17 +284,85 @@ struct HeaderShade;
 impl RenderOnce for HeaderShade {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let ground = Look::of(window, cx).palette.bg.hsla();
-        div()
-            .absolute()
-            .top(-SHADE_PAST)
-            .bottom_0()
-            .left_0()
-            .right_0()
-            .bg(linear_gradient(
-                180.,
-                linear_color_stop(ground.opacity(0.), 0.),
-                linear_color_stop(ground.opacity(SHADE), 0.5),
-            ))
+        div().size_full().bg(linear_gradient(
+            180.,
+            linear_color_stop(ground.opacity(0.), 0.),
+            linear_color_stop(ground.opacity(SHADE), 0.5),
+        ))
+    }
+}
+
+/// What a masthead has drawn, by which what lands later arrives.
+struct Drawn {
+    /// The pictures that were here as it was first drawn, until another takes
+    /// their place.
+    stood: Vec<ImageId>,
+    /// None was, so the header's shade comes up with the first.
+    bare: bool,
+    now: Vec<Arc<RenderImage>>,
+    /// What the picture coming up takes the place of, under it until it is
+    /// whole.
+    before: Option<Arc<RenderImage>>,
+    /// Whether what stands on the picture is drawn for a dark one.
+    dark: Option<bool>,
+    /// A picture is less than half way up.
+    faint: bool,
+    _arriving: Option<Task<()>>,
+}
+
+impl Drawn {
+    fn new(images: &[Arc<RenderImage>], dark: Option<bool>) -> Self {
+        Self {
+            stood: images.iter().map(|image| image.id).collect(),
+            bare: dark.is_none(),
+            now: images.to_vec(),
+            before: None,
+            dark,
+            faint: false,
+            _arriving: None,
+        }
+    }
+
+    /// Takes what there is to draw now: `images`, the last over the others,
+    /// on which things are read as on a `dark` one, in a window that is
+    /// `window_dark`.
+    fn draw(
+        &mut self,
+        images: Vec<Arc<RenderImage>>,
+        dark: Option<bool>,
+        window_dark: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let held = |image: &Arc<RenderImage>| self.now.iter().any(|now| now.id == image.id);
+        if images.is_empty() {
+            (self.before, self.faint, self._arriving) = (None, false, None);
+        } else if !images.iter().any(held) && KoanTheme::motion_allowed(cx) {
+            self.stood.clear();
+            self.before = self.now.pop();
+            self.faint = true;
+            let clock = cx.background_executor().clone();
+            self._arriving = Some(cx.spawn(async move |this, cx| {
+                let half = || clock.timer(Motion::EMERGE / 2);
+                half().await;
+                this.update(cx, |this, cx| {
+                    this.faint = false;
+                    cx.notify();
+                })
+                .ok();
+                half().await;
+                this.update(cx, |this, cx| {
+                    if this.before.take().is_some() {
+                        cx.notify();
+                    }
+                })
+                .ok();
+            }));
+        }
+        self.now = images;
+        let turns = dark.is_some_and(|dark| dark != self.dark.unwrap_or(window_dark));
+        if !(turns && self.faint) {
+            self.dark = dark;
+        }
     }
 }
 
@@ -296,15 +371,14 @@ impl RenderOnce for Masthead {
         let look = Look::of(window, cx);
         let (room, tip) = (self.room, self.tip);
         let ground = look.palette.surface.hsla();
-        // With less transparency asked for the bar keeps its ground.
-        let under = (!look.opaque)
-            .then(|| {
-                self.layers.iter().rev().find_map(|art| match art {
-                    CoverArt::Image(image) => Some(image.clone()),
-                    _ => None,
-                })
+        let images: Vec<_> = self
+            .layers
+            .iter()
+            .filter_map(|art| match art {
+                CoverArt::Image(image) => Some(image.clone()),
+                _ => None,
             })
-            .flatten();
+            .collect();
         // The first to land decides, so the original landing over it changes
         // nothing.
         let dark = self
@@ -312,13 +386,30 @@ impl RenderOnce for Masthead {
             .iter()
             .find_map(|art| behind_header(art, room, ground.into(), &look))
             .map(|lightness| reads_dark(lightness, None));
-        let layers = self.layers.into_iter().enumerate().filter_map(|(ix, art)| {
+        let drawn = window.use_keyed_state(child(&self.id, "drawn"), cx, |_, _| {
+            Drawn::new(&images, dark)
+        });
+        drawn.update(cx, |drawn, cx| drawn.draw(images, dark, look.dark, cx));
+        let drawn = drawn.read(cx);
+        let (dark, bare, stood) = (drawn.dark, drawn.bare, drawn.stood.clone());
+        let before = drawn.before.clone();
+        // With less transparency asked for the bar keeps its ground.
+        let under = if look.opaque {
+            None
+        } else if drawn.faint {
+            before.clone()
+        } else {
+            drawn.now.last().cloned()
+        };
+        let layer = || div().absolute().inset_0();
+        let layers = self.layers.into_iter().filter_map(move |art| {
             Some(match art {
-                CoverArt::Image(image) => div()
-                    .absolute()
-                    .inset_0()
-                    .child(FadeIn::new(("masthead", ix), laid(image)).fill()),
-                CoverArt::Colour(colour) => div().absolute().inset_0().bg(colour),
+                CoverArt::Image(image) if stood.contains(&image.id) => layer().child(laid(image)),
+                CoverArt::Image(image) => {
+                    let id = ("masthead-picture", image.id.0);
+                    layer().child(FadeIn::new(id, laid(image)).fill().slowly())
+                }
+                CoverArt::Colour(colour) => layer().bg(colour),
                 CoverArt::Loading | CoverArt::Missing => return None,
             })
         });
@@ -327,6 +418,7 @@ impl RenderOnce for Masthead {
             .bg(ground)
             .cursor_pointer()
             .tooltip(move |window, cx| Tooltip::view(tip.clone(), window, cx))
+            .children(before.map(|image| layer().child(laid(image))))
             .children(layers)
             .children(under.map(|image| tells_bar(image, ground.into())))
             .on_click(self.on_click);
@@ -347,7 +439,20 @@ impl RenderOnce for Masthead {
                         .relative()
                         .w_full()
                         .flex_none()
-                        .children(dark.map(|_| HeaderShade))
+                        .children(dark.map(|_| {
+                            let shade = div()
+                                .absolute()
+                                .top(-SHADE_PAST)
+                                .bottom_0()
+                                .left_0()
+                                .right_0();
+                            if bare {
+                                let id = "masthead-shade";
+                                shade.child(FadeIn::new(id, HeaderShade).fill().slowly())
+                            } else {
+                                shade.child(HeaderShade)
+                            }
+                        }))
                         .child(head(header.on_picture(), &look).relative()),
                 )
             }))
@@ -436,7 +541,7 @@ mod tests {
     }
 
     struct Page {
-        picture: Arc<RenderImage>,
+        picture: CoverArt,
         dark: Rc<RefCell<Option<bool>>>,
         pressed: Rc<RefCell<Vec<&'static str>>>,
         tall: Pixels,
@@ -464,7 +569,7 @@ mod tests {
                 "whose",
                 move |_, _, _| picture.borrow_mut().push("picture"),
             )
-            .art(CoverArt::Image(self.picture.clone()))
+            .art(self.picture.clone())
             .header(header);
             div()
                 .size_full()
@@ -482,7 +587,7 @@ mod tests {
         let (page, cx) = cx.add_window_view(|window, cx| {
             crate::theme::pin_appearance(Some(false), window, cx);
             Page {
-                picture: plain(20),
+                picture: CoverArt::Image(plain(20)),
                 dark: Rc::clone(&dark),
                 pressed: Rc::clone(&pressed),
                 tall: px(20.0),
@@ -503,10 +608,12 @@ mod tests {
         assert_eq!(*pressed.borrow(), ["verb", "picture"]);
 
         page.update(cx, |page, cx| {
-            page.picture = plain(230);
+            page.picture = CoverArt::Image(plain(230));
             page.tall = px(400.0);
             cx.notify();
         });
+        cx.run_until_parked();
+        cx.executor().advance_clock(Motion::EMERGE);
         cx.run_until_parked();
         assert_eq!(*dark.borrow(), Some(false));
         let (bounds, verb) = (
@@ -514,5 +621,67 @@ mod tests {
             cx.debug_bounds("verb").unwrap(),
         );
         assert!(verb.top() > bounds.top() && verb.bottom() < bounds.bottom());
+    }
+
+    #[gpui::test]
+    fn what_stands_on_a_picture_turns_once_it_is_half_way_up(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let dark = Rc::default();
+        let (page, cx) = cx.add_window_view(|window, cx| {
+            crate::theme::pin_appearance(Some(false), window, cx);
+            Page {
+                picture: CoverArt::Loading,
+                dark: Rc::clone(&dark),
+                pressed: Rc::default(),
+                tall: px(20.0),
+            }
+        });
+        cx.run_until_parked();
+        assert_eq!(*dark.borrow(), Some(false));
+        // The first over the ground, then one over another.
+        for (shade, reads_dark) in [(20, true), (230, false)] {
+            page.update(cx, |page, cx| {
+                page.picture = CoverArt::Image(plain(shade));
+                cx.notify();
+            });
+            cx.run_until_parked();
+            assert_eq!(*dark.borrow(), Some(!reads_dark));
+            cx.executor().advance_clock(Motion::EMERGE / 2);
+            cx.run_until_parked();
+            assert_eq!(*dark.borrow(), Some(reads_dark));
+            cx.executor().advance_clock(Motion::EMERGE);
+            cx.run_until_parked();
+        }
+    }
+
+    #[gpui::test]
+    fn a_picture_stands_if_it_is_here_and_comes_up_over_another(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let [first, small, whole] = [20, 30, 40].map(plain);
+        let ids = |images: &[Arc<RenderImage>]| -> Vec<_> { images.iter().map(|i| i.id).collect() };
+        let drawn = cx.new(|_| Drawn::new(std::slice::from_ref(&first), Some(true)));
+        let mut draw = |images: &[Arc<RenderImage>]| {
+            drawn.update(cx, |drawn, cx| {
+                drawn.draw(images.to_vec(), Some(true), true, cx);
+            });
+            cx.run_until_parked();
+            drawn.read_with(cx, |drawn, _| {
+                let before = drawn.before.as_ref().map(|image| image.id);
+                (drawn.stood.clone(), before, drawn.faint)
+            })
+        };
+        let one = std::slice::from_ref(&first);
+        assert_eq!(draw(one), (ids(one), None, false));
+        let small_alone = [small.clone()];
+        assert_eq!(draw(&small_alone), (Vec::new(), Some(first.id), true));
+        // The same picture whole is no other picture.
+        assert_eq!(draw(&[small, whole]), (Vec::new(), Some(first.id), true));
+        cx.executor().advance_clock(Motion::EMERGE / 2);
+        cx.run_until_parked();
+        cx.executor().advance_clock(Motion::EMERGE / 2);
+        cx.run_until_parked();
+        drawn.read_with(cx, |drawn, _| {
+            assert!(drawn.before.is_none() && !drawn.faint);
+        });
     }
 }
