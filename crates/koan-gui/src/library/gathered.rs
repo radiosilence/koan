@@ -4,7 +4,7 @@
 //! and leads to where every item is from.
 
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use koan_core::gathered::{quotation, review_url, stars};
 use koan_kit::app::*;
@@ -282,12 +282,14 @@ pub fn across(
     }
 }
 
-/// `across`, or the room for it, `room` large. Opens the viewer.
+/// `across`, or the room for it, `room` large, on a page drawn without it until
+/// `found`. Opens the viewer.
 pub fn banner(
     all: &Rc<[Picture]>,
     Across { at, chosen }: Across,
     name: SharedString,
     room: Size<Pixels>,
+    found: Option<Instant>,
     cx: &mut App,
 ) -> Option<Masthead> {
     let picture = all.get(at)?;
@@ -301,12 +303,14 @@ pub fn banner(
         move |_, window, cx| {
             crate::artwork::show_pictures(all.clone(), at, name.clone(), window, cx)
         },
-    );
+    )
+    .found(found);
     if !chosen {
         return Some(banner);
     }
     Some(
         banner
+            .arriving(crate::pictures::just_landed(picture.id, cx))
             .art(crate::pictures::art(picture.id, false, cx))
             .art(crate::pictures::art(picture.id, true, cx)),
     )
