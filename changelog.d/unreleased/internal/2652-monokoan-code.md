@@ -1,0 +1,1 @@
+- **koan.rocks: the documentation's code has the colours of Monokoan.** They are those of the [theme for editors](https://github.com/radiosilence/monokoan-themes) built on kōan's palette: red keywords, mint functions, yellow strings, purple literals, cyan types and orange parameters.
