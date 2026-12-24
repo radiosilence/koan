@@ -1030,6 +1030,7 @@ pub trait KoanContextMenu: InteractiveElement + ParentElement + Sized {
                 });
             });
         if let Some((at, menu)) = shown {
+            let menu = super::OnPicture::off(menu);
             this = this.child(
                 deferred(
                     anchored()
@@ -1303,6 +1304,41 @@ mod tests {
                         })
                 })
         }
+    }
+
+    struct OnDark(Rc<Cell<Option<bool>>>);
+
+    impl Render for OnDark {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let seen = self.0.clone();
+            let verb = div()
+                .size(px(40.))
+                .debug_selector(|| "verb".into())
+                .koan_menu_on_press("more", window, cx, move |menu, _, _| {
+                    let seen = seen.clone();
+                    menu.control(move |window, cx| {
+                        seen.set(Some(Look::of(window, cx).dark));
+                        div().into_any_element()
+                    })
+                });
+            super::super::OnPicture::over(Some(true), verb)
+        }
+    }
+
+    #[gpui::test]
+    fn a_menu_opened_over_a_picture_suits_the_window(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let seen = Rc::new(Cell::new(None));
+        let held = seen.clone();
+        let (_, cx) = cx.add_window_view(move |window, cx| {
+            crate::theme::pin_appearance(Some(false), window, cx);
+            OnDark(held)
+        });
+        cx.run_until_parked();
+        let verb = cx.debug_bounds("verb").expect("drawn");
+        cx.simulate_click(verb.center(), Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(seen.get(), Some(false));
     }
 
     /// A playlist chosen with the pointer from "add to playlist" runs its
