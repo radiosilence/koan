@@ -230,7 +230,9 @@ fn fingered(e: &ScrollEvent, window: &mut Window, cx: &mut App) {
         turn(0, cx);
     }
     let width = f32::from(window.viewport_size().width).max(1.0);
-    let step = e.delta.pixel_delta(window.line_height());
+    let step = e
+        .delta
+        .pixel_delta(window.line_height(), window.viewport_size());
     let closes = artwork(cx).update(cx, |a, cx| {
         if e.touch_phase == TouchPhase::Started {
             a.finger = Some(Finger::default());
@@ -288,7 +290,9 @@ fn swiped(e: &ScrollEvent, window: &mut Window, cx: &mut App) {
     if !e.delta.precise() {
         return;
     }
-    let step = e.delta.pixel_delta(window.line_height());
+    let step = e
+        .delta
+        .pixel_delta(window.line_height(), window.viewport_size());
     let gone = artwork(cx).update(cx, |a, _| {
         let now = Instant::now();
         let under_way = a.swipe.take().filter(|s| {
@@ -500,17 +504,17 @@ mod tests {
         }
     }
 
-    fn opened(cx: &mut TestAppContext) -> &mut VisualTestContext {
+    fn opened(cx: &mut TestAppContext) -> VisualTestContext {
         cx.update(|cx| {
             koan_kit::theme::init(cx);
             crate::pictures::none_there([1, 2, 3], cx);
         });
-        let (_, cx) = cx.add_window_view(|_, _| Over);
+        let (_, mut cx) = cx.add_window_view(|_, _| Over);
         cx.update(|window, cx| {
             show_pictures([1, 2, 3].map(picture).into(), 0, "Low", window, cx);
             window.refresh();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         cx
     }
 
@@ -543,13 +547,13 @@ mod tests {
     }
 
     fn land(cx: &mut VisualTestContext) {
-        cx.executor().advance_clock(Duration::from_secs(2));
-        cx.run_until_parked();
+        cx.advance_clock(Duration::from_secs(2));
+        cx.run_until_parked_with_frame();
     }
 
     #[koan_kit::app::test::test]
     fn a_finger_turns_the_pictures(cx: &mut TestAppContext) {
-        let cx = opened(cx);
+        let cx = &mut opened(cx);
         swipe(-0.45, 0.0, cx);
         land(cx);
         assert_eq!(at(cx), Some(1), "to the left is on");
@@ -563,7 +567,7 @@ mod tests {
     /// going.
     #[koan_kit::app::test::test]
     fn two_quick_swipes_turn_two(cx: &mut TestAppContext) {
-        let cx = opened(cx);
+        let cx = &mut opened(cx);
         swipe(-0.45, 0.0, cx);
         swipe(-0.45, 0.0, cx);
         land(cx);
@@ -574,7 +578,7 @@ mod tests {
     /// however far it goes.
     #[koan_kit::app::test::test]
     fn a_long_trackpad_swipe_turns_one(cx: &mut TestAppContext) {
-        let cx = opened(cx);
+        let cx = &mut opened(cx);
         let size = cx.update(|window, _| window.viewport_size());
         let position = point(size.width / 2., size.height / 2.);
         for step in 0..10 {
@@ -595,7 +599,7 @@ mod tests {
 
     #[koan_kit::app::test::test]
     fn a_swipe_down_closes(cx: &mut TestAppContext) {
-        let cx = opened(cx);
+        let cx = &mut opened(cx);
         swipe(0.0, 0.4, cx);
         land(cx);
         assert_eq!(at(cx), None);

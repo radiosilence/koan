@@ -18,7 +18,8 @@ use koan_gui::{app, theme};
 use koan_kit::app::AppContext;
 use koan_runtime::KoanEngine;
 // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
-use koan_kit::raw::{HeadlessAppContext, px, size};
+use koan_kit::raw::TestBackgroundExecutorExt as _;
+use koan_kit::raw::{TestAppContext, px, size};
 
 const WIDTH: f32 = 900.0;
 const HEIGHT: f32 = 820.0;
@@ -42,30 +43,28 @@ fn main() -> Result<(), Box<dyn Error>> {
     let engine = futures::executor::block_on(KoanEngine::open(None))?;
 
     // geometry and colours computed at runtime, not chosen from the theme.
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        // geometry and colours computed at runtime, not chosen from the theme.
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         // GPUI's start-up and headless rendering, which only the app's entry and tools reach.
         theme::init(cx);
         app::install(&engine, cx);
     });
-    cx.allow_parking();
-    let settle = |cx: &mut HeadlessAppContext| {
+    cx.executor().allow_parking();
+    let settle = |cx: &mut TestAppContext| {
         for _ in 0..3 {
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             std::thread::sleep(Duration::from_millis(400));
         }
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     };
     settle(&mut cx);
 
-    let shoot = |cx: &mut HeadlessAppContext, tab: Tab, name: &str| -> Result<(), Box<dyn Error>> {
-        let window = cx.open_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
+    let shoot = |cx: &mut TestAppContext, tab: Tab, name: &str| -> Result<(), Box<dyn Error>> {
+        let window = cx.open_headless_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
             let view = cx.new(|cx| SettingsWindow::new(tab, window, cx));
             koan_kit::components::host(view, window, cx)
         })?;
@@ -74,7 +73,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         })?;
         settle(cx);
         cx.update_window(window.into(), |_, window, _| window.refresh())?;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let path = out.join(format!("settings-{name}.png"));
         koan_kit::rgba(cx.capture_screenshot(window.into())?).save(&path)?;
         println!("{}", path.display());

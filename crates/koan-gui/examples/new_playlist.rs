@@ -22,8 +22,9 @@ use koan_runtime::KoanEngine;
 use serde_json::Value;
 // GPUI's start-up, headless rendering and accessibility actions, which only
 // the app's entry and tools reach.
+use koan_kit::raw::TestBackgroundExecutorExt as _;
 use koan_kit::raw::accesskit::{Action, ActionData, ActionRequest, NodeId, TreeId};
-use koan_kit::raw::{AnyWindowHandle, HeadlessAppContext, px, size};
+use koan_kit::raw::{AnyWindowHandle, TestAppContext, px, size};
 
 type Result<T = ()> = std::result::Result<T, Box<dyn Error>>;
 
@@ -68,25 +69,24 @@ fn main() -> Result {
     }
     let before = futures::executor::block_on(engine.clone().playlists())?.len();
 
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
         theme::KoanTheme::set_touch(phone, cx);
         app::install(&engine, cx);
         koan_gui::library::bind_keys(cx);
     });
-    cx.allow_parking();
+    cx.executor().allow_parking();
 
     let (w, h) = if phone { (402., 874.) } else { (1180., 760.) };
     let mut touch = None;
     let mut desk = None;
     let window: AnyWindowHandle = cx
-        .open_window(size(px(w), px(h)), |window, cx| {
+        .open_headless_window(size(px(w), px(h)), |window, cx| {
             if phone {
                 let made = cx.new(|cx| TouchShell::new(window, cx));
                 touch = Some(made.clone());
@@ -177,16 +177,16 @@ fn main() -> Result {
 }
 
 struct Ui {
-    cx: HeadlessAppContext,
+    cx: TestAppContext,
     window: AnyWindowHandle,
 }
 
 impl Ui {
     fn frame(&mut self) -> Result {
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
         self.cx
             .update_window(self.window, |_, window, cx| window.draw(cx).clear(cx))?;
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
         Ok(())
     }
 

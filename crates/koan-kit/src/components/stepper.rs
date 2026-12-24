@@ -277,7 +277,7 @@ mod tests {
         cx: &mut TestAppContext,
         value: Rc<Cell<i64>>,
         refused: Rc<Cell<bool>>,
-    ) -> &mut VisualTestContext {
+    ) -> VisualTestContext {
         let (_, cx) = stage(cx, move |_, _| {
             let (value, refused) = (value.clone(), refused.clone());
             vec![
@@ -317,7 +317,7 @@ mod tests {
 
     #[gpui::test]
     fn a_spin_button_says_its_value_range_and_step(cx: &mut TestAppContext) {
-        let cx = steppers(cx, Rc::new(Cell::new(3)), Rc::default());
+        let cx = &mut steppers(cx, Rc::new(Cell::new(3)), Rc::default());
         let (_, rate) = node(cx, "rate");
         assert_eq!(rate["role"], "SpinButton");
         assert_eq!(rate["numeric_value"], 3.0);
@@ -330,7 +330,7 @@ mod tests {
     #[gpui::test]
     fn more_steps_up_and_stops_at_the_top(cx: &mut TestAppContext) {
         let value = Rc::new(Cell::new(5));
-        let cx = steppers(cx, value.clone(), Rc::default());
+        let cx = &mut steppers(cx, value.clone(), Rc::default());
         more(cx, "rate");
         assert_eq!(value.get(), 7);
         redraw(cx);
@@ -345,7 +345,7 @@ mod tests {
     #[gpui::test]
     fn a_screen_reader_steps_it_within_the_range(cx: &mut TestAppContext) {
         let value = Rc::new(Cell::new(2));
-        let cx = steppers(cx, value.clone(), Rc::default());
+        let cx = &mut steppers(cx, value.clone(), Rc::default());
         act(cx, "rate", Action::Decrement);
         assert_eq!(value.get(), 1, "clamped to the bottom");
         redraw(cx);
@@ -356,7 +356,7 @@ mod tests {
     #[gpui::test]
     fn a_disabled_stepper_refuses_input_and_says_so(cx: &mut TestAppContext) {
         let refused = Rc::new(Cell::new(false));
-        let cx = steppers(cx, Rc::new(Cell::new(3)), refused.clone());
+        let cx = &mut steppers(cx, Rc::new(Cell::new(3)), refused.clone());
         more(cx, "workers");
         act(cx, "workers", Action::Increment);
         assert!(!refused.get(), "a disabled stepper changed");

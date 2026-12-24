@@ -110,9 +110,9 @@ mod tests {
         }
     }
 
-    fn page(inside: usize, cx: &mut TestAppContext) -> (Entity<Page>, &mut VisualTestContext) {
+    fn page(inside: usize, cx: &mut TestAppContext) -> (Entity<Page>, VisualTestContext) {
         cx.update(crate::theme::init);
-        let (root, cx) = cx.add_window_view(|_, cx| {
+        let (root, mut cx) = cx.add_window_view(|_, cx| {
             let page = cx.new(|cx| Page {
                 // More stops outside than a walk of the window would pass
                 // in a hundred steps.
@@ -124,11 +124,11 @@ mod tests {
             });
             Root::new(page)
         });
-        let page = root.read_with(cx, |root, _| {
+        let page = root.read_with(&cx, |root, _| {
             root.view.clone().downcast::<Page>().expect("the page")
         });
         cx.update(|window, _| window.activate_window());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         (page, cx)
     }
 
@@ -136,10 +136,10 @@ mod tests {
     /// those outside it.
     #[gpui::test]
     fn tab_wraps_inside_a_trap(cx: &mut TestAppContext) {
-        let (page, cx) = page(2, cx);
+        let (page, ref mut cx) = page(2, cx);
         let (inside, trap) = page.read_with(cx, |p, _| (p.inside.clone(), p.trap.clone()));
         cx.update(|window, cx| window.focus(&inside[1], cx));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let focused = |cx: &mut VisualTestContext| cx.update(|window, cx| window.focused(cx));
         cx.dispatch_action(Tab);
         assert_eq!(
@@ -159,10 +159,10 @@ mod tests {
     /// A trap with no control of its own keeps the keyboard itself.
     #[gpui::test]
     fn a_trap_with_no_controls_keeps_the_keyboard(cx: &mut TestAppContext) {
-        let (page, cx) = page(0, cx);
+        let (page, ref mut cx) = page(0, cx);
         let trap = page.read_with(cx, |p, _| p.trap.clone());
         cx.update(|window, cx| window.focus(&trap, cx));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         cx.dispatch_action(Tab);
         assert_eq!(cx.update(|window, cx| window.focused(cx)), Some(trap));
     }

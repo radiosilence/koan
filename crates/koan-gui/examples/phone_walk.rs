@@ -25,9 +25,10 @@ use koan_kit::app::{AppContext, Entity, Modifiers, ScrollEvent};
 use koan_runtime::KoanEngine;
 // GPUI's start-up, headless rendering and synthetic input, which only the
 // app's entry and tools reach.
+use koan_kit::raw::TestBackgroundExecutorExt as _;
 use koan_kit::raw::{
-    AnyWindowHandle, HeadlessAppContext, PlatformInput, ScrollDelta, ScrollSource, TouchPhase,
-    point, px, size,
+    AnyWindowHandle, PlatformInput, ScrollDelta, ScrollSource, TestAppContext, TouchPhase, point,
+    px, size,
 };
 
 /// An iPhone 17 Pro, in points.
@@ -112,12 +113,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let engine = futures::executor::block_on(KoanEngine::open(None))?;
     let steps = prepare(&engine)?;
 
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
         theme::KoanTheme::set_touch(true, cx);
@@ -128,7 +128,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     });
 
     let mut shell = None;
-    let window = cx.open_window(size(px(width()), px(height())), |window, cx| {
+    let window = cx.open_headless_window(size(px(width()), px(height())), |window, cx| {
         let made = cx.new(|cx| TouchShell::new(window, cx));
         shell = Some(made.clone());
         let root = cx.new(|cx| WindowRoot::new(made, window, cx));
@@ -136,7 +136,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     })?;
     let window: AnyWindowHandle = window.into();
     let shell: Entity<TouchShell> = shell.ok_or("the shell was not made")?;
-    cx.allow_parking();
+    cx.executor().allow_parking();
     settle(&mut cx, window)?;
 
     for (name, step) in steps {
@@ -391,7 +391,7 @@ fn prepare(engine: &std::sync::Arc<KoanEngine>) -> Result<Vec<(String, Step)>, B
 /// Stands on `route` in a tablet's window, then narrows the window past the
 /// point where the layout becomes a phone's and widens it again.
 fn across(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     shell: &Entity<TouchShell>,
     route: Route,
@@ -415,11 +415,11 @@ fn across(
 }
 
 /// Goes from the library to `route`, swipes it part way back for a picture
-/// of the page under it uncovered, lets go, and counts the frames the
-/// window is asked for while the release settles: none, since the GPU
+/// of the page under it uncovered, lets go, and counts the frames
+/// drawn while the release settles: none, since the GPU
 /// moves the pages, until the move lands and the page under is laid out.
 fn swipe_back(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     shell: &Entity<TouchShell>,
     route: Route,
@@ -430,7 +430,7 @@ fn swipe_back(
     settle(cx, window)?;
     cx.update(|cx| shell.update(cx, |s, cx| s.show(route, cx)));
     settle(cx, window)?;
-    let gesture = |cx: &mut HeadlessAppContext, phase, progress| {
+    let gesture = |cx: &mut TestAppContext, phase, progress| {
         cx.update_window(window, |_, window, cx| {
             window.dispatch_event(
                 PlatformInput::BackGesture(BackGestureEvent {
@@ -448,7 +448,7 @@ fn swipe_back(
         cx.update_window(window, |_, window, cx| {
             theme::pin_appearance(Some(dark), window, cx)
         })?;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let file = out.join(format!(
             "phone-swipe-back-{}.png",
             if dark { "dark" } else { "light" }
@@ -456,7 +456,7 @@ fn swipe_back(
         koan_kit::rgba(cx.capture_screenshot(window)?).save(&file)?;
     }
     gesture(cx, BackGesturePhase::Committed, 0.45)?;
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.capture_screenshot(window)?;
     // The settle runs a quarter of a second; ask for frames a little past
     // its end, at a display's rate, as a frame loop would.
@@ -464,25 +464,25 @@ fn swipe_back(
     // step it, and the settle's landing timer fires on it.
     // The release hands the GPU its curve in a frame or two; after that,
     // through the middle of the settle, nothing may be drawn.
-    let mut asked = 0;
+    let mut drawn = 0;
     let mut start = 0;
     for step in 0..25 {
-        cx.advance_clock(Duration::from_millis(8));
-        let frames = cx.update_window(window, |_, window, cx| window.simulate_next_frame(cx))?;
+        let before = cx.update_window(window, |_, window, _| window.frame_number())?;
+        tick(cx, Duration::from_millis(8));
+        let after = cx.update_window(window, |_, window, _| window.frame_number())?;
         if step < 4 {
-            start += frames;
+            start += after - before;
         } else {
-            asked += frames;
+            drawn += after - before;
         }
-        cx.run_until_parked();
     }
     println!("swipe back: {start} frames to hand the GPU its curve");
     cx.advance_clock(Duration::from_millis(150));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let landed = cx.update(|cx| shell.read(cx).route(cx));
-    println!("swipe back: {asked} frames asked for mid-settle; landed on {landed:?}");
-    if asked > 0 {
-        return Err(format!("the swipe back's settle asked for {asked} frames").into());
+    println!("swipe back: {drawn} frames drawn mid-settle; landed on {landed:?}");
+    if drawn > 0 {
+        return Err(format!("the swipe back's settle drew {drawn} frames").into());
     }
     if landed != Route::Library {
         return Err(format!("the swipe back landed on {landed:?}").into());
@@ -493,12 +493,12 @@ fn swipe_back(
 /// Swipes the row in the middle of the queue toward the leading edge, each
 /// way a finger's movement can be split over its steps, and counts the queue.
 fn swipe_rows(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     shell: &Entity<TouchShell>,
 ) -> Result<(), Box<dyn Error>> {
     use TouchPhase::{Cancelled, Ended, Moved, Started};
-    let held = |cx: &mut HeadlessAppContext| {
+    let held = |cx: &mut TestAppContext| {
         cx.update(|cx| {
             let queue = cx.global::<koan_gui::mirror::Mirror>().queue.clone();
             queue.read(cx).items.len()
@@ -544,7 +544,7 @@ fn swipe_rows(
                     cx,
                 );
             })?;
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         cx.advance_clock(Duration::from_secs(1));
         settle(cx, window)?;
@@ -561,7 +561,7 @@ fn swipe_rows(
 /// Lifts a row of `route` with a finger, carries it to the foot of the
 /// screen and holds it there, then brings it back up and lets go.
 fn carry_row(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     shell: &Entity<TouchShell>,
     engine: &std::sync::Arc<KoanEngine>,
@@ -575,7 +575,7 @@ fn carry_row(
         Route::Playlist(id) => Some(id),
         _ => None,
     };
-    let order = |cx: &mut HeadlessAppContext| -> Result<Vec<i64>, Box<dyn Error>> {
+    let order = |cx: &mut TestAppContext| -> Result<Vec<i64>, Box<dyn Error>> {
         Ok(match playlist {
             Some(id) => futures::executor::block_on(engine.clone().playlist_tracks(id))?
                 .iter()
@@ -595,7 +595,7 @@ fn carry_row(
     cx.update(|cx| shell.update(cx, |s, cx| s.show(route, cx)));
     settle(cx, window)?;
     let before = order(cx)?;
-    let touch = |cx: &mut HeadlessAppContext, phase, y: f32| {
+    let touch = |cx: &mut TestAppContext, phase, y: f32| {
         cx.update_window(window, |_, window, cx| {
             window.dispatch_event(
                 PlatformInput::Touch(TouchEvent {
@@ -607,14 +607,14 @@ fn carry_row(
                 cx,
             );
         })?;
-        cx.run_until_parked();
+        tick(cx, FRAME);
         Ok::<_, Box<dyn Error>>(())
     };
     // On a row, below a playlist's header and clear of the foot.
     let row = height() * 0.65;
     touch(cx, TouchPhase::Started, row)?;
     cx.advance_clock(Duration::from_millis(600));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     touch(cx, TouchPhase::Moved, row + 20.0)?;
     if !cx.update(|cx| cx.has_active_drag()) {
         return Err(format!("{name}: no song was lifted").into());
@@ -622,11 +622,7 @@ fn carry_row(
     touch(cx, TouchPhase::Moved, height() - 40.0)?;
     let mut asked = 0;
     for _ in 0..90 {
-        cx.advance_clock(FRAME);
-        cx.update_window(window, |_, window, cx| {
-            asked += usize::from(window.simulate_next_frame(cx) > 0);
-        })?;
-        cx.run_until_parked();
+        asked += usize::from(tick(cx, FRAME));
     }
     koan_kit::rgba(cx.capture_screenshot(window)?).save(out.join(format!("phone-{name}.png")))?;
     // Let go where it is held, over the shell's foot.
@@ -651,7 +647,7 @@ fn carry_row(
 /// Pulls `route` down past its top with motion on and lets go, printing what
 /// each step costs the main thread and what composing each present costs.
 fn pull(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     shell: &Entity<TouchShell>,
     route: Route,
@@ -665,7 +661,7 @@ fn pull(
         shell.update(cx, |s, cx| s.show(route, cx));
     });
     settle(cx, window)?;
-    let step = |cx: &mut HeadlessAppContext, touch: Option<(TouchPhase, f32)>, at| {
+    let step = |cx: &mut TestAppContext, touch: Option<(TouchPhase, f32)>, at| {
         std::thread::sleep(FRAME);
         cx.advance_clock(FRAME);
         let began = Instant::now();
@@ -682,8 +678,8 @@ fn pull(
                     cx,
                 );
             }
-            window.simulate_next_frame(cx);
         })?;
+        cx.run_frame();
         cx.run_until_parked();
         let main = began.elapsed();
         let began = Instant::now();
@@ -719,7 +715,7 @@ fn pull(
 /// screen above the pulled page is the page under it, and the frame after
 /// Now Playing is let go is the frame before.
 fn swipe_close(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     shell: &Entity<TouchShell>,
     out: &std::path::Path,
@@ -740,7 +736,7 @@ fn swipe_close(
     })?;
     // Up, and its rise over.
     settle(cx, window)?;
-    let touch = |cx: &mut HeadlessAppContext, phase, y: f32, at: Instant| {
+    let touch = |cx: &mut TestAppContext, phase, y: f32, at: Instant| {
         cx.update_window(window, |_, window, cx| {
             window.dispatch_event(
                 PlatformInput::Touch(TouchEvent {
@@ -755,11 +751,9 @@ fn swipe_close(
         })
     };
     // A frame of the display: its time passing, then the picture.
-    let frame = |cx: &mut HeadlessAppContext| -> Result<_, Box<dyn Error>> {
+    let frame = |cx: &mut TestAppContext| -> Result<_, Box<dyn Error>> {
         std::thread::sleep(FRAME);
-        cx.advance_clock(FRAME);
-        cx.update_window(window, |_, window, cx| window.simulate_next_frame(cx))?;
-        cx.run_until_parked();
+        tick(cx, FRAME);
         let open = cx.update(|cx| shell.read(cx).now_playing_open());
         Ok((open, koan_kit::rgba(cx.capture_screenshot(window)?)))
     };
@@ -829,11 +823,7 @@ const TO_END: f32 = 1_000_000.0;
 
 /// Scrolls what is at the screen's middle down by `by` points, as a drag
 /// would.
-fn scroll(
-    cx: &mut HeadlessAppContext,
-    window: AnyWindowHandle,
-    by: f32,
-) -> Result<(), Box<dyn Error>> {
+fn scroll(cx: &mut TestAppContext, window: AnyWindowHandle, by: f32) -> Result<(), Box<dyn Error>> {
     cx.update_window(window, |_, window, cx| {
         window.dispatch_event(
             PlatformInput::Scroll(ScrollEvent {
@@ -849,13 +839,22 @@ fn scroll(
     Ok(())
 }
 
+/// The display's next frame, `after` on the harness's clock. Whether the
+/// window wanted one.
+fn tick(cx: &mut TestAppContext, after: Duration) -> bool {
+    cx.advance_clock(after);
+    let wanted = cx.run_frame();
+    cx.run_until_parked();
+    wanted
+}
+
 /// Lets what arrives from the background land: rows, covers, the accent.
-fn settle(cx: &mut HeadlessAppContext, window: AnyWindowHandle) -> Result<(), Box<dyn Error>> {
+fn settle(cx: &mut TestAppContext, window: AnyWindowHandle) -> Result<(), Box<dyn Error>> {
     for _ in 0..3 {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         std::thread::sleep(Duration::from_millis(400));
         cx.update_window(window, |_, window, _| window.refresh())?;
     }
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     Ok(())
 }

@@ -469,7 +469,7 @@ impl ServerPane {
                                 let entity = entity.clone();
                                 move |_, window, cx| {
                                     let pasted = cx
-                                        .read_from_clipboard()
+                                        .read_clipboard(ClipboardKind::Standard)
                                         .and_then(|item| item.text())
                                         .unwrap_or_default();
                                     entity.update(cx, |pane, cx| {

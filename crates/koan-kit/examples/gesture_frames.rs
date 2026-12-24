@@ -81,23 +81,22 @@ fn main() -> Result<(), Box<dyn Error>> {
     let out = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "target/gesture-frames.png".into());
-    let text_system = gpui_platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        Arc::new(theme::icons::Assets),
-        gpui_platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .with_assets(Arc::new(theme::icons::Assets))
+        .with_renderer_factory(gpui_platform::current_headless_renderer)
+        .build();
     cx.update(theme::init);
     let cell = theme::icons::side(POINTS) + SPILL * 2.0;
     let width = MOMENTS.len() as f32 * cell + 32.0;
     let height = ROWS.len() as f32 * cell + 32.0;
     let window: AnyWindowHandle = cx
-        .open_window(size(px(width), px(height)), |_, cx| cx.new(|_| Frames))?
+        .open_headless_window(size(px(width), px(height)), |_, cx| cx.new(|_| Frames))?
         .into();
-    cx.allow_parking();
-    cx.run_until_parked();
+    cx.executor().allow_parking();
+    cx.run_until_parked_with_frame();
     cx.update_window(window, |_, window, _| window.refresh())?;
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let shot = koan_kit::rgba(cx.capture_screenshot(window)?);
     shot.save(&out)?;
     println!("{out}");

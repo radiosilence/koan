@@ -158,7 +158,7 @@ mod tests {
     use super::*;
     use crate::components::testing::{act, bounds, click_at, node, redraw, stage, tree};
 
-    fn looks(cx: &mut TestAppContext, chosen: Rc<Cell<usize>>) -> &mut VisualTestContext {
+    fn looks(cx: &mut TestAppContext, chosen: Rc<Cell<usize>>) -> VisualTestContext {
         let (_, cx) = stage(cx, move |_, _| {
             let chosen = chosen.clone();
             vec![(
@@ -173,7 +173,7 @@ mod tests {
 
     #[gpui::test]
     fn a_radio_group_of_options_one_toggled(cx: &mut TestAppContext) {
-        let cx = looks(cx, Rc::new(Cell::new(1)));
+        let cx = &mut looks(cx, Rc::new(Cell::new(1)));
         assert!(tree(cx).to_string().contains("RadioGroup"));
         for (name, at, on) in [
             ("kōan", 0, "False"),
@@ -192,7 +192,7 @@ mod tests {
     #[gpui::test]
     fn a_click_chooses_an_option(cx: &mut TestAppContext) {
         let chosen = Rc::new(Cell::new(0));
-        let cx = looks(cx, chosen.clone());
+        let cx = &mut looks(cx, chosen.clone());
         let b = bounds(cx, "look");
         click_at(cx, point(b.right() - gpui::px(4.), b.center().y));
         assert_eq!(chosen.get(), 2);
@@ -205,7 +205,7 @@ mod tests {
     #[gpui::test]
     fn arrows_move_the_choice_and_stop_at_the_ends(cx: &mut TestAppContext) {
         let chosen = Rc::new(Cell::new(0));
-        let cx = looks(cx, chosen.clone());
+        let cx = &mut looks(cx, chosen.clone());
         cx.update(|window, cx| window.focus_next(cx));
         cx.simulate_keystrokes("left");
         assert_eq!(chosen.get(), 0, "moved before the first");

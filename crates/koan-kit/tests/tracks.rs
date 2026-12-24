@@ -389,7 +389,7 @@ fn reduce_motion_stands_a_decorative_quad_at_its_ends(cx: &mut TestAppContext) {
     );
     let shown = animated.clone();
     cx.add_window(|_, _| Quad(shown));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(
         animated.track(0).length,
         0.0,

@@ -1165,7 +1165,9 @@ impl QueueView {
                 if event.source != ScrollSource::Touch {
                     return;
                 }
-                let delta = event.delta.pixel_delta(Pixels::from(16.));
+                let delta = event
+                    .delta
+                    .pixel_delta(Pixels::from(16.), window.viewport_size());
                 match event.touch_phase {
                     koan_kit::app::platform::TouchPhase::Started => {
                         this.swipe_pending = None;

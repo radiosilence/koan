@@ -66,7 +66,7 @@ dependencies = [
  "accesskit_atspi_common",
  "async-channel",
  "async-executor",
- "async-task",
+ "async-task 4.8.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "atspi",
  "futures-lite",
  "futures-util",
@@ -536,7 +536,7 @@ version = "1.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f426a31126c735126297bc5ea7a521263c9faff4f63ca415267ee625651c4f37"
 dependencies = [
- "async-task",
+ "async-task 4.8.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "concurrent-queue",
  "fastrand",
  "futures-lite",
@@ -687,7 +687,7 @@ dependencies = [
  "async-io",
  "async-lock",
  "async-signal",
- "async-task",
+ "async-task 4.8.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "blocking",
  "cfg-if",
  "event-listener",
@@ -751,6 +751,11 @@ name = "async-task"
 version = "4.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73fde82d895a41b0f864a3657264424d9804474e343edc5ca2a4a804218736"
+
+[[package]]
+name = "async-task"
+version = "4.8.0"
+source = "git+https://github.com/Veykril/async-task?rev=e91a66cfe9fbdbebe189d86a30d7957cececdc71#e91a66cfe9fbdbebe189d86a30d7957cececdc71"
 
 [[package]]
 name = "async-trait"
@@ -1223,7 +1228,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a70e4329df6cb94385eed412ec92375c3cdd8a6e502493d1229b6414e4036dfa"
 dependencies = [
  "async-channel",
- "async-task",
+ "async-task 4.8.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "futures-io",
  "futures-lite",
  "piper",
@@ -2934,17 +2939,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ce81f49ae8a0482e4c55ea62ebbd7e5a686af544c00b9d090bba3ff9be97b3d"
 
 [[package]]
-name = "flume"
-version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e139bc46ca777eb5efaf62df0ab8cc5fd400866427e56c68b22e414e53bd3be"
-dependencies = [
- "futures-core",
- "futures-sink",
- "spin 0.9.9",
-]
-
-[[package]]
 name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3328,14 +3322,14 @@ dependencies = [
 [[package]]
 name = "gpui-koan"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "accesskit",
  "anyhow",
  "async-channel",
- "async-task",
  "backtrace",
  "bitflags 2.13.2",
+ "blocking",
  "criterion",
  "derive_more",
  "env_logger",
@@ -3351,6 +3345,7 @@ dependencies = [
  "gpui_refineable",
  "gpui_scheduler",
  "gpui_sum_tree",
+ "hashlink",
  "hdrhistogram",
  "heapless 0.9.4",
  "icu_segmenter",
@@ -3365,7 +3360,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-video",
  "parking",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "pin-project",
  "pollster 1.0.3",
  "postage",
@@ -3391,25 +3386,21 @@ dependencies = [
  "usvg",
  "uuid",
  "waker-fn",
- "web-time",
  "windows 0.62.2",
 ]
 
 [[package]]
 name = "gpui-koan-apple"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "anyhow",
- "async-task",
  "block2 0.6.2",
- "cbindgen",
  "core-foundation",
  "core-foundation-sys",
  "core-graphics 0.24.0",
  "core-text",
  "dispatch2",
- "etagere",
  "futures",
  "gpui-koan",
  "gpui-koan-util",
@@ -3418,14 +3409,11 @@ dependencies = [
  "mach2 0.8.1",
  "objc2 0.6.5",
  "objc2-core-foundation",
- "objc2-core-graphics",
  "objc2-core-text",
- "objc2-core-video",
  "objc2-foundation 0.3.2",
- "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "objc2-security",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "pathfinder_geometry",
  "smallvec",
  "thiserror 2.0.24",
@@ -3435,7 +3423,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-d3d11"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "anyhow",
  "etagere",
@@ -3444,20 +3432,20 @@ dependencies = [
  "gpui-koan-util",
  "itertools 0.14.0",
  "log",
- "parking_lot 0.12.5",
  "windows 0.62.2",
 ]
 
 [[package]]
 name = "gpui-koan-ios"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
  "futures",
  "gpui-koan",
  "gpui-koan-apple",
+ "gpui-koan-metal",
  "libc",
  "log",
  "objc2 0.6.5",
@@ -3466,7 +3454,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "objc2-ui-kit",
  "objc2-uniform-type-identifiers",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "raw-window-handle",
  "uuid",
 ]
@@ -3474,7 +3462,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-linux"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -3497,7 +3485,7 @@ dependencies = [
  "notify-rust",
  "oo7",
  "open",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "raw-window-handle",
  "smallvec",
  "url",
@@ -3516,7 +3504,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-macos"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -3531,19 +3519,20 @@ dependencies = [
  "futures",
  "gpui-koan",
  "gpui-koan-apple",
+ "gpui-koan-metal",
  "gpui-koan-util",
  "gpui_scheduler",
- "itertools 0.14.0",
  "log",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-graphics",
  "objc2-core-video",
  "objc2-foundation 0.3.2",
+ "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "objc2-uniform-type-identifiers",
  "objc2-user-notifications",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "raw-window-handle",
  "semver",
  "serde_json",
@@ -3555,7 +3544,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-macros"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "heck",
  "proc-macro2",
@@ -3564,9 +3553,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpui-koan-metal"
+version = "0.3.0"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
+dependencies = [
+ "anyhow",
+ "block2 0.6.2",
+ "cbindgen",
+ "dispatch2",
+ "etagere",
+ "gpui-koan",
+ "log",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-video",
+ "objc2-foundation 0.3.2",
+ "objc2-metal 0.3.2",
+ "objc2-quartz-core 0.3.2",
+ "parking_lot 0.13.0",
+]
+
+[[package]]
 name = "gpui-koan-platform"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -3582,7 +3593,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-shared-string"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "schemars",
  "serde",
@@ -3592,7 +3603,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-util"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "anyhow",
  "log",
@@ -3603,7 +3614,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-web"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3613,10 +3624,9 @@ dependencies = [
  "gpui-koan-util",
  "gpui-koan-wgpu",
  "gpui_http_client",
- "gpui_scheduler",
  "js-sys",
  "log",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "raw-window-handle",
  "smallvec",
  "unicode-properties",
@@ -3633,7 +3643,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-wgpu"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -3644,7 +3654,7 @@ dependencies = [
  "itertools 0.14.0",
  "js-sys",
  "log",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "profiling",
  "raw-window-handle",
  "smallvec",
@@ -3660,7 +3670,7 @@ dependencies = [
 [[package]]
 name = "gpui-koan-windows"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -3674,9 +3684,10 @@ dependencies = [
  "gpui_scheduler",
  "itertools 0.14.0",
  "log",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "rand 0.9.5",
  "raw-window-handle",
+ "serde_json",
  "smallvec",
  "unicode-bidi",
  "uuid",
@@ -3689,7 +3700,7 @@ dependencies = [
 [[package]]
 name = "gpui_bench_metrics"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "anyhow",
  "criterion",
@@ -3701,7 +3712,7 @@ dependencies = [
 [[package]]
 name = "gpui_derive_refineable"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3711,7 +3722,7 @@ dependencies = [
 [[package]]
 name = "gpui_http_client"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "anyhow",
  "bytes",
@@ -3719,17 +3730,16 @@ dependencies = [
  "http",
  "http-body",
  "log",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "serde",
  "serde_json",
- "serde_urlencoded",
  "url",
 ]
 
 [[package]]
 name = "gpui_refineable"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "gpui_derive_refineable",
 ]
@@ -3737,22 +3747,23 @@ dependencies = [
 [[package]]
 name = "gpui_scheduler"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
- "async-task",
+ "async-task 4.8.0 (git+https://github.com/Veykril/async-task?rev=e91a66cfe9fbdbebe189d86a30d7957cececdc71)",
  "backtrace",
- "flume",
+ "blocking",
  "futures",
- "parking_lot 0.12.5",
+ "indexmap",
+ "parking_lot 0.13.0",
  "rand 0.9.5",
- "wasm_thread",
+ "spin 0.10.1",
  "web-time",
 ]
 
 [[package]]
 name = "gpui_sum_tree"
 version = "0.3.0"
-source = "git+https://github.com/radiosilence/gpui?rev=f193f088cf5de2a7891cb4612d42c2b06b9314af#f193f088cf5de2a7891cb4612d42c2b06b9314af"
+source = "git+https://github.com/radiosilence/gpui?rev=8c3fe1fda433b39b3191ca5b1165521d0d60fa52#8c3fe1fda433b39b3191ca5b1165521d0d60fa52"
 dependencies = [
  "heapless 0.9.4",
  "rayon",
@@ -9129,9 +9140,6 @@ name = "spin"
 version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
-dependencies = [
- "lock_api 0.4.14",
-]
 
 [[package]]
 name = "spin"
@@ -11847,7 +11855,7 @@ dependencies = [
  "async-lock",
  "async-process",
  "async-recursion",
- "async-task",
+ "async-task 4.8.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "async-trait",
  "blocking",
  "enumflags2",

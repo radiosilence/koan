@@ -7,9 +7,9 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Bounds, ClipboardItem, Context, EntityId, EntityInputHandler, EventEmitter, FocusHandle,
-    Focusable, Font, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    ShapedLine, SharedString, Subscription, Task, UTF16Selection, Window, point, px,
+    App, Bounds, ClipboardItem, ClipboardKind, Context, EntityId, EntityInputHandler, EventEmitter,
+    FocusHandle, Focusable, Font, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, Point, ShapedLine, SharedString, Subscription, Task, UTF16Selection, Window, point, px,
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
@@ -1007,23 +1007,28 @@ impl FieldState {
         if self.masked || self.selected.is_empty() {
             return;
         }
-        cx.write_to_clipboard(ClipboardItem::new_string(
-            self.text[self.selected.clone()].to_string(),
-        ));
+        cx.write_clipboard(
+            ClipboardKind::Standard,
+            ClipboardItem::new_string(self.text[self.selected.clone()].to_string()),
+        );
     }
 
     pub(super) fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
         if self.masked || self.selected.is_empty() {
             return;
         }
-        cx.write_to_clipboard(ClipboardItem::new_string(
-            self.text[self.selected.clone()].to_string(),
-        ));
+        cx.write_clipboard(
+            ClipboardKind::Standard,
+            ClipboardItem::new_string(self.text[self.selected.clone()].to_string()),
+        );
         self.edit(self.selected.clone(), "", Kind::Other, window, cx);
     }
 
     pub(super) fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+        if let Some(text) = cx
+            .read_clipboard(ClipboardKind::Standard)
+            .and_then(|item| item.text())
+        {
             self.edit(self.selected.clone(), &text, Kind::Other, window, cx);
         }
     }
@@ -1031,9 +1036,10 @@ impl FieldState {
     pub(super) fn character_palette(
         &mut self,
         _: &ShowCharacterPalette,
-        window: &mut Window,
+        #[cfg_attr(not(target_os = "macos"), expect(unused_variables))] window: &mut Window,
         _: &mut Context<Self>,
     ) {
+        #[cfg(target_os = "macos")]
         window.show_character_palette();
     }
 

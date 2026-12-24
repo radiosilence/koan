@@ -768,7 +768,7 @@ mod tests {
     fn a_header_stands_on_the_picture_and_suits_it(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
         let (dark, pressed) = (Rc::default(), Rc::default());
-        let (page, cx) = cx.add_window_view(|window, cx| {
+        let (page, ref mut cx) = cx.add_window_view(|window, cx| {
             crate::theme::pin_appearance(Some(false), window, cx);
             Page {
                 picture: CoverArt::Image(plain(20)),
@@ -777,7 +777,7 @@ mod tests {
                 tall: px(20.0),
             }
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(*dark.borrow(), Some(true));
         let bounds = cx.debug_bounds("page").unwrap();
         assert_eq!(bounds.size, size(px(700.0), px(300.0)));
@@ -796,9 +796,9 @@ mod tests {
             page.tall = px(400.0);
             cx.notify();
         });
-        cx.run_until_parked();
-        cx.executor().advance_clock(Motion::EMERGE);
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
+        cx.advance_clock(Motion::EMERGE);
+        cx.run_until_parked_with_frame();
         assert_eq!(*dark.borrow(), Some(false));
         let (bounds, verb) = (
             cx.debug_bounds("page").unwrap(),
@@ -811,7 +811,7 @@ mod tests {
     fn what_stands_on_a_picture_turns_once_it_is_half_way_up(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
         let dark = Rc::default();
-        let (page, cx) = cx.add_window_view(|window, cx| {
+        let (page, ref mut cx) = cx.add_window_view(|window, cx| {
             crate::theme::pin_appearance(Some(false), window, cx);
             set_bar_inset(px(40.0), window, cx);
             Page {
@@ -821,7 +821,7 @@ mod tests {
                 tall: px(20.0),
             }
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(*dark.borrow(), Some(false));
         let bar = |cx: &mut VisualTestContext| cx.update(|window, cx| bar_on_picture(window, cx));
         assert_eq!(bar(cx), None);
@@ -832,7 +832,7 @@ mod tests {
                 page.picture = CoverArt::Image(plain(shade));
                 cx.notify();
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             assert_eq!(*dark.borrow(), Some(!reads_dark));
             let mut told = UnderBar {
                 behind: [reads_dark; 2],
@@ -840,13 +840,13 @@ mod tests {
                 rising: true,
             };
             assert_eq!(bar(cx), Some(told));
-            cx.executor().advance_clock(Motion::EMERGE / 2);
-            cx.run_until_parked();
+            cx.advance_clock(Motion::EMERGE / 2);
+            cx.run_until_parked_with_frame();
             assert_eq!(*dark.borrow(), Some(reads_dark));
             told.buttons = [reads_dark; 2];
             assert_eq!(bar(cx), Some(told));
-            cx.executor().advance_clock(Motion::EMERGE);
-            cx.run_until_parked();
+            cx.advance_clock(Motion::EMERGE);
+            cx.run_until_parked_with_frame();
             told.rising = false;
             assert_eq!(bar(cx), Some(told));
         }
@@ -883,7 +883,7 @@ mod tests {
         cx.update(crate::theme::init);
         for arriving in [false, true] {
             let dark = Rc::default();
-            let (_, cx) = cx.add_window_view(|window, cx| {
+            let (_, ref mut cx) = cx.add_window_view(|window, cx| {
                 crate::theme::pin_appearance(Some(true), window, cx);
                 Late {
                     picture: plain(230),
@@ -892,13 +892,13 @@ mod tests {
                     dark: Rc::clone(&dark),
                 }
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             // Its room is there from the first either way.
             let height = |cx: &mut VisualTestContext| cx.debug_bounds("page").unwrap().size.height;
             assert_eq!(height(cx), px(300.0));
             assert_eq!(*dark.borrow(), Some(arriving));
-            cx.executor().advance_clock(Motion::EMERGE);
-            cx.run_until_parked();
+            cx.advance_clock(Motion::EMERGE);
+            cx.run_until_parked_with_frame();
             assert_eq!(*dark.borrow(), Some(false));
         }
     }
@@ -909,7 +909,7 @@ mod tests {
         // A header alone, and one with a photo over it, taller than the room.
         for stood in [200.0, 400.0] {
             let dark = Rc::default();
-            let (_, cx) = cx.add_window_view(|window, cx| {
+            let (_, ref mut cx) = cx.add_window_view(|window, cx| {
                 crate::theme::pin_appearance(Some(true), window, cx);
                 Late {
                     picture: plain(230),
@@ -920,10 +920,8 @@ mod tests {
             });
             // It asks for each frame itself, until it is open.
             let after = |wait: Duration, cx: &mut VisualTestContext| {
-                cx.executor().advance_clock(wait);
-                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
-                assert_eq!(asked > 0, wait < Motion::EMERGE);
-                cx.run_until_parked();
+                let asked = crate::components::testing::frame(wait, cx);
+                assert_eq!(asked, wait < Motion::EMERGE);
                 f32::from(cx.debug_bounds("page").unwrap().size.height)
             };
             assert_eq!(after(Duration::ZERO, cx), stood);
@@ -979,7 +977,7 @@ mod tests {
             ::image::Rgba(if y < 15 { [255; 4] } else { [0, 0, 0, 255] })
         });
         let picture = Arc::new(RenderImage::new(vec![::image::Frame::new(picture)]));
-        let (page, cx) = cx.add_window_view(|window, cx| {
+        let (page, ref mut cx) = cx.add_window_view(|window, cx| {
             crate::theme::pin_appearance(Some(true), window, cx);
             Scrolled {
                 picture: CoverArt::Image(picture),
@@ -995,7 +993,7 @@ mod tests {
                 (page.by, page.laid, page.bar) = (by, laid, bar);
                 cx.notify();
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             cx.update(|window, cx| {
                 let ends = bar_on_picture(window, cx).map(|picture| {
                     assert_eq!(picture.behind[0], picture.behind[1]);
@@ -1039,7 +1037,7 @@ mod tests {
         let drawn = cx.new(|_| Drawn::new(std::slice::from_ref(&first), Some(true)));
         // Each picture from the lowest up, and whether it stands.
         let lie = |cx: &mut TestAppContext| -> Vec<_> {
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             drawn.read_with(cx, |drawn, _| {
                 let layers = drawn.layers.iter();
                 layers.map(|at| (at.image.id, at.stands)).collect()
@@ -1051,7 +1049,7 @@ mod tests {
             lie(cx)
         };
         let wait = |cx: &mut TestAppContext| {
-            cx.executor().advance_clock(Motion::EMERGE);
+            cx.advance_clock(Motion::EMERGE);
             lie(cx)
         };
         assert_eq!(draw(&[&first], cx), [(first.id, true)]);

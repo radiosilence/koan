@@ -483,7 +483,10 @@ impl Transport {
                     return;
                 }
                 cx.stop_propagation();
-                let dy = event.delta.pixel_delta(Pixels::from(16.)).y;
+                let dy = event
+                    .delta
+                    .pixel_delta(Pixels::from(16.), window.viewport_size())
+                    .y;
                 let down = |by: Pixels| Point::new(Pixels::ZERO, by.max(Pixels::ZERO));
                 match event.touch_phase {
                     koan_kit::app::platform::TouchPhase::Started => {

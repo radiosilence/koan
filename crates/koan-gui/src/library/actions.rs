@@ -592,7 +592,10 @@ pub fn copy_share_link(
         };
         match engine.create_share(ids, name.clone()).await {
             Ok(share) => cx.update(|cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(share.url));
+                cx.write_clipboard(
+                    ClipboardKind::Standard,
+                    ClipboardItem::new_string(share.url),
+                );
                 let text = if share.skipped > 0 {
                     format!(
                         "A share link is copied: {} of {} tracks; the rest aren't on your server",

@@ -397,24 +397,23 @@ fn a_hover_storm_gives_back_every_colour_slot(cx: &mut TestAppContext) {
         theme::init(cx);
     });
     let free = free_slots();
-    let (_, cx) = cx.add_window_view(|_, _| Buttons);
-    cx.run_until_parked();
+    let (_, ref mut cx) = cx.add_window_view(|_, _| Buttons);
+    cx.run_until_parked_with_frame();
     let mut rng = Rng(11);
     for _ in 0..3000 {
         let at = point(px(rng.below(700) as f32), px(rng.below(220) as f32));
         cx.simulate_mouse_move(at, None, Modifiers::none());
         if rng.below(10) == 0 {
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
     }
     cx.simulate_mouse_move(point(px(1500.), px(1500.)), None, Modifiers::none());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     // Every leave fade lands, and its control wakes and lets its slot go,
     // with nothing else drawing the page.
     std::thread::sleep(Motion::LEAVE + Duration::from_millis(50));
-    cx.executor()
-        .advance_clock(Motion::LEAVE + Duration::from_millis(50));
-    cx.run_until_parked();
+    cx.advance_clock(Motion::LEAVE + Duration::from_millis(50));
+    cx.run_until_parked_with_frame();
     assert_given_back(free, "a slot outlived its fade");
 }
 
@@ -452,19 +451,19 @@ fn the_accent_retargeted_faster_than_it_settles_lands_on_the_last(cx: &mut TestA
     cx.update(|cx| {
         theme::init(cx);
     });
-    let (_, cx) = cx.add_window_view(|_, _| Painted);
+    let (_, ref mut cx) = cx.add_window_view(|_, _| Painted);
     let mut rng = Rng(5);
     let mut last = Accent::MINT;
     for i in 0..500 {
         last = accent(&mut rng);
         cx.update(|_, cx| KoanTheme::set_accent(last, true, cx));
         if i % 25 == 0 {
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             let shown = cx.update(|window, cx| shown_accent(window, cx));
             assert!(finite(shown), "{shown:?}");
         }
     }
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     std::thread::sleep(Motion::DISSOLVE + Duration::from_millis(100));
     let (shown, target) = cx.update(|window, cx| {
         let look = Look::of(window, cx);
@@ -485,15 +484,15 @@ fn reduce_motion_mid_settle_lands_the_accent(cx: &mut TestAppContext) {
     cx.update(|cx| {
         theme::init(cx);
     });
-    let (_, cx) = cx.add_window_view(|_, _| Painted);
+    let (_, ref mut cx) = cx.add_window_view(|_, _| Painted);
     let blue = Accent::of(Some([0.1, 0.2, 0.9]));
     cx.update(|_, cx| KoanTheme::set_accent(blue, true, cx));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|window, cx| {
         cx.set_reduce_motion(true);
         window.refresh();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let (shown, target) = cx.update(|window, cx| {
         let look = Look::of(window, cx);
         (shown_accent(window, cx), look.accent.rgba())
@@ -536,7 +535,7 @@ fn reduce_motion_toggled_mid_animation_lands_and_lifts(cx: &mut TestAppContext) 
     });
     let animated = Animated::new();
     let shown = animated.clone();
-    let (view, cx) = cx.add_window_view(|_, _| Quad(shown));
+    let (view, ref mut cx) = cx.add_window_view(|_, _| Quad(shown));
     for round in 0..50 {
         animated.segment(
             0,
@@ -547,13 +546,13 @@ fn reduce_motion_toggled_mid_animation_lands_and_lifts(cx: &mut TestAppContext) 
             Ease::Linear,
             Repeat::Once,
         );
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let reduce = round % 2 == 0;
         cx.update(|_, cx| {
             cx.set_reduce_motion(reduce);
             view.update(cx, |_, cx| cx.notify());
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         if reduce {
             assert_eq!(animated.at(0, Animated::now()), 1.0, "landed at its end");
             assert!(!animated.moving());
@@ -570,7 +569,7 @@ fn reduce_motion_toggled_mid_animation_lands_and_lifts(cx: &mut TestAppContext) 
         Repeat::Once,
     );
     cx.update(|_, cx| view.update(cx, |_, cx| cx.notify()));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(animated.moving(), "motion lifted moves again");
 }
 
@@ -665,19 +664,19 @@ fn a_retarget_redraws_no_view(cx: &mut TestAppContext) {
     });
     let renders = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = renders.clone();
-    let (_, cx) = cx.add_window_view(|_, cx| Observer {
+    let (_, ref mut cx) = cx.add_window_view(|_, cx| Observer {
         renders: counted,
         _accent: theme::observe_accent(cx),
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let mut rng = Rng(9);
     let before = renders.load(Ordering::Relaxed);
     for _ in 0..5 {
         cx.update(|_, cx| KoanTheme::set_accent(accent(&mut rng), true, cx));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
-    cx.executor().advance_clock(Motion::DISSOLVE * 2);
-    cx.run_until_parked();
+    cx.advance_clock(Motion::DISSOLVE * 2);
+    cx.run_until_parked_with_frame();
     assert_eq!(
         renders.load(Ordering::Relaxed),
         before,

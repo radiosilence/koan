@@ -449,12 +449,12 @@ mod tests {
         });
         let heard = Rc::new(std::cell::RefCell::new(Vec::new()));
         let seen = heard.clone();
-        let (_, cx) = cx.add_window_view(|_, _| Long {
+        let (_, ref mut cx) = cx.add_window_view(|_, _| Long {
             width: CollectionWidth::default(),
             heard,
         });
         let cx: &mut VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(seen.borrow().is_empty());
         let mut wheel = |by: f32| {
             cx.simulate_event(ScrollEvent {
@@ -462,7 +462,7 @@ mod tests {
                 delta: ScrollDelta::Pixels(point(px(0.), px(by))),
                 ..Default::default()
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         };
         wheel(-20.);
         assert_eq!(seen.borrow().last(), Some(&Some(0)), "the row in view");
@@ -485,11 +485,11 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (page, cx) = cx.add_window_view(|_, _| Page {
+        let (page, ref mut cx) = cx.add_window_view(|_, _| Page {
             width: CollectionWidth::default(),
         });
         let cx: &mut VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let columns = cx.update(|window, cx| {
             let look = Look::of(window, cx);
             page.read(cx).width.grid(&look).map(|g| g.columns)
@@ -497,7 +497,7 @@ mod tests {
         let columns = columns.expect("measured after the first frame");
         assert!(columns > 1);
         cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let first = cx.debug_bounds("tile-0").expect("tiles drawn");
         let second = cx.debug_bounds("tile-1").unwrap();
         let wrapped = cx

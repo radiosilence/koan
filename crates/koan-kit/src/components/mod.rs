@@ -833,9 +833,8 @@ pub(crate) mod testing {
     use gpui::accesskit::{Action, ActionRequest, NodeId, TreeId};
     use gpui::prelude::*;
     use gpui::{
-        AnyElement, Bounds, Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers,
-        ParentElement, Pixels, Point, Render, Styled, TestAppContext, VisualTestContext, Window,
-        div, px,
+        AnyElement, Bounds, Context, Entity, IntoElement, Modifiers, ParentElement, Pixels, Point,
+        Render, Styled, TestAppContext, VisualTestContext, Window, div, px,
     };
     use serde_json::Value;
 
@@ -862,22 +861,33 @@ pub(crate) mod testing {
     pub fn stage(
         cx: &mut TestAppContext,
         build: impl Fn(&mut Window, &mut Context<Stage>) -> Vec<(&'static str, AnyElement)> + 'static,
-    ) -> (Entity<Stage>, &mut VisualTestContext) {
+    ) -> (Entity<Stage>, VisualTestContext) {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (stage, cx) = cx.add_window_view(|_, _| Stage {
+        let (stage, mut cx) = cx.add_window_view(|_, _| Stage {
             build: Box::new(build),
         });
         cx.update(|window, _| window.set_a11y_active_for_test(true));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         (stage, cx)
     }
 
     /// Redraws and settles, after a test changed what the parts hold.
     pub fn redraw(cx: &mut VisualTestContext) {
         cx.update(|window, _| window.refresh());
+        cx.run_until_parked_with_frame();
+    }
+
+    /// The display's next frame, `after` on the test's clock: runs what asked
+    /// for it, then draws. Whether anything had asked, which leaves out a
+    /// frame wanted only to present an animation, whose clock is the wall's.
+    pub fn frame(after: std::time::Duration, cx: &mut VisualTestContext) -> bool {
+        cx.advance_clock(after);
+        let asked = cx.update(|window, cx| window.run_next_frame_callbacks(cx)) > 0;
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.run_until_parked();
+        asked
     }
 
     /// Where the part named `name` was drawn.
@@ -887,21 +897,17 @@ pub(crate) mod testing {
     }
 
     /// `key` pressed and released on what has the keyboard, drawn first so
-    /// the focused control has registered its keys: a control's Enter and
-    /// Space click on the release.
+    /// the focused control has registered its keys.
     pub fn press(cx: &mut VisualTestContext, key: &'static str) {
         redraw(cx);
         cx.simulate_keystrokes(key);
-        cx.simulate_event(KeyUpEvent {
-            keystroke: Keystroke::parse(key).expect("a key"),
-        });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     /// A click at `at`.
     pub fn click_at(cx: &mut VisualTestContext, at: Point<Pixels>) {
         cx.simulate_click(at, Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     /// A click at the centre of the part named `name`.
@@ -950,6 +956,6 @@ pub(crate) mod testing {
                 cx,
             )
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 }

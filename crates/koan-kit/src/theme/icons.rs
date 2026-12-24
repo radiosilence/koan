@@ -17,8 +17,7 @@ use std::sync::LazyLock;
 
 use gpui::{
     App, AssetSource, Hsla, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Transformation, Window, div, percentage, prelude::FluentBuilder as _, px,
-    svg,
+    SharedString, Styled, Transformation, Window, div, prelude::FluentBuilder as _, px, svg, turns,
 };
 use parking_lot::Mutex;
 
@@ -290,7 +289,7 @@ impl RenderOnce for KoanIcon {
                 .size(side)
                 .text_color(color)
                 .when(turn != 0.0, |glyph| {
-                    glyph.with_transformation(Transformation::rotate(percentage(turn)))
+                    glyph.with_transformation(Transformation::rotate(turns(turn)))
                 })
         };
         // A glyph's colour is its own, so following the pointer is two

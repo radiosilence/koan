@@ -30,20 +30,19 @@ impl Render for One {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let text_system = gpui_platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        Arc::new(theme::icons::Assets),
-        gpui_platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(gpui_platform::current_platform(true).text_system())
+        .with_assets(Arc::new(theme::icons::Assets))
+        .with_renderer_factory(gpui_platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
     });
     let window: AnyWindowHandle = cx
-        .open_window(size(px(120.0), px(120.0)), |_, cx| cx.new(|_| One))?
+        .open_headless_window(size(px(120.0), px(120.0)), |_, cx| cx.new(|_| One))?
         .into();
-    cx.allow_parking();
-    cx.run_until_parked();
+    cx.executor().allow_parking();
+    cx.run_until_parked_with_frame();
     for _ in 0..60 {
         cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))?;
     }

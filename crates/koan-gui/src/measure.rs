@@ -62,7 +62,9 @@ pub fn start(cx: &mut App) {
         Ok("frames") => frames(cx, false),
         Ok("play-frames") => frames(cx, true),
         // The same with the app hidden, which stops the window's frames.
+        #[cfg(target_os = "macos")]
         Ok("hidden") => cx.hide(),
+        #[cfg(target_os = "macos")]
         Ok("play-hidden") => {
             play(cx);
             cx.hide();

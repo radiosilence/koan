@@ -1335,14 +1335,14 @@ mod tests {
         cx.update(crate::theme::init);
         let seen = Rc::new(Cell::new(None));
         let held = seen.clone();
-        let (_, cx) = cx.add_window_view(move |window, cx| {
+        let (_, ref mut cx) = cx.add_window_view(move |window, cx| {
             crate::theme::pin_appearance(Some(false), window, cx);
             OnDark(held)
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let verb = cx.debug_bounds("verb").expect("drawn");
         cx.simulate_click(verb.center(), Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(seen.get(), Some(false));
     }
 
@@ -1371,8 +1371,8 @@ mod tests {
         cx.update(crate::theme::init);
         let pressed = Rc::new(Cell::new(0));
         let held = pressed.clone();
-        let (_, cx) = cx.add_window_view(move |_, _| Beside { pressed: held });
-        cx.run_until_parked();
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| Beside { pressed: held });
+        cx.run_until_parked_with_frame();
         let under = cx.debug_bounds("under").expect("drawn");
         let (at, far) = (
             under.origin + point(px(20.), px(20.)),
@@ -1382,13 +1382,13 @@ mod tests {
             pressed.set(0);
             cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
             cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             if submenu {
                 cx.simulate_keystrokes("down right");
-                cx.run_until_parked();
+                cx.run_until_parked_with_frame();
             }
             cx.simulate_click(far, Modifiers::default());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             assert_eq!(pressed.get(), 0);
             cx.simulate_click(far, Modifiers::default());
             assert_eq!(pressed.get(), 1);
@@ -1405,9 +1405,9 @@ mod tests {
         });
         let chosen = Rc::new(Cell::new(None));
         let held = chosen.clone();
-        let (_, cx) = cx.add_window_view(move |_, _| Page { chosen: held });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| Page { chosen: held });
         let cx: &mut gpui::VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let page = cx.debug_bounds("page").expect("drawn");
         cx.simulate_mouse_down(
             page.origin + point(px(20.), px(20.)),
@@ -1419,19 +1419,19 @@ mod tests {
             MouseButton::Right,
             Modifiers::default(),
         );
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let opener = cx
             .debug_bounds("menu: add to playlist")
             .expect("the menu opened");
         cx.simulate_mouse_move(opener.center(), None, Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let evening = cx
             .debug_bounds("menu: Evening")
             .expect("the submenu opened");
         cx.simulate_mouse_move(evening.center(), None, Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         cx.simulate_click(evening.center(), Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(chosen.get(), Some("Evening"));
         assert!(
             cx.debug_bounds("menu: Evening").is_none(),
@@ -1451,9 +1451,9 @@ mod tests {
         });
         let chosen = Rc::new(Cell::new(None));
         let held = chosen.clone();
-        let (_, cx) = cx.add_window_view(move |_, _| Page { chosen: held });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| Page { chosen: held });
         let cx: &mut gpui::VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let page = cx.debug_bounds("page").expect("drawn");
         let touch = |id, phase, position| TouchEvent {
             id: TouchId(id),
@@ -1463,23 +1463,22 @@ mod tests {
         };
         let at = page.origin + point(px(20.), px(20.));
         cx.simulate_event(touch(1, TouchPhase::Started, at));
-        cx.executor()
-            .advance_clock(std::time::Duration::from_secs(1));
-        cx.run_until_parked();
+        cx.advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked_with_frame();
         cx.simulate_event(touch(1, TouchPhase::Ended, at));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let opener = cx
             .debug_bounds("menu: add to playlist")
             .expect("the menu opened");
         cx.simulate_event(touch(2, TouchPhase::Started, opener.center()));
         cx.simulate_event(touch(2, TouchPhase::Ended, opener.center()));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let morning = cx
             .debug_bounds("menu: Morning")
             .expect("a tap opens the submenu");
         cx.simulate_event(touch(3, TouchPhase::Started, morning.center()));
         cx.simulate_event(touch(3, TouchPhase::Ended, morning.center()));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(chosen.get(), Some("Morning"));
     }
 
@@ -1528,9 +1527,9 @@ mod tests {
             crate::theme::init(cx);
             crate::theme::KoanTheme::set_touch(true, cx);
         });
-        let (_, cx) = cx.add_window_view(move |_, _| Draggable { menu_on_list });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| Draggable { menu_on_list });
         let cx: &mut gpui::VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let row = cx.debug_bounds("row").expect("drawn");
         let at = row.origin + point(px(20.), px(20.));
         let touch = |phase, position| TouchEvent {
@@ -1540,9 +1539,8 @@ mod tests {
             ..Default::default()
         };
         cx.simulate_event(touch(TouchPhase::Started, at));
-        cx.executor()
-            .advance_clock(std::time::Duration::from_secs(1));
-        cx.run_until_parked();
+        cx.advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked_with_frame();
         assert!(
             cx.debug_bounds("menu: play").is_some(),
             "held, the menu opens"
@@ -1550,7 +1548,7 @@ mod tests {
         for step in 1..=3 {
             let to = at + point(px(15. * step as f32), px(0.));
             cx.simulate_event(touch(TouchPhase::Moved, to));
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         assert!(cx.update(|_, cx| cx.has_active_drag()), "moved, it drags");
         assert!(
@@ -1558,7 +1556,7 @@ mod tests {
             "and the menu has made way"
         );
         cx.simulate_event(touch(TouchPhase::Ended, at + point(px(45.), px(0.))));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 
     struct Bar {
@@ -1595,7 +1593,7 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (bar, cx) = cx.add_window_view(|_, _| Bar {
+        let (bar, ref mut cx) = cx.add_window_view(|_, _| Bar {
             slot: MenuSlot::default(),
             focused: false,
         });
@@ -1609,13 +1607,13 @@ mod tests {
                 cx,
             )
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let trigger = cx.debug_bounds("trigger").expect("drawn");
         cx.simulate_click(trigger.center(), Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(cx.debug_bounds("menu: play").is_some(), "the menu opened");
         cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(cx.debug_bounds("menu: play").is_none(), "Escape closed it");
         assert!(bar.read_with(cx, |bar, _| bar.focused));
     }
@@ -1634,7 +1632,7 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let window = cx.add_empty_window();
+        let mut window = cx.add_empty_window();
         let menu = window
             .update(|window, cx| Menu::build(window, cx, |menu, _, _| rows(menu, &["mac", "tv"])));
         window.update(|_, cx| {

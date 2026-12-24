@@ -328,12 +328,12 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (bar, cx) = cx.add_window_view(|window, cx| Bar {
+        let (bar, ref mut cx) = cx.add_window_view(|window, cx| Bar {
             input: cx.new(|cx| InputState::new(window, cx).placeholder("filter albums")),
             width: px(900.),
         });
         let cx: &mut VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let field = cx.debug_bounds("filter").expect("field drawn");
         assert!(field.size.width >= px(160.), "{field:?}");
         let input = bar.read_with(cx, |b, _| b.input.clone());
@@ -343,7 +343,7 @@ mod tests {
         assert!(!focused(cx));
         let at = point(field.right() - px(40.), field.center().y);
         cx.simulate_click(at, Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(
             focused(cx),
             "a click at {at:?} on {field:?} focused nothing"
@@ -357,12 +357,12 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (_, cx) = cx.add_window_view(|window, cx| Bar {
+        let (_, ref mut cx) = cx.add_window_view(|window, cx| Bar {
             input: cx.new(|cx| InputState::new(window, cx).placeholder("filter albums")),
             width: px(220.),
         });
         let cx: &mut VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let field = cx.debug_bounds("filter").expect("field drawn");
         let sort = cx.debug_bounds("sort").expect("button drawn");
         assert!(
@@ -400,7 +400,7 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (field, cx) = cx.add_window_view(|window, cx| Field {
+        let (field, ref mut cx) = cx.add_window_view(|window, cx| Field {
             input: cx.new(|cx| InputState::new(window, cx).placeholder("search")),
         });
         let cx: &mut VisualTestContext = cx;
@@ -420,14 +420,14 @@ mod tests {
         });
         cx.update(|window, cx| input.update(cx, |i, cx| i.focus(window, cx)));
         cx.simulate_input("abba");
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(
             cx.update(|_, cx| input.read(cx).value().to_string()),
             "abba"
         );
         let typed = changes.get();
         cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(cx.update(|_, cx| input.read(cx).value().to_string()), "");
         assert!(
             changes.get() > typed,
@@ -435,12 +435,12 @@ mod tests {
         );
 
         cx.simulate_input("x");
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let clear = cx
             .debug_bounds("field-clear")
             .expect("the mark shows with text");
         cx.simulate_mouse_down(clear.center(), MouseButton::Left, Modifiers::default());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(cx.update(|_, cx| input.read(cx).value().to_string()), "");
         assert!(
             cx.update(|window, cx| input.read(cx).focus_handle(cx).is_focused(window)),

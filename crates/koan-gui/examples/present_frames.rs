@@ -21,7 +21,8 @@ use koan_kit::app::AppContext;
 use koan_runtime::KoanEngine;
 // GPUI's headless rendering, its GPU timing and the scene drawn, which only
 // tools reach.
-use koan_kit::raw::{AnyWindowHandle, HeadlessAppContext, px, size};
+use koan_kit::raw::TestBackgroundExecutorExt as _;
+use koan_kit::raw::{AnyWindowHandle, TestAppContext, px, size};
 
 #[path = "support/throwaway.rs"]
 mod throwaway;
@@ -67,12 +68,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     futures::executor::block_on(engine.clone().replace_queue(ids, None, false))?;
     futures::executor::block_on(engine.clone().pause())?;
 
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
         app::install(&engine, cx);
@@ -87,7 +87,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         if only.is_some_and(|only| only != index) {
             continue;
         }
-        let window = cx.open_window(size(px(width), px(height)), |window, cx| {
+        let window = cx.open_headless_window(size(px(width), px(height)), |window, cx| {
             let shell = cx.new(|cx| Shell::new(window, cx));
             let root = cx.new(|cx| WindowRoot::new(shell, window, cx));
             koan_kit::components::host(root, window, cx)
@@ -97,13 +97,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             theme::pin_appearance(Some(true), window, cx)
         })?;
         // The queue, covers, accent and wash arrive from the background.
-        cx.allow_parking();
+        cx.executor().allow_parking();
         for _ in 0..3 {
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             std::thread::sleep(Duration::from_millis(1100));
             cx.update_window(window, |_, window, _| window.refresh())?;
         }
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let (scale, stats) = cx.update_window(window, |_, window, _| {
             let scene = window.rendered_scene();
             if std::env::var_os("KOAN_PRESENT_LAYERS").is_some()
@@ -182,7 +182,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .collect(),
         );
         cx.update_window(window, |_, window, _| window.remove_window())?;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
     Ok(())
 }

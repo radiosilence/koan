@@ -1,0 +1,1 @@
+- **A row dropped at the foot of a list keeps its place.** When the last row on screen ended exactly at the foot, a track dragged there landed nowhere.

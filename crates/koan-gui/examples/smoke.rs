@@ -25,9 +25,10 @@ use koan_kit::app::{AppContext, Entity, Modifiers, MouseMoveEvent, ScrollEvent};
 use koan_runtime::KoanEngine;
 // GPUI's start-up, headless rendering and synthetic input, which only the
 // app's entry and tools reach.
+use koan_kit::raw::TestBackgroundExecutorExt as _;
 use koan_kit::raw::{
-    AnyWindowHandle, HeadlessAppContext, PlatformInput, ScrollDelta, ScrollSource, TouchPhase,
-    point, px, size,
+    AnyWindowHandle, PlatformInput, ScrollDelta, ScrollSource, TestAppContext, TouchPhase, point,
+    px, size,
 };
 
 const WIDTH: f32 = 1200.0;
@@ -71,19 +72,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     let engine = futures::executor::block_on(KoanEngine::open(None))?;
     let pages = prepare(&engine)?;
 
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
         app::install(&engine, cx);
         koan_gui::library::bind_keys(cx);
     });
     let mut shell = None;
-    let window = cx.open_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
+    let window = cx.open_headless_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
         let made = cx.new(|cx| Shell::new(window, cx));
         shell = Some(made.clone());
         let root = cx.new(|cx| WindowRoot::new(made, window, cx));
@@ -91,7 +91,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     })?;
     let window: AnyWindowHandle = window.into();
     let shell: Entity<Shell> = shell.ok_or("the shell was not made")?;
-    cx.allow_parking();
+    cx.executor().allow_parking();
 
     // The queue playing, the pointer sweeping it, for the churn's length;
     // each pass seeks back, pauses and resumes. The tracks are 0.2 s, so
@@ -99,7 +99,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // player opens the real device, and while the audio daemon is slow to
     // answer that open, the first seek waits behind it (#2016) and this
     // phase draws only a pass or two however long it is given.
-    let playing = |cx: &mut HeadlessAppContext| {
+    let playing = |cx: &mut TestAppContext| {
         cx.update(|cx| {
             let mirror = cx.global::<koan_gui::mirror::Mirror>().playback.clone();
             mirror
@@ -204,7 +204,7 @@ fn prepare(engine: &std::sync::Arc<KoanEngine>) -> Result<Vec<(String, Route)>, 
 /// The pointer moved over a grid of `steps` × `steps` points across the
 /// window, a frame drawn after each move.
 fn sweep(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     steps: usize,
 ) -> Result<usize, Box<dyn Error>> {
@@ -228,7 +228,7 @@ fn sweep(
                 );
                 window.draw(cx).clear(cx);
             })?;
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             frames += 1;
         }
     }
@@ -237,7 +237,7 @@ fn sweep(
 
 /// The wheel down and back at the window's centre, a frame after each step.
 fn scroll(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     steps: usize,
 ) -> Result<usize, Box<dyn Error>> {
@@ -257,7 +257,7 @@ fn scroll(
                 );
                 window.draw(cx).clear(cx);
             })?;
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
     }
     Ok(steps * 2)

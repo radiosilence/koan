@@ -1085,17 +1085,17 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (view, cx) = cx.add_window_view(|_, _| Two {
+        let (view, ref mut cx) = cx.add_window_view(|_, _| Two {
             marks: [0, 0],
             answers: Vec::new(),
         });
         let cx: &mut VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         view.update(cx, |two, cx| {
             two.marks[0] = 1;
             cx.notify();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let seen = view.update(cx, |two, cx| {
             two.answers.iter().map(|a| a.seen(cx)).collect::<Vec<_>>()
         });
@@ -1109,12 +1109,12 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (view, cx) = cx.add_window_view(|_, _| Two {
+        let (view, ref mut cx) = cx.add_window_view(|_, _| Two {
             marks: [0, 0],
             answers: Vec::new(),
         });
         let cx: &mut VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let own = |view: &Entity<Two>, cx: &mut VisualTestContext| {
             view.update(cx, |two, cx| {
                 two.answers[0]
@@ -1130,13 +1130,13 @@ mod tests {
             two.marks[0] = 1;
             cx.notify();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert!(!own(&view, cx), "the change it answered took the note");
         view.update(cx, |two, cx| {
             two.marks[0] = 2;
             cx.notify();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let seen = view.update(cx, |two, cx| two.answers[0].seen(cx));
         assert_eq!(seen, Some(2));
     }

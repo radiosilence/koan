@@ -31,7 +31,10 @@ fn moment(id: &ElementId, window: &mut Window, cx: &mut App) -> Entity<Moment> {
 
 /// Puts `value` on the clipboard and starts the moment.
 fn copy(state: &Entity<Moment>, value: &SharedString, cx: &mut App) {
-    cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()));
+    cx.write_clipboard(
+        ClipboardKind::Standard,
+        ClipboardItem::new_string(value.to_string()),
+    );
     state.update(cx, |m, cx| {
         m.copied = true;
         m._reset = Some(cx.spawn(async move |this, cx| {
@@ -307,16 +310,18 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let (_, cx) = cx.add_window_view(|_, _| Page);
+        let (_, ref mut cx) = cx.add_window_view(|_, _| Page);
         let cx: &mut VisualTestContext = cx;
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let at = cx.debug_bounds("copy").expect("drawn").center();
         cx.simulate_click(at, Modifiers::default());
-        cx.run_until_parked();
-        let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+        cx.run_until_parked_with_frame();
+        let copied = cx.update(|_, cx| {
+            cx.read_clipboard(ClipboardKind::Standard)
+                .and_then(|c| c.text())
+        });
         assert_eq!(copied.as_deref(), Some("https://koan.rocks/x"));
-        cx.executor()
-            .advance_clock(COPIED + Duration::from_millis(10));
-        cx.run_until_parked();
+        cx.advance_clock(COPIED + Duration::from_millis(10));
+        cx.run_until_parked_with_frame();
     }
 }

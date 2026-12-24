@@ -31,9 +31,10 @@ use koan_kit::app::{AppContext, Entity, Modifiers, ScrollEvent};
 use koan_runtime::KoanEngine;
 // GPUI's start-up, headless rendering and synthetic input, which only the
 // app's entry and tools reach.
+use koan_kit::raw::TestBackgroundExecutorExt as _;
 use koan_kit::raw::{
-    AnyWindowHandle, HeadlessAppContext, PlatformInput, ScrollDelta, ScrollSource, TouchPhase,
-    point, px, size,
+    AnyWindowHandle, PlatformInput, ScrollDelta, ScrollSource, TestAppContext, TouchPhase, point,
+    px, size,
 };
 
 /// The Mac evidence renderer's framed window, in points.
@@ -102,12 +103,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let engine = futures::executor::block_on(KoanEngine::open(None))?;
     let pages = prepare(&engine, &out)?;
 
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
         app::install(&engine, cx);
@@ -115,7 +115,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     });
 
     let mut shell = None;
-    let window = cx.open_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
+    let window = cx.open_headless_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
         let made = cx.new(|cx| Shell::new(window, cx));
         shell = Some(made.clone());
         let root = cx.new(|cx| WindowRoot::new(made, window, cx));
@@ -123,7 +123,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     })?;
     let window: AnyWindowHandle = window.into();
     let shell: Entity<Shell> = shell.ok_or("the shell was not made")?;
-    cx.allow_parking();
+    cx.executor().allow_parking();
 
     let mut timings = Vec::new();
     for page in pages {
@@ -280,20 +280,20 @@ fn prepare(
 }
 
 /// Lets what arrives from the background land: rows, covers, the accent.
-fn settle(cx: &mut HeadlessAppContext, window: AnyWindowHandle) -> Result<(), Box<dyn Error>> {
+fn settle(cx: &mut TestAppContext, window: AnyWindowHandle) -> Result<(), Box<dyn Error>> {
     for _ in 0..3 {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         std::thread::sleep(Duration::from_millis(400));
         cx.update_window(window, |_, window, _| window.refresh())?;
     }
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     Ok(())
 }
 
 /// Scrolls the page down and back with wheel events at the window's centre,
 /// timing each frame drawn after one.
 fn scroll(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
 ) -> Result<Vec<Duration>, Box<dyn Error>> {
     let mut frames = Vec::with_capacity(STEPS * 2);
@@ -308,7 +308,7 @@ fn scroll(
 /// One wheel step at the window's centre, down for -1 and up for 1: the
 /// time the frame drawn after it took.
 fn wheel(
-    cx: &mut HeadlessAppContext,
+    cx: &mut TestAppContext,
     window: AnyWindowHandle,
     direction: f32,
 ) -> Result<Duration, Box<dyn Error>> {
@@ -328,6 +328,6 @@ fn wheel(
         window.draw(cx).clear(cx);
         start.elapsed()
     })?;
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     Ok(took)
 }

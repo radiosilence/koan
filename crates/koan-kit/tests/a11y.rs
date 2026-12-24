@@ -108,7 +108,7 @@ fn attach(window: AnyWindowHandle, cx: &mut TestAppContext) {
     window
         .update(cx, |_, window, _| window.set_a11y_active_for_test(true))
         .expect("the window");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 fn tree(window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
@@ -165,7 +165,7 @@ fn send(window: AnyWindowHandle, cx: &mut TestAppContext, action: Action, target
             )
         })
         .expect("the window");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 #[gpui::test]
@@ -448,7 +448,7 @@ fn a_reader_walks_up_a_uniform_list_past_the_screen(cx: &mut TestAppContext) {
     window
         .update(cx, |_, window, _| window.refresh())
         .expect("the window");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 
     let (mut top, _) = drawn_rows(&tree(window, cx));
     assert!(top >= 140, "the list did not scroll down: top row {top}");
@@ -567,7 +567,7 @@ fn text_fields_are_read_and_set_by_a_screen_reader(cx: &mut TestAppContext) {
             )
         })
         .expect("the window");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let name_state = fields.read_with(cx, |f, _| f.name.clone());
     assert_eq!(
         name_state.read_with(cx, |f, _| f.value().to_string()),
@@ -580,7 +580,7 @@ fn text_fields_are_read_and_set_by_a_screen_reader(cx: &mut TestAppContext) {
             name_state.update(cx, |f, cx| f.set_value("Ana", window, cx))
         })
         .expect("the window");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let tree = self::tree(window, cx);
     let (_, name) = node(&tree, "name", "TextInput");
     assert_eq!(name["value"], "Ana");

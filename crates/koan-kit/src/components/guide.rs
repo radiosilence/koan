@@ -425,7 +425,7 @@ mod tests {
     use super::*;
     use crate::components::testing::{act, click, node, press, redraw, stage, tree};
 
-    fn music(cx: &mut TestAppContext, chosen: Rc<Cell<Option<usize>>>) -> &mut VisualTestContext {
+    fn music(cx: &mut TestAppContext, chosen: Rc<Cell<Option<usize>>>) -> VisualTestContext {
         let (_, cx) = stage(cx, move |_, _| {
             let chosen = chosen.clone();
             vec![(
@@ -443,7 +443,7 @@ mod tests {
 
     #[gpui::test]
     fn a_radio_group_of_cards_one_toggled(cx: &mut TestAppContext) {
-        let cx = music(cx, Rc::new(Cell::new(Some(1))));
+        let cx = &mut music(cx, Rc::new(Cell::new(Some(1))));
         assert!(tree(cx).to_string().contains("RadioGroup"));
         for (name, at, on) in [
             ("on this computer. Files here.", 0, "False"),
@@ -461,7 +461,7 @@ mod tests {
     #[gpui::test]
     fn a_click_chooses_and_the_arrows_move_on(cx: &mut TestAppContext) {
         let chosen = Rc::new(Cell::new(None));
-        let cx = music(cx, chosen.clone());
+        let cx = &mut music(cx, chosen.clone());
         act(cx, "on a server", Action::Click);
         assert_eq!(chosen.get(), Some(1));
         redraw(cx);
@@ -476,7 +476,7 @@ mod tests {
 
     #[gpui::test]
     fn a_check_says_its_state(cx: &mut TestAppContext) {
-        let (_, cx) = stage(cx, |_, _| {
+        let (_, ref mut cx) = stage(cx, |_, _| {
             vec![
                 (
                     "installed",
@@ -502,7 +502,7 @@ mod tests {
 
     #[gpui::test]
     fn steps_say_where_the_flow_is(cx: &mut TestAppContext) {
-        let (_, cx) = stage(cx, |_, _| {
+        let (_, ref mut cx) = stage(cx, |_, _| {
             vec![(
                 "steps",
                 Steps::new("steps", ["welcome", "your music", "playback"], 1).into_any_element(),

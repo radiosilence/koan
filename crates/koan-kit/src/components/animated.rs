@@ -820,11 +820,11 @@ mod tests {
     #[gpui::test]
     fn shaders_in_a_layer_keep_their_paint_order(cx: &mut TestAppContext) {
         for programs in [[&FIRST, &SECOND], [&SECOND, &FIRST]] {
-            let (_, cx) = cx.add_window_view(|_, _| Layered {
+            let (_, ref mut cx) = cx.add_window_view(|_, _| Layered {
                 programs,
                 animated: Animated::new(),
             });
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
             let drawn: Vec<&str> = cx.update(|window, _| {
                 window
                     .rendered_scene()

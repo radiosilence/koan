@@ -21,8 +21,9 @@ use koan_kit::app::AppContext;
 use koan_runtime::KoanEngine;
 // GPUI's start-up, headless rendering and the accessibility actions a screen
 // reader sends, which only the app's entry and tools reach.
+use koan_kit::raw::TestBackgroundExecutorExt as _;
 use koan_kit::raw::accesskit::{Action, ActionData, ActionRequest, NodeId, TreeId};
-use koan_kit::raw::{AnyWindowHandle, HeadlessAppContext, px, size};
+use koan_kit::raw::{AnyWindowHandle, TestAppContext, px, size};
 use serde_json::Value;
 
 const WIDTH: f32 = 900.0;
@@ -60,21 +61,20 @@ fn main() -> Result {
     }));
 
     let engine = futures::executor::block_on(KoanEngine::open(None))?;
-    let text_system = koan_kit::raw::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(
-        text_system,
-        std::sync::Arc::new(theme::icons::Assets),
-        koan_kit::raw::platform::current_headless_renderer,
-    );
+    let mut cx = TestAppContext::builder()
+        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
+        .with_assets(std::sync::Arc::new(theme::icons::Assets))
+        .with_renderer_factory(koan_kit::raw::platform::current_headless_renderer)
+        .build();
     cx.update(|cx| {
         theme::init(cx);
         app::install(&engine, cx);
         koan_gui::settings::resume(cx);
     });
-    cx.allow_parking();
+    cx.executor().allow_parking();
     let mut view = None;
     let window: AnyWindowHandle = cx
-        .open_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
+        .open_headless_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
             let made = cx.new(|cx| SettingsWindow::new(Tab::Server, window, cx));
             view = Some(made.clone());
             koan_kit::components::host(made, window, cx)
@@ -177,7 +177,7 @@ fn main() -> Result {
     }
     ui.cx
         .update_window(ui.window, |_, window, _| window.remove_window())?;
-    ui.cx.run_until_parked();
+    ui.cx.run_until_parked_with_frame();
     println!("no panics");
     Ok(())
 }
@@ -233,17 +233,17 @@ fn throwaway() -> Result {
 
 /// The Settings window, as a screen reader reaches it.
 struct Ui {
-    cx: HeadlessAppContext,
+    cx: TestAppContext,
     window: AnyWindowHandle,
 }
 
 impl Ui {
     /// A frame drawn, which rebuilds the accessibility tree.
     fn frame(&mut self) -> Result {
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
         self.cx
             .update_window(self.window, |_, window, cx| window.draw(cx).clear(cx))?;
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
         Ok(())
     }
 

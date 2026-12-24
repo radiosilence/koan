@@ -126,7 +126,7 @@ mod tests {
     /// both change.
     #[gpui::test]
     fn opens_and_closes_by_the_pointer_and_the_keys(cx: &mut TestAppContext) {
-        let (_, cx) = stage(cx, |_, _| {
+        let (_, ref mut cx) = stage(cx, |_, _| {
             vec![(
                 "advanced",
                 Disclosure::new("advanced", "advanced")
