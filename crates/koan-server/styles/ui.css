@@ -40,6 +40,16 @@
 }
 
 @layer components {
+  /* A phone's foot is solid, as the app's is: covers run under it all the time there, and their colours would be behind the
+   * small print. */
+  :is(#player, #nav)::before {
+    @variant max-wide {
+      @apply bg-bg opacity-100;
+      animation: none;
+      backdrop-filter: none;
+    }
+  }
+
   /* The sort and filter row: open on a wide screen, where its disclosure's summary is not needed. */
   .browse > summary {
     @apply wide:hidden;

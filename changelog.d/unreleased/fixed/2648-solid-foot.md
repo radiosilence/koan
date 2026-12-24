@@ -1,0 +1,1 @@
+- **The player and the tabs are solid again on a phone in the web interface.** The covers of the page showed blurred through them, which made the artist and the tabs hard to read. They have the plain ground and the thin rule that the app has.
