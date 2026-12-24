@@ -989,7 +989,7 @@ impl<E: Styled> KoanFrosted for E {}
 mod tests {
     use super::*;
     use core::prelude::v1::test;
-    use gpui::{AppContext as _, Context, Render, TestAppContext};
+    use gpui::{AppContext as _, Context, Render, TestAppContext, VisualTestContext};
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -1091,6 +1091,13 @@ mod tests {
         }
     }
 
+    /// The frame a page is shown in, and the one `page_shown` asks for after
+    /// it: a frame nothing asked for is not delivered.
+    fn settle(cx: &mut VisualTestContext) {
+        cx.run_until_parked_with_frame();
+        cx.run_until_parked_with_frame();
+    }
+
     #[gpui::test]
     fn each_page_keeps_its_own_bar_and_all_share_the_foot(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
@@ -1111,7 +1118,7 @@ mod tests {
                 (pages.front, pages.under) = (front, under);
                 cx.notify();
             });
-            cx.run_until_parked_with_frame();
+            settle(cx);
             let foot = cx.update(|window, cx| {
                 let edges = edges_mut(window, cx);
                 assert!(edges.behind.is_none() && edges.pages.len() <= 2);
@@ -1168,7 +1175,7 @@ mod tests {
                     cx.notify();
                 });
             });
-            cx.run_until_parked_with_frame();
+            settle(cx);
             told.borrow().last().copied().flatten()
         };
         assert_eq!(show("b", None), Some(true));
