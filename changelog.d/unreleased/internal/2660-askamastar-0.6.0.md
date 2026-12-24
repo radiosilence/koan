@@ -1,0 +1,1 @@
+- **askamastar 0.6.0.** An application can run on Cloudflare Workers, or as several processes that tell each other's pages of a change. The server is one process, so neither is in use here.
