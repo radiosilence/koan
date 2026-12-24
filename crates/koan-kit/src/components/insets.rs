@@ -1121,7 +1121,7 @@ mod tests {
             let of = |name| {
                 let mut told = seen.iter().filter(|(n, _)| *n == name).map(|(_, on)| *on);
                 let first = told.next();
-                first.zip(told.last().or(first))
+                first.zip(told.next_back().or(first))
             };
             (of("a"), of("b"), foot)
         };
