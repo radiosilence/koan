@@ -393,16 +393,18 @@ dependencies = [
 
 [[package]]
 name = "askama_datastar"
-version = "0.3.3"
+version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fdf2f055c21d55678c2e9c14471c7a52f27f51ab7e1aba8a1eb52b6afb818253"
+checksum = "8ee440fbd576031c6347de1262ce6204e9c2bcc0f5af172f28b1be3dcf2f0f82"
 dependencies = [
  "askama",
  "axum",
  "datastar",
  "form_urlencoded",
  "futures-util",
+ "gloo-timers",
  "pin-project-lite",
+ "send_wrapper",
  "serde",
  "serde_html_form",
  "serde_json",
@@ -410,6 +412,7 @@ dependencies = [
  "tokio",
  "tower-layer",
  "tower-service",
+ "web-time",
 ]
 
 [[package]]
@@ -454,9 +457,9 @@ dependencies = [
 
 [[package]]
 name = "askamastar"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2862e6f71c020c4c5f9987a0af684a15a088f919218dfde2971ab4838c802651"
+checksum = "ce6e47c2289601556357a19572bed9840c034c02845dcee18b76454e9be74b08"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -466,21 +469,25 @@ dependencies = [
  "form_urlencoded",
  "futures-util",
  "getrandom 0.4.4",
+ "gloo-timers",
  "http-body",
  "memchr",
  "percent-encoding",
+ "send_wrapper",
  "serde",
  "serde_html_form",
+ "serde_json",
  "smallvec",
  "tokio",
  "tracing",
+ "web-time",
 ]
 
 [[package]]
 name = "askamastar-macros"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "041d1378a813e6b4f8395bdbca864f2fba4671d0b8b39933d0f50c0db722b7da"
+checksum = "13bdcaaf04973efd9fcb774dcdeb6106532b864d24fa173b847771e397ec46ac"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3259,6 +3266,18 @@ name = "glob"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
+
+[[package]]
+name = "gloo-timers"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4460540da666acdb5722b2a62ac47d18f627fcfc0c728d04dc7226b3f6d40a7"
+dependencies = [
+ "futures-channel",
+ "futures-core",
+ "js-sys",
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "glow"
@@ -8707,6 +8726,12 @@ dependencies = [
  "serde",
  "serde_core",
 ]
+
+[[package]]
+name = "send_wrapper"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cd0b0ec5f1c1ca621c432a25813d8d60c88abe6d3e08a3eb9cf37d97a0fe3d73"
 
 [[package]]
 name = "seq-macro"
