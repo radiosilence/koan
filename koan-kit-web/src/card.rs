@@ -150,6 +150,7 @@ component!(Card);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
 
     #[test]
     fn a_card_leads_with_its_name_and_how_it_stands() {
@@ -194,7 +195,7 @@ mod tests {
             .new_tab()
             .status(Status::ok("shared"))
             .status(Status::warn("incomplete"))
-            .to_string();
+            .flat();
         assert!(
             card.contains(
                 "<strong><a href=\"/music\">Music</a> / <a href=\"/music/burial\">Burial &#60;3</a> / \

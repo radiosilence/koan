@@ -49,6 +49,7 @@ component!(Stepper);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
 
     #[test]
     fn a_stepper_names_its_buttons_and_holds_the_number() {
@@ -61,7 +62,7 @@ mod tests {
             "fewer",
             "more",
         )
-        .to_string();
+        .flat();
         assert!(html.starts_with("<span class=\"stepper\""), "{html}");
         assert!(
             html.contains("data-step=\"less\" aria-label=\"fewer\"")

@@ -799,6 +799,7 @@ component!(Button);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
     use crate::icon;
     use crate::link::Link;
 
@@ -1045,7 +1046,7 @@ mod tests {
 
     #[test]
     fn a_link_is_an_anchor_with_a_real_href() {
-        let link = Button::primary("sign in").href("/login").to_string();
+        let link = Button::primary("sign in").href("/login").flat();
         assert_eq!(
             link,
             "<a class=\"button primary\" href=\"/login\">sign in</a>"
@@ -1118,7 +1119,7 @@ mod tests {
 
     #[test]
     fn a_command_needs_no_script() {
-        let button = Button::quiet("cancel").closes("add").to_string();
+        let button = Button::quiet("cancel").closes("add").flat();
         assert_eq!(
             button,
             "<button type=\"button\" class=\"quiet\" commandfor=\"add\" command=\"close\">cancel</button>"

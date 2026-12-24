@@ -1,12 +1,12 @@
 {#- A scrolling list of rows, each one control; rows a template wrote follow those given. Empty, the words it was given,
     under the same id, so a patch finds it. -#}
 {%- if self.is_empty() -%}
-<div{% if !attrs.classes().is_empty() %} class="{{ attrs.class_names() }}"{% endif %}{{ attrs }}>{% if let Some(words) = self.instead() %}{{ words }}{% endif %}</div>
+  <div{% if !attrs.classes().is_empty() %} class="{{ attrs.class_names() }}"{% endif %}{{ attrs }}>{% if let Some(words) = self.instead() %}{{ words }}{% endif %}</div>
 {%- else -%}
-<ul class="choices{{ attrs.classes() }}" aria-label="{{ label }}"{{ attrs }}>
-{%- for control in given -%}
-<li>{{ control }}</li>
-{%- endfor -%}
-{{- rows -}}
-</ul>
+  <ul class="choices{{ attrs.classes() }}" aria-label="{{ label }}"{{ attrs }}>
+    {%- for control in given -%}
+      <li>{{ control }}</li>
+    {%- endfor -%}
+    {{- rows -}}
+  </ul>
 {%- endif -%}

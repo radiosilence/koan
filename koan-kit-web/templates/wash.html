@@ -1,2 +1,8 @@
 {#- The wash: a field that drifts, the picture in it, and its place behind the page (wash.css). A patch leaves it alone. -#}
-<div class="wash{% if self.bright() %} bright{% endif %}{% if still %} still{% endif %}{{ attrs.classes() }}" aria-hidden="true" data-ignore-morph{{ attrs }}><div class="wash-field">{% if let Some(data) = data.present() %}<img src="{{ data }}" data-url="{{ url }}" alt="">{% endif %}</div></div>
+<div
+  class="wash{% if self.bright() %} bright{% endif %}{% if still %} still{% endif %}{{ attrs.classes() }}"
+  aria-hidden="true"
+  data-ignore-morph{{ attrs }}
+>
+  <div class="wash-field">{% if let Some(data) = data.present() %}<img src="{{ data }}" data-url="{{ url }}" alt="">{% endif %}</div>
+</div>

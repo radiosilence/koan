@@ -1,12 +1,15 @@
 {% extends "frame.html" %}
 {% block main %}
-<h1>Tracks</h1><p class="mt-0 mb-3.5 text-muted">{{ self.counted() }}</p>{{ toolbar }}
-{%- if rows.is_empty() %}
-{{ kit::Empty::new("No tracks match.") }}
-{%- else %}
-<ol class="tracks" data-context="album">{% for row in rows %}{{ row }}{% endfor %}</ol>
-{%- endif %}
-{%- if previous.is_some() || next.is_some() %}
-<p class="mt-5 flex gap-4">{% if let Some(at) = previous %}<a class="lowercase"{{ at.link() }}>Previous</a>{% endif %}{% if let Some(at) = next %}<a class="lowercase"{{ at.link() }}>Next</a>{% endif %}</p>
-{%- endif %}
+  <h1>Tracks</h1><p class="mt-0 mb-3.5 text-muted">{{ self.counted() }}</p>{{ toolbar }}
+  {%- if rows.is_empty() %}
+    {{ kit::Empty::new("No tracks match.") }}
+  {%- else %}
+    <ol class="tracks" data-context="album">{% for row in rows %}{{ row }}{% endfor %}</ol>
+  {%- endif %}
+  {%- if previous.is_some() || next.is_some() %}
+    <p class="mt-5 flex gap-4">
+      {% if let Some(at) = previous %}<a class="lowercase"{{ at.link() }}>Previous</a>{% endif %}
+      {% if let Some(at) = next %}<a class="lowercase"{{ at.link() }}>Next</a>{% endif %}
+    </p>
+  {%- endif %}
 {% endblock %}

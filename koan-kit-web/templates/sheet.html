@@ -15,20 +15,26 @@
   data-on:beforetoggle="evt.newState == 'closed' &amp;&amp; (el.querySelector(':scope > .notice').hidden = true)"
   data-on:datastar-fetch="(({type, el: from, argsRaw}) => from === el ? ['error', 'retries-failed'].includes(type) &amp;&amp; el.close() : from?.closest?.('dialog') === el &amp;&amp; (type == 'started' ? el.querySelector(':scope > .notice').hidden = true : type == 'error' &amp;&amp; argsRaw.text ? {{ crate::sheet::FAILED }} : ['datastar-go', 'datastar-said'].includes(type) &amp;&amp; from.closest('dialog > header') &amp;&amp; (from.form?.reset(), el.close())))(evt.detail)">
   <header class="frost">
-    <h2 id="{{ attrs.id() }}-title"{% if close.is_empty() && !self.body_takes_focus() %} tabindex="-1" autofocus{% endif %}>{{ title }}</h2>
+    <h2
+      id="{{ attrs.id() }}-title"{% if close.is_empty() && !self.body_takes_focus() %} tabindex="-1" autofocus{% endif %}
+    >{{ title }}</h2>
     {%- if !close.is_empty() || !actions.is_empty() %}
-    <div class="actions">
-      {%- if !close.is_empty() %}
-      <button type="button" commandfor="{{ attrs.id() }}" command="close"{% if !self.body_takes_focus() %} autofocus{% endif %}>{{ close }}</button>
-      {%- endif %}
-      {%- for action in actions %}
-      {{ action }}
-      {%- endfor %}
-    </div>
+      <div class="actions">
+        {%- if !close.is_empty() %}
+          <button
+            type="button"
+            commandfor="{{ attrs.id() }}"
+            command="close"{% if !self.body_takes_focus() %} autofocus{% endif %}
+          >{{ close }}</button>
+        {%- endif %}
+        {%- for action in actions %}
+          {{ action }}
+        {%- endfor %}
+      </div>
     {%- endif %}
   </header>
   <p id="{{ attrs.id() }}-error" class="notice bad" role="alert" hidden></p>
   {%- if !body.is_empty() || !loads.is_empty() %}
-  <section>{{ body }}</section>
+    <section>{{ body }}</section>
   {%- endif %}
 </dialog>

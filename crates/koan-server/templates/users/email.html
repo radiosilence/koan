@@ -1,3 +1,23 @@
-{#- kit: raw: an email pasted into a mail client, which keeps only inline styles; it is copied, never shown on a page. -#}
-<p>I've made you an account on my music server.</p><ol><li>Install koan: from the <a href="{{ koan_core::invite::APP_STORE }}">App Store</a> on an iPhone or iPad, or <a href="{{ koan_core::invite::MAC_DOWNLOAD }}">for a Mac</a>.</li><li>On that device, open this link:</li></ol><p><a href="{{ link }}" style="display:inline-block;padding:10px 18px;border-radius:8px;background:#111;color:#fff;text-decoration:none;font-weight:600">Open in koan</a></p><p>koan signs in and loads the library by itself. The link works on each of your devices for a week.</p>
-{%- match password %}{% when Some(password) %}<p>Using a different Subsonic app, or the web player at {{ server }}? Sign in with:</p><p>Server URL: {{ server }}<br>Username: {{ username }}<br>Password: {{ password }}</p>{% when None %}<p>Using a different Subsonic app? Sign in at {{ server }} with your password and make an API key under API keys.</p>{% endmatch %}
+<p>I've made you an account on my music server.</p>
+<ol>
+  <li>
+    Install koan: from the <a href="{{ koan_core::invite::APP_STORE }}">App Store</a> on an iPhone or iPad, or
+    <a href="{{ koan_core::invite::MAC_DOWNLOAD }}">for a Mac</a>.
+  </li>
+  <li>On that device, open this link:</li>
+</ol>
+<p>
+  <a
+    href="{{ link }}"
+    {#- kit: raw: an email pasted into a mail client, which keeps only inline styles; it is copied, never shown on a page. #}
+    style="display:inline-block;padding:10px 18px;border-radius:8px;background:#111;color:#fff;text-decoration:none;font-weight:600"
+  >Open in
+    koan</a>
+</p>
+<p>koan signs in and loads the library by itself. The link works on each of your devices for a week.</p>
+{%- match password %}
+  {% when Some(password) %}
+    <p>Using a different Subsonic app, or the web player at {{ server }}? Sign in with:</p>
+    <p>Server URL: {{ server }}<br>Username: {{ username }}<br>Password: {{ password }}</p>
+  {% when None %}<p>Using a different Subsonic app? Sign in at {{ server }} with your password and make an API key under API keys.</p>
+{% endmatch %}

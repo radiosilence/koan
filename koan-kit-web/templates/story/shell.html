@@ -1,16 +1,16 @@
 {#- An app's layout.html: what every page holds once, and where. -#}
 <!doctype html>
 <html lang="en-GB">
-<head>
-  {{ kit::Head::new(css).title(title).datastar("/assets/datastar.js") }}
-</head>
-<body{{ kit::server_clock() }} data-signals="{url: ''}">
-  {{ kit::SkipLink::new("skip to content", "main") }}
-  {{ kit::Navigation::new() }}
-  {% filter kit::wrap(kit::TopBar::new("dither", "/").in_place()) %}…{% endfilter %}
-  <main id="main" data-kit-in-place>{% block main %}{% endblock %}</main>
-  {{ kit::Footer::new().body(release) }}
-  {{ kit::Confirm::new("cancel") }}
-  {{ kit::Flash::region().failed("That did not work.").sign_in("/login") }}
-</body>
+  <head>
+    {{ kit::Head::new(css).title(title).datastar("/assets/datastar.js") }}
+  </head>
+  <body{{ kit::server_clock() }} data-signals="{url: ''}">
+    {{ kit::SkipLink::new("skip to content", "main") }}
+    {{ kit::Navigation::new() }}
+    {% filter kit::wrap(kit::TopBar::new("dither", "/").in_place()) %}…{% endfilter %}
+    <main id="main" data-kit-in-place>{% block main %}{% endblock %}</main>
+    {{ kit::Footer::new().body(release) }}
+    {{ kit::Confirm::new("cancel") }}
+    {{ kit::Flash::region().failed("That did not work.").sign_in("/login") }}
+  </body>
 </html>

@@ -138,6 +138,7 @@ component!(Link);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
 
     #[test]
     fn a_card_holds_a_block_and_loads_in_place() {
@@ -146,7 +147,7 @@ mod tests {
             .wrap(Markup::kit(
                 "<img alt=\"\" src=\"/c/7\"><strong>Untrue</strong>".into(),
             ))
-            .to_string();
+            .flat();
         assert!(
             html.starts_with("<a href=\"/albums/7\" class=\"card\""),
             "{html}"
@@ -184,7 +185,7 @@ mod tests {
             .in_place()
             .busy_key("browse")
             .current(true)
-            .to_string();
+            .flat();
         assert!(
             html.starts_with("<a href=\"/browse?path=a&#38;b\""),
             "{html}"

@@ -1,471 +1,889 @@
 
 <!doctype html>
 <html lang="en-GB">
-<head>
-<meta charset="utf-8">
+  <head>
+    <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<title>bar and footer · kōan kit for web</title>
+  <title>bar and footer · kōan kit for web</title>
 <link rel="preload" href="../geist-mono.woff2?v=4a0c51217eb6bd13" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../out.css">
-<meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
-<link rel="icon" href="data:,">
-</head>
-<body data-kit-now="1795791315000" data-init__kit="window.kitTime ??= (k =&#62; (k.s = &#39;time[data-at][data-time]&#39;, k.m = new Intl.DateTimeFormat([], {dateStyle: &#39;medium&#39;, timeStyle: &#39;short&#39;}), k.d = new Intl.DateTimeFormat([], {dateStyle: &#39;medium&#39;}), k.c = new Intl.DateTimeFormat([], {timeStyle: &#39;medium&#39;, hourCycle: &#39;h23&#39;}), k.r = new Intl.RelativeTimeFormat([], {numeric: &#39;auto&#39;}), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.skew = el.dataset.kitNow - Date.now(), k.now = () =&#62; Date.now() + k.skew, k.read = (t, at, s) =&#62; s == &#39;date&#39; ? [k.d.format(at), &#39;&#39;] : s == &#39;clock&#39; ? [k.c.format(at), &#39;&#39;] : s == &#39;elapsed&#39; ? [k.span(k.now(t) - at), k.m.format(at)] : s == &#39;remaining&#39; ? [k.span(at - k.now(t)), k.m.format(at)] : s == &#39;relative&#39; ? [(x =&#62; (u =&#62; k.r.format(Math.round(x / u[0]), u[1]))([[31536000, &#39;year&#39;], [2592000, &#39;month&#39;], [604800, &#39;week&#39;], [86400, &#39;day&#39;], [3600, &#39;hour&#39;]].find(u =&#62; Math.abs(x) &#62;= u[0]) || [60, &#39;minute&#39;]))((at - Date.now()) / 1000), k.m.format(at)] : [k.m.format(at), &#39;&#39;], k.f = t =&#62; (v =&#62; (t.textContent != v[0] &#38;&#38; (t.textContent = v[0]), t.title != v[1] &#38;&#38; (t.title = v[1]), t.dataset.time == &#39;elapsed&#39; || t.dataset.time == &#39;remaining&#39; &#38;&#38; k.now(t) &#60; +t.dataset.at))(k.read(t, +t.dataset.at, t.dataset.time)), k.tick = () =&#62; k.ticking = [...document.querySelectorAll(&#39;time[data-time=elapsed], time[data-time=remaining]&#39;)].map(t =&#62; k.f(t)).some(Boolean) &#38;&#38; setTimeout(k.tick, 1000 - Date.now() % 1000), k.go = t =&#62; k.f(t) &#38;&#38; !k.ticking &#38;&#38; (k.ticking = setTimeout(k.tick, 1000 - Date.now() % 1000)), k.in = node =&#62; node.nodeType == 1 &#38;&#38; (node.matches(k.s) ? [node] : node.querySelectorAll(k.s)).forEach(k.go), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (x.addedNodes.forEach(k.in), (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(k.s))))).observe(document.documentElement, {subtree: true, childList: true, characterData: true, attributeFilter: [&#39;data-at&#39;, &#39;title&#39;]}), setInterval(() =&#62; document.querySelectorAll(&#39;time[data-time=relative]&#39;).forEach(k.f), 60000), k.in(document.documentElement), k))({}), window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.eta = s =&#62; s &#60; 60 ? s + &#39; s&#39; : s &#60;= 3540 ? Math.ceil(s / 60) + &#39; min&#39; : (s =&#62; Math.floor(s / 3600) + &#39; h&#39; + (m =&#62; m ? &#39; &#39; + m + &#39; min&#39; : &#39;&#39;)(Math.floor(s % 3600 / 60)))(Math.max(s, 3600)), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : n &#38;&#38; x &#62;= n ? &#39;&#39; : d.wordStill ?? &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.eta(Math.ceil((n - x) / r))) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;, &#39;data-word-still&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
-<a class="skip" href="#main">skip to content</a>
-<header class="topbar">
-  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.31.2">0.31.2</a></div>
+    <meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
+    <link rel="icon" href="data:,">
+  </head>
+  <body data-kit-now="1795791315000" data-init__kit="window.kitTime ??= (k =&#62; (k.s = &#39;time[data-at][data-time]&#39;, k.m = new Intl.DateTimeFormat([], {dateStyle: &#39;medium&#39;, timeStyle: &#39;short&#39;}), k.d = new Intl.DateTimeFormat([], {dateStyle: &#39;medium&#39;}), k.c = new Intl.DateTimeFormat([], {timeStyle: &#39;medium&#39;, hourCycle: &#39;h23&#39;}), k.r = new Intl.RelativeTimeFormat([], {numeric: &#39;auto&#39;}), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.skew = el.dataset.kitNow - Date.now(), k.now = () =&#62; Date.now() + k.skew, k.read = (t, at, s) =&#62; s == &#39;date&#39; ? [k.d.format(at), &#39;&#39;] : s == &#39;clock&#39; ? [k.c.format(at), &#39;&#39;] : s == &#39;elapsed&#39; ? [k.span(k.now(t) - at), k.m.format(at)] : s == &#39;remaining&#39; ? [k.span(at - k.now(t)), k.m.format(at)] : s == &#39;relative&#39; ? [(x =&#62; (u =&#62; k.r.format(Math.round(x / u[0]), u[1]))([[31536000, &#39;year&#39;], [2592000, &#39;month&#39;], [604800, &#39;week&#39;], [86400, &#39;day&#39;], [3600, &#39;hour&#39;]].find(u =&#62; Math.abs(x) &#62;= u[0]) || [60, &#39;minute&#39;]))((at - Date.now()) / 1000), k.m.format(at)] : [k.m.format(at), &#39;&#39;], k.f = t =&#62; (v =&#62; (t.textContent != v[0] &#38;&#38; (t.textContent = v[0]), t.title != v[1] &#38;&#38; (t.title = v[1]), t.dataset.time == &#39;elapsed&#39; || t.dataset.time == &#39;remaining&#39; &#38;&#38; k.now(t) &#60; +t.dataset.at))(k.read(t, +t.dataset.at, t.dataset.time)), k.tick = () =&#62; k.ticking = [...document.querySelectorAll(&#39;time[data-time=elapsed], time[data-time=remaining]&#39;)].map(t =&#62; k.f(t)).some(Boolean) &#38;&#38; setTimeout(k.tick, 1000 - Date.now() % 1000), k.go = t =&#62; k.f(t) &#38;&#38; !k.ticking &#38;&#38; (k.ticking = setTimeout(k.tick, 1000 - Date.now() % 1000)), k.in = node =&#62; node.nodeType == 1 &#38;&#38; (node.matches(k.s) ? [node] : node.querySelectorAll(k.s)).forEach(k.go), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (x.addedNodes.forEach(k.in), (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(k.s))))).observe(document.documentElement, {subtree: true, childList: true, characterData: true, attributeFilter: [&#39;data-at&#39;, &#39;title&#39;]}), setInterval(() =&#62; document.querySelectorAll(&#39;time[data-time=relative]&#39;).forEach(k.f), 60000), k.in(document.documentElement), k))({}), window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.eta = s =&#62; s &#60; 60 ? s + &#39; s&#39; : s &#60;= 3540 ? Math.ceil(s / 60) + &#39; min&#39; : (s =&#62; Math.floor(s / 3600) + &#39; h&#39; + (m =&#62; m ? &#39; &#39; + m + &#39; min&#39; : &#39;&#39;)(Math.floor(s % 3600 / 60)))(Math.max(s, 3600)), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : n &#38;&#38; x &#62;= n ? &#39;&#39; : d.wordStill ?? &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.eta(Math.ceil((n - x) / r))) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;, &#39;data-word-still&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
+    <a class="skip" href="#main">skip to content</a>
+    <header class="topbar">
   
-  <a href="https://kit.koan.rocks/gpui/">gpui</a>
-  <a href="https://docs.rs/koan-kit-web">docs.rs</a>
-  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">github</a>
+      <div class="mark"><a
+  href="../" class="wordmark"
+>kōan kit for web</a><a
+  class="release"
+  href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.31.2"
+>0.31.2</a></div>
+    
+  
+  <a
+    
+  
+  href="https://kit.koan.rocks/gpui/"
+>gpui</a>
+  <a
+    href="https://docs.rs/koan-kit-web"
+>docs.rs</a>
+  <a
+    href="https://github.com/radiosilence/koan/tree/main/koan-kit-web"
+>github</a>
 
 </header>
-<div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
-<nav aria-label="Storybook" class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7">
-  <div class="max-lg:hidden">
-<div class="grid gap-6">
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">start</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
-      </li>
-      <li>
-        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
-      </li>
-      <li>
-        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
-      </li>
-      <li>
-        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
-      </li>
-      <li>
-        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
-      </li>
-      <li>
-        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
-      </li>
-      <li>
-        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
-      </li>
-      <li>
-        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
-      </li>
-      <li>
-        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
-      </li>
-      <li>
-        <a href="../forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
-      </li>
-      <li>
-        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
-      </li>
-      <li>
-        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
-      </li>
-      <li>
-        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
-      </li>
-      <li>
-        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">content</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
-      </li>
-      <li>
-        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
-      </li>
-      <li>
-        <a href="../bar/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">bar and footer</a>
-        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
-          <li><a href="#TopBar" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">TopBar</a></li>
-          <li><a href="#Wordmark" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Wordmark</a></li>
-          <li><a href="#Footer" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Footer</a></li>
-          <li><a href="#Release" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Release</a></li>
+    <div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <nav
+        aria-label="Storybook"
+        class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7"
+      >
+        <div class="max-lg:hidden">
+  <div class="grid gap-6">
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">start</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                introduction
+              </a>
+            </li>
+            <li>
+              <a
+                href="../getting-started/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                getting started
+              </a>
+            </li>
+            <li>
+              <a
+                href="../contracts/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                contracts
+              </a>
+            </li>
         </ul>
-      </li>
-      <li>
-        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
-      </li>
-    </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../colour/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                colour
+              </a>
+            </li>
+            <li>
+              <a
+                href="../type/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                type and size
+              </a>
+            </li>
+            <li>
+              <a
+                href="../icons/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                icons
+              </a>
+            </li>
+            <li>
+              <a
+                href="../buttons/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                buttons and links
+              </a>
+            </li>
+            <li>
+              <a
+                href="../containers/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                containers
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../fields/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                fields
+              </a>
+            </li>
+            <li>
+              <a
+                href="../choices/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                choices
+              </a>
+            </li>
+            <li>
+              <a
+                href="../joined-fields/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                joined fields
+              </a>
+            </li>
+            <li>
+              <a
+                href="../forms/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                forms
+              </a>
+            </li>
+            <li>
+              <a
+                href="../selection/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                selection
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../status/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                status and notices
+              </a>
+            </li>
+            <li>
+              <a
+                href="../progress/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                progress
+              </a>
+            </li>
+            <li>
+              <a
+                href="../flash/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                flash messages
+              </a>
+            </li>
+            <li>
+              <a
+                href="../dialogs/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                dialogs
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">content</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../cards/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                cards and lists
+              </a>
+            </li>
+            <li>
+              <a
+                href="../values/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                values
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../shell/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                shell
+              </a>
+            </li>
+            <li>
+              <a
+                href="../bar/" aria-current="page"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong"
+              >
+                bar and footer
+              </a>
+                  <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+                      <li><a href="#TopBar" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">TopBar</a></li>
+                      <li><a href="#Wordmark" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Wordmark</a></li>
+                      <li><a href="#Footer" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Footer</a></li>
+                      <li><a href="#Release" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Release</a></li>
+                  </ul>
+            </li>
+            <li>
+              <a
+                href="../tabs/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                tabs
+              </a>
+            </li>
+        </ul>
+      </div>
   </div>
 </div>
-</div>
-  <div class="lg:hidden"><details class="disclosure text-meta">
+        <div class="lg:hidden">
+          <details class="disclosure text-meta">
   <summary>all pages</summary>
   <div><div class="py-4">
-<div class="grid gap-6">
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">start</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
-      </li>
-      <li>
-        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
-      </li>
-      <li>
-        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
-      </li>
-      <li>
-        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
-      </li>
-      <li>
-        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
-      </li>
-      <li>
-        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
-      </li>
-      <li>
-        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
-      </li>
-      <li>
-        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
-      </li>
-      <li>
-        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
-      </li>
-      <li>
-        <a href="../forms/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">forms</a>
-      </li>
-      <li>
-        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
-      </li>
-      <li>
-        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
-      </li>
-      <li>
-        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
-      </li>
-      <li>
-        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">content</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
-      </li>
-      <li>
-        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
-      </li>
-      <li>
-        <a href="../bar/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">bar and footer</a>
-        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
-          <li><a href="#TopBar" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">TopBar</a></li>
-          <li><a href="#Wordmark" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Wordmark</a></li>
-          <li><a href="#Footer" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Footer</a></li>
-          <li><a href="#Release" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Release</a></li>
+  <div class="grid gap-6">
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">start</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                introduction
+              </a>
+            </li>
+            <li>
+              <a
+                href="../getting-started/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                getting started
+              </a>
+            </li>
+            <li>
+              <a
+                href="../contracts/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                contracts
+              </a>
+            </li>
         </ul>
-      </li>
-      <li>
-        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
-      </li>
-    </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../colour/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                colour
+              </a>
+            </li>
+            <li>
+              <a
+                href="../type/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                type and size
+              </a>
+            </li>
+            <li>
+              <a
+                href="../icons/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                icons
+              </a>
+            </li>
+            <li>
+              <a
+                href="../buttons/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                buttons and links
+              </a>
+            </li>
+            <li>
+              <a
+                href="../containers/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                containers
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../fields/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                fields
+              </a>
+            </li>
+            <li>
+              <a
+                href="../choices/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                choices
+              </a>
+            </li>
+            <li>
+              <a
+                href="../joined-fields/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                joined fields
+              </a>
+            </li>
+            <li>
+              <a
+                href="../forms/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                forms
+              </a>
+            </li>
+            <li>
+              <a
+                href="../selection/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                selection
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../status/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                status and notices
+              </a>
+            </li>
+            <li>
+              <a
+                href="../progress/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                progress
+              </a>
+            </li>
+            <li>
+              <a
+                href="../flash/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                flash messages
+              </a>
+            </li>
+            <li>
+              <a
+                href="../dialogs/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                dialogs
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">content</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../cards/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                cards and lists
+              </a>
+            </li>
+            <li>
+              <a
+                href="../values/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                values
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../shell/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                shell
+              </a>
+            </li>
+            <li>
+              <a
+                href="../bar/" aria-current="page"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong"
+              >
+                bar and footer
+              </a>
+                  <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+                      <li><a href="#TopBar" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">TopBar</a></li>
+                      <li><a href="#Wordmark" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Wordmark</a></li>
+                      <li><a href="#Footer" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Footer</a></li>
+                      <li><a href="#Release" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">Release</a></li>
+                  </ul>
+            </li>
+            <li>
+              <a
+                href="../tabs/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                tabs
+              </a>
+            </li>
+        </ul>
+      </div>
   </div>
-</div>
 </div></div>
-</details></div>
-</nav>
-<main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
-<h1 class="mt-0">bar and footer</h1>
-<p class="mb-10 max-w-[72ch] text-muted">The bar over every page, with the app&#39;s name leading home, and the foot beneath. A request here goes nowhere, since this page has no server; <a href="../getting-started/#run-the-storybook">run the storybook</a> to try one.</p>
-
-<section id="TopBar" class="mb-20 scroll-mt-24">
-  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">TopBar</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/bars/#Toolbar">Toolbar for GPUI</a><a href="#TopBar-contract">contract</a></div></div>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The bar along the top of an app&#39;s pages: its name, leading home, and its navigation and actions at the far end.</p>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">What follows the name is the markup of a <code class="text-strong">{% filter kit::wrap(bar) %}</code> block: links and buttons, laid out in a row. <a href="../tabs/#Tabs">Tabs</a> among them, the app&#39;s pages, take a row of their own along the bar&#39;s foot. It stays at the top as the page scrolls, frosted over what passes beneath, and clear of a phone&#39;s notch. <code class="text-strong">bare</code> is one with no name, for a site whose first page already says it large.</p>
-  
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><header class="topbar">
-  <a href="#TopBar" class="wordmark" data-indicator="_busyaf740bd904fc" data-in-place data-class:busy="$_busyaf740bd904fc" data-on:click="document.getElementById('kit-navigation') || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busyaf740bd904fc || (@get(el.getAttribute('href')), history.state?.kit || history.replaceState({kit: 1}, ''), history.pushState({kit: 1}, '', el.href), window._kithistory ??= (addEventListener('popstate', e => e.state?.kit &amp;&amp; !document.getElementById('kit-navigation') &amp;&amp; location.reload()), 1)))">dïther</a>
+</details>
+        </div>
+      </nav>
+      <main
+        id="main"
+        class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10"
+      >
+  <h1 class="mt-0">bar and footer</h1>
+  <p class="mb-10 max-w-[72ch] text-muted">
+    The bar over every page, with the app&#39;s name leading home, and the foot beneath. A request here goes nowhere, since this page has no server;
+      <a href="../getting-started/#run-the-storybook">run the storybook</a> to try one.
+    
+  </p>
+    
+  <section id="TopBar" class="mb-20 scroll-mt-24">
+    <div class="mb-3 flex items-baseline justify-between gap-4">
+      <h2 class="m-0 text-title normal-case">TopBar</h2>
+      <div class="flex flex-wrap justify-end gap-x-5 text-meta">
+        <a href="https://kit.koan.rocks/gpui/bars/#Toolbar">Toolbar for GPUI</a>
+        <a href="#TopBar-contract">contract</a>
+      </div>
+    </div>
+        <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The bar along the top of an app&#39;s pages: its name, leading home, and its navigation and actions at the far end.</p>
+        <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">What follows the name is the markup of a <code class="text-strong">{% filter kit::wrap(bar) %}</code> block: links and buttons, laid out in a row. <a href="../tabs/#Tabs">Tabs</a> among them, the app&#39;s pages, take a row of their own along the bar&#39;s foot. It stays at the top as the page scrolls, frosted over what passes beneath, and clear of a phone&#39;s notch. <code class="text-strong">bare</code> is one with no name, for a site whose first page already says it large.</p>
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      ><header class="topbar">
+  <a
+  href="#TopBar" class="wordmark" data-indicator="_busyaf740bd904fc" data-in-place data-class:busy="$_busyaf740bd904fc" data-on:click="document.getElementById('kit-navigation') || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busyaf740bd904fc || (@get(el.getAttribute('href')), history.state?.kit || history.replaceState({kit: 1}, ''), history.pushState({kit: 1}, '', el.href), window._kithistory ??= (addEventListener('popstate', e => e.state?.kit &amp;&amp; !document.getElementById('kit-navigation') &amp;&amp; location.reload()), 1)))"
+>dïther</a>
   
 </header></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">TopBar</span>::new(<span class="text-brand">&#34;dïther&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>).in_place()</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">TopBar</span>::new(<span class="text-brand">&#34;dïther&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>).in_place()</pre>
+        <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;header class=&#34;topbar&#34;&#62;
-  &#60;a href=&#34;#TopBar&#34; class=&#34;wordmark&#34; data-indicator=&#34;_busyaf740bd904fc&#34; data-in-place data-class:busy=&#34;$_busyaf740bd904fc&#34; data-on:click=&#34;document.getElementById(&#39;kit-navigation&#39;) || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busyaf740bd904fc || (@get(el.getAttribute(&#39;href&#39;)), history.state?.kit || history.replaceState({kit: 1}, &#39;&#39;), history.pushState({kit: 1}, &#39;&#39;, el.href), window._kithistory ??= (addEventListener(&#39;popstate&#39;, e =&#62; e.state?.kit &#38;amp;&#38;amp; !document.getElementById(&#39;kit-navigation&#39;) &#38;amp;&#38;amp; location.reload()), 1)))&#34;&#62;dïther&#60;/a&#62;
+  &#60;a
+  href=&#34;#TopBar&#34; class=&#34;wordmark&#34; data-indicator=&#34;_busyaf740bd904fc&#34; data-in-place data-class:busy=&#34;$_busyaf740bd904fc&#34; data-on:click=&#34;document.getElementById(&#39;kit-navigation&#39;) || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busyaf740bd904fc || (@get(el.getAttribute(&#39;href&#39;)), history.state?.kit || history.replaceState({kit: 1}, &#39;&#39;), history.pushState({kit: 1}, &#39;&#39;, el.href), window._kithistory ??= (addEventListener(&#39;popstate&#39;, e =&#62; e.state?.kit &#38;amp;&#38;amp; !document.getElementById(&#39;kit-navigation&#39;) &#38;amp;&#38;amp; location.reload()), 1)))&#34;
+&#62;dïther&#60;/a&#62;
   
 &#60;/header&#62;</pre></div>
 </details>
-  </figcaption>
-</figure>
+    </figcaption>
+  </figure>
 
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      ><header class="topbar">
   
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><header class="topbar">
   
-  
-  <a href="#TopBar">work</a>
-  <a href="#TopBar">cv</a>
-  <a href="https://github.com/radiosilence" class="ml-auto">github</a>
+  <a
+  href="#TopBar"
+>work</a>
+  <a
+  href="#TopBar"
+>cv</a>
+  <a
+  href="https://github.com/radiosilence" class="ml-auto"
+>github</a>
 
 </header></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% filter kit::wrap(kit::<span class="text-strong">TopBar</span>::bare()) %}
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% filter kit::wrap(kit::<span class="text-strong">TopBar</span>::bare()) %}
   {{ kit::<span class="text-strong">Link</span>::new(<span class="text-brand">&#34;work&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>) }}
   {{ kit::<span class="text-strong">Link</span>::new(<span class="text-brand">&#34;cv&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>) }}
   {{ kit::<span class="text-strong">Link</span>::new(<span class="text-brand">&#34;github&#34;</span>, <span class="text-brand">&#34;https://github.com/radiosilence&#34;</span>).class(<span class="text-brand">&#34;ml-auto&#34;</span>) }}
 {% endfilter %}</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
+        <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;header class=&#34;topbar&#34;&#62;
   
   
-  &#60;a href=&#34;#TopBar&#34;&#62;work&#60;/a&#62;
-  &#60;a href=&#34;#TopBar&#34;&#62;cv&#60;/a&#62;
-  &#60;a href=&#34;https://github.com/radiosilence&#34; class=&#34;ml-auto&#34;&#62;github&#60;/a&#62;
+  &#60;a
+  href=&#34;#TopBar&#34;
+&#62;work&#60;/a&#62;
+  &#60;a
+  href=&#34;#TopBar&#34;
+&#62;cv&#60;/a&#62;
+  &#60;a
+  href=&#34;https://github.com/radiosilence&#34; class=&#34;ml-auto&#34;
+&#62;github&#60;/a&#62;
 
 &#60;/header&#62;</pre></div>
 </details>
-  </figcaption>
-</figure>
+    </figcaption>
+  </figure>
 
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      ><header class="topbar">
   
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><header class="topbar">
-  <div class="mark"><a href="#TopBar" class="wordmark" aria-label="dither: your albums">dither</a><a class="release" href="https://github.com/radiosilence/dither/releases/tag/v0.18.6" aria-label="dither 0.18.6">0.18.6</a></div>
+      <div class="mark"><a
+  href="#TopBar" class="wordmark" aria-label="dither: your albums"
+>dither</a><a
+  class="release"
+  href="https://github.com/radiosilence/dither/releases/tag/v0.18.6" aria-label="dither 0.18.6"
+>0.18.6</a></div>
+    
   
-  <a href="#TopBar">accounts</a>
-  <a href="#TopBar" aria-current="page">jc</a>
-  <a href="#TopBar">sign out</a>
-  <nav class="tabs scrolls" aria-label="Pages"><span class="tab current"><a href="#TopBar" aria-current="page">albums</a></span><span class="tab"><a href="#TopBar">hosts</a></span></nav>
+  <a
+  href="#TopBar"
+>accounts</a>
+  <a
+  href="#TopBar" aria-current="page"
+>jc</a>
+  <a
+  href="#TopBar"
+>sign out</a>
+  <nav
+  class="tabs scrolls" aria-label="Pages"
+><span
+    class="tab current"
+  ><a
+  href="#TopBar" aria-current="page"
+>albums</a></span><span
+    class="tab"
+  ><a
+  href="#TopBar"
+>hosts</a></span></nav>
 
 </header></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% filter kit::wrap(kit::<span class="text-strong">TopBar</span>::new(<span class="text-brand">&#34;dither&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>).home_label(<span class="text-brand">&#34;dither: your albums&#34;</span>).release(kit::<span class="text-strong">Release</span>::new(<span class="text-brand">&#34;dither&#34;</span>, <span class="text-brand">&#34;0.18.6&#34;</span>, <span class="text-brand">&#34;https://github.com/radiosilence/dither&#34;</span>))) %}
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{%
+    filter kit::wrap(
+        kit::<span class="text-strong">TopBar</span>::new(<span class="text-brand">&#34;dither&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>)
+            .home_label(<span class="text-brand">&#34;dither: your albums&#34;</span>)
+            .release(kit::<span class="text-strong">Release</span>::new(
+                <span class="text-brand">&#34;dither&#34;</span>,
+                <span class="text-brand">&#34;0.18.6&#34;</span>,
+                <span class="text-brand">&#34;https://github.com/radiosilence/dither&#34;</span>,
+            )),
+    )
+%}
   {{ kit::<span class="text-strong">Link</span>::new(<span class="text-brand">&#34;accounts&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>) }}
   {{ kit::<span class="text-strong">Link</span>::new(<span class="text-brand">&#34;jc&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>).current(true) }}
   {{ kit::<span class="text-strong">Link</span>::new(<span class="text-brand">&#34;sign out&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>) }}
-  {{ kit::<span class="text-strong">Tabs</span>::new(<span class="text-brand">&#34;Pages&#34;</span>).scrolls().tab(kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;albums&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>).current(true)).tab(kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;hosts&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>)) }}
+  {{
+      kit::<span class="text-strong">Tabs</span>::new(<span class="text-brand">&#34;Pages&#34;</span>)
+          .scrolls()
+          .tab(kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;albums&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>).current(true))
+          .tab(kit::<span class="text-strong">Tab</span>::new(<span class="text-brand">&#34;hosts&#34;</span>, <span class="text-brand">&#34;#TopBar&#34;</span>))
+  }}
 {% endfilter %}</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
+        <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;header class=&#34;topbar&#34;&#62;
-  &#60;div class=&#34;mark&#34;&#62;&#60;a href=&#34;#TopBar&#34; class=&#34;wordmark&#34; aria-label=&#34;dither: your albums&#34;&#62;dither&#60;/a&#62;&#60;a class=&#34;release&#34; href=&#34;https://github.com/radiosilence/dither/releases/tag/v0.18.6&#34; aria-label=&#34;dither 0.18.6&#34;&#62;0.18.6&#60;/a&#62;&#60;/div&#62;
   
-  &#60;a href=&#34;#TopBar&#34;&#62;accounts&#60;/a&#62;
-  &#60;a href=&#34;#TopBar&#34; aria-current=&#34;page&#34;&#62;jc&#60;/a&#62;
-  &#60;a href=&#34;#TopBar&#34;&#62;sign out&#60;/a&#62;
-  &#60;nav class=&#34;tabs scrolls&#34; aria-label=&#34;Pages&#34;&#62;&#60;span class=&#34;tab current&#34;&#62;&#60;a href=&#34;#TopBar&#34; aria-current=&#34;page&#34;&#62;albums&#60;/a&#62;&#60;/span&#62;&#60;span class=&#34;tab&#34;&#62;&#60;a href=&#34;#TopBar&#34;&#62;hosts&#60;/a&#62;&#60;/span&#62;&#60;/nav&#62;
+      &#60;div class=&#34;mark&#34;&#62;&#60;a
+  href=&#34;#TopBar&#34; class=&#34;wordmark&#34; aria-label=&#34;dither: your albums&#34;
+&#62;dither&#60;/a&#62;&#60;a
+  class=&#34;release&#34;
+  href=&#34;https://github.com/radiosilence/dither/releases/tag/v0.18.6&#34; aria-label=&#34;dither 0.18.6&#34;
+&#62;0.18.6&#60;/a&#62;&#60;/div&#62;
+    
+  
+  &#60;a
+  href=&#34;#TopBar&#34;
+&#62;accounts&#60;/a&#62;
+  &#60;a
+  href=&#34;#TopBar&#34; aria-current=&#34;page&#34;
+&#62;jc&#60;/a&#62;
+  &#60;a
+  href=&#34;#TopBar&#34;
+&#62;sign out&#60;/a&#62;
+  &#60;nav
+  class=&#34;tabs scrolls&#34; aria-label=&#34;Pages&#34;
+&#62;&#60;span
+    class=&#34;tab current&#34;
+  &#62;&#60;a
+  href=&#34;#TopBar&#34; aria-current=&#34;page&#34;
+&#62;albums&#60;/a&#62;&#60;/span&#62;&#60;span
+    class=&#34;tab&#34;
+  &#62;&#60;a
+  href=&#34;#TopBar&#34;
+&#62;hosts&#60;/a&#62;&#60;/span&#62;&#60;/nav&#62;
 
 &#60;/header&#62;</pre></div>
 </details>
-  </figcaption>
-</figure>
+    </figcaption>
+  </figure>
 
-  <div id="TopBar-contract" class="scroll-mt-24 border-t border-rule pt-8">
-    <h2 class="m-0">the <span class="normal-case">TopBar</span> contract</h2>
+      <div id="TopBar-contract" class="scroll-mt-24 border-t border-rule pt-8">
+        <h2 class="m-0">the <span class="normal-case">TopBar</span> contract</h2>
+        
+    <div class="panel mt-5">
+      <h3>on the page</h3>
+        <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+            <li>
+              <a href="../contracts/#the-shell">Datastar</a>, for
+                <a href="#TopBar.in_place" class="text-strong">in_place</a>
+              
+            </li>
+            <li>
+              <a href="../contracts/#the-shell">Navigation</a>, for
+                <a href="#TopBar.in_place" class="text-strong">in_place</a>
+              
+            </li>
+        </ul>
+        <h3>holds</h3>
+        <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
+    </div>
+    <h3 class="mt-8">made with</h3>
     
-<div class="panel mt-5">
-  <h3>on the page</h3>
-  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
-    <li><a href="../contracts/#the-shell">Datastar</a>, for <a href="#TopBar.in_place" class="text-strong">in_place</a></li>
-    <li><a href="../contracts/#the-shell">Navigation</a>, for <a href="#TopBar.in_place" class="text-strong">in_place</a></li>
-  </ul>
-  <h3>holds</h3>
-  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
-</div>
-<h3 class="mt-8">made with</h3>
+  <dl class="m-0 text-meta">
+      <div
+        id="TopBar.new"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">new(name: Text, home: Text)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>The app&#39;s <code class="text-strong">name</code>, its wordmark, linking to <code class="text-strong">home</code>.</span>
+        </dd>
+      </div>
+      <div
+        id="TopBar.bare"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">bare()</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>One with no wordmark: what it holds leads from the start of the bar, and <code class="text-strong">class=&#34;ml-auto&#34;</code> sends an item and those after it to the far end.</span>
+        </dd>
+      </div>
+  </dl>
 
-<dl class="m-0 text-meta">
-  <div id="TopBar.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">new(name: Text, home: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>The app&#39;s <code class="text-strong">name</code>, its wordmark, linking to <code class="text-strong">home</code>.</span>
-    </dd>
-  </div>
-  <div id="TopBar.bare" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">bare()</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>One with no wordmark: what it holds leads from the start of the bar, and <code class="text-strong">class=&#34;ml-auto&#34;</code> sends an item and those after it to the far end.</span>
-    </dd>
-  </div>
-</dl>
-
-<h3 class="mt-8">props</h3>
-
-<dl class="m-0 text-meta">
-  <div id="TopBar.home_label" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">home_label(label: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>What the wordmark&#39;s link is named for a screen reader, when the name alone does not say where it goes: <code class="text-strong">&#34;dïther: your albums&#34;</code>. A bare bar has none to name.</span>
-    </dd>
-  </div>
-  <div id="TopBar.release" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">release(release: Release)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>The version running, as fine print under the wordmark, or leading a bare bar, linking to its release.</span>
-    </dd>
-  </div>
-  <div id="TopBar.in_place" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">in_place()</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Loads home in place; see <a href="../bar/#Wordmark">Wordmark::in_place</a>. A bare bar has no link home.</span>
-    </dd>
-  </div>
-</dl>
-
-
-  </div>
-</section>
-
-
-<section id="Wordmark" class="mb-20 scroll-mt-24">
-  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Wordmark</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="#Wordmark-contract">contract</a></div></div>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The app&#39;s name as its mark, leading home: <code class="text-strong">kit::Wordmark::new(&#34;dïther&#34;, &#34;/&#34;)</code>. The <a href="../bar/#TopBar">TopBar</a> leads with one; a page without the bar, such as a sign-in page with the name above its form, places one itself.</p>
-  
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><a href="#Wordmark" class="wordmark" aria-label="dïther: your albums">dïther</a></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Wordmark</span>::new(<span class="text-brand">&#34;dïther&#34;</span>, <span class="text-brand">&#34;#Wordmark&#34;</span>).home_label(<span class="text-brand">&#34;dïther: your albums&#34;</span>)</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
-  <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;a href=&#34;#Wordmark&#34; class=&#34;wordmark&#34; aria-label=&#34;dïther: your albums&#34;&#62;dïther&#60;/a&#62;</pre></div>
-</details>
-  </figcaption>
-</figure>
-
-  
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><a href="#Wordmark" class="wordmark" data-indicator="_busy7e2911895b36" data-in-place data-class:busy="$_busy7e2911895b36" data-on:click="document.getElementById('kit-navigation') || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busy7e2911895b36 || (@get(el.getAttribute('href')), history.state?.kit || history.replaceState({kit: 1}, ''), history.pushState({kit: 1}, '', el.href), window._kithistory ??= (addEventListener('popstate', e => e.state?.kit &amp;&amp; !document.getElementById('kit-navigation') &amp;&amp; location.reload()), 1)))">séanced</a></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Wordmark</span>::new(<span class="text-brand">&#34;séanced&#34;</span>, <span class="text-brand">&#34;/stub/place?home&#34;</span>).in_place()</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
-  <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;a href=&#34;/stub/place?home&#34; class=&#34;wordmark&#34; data-indicator=&#34;_busy7e2911895b36&#34; data-in-place data-class:busy=&#34;$_busy7e2911895b36&#34; data-on:click=&#34;document.getElementById(&#39;kit-navigation&#39;) || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busy7e2911895b36 || (@get(el.getAttribute(&#39;href&#39;)), history.state?.kit || history.replaceState({kit: 1}, &#39;&#39;), history.pushState({kit: 1}, &#39;&#39;, el.href), window._kithistory ??= (addEventListener(&#39;popstate&#39;, e =&#62; e.state?.kit &#38;amp;&#38;amp; !document.getElementById(&#39;kit-navigation&#39;) &#38;amp;&#38;amp; location.reload()), 1)))&#34;&#62;séanced&#60;/a&#62;</pre></div>
-</details>
-  </figcaption>
-</figure>
-
-  <div id="Wordmark-contract" class="scroll-mt-24 border-t border-rule pt-8">
-    <h2 class="m-0">the <span class="normal-case">Wordmark</span> contract</h2>
+    <h3 class="mt-8">props</h3>
     
-<div class="panel mt-5">
-  <h3>on the page</h3>
-  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
-    <li><a href="../contracts/#the-shell">Datastar</a>, for <a href="#Wordmark.in_place" class="text-strong">in_place</a></li>
-    <li><a href="../contracts/#the-shell">Navigation</a>, for <a href="#Wordmark.in_place" class="text-strong">in_place</a></li>
-  </ul>
-</div>
-<h3 class="mt-8">made with</h3>
-
-<dl class="m-0 text-meta">
-  <div id="Wordmark.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">new(name: Text, home: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>The app&#39;s <code class="text-strong">name</code>, linking to <code class="text-strong">home</code>.</span>
-    </dd>
-  </div>
-</dl>
-
-<h3 class="mt-8">props</h3>
-
-<dl class="m-0 text-meta">
-  <div id="Wordmark.home_label" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">home_label(label: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>What its link is named for a screen reader, when the name alone does not say where it goes: <code class="text-strong">&#34;dïther: your albums&#34;</code>.</span>
-    </dd>
-  </div>
-  <div id="Wordmark.in_place" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">in_place()</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Loads home in place, as <a href="../buttons/#Link">Link::in_place</a> does, for an app whose other links do: with a <a href="../shell/#Navigation">Navigation</a> on the page, the link home is one of its links.</span>
-    </dd>
-  </div>
-</dl>
+  <dl class="m-0 text-meta">
+      <div
+        id="TopBar.home_label"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">home_label(label: Text)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>What the wordmark&#39;s link is named for a screen reader, when the name alone does not say where it goes: <code class="text-strong">&#34;dïther: your albums&#34;</code>. A bare bar has none to name.</span>
+        </dd>
+      </div>
+      <div
+        id="TopBar.release"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">release(release: Release)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>The version running, as fine print under the wordmark, or leading a bare bar, linking to its release.</span>
+        </dd>
+      </div>
+      <div
+        id="TopBar.in_place"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">in_place()</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>Loads home in place; see <a href="../bar/#Wordmark">Wordmark::in_place</a>. A bare bar has no link home.</span>
+        </dd>
+      </div>
+  </dl>
 
 
-  </div>
-</section>
+      </div>
+  </section>
+
+    
+  <section id="Wordmark" class="mb-20 scroll-mt-24">
+    <div class="mb-3 flex items-baseline justify-between gap-4">
+      <h2 class="m-0 text-title normal-case">Wordmark</h2>
+      <div class="flex flex-wrap justify-end gap-x-5 text-meta">
+        
+        <a href="#Wordmark-contract">contract</a>
+      </div>
+    </div>
+        <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The app&#39;s name as its mark, leading home: <code class="text-strong">kit::Wordmark::new(&#34;dïther&#34;, &#34;/&#34;)</code>. The <a href="../bar/#TopBar">TopBar</a> leads with one; a page without the bar, such as a sign-in page with the name above its form, places one itself.</p>
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      ><a
+  href="#Wordmark" class="wordmark" aria-label="dïther: your albums"
+>dïther</a></div>
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Wordmark</span>::new(<span class="text-brand">&#34;dïther&#34;</span>, <span class="text-brand">&#34;#Wordmark&#34;</span>).home_label(<span class="text-brand">&#34;dïther: your albums&#34;</span>)</pre>
+        <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;a
+  href=&#34;#Wordmark&#34; class=&#34;wordmark&#34; aria-label=&#34;dïther: your albums&#34;
+&#62;dïther&#60;/a&#62;</pre></div>
+</details>
+    </figcaption>
+  </figure>
+
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      ><a
+  href="#Wordmark" class="wordmark" data-indicator="_busy7e2911895b36" data-in-place data-class:busy="$_busy7e2911895b36" data-on:click="document.getElementById('kit-navigation') || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busy7e2911895b36 || (@get(el.getAttribute('href')), history.state?.kit || history.replaceState({kit: 1}, ''), history.pushState({kit: 1}, '', el.href), window._kithistory ??= (addEventListener('popstate', e => e.state?.kit &amp;&amp; !document.getElementById('kit-navigation') &amp;&amp; location.reload()), 1)))"
+>séanced</a></div>
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Wordmark</span>::new(<span class="text-brand">&#34;séanced&#34;</span>, <span class="text-brand">&#34;/stub/place?home&#34;</span>).in_place()</pre>
+        <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;a
+  href=&#34;/stub/place?home&#34; class=&#34;wordmark&#34; data-indicator=&#34;_busy7e2911895b36&#34; data-in-place data-class:busy=&#34;$_busy7e2911895b36&#34; data-on:click=&#34;document.getElementById(&#39;kit-navigation&#39;) || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button || (evt.preventDefault(), $_busy7e2911895b36 || (@get(el.getAttribute(&#39;href&#39;)), history.state?.kit || history.replaceState({kit: 1}, &#39;&#39;), history.pushState({kit: 1}, &#39;&#39;, el.href), window._kithistory ??= (addEventListener(&#39;popstate&#39;, e =&#62; e.state?.kit &#38;amp;&#38;amp; !document.getElementById(&#39;kit-navigation&#39;) &#38;amp;&#38;amp; location.reload()), 1)))&#34;
+&#62;séanced&#60;/a&#62;</pre></div>
+</details>
+    </figcaption>
+  </figure>
+
+      <div id="Wordmark-contract" class="scroll-mt-24 border-t border-rule pt-8">
+        <h2 class="m-0">the <span class="normal-case">Wordmark</span> contract</h2>
+        
+    <div class="panel mt-5">
+      <h3>on the page</h3>
+        <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+            <li>
+              <a href="../contracts/#the-shell">Datastar</a>, for
+                <a href="#Wordmark.in_place" class="text-strong">in_place</a>
+              
+            </li>
+            <li>
+              <a href="../contracts/#the-shell">Navigation</a>, for
+                <a href="#Wordmark.in_place" class="text-strong">in_place</a>
+              
+            </li>
+        </ul>
+    </div>
+    <h3 class="mt-8">made with</h3>
+    
+  <dl class="m-0 text-meta">
+      <div
+        id="Wordmark.new"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">new(name: Text, home: Text)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>The app&#39;s <code class="text-strong">name</code>, linking to <code class="text-strong">home</code>.</span>
+        </dd>
+      </div>
+  </dl>
+
+    <h3 class="mt-8">props</h3>
+    
+  <dl class="m-0 text-meta">
+      <div
+        id="Wordmark.home_label"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">home_label(label: Text)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>What its link is named for a screen reader, when the name alone does not say where it goes: <code class="text-strong">&#34;dïther: your albums&#34;</code>.</span>
+        </dd>
+      </div>
+      <div
+        id="Wordmark.in_place"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">in_place()</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>Loads home in place, as <a href="../buttons/#Link">Link::in_place</a> does, for an app whose other links do: with a <a href="../shell/#Navigation">Navigation</a> on the page, the link home is one of its links.</span>
+        </dd>
+      </div>
+  </dl>
 
 
-<section id="Footer" class="mb-20 scroll-mt-24">
-  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Footer</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="#Footer-contract">contract</a></div></div>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The foot of an app&#39;s pages: what it holds, centred, and padded clear of a phone&#39;s home indicator.</p>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Its content is <code class="text-strong">body</code>, or the markup of a <code class="text-strong">{% filter kit::wrap(footer) %}</code> block, usually the <a href="../bar/#Release">Release</a>: <code class="text-strong">kit::Footer::new().body(kit::Release::new(…))</code>.</p>
-  
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><footer class="footer"><a class="release" href="https://github.com/radiosilence/dither/releases/tag/v0.18.6">dïther 0.18.6</a></footer></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Footer</span>::new()
+      </div>
+  </section>
+
+    
+  <section id="Footer" class="mb-20 scroll-mt-24">
+    <div class="mb-3 flex items-baseline justify-between gap-4">
+      <h2 class="m-0 text-title normal-case">Footer</h2>
+      <div class="flex flex-wrap justify-end gap-x-5 text-meta">
+        
+        <a href="#Footer-contract">contract</a>
+      </div>
+    </div>
+        <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The foot of an app&#39;s pages: what it holds, centred, and padded clear of a phone&#39;s home indicator.</p>
+        <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">Its content is <code class="text-strong">body</code>, or the markup of a <code class="text-strong">{% filter kit::wrap(footer) %}</code> block, usually the <a href="../bar/#Release">Release</a>: <code class="text-strong">kit::Footer::new().body(kit::Release::new(…))</code>.</p>
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      ><footer class="footer"><a
+  class="release"
+  href="https://github.com/radiosilence/dither/releases/tag/v0.18.6"
+>dïther
+  0.18.6</a></footer></div>
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Footer</span>::new()
     .body(
         kit::<span class="text-strong">Release</span>::new(
             <span class="text-brand">&#34;dïther&#34;</span>,
@@ -473,132 +891,185 @@
             <span class="text-brand">&#34;https://github.com/radiosilence/dither&#34;</span>,
         ),
     )</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
+        <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;footer class=&#34;footer&#34;&#62;&#60;a class=&#34;release&#34; href=&#34;https://github.com/radiosilence/dither/releases/tag/v0.18.6&#34;&#62;dïther 0.18.6&#60;/a&#62;&#60;/footer&#62;</pre></div>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;footer class=&#34;footer&#34;&#62;&#60;a
+  class=&#34;release&#34;
+  href=&#34;https://github.com/radiosilence/dither/releases/tag/v0.18.6&#34;
+&#62;dïther
+  0.18.6&#60;/a&#62;&#60;/footer&#62;</pre></div>
 </details>
-  </figcaption>
-</figure>
+    </figcaption>
+  </figure>
 
-  <div id="Footer-contract" class="scroll-mt-24 border-t border-rule pt-8">
-    <h2 class="m-0">the <span class="normal-case">Footer</span> contract</h2>
+      <div id="Footer-contract" class="scroll-mt-24 border-t border-rule pt-8">
+        <h2 class="m-0">the <span class="normal-case">Footer</span> contract</h2>
+        
+    <div class="panel mt-5">
+      <h3>on the page</h3>
+        <p class="m-0 text-meta">Nothing but the stylesheet.</p>
+        <h3>holds</h3>
+        <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
+    </div>
+    <h3 class="mt-8">made with</h3>
     
-<div class="panel mt-5">
-  <h3>on the page</h3>
-  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
-  <h3>holds</h3>
-  <p class="m-0 text-meta">The markup of a block: <code class="text-strong">{% filter kit::wrap(…) %}…{% endfilter %}</code></p>
-</div>
-<h3 class="mt-8">made with</h3>
+  <dl class="m-0 text-meta">
+      <div
+        id="Footer.new"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">new()</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>An empty footer.</span>
+        </dd>
+      </div>
+  </dl>
 
-<dl class="m-0 text-meta">
-  <div id="Footer.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">new()</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>An empty footer.</span>
-    </dd>
-  </div>
-</dl>
-
-<h3 class="mt-8">props</h3>
-
-<dl class="m-0 text-meta">
-  <div id="Footer.body" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">body(body: Content)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>What it holds.</span>
-    </dd>
-  </div>
-</dl>
+    <h3 class="mt-8">props</h3>
+    
+  <dl class="m-0 text-meta">
+      <div
+        id="Footer.body"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">body(body: Content)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>What it holds.</span>
+        </dd>
+      </div>
+  </dl>
 
 
-  </div>
-</section>
+      </div>
+  </section>
 
-
-<section id="Release" class="mb-20 scroll-mt-24">
-  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Release</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="#Release-contract">contract</a></div></div>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The link to the release a page was built from, as a footer shows it: <code class="text-strong">slsk 0.25.0</code>. In a <a href="../bar/#TopBar">TopBar</a>, whose wordmark names the app, it is the version alone.</p>
-  
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"><a class="release" href="https://github.com/radiosilence/seanced/releases/tag/v0.25.0">séanced 0.25.0</a></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Release</span>::new(<span class="text-brand">&#34;séanced&#34;</span>, <span class="text-brand">&#34;0.25.0&#34;</span>, <span class="text-brand">&#34;https://github.com/radiosilence/seanced&#34;</span>)</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
+    
+  <section id="Release" class="mb-20 scroll-mt-24">
+    <div class="mb-3 flex items-baseline justify-between gap-4">
+      <h2 class="m-0 text-title normal-case">Release</h2>
+      <div class="flex flex-wrap justify-end gap-x-5 text-meta">
+        
+        <a href="#Release-contract">contract</a>
+      </div>
+    </div>
+        <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">The link to the release a page was built from, as a footer shows it: <code class="text-strong">slsk 0.25.0</code>. In a <a href="../bar/#TopBar">TopBar</a>, whose wordmark names the app, it is the version alone.</p>
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      ><a
+  class="release"
+  href="https://github.com/radiosilence/seanced/releases/tag/v0.25.0"
+>séanced
+  0.25.0</a></div>
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Release</span>::new(<span class="text-brand">&#34;séanced&#34;</span>, <span class="text-brand">&#34;0.25.0&#34;</span>, <span class="text-brand">&#34;https://github.com/radiosilence/seanced&#34;</span>)</pre>
+        <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;a class=&#34;release&#34; href=&#34;https://github.com/radiosilence/seanced/releases/tag/v0.25.0&#34;&#62;séanced 0.25.0&#60;/a&#62;</pre></div>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;a
+  class=&#34;release&#34;
+  href=&#34;https://github.com/radiosilence/seanced/releases/tag/v0.25.0&#34;
+&#62;séanced
+  0.25.0&#60;/a&#62;</pre></div>
 </details>
-  </figcaption>
-</figure>
+    </figcaption>
+  </figure>
 
-  <div id="Release-contract" class="scroll-mt-24 border-t border-rule pt-8">
-    <h2 class="m-0">the <span class="normal-case">Release</span> contract</h2>
+      <div id="Release-contract" class="scroll-mt-24 border-t border-rule pt-8">
+        <h2 class="m-0">the <span class="normal-case">Release</span> contract</h2>
+        
+    <div class="panel mt-5">
+      <h3>on the page</h3>
+        <p class="m-0 text-meta">Nothing but the stylesheet.</p>
+    </div>
+    <h3 class="mt-8">made with</h3>
     
-<div class="panel mt-5">
-  <h3>on the page</h3>
-  <p class="m-0 text-meta">Nothing but the stylesheet.</p>
-</div>
-<h3 class="mt-8">made with</h3>
+  <dl class="m-0 text-meta">
+      <div
+        id="Release.new"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">new(app: Text, version: Text, repository: Text)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span><code class="text-strong">app</code> at <code class="text-strong">version</code>, linking to its release at <code class="text-strong">repository</code> (<code class="text-strong">https://github.com/radiosilence/slsk-mcp</code>), whose tags are <code class="text-strong">v</code> and the version.</span>
+        </dd>
+      </div>
+  </dl>
 
-<dl class="m-0 text-meta">
-  <div id="Release.new" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">new(app: Text, version: Text, repository: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span><code class="text-strong">app</code> at <code class="text-strong">version</code>, linking to its release at <code class="text-strong">repository</code> (<code class="text-strong">https://github.com/radiosilence/slsk-mcp</code>), whose tags are <code class="text-strong">v</code> and the version.</span>
-    </dd>
-  </div>
-</dl>
-
-<h3 class="mt-8">props</h3>
-
-<dl class="m-0 text-meta">
-  <div id="Release.notes" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">notes(href: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Leads to <code class="text-strong">href</code> instead: the changelog of something released without a tag of its own, such as a package in a repository whose tags are another&#39;s.</span>
-    </dd>
-  </div>
-</dl>
-
-
-  </div>
-</section>
+    <h3 class="mt-8">props</h3>
+    
+  <dl class="m-0 text-meta">
+      <div
+        id="Release.notes"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">notes(href: Text)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>Leads to <code class="text-strong">href</code> instead: the changelog of something released without a tag of its own, such as a package in a repository whose tags are another&#39;s.</span>
+        </dd>
+      </div>
+  </dl>
 
 
-<nav aria-label="Next and previous" class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control">
-  <a href="../shell/" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>shell</a>
-  <a href="../tabs/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>tabs</a>
-</nav>
-<footer class="footer"><a href="https://kit.koan.rocks">kōan kit</a></footer>
-</main>
-</div>
-<dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
+      </div>
+  </section>
+
+
+        <nav
+          aria-label="Next and previous"
+          class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control"
+        >
+            <a href="../shell/" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>shell</a>
+            <a href="../tabs/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>tabs</a>
+        </nav>
+        <footer class="footer"><a
+  href="https://kit.koan.rocks"
+>kōan kit</a></footer>
+      </main>
+    </div>
+    <dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
   data-on:datastar-fetch="(({type, el: from, argsRaw}) => from?.closest?.('dialog') === el &amp;&amp; (type == 'error' &amp;&amp; argsRaw.text ? (why =&#62; (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(&#39;:scope &#62; .notice&#39;)) : (['datastar-go', 'datastar-said'].includes(type) || type == 'datastar-patch-elements' &amp;&amp; !argsRaw.elements?.includes(' id=&quot;kit-confirm-') &amp;&amp; !argsRaw.selector?.includes('#kit-confirm-')) &amp;&amp; $_kitconfirmbusy &amp;&amp; ($_kitconfirm.done = true, $_kitconfirm.open = false)))(evt.detail)"
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
-  <header class="frost" data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
+  <header
+    class="frost"
+    data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))"
+  >
     <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
     <div class="actions">
-      <button type="button" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
+      <button
+        type="button"
+        commandfor="kit-confirm"
+        command="close"
+        data-attr:disabled="$_kitconfirmbusy"
+        autofocus
+      >cancel</button>
       <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad"
         data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
         data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {})"></button>
     </div>
   </header>
   <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>
-  <p id="kit-confirm-detail" hidden data-text="$_kitconfirm.detail" data-attr:hidden="!$_kitconfirm.detail"></p>
+  <p
+    id="kit-confirm-detail"
+    hidden
+    data-text="$_kitconfirm.detail"
+    data-attr:hidden="!$_kitconfirm.detail"
+  ></p>
   <section id="kit-confirm-preview" data-attr:aria-busy="$_kitconfirm.ready ? 'false' : 'true'"
     data-effect="$_kitconfirm.n &amp;&amp; (el._kitpreview?.abort(), el.replaceChildren(), document.getElementById('kit-confirm-error').hidden = true, $_kitconfirm.preview &amp;&amp; @get($_kitconfirm.preview, {requestCancellation: el._kitpreview = new AbortController()}))"></section>
 </dialog>
-<div id="flash-failures" hidden data-failed="That did not work. Try again." data-unreachable="The storybook&#39;s server could not be reached."
-  data-init="el._kitsay = (from, message) => (why => why ? (why.textContent = message, why.hidden = false) : dispatchEvent(new CustomEvent('kit-flash', {detail: {message, bad: true}})))(from?.parentElement?.closest('dialog.sheet[open]')?.querySelector(':scope > .notice'))"
-  data-on:datastar-fetch__document__capture="(({type, el: from}) => from &amp;&amp; (type == 'started' ? from._kittold = from.matches('form[data-failed]') : ['error', 'datastar-failed'].includes(type) ? from._kittold = true : type == 'finished' &amp;&amp; !from._kittold &amp;&amp; setTimeout(() => from.matches('form[data-failed=&quot;&quot;]') &amp;&amp; el.dataset.unreachable &amp;&amp; el._kitsay(from, el.dataset.unreachable))))(evt.detail)"
-  data-on:datastar-fetch__document="(({type, el: from, argsRaw}) => type == 'error' &amp;&amp; argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (message => message &amp;&amp; (type == 'datastar-unreached' ? (evt.preventDefault(), evt.defaultPrevented) : !from?.dataset?.reopenUrl) &amp;&amp; (type == 'datastar-said' ? dispatchEvent(new CustomEvent('kit-flash', {detail: {message}})) : el._kitsay(from, message)))(type == 'error' ? argsRaw.text ? !from?.parentElement?.closest('dialog.sheet') &amp;&amp; argsRaw.text : el.dataset.failed : ['retries-failed', 'datastar-unreached'].includes(type) ? el.dataset.unreachable : type == 'datastar-said' &amp;&amp; argsRaw.text))(evt.detail)"></div>
+    <div id="flash-failures" hidden data-failed="That did not work. Try again." data-unreachable="The storybook&#39;s server could not be reached."
+    data-init="el._kitsay = (from, message) => (why => why ? (why.textContent = message, why.hidden = false) : dispatchEvent(new CustomEvent('kit-flash', {detail: {message, bad: true}})))(from?.parentElement?.closest('dialog.sheet[open]')?.querySelector(':scope > .notice'))"
+    data-on:datastar-fetch__document__capture="(({type, el: from}) => from &amp;&amp; (type == 'started' ? from._kittold = from.matches('form[data-failed]') : ['error', 'datastar-failed'].includes(type) ? from._kittold = true : type == 'finished' &amp;&amp; !from._kittold &amp;&amp; setTimeout(() => from.matches('form[data-failed=&quot;&quot;]') &amp;&amp; el.dataset.unreachable &amp;&amp; el._kitsay(from, el.dataset.unreachable))))(evt.detail)"
+    data-on:datastar-fetch__document="(({type, el: from, argsRaw}) => type == 'error' &amp;&amp; argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (message => message &amp;&amp; (type == 'datastar-unreached' ? (evt.preventDefault(), evt.defaultPrevented) : !from?.dataset?.reopenUrl) &amp;&amp; (type == 'datastar-said' ? dispatchEvent(new CustomEvent('kit-flash', {detail: {message}})) : el._kitsay(from, message)))(type == 'error' ? argsRaw.text ? !from?.parentElement?.closest('dialog.sheet') &amp;&amp; argsRaw.text : el.dataset.failed : ['retries-failed', 'datastar-unreached'].includes(type) ? el.dataset.unreachable : type == 'datastar-said' &amp;&amp; argsRaw.text))(evt.detail)"></div>
 <div id="flash" role="status"
-  data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)"></div>
-<div hidden id="kit-navigation" data-indicator="_kitnavbusy"
-  data-init="el._kitshown = location.pathname + location.search"
-  data-effect="$_kitnavbusy || (el._kitlink?.classList.remove('busy'), $url &amp;&amp; (el._kitshown = $url, $url != location.pathname + location.search &amp;&amp; (history.state?.kit || history.replaceState({kit: 1}, ''), el._kitpopped ? history.replaceState({kit: 1}, '', $url) : history.pushState({kit: 1}, '', $url))), el._kitpopped = 0)"
-  data-on:click__window="(a => a &amp;&amp; document.getElementById('kit-navigation') == el &amp;&amp; !evt.defaultPrevented &amp;&amp; !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button) &amp;&amp; a.origin == location.origin &amp;&amp; !(a.hash &amp;&amp; a.pathname + a.search == location.pathname + location.search) &amp;&amp; (evt.preventDefault(), el._kitlink?.classList.remove('busy'), el._kitlink = a, a.classList.add('busy'), el._kitpopped = 0, @get(a.pathname + a.search)))(evt.target.closest(':is([data-kit-in-place] a[href], a[href][data-in-place]):not([target]):not([download]):not([data-whole])'))"
-  data-on:popstate__window="(at => document.getElementById('kit-navigation') == el &amp;&amp; at != el._kitshown &amp;&amp; (el._kitpopped = 1, @get(at)))(location.pathname + location.search)"></div>
-</body>
+    data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)"></div>
+    <div hidden id="kit-navigation" data-indicator="_kitnavbusy"
+      data-init="el._kitshown = location.pathname + location.search"
+      data-effect="$_kitnavbusy || (el._kitlink?.classList.remove('busy'), $url &amp;&amp; (el._kitshown = $url, $url != location.pathname + location.search &amp;&amp; (history.state?.kit || history.replaceState({kit: 1}, ''), el._kitpopped ? history.replaceState({kit: 1}, '', $url) : history.pushState({kit: 1}, '', $url))), el._kitpopped = 0)"
+      data-on:click__window="(a => a &amp;&amp; document.getElementById('kit-navigation') == el &amp;&amp; !evt.defaultPrevented &amp;&amp; !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button) &amp;&amp; a.origin == location.origin &amp;&amp; !(a.hash &amp;&amp; a.pathname + a.search == location.pathname + location.search) &amp;&amp; (evt.preventDefault(), el._kitlink?.classList.remove('busy'), el._kitlink = a, a.classList.add('busy'), el._kitpopped = 0, @get(a.pathname + a.search)))(evt.target.closest(':is([data-kit-in-place] a[href], a[href][data-in-place]):not([target]):not([download]):not([data-whole])'))"
+      data-on:popstate__window="(at => document.getElementById('kit-navigation') == el &amp;&amp; at != el._kitshown &amp;&amp; (el._kitpopped = 1, @get(at)))(location.pathname + location.search)"></div>
+  </body>
 </html>

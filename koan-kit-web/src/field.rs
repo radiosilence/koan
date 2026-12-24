@@ -1257,6 +1257,7 @@ component!(Combo);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
 
     #[test]
     fn a_field_edited_in_place_is_drawn_as_its_text() {
@@ -1417,7 +1418,7 @@ mod tests {
         let select = Select::new("region")
             .options(&regions)
             .selected("us")
-            .to_string();
+            .flat();
         assert!(
             select.contains("<option value=\"us\" selected>us-east</option>"),
             "{select}"

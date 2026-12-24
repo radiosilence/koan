@@ -161,7 +161,7 @@ mod tests {
 
         for (at, rows) in [("/artists", 72), ("/artists?whole=true", 200)] {
             let page = get(at).await;
-            let found = page.matches("<li><a class=\"flex min-w-0 items-baseline");
+            let found = page.matches("<a class=\"flex min-w-0 items-baseline");
             assert_eq!(found.count(), rows, "{at}");
             assert_eq!(rest_of(&page).is_some(), rows == 72, "{at}");
         }

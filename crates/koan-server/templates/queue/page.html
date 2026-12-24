@@ -2,12 +2,20 @@
 {% extends "frame.html" %}
 {% import "parts/macros.html" as m %}
 {% block main %}
-<header class="hero">{{ kit::Artwork::scripted("np", "cover").class("hero-cover") }}<div class="min-w-0 flex-1">{% call m::kicker("Now playing") %}{% endcall %}
-<h1 class="mb-1 normal-case" data-np="title">Nothing playing</h1>
-<p class="mt-0 mb-3.5 text-muted wrap-anywhere"><span data-np="artist"></span><span data-np="sep" hidden> · </span><a data-np="album"></a></p>
-{{ Transport::page() }}{{ Scrub::page() }}</div></header>
-<div class="{% call m::list_head() %}{% endcall %}"><h2 class="section-title">Up next</h2>
-{{- kit::Button::quiet("Clear").compact().data("act", "clear") -}}</div>
-<form hidden action="{{ Draw::at() }}" data-on:koan-queue__window="el.firstElementChild.value = evt.detail, @post(el.getAttribute('action'), {contentType: 'form'})"><input type="hidden" name="{{ Draw::IDS }}"></form>
-{{ list }}
+  <header class="hero">
+    {{ kit::Artwork::scripted("np", "cover").class("hero-cover") }}
+    <div class="min-w-0 flex-1">{% call m::kicker("Now playing") %}{% endcall %}
+      <h1 class="mb-1 normal-case" data-np="title">Nothing playing</h1>
+      <p class="mt-0 mb-3.5 text-muted wrap-anywhere"><span data-np="artist"></span><span data-np="sep" hidden> · </span><a data-np="album"></a></p>
+      {{ Transport::page() }}{{ Scrub::page() }}</div></header>
+  <div class="{% call m::list_head() %}{% endcall %}"><h2 class="section-title">Up next</h2>
+    {{- kit::Button::quiet("Clear").compact().data("act", "clear") -}}</div>
+  <form
+    hidden
+    action="{{ Draw::at() }}"
+    data-on:koan-queue__window="el.firstElementChild.value = evt.detail, @post(el.getAttribute('action'), {contentType: 'form'})"
+  >
+    <input type="hidden" name="{{ Draw::IDS }}">
+  </form>
+  {{ list }}
 {% endblock %}

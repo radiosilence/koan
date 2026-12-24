@@ -389,9 +389,7 @@ jobs:
         with:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
           install_args: github:radiosilence/askama-analyzer
-      # Advisory until the templates are formatted; it becomes blocking then.
       - run: askama-analyzer fmt --check
-        continue-on-error: true
 
   # CHANGELOG.md is generated from changelog.d/ (`mise run changelog`, shared from radiosilence/repo-tools). A pull
   # request adds fragments without regenerating it, so only its fragments and

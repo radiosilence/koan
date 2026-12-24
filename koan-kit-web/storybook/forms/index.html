@@ -1,320 +1,599 @@
 
 <!doctype html>
 <html lang="en-GB">
-<head>
-<meta charset="utf-8">
+  <head>
+    <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<title>forms · kōan kit for web</title>
+  <title>forms · kōan kit for web</title>
 <link rel="preload" href="../geist-mono.woff2?v=4a0c51217eb6bd13" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../out.css">
-<meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
-<link rel="icon" href="data:,">
-</head>
-<body data-kit-now="1795791315000" data-init__kit="window.kitTime ??= (k =&#62; (k.s = &#39;time[data-at][data-time]&#39;, k.m = new Intl.DateTimeFormat([], {dateStyle: &#39;medium&#39;, timeStyle: &#39;short&#39;}), k.d = new Intl.DateTimeFormat([], {dateStyle: &#39;medium&#39;}), k.c = new Intl.DateTimeFormat([], {timeStyle: &#39;medium&#39;, hourCycle: &#39;h23&#39;}), k.r = new Intl.RelativeTimeFormat([], {numeric: &#39;auto&#39;}), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.skew = el.dataset.kitNow - Date.now(), k.now = () =&#62; Date.now() + k.skew, k.read = (t, at, s) =&#62; s == &#39;date&#39; ? [k.d.format(at), &#39;&#39;] : s == &#39;clock&#39; ? [k.c.format(at), &#39;&#39;] : s == &#39;elapsed&#39; ? [k.span(k.now(t) - at), k.m.format(at)] : s == &#39;remaining&#39; ? [k.span(at - k.now(t)), k.m.format(at)] : s == &#39;relative&#39; ? [(x =&#62; (u =&#62; k.r.format(Math.round(x / u[0]), u[1]))([[31536000, &#39;year&#39;], [2592000, &#39;month&#39;], [604800, &#39;week&#39;], [86400, &#39;day&#39;], [3600, &#39;hour&#39;]].find(u =&#62; Math.abs(x) &#62;= u[0]) || [60, &#39;minute&#39;]))((at - Date.now()) / 1000), k.m.format(at)] : [k.m.format(at), &#39;&#39;], k.f = t =&#62; (v =&#62; (t.textContent != v[0] &#38;&#38; (t.textContent = v[0]), t.title != v[1] &#38;&#38; (t.title = v[1]), t.dataset.time == &#39;elapsed&#39; || t.dataset.time == &#39;remaining&#39; &#38;&#38; k.now(t) &#60; +t.dataset.at))(k.read(t, +t.dataset.at, t.dataset.time)), k.tick = () =&#62; k.ticking = [...document.querySelectorAll(&#39;time[data-time=elapsed], time[data-time=remaining]&#39;)].map(t =&#62; k.f(t)).some(Boolean) &#38;&#38; setTimeout(k.tick, 1000 - Date.now() % 1000), k.go = t =&#62; k.f(t) &#38;&#38; !k.ticking &#38;&#38; (k.ticking = setTimeout(k.tick, 1000 - Date.now() % 1000)), k.in = node =&#62; node.nodeType == 1 &#38;&#38; (node.matches(k.s) ? [node] : node.querySelectorAll(k.s)).forEach(k.go), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (x.addedNodes.forEach(k.in), (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(k.s))))).observe(document.documentElement, {subtree: true, childList: true, characterData: true, attributeFilter: [&#39;data-at&#39;, &#39;title&#39;]}), setInterval(() =&#62; document.querySelectorAll(&#39;time[data-time=relative]&#39;).forEach(k.f), 60000), k.in(document.documentElement), k))({}), window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.eta = s =&#62; s &#60; 60 ? s + &#39; s&#39; : s &#60;= 3540 ? Math.ceil(s / 60) + &#39; min&#39; : (s =&#62; Math.floor(s / 3600) + &#39; h&#39; + (m =&#62; m ? &#39; &#39; + m + &#39; min&#39; : &#39;&#39;)(Math.floor(s % 3600 / 60)))(Math.max(s, 3600)), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : n &#38;&#38; x &#62;= n ? &#39;&#39; : d.wordStill ?? &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.eta(Math.ceil((n - x) / r))) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;, &#39;data-word-still&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
-<a class="skip" href="#main">skip to content</a>
-<header class="topbar">
-  <div class="mark"><a href="../" class="wordmark">kōan kit for web</a><a class="release" href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.31.2">0.31.2</a></div>
+    <meta name="description" content="The kōan kit for web: every component in every state, with the call that draws it, its markup and its contract.">
+    <link rel="icon" href="data:,">
+  </head>
+  <body data-kit-now="1795791315000" data-init__kit="window.kitTime ??= (k =&#62; (k.s = &#39;time[data-at][data-time]&#39;, k.m = new Intl.DateTimeFormat([], {dateStyle: &#39;medium&#39;, timeStyle: &#39;short&#39;}), k.d = new Intl.DateTimeFormat([], {dateStyle: &#39;medium&#39;}), k.c = new Intl.DateTimeFormat([], {timeStyle: &#39;medium&#39;, hourCycle: &#39;h23&#39;}), k.r = new Intl.RelativeTimeFormat([], {numeric: &#39;auto&#39;}), k.span = ms =&#62; (s =&#62; s &#60; 60 ? s + &#39;s&#39; : (m =&#62; m &#60; 60 ? m + &#39;m &#39; + String(s % 60).padStart(2, &#39;0&#39;) + &#39;s&#39; : Math.floor(m / 60) + &#39;h &#39; + String(m % 60).padStart(2, &#39;0&#39;) + &#39;m&#39;)(Math.floor(s / 60)))(Math.max(0, Math.round(ms / 1000))), k.skew = el.dataset.kitNow - Date.now(), k.now = () =&#62; Date.now() + k.skew, k.read = (t, at, s) =&#62; s == &#39;date&#39; ? [k.d.format(at), &#39;&#39;] : s == &#39;clock&#39; ? [k.c.format(at), &#39;&#39;] : s == &#39;elapsed&#39; ? [k.span(k.now(t) - at), k.m.format(at)] : s == &#39;remaining&#39; ? [k.span(at - k.now(t)), k.m.format(at)] : s == &#39;relative&#39; ? [(x =&#62; (u =&#62; k.r.format(Math.round(x / u[0]), u[1]))([[31536000, &#39;year&#39;], [2592000, &#39;month&#39;], [604800, &#39;week&#39;], [86400, &#39;day&#39;], [3600, &#39;hour&#39;]].find(u =&#62; Math.abs(x) &#62;= u[0]) || [60, &#39;minute&#39;]))((at - Date.now()) / 1000), k.m.format(at)] : [k.m.format(at), &#39;&#39;], k.f = t =&#62; (v =&#62; (t.textContent != v[0] &#38;&#38; (t.textContent = v[0]), t.title != v[1] &#38;&#38; (t.title = v[1]), t.dataset.time == &#39;elapsed&#39; || t.dataset.time == &#39;remaining&#39; &#38;&#38; k.now(t) &#60; +t.dataset.at))(k.read(t, +t.dataset.at, t.dataset.time)), k.tick = () =&#62; k.ticking = [...document.querySelectorAll(&#39;time[data-time=elapsed], time[data-time=remaining]&#39;)].map(t =&#62; k.f(t)).some(Boolean) &#38;&#38; setTimeout(k.tick, 1000 - Date.now() % 1000), k.go = t =&#62; k.f(t) &#38;&#38; !k.ticking &#38;&#38; (k.ticking = setTimeout(k.tick, 1000 - Date.now() % 1000)), k.in = node =&#62; node.nodeType == 1 &#38;&#38; (node.matches(k.s) ? [node] : node.querySelectorAll(k.s)).forEach(k.go), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (x.addedNodes.forEach(k.in), (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(k.s))))).observe(document.documentElement, {subtree: true, childList: true, characterData: true, attributeFilter: [&#39;data-at&#39;, &#39;title&#39;]}), setInterval(() =&#62; document.querySelectorAll(&#39;time[data-time=relative]&#39;).forEach(k.f), 60000), k.in(document.documentElement), k))({}), window.kitTransfer ??= (k =&#62; (k.size = (b, m) =&#62; (m = +m || 1024, (u =&#62; u ? (Math.round(b / m ** u * 10) / 10).toFixed(1) + &#39; &#39; + [&#39;B&#39;, &#39;KB&#39;, &#39;MB&#39;, &#39;GB&#39;, &#39;TB&#39;][u] : Math.floor(b) + &#39; B&#39;)([1, 2, 3, 4].filter(u =&#62; b &#62;= m ** u - m ** (u - 1) / 20).length)), k.eta = s =&#62; s &#60; 60 ? s + &#39; s&#39; : s &#60;= 3540 ? Math.ceil(s / 60) + &#39; min&#39; : (s =&#62; Math.floor(s / 3600) + &#39; h&#39; + (m =&#62; m ? &#39; &#39; + m + &#39; min&#39; : &#39;&#39;)(Math.floor(s % 3600 / 60)))(Math.max(s, 3600)), k.put = (e, v) =&#62; e &#38;&#38; e.textContent != v &#38;&#38; (e.textContent = v), k.f = (t, say) =&#62; (d =&#62; (b =&#62; (n =&#62; (r =&#62; (h =&#62; (seen =&#62; (s =&#62; (x =&#62; ((p =&#62; p &#38;&#38; (n ? (p.max != n &#38;&#38; (p.max = n), p.value != x &#38;&#38; (p.value = x)) : p.hasAttribute(&#39;value&#39;) &#38;&#38; p.removeAttribute(&#39;value&#39;)))(t.querySelector(&#39;progress&#39;)), (say || !(r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n))) &#38;&#38; (k.put(t.querySelector(&#39;[data-kit-done]&#39;), n ? k.size(x, d.base) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-of]&#39;), n ? (&#39;wordOf&#39; in d ? d.wordOf : &#39;of {}&#39;).replace(&#39;{}&#39;, k.size(n, d.base)) : &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-rate]&#39;), r &#62; 0 ? (&#39;wordRate&#39; in d ? d.wordRate : &#39;{}/s&#39;).replace(&#39;{}&#39;, k.size(r, d.base)) : n &#38;&#38; x &#62;= n ? &#39;&#39; : d.wordStill ?? &#39;&#39;), k.put(t.querySelector(&#39;[data-kit-left]&#39;), r &#62; 0 &#38;&#38; n &#38;&#38; x &#60; n ? (&#39;wordLeft&#39; in d ? d.wordLeft : &#39;{} left&#39;).replace(&#39;{}&#39;, k.eta(Math.ceil((n - x) / r))) : &#39;&#39;)), r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; !(n &#38;&#38; x &#62;= n)))((v =&#62; (f =&#62; (t._kitfloor = {n: n, b: b, x: r &#62; 0 &#38;&#38; s &#60; h &#38;&#38; f &#38;&#38; f.n == n &#38;&#38; b &#62;= f.b &#38;&#38; f.x &#62; v &#38;&#38; !(n &#38;&#38; f.x &#62;= n) ? f.x : v}).x)(t._kitfloor))((v =&#62; n ? Math.min(n, v) : v)(r &#62; 0 ? b + r * Math.min(s, h) / 1000 : b))))(performance.now() - seen.t))(t._kitseen?.key == d.bytes + &#39; &#39; + d.at ? t._kitseen : (t._kitseen = {key: d.bytes + &#39; &#39; + d.at, t: performance.now()})))(2 * (+d.every || 1000)))(+d.rate))(+d.total))(+d.bytes))(t.dataset), k.tick = now =&#62; k.ticking = !document.hidden &#38;&#38; (say =&#62; (say &#38;&#38; (k.said = now), [...document.querySelectorAll(&#39;[data-kit-transfer]&#39;)].map(t =&#62; k.f(t, say)).some(Boolean)))(!(now - k.said &#60; 250)) &#38;&#38; requestAnimationFrame(k.tick), k.go = t =&#62; k.f(t, true) &#38;&#38; !k.ticking &#38;&#38; !document.hidden &#38;&#38; (k.ticking = requestAnimationFrame(k.tick)), new MutationObserver(ms =&#62; ms.forEach(x =&#62; (t =&#62; t &#38;&#38; k.go(t))((x.target.nodeType == 1 ? x.target : x.target.parentElement)?.closest(&#39;[data-kit-transfer]&#39;)))).observe(document.documentElement, {subtree: true, characterData: true, attributeFilter: [&#39;data-bytes&#39;, &#39;data-total&#39;, &#39;data-rate&#39;, &#39;data-at&#39;, &#39;data-base&#39;, &#39;data-word-of&#39;, &#39;data-word-rate&#39;, &#39;data-word-left&#39;, &#39;data-word-still&#39;]}), document.addEventListener(&#39;visibilitychange&#39;, () =&#62; !k.ticking &#38;&#38; k.tick()), k.ticking = setTimeout(k.tick), k.go))({})" data-signals="{url: ''}">
+    <a class="skip" href="#main">skip to content</a>
+    <header class="topbar">
   
-  <a href="https://kit.koan.rocks/gpui/">gpui</a>
-  <a href="https://docs.rs/koan-kit-web">docs.rs</a>
-  <a href="https://github.com/radiosilence/koan/tree/main/koan-kit-web">github</a>
+      <div class="mark"><a
+  href="../" class="wordmark"
+>kōan kit for web</a><a
+  class="release"
+  href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.31.2"
+>0.31.2</a></div>
+    
+  
+  <a
+    
+  
+  href="https://kit.koan.rocks/gpui/"
+>gpui</a>
+  <a
+    href="https://docs.rs/koan-kit-web"
+>docs.rs</a>
+  <a
+    href="https://github.com/radiosilence/koan/tree/main/koan-kit-web"
+>github</a>
 
 </header>
-<div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
-<nav aria-label="Storybook" class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7">
-  <div class="max-lg:hidden">
-<div class="grid gap-6">
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">start</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
-      </li>
-      <li>
-        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
-      </li>
-      <li>
-        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
-      </li>
-      <li>
-        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
-      </li>
-      <li>
-        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
-      </li>
-      <li>
-        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
-      </li>
-      <li>
-        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
-      </li>
-      <li>
-        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
-      </li>
-      <li>
-        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
-      </li>
-      <li>
-        <a href="../forms/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">forms</a>
-      </li>
-      <li>
-        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
-      </li>
-      <li>
-        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
-      </li>
-      <li>
-        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
-      </li>
-      <li>
-        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">content</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
-      </li>
-      <li>
-        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
-      </li>
-      <li>
-        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
-      </li>
-      <li>
-        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
-      </li>
-    </ul>
+    <div class="grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <nav
+        aria-label="Storybook"
+        class="border-rule px-4 max-lg:border-b max-lg:py-3 lg:sticky lg:top-17 lg:h-[calc(100dvh-4.25rem)] lg:overflow-y-auto lg:border-r lg:py-7"
+      >
+        <div class="max-lg:hidden">
+  <div class="grid gap-6">
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">start</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                introduction
+              </a>
+            </li>
+            <li>
+              <a
+                href="../getting-started/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                getting started
+              </a>
+            </li>
+            <li>
+              <a
+                href="../contracts/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                contracts
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../colour/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                colour
+              </a>
+            </li>
+            <li>
+              <a
+                href="../type/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                type and size
+              </a>
+            </li>
+            <li>
+              <a
+                href="../icons/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                icons
+              </a>
+            </li>
+            <li>
+              <a
+                href="../buttons/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                buttons and links
+              </a>
+            </li>
+            <li>
+              <a
+                href="../containers/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                containers
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../fields/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                fields
+              </a>
+            </li>
+            <li>
+              <a
+                href="../choices/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                choices
+              </a>
+            </li>
+            <li>
+              <a
+                href="../joined-fields/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                joined fields
+              </a>
+            </li>
+            <li>
+              <a
+                href="../forms/" aria-current="page"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong"
+              >
+                forms
+              </a>
+            </li>
+            <li>
+              <a
+                href="../selection/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                selection
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../status/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                status and notices
+              </a>
+            </li>
+            <li>
+              <a
+                href="../progress/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                progress
+              </a>
+            </li>
+            <li>
+              <a
+                href="../flash/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                flash messages
+              </a>
+            </li>
+            <li>
+              <a
+                href="../dialogs/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                dialogs
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">content</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../cards/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                cards and lists
+              </a>
+            </li>
+            <li>
+              <a
+                href="../values/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                values
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../shell/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                shell
+              </a>
+            </li>
+            <li>
+              <a
+                href="../bar/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                bar and footer
+              </a>
+            </li>
+            <li>
+              <a
+                href="../tabs/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                tabs
+              </a>
+            </li>
+        </ul>
+      </div>
   </div>
 </div>
-</div>
-  <div class="lg:hidden"><details class="disclosure text-meta">
+        <div class="lg:hidden">
+          <details class="disclosure text-meta">
   <summary>all pages</summary>
   <div><div class="py-4">
-<div class="grid gap-6">
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">start</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">introduction</a>
-      </li>
-      <li>
-        <a href="../getting-started/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">getting started</a>
-      </li>
-      <li>
-        <a href="../contracts/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">contracts</a>
-      </li>
-    </ul>
+  <div class="grid gap-6">
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">start</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                introduction
+              </a>
+            </li>
+            <li>
+              <a
+                href="../getting-started/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                getting started
+              </a>
+            </li>
+            <li>
+              <a
+                href="../contracts/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                contracts
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">basics</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../colour/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                colour
+              </a>
+            </li>
+            <li>
+              <a
+                href="../type/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                type and size
+              </a>
+            </li>
+            <li>
+              <a
+                href="../icons/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                icons
+              </a>
+            </li>
+            <li>
+              <a
+                href="../buttons/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                buttons and links
+              </a>
+            </li>
+            <li>
+              <a
+                href="../containers/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                containers
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">forms</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../fields/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                fields
+              </a>
+            </li>
+            <li>
+              <a
+                href="../choices/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                choices
+              </a>
+            </li>
+            <li>
+              <a
+                href="../joined-fields/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                joined fields
+              </a>
+            </li>
+            <li>
+              <a
+                href="../forms/" aria-current="page"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong"
+              >
+                forms
+              </a>
+            </li>
+            <li>
+              <a
+                href="../selection/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                selection
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../status/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                status and notices
+              </a>
+            </li>
+            <li>
+              <a
+                href="../progress/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                progress
+              </a>
+            </li>
+            <li>
+              <a
+                href="../flash/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                flash messages
+              </a>
+            </li>
+            <li>
+              <a
+                href="../dialogs/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                dialogs
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">content</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../cards/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                cards and lists
+              </a>
+            </li>
+            <li>
+              <a
+                href="../values/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                values
+              </a>
+            </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">the page</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+            <li>
+              <a
+                href="../shell/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                shell
+              </a>
+            </li>
+            <li>
+              <a
+                href="../bar/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                bar and footer
+              </a>
+            </li>
+            <li>
+              <a
+                href="../tabs/"
+                class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink"
+              >
+                tabs
+              </a>
+            </li>
+        </ul>
+      </div>
   </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">basics</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../colour/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">colour</a>
-      </li>
-      <li>
-        <a href="../type/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">type and size</a>
-      </li>
-      <li>
-        <a href="../icons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">icons</a>
-      </li>
-      <li>
-        <a href="../buttons/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">buttons and links</a>
-      </li>
-      <li>
-        <a href="../containers/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">containers</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">forms</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">fields</a>
-      </li>
-      <li>
-        <a href="../choices/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">choices</a>
-      </li>
-      <li>
-        <a href="../joined-fields/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">joined fields</a>
-      </li>
-      <li>
-        <a href="../forms/" aria-current="page" class="block border-l-2 py-1 pl-3 hover:no-underline border-brand text-strong">forms</a>
-      </li>
-      <li>
-        <a href="../selection/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">selection</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">feedback</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../status/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">status and notices</a>
-      </li>
-      <li>
-        <a href="../progress/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">progress</a>
-      </li>
-      <li>
-        <a href="../flash/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">flash messages</a>
-      </li>
-      <li>
-        <a href="../dialogs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">dialogs</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">content</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../cards/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">cards and lists</a>
-      </li>
-      <li>
-        <a href="../values/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">values</a>
-      </li>
-    </ul>
-  </div>
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">the page</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      <li>
-        <a href="../shell/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">shell</a>
-      </li>
-      <li>
-        <a href="../bar/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">bar and footer</a>
-      </li>
-      <li>
-        <a href="../tabs/" class="block border-l-2 py-1 pl-3 hover:no-underline border-rule text-muted hover:border-muted hover:text-ink">tabs</a>
-      </li>
-    </ul>
-  </div>
-</div>
 </div></div>
-</details></div>
-</nav>
-<main id="main" class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10">
-<h1 class="mt-0">forms</h1>
-<p class="mb-10 max-w-[72ch] text-muted">A form keeps its real method and action, so it is a form before any script. Its submit is busy for as long as its request runs. A request here goes nowhere, since this page has no server; <a href="../getting-started/#run-the-storybook">run the storybook</a> to try one.</p>
-
-<section id="Form" class="mb-20 scroll-mt-24">
-  <div class="mb-3 flex items-baseline justify-between gap-4"><h2 class="m-0 text-title normal-case">Form</h2><div class="flex flex-wrap justify-end gap-x-5 text-meta"><a href="https://kit.koan.rocks/gpui/forms/#Form">Form for GPUI</a><a href="#Form-contract">contract</a></div></div>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A form&#39;s attributes, its fields and its submit:</p>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">{% let form = kit::<span class="text-strong">Form</span>::post(save).id(row.form_id()) %}
+</details>
+        </div>
+      </nav>
+      <main
+        id="main"
+        class="w-full max-w-6xl min-w-0 px-4 pt-8 wrap-anywhere sm:px-8 lg:px-12 lg:pt-10"
+      >
+  <h1 class="mt-0">forms</h1>
+  <p class="mb-10 max-w-[72ch] text-muted">
+    A form keeps its real method and action, so it is a form before any script. Its submit is busy for as long as its request runs. A request here goes nowhere, since this page has no server;
+      <a href="../getting-started/#run-the-storybook">run the storybook</a> to try one.
+    
+  </p>
+    
+  <section id="Form" class="mb-20 scroll-mt-24">
+    <div class="mb-3 flex items-baseline justify-between gap-4">
+      <h2 class="m-0 text-title normal-case">Form</h2>
+      <div class="flex flex-wrap justify-end gap-x-5 text-meta">
+        <a href="https://kit.koan.rocks/gpui/forms/#Form">Form for GPUI</a>
+        <a href="#Form-contract">contract</a>
+      </div>
+    </div>
+        <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A form&#39;s attributes, its fields and its submit:</p>
+        <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">{% let form = kit::<span class="text-strong">Form</span>::post(save).id(row.form_id()) %}
 &#60;form {{ form.attrs() }} class=<span class="text-brand">&#34;grid gap-4&#34;</span>&#62;
   {{ form.field(kit::<span class="text-strong">Field</span>::text(<span class="text-brand">&#34;name&#34;</span>, <span class="text-brand">&#34;name&#34;</span>).required()) }}
   {{ form.submit(kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;save&#34;</span>)) }}
 &#60;/form&#62;</p>
-  <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A field placed through <code class="text-strong">field</code> builds its ids on the form&#39;s, so a page holding the same form once per row gives only each form an id.</p>
-  
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4">
+        <p class="max-w-[72ch] text-control whitespace-pre-wrap text-ink">A field placed through <code class="text-strong">field</code> builds its ids on the form&#39;s, so a page holding the same form once per row gives only each form an id.</p>
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      >
 <form  action="/stub/slow" method="dialog" data-indicator="_busybd00a6b5fb78" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})" id="story-form">
   <label class="field">
-  <span id="story-form-name-label">name</span>
+<span id="story-form-name-label">name</span>
   <input type="text" name="name" aria-labelledby="story-form-name-label" aria-describedby="story-form-name-note" required>
   <small id="story-form-name-note">What the server calls itself.</small>
 </label>
   <label class="toggle"><span>listed publicly</span><input type="checkbox" name="public"></label>
-  <button type="submit" class="primary" data-class:busy="$_busybd00a6b5fb78" data-attr:disabled="$_busybd00a6b5fb78">save</button>
+  <button type="submit"
+  class="primary" data-class:busy="$_busybd00a6b5fb78" data-attr:disabled="$_busybd00a6b5fb78">save</button>
 </form></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% let form = kit::<span class="text-strong">Form</span>::post(<span class="text-brand">&#34;/stub/slow&#34;</span>).id(<span class="text-brand">&#34;story-form&#34;</span>) %}
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% let form = kit::<span class="text-strong">Form</span>::post(<span class="text-brand">&#34;/stub/slow&#34;</span>).id(<span class="text-brand">&#34;story-form&#34;</span>) %}
 &#60;form {{ form.attrs() }}&#62;
-  {{ form.field(kit::<span class="text-strong">Field</span>::text(<span class="text-brand">&#34;name&#34;</span>, <span class="text-brand">&#34;name&#34;</span>).required().hint(<span class="text-brand">&#34;What the server calls itself.&#34;</span>)) }}
+  {{
+      form.field(kit::<span class="text-strong">Field</span>::text(<span class="text-brand">&#34;name&#34;</span>, <span class="text-brand">&#34;name&#34;</span>).required().hint(<span class="text-brand">&#34;What the server calls itself.&#34;</span>))
+  }}
   {{ kit::<span class="text-strong">Toggle</span>::new(<span class="text-brand">&#34;public&#34;</span>, <span class="text-brand">&#34;listed publicly&#34;</span>) }}
   {{ form.submit(kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;save&#34;</span>)) }}
 &#60;/form&#62;</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
+        <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/slow&#34; method=&#34;post&#34; data-indicator=&#34;_busybd00a6b5fb78&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34; id=&#34;story-form&#34;&#62;
   &#60;label class=&#34;field&#34;&#62;
-  &#60;span id=&#34;story-form-name-label&#34;&#62;name&#60;/span&#62;
+&#60;span id=&#34;story-form-name-label&#34;&#62;name&#60;/span&#62;
   &#60;input type=&#34;text&#34; name=&#34;name&#34; aria-labelledby=&#34;story-form-name-label&#34; aria-describedby=&#34;story-form-name-note&#34; required&#62;
   &#60;small id=&#34;story-form-name-note&#34;&#62;What the server calls itself.&#60;/small&#62;
 &#60;/label&#62;
   &#60;label class=&#34;toggle&#34;&#62;&#60;span&#62;listed publicly&#60;/span&#62;&#60;input type=&#34;checkbox&#34; name=&#34;public&#34;&#62;&#60;/label&#62;
-  &#60;button type=&#34;submit&#34; class=&#34;primary&#34; data-class:busy=&#34;$_busybd00a6b5fb78&#34; data-attr:disabled=&#34;$_busybd00a6b5fb78&#34;&#62;save&#60;/button&#62;
+  &#60;button type=&#34;submit&#34;
+  class=&#34;primary&#34; data-class:busy=&#34;$_busybd00a6b5fb78&#34; data-attr:disabled=&#34;$_busybd00a6b5fb78&#34;&#62;save&#60;/button&#62;
 &#60;/form&#62;</pre></div>
 </details>
-  </figcaption>
-</figure>
+    </figcaption>
+  </figure>
 
-  
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4">
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      >
 <form  action="/stub/search" method="dialog" data-indicator="_busy87e21c9e1837" data-on:submit="(el.noValidate || el.checkValidity()) && @get(el.getAttribute('action'), {contentType: 'form'})" data-on:input__debounce.300ms="(el.noValidate || el.checkValidity()) && @get(el.getAttribute('action'), {contentType: 'form'})">
   <input type="search" placeholder="polar bear" name="q" aria-label="search">
 </form>
 <ul id="story-results" class="rows"></ul></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% let search = kit::<span class="text-strong">Form</span>::get(<span class="text-brand">&#34;/stub/search&#34;</span>).live() %}
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% let search = kit::<span class="text-strong">Form</span>::get(<span class="text-brand">&#34;/stub/search&#34;</span>).live() %}
 &#60;form {{ search.attrs() }}&#62;
   {{ kit::<span class="text-strong">Input</span>::search(<span class="text-brand">&#34;q&#34;</span>).label(<span class="text-brand">&#34;search&#34;</span>).placeholder(<span class="text-brand">&#34;polar bear&#34;</span>) }}
 &#60;/form&#62;
 &#60;ul id=<span class="text-brand">&#34;story-results&#34;</span> class=<span class="text-brand">&#34;rows&#34;</span>&#62;&#60;/ul&#62;</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
+        <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/search&#34; method=&#34;get&#34; data-indicator=&#34;_busy87e21c9e1837&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @get(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;})&#34; data-on:input__debounce.300ms=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @get(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;})&#34;&#62;
   &#60;input type=&#34;search&#34; placeholder=&#34;polar bear&#34; name=&#34;q&#34; aria-label=&#34;search&#34;&#62;
 &#60;/form&#62;
 &#60;ul id=&#34;story-results&#34; class=&#34;rows&#34;&#62;&#60;/ul&#62;</pre></div>
 </details>
-  </figcaption>
-</figure>
+    </figcaption>
+  </figure>
 
-  
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4">
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      >
 <form  action="/stub/slow" method="dialog" data-indicator="_busy1d690278a2df" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})" id="story-actions" class="controls">
   <input type="text" placeholder="tag" name="tag" aria-label="tag" required>
   <button type="submit" form="story-actions" formaction="/stub/slow" data-url="/stub/slow" data-indicator="_busy8b3fe8bb6fee" data-indicator:_busyf13e9bb9f8bf data-class:busy="$_busy8b3fe8bb6fee" data-attr:disabled="$_busyf13e9bb9f8bf" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id), requestCancellation: 'disabled', retryMaxCount: 0}).catch(() =&gt; {})">add</button>
   <button type="submit" form="story-actions" formaction="/stub/slow?remove" data-url="/stub/slow?remove" data-indicator="_busy5081193eb847" data-indicator:_busyf13e9bb9f8bf data-class:busy="$_busy5081193eb847" data-attr:disabled="$_busyf13e9bb9f8bf" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id), requestCancellation: 'disabled', retryMaxCount: 0}).catch(() =&gt; {})">remove</button>
 </form></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% let form = kit::<span class="text-strong">Form</span>::post(<span class="text-brand">&#34;/stub/slow&#34;</span>).id(<span class="text-brand">&#34;story-actions&#34;</span>) %}
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% let form = kit::<span class="text-strong">Form</span>::post(<span class="text-brand">&#34;/stub/slow&#34;</span>).id(<span class="text-brand">&#34;story-actions&#34;</span>) %}
 &#60;form {{ form.attrs() }} class=<span class="text-brand">&#34;controls&#34;</span>&#62;
   {{ kit::<span class="text-strong">Input</span>::text(<span class="text-brand">&#34;tag&#34;</span>).label(<span class="text-brand">&#34;tag&#34;</span>).placeholder(<span class="text-brand">&#34;tag&#34;</span>).required() }}
-  {{ kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;add&#34;</span>).post(<span class="text-brand">&#34;/stub/slow&#34;</span>).sends(<span class="text-brand">&#34;story-actions&#34;</span>).busy_key(<span class="text-brand">&#34;story-actions&#34;</span>) }}
-  {{ kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;remove&#34;</span>).post(<span class="text-brand">&#34;/stub/slow?remove&#34;</span>).sends(<span class="text-brand">&#34;story-actions&#34;</span>).busy_key(<span class="text-brand">&#34;story-actions&#34;</span>) }}
+  {{
+      kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;add&#34;</span>)
+          .post(<span class="text-brand">&#34;/stub/slow&#34;</span>)
+          .sends(<span class="text-brand">&#34;story-actions&#34;</span>)
+          .busy_key(<span class="text-brand">&#34;story-actions&#34;</span>)
+  }}
+  {{
+      kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;remove&#34;</span>)
+          .post(<span class="text-brand">&#34;/stub/slow?remove&#34;</span>)
+          .sends(<span class="text-brand">&#34;story-actions&#34;</span>)
+          .busy_key(<span class="text-brand">&#34;story-actions&#34;</span>)
+  }}
 &#60;/form&#62;</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
+        <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/slow&#34; method=&#34;post&#34; data-indicator=&#34;_busy1d690278a2df&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34; id=&#34;story-actions&#34; class=&#34;controls&#34;&#62;
   &#60;input type=&#34;text&#34; placeholder=&#34;tag&#34; name=&#34;tag&#34; aria-label=&#34;tag&#34; required&#62;
@@ -322,242 +601,327 @@
   &#60;button type=&#34;submit&#34; form=&#34;story-actions&#34; formaction=&#34;/stub/slow?remove&#34; data-url=&#34;/stub/slow?remove&#34; data-indicator=&#34;_busy5081193eb847&#34; data-indicator:_busyf13e9bb9f8bf data-class:busy=&#34;$_busy5081193eb847&#34; data-attr:disabled=&#34;$_busyf13e9bb9f8bf&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; @post(el.dataset.url, {contentType: &#39;form&#39;, selector: &#39;#&#39; + CSS.escape(el.form.id), requestCancellation: &#39;disabled&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34;&#62;remove&#60;/button&#62;
 &#60;/form&#62;</pre></div>
 </details>
-  </figcaption>
-</figure>
+    </figcaption>
+  </figure>
 
-  
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4">
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      >
 <form  action="/stub/slow" method="dialog" data-indicator="_busy4305a06810e9" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})" id="story-ban" class="controls">
   <input type="text" placeholder="username" name="username" aria-label="username to ban" required>
-  <button type="submit" class="primary bad" form="story-ban" formaction="/stub/slow" data-url="/stub/slow" data-ask="ban this user?" data-yes="ban" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; ($_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || '', $_kitconfirm.detail = el.dataset.detail || '', $_kitconfirm.form = el.getAttribute('form') || '', $_kitconfirm.bad = el.classList.contains('bad') || 'yesBad' in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById('kit-confirm')._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++, document.getElementById('kit-confirm').showModal())">ban</button>
+  <button type="submit"
+  class="primary bad" form="story-ban" formaction="/stub/slow" data-url="/stub/slow" data-ask="ban this user?" data-yes="ban" data-on:click="evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; ($_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || '', $_kitconfirm.detail = el.dataset.detail || '', $_kitconfirm.form = el.getAttribute('form') || '', $_kitconfirm.bad = el.classList.contains('bad') || 'yesBad' in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById('kit-confirm')._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++, document.getElementById('kit-confirm').showModal())">ban</button>
 </form></div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% let form = kit::<span class="text-strong">Form</span>::post(<span class="text-brand">&#34;/stub/slow&#34;</span>).id(<span class="text-brand">&#34;story-ban&#34;</span>) %}
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% let form = kit::<span class="text-strong">Form</span>::post(<span class="text-brand">&#34;/stub/slow&#34;</span>).id(<span class="text-brand">&#34;story-ban&#34;</span>) %}
 &#60;form {{ form.attrs() }} class=<span class="text-brand">&#34;controls&#34;</span>&#62;
   {{ kit::<span class="text-strong">Input</span>::text(<span class="text-brand">&#34;username&#34;</span>).label(<span class="text-brand">&#34;username to ban&#34;</span>).placeholder(<span class="text-brand">&#34;username&#34;</span>).required() }}
-  {{ kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;ban&#34;</span>).bad().post(<span class="text-brand">&#34;/stub/slow&#34;</span>).sends(<span class="text-brand">&#34;story-ban&#34;</span>).confirm(<span class="text-brand">&#34;ban this user?&#34;</span>, <span class="text-brand">&#34;ban&#34;</span>) }}
+  {{
+      kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;ban&#34;</span>)
+          .bad()
+          .post(<span class="text-brand">&#34;/stub/slow&#34;</span>)
+          .sends(<span class="text-brand">&#34;story-ban&#34;</span>)
+          .confirm(<span class="text-brand">&#34;ban this user?&#34;</span>, <span class="text-brand">&#34;ban&#34;</span>)
+  }}
 &#60;/form&#62;</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
+        <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/slow&#34; method=&#34;post&#34; data-indicator=&#34;_busy4305a06810e9&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34; id=&#34;story-ban&#34; class=&#34;controls&#34;&#62;
   &#60;input type=&#34;text&#34; placeholder=&#34;username&#34; name=&#34;username&#34; aria-label=&#34;username to ban&#34; required&#62;
-  &#60;button type=&#34;submit&#34; class=&#34;primary bad&#34; form=&#34;story-ban&#34; formaction=&#34;/stub/slow&#34; data-url=&#34;/stub/slow&#34; data-ask=&#34;ban this user?&#34; data-yes=&#34;ban&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; ($_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || &#39;&#39;, $_kitconfirm.detail = el.dataset.detail || &#39;&#39;, $_kitconfirm.form = el.getAttribute(&#39;form&#39;) || &#39;&#39;, $_kitconfirm.bad = el.classList.contains(&#39;bad&#39;) || &#39;yesBad&#39; in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById(&#39;kit-confirm&#39;)._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++, document.getElementById(&#39;kit-confirm&#39;).showModal())&#34;&#62;ban&#60;/button&#62;
+  &#60;button type=&#34;submit&#34;
+  class=&#34;primary bad&#34; form=&#34;story-ban&#34; formaction=&#34;/stub/slow&#34; data-url=&#34;/stub/slow&#34; data-ask=&#34;ban this user?&#34; data-yes=&#34;ban&#34; data-on:click=&#34;evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &#38;amp;&#38;amp; ($_kitconfirm.ask = el.dataset.ask, $_kitconfirm.yes = el.dataset.yes, $_kitconfirm.url = el.dataset.url, $_kitconfirm.preview = el.dataset.preview || &#39;&#39;, $_kitconfirm.detail = el.dataset.detail || &#39;&#39;, $_kitconfirm.form = el.getAttribute(&#39;form&#39;) || &#39;&#39;, $_kitconfirm.bad = el.classList.contains(&#39;bad&#39;) || &#39;yesBad&#39; in el.dataset, $_kitconfirm.ready = !el.dataset.preview, $_kitconfirm.done = false, document.getElementById(&#39;kit-confirm&#39;)._kitopener = el, $_kitconfirm.open = true, $_kitconfirm.n++, document.getElementById(&#39;kit-confirm&#39;).showModal())&#34;&#62;ban&#60;/button&#62;
 &#60;/form&#62;</pre></div>
 </details>
-  </figcaption>
-</figure>
+    </figcaption>
+  </figure>
 
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      >
   
-<figure class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4">
-  <div class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4">
-
-<form  action="/stub/slow?github" method="dialog" data-indicator="_busyb0dd49db5f9c" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})" id="story-cred-github">
-  <label class="field">
-  <span id="story-cred-github-token-label">token</span>
+  <form  action="/stub/slow?github" method="dialog" data-indicator="_busyb0dd49db5f9c" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})" id="story-cred-github">
+    <label class="field">
+<span id="story-cred-github-token-label">token</span>
   <input type="password" name="token" aria-labelledby="story-cred-github-token-label" aria-describedby="story-cred-github-token-note">
   <small id="story-cred-github-token-note">Stored sealed.</small>
 </label>
-  <button type="submit" data-class:busy="$_busyb0dd49db5f9c" data-attr:disabled="$_busyb0dd49db5f9c">save</button>
-</form>
+    <button type="submit" data-class:busy="$_busyb0dd49db5f9c" data-attr:disabled="$_busyb0dd49db5f9c">save</button>
+  </form>
 
-
-<form  action="/stub/slow?slack" method="dialog" data-indicator="_busy86c8dcd1cab2" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})" id="story-cred-slack">
-  <label class="field">
-  <span id="story-cred-slack-token-label">token</span>
+  
+  <form  action="/stub/slow?slack" method="dialog" data-indicator="_busy86c8dcd1cab2" data-on:submit="(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})" id="story-cred-slack">
+    <label class="field">
+<span id="story-cred-slack-token-label">token</span>
   <input type="password" name="token" aria-labelledby="story-cred-slack-token-label" aria-describedby="story-cred-slack-token-note">
   <small id="story-cred-slack-token-note">Stored sealed.</small>
 </label>
-  <button type="submit" data-class:busy="$_busy86c8dcd1cab2" data-attr:disabled="$_busy86c8dcd1cab2">save</button>
-</form>
+    <button type="submit" data-class:busy="$_busy86c8dcd1cab2" data-attr:disabled="$_busy86c8dcd1cab2">save</button>
+  </form>
 </div>
-  <figcaption class="min-w-0">
-    <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% for (service, url) in credentials %}
-{% let form = kit::<span class="text-strong">Form</span>::post(url).id(service) %}
-&#60;form {{ form.attrs() }}&#62;
-  {{ form.field(kit::<span class="text-strong">Field</span>::password(<span class="text-brand">&#34;token&#34;</span>, <span class="text-brand">&#34;token&#34;</span>).hint(<span class="text-brand">&#34;Stored sealed.&#34;</span>)) }}
-  {{ form.submit(kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;save&#34;</span>)) }}
-&#60;/form&#62;
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">{% for (service, url) in credentials %}
+  {% let form = kit::<span class="text-strong">Form</span>::post(url).id(service) %}
+  &#60;form {{ form.attrs() }}&#62;
+    {{ form.field(kit::<span class="text-strong">Field</span>::password(<span class="text-brand">&#34;token&#34;</span>, <span class="text-brand">&#34;token&#34;</span>).hint(<span class="text-brand">&#34;Stored sealed.&#34;</span>)) }}
+    {{ form.submit(kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;save&#34;</span>)) }}
+  &#60;/form&#62;
 {% endfor %}</pre>
-    <details class="disclosure mt-2 text-fine text-muted">
+        <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;form  action=&#34;/stub/slow?github&#34; method=&#34;post&#34; data-indicator=&#34;_busyb0dd49db5f9c&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34; id=&#34;story-cred-github&#34;&#62;
-  &#60;label class=&#34;field&#34;&#62;
-  &#60;span id=&#34;story-cred-github-token-label&#34;&#62;token&#60;/span&#62;
+    &#60;label class=&#34;field&#34;&#62;
+&#60;span id=&#34;story-cred-github-token-label&#34;&#62;token&#60;/span&#62;
   &#60;input type=&#34;password&#34; name=&#34;token&#34; aria-labelledby=&#34;story-cred-github-token-label&#34; aria-describedby=&#34;story-cred-github-token-note&#34;&#62;
   &#60;small id=&#34;story-cred-github-token-note&#34;&#62;Stored sealed.&#60;/small&#62;
 &#60;/label&#62;
-  &#60;button type=&#34;submit&#34; data-class:busy=&#34;$_busyb0dd49db5f9c&#34; data-attr:disabled=&#34;$_busyb0dd49db5f9c&#34;&#62;save&#60;/button&#62;
-&#60;/form&#62;
+    &#60;button type=&#34;submit&#34; data-class:busy=&#34;$_busyb0dd49db5f9c&#34; data-attr:disabled=&#34;$_busyb0dd49db5f9c&#34;&#62;save&#60;/button&#62;
+  &#60;/form&#62;
 
-
-&#60;form  action=&#34;/stub/slow?slack&#34; method=&#34;post&#34; data-indicator=&#34;_busy86c8dcd1cab2&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34; id=&#34;story-cred-slack&#34;&#62;
-  &#60;label class=&#34;field&#34;&#62;
-  &#60;span id=&#34;story-cred-slack-token-label&#34;&#62;token&#60;/span&#62;
+  
+  &#60;form  action=&#34;/stub/slow?slack&#34; method=&#34;post&#34; data-indicator=&#34;_busy86c8dcd1cab2&#34; data-on:submit=&#34;(el.noValidate || el.checkValidity()) &#38;&#38; @post(el.getAttribute(&#39;action&#39;), {contentType: &#39;form&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34; id=&#34;story-cred-slack&#34;&#62;
+    &#60;label class=&#34;field&#34;&#62;
+&#60;span id=&#34;story-cred-slack-token-label&#34;&#62;token&#60;/span&#62;
   &#60;input type=&#34;password&#34; name=&#34;token&#34; aria-labelledby=&#34;story-cred-slack-token-label&#34; aria-describedby=&#34;story-cred-slack-token-note&#34;&#62;
   &#60;small id=&#34;story-cred-slack-token-note&#34;&#62;Stored sealed.&#60;/small&#62;
 &#60;/label&#62;
-  &#60;button type=&#34;submit&#34; data-class:busy=&#34;$_busy86c8dcd1cab2&#34; data-attr:disabled=&#34;$_busy86c8dcd1cab2&#34;&#62;save&#60;/button&#62;
-&#60;/form&#62;</pre></div>
+    &#60;button type=&#34;submit&#34; data-class:busy=&#34;$_busy86c8dcd1cab2&#34; data-attr:disabled=&#34;$_busy86c8dcd1cab2&#34;&#62;save&#60;/button&#62;
+  &#60;/form&#62;</pre></div>
 </details>
-  </figcaption>
-</figure>
+    </figcaption>
+  </figure>
 
-  <div id="Form-contract" class="scroll-mt-24 border-t border-rule pt-8">
-    <h2 class="m-0">the <span class="normal-case">Form</span> contract</h2>
+      <div id="Form-contract" class="scroll-mt-24 border-t border-rule pt-8">
+        <h2 class="m-0">the <span class="normal-case">Form</span> contract</h2>
+        
+    <div class="panel mt-5">
+      <h3>on the page</h3>
+        <ul class="m-0 grid list-none gap-1 p-0 text-meta">
+            <li>
+              <a href="../contracts/#the-shell">Datastar</a>, for
+                <a href="#Form.post" class="text-strong">post</a>, 
+                  <a href="#Form.get" class="text-strong">get</a> and 
+                  <a href="#Form.live" class="text-strong">live</a>
+              
+            </li>
+        </ul>
+        <h3>asks the server</h3>
+        <dl class="m-0 text-meta">
+            <div
+              class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]"
+            >
+              <dt><a href="#Form.post" class="text-strong">post</a></dt>
+              <dd class="m-0"><span class="block text-fine text-muted">sends</span><code class="text-strong">POST</code> to the action with its fields, once the browser finds them valid.</dd>
+              <dd class="m-0"><span class="block text-fine text-muted">answer with</span>The form again with each <code class="text-strong">kit::Field::error(…)</code> when refused; when taken, what changed and <code class="text-strong">kit::Flash::ok(…)</code>.</dd>
+            </div>
+            <div
+              class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]"
+            >
+              <dt><a href="#Form.get" class="text-strong">get</a></dt>
+              <dd class="m-0"><span class="block text-fine text-muted">sends</span><code class="text-strong">GET</code> the action with its fields as the query.</dd>
+              <dd class="m-0"><span class="block text-fine text-muted">answer with</span>The results&#39; region, as a patch.</dd>
+            </div>
+            <div
+              class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]"
+            >
+              <dt><a href="#Form.live" class="text-strong">live</a></dt>
+              <dd class="m-0"><span class="block text-fine text-muted">sends</span>The same request a third of a second after the person stops typing, each one cancelling the last.</dd>
+              <dd class="m-0"><span class="block text-fine text-muted">answer with</span>As for <code class="text-strong">get</code>.</dd>
+            </div>
+            <div
+              class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]"
+            >
+              <dt><a href="#Form.plain" class="text-strong">plain</a></dt>
+              <dd class="m-0"><span class="block text-fine text-muted">sends</span>A <code class="text-strong">POST</code> the browser makes, with no script and no Datastar header. The route checks the request&#39;s origin itself.</dd>
+              <dd class="m-0"><span class="block text-fine text-muted">answer with</span>A page, or a redirect to one.</dd>
+            </div>
+        </dl>
+    </div>
+    <h3 class="mt-8">made with</h3>
     
-<div class="panel mt-5">
-  <h3>on the page</h3>
-  <ul class="m-0 grid list-none gap-1 p-0 text-meta">
-    <li><a href="../contracts/#the-shell">Datastar</a>, for <a href="#Form.post" class="text-strong">post</a>, <a href="#Form.get" class="text-strong">get</a> and <a href="#Form.live" class="text-strong">live</a></li>
-  </ul>
-  <h3>asks the server</h3>
   <dl class="m-0 text-meta">
-    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
-      <dt><a href="#Form.post" class="text-strong">post</a></dt>
-      <dd class="m-0"><span class="block text-fine text-muted">sends</span><code class="text-strong">POST</code> to the action with its fields, once the browser finds them valid.</dd>
-      <dd class="m-0"><span class="block text-fine text-muted">answer with</span>The form again with each <code class="text-strong">kit::Field::error(…)</code> when refused; when taken, what changed and <code class="text-strong">kit::Flash::ok(…)</code>.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
-      <dt><a href="#Form.get" class="text-strong">get</a></dt>
-      <dd class="m-0"><span class="block text-fine text-muted">sends</span><code class="text-strong">GET</code> the action with its fields as the query.</dd>
-      <dd class="m-0"><span class="block text-fine text-muted">answer with</span>The results&#39; region, as a patch.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
-      <dt><a href="#Form.live" class="text-strong">live</a></dt>
-      <dd class="m-0"><span class="block text-fine text-muted">sends</span>The same request a third of a second after the person stops typing, each one cancelling the last.</dd>
-      <dd class="m-0"><span class="block text-fine text-muted">answer with</span>As for <code class="text-strong">get</code>.</dd>
-    </div>
-    <div class="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-rule py-2.5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
-      <dt><a href="#Form.plain" class="text-strong">plain</a></dt>
-      <dd class="m-0"><span class="block text-fine text-muted">sends</span>A <code class="text-strong">POST</code> the browser makes, with no script and no Datastar header. The route checks the request&#39;s origin itself.</dd>
-      <dd class="m-0"><span class="block text-fine text-muted">answer with</span>A page, or a redirect to one.</dd>
-    </div>
+      <div
+        id="Form.post"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">post(action: Display)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>Posts its fields to <code class="text-strong">action</code> through Datastar, its submit busy while the request runs.</span>
+        </dd>
+      </div>
+      <div
+        id="Form.get"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">get(action: Display)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>Reads <code class="text-strong">action</code> with its fields as the query, through Datastar: a search, a filter.</span>
+        </dd>
+      </div>
+      <div
+        id="Form.plain"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">plain(action: Display)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>Posts to <code class="text-strong">action</code> as a browser does, with no script: sign-in, consent, anything that must work before Datastar loads. Its route sits outside <code class="text-strong">require_datastar_on_post</code> and checks the request&#39;s origin itself.</span>
+        </dd>
+      </div>
+      <div
+        id="Form.plain_get"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">plain_get(action: Display)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>Reads <code class="text-strong">action</code> as a browser does, with its fields as the query and no script: a search that is a page of its own.</span>
+        </dd>
+      </div>
   </dl>
-</div>
-<h3 class="mt-8">made with</h3>
 
-<dl class="m-0 text-meta">
-  <div id="Form.post" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">post(action: Display)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Posts its fields to <code class="text-strong">action</code> through Datastar, its submit busy while the request runs.</span>
-    </dd>
-  </div>
-  <div id="Form.get" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">get(action: Display)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Reads <code class="text-strong">action</code> with its fields as the query, through Datastar: a search, a filter.</span>
-    </dd>
-  </div>
-  <div id="Form.plain" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">plain(action: Display)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Posts to <code class="text-strong">action</code> as a browser does, with no script: sign-in, consent, anything that must work before Datastar loads. Its route sits outside <code class="text-strong">require_datastar_on_post</code> and checks the request&#39;s origin itself.</span>
-    </dd>
-  </div>
-  <div id="Form.plain_get" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">plain_get(action: Display)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Reads <code class="text-strong">action</code> as a browser does, with its fields as the query and no script: a search that is a page of its own.</span>
-    </dd>
-  </div>
-</dl>
-
-<h3 class="mt-8">props</h3>
-
-<dl class="m-0 text-meta">
-  <div id="Form.busy_key" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">busy_key(key: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Joins the busy group <code class="text-strong">key</code> names, as <a href="../buttons/#Button">Button::busy_key</a> does: while any request of the group runs, its submit is disabled. Without one, its busy signal is named by its method, action and id: the fields it sends are not known as its tag is drawn, so forms posting one action row by row, told apart only by a hidden field, need an <code class="text-strong">id</code> each (which <code class="text-strong">field</code> builds on too) or a key each.</span>
-    </dd>
-  </div>
-  <div id="Form.live" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">live()</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>Sends itself as the person types, a third of a second after they pause: a search that answers as it goes.</span>
-    </dd>
-  </div>
-  <div id="Form.id" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">id(id: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>The form&#39;s id.</span>
-    </dd>
-  </div>
-  <div id="Form.data" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">data(key: &#38;&#39;static str, value: Text)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>A <code class="text-strong">data-{key}</code> attribute; see <a href="../buttons/#Button">Button::data</a>.</span>
-      <span class="text-muted"><span class="text-warn">panics</span> When <code class="text-strong">key</code> is not lowercase letters, digits and hyphens, or names a Datastar attribute.</span>
-    </dd>
-  </div>
-  <div id="Form.datastar" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">datastar(name: &#38;&#39;static str, expression: &#38;&#39;static str)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>A Datastar attribute the kit does not write itself; see <a href="../buttons/#Button">Button::datastar</a>.</span>
-      <span class="text-muted"><span class="text-warn">panics</span> When <code class="text-strong">name</code> holds anything an attribute name cannot.</span>
-    </dd>
-  </div>
-  <div id="Form.attrs" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">attrs()</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span>The attributes, for the app&#39;s <code class="text-strong">&#60;form&#62;</code> tag: <code class="text-strong">&#60;form {{ form.attrs() }} class=&#34;grid gap-4&#34;&#62;</code>.</span>
-    </dd>
-  </div>
-  <div id="Form.submit" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">submit(button: Button)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span><code class="text-strong">button</code> as the form&#39;s submit, busy while the form&#39;s request runs: <code class="text-strong">form.submit(kit::Button::primary(&#34;save&#34;))</code>.</span>
-    </dd>
-  </div>
-  <div id="Form.field" class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-    <dt class="wrap-anywhere text-strong">field(field: Field)</dt>
-    <dd class="m-0 grid gap-2 text-ink">
-      <span><code class="text-strong">field</code>, its ids built on this form&#39;s id when it has one and the field has none of its own.</span>
-    </dd>
-  </div>
-</dl>
+    <h3 class="mt-8">props</h3>
+    
+  <dl class="m-0 text-meta">
+      <div
+        id="Form.busy_key"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">busy_key(key: Text)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>Joins the busy group <code class="text-strong">key</code> names, as <a href="../buttons/#Button">Button::busy_key</a> does: while any request of the group runs, its submit is disabled. Without one, its busy signal is named by its method, action and id: the fields it sends are not known as its tag is drawn, so forms posting one action row by row, told apart only by a hidden field, need an <code class="text-strong">id</code> each (which <code class="text-strong">field</code> builds on too) or a key each.</span>
+        </dd>
+      </div>
+      <div
+        id="Form.live"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">live()</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>Sends itself as the person types, a third of a second after they pause: a search that answers as it goes.</span>
+        </dd>
+      </div>
+      <div
+        id="Form.id"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">id(id: Text)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>The form&#39;s id.</span>
+        </dd>
+      </div>
+      <div
+        id="Form.data"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">data(key: &#38;&#39;static str, value: Text)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>A <code class="text-strong">data-{key}</code> attribute; see <a href="../buttons/#Button">Button::data</a>.</span>
+            <span class="text-muted"><span class="text-warn">panics</span> When <code class="text-strong">key</code> is not lowercase letters, digits and hyphens, or names a Datastar attribute.</span>
+        </dd>
+      </div>
+      <div
+        id="Form.datastar"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">datastar(name: &#38;&#39;static str, expression: &#38;&#39;static str)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>A Datastar attribute the kit does not write itself; see <a href="../buttons/#Button">Button::datastar</a>.</span>
+            <span class="text-muted"><span class="text-warn">panics</span> When <code class="text-strong">name</code> holds anything an attribute name cannot.</span>
+        </dd>
+      </div>
+      <div
+        id="Form.attrs"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">attrs()</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>The attributes, for the app&#39;s <code class="text-strong">&#60;form&#62;</code> tag: <code class="text-strong">&#60;form {{ form.attrs() }} class=&#34;grid gap-4&#34;&#62;</code>.</span>
+        </dd>
+      </div>
+      <div
+        id="Form.submit"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">submit(button: Button)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span><code class="text-strong">button</code> as the form&#39;s submit, busy while the form&#39;s request runs: <code class="text-strong">form.submit(kit::Button::primary(&#34;save&#34;))</code>.</span>
+        </dd>
+      </div>
+      <div
+        id="Form.field"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">field(field: Field)</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span><code class="text-strong">field</code>, its ids built on this form&#39;s id when it has one and the field has none of its own.</span>
+        </dd>
+      </div>
+  </dl>
 
 
-  </div>
-</section>
+      </div>
+  </section>
 
 
-<nav aria-label="Next and previous" class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control">
-  <a href="../joined-fields/" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>joined fields</a>
-  <a href="../selection/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>selection</a>
-</nav>
-<footer class="footer"><a href="https://kit.koan.rocks">kōan kit</a></footer>
-</main>
-</div>
-<dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
+        <nav
+          aria-label="Next and previous"
+          class="flex flex-wrap justify-between gap-4 border-t border-rule pt-5 text-control"
+        >
+            <a href="../joined-fields/" rel="prev" class="grid gap-0.5"><span class="text-fine text-muted">previous</span>joined fields</a>
+            <a href="../selection/" rel="next" class="ml-auto grid gap-0.5 text-right"><span class="text-fine text-muted">next</span>selection</a>
+        </nav>
+        <footer class="footer"><a
+  href="https://kit.koan.rocks"
+>kōan kit</a></footer>
+      </main>
+    </div>
+    <dialog class="sheet" closedby="any" data-attr:closedby="$_kitconfirmbusy ? 'none' : 'any'" aria-labelledby="kit-confirm-question" id="kit-confirm" data-init="(r =&#62; !r || r._kitkeyboard || (r._kitkeyboard = () =&#62; (n =&#62; n != r._kitinset &#38;&#38; (r._kitinset = n, r.style.setProperty(&#39;--keyboard-inset&#39;, n + &#39;px&#39;)))(Math.round(Math.max(0, r.clientHeight - visualViewport.height - visualViewport.offsetTop))), visualViewport.addEventListener(&#39;resize&#39;, r._kitkeyboard), visualViewport.addEventListener(&#39;scroll&#39;, r._kitkeyboard), r._kitkeyboard()))(window.visualViewport &#38;&#38; document.documentElement)"
   data-on:datastar-fetch="(({type, el: from, argsRaw}) => from?.closest?.('dialog') === el &amp;&amp; (type == 'error' &amp;&amp; argsRaw.text ? (why =&#62; (why.textContent = argsRaw.text, why.hidden = false))(el.querySelector(&#39;:scope &#62; .notice&#39;)) : (['datastar-go', 'datastar-said'].includes(type) || type == 'datastar-patch-elements' &amp;&amp; !argsRaw.elements?.includes(' id=&quot;kit-confirm-') &amp;&amp; !argsRaw.selector?.includes('#kit-confirm-')) &amp;&amp; $_kitconfirmbusy &amp;&amp; ($_kitconfirm.done = true, $_kitconfirm.open = false)))(evt.detail)"
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
-  <header class="frost" data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))">
+  <header
+    class="frost"
+    data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))"
+  >
     <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
     <div class="actions">
-      <button type="button" commandfor="kit-confirm" command="close" data-attr:disabled="$_kitconfirmbusy" autofocus>cancel</button>
+      <button
+        type="button"
+        commandfor="kit-confirm"
+        command="close"
+        data-attr:disabled="$_kitconfirmbusy"
+        autofocus
+      >cancel</button>
       <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad"
         data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
         data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {})"></button>
     </div>
   </header>
   <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>
-  <p id="kit-confirm-detail" hidden data-text="$_kitconfirm.detail" data-attr:hidden="!$_kitconfirm.detail"></p>
+  <p
+    id="kit-confirm-detail"
+    hidden
+    data-text="$_kitconfirm.detail"
+    data-attr:hidden="!$_kitconfirm.detail"
+  ></p>
   <section id="kit-confirm-preview" data-attr:aria-busy="$_kitconfirm.ready ? 'false' : 'true'"
     data-effect="$_kitconfirm.n &amp;&amp; (el._kitpreview?.abort(), el.replaceChildren(), document.getElementById('kit-confirm-error').hidden = true, $_kitconfirm.preview &amp;&amp; @get($_kitconfirm.preview, {requestCancellation: el._kitpreview = new AbortController()}))"></section>
 </dialog>
-<div id="flash-failures" hidden data-failed="That did not work. Try again." data-unreachable="The storybook&#39;s server could not be reached."
-  data-init="el._kitsay = (from, message) => (why => why ? (why.textContent = message, why.hidden = false) : dispatchEvent(new CustomEvent('kit-flash', {detail: {message, bad: true}})))(from?.parentElement?.closest('dialog.sheet[open]')?.querySelector(':scope > .notice'))"
-  data-on:datastar-fetch__document__capture="(({type, el: from}) => from &amp;&amp; (type == 'started' ? from._kittold = from.matches('form[data-failed]') : ['error', 'datastar-failed'].includes(type) ? from._kittold = true : type == 'finished' &amp;&amp; !from._kittold &amp;&amp; setTimeout(() => from.matches('form[data-failed=&quot;&quot;]') &amp;&amp; el.dataset.unreachable &amp;&amp; el._kitsay(from, el.dataset.unreachable))))(evt.detail)"
-  data-on:datastar-fetch__document="(({type, el: from, argsRaw}) => type == 'error' &amp;&amp; argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (message => message &amp;&amp; (type == 'datastar-unreached' ? (evt.preventDefault(), evt.defaultPrevented) : !from?.dataset?.reopenUrl) &amp;&amp; (type == 'datastar-said' ? dispatchEvent(new CustomEvent('kit-flash', {detail: {message}})) : el._kitsay(from, message)))(type == 'error' ? argsRaw.text ? !from?.parentElement?.closest('dialog.sheet') &amp;&amp; argsRaw.text : el.dataset.failed : ['retries-failed', 'datastar-unreached'].includes(type) ? el.dataset.unreachable : type == 'datastar-said' &amp;&amp; argsRaw.text))(evt.detail)"></div>
+    <div id="flash-failures" hidden data-failed="That did not work. Try again." data-unreachable="The storybook&#39;s server could not be reached."
+    data-init="el._kitsay = (from, message) => (why => why ? (why.textContent = message, why.hidden = false) : dispatchEvent(new CustomEvent('kit-flash', {detail: {message, bad: true}})))(from?.parentElement?.closest('dialog.sheet[open]')?.querySelector(':scope > .notice'))"
+    data-on:datastar-fetch__document__capture="(({type, el: from}) => from &amp;&amp; (type == 'started' ? from._kittold = from.matches('form[data-failed]') : ['error', 'datastar-failed'].includes(type) ? from._kittold = true : type == 'finished' &amp;&amp; !from._kittold &amp;&amp; setTimeout(() => from.matches('form[data-failed=&quot;&quot;]') &amp;&amp; el.dataset.unreachable &amp;&amp; el._kitsay(from, el.dataset.unreachable))))(evt.detail)"
+    data-on:datastar-fetch__document="(({type, el: from, argsRaw}) => type == 'error' &amp;&amp; argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (message => message &amp;&amp; (type == 'datastar-unreached' ? (evt.preventDefault(), evt.defaultPrevented) : !from?.dataset?.reopenUrl) &amp;&amp; (type == 'datastar-said' ? dispatchEvent(new CustomEvent('kit-flash', {detail: {message}})) : el._kitsay(from, message)))(type == 'error' ? argsRaw.text ? !from?.parentElement?.closest('dialog.sheet') &amp;&amp; argsRaw.text : el.dataset.failed : ['retries-failed', 'datastar-unreached'].includes(type) ? el.dataset.unreachable : type == 'datastar-said' &amp;&amp; argsRaw.text))(evt.detail)"></div>
 <div id="flash" role="status"
-  data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)"></div>
-<div hidden id="kit-navigation" data-indicator="_kitnavbusy"
-  data-init="el._kitshown = location.pathname + location.search"
-  data-effect="$_kitnavbusy || (el._kitlink?.classList.remove('busy'), $url &amp;&amp; (el._kitshown = $url, $url != location.pathname + location.search &amp;&amp; (history.state?.kit || history.replaceState({kit: 1}, ''), el._kitpopped ? history.replaceState({kit: 1}, '', $url) : history.pushState({kit: 1}, '', $url))), el._kitpopped = 0)"
-  data-on:click__window="(a => a &amp;&amp; document.getElementById('kit-navigation') == el &amp;&amp; !evt.defaultPrevented &amp;&amp; !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button) &amp;&amp; a.origin == location.origin &amp;&amp; !(a.hash &amp;&amp; a.pathname + a.search == location.pathname + location.search) &amp;&amp; (evt.preventDefault(), el._kitlink?.classList.remove('busy'), el._kitlink = a, a.classList.add('busy'), el._kitpopped = 0, @get(a.pathname + a.search)))(evt.target.closest(':is([data-kit-in-place] a[href], a[href][data-in-place]):not([target]):not([download]):not([data-whole])'))"
-  data-on:popstate__window="(at => document.getElementById('kit-navigation') == el &amp;&amp; at != el._kitshown &amp;&amp; (el._kitpopped = 1, @get(at)))(location.pathname + location.search)"></div>
-</body>
+    data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)"></div>
+    <div hidden id="kit-navigation" data-indicator="_kitnavbusy"
+      data-init="el._kitshown = location.pathname + location.search"
+      data-effect="$_kitnavbusy || (el._kitlink?.classList.remove('busy'), $url &amp;&amp; (el._kitshown = $url, $url != location.pathname + location.search &amp;&amp; (history.state?.kit || history.replaceState({kit: 1}, ''), el._kitpopped ? history.replaceState({kit: 1}, '', $url) : history.pushState({kit: 1}, '', $url))), el._kitpopped = 0)"
+      data-on:click__window="(a => a &amp;&amp; document.getElementById('kit-navigation') == el &amp;&amp; !evt.defaultPrevented &amp;&amp; !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button) &amp;&amp; a.origin == location.origin &amp;&amp; !(a.hash &amp;&amp; a.pathname + a.search == location.pathname + location.search) &amp;&amp; (evt.preventDefault(), el._kitlink?.classList.remove('busy'), el._kitlink = a, a.classList.add('busy'), el._kitpopped = 0, @get(a.pathname + a.search)))(evt.target.closest(':is([data-kit-in-place] a[href], a[href][data-in-place]):not([target]):not([download]):not([data-whole])'))"
+      data-on:popstate__window="(at => document.getElementById('kit-navigation') == el &amp;&amp; at != el._kitshown &amp;&amp; (el._kitpopped = 1, @get(at)))(location.pathname + location.search)"></div>
+  </body>
 </html>

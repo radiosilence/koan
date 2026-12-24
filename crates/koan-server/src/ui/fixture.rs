@@ -138,6 +138,8 @@ fn served(ui: axum::Router, server_url: Option<&str>) -> axum::Router {
 pub(in crate::ui) struct Reply {
     pub(in crate::ui) status: StatusCode,
     pub(in crate::ui) headers: HeaderMap,
+    /// A page has each run of whitespace as one space, and none before the end of a tag, so that a
+    /// test does not depend on where a template's lines break.
     pub(in crate::ui) body: String,
 }
 
@@ -176,10 +178,16 @@ pub(in crate::ui) async fn send(app: &axum::Router, req: Request<Body>) -> Reply
     let resp = app.clone().oneshot(req).await.unwrap();
     let (parts, body) = resp.into_parts();
     let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+    let mut body = String::from_utf8_lossy(&body).into_owned();
+    let kind = parts.headers.get(header::CONTENT_TYPE);
+    if kind.is_some_and(|kind| kind.as_bytes().starts_with(b"text/html")) {
+        let words: Vec<_> = body.split_whitespace().collect();
+        body = words.join(" ").replace(" >", ">");
+    }
     Reply {
         status: parts.status,
         headers: parts.headers,
-        body: String::from_utf8_lossy(&body).into_owned(),
+        body,
     }
 }
 

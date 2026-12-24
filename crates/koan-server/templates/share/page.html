@@ -1,55 +1,84 @@
 {#- A public share: what was shared, shown the way the app shows it, and the player. Each row carries what the player needs in data attributes; without script, each row is a link. -#}
 {%- macro tracks(rows) %}
-<ol class="grid">
-{%- for r in rows %}
-{#- share.js marks the row playing. #}
-<li class="group flex cursor-pointer items-center gap-3 px-2 py-2 hover:bg-hover/30 focus-visible:bg-hover/30 focus-visible:outline-none max-wide:px-0" tabindex="0" data-src="share/{{ id }}/{{ r.pos }}" data-dur="{{ r.secs }}" data-title="{{ r.track.title }}" data-artist="{{ r.artist }}" data-album="{{ r.track.album_title }}"><span class="w-[1.5em] text-right text-muted tabular-nums group-[.playing]:text-brand">{{ r.n }}</span>
-<span class="min-w-0 flex-1 truncate group-[.playing]:text-brand">{{ r.track.title }}{% if r.credited %}<small class="block truncate text-meta text-muted">{{ r.artist }}</small>{% endif %}</span>
-<span class="text-meta text-muted tabular-nums">{{ r.dur }}</span></li>
-{%- endfor %}
-</ol>
+  <ol class="grid">
+    {%- for r in rows %}
+      {#- share.js marks the row playing. #}
+      <li
+        class="group flex cursor-pointer items-center gap-3 px-2 py-2 hover:bg-hover/30 focus-visible:bg-hover/30 focus-visible:outline-none max-wide:px-0"
+        tabindex="0"
+        data-src="share/{{ id }}/{{ r.pos }}"
+        data-dur="{{ r.secs }}"
+        data-title="{{ r.track.title }}"
+        data-artist="{{ r.artist }}"
+        data-album="{{ r.track.album_title }}"
+      >
+        <span class="w-[1.5em] text-right text-muted tabular-nums group-[.playing]:text-brand">{{ r.n }}</span>
+        <span class="min-w-0 flex-1 truncate group-[.playing]:text-brand">
+          {{ r.track.title }}
+          {% if r.credited %}<small class="block truncate text-meta text-muted">{{ r.artist }}</small>{% endif %}
+        </span>
+        <span class="text-meta text-muted tabular-nums">{{ r.dur }}</span></li>
+    {%- endfor %}
+  </ol>
 {%- endmacro -%}
 <!doctype html><html lang="en"><head><base href="{{ base }}">
-{{ kit::Head::new(css).title(title.as_str()).import_map(&*SHARE_IMPORTS).noindex() }}
-{%- for (attr, key, content) in preview %}
-<meta {{ attr }}="{{ key }}" content="{{ content }}">
-{%- endfor %}
-{{ crate::ui::icons("./share/assets") }}</head><body>
-{{ wash }}
-<main class="mx-auto max-w-[760px] p-4 pt-[max(16px,env(safe-area-inset-top))]">
-<header class="mb-5 flex items-start gap-4 max-wide:flex-col max-wide:items-stretch">
-<span class="artwork size-[132px] flex-none"><img id="cover" src="share/{{ id }}/cover" alt=""></span>
-<div class="min-w-0 flex-1"><p class="m-0 text-fine text-muted lowercase">{{ kicker }}</p>
-<h1 class="my-1 normal-case">{{ title }}</h1><p class="mt-0 mb-3.5 text-muted">{{ sub }}</p>
-{%- if let Some(note) = note %}
-{#- A loose list is titled by its note; a slice keeps the note beside it. #}
-<p class="-mt-1.5 mb-3.5 text-ink italic wrap-anywhere">{{ note }}</p>
-{%- endif %}
-<div class="flex items-center gap-2">{{ kit::Button::quiet("Previous").icon_only(kit::icon::PREVIOUS).id("prev").class("size-11") }}
-{{ kit::Button::primary("Play").id("play").class("min-w-24") }}
-{{ kit::Button::quiet("Next").icon_only(kit::icon::NEXT).id("next").class("size-11") }}
-{%- if download %}
-{{ kit::Button::bordered("Download").href(self.download_href()).attr("download", "").class("ml-auto") }}
-{%- endif %}</div>
-<div class="mt-3 flex items-center gap-2.5 text-meta text-muted tabular-nums"><span id="pos">0:00</span>
-{{ kit::Slider::new("Position").max(0).step(0.1).id("seek").class("min-w-0 flex-1") }}
-<span id="len">0:00</span></div>
-<p id="trouble" class="m-0 text-fine text-ink" role="status"></p></div></header>
-<div id="tracks" data-start="{{ start }}">
-{%- match albums %}
-{%- when Some(albums) %}
-{#- An artist's share: one section per album, in the order shared, which is release order. #}
-{%- for a in albums %}
-<section class="mt-7"><header class="mb-2.5 flex items-center gap-3.5">
-<span class="artwork size-16 flex-none"><img class="art [&.missing]:hidden" src="share/{{ id }}/{{ a.first }}/cover" alt="" loading="lazy"></span>
-<div><h2 class="section-title m-0 normal-case wrap-anywhere">{{ a.title }}</h2>
-<p class="mt-0.5 mb-0 text-meta text-muted">{{ a.sub }}</p></div></header>
-{%- call tracks(a.rows) %}{% endcall %}
-</section>
-{%- endfor %}
-{%- when None %}
-{%- call tracks(rows) %}{% endcall %}
-{%- endmatch %}
-</div><noscript><p>{% for r in rows %}<a href="share/{{ id }}/{{ r.pos }}">{{ r.track.title }}</a><br>{% endfor %}</p></noscript></main>
-<link rel="modulepreload" href="{{ engine }}">
-<script type="module" src="{{ js }}"></script></body></html>
+    {{ kit::Head::new(css).title(title.as_str()).import_map(&*SHARE_IMPORTS).noindex() }}
+    {%- for (attr, key, content) in preview %}
+      <meta {{ attr }}="{{ key }}" content="{{ content }}">
+    {%- endfor %}
+    {{ crate::ui::icons("./share/assets") }}</head><body>
+    {{ wash }}
+    <main class="mx-auto max-w-[760px] p-4 pt-[max(16px,env(safe-area-inset-top))]">
+      <header class="mb-5 flex items-start gap-4 max-wide:flex-col max-wide:items-stretch">
+        <span class="artwork size-[132px] flex-none"><img id="cover" src="share/{{ id }}/cover" alt=""></span>
+        <div class="min-w-0 flex-1"><p class="m-0 text-fine text-muted lowercase">{{ kicker }}</p>
+          <h1 class="my-1 normal-case">{{ title }}</h1><p class="mt-0 mb-3.5 text-muted">{{ sub }}</p>
+          {%- if let Some(note) = note %}
+            {#- A loose list is titled by its note; a slice keeps the note beside it. #}
+            <p class="-mt-1.5 mb-3.5 text-ink italic wrap-anywhere">{{ note }}</p>
+          {%- endif %}
+          <div class="flex items-center gap-2">{{
+              kit::Button::quiet("Previous")
+                  .icon_only(kit::icon::PREVIOUS)
+                  .id("prev")
+                  .class("size-11")
+          }}
+            {{ kit::Button::primary("Play").id("play").class("min-w-24") }}
+            {{ kit::Button::quiet("Next").icon_only(kit::icon::NEXT).id("next").class("size-11") }}
+            {%- if download %}
+              {{
+                  kit::Button::bordered("Download")
+                      .href(self.download_href())
+                      .attr("download", "")
+                      .class("ml-auto")
+              }}
+          {%- endif %}</div>
+          <div class="mt-3 flex items-center gap-2.5 text-meta text-muted tabular-nums"><span id="pos">0:00</span>
+            {{ kit::Slider::new("Position").max(0).step(0.1).id("seek").class("min-w-0 flex-1") }}
+            <span id="len">0:00</span></div>
+          <p id="trouble" class="m-0 text-fine text-ink" role="status"></p></div></header>
+      <div id="tracks" data-start="{{ start }}">
+        {%- match albums %}
+          {%- when Some(albums) %}
+            {#- An artist's share: one section per album, in the order shared, which is release order. #}
+            {%- for a in albums %}
+              <section class="mt-7"><header class="mb-2.5 flex items-center gap-3.5">
+                  <span class="artwork size-16 flex-none">
+                    <img
+                      class="art [&.missing]:hidden"
+                      src="share/{{ id }}/{{ a.first }}/cover"
+                      alt=""
+                      loading="lazy"
+                    >
+                  </span>
+                  <div><h2 class="section-title m-0 normal-case wrap-anywhere">{{ a.title }}</h2>
+                    <p class="mt-0.5 mb-0 text-meta text-muted">{{ a.sub }}</p></div></header>
+                {%- call tracks(a.rows) %}{% endcall %}
+              </section>
+            {%- endfor %}
+          {%- when None %}
+            {%- call tracks(rows) %}{% endcall %}
+        {%- endmatch %}
+      </div><noscript><p>{% for r in rows %}<a href="share/{{ id }}/{{ r.pos }}">{{ r.track.title }}</a><br>{% endfor %}</p></noscript></main>
+    <link rel="modulepreload" href="{{ engine }}">
+    <script type="module" src="{{ js }}"></script></body></html>
