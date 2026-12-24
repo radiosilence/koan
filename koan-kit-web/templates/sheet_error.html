@@ -1,6 +1,6 @@
 {#- The answer when what a sheet asked for failed, inside that sheet: words in a paragraph, markup in a block. -#}
 {%- if message.is_markup() -%}
-<div id="{{ sheet }}-error" class="notice bad" role="alert">{{ message }}</div>
+  <div id="{{ sheet }}-error" class="notice bad" role="alert">{{ message }}</div>
 {%- else -%}
-<p id="{{ sheet }}-error" class="notice bad" role="alert">{{ message }}</p>
+  <p id="{{ sheet }}-error" class="notice bad" role="alert">{{ message }}</p>
 {%- endif -%}

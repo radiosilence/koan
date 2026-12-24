@@ -1,7 +1,9 @@
 {{ kit::Button::bordered("more").opens_menu("story-menu") }}
-{{ kit::Menu::new("story-menu", "Archangel")
-    .heading("Archangel")
-    .item(kit::Button::standard("play next").post("/stub/slow"))
-    .item(kit::Button::standard("go to the record").href("#Menu"))
-    .separator()
-    .item(kit::Button::standard("remove from the queue").bad().post("/stub/slow?remove")) }}
+{{
+    kit::Menu::new("story-menu", "Archangel")
+        .heading("Archangel")
+        .item(kit::Button::standard("play next").post("/stub/slow"))
+        .item(kit::Button::standard("go to the record").href("#Menu"))
+        .separator()
+        .item(kit::Button::standard("remove from the queue").bad().post("/stub/slow?remove"))
+}}

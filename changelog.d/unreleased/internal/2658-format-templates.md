@@ -1,0 +1,1 @@
+- **Templates are formatted with askama-analyzer 0.9.0, and CI requires it.** The check was advisory until they were.

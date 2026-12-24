@@ -1,31 +1,38 @@
 {#- The type scale and the measures, as tokens.css states them. -#}
 {% extends "storybook/layout.html" %}
 {% block main %}
-<h1 class="mt-0">{{ shell.title }}</h1>
-<p class="mb-12 max-w-[72ch] text-muted">{{ shell.intro }}</p>
-<section id="type" class="mb-20 scroll-mt-24">
-  <h2 class="mt-0 text-title">type</h2>
-  <ul class="m-0 list-none p-0">
-    {%- for role in roles %}
-    <li class="grid grid-cols-1 items-baseline gap-x-8 gap-y-1 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <span class="{{ role.classes }}">{{ role.name }}</span>
-      <span class="grid gap-1 text-meta"><span>{{ role.purpose }}</span><code class="text-fine text-muted">{{ role.size }} · {{ role.classes }}</code></span>
-    </li>
-    {%- endfor %}
-  </ul>
-</section>
+  <h1 class="mt-0">{{ shell.title }}</h1>
+  <p class="mb-12 max-w-[72ch] text-muted">{{ shell.intro }}</p>
+  <section id="type" class="mb-20 scroll-mt-24">
+    <h2 class="mt-0 text-title">type</h2>
+    <ul class="m-0 list-none p-0">
+      {%- for role in roles %}
+        <li
+          class="grid grid-cols-1 items-baseline gap-x-8 gap-y-1 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+        >
+          <span class="{{ role.classes }}">{{ role.name }}</span>
+          <span class="grid gap-1 text-meta">
+            <span>{{ role.purpose }}</span>
+            <code class="text-fine text-muted">{{ role.size }} · {{ role.classes }}</code>
+          </span>
+        </li>
+      {%- endfor %}
+    </ul>
+  </section>
 
-<section id="size" class="mb-20 scroll-mt-24">
-  <h2 class="mt-0 text-title">size</h2>
-  <p class="max-w-[72ch] text-control">Two heights, so any row of controls lines up. Everything else is Tailwind's spacing scale.</p>
-  <ul class="m-0 list-none p-0 text-meta">
-    {%- for measure in measures %}
-    <li class="grid grid-cols-[minmax(0,1fr)_4rem] gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[16rem_4rem_minmax(0,1fr)]">
-      <code class="text-strong">{{ measure.name }}</code>
-      <span class="text-right tabular-nums">{{ measure.value }}</span>
-      <span class="text-muted max-md:col-span-2">{{ measure.purpose }}</span>
-    </li>
-    {%- endfor %}
-  </ul>
-</section>
+  <section id="size" class="mb-20 scroll-mt-24">
+    <h2 class="mt-0 text-title">size</h2>
+    <p class="max-w-[72ch] text-control">Two heights, so any row of controls lines up. Everything else is Tailwind's spacing scale.</p>
+    <ul class="m-0 list-none p-0 text-meta">
+      {%- for measure in measures %}
+        <li
+          class="grid grid-cols-[minmax(0,1fr)_4rem] gap-x-8 gap-y-1 border-t border-rule py-3 md:grid-cols-[16rem_4rem_minmax(0,1fr)]"
+        >
+          <code class="text-strong">{{ measure.name }}</code>
+          <span class="text-right tabular-nums">{{ measure.value }}</span>
+          <span class="text-muted max-md:col-span-2">{{ measure.purpose }}</span>
+        </li>
+      {%- endfor %}
+    </ul>
+  </section>
 {% endblock %}

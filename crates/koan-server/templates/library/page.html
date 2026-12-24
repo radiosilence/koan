@@ -2,18 +2,22 @@
 {% extends "frame.html" %}
 {% import "parts/macros.html" as m %}
 {% block main %}
-<h1>Library</h1>
-{#- The sidebar lists these on a wide screen, so there an admin sees the rescan and caches alone. Anyone else keeps them, or the page would be empty. #}
-<ul class="waits{% if admin.is_some() %} wide:hidden{% endif %}">
-{%- for (href, name) in self.lists() %}{% call m::list_row(href, name, "") %}{% endcall %}{% endfor %}
-</ul>
-{%- if let Some(admin) = admin %}
-<h2 class="section-title">Rescan</h2><p class="mt-0 mb-3.5 text-muted">Look through the library folders for files added, changed or removed since the last scan. Reading every file again takes longer; it is for after an upgrade that reads more from tags.</p>
-<form{{ Rescan::at().form() }} class="mb-2 flex max-w-form flex-wrap items-center gap-3">
-{{ kit::Check::new(Rescan::REREAD, "read every file again").value("true") }}
-{{ kit::Button::standard("Rescan").submit() }}</form>{{ admin.scan }}
-<h2 class="section-title">Caches</h2>{{ admin.covers }}{{ admin.counts }}
-{#- What puts the times above in the reader's words and moves them on. It says what the time is, so it is kept, not compared. #}
-<div{{ askamastar::keep("clock") }}{{ kit::server_clock() }} hidden></div>
-{%- endif %}
+  <h1>Library</h1>
+  {#- The sidebar lists these on a wide screen, so there an admin sees the rescan and caches alone. Anyone else keeps them, or the page would be empty. #}
+  <ul class="waits{% if admin.is_some() %} wide:hidden{% endif %}">
+    {%- for (href, name) in self.lists() %}{% call m::list_row(href, name, "") %}{% endcall %}{% endfor %}
+  </ul>
+  {%- if let Some(admin) = admin %}
+    <h2 class="section-title">Rescan</h2>
+    <p class="mt-0 mb-3.5 text-muted">
+      Look through the library folders for files added, changed or removed since the last scan. Reading every file again takes longer; it is for after an
+      upgrade that reads more from tags.
+    </p>
+    <form{{ Rescan::at().form() }} class="mb-2 flex max-w-form flex-wrap items-center gap-3">
+      {{ kit::Check::new(Rescan::REREAD, "read every file again").value("true") }}
+      {{ kit::Button::standard("Rescan").submit() }}</form>{{ admin.scan }}
+    <h2 class="section-title">Caches</h2>{{ admin.covers }}{{ admin.counts }}
+    {#- What puts the times above in the reader's words and moves them on. It says what the time is, so it is kept, not compared. #}
+    <div{{ askamastar::keep("clock") }}{{ kit::server_clock() }} hidden></div>
+  {%- endif %}
 {% endblock %}

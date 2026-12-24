@@ -1,2 +1,4 @@
 {#- The form making an account and its invite. It posts the account made last, so that it is empty again once one is. -#}
-<form id="user-new"{{ Create::at().form() }} class="mb-2 flex max-w-form gap-2">{{ kit::Input::hidden("after", self.after()) }}{{ self.username() }}{{ self::role(Role::Readonly) }}{{ kit::Button::primary("Create and invite").submit() }}</form>
+<form id="user-new"{{ Create::at().form() }} class="mb-2 flex max-w-form gap-2">
+  {{ kit::Input::hidden("after", self.after()) }}{{ self.username() }}{{ self::role(Role::Readonly) }}{{ kit::Button::primary("Create and invite").submit() }}
+</form>
