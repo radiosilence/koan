@@ -1478,6 +1478,14 @@ impl Focusable for PlaylistPage {
     }
 }
 
+/// Where a drag over a row lands: before or after that row, at the end of
+/// the playlist, or nowhere, with why.
+#[derive(Clone, Copy)]
+enum Lands {
+    Row,
+    Nowhere(&'static str),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1522,12 +1530,4 @@ mod tests {
         assert_eq!((item.disc, item.track_number), (Some(2), Some(4)));
         assert_eq!(item.status, EntryStatus::Queued);
     }
-}
-
-/// Where a drag over a row lands: before or after that row, at the end of
-/// the playlist, or nowhere, with why.
-#[derive(Clone, Copy)]
-enum Lands {
-    Row,
-    Nowhere(&'static str),
 }

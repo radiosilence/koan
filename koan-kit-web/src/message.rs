@@ -297,6 +297,7 @@ component!(Empty);
 
 #[cfg(test)]
 mod tests {
+    use crate::flat::Flat as _;
 
     #[test]
     fn the_region_says_a_failed_request() {
@@ -401,7 +402,7 @@ mod tests {
     fn a_flash_with_a_link_stays() {
         let flash = Flash::ok("Moved 3 images.")
             .link("/albums/2", "open that album")
-            .to_string();
+            .flat();
         assert!(flash.contains("<p class=\"toast\""), "{flash}");
         assert!(
             flash.contains("<a href=\"/albums/2\">open that album</a>"),
@@ -410,12 +411,12 @@ mod tests {
         assert!(
             Flash::ok("Saved.")
                 .stays()
-                .to_string()
+                .flat()
                 .contains("<p class=\"toast\"")
         );
         assert!(
             Flash::ok("Saved.")
-                .to_string()
+                .flat()
                 .contains("class=\"toast brief\">Saved.")
         );
     }

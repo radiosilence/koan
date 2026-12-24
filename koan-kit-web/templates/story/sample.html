@@ -1,13 +1,50 @@
-{% filter kit::wrap(kit::TopBar::new("séanced", "#a-page").release(kit::Release::new("séanced", "0.25.0", "https://github.com/radiosilence/seanced"))) %}
+{%
+    filter kit::wrap(
+        kit::TopBar::new("séanced", "#a-page")
+            .release(kit::Release::new(
+                "séanced",
+                "0.25.0",
+                "https://github.com/radiosilence/seanced",
+            )),
+    )
+%}
   {{ kit::Link::new("sign out", "#a-page") }}
-  {{ kit::Tabs::new("Pages").scrolls().tab(kit::Tab::new("search", "#a-page")).tab(kit::Tab::new("downloads", "#a-page").count(2).current(true)).tab(kit::Tab::new("library", "#a-page")).tab(kit::Tab::new("settings", "#a-page")) }}
+  {{
+      kit::Tabs::new("Pages")
+          .scrolls()
+          .tab(kit::Tab::new("search", "#a-page"))
+          .tab(kit::Tab::new("downloads", "#a-page").count(2).current(true))
+          .tab(kit::Tab::new("library", "#a-page"))
+          .tab(kit::Tab::new("settings", "#a-page"))
+  }}
 {% endfilter %}
 <div class="grid grid-cols-1 gap-4 p-5">
-  {{ kit::Combo::new(kit::Input::search("grab").placeholder("artist album").label("album"), kit::Button::primary("grab")).class("grows") }}
-  {% filter kit::wrap(kit::Card::new("Untrue").href("#a-page").status(kit::Status::ok("downloading")).about("Burial · FLAC 16/44.1 · from burial-fan")) %}
+  {{
+      kit::Combo::new(
+          kit::Input::search("grab").placeholder("artist album").label("album"),
+          kit::Button::primary("grab"),
+      )
+      .class("grows")
+  }}
+  {%
+      filter kit::wrap(
+          kit::Card::new("Untrue")
+              .href("#a-page")
+              .status(kit::Status::ok("downloading"))
+              .about("Burial · FLAC 16/44.1 · from burial-fan"),
+      )
+  %}
     {{ kit::Transfer::new(192_900_000_u64, 248_300_000_u64).label("Untrue") }}
   {% endfilter %}
-  {% filter kit::wrap(kit::Card::new("Held on the Tips of Fingers").href("#a-page").tone(kit::Tone::Warn).status(kit::Status::warn("needs a look")).about("Polar Bear · 9 tracks · two releases fit")) %}
+  {%
+      filter kit::wrap(
+          kit::Card::new("Held on the Tips of Fingers")
+              .href("#a-page")
+              .tone(kit::Tone::Warn)
+              .status(kit::Status::warn("needs a look"))
+              .about("Polar Bear · 9 tracks · two releases fit"),
+      )
+  %}
     <div class="compact actions">
       {{ kit::Button::quiet("remove").bad() }}
       {{ kit::Button::bordered("next copy") }}

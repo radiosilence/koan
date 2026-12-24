@@ -3,8 +3,8 @@
     is then sent that, and not the form with every row in it. -#}
 <form autocomplete="off"{% if !attrs.classes().is_empty() %} class="{{ attrs.class_names() }}"{% endif %} data-kit-selection data-name="{{ name }}"
 {%- if let Some(none) = none.present() %} data-none="{{ none }}"{% endif %}{{ attrs }} data-init="{{ crate::selection::COUNT }}" data-on:change="{{ crate::selection::CHANGE }}" data-on:datastar-fetch__document="{{ crate::selection::PATCHED }}" data-on:keydown__document="{{ crate::selection::ENTER }}">
-{%- if total.is_some() || !all_tags.is_empty() %}<span id="{{ attrs.id() }}-all" data-kit-all
-{%- if let Some(total) = total %} data-total="{{ total }}"{% endif %}
-{%- if !all_tags.is_empty() %} data-all-tags="{{ self.all_tags() }}"{% endif %} hidden></span>{% endif %}
-{{- rows -}}
+  {%- if total.is_some() || !all_tags.is_empty() %}<span id="{{ attrs.id() }}-all" data-kit-all
+  {%- if let Some(total) = total %} data-total="{{ total }}"{% endif %}
+  {%- if !all_tags.is_empty() %} data-all-tags="{{ self.all_tags() }}"{% endif %} hidden></span>{% endif %}
+  {{- rows -}}
 </form>

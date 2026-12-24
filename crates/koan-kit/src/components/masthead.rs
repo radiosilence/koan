@@ -17,7 +17,7 @@ use std::time::Duration;
 use gpui::prelude::*;
 use gpui::*;
 
-use super::insets::{SHADE, SHADE_PAST, bar_on_picture, bar_width, picture_under_bar};
+use super::insets::{SHADE, SHADE_PAST, UnderBar, bar_on_picture, bar_width, picture_under_bar};
 use super::page::head;
 use super::{
     Clear, CoverArt, FadeIn, OnPicture, PageHeader, ToolbarMetrics, Tooltip, accessible, bar_inset,
@@ -227,8 +227,18 @@ fn reads_dark(lightness: f64, was: Option<bool>) -> bool {
         }
 }
 
-/// Tells the bar of `image` for as long as it lies under all of it.
-fn tells_bar(image: Arc<RenderImage>, ground: Rgba) -> impl IntoElement {
+/// The picture on top of a masthead, for the bar to be told of.
+struct Top {
+    image: Arc<RenderImage>,
+    /// It is coming up, and so far less than half way.
+    rising: bool,
+    faint: bool,
+}
+
+/// Tells the bar of the picture on top for as long as it lies under all of it.
+/// Until it is half way up the bar's buttons stay as they are: as on the
+/// picture before it, or without one as the window is, `dark` or light.
+fn tells_bar(top: Top, dark: bool, ground: Rgba) -> impl IntoElement {
     canvas(
         move |bounds, window, cx| {
             let room = bounds.size;
@@ -247,15 +257,24 @@ fn tells_bar(image: Arc<RenderImage>, ground: Rgba) -> impl IntoElement {
                 origin: point(Pixels::ZERO, buttons.max(Pixels::ZERO)),
                 size: size(room.width, ToolbarMetrics::HEIGHT),
             };
-            if let Some([leading, trailing]) =
-                behind_ends(&image, placed(&image, room), row, ground)
-            {
+            let place = placed(&top.image, room);
+            if let Some([leading, trailing]) = behind_ends(&top.image, place, row, ground) {
                 let was = bar_on_picture(window, cx);
-                let dark = [
-                    reads_dark(leading, was.map(|[leading, _]| leading)),
-                    reads_dark(trailing, was.map(|[_, trailing]| trailing)),
+                let behind = [
+                    reads_dark(leading, was.map(|was| was.behind[0])),
+                    reads_dark(trailing, was.map(|was| was.behind[1])),
                 ];
-                picture_under_bar(dark, window, cx);
+                let buttons = if top.faint {
+                    was.map_or([dark; 2], |was| was.buttons)
+                } else {
+                    behind
+                };
+                let picture = UnderBar {
+                    behind,
+                    buttons,
+                    rising: top.rising,
+                };
+                picture_under_bar(picture, window, cx);
             }
         },
         |_, _, _, _| {},
@@ -428,11 +447,13 @@ impl Drawn {
         })
     }
 
-    /// The picture the bar is read on.
-    fn seen(&self) -> Option<Arc<RenderImage>> {
-        let mut layers = self.layers.iter().rev();
-        let layer = layers.find(|layer| layer.under == self.faint)?;
-        Some(layer.image.clone())
+    fn top(&self) -> Option<Top> {
+        let layer = self.layers.last()?;
+        Some(Top {
+            image: layer.image.clone(),
+            rising: !layer.stands,
+            faint: self.faint,
+        })
     }
 }
 
@@ -488,7 +509,7 @@ impl RenderOnce for Masthead {
             });
         }
         let drawn = drawn.read(cx);
-        let under = (!look.opaque).then(|| drawn.seen()).flatten();
+        let top = (!look.opaque).then(|| drawn.top()).flatten();
         let dark = drawn.dark;
         let picture = accessible(div().id(self.id), Role::Button, Some(self.label))
             .overflow_hidden()
@@ -496,7 +517,7 @@ impl RenderOnce for Masthead {
             .cursor_pointer()
             .tooltip(move |window, cx| Tooltip::view(tip.clone(), window, cx))
             .children(layers)
-            .children(under.map(|image| tells_bar(image, ground.into())))
+            .children(top.map(|top| tells_bar(top, look.dark, ground.into())))
             .on_click(self.on_click);
         let page = div().relative().w(room.width).flex().flex_col();
         if flat {
@@ -530,6 +551,7 @@ impl RenderOnce for Masthead {
 mod tests {
     use std::cell::RefCell;
 
+    use super::super::{report_scroll_edges, set_bar_inset};
     use super::*;
     use core::prelude::v1::test;
 
@@ -643,6 +665,10 @@ mod tests {
                 .flex_col()
                 .items_start()
                 .child(div().debug_selector(|| "page".into()).child(masthead))
+                .child(canvas(
+                    |_, window, cx| report_scroll_edges(true, false, window, cx),
+                    |_, _, _, _| {},
+                ))
         }
     }
 
@@ -695,6 +721,7 @@ mod tests {
         let dark = Rc::default();
         let (page, ref mut cx) = cx.add_window_view(|window, cx| {
             crate::theme::pin_appearance(Some(false), window, cx);
+            set_bar_inset(px(40.0), window, cx);
             Page {
                 picture: CoverArt::Loading,
                 dark: Rc::clone(&dark),
@@ -704,7 +731,10 @@ mod tests {
         });
         cx.run_until_parked_with_frame();
         assert_eq!(*dark.borrow(), Some(false));
-        // The first over the ground, then one over another.
+        let bar = |cx: &mut VisualTestContext| cx.update(|window, cx| bar_on_picture(window, cx));
+        assert_eq!(bar(cx), None);
+        // The first over the ground, then one over another. The bar is told of
+        // each from the start, and its buttons turn with the header.
         for (shade, reads_dark) in [(20, true), (230, false)] {
             page.update(cx, |page, cx| {
                 page.picture = CoverArt::Image(plain(shade));
@@ -712,11 +742,21 @@ mod tests {
             });
             cx.run_until_parked_with_frame();
             assert_eq!(*dark.borrow(), Some(!reads_dark));
+            let mut told = UnderBar {
+                behind: [reads_dark; 2],
+                buttons: [!reads_dark; 2],
+                rising: true,
+            };
+            assert_eq!(bar(cx), Some(told));
             cx.advance_clock(Motion::EMERGE / 2);
             cx.run_until_parked_with_frame();
             assert_eq!(*dark.borrow(), Some(reads_dark));
+            told.buttons = [reads_dark; 2];
+            assert_eq!(bar(cx), Some(told));
             cx.advance_clock(Motion::EMERGE);
             cx.run_until_parked_with_frame();
+            told.rising = false;
+            assert_eq!(bar(cx), Some(told));
         }
     }
 

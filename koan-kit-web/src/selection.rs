@@ -239,6 +239,7 @@ component!(SelectionBar);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
 
     #[test]
     fn a_selection_is_a_form_counting_its_own_boxes() {
@@ -340,7 +341,7 @@ mod tests {
         let bar = SelectionBar::new(SelectionCount::new("{} album", "{} albums"))
             .inline()
             .action(Selection::deselect("Deselect"))
-            .to_string();
+            .flat();
         assert!(
             bar.starts_with("<div class=\"selectionbar\" hidden data-kit-selected>"),
             "{bar}"
@@ -355,7 +356,7 @@ mod tests {
     fn the_bar_shows_only_while_anything_is_ticked() {
         let bar = SelectionBar::new(SelectionCount::new("{} album", "{} albums"))
             .action(Button::bordered("re-file"))
-            .to_string();
+            .flat();
         assert!(
             bar.starts_with("<div class=\"selectionbar foot\" hidden data-kit-selected>"),
             "{bar}"

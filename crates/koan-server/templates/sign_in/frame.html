@@ -1,14 +1,14 @@
 {#- What every page outside the shell has around its own content: sign-in, its second step, setup, pairing a device and consent. -#}
 <!doctype html>
 <html lang="en">
-<head>
-{{ frame.head() }}
-{{ askamastar::head() }}
-{{ frame.assets.icons() }}
-{%- block scripts %}{% endblock %}
-</head>
-<body class="pb-0"><main class="mx-auto max-w-[360px] px-4 py-16">
-<h1 class="text-display font-thin text-brand">kōan</h1>
-{% block page %}{% endblock %}
-</main></body>
+  <head>
+    {{ frame.head() }}
+    {{ askamastar::head() }}
+    {{ frame.assets.icons() }}
+    {%- block scripts %}{% endblock %}
+  </head>
+  <body class="pb-0"><main class="mx-auto max-w-[360px] px-4 py-16">
+      <h1 class="text-display font-thin text-brand">kōan</h1>
+      {% block page %}{% endblock %}
+  </main></body>
 </html>

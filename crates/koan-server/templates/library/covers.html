@@ -1,14 +1,20 @@
 {#- The covers the server keeps, and what makes and removes them. -#}
 <div id="covers">
-<h3>Covers</h3><p class="mt-0 mb-3.5 text-muted">{{ self.bytes(kept.bytes) }} of {{ self.bytes(kept.budget) }}, in {{ kept.covers() }} covers{% if kept.misses() > 0 %}, {{ kept.misses() }} of them remembered as having no art{% endif %}.</p>
-{% filter kit::wrap(self.pairs()) -%}
+  <h3>Covers</h3>
+  <p class="mt-0 mb-3.5 text-muted">
+    {{ self.bytes(kept.bytes) }} of {{ self.bytes(kept.budget) }}, in {{ kept.covers() }} covers{% if kept.misses() > 0 %}, {{ kept.misses() }} of them
+      remembered as having no art{% endif %}.
+  </p>
+  {% filter kit::wrap(self.pairs()) -%}
 {%- if let Some((finished, made)) = self.last_pass() %}<dt>Last pass</dt><dd>{{ self.when(finished) }}, {{ made }}</dd>{% endif -%}
 {%- if let Some(next) = report.warm.next() %}<dt>Next pass</dt><dd>{{ self.when(next) }}, or when the library changes</dd>{% endif -%}
 <dt>Last sweep</dt><dd>{% if let Some(sweep) = report.sweep %}{{ self.when(sweep.at) }}, {{ sweep.removed }} covers removed ({{ self.bytes(sweep.bytes) }}){% else %}none needed since the server started{% endif %}</dd>
 {%- endfilter %}
-{%- if let Some((done, total)) = self.progress() %}{{ kit::Meter::new(done, total).label("Warm progress").class("mb-2 max-w-form") }}<p class="text-muted text-control" role="status">{{ done }} of {{ total }} records</p>{% endif %}
-<div class="mb-2 flex flex-wrap items-center gap-2">
-{%- if let Some(warm) = self.warm() %}{{ warm }}{% endif -%}
-{%- if let Some(clear) = self.clear() %}{{ clear }}{% endif -%}
-</div>
+  {%- if let Some((done, total)) = self.progress() %}{{ kit::Meter::new(done, total).label("Warm progress").class("mb-2 max-w-form") }}
+    <p class="text-muted text-control" role="status">{{ done }} of {{ total }} records</p>
+  {% endif %}
+  <div class="mb-2 flex flex-wrap items-center gap-2">
+    {%- if let Some(warm) = self.warm() %}{{ warm }}{% endif -%}
+    {%- if let Some(clear) = self.clear() %}{{ clear }}{% endif -%}
+  </div>
 </div>

@@ -304,13 +304,14 @@ struct SheetError<'m> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
 
     #[test]
     fn a_sheet_is_named_by_its_title_and_closes_with_no_script() {
         let sheet = Sheet::new("add", "add a download")
             .close("close")
             .body("Paste a link.")
-            .to_string();
+            .flat();
         assert!(sheet.contains("aria-labelledby=\"add-title\""), "{sheet}");
         assert!(
             sheet.contains("<h2 id=\"add-title\">add a download</h2>"),
@@ -330,8 +331,8 @@ mod tests {
                 .close("cancel")
                 .action(Button::primary("verb"))
                 .body("Paste a link.")
-                .to_string(),
-            Confirm::new("cancel").to_string(),
+                .flat(),
+            Confirm::new("cancel").flat(),
         ] {
             let (head, rest) = sheet.split_once("</header>").expect("a sheet has a head");
             assert!(
@@ -349,7 +350,7 @@ mod tests {
             );
         }
         assert!(
-            !Sheet::new("plain", "plain").to_string().contains("actions"),
+            !Sheet::new("plain", "plain").flat().contains("actions"),
             "a sheet with no buttons has no row for them"
         );
     }
@@ -358,14 +359,14 @@ mod tests {
     fn opening_a_sheet_never_focuses_its_action() {
         let sheet = || Sheet::new("gone", "delete it?").action(Button::bordered("delete").bad());
         let title = "<h2 id=\"gone-title\" tabindex=\"-1\" autofocus>";
-        assert!(sheet().to_string().contains(title));
-        let closes = sheet().close("cancel").to_string();
+        assert!(sheet().flat().contains(title));
+        let closes = sheet().close("cancel").flat();
         assert!(
             closes.contains("command=\"close\" autofocus>cancel<"),
             "{closes}"
         );
-        let field = crate::Input::text("name").autofocus().to_string();
-        let filled = sheet().close("cancel").body(Markup::kit(field)).to_string();
+        let field = crate::Input::text("name").autofocus().flat();
+        let filled = sheet().close("cancel").body(Markup::kit(field)).flat();
         assert_eq!(
             filled.matches(" autofocus").count(),
             1,
@@ -374,7 +375,7 @@ mod tests {
         assert!(
             sheet()
                 .body(Markup::kit("<p>no autofocus here</p>".into()))
-                .to_string()
+                .flat()
                 .contains(title),
             "the word is not the attribute"
         );

@@ -1,11 +1,14 @@
 {% extends "frame.html" %}
 {% import "parts/macros.html" as m %}
 {% block main %}
-<h1>Albums</h1>{% if filtered %}<p class="mt-0 mb-3.5 text-muted">{{ self.counted() }}</p>{% endif %}{{ toolbar }}
-{%- if albums.is_empty() %}
-{{ kit::Empty::new("No albums match.").icon(crate::icon::ALBUM) }}
-{%- else %}
-<div class="in-pieces">{% for piece in albums.first %}<div class="tile-piece">{{ piece }}</div>{% endfor %}<div{{ askamastar::rest(pieces::REST) }}>{% for piece in albums.others %}<div class="tile-piece">{{ piece }}</div>{% endfor %}</div></div>
-{%- call m::rest(albums.rest, self.counted()) %}{% endcall %}
-{%- endif %}
+  <h1>Albums</h1>{% if filtered %}<p class="mt-0 mb-3.5 text-muted">{{ self.counted() }}</p>{% endif %}{{ toolbar }}
+  {%- if albums.is_empty() %}
+    {{ kit::Empty::new("No albums match.").icon(crate::icon::ALBUM) }}
+  {%- else %}
+    <div class="in-pieces">
+      {% for piece in albums.first %}<div class="tile-piece">{{ piece }}</div>{% endfor %}
+      <div{{ askamastar::rest(pieces::REST) }}>{% for piece in albums.others %}<div class="tile-piece">{{ piece }}</div>{% endfor %}</div>
+    </div>
+    {%- call m::rest(albums.rest, self.counted()) %}{% endcall %}
+  {%- endif %}
 {% endblock %}

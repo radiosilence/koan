@@ -1,2 +1,8 @@
 {#- A number between the buttons that step it, each disabled at its end of the range. -#}
-<span class="stepper{{ attrs.classes() }}"{{ attrs.with([("init", ENDS), ("on:input", ENDS), ("on:click", STEP)]) }}><button type="button" class="icon-button compact" data-step="less" aria-label="{{ less }}">{{ icon::MINUS.svg(15.6) }}</button>{{ input }}<button type="button" class="icon-button compact" data-step="more" aria-label="{{ more }}">{{ icon::PLUS.svg(15.6) }}</button></span>
+<span
+  class="stepper{{ attrs.classes() }}"{{ attrs.with([("init", ENDS), ("on:input", ENDS), ("on:click", STEP)]) }}
+><button type="button" class="icon-button compact" data-step="less" aria-label="{{ less }}">
+    {{ icon::MINUS.svg(15.6) }}
+  </button>{{ input }}<button type="button" class="icon-button compact" data-step="more" aria-label="{{ more }}">
+    {{ icon::PLUS.svg(15.6) }}
+</button></span>

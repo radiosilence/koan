@@ -160,7 +160,7 @@ async fn a_shelf_heading_opens_the_browser_its_preview_is_the_head_of() {
     let heading = shelf
         .split("<h2 class=\"section-title\">")
         .skip(1)
-        .find(|h| h.contains(">Tracks<"))
+        .find(|h| h.split(['<', '>']).any(|text| text.trim() == "Tracks"))
         .expect("a Tracks heading");
     assert!(heading.contains(">12</span>"), "{heading}");
     let link = heading

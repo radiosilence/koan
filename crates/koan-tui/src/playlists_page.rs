@@ -1188,7 +1188,7 @@ impl PlaylistPage {
                     let avail = match queued {
                         Some(q) if q.status == QueueEntryStatus::Downloading => {
                             rows::Avail::Transferring(q.download_progress.and_then(
-                                |(done, total)| (total > 0).then(|| done as f64 / total as f64),
+                                |(done, total)| (total > 0).then_some(done as f64 / total as f64),
                             ))
                         }
                         _ => rows::Avail::of(t.remote_id.is_some(), on_disk, live.offline),
