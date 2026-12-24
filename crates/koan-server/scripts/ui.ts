@@ -225,14 +225,21 @@ function render({ queue, cur, playing, track, trouble }: Player<UiTrack>) {
 let queueKey = "";
 
 // The rows of the track playing marked, in the library and in the queue.
-function mark() {
+function mark(rows = all("li[data-id]", main())) {
   const { track, cur } = player;
-  for (const li of all("li[data-id]", main())) {
+  for (const li of rows) {
     const queued = li.dataset["q"];
     const on = queued !== undefined ? Number(queued) === cur : !!track && Number(li.dataset["id"]) === track.id;
     li.classList.toggle("playing", on);
   }
 }
+// The pieces of a long list come by themselves, after the page has been drawn.
+new MutationObserver((changes) => {
+  for (const { target, addedNodes } of changes) {
+    if (!(target instanceof Element) || !target.matches("[data-pieces]")) continue;
+    for (const piece of addedNodes) if (piece instanceof Element) { mark(all("li[data-id]", piece)); coverAgain(piece); }
+  }
+}).observe(main(), { childList: true, subtree: true });
 
 // The queue page's list asks the server for the rows of the queue held here
 // whenever the two differ. The list names the queue it was drawn for.
@@ -298,55 +305,81 @@ const shuffle = (a: UiTrack[]) => {
   }
   return a;
 };
-const rowsOf = (el: Element) => all("li[data-id]", el.closest("ol") ?? main());
 
 // The page's list to be played whole: a record's, or a playlist's.
-const LIST = "ol[data-context=album]";
-const listed = () => all(`${LIST} li[data-id]`, main()).map(trackOf);
+const LIST = "[data-context=album]";
+const theList = () => main().querySelector<HTMLElement>(LIST);
 
-// The tracks of a list after those that the page shows, where it shows a part.
-async function restOf(list: HTMLElement | null) {
-  const at = list?.dataset["rest"];
-  if (!at) return [];
+// The rows of a list that the page has without a gap, from the first one on or
+// around `li`. A long list is in pieces: the last of them may be on their way,
+// and just after going back those out of sight are empty until each is put back.
+function run(list: HTMLElement | null, li?: HTMLElement) {
+  if (!list) return [];
+  const pieces = all(".row-piece", list);
+  if (!pieces.length) return all("li[data-id]", list);
+  const has = (i: number) => !!pieces[i]?.childElementCount;
+  let first = li ? pieces.findIndex((piece) => piece.contains(li)) : 0;
+  let last = first;
+  while (has(first - 1)) first--;
+  while (has(last + 1)) last++;
+  return pieces.slice(first, last + 1).flatMap((piece) => all("li[data-id]", piece));
+}
+
+// What a list has before and after `rows`, which is nothing where the page has
+// all of it. The server is asked for the others, since the page stops at what
+// it has as soon as it is left.
+async function around(list: HTMLElement | null, rows: HTMLElement[]) {
+  const at = list?.dataset["others"];
+  const lacks = list?.querySelector("a[data-visit=rest]:not([hidden]), .row-piece:empty");
+  if (!at || !lacks) return { before: [], after: [] };
+  const opened = all("li[data-id]", list).filter((li) => !li.closest("[data-pieces]")).map(trackOf);
+  // A row says which of the list it is.
+  const place = Number(rows[0]?.querySelector(".n")?.textContent ?? 1) - 1;
   try {
     const r = await fetch(at);
     // A proxy in front may lead to a sign-in page of its own.
     if (!r.ok || r.redirected) throw new Error(r.statusText);
-    return all("li[data-id]", new DOMParser().parseFromString(await r.text(), "text/html")).map(trackOf);
+    const others = all("li[data-id]", new DOMParser().parseFromString(await r.text(), "text/html"));
+    const whole = [...opened, ...others.map(trackOf)];
+    return { before: whole.slice(0, place), after: whole.slice(place + rows.length) };
   } catch {
     window.dispatchEvent(new CustomEvent("kit-flash", { detail: { message: "The rest of the list could not be read. Try again.", bad: true } }));
     return null;
   }
 }
 
-// Plays a list from track i: those that the page shows at once, and the others
-// after them as they come, unless something else has been played by then. Of a
-// list to be shuffled, all that is still to play is shuffled again with them.
-async function playList(tracks: UiTrack[], i: number, list: HTMLElement | null, shuffled = false) {
+// Plays a list from the i-th of `rows`: those that the page has at once, and
+// the others around them as they come, unless something else has been played by
+// then. Of a list to be shuffled, all that is still to play is shuffled again
+// with them.
+async function playList(list: HTMLElement | null, rows = run(list), i = 0, shuffled = false) {
   longest = PART;
-  player.play(tracks, i);
+  const tracks = rows.map(trackOf);
+  player.play(shuffled ? shuffle(tracks) : tracks, i);
   const played = player.queue;
-  const rest = await restOf(list);
-  if (!rest?.length || player.queue !== played) return;
-  if (shuffled) player.follow(shuffle([...played.slice(player.cur + 1), ...rest]));
-  else player.append(rest);
+  const others = await around(list, rows);
+  if (!others || player.queue !== played) return;
+  const { before, after } = others;
+  if (!before.length && !after.length) return;
+  if (shuffled) player.follow(shuffle([...played.slice(player.cur + 1), ...after]));
+  else player.surround(before, after);
 }
 
 // Queues the whole of the page's list once the part that is not shown has come.
 async function queueList(button: Element) {
   if (button.classList.contains("busy")) return;
-  const tracks = listed();
+  const list = theList(), rows = run(list), tracks = rows.map(trackOf);
   button.classList.add("busy");
-  const rest = await restOf(main().querySelector<HTMLElement>(LIST));
+  const others = await around(list, rows);
   button.classList.remove("busy");
-  if (rest) player.append([...tracks, ...rest]);
+  if (others) player.append([...tracks, ...others.after]);
 }
 
 function act(name: string | undefined, el: Element) {
   const row = el.closest<HTMLElement>("li");
   switch (name) {
-    case "play": return playList(listed(), 0, main().querySelector<HTMLElement>(LIST));
-    case "shuffle": return playList(shuffle(listed()), 0, main().querySelector<HTMLElement>(LIST), true);
+    case "play": return playList(theList());
+    case "shuffle": return playList(theList(), undefined, 0, true);
     case "queue": return queueList(el);
     case "longer": longest += PART; return askForQueue(player.queue);
     case "add": return row && player.append([trackOf(row)]);
@@ -363,10 +396,10 @@ function act(name: string | undefined, el: Element) {
 function pick(li: HTMLElement) {
   const queued = li.dataset["q"];
   if (queued !== undefined) return player.playAt(Number(queued));
-  const ol = li.closest("ol");
-  if (ol && ol.dataset["context"] === "album") {
-    const rows = rowsOf(li);
-    return playList(rows.map(trackOf), rows.indexOf(li), ol);
+  const list = li.closest<HTMLElement>(LIST);
+  if (list) {
+    const rows = run(list, li);
+    return playList(list, rows, rows.indexOf(li));
   }
   player.playNow([trackOf(li)]);
 }
@@ -559,13 +592,25 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => {
   if (e.target instanceof HTMLInputElement && e.target.matches("input[data-ctl=seek]")) player.seek(Number(e.target.value));
 });
-// A cover that is not there leaves an empty tile rather than a broken image.
+// A cover that is not there leaves an empty tile rather than a broken image. It
+// may be the connection that was not there, so it is asked for again once that
+// is back, and as a tile that was held while the page was left is shown again.
+function coverAgain(where: ParentNode) {
+  for (const img of all<HTMLImageElement>("img.missing[data-missed]", where)) {
+    img.src = img.dataset["missed"] ?? "";
+    delete img.dataset["missed"];
+    img.classList.remove("missing");
+  }
+}
+window.addEventListener("online", () => coverAgain(document));
 document.addEventListener("error", (e) => {
   if (!(e.target instanceof HTMLImageElement)) return;
   // The viewer shows its own small rendition instead.
   if (e.target.closest("dialog.viewer")) return;
   e.target.classList.add("missing");
   // With no source the image draws as its own empty box, not a broken icon.
+  const src = e.target.getAttribute("src");
+  if (src) e.target.dataset["missed"] = src;
   e.target.removeAttribute("src");
 }, true);
 

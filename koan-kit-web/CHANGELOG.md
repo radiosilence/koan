@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.31.0
+
+### Added
+
+- **`Artwork::watched(false)` leaves a picture that fails to the page.** Each picture sees to its own failing, by two attributes that Datastar reads. On a page of thousands that is a large part of what a visit costs. A page with one script for all of them gives the `<img>` that failed the class `missing`.
+
+### Fixed
+
+- **A patch no longer has Safari work out the style of the whole page again.** Datastar puts an element after the `<body>` as it patches, and four rules of the stylesheet asked of any element whether it is the last, the `<body>` included. On a page of 5,000 tiles a press on one button stood still for a quarter of a second. An application's own stylesheet can do the same with `space-y`, `divide-y` or `last:`: naming the element, as in `li:last-child`, avoids it.
+
 ## 0.30.1
 
 ### Fixed

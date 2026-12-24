@@ -1,11 +1,12 @@
 {% extends "frame.html" %}
 {% import "parts/macros.html" as m %}
+{% macro piece(rows) %}<ol class="tracks row-piece">{% for row in rows %}{{ row }}{% endfor %}</ol>{% endmacro %}
 {% block main %}
 <header class="hero">
 {%- if let Some(cover) = cover %}{{ covers::hero(cover).class("hero-cover") }}{% endif %}
 <div class="min-w-0 flex-1"><h1 class="mb-1 normal-case">{{ list.name }}</h1><p class="mt-0 mb-3.5 text-muted">{{ self.detail() }}</p>
 {%- if let Some(comment) = self.comment() %}<p class="mt-0 mb-3.5 text-muted wrap-anywhere">{{ comment }}</p>{% endif %}
 <div class="flex flex-wrap items-center gap-2">{% call m::play_buttons(true) %}{% endcall %}</div></div></header>
-<ol class="tracks" data-context="album"{% if let Some(rest) = rest %} data-rest="{{ rest }}"{% endif %}>{% for row in rows %}{{ row }}{% endfor %}</ol>
-{% call m::more(more) %}{% endcall %}
+<div class="in-pieces" data-context="album" data-others="{{ Others::at(list.id) }}">{% for rows in tracks.first %}{% call piece(rows) %}{% endcall %}{% endfor %}<div{{ askamastar::rest(pieces::REST) }}>{% for rows in tracks.others %}{% call piece(rows) %}{% endcall %}{% endfor %}</div>
+{%- call m::rest(tracks.rest, self.counted()) %}{% endcall %}</div>
 {% endblock %}

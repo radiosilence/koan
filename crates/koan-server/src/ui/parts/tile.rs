@@ -15,6 +15,7 @@ use crate::ui::page::album::Album;
 #[view("parts/tiles.html")]
 pub(in crate::ui) struct Tiles {
     tiles: Vec<Tile>,
+    in_piece: bool,
 }
 
 struct Tile {
@@ -41,7 +42,14 @@ impl Tiles {
         };
         Self {
             tiles: albums.into_iter().map(tile).collect(),
+            in_piece: false,
         }
+    }
+
+    /// As a piece of a long list (`Pieces`).
+    pub(in crate::ui) fn in_piece(mut self) -> Self {
+        self.in_piece = true;
+        self
     }
 
     pub(in crate::ui) fn len(&self) -> usize {

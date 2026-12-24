@@ -1,15 +1,12 @@
-//! Albums: every record the filters let through, in their order, as tiles. A
-//! page has the first of them and grows as it is scrolled: a phone that is
-//! given thousands at once hears no tap until it has laid them out.
+//! Albums: every record the filters let through, in their order, as tiles.
 
-use askamastar::{Address, Page, get, view};
+use askamastar::{Address as _, Page, get, view};
 use axum::response::Result;
 use koan_core::db::queries::{self, AlbumQuery};
 use koan_core::shelves;
 use koan_kit_web as kit;
 
 use super::Section;
-use crate::html::Html;
 use crate::ui::cx::Cx;
 use crate::ui::frame::Frame;
 use crate::ui::parts::browse::{self, Browse, Kind, Toolbar, browser};
@@ -17,71 +14,62 @@ use crate::ui::parts::count;
 use crate::ui::parts::covers::Versions;
 use crate::ui::parts::credit::Credits;
 use crate::ui::parts::heart::{self, Hearts};
+use crate::ui::parts::pieces::{self, Pieces};
 use crate::ui::parts::tile::Tiles;
 
-/// Tiles on a page as it opens, and how many more each time its end is near.
-const PAGE: u32 = 60;
-
 browser! {
-    /// The records, as a [`Browse`] narrows and orders them, and how many of
-    /// them are shown.
-    Albums at "/albums", #[default(PAGE)] shown: u32
+    /// The records, as a [`Browse`] narrows and orders them, and whether all
+    /// of them are drawn at once.
+    Albums at "/albums", whole: bool
 }
 
 /// The server's own address, which opens on the records.
 #[get("/")]
-pub(in crate::ui) struct Home {
-    #[default(PAGE)]
-    shown: u32,
-}
+pub(in crate::ui) struct Home;
 
 #[view("albums/page.html")]
 pub(in crate::ui) struct AlbumsPage {
     frame: Frame,
-    /// How many the filters let through, where any is on.
-    found: Option<u64>,
+    /// How many there are, and whether a filter chose them.
+    total: u64,
+    filtered: bool,
     toolbar: Toolbar,
-    tiles: Tiles,
-    /// The link to the page with more of them.
-    more: Option<Html>,
+    albums: Pieces<Tiles>,
 }
 
 impl AlbumsPage {
-    fn counted(&self, found: &u64) -> String {
-        count(*found, "album", "albums")
+    fn counted(&self) -> String {
+        count(self.total, "album", "albums")
     }
 
-    /// The first `shown` that `browse` lets through. `with` is the link to
-    /// the same page with that many.
-    async fn of(
-        cx: &Cx,
-        browse: Browse,
-        shown: u32,
-        with: impl Fn(u32) -> Html + Send,
-    ) -> Result<Self> {
+    async fn of(cx: &Cx, browse: Browse, whole: bool) -> Result<Self> {
         let by = browse.clone();
         let read = cx.read(Section::Albums, move |db, cx| {
+            let hearts = Hearts::read(db, &cx.user, heart::Kind::Album);
+            let library = queries::library_stamp(db)?;
             let by = AlbumQuery {
-                limit: Some(shown),
+                limit: pieces::limit(whole),
                 ..by.albums(cx.user.user_id, shelves::now())
             };
+            let played = by.played.map(|played| played.stamp(db)).transpose()?;
+            let version = pieces::version(library, hearts.as_ref(), played);
             let (albums, total) = queries::list_albums_counted(db, &by)?;
             let ids: Vec<i64> = albums.iter().map(|a| a.id).collect();
-            let tiles = Tiles::of(
-                albums,
-                &Versions::of(db, &ids),
-                &Credits::load(db, &[], &ids),
-                Hearts::read(db, &cx.user, heart::Kind::Album).as_ref(),
-            );
-            Ok((tiles, total, browse::options(&cx.ui, db)))
+            let (covers, credits) = (Versions::of(db, &ids), Credits::load(db, &[], &ids));
+            let options = browse::options(&cx.ui, db, library);
+            Ok((albums, total, version, covers, credits, hearts, options))
         });
-        let (tiles, total, options) = read.await?;
+        let (albums, total, version, covers, credits, hearts, options) = read.await?;
+        let all: Albums = browse.clone().into();
+        let albums = Pieces::of(albums, total, &all.whole(true), version, |albums| {
+            Tiles::of(albums, &covers, &credits, hearts.as_ref()).in_piece()
+        });
         Ok(Self {
             frame: Frame::of(cx, Section::Albums, "Albums"),
-            found: browse.filtered().then_some(total),
+            total,
+            filtered: browse.filtered(),
             toolbar: Toolbar::of::<Albums>(browse, Kind::Albums, options),
-            tiles,
-            more: (u64::from(shown) < total).then(|| with(shown.saturating_add(PAGE))),
+            albums,
         })
     }
 }
@@ -91,10 +79,11 @@ impl Page for Albums {
     type View = AlbumsPage;
 
     async fn load(&self, cx: &Cx) -> Result<AlbumsPage> {
-        // The rest of a random order is of the same shuffle.
-        let browse = Browse::from(self.clone()).seeded();
-        let at: Self = browse.clone().into();
-        AlbumsPage::of(cx, browse, self.shown, |n| at.clone().shown(n).more()).await
+        let browse = Browse::from(self.clone());
+        if let Some(seed) = browse.new_seed() {
+            return Err(self.clone().seed(Some(seed)).redirect().into());
+        }
+        AlbumsPage::of(cx, browse, self.whole).await
     }
 }
 
@@ -103,17 +92,18 @@ impl Page for Home {
     type View = AlbumsPage;
 
     async fn load(&self, cx: &Cx) -> Result<AlbumsPage> {
-        let all = Browse::default();
-        AlbumsPage::of(cx, all, self.shown, |n| Self::at().shown(n).more()).await
+        AlbumsPage::of(cx, Browse::default(), false).await
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use crate::ui::fixture::*;
 
     #[tokio::test]
-    async fn a_page_has_the_first_of_a_library_and_leads_to_more() {
+    async fn a_page_has_the_first_of_a_library_and_says_where_the_rest_is() {
         let f = setup(true);
         {
             let db = Database::open(f.state.pool.path()).unwrap();
@@ -128,39 +118,53 @@ mod tests {
             }
             db.conn.execute_batch("COMMIT").unwrap();
         }
-        let drawn = async |at: &str| {
+        let ids = |html: &str| -> Vec<String> {
+            html.split("<a class=\"group flex min-w-0 flex-col")
+                .skip(1)
+                .map(|tile| tile.split('"').nth(2).unwrap().to_owned())
+                .collect()
+        };
+        let get = async |at: &str| {
             let r = send(&f.app, authed(&f.state, at).body(Body::empty()).unwrap()).await;
             assert_eq!(r.status, StatusCode::OK, "{at}");
-            let more = r.body.split_once("\" data-visit=\"more\"").map(|(to, _)| {
-                let (_, href) = to.rsplit_once("href=\"").unwrap();
-                href.replace("&#38;", "&")
-            });
-            let tiles = r
-                .body
-                .split("<a class=\"group flex min-w-0 flex-col")
-                .skip(1);
-            let tiles = tiles.map(|tile| tile.split('"').nth(2).unwrap().to_owned());
-            let rows = r.body.matches("<li><a class=\"flex min-w-0 items-baseline");
-            (tiles.collect::<Vec<_>>(), rows.count(), more)
+            r.body
         };
-        for at in ["/", "/albums"] {
-            let (first, _, more) = drawn(at).await;
-            assert_eq!(first.len(), 60, "{at}");
-            assert_eq!(more, Some(format!("{at}?shown=120")));
-            let (all, _, more) = drawn(&format!("{at}?shown=240")).await;
-            assert_eq!((all.len(), more), (200, None), "{at}");
-            assert_eq!(all[..60], first, "{at}");
+        // A random order has its seed in the address, for the way back to it.
+        let random = {
+            let at = authed(&f.state, "/albums?sort=random");
+            let r = send(&f.app, at.body(Body::empty()).unwrap()).await;
+            assert_eq!(r.status, StatusCode::SEE_OTHER);
+            r.headers[header::LOCATION].to_str().unwrap().to_owned()
+        };
+        assert!(random.contains("seed="), "{random}");
+        let rest_of = |html: &str| {
+            let (before, _) = html.split_once("\" data-visit=\"rest\"")?;
+            let (_, at) = before.rsplit_once("href=\"")?;
+            Some(at.replace("&#38;", "&"))
+        };
+        for at in ["/", "/albums", "/albums?sort=title", &random] {
+            let page = get(at).await;
+            let first = ids(&page);
+            assert_eq!(first.len(), 72, "{at}");
+            assert!(page.contains(">All 200 albums</a>"), "{at}");
+            let whole = get(&rest_of(&page).unwrap()).await;
+            assert_eq!(whole.matches("<div class=\"tile-piece\">").count(), 9);
+            assert_eq!(rest_of(&whole), None, "{at}");
+            // Each album once, a random order's of the same shuffle.
+            let all = ids(&whole);
+            assert_eq!(all[..72], first, "{at}");
+            assert_eq!(all.iter().collect::<HashSet<_>>().len(), 200, "{at}");
         }
-        let (_, artists, more) = drawn("/artists").await;
-        assert_eq!(
-            (artists, more.as_deref()),
-            (150, Some("/artists?shown=300"))
-        );
+        let few = get("/albums?q=Album+19").await;
+        assert!((1..72).contains(&ids(&few).len()));
+        assert_eq!(rest_of(&few), None);
 
-        // More of a random order is more of the same one.
-        let (first, _, more) = drawn("/albums?sort=random").await;
-        let (longer, _, _) = drawn(&more.unwrap()).await;
-        assert_eq!((longer.len(), &longer[..60]), (120, &first[..]));
+        for (at, rows) in [("/artists", 72), ("/artists?whole=true", 200)] {
+            let page = get(at).await;
+            let found = page.matches("<li><a class=\"flex min-w-0 items-baseline");
+            assert_eq!(found.count(), rows, "{at}");
+            assert_eq!(rest_of(&page).is_some(), rows == 72, "{at}");
+        }
 
         // What a filter finds is counted whole.
         let at = "/albums?q=Artist";
@@ -169,6 +173,41 @@ mod tests {
             r.body.contains("text-muted\">200 albums</p>")
                 || r.body.contains("text-muted\">199 albums</p>")
         );
+    }
+
+    /// A play moves nothing in the library, and yet what is listed by plays.
+    #[tokio::test]
+    async fn the_rest_of_what_was_played_is_another_once_something_plays() {
+        let f = setup(true);
+        let db = Database::open(f.state.pool.path()).unwrap();
+        db.conn.execute_batch("BEGIN").unwrap();
+        let mut played = Vec::new();
+        for n in 0..80 {
+            let mut m = meta(&f.dir.path().join(format!("{n}.flac")), "Track", 1);
+            m.album = format!("Album {n}");
+            m.artist = format!("Artist {n}");
+            m.album_artist = Some(m.artist.clone());
+            played.push(queries::upsert_track(&db.conn, &m).unwrap());
+        }
+        for track in &played {
+            queries::record_play(&db.conn, 1, *track, None).unwrap();
+        }
+        db.conn.execute_batch("COMMIT").unwrap();
+        let version = async |at: &str| {
+            let r = send(&f.app, authed(&f.state, at).body(Body::empty()).unwrap()).await;
+            let (_, version) = r.body.split_once("data-version=\"").expect(at);
+            version.split('"').next().unwrap().to_owned()
+        };
+        for (at, moves) in [
+            ("/albums?recent=true", true),
+            ("/artists?recent=true", true),
+            ("/albums", false),
+        ] {
+            let was = version(at).await;
+            assert_eq!(version(at).await, was, "{at}");
+            queries::record_play(&db.conn, 1, played[3], None).unwrap();
+            assert_eq!(version(at).await != was, moves, "{at}");
+        }
     }
 
     #[tokio::test]

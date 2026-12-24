@@ -1146,11 +1146,16 @@
   .panel :is(.code, .panel) {
     background-color: var(--bg);
   }
-  .panel > :first-child {
-    margin-top: 0px;
+  .panel, .prose {
+    margin-trim: block;
   }
-  .panel > :last-child {
-    margin-bottom: 0px;
+  @supports not (margin-trim: block) {
+    :is(.panel, .prose) > :first-child {
+      margin-top: 0px;
+    }
+    :is(.panel, .prose) > :last-child {
+      margin-bottom: 0px;
+    }
   }
   article.card.edge-warn {
     border-left-style: var(--tw-border-style);
@@ -1527,12 +1532,10 @@
   ul.list {
     margin: 0px;
     list-style-type: square;
-    :where(& > :not(:last-child)) {
-      --tw-space-y-reverse: 0;
-      margin-block-start: calc(var(--spacing) * var(--tw-space-y-reverse));
-      margin-block-end: calc(var(--spacing) * calc(1 - var(--tw-space-y-reverse)));
-    }
     padding-inline-start: 2ch;
+  }
+  ul.list > li:not(:last-child) {
+    margin-bottom: var(--spacing);
   }
   ul.list > li {
     overflow-wrap: anywhere;
@@ -1551,12 +1554,6 @@
   }
   .prose {
     overflow-wrap: anywhere;
-  }
-  .prose > :first-child {
-    margin-top: 0px;
-  }
-  .prose > :last-child {
-    margin-bottom: 0px;
   }
   .prose :is(h1, h2, h3, h4, h5, h6) {
     margin-top: 1.5em;
@@ -1664,9 +1661,9 @@
   table.dense :is(th, td) {
     padding-block: var(--spacing);
     padding-right: calc(var(--spacing) * 4);
-    &:last-child {
-      padding-right: 0px;
-    }
+  }
+  table.dense th:last-child, table.dense td:last-child {
+    padding-right: 0px;
   }
   table.dense .num {
     text-align: right;
@@ -3231,11 +3228,6 @@
   syntax: "*";
   inherits: false;
 }
-@property --tw-space-y-reverse {
-  syntax: "*";
-  inherits: false;
-  initial-value: 0;
-}
 @property --tw-duration {
   syntax: "*";
   inherits: false;
@@ -3291,7 +3283,6 @@
       --tw-outline-style: solid;
       --tw-border-style: solid;
       --tw-leading: initial;
-      --tw-space-y-reverse: 0;
       --tw-duration: initial;
       --tw-ease: initial;
       --tw-translate-x: 0;

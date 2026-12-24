@@ -487,12 +487,21 @@
     @apply bg-bg;
   }
 
-  .panel > :first-child {
-    @apply mt-0;
+  /* What is first and last in one has no margin there. WebKit has a property for it, and is slowed by the rules (see
+   * `ul.list`). */
+  .panel,
+  .prose {
+    margin-trim: block;
   }
 
-  .panel > :last-child {
-    @apply mb-0;
+  @supports not (margin-trim: block) {
+    :is(.panel, .prose) > :first-child {
+      @apply mt-0;
+    }
+
+    :is(.panel, .prose) > :last-child {
+      @apply mb-0;
+    }
   }
 
   /* A card: its title, how it stands at the far end, and a line about it. The edge marks one that wants a person. */
@@ -838,7 +847,14 @@
   /* Values someone else chose, each behind a square marker and wrapped anywhere, so where one ends and the next begins
    * is never in doubt. */
   ul.list {
-    @apply m-0 list-[square] space-y-1 ps-[2ch];
+    @apply m-0 list-[square] ps-[2ch];
+  }
+
+  /* A rule that asks of any element whether it is the last, as `space-y`, `divide-y` and `last:` write it, asks that of
+   * the body too. WebKit then works out the style of the whole page again each time Datastar patches something, since
+   * that puts an element after the body for a moment. So such a rule names the element that it is for. */
+  ul.list > li:not(:last-child) {
+    @apply mb-1;
   }
 
   ul.list > li {
@@ -849,14 +865,6 @@
    * heading inside keeps its case, since a person wrote it. */
   .prose {
     @apply wrap-anywhere;
-  }
-
-  .prose > :first-child {
-    @apply mt-0;
-  }
-
-  .prose > :last-child {
-    @apply mb-0;
   }
 
   .prose :is(h1, h2, h3, h4, h5, h6) {
@@ -937,7 +945,12 @@
   }
 
   table.dense :is(th, td) {
-    @apply py-1 pr-4 last:pr-0;
+    @apply py-1 pr-4;
+  }
+
+  table.dense th:last-child,
+  table.dense td:last-child {
+    @apply pr-0;
   }
 
   table.dense .num {

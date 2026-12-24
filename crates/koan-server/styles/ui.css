@@ -60,6 +60,43 @@
     @apply grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-[18px] gap-y-[22px];
   }
 
+  /* A long list in pieces of 24, which the browser passes over whole while they are out of sight. Until it has drawn one
+   * it goes by the height given here, so that is as exact as can be: a page that is loaded again is scrolled by it. The
+   * first few are on every page as it opens, and are laid out with it. */
+  .in-pieces {
+    @apply @container;
+  }
+
+  .in-pieces > #rest > * {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto calc(24 * var(--row));
+  }
+
+  /* A line of text with its padding, or a track's row, which is as high as the buttons in it. */
+  .row-piece {
+    --row: calc(1lh + 20px);
+  }
+
+  .tracks.row-piece {
+    --row: calc(var(--control-height) + 8px);
+
+    @media (pointer: coarse) {
+      --row: 52px;
+    }
+  }
+
+  /* Each piece is a grid of its own, so there are as many columns as divide 24: with another number, every one would end
+   * in a row that is not full. The text under a cover is 49.3px high. */
+  .tile-piece {
+    --cols: 2;
+    @apply mb-[22px] grid grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-x-[18px] gap-y-[22px];
+    @apply @min-[516px]:[--cols:3] @min-[694px]:[--cols:4] @min-[1020px]:[--cols:6] @min-[1360px]:[--cols:8] @min-[2040px]:[--cols:12];
+  }
+
+  .in-pieces > #rest > .tile-piece {
+    contain-intrinsic-block-size: auto calc(24 / var(--cols) * ((100cqi + 18px) / var(--cols) + 53.3px) - 22px);
+  }
+
   /* Reviews of a record, two abreast where each still has a readable measure. */
   .reviews {
     @apply m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-x-6 gap-y-5 p-0;

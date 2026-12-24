@@ -24,6 +24,7 @@ pub struct Artwork<'a> {
     smaller: Option<(Amount, Text<'a>)>,
     sizes: &'static str,
     lazy: bool,
+    unwatched: bool,
     scripted: Option<(&'static str, Text<'a>)>,
     attrs: Attrs<'a>,
 }
@@ -97,6 +98,13 @@ impl<'a> Artwork<'a> {
     /// Fetched only as it nears the screen: every picture of a long grid.
     pub fn lazy(mut self, on: impl Into<Flag>) -> Self {
         self.lazy = on.into().get();
+        self
+    }
+
+    /// Whether the picture itself sees to its failing, as it does unless this is `false`: for one of thousands, on a page
+    /// whose script hears every `error` as it is captured and gives the `<img>` that failed the class `missing`.
+    pub fn watched(mut self, on: impl Into<Flag>) -> Self {
+        self.unwatched = !on.into().get();
         self
     }
 }

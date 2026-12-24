@@ -135,15 +135,15 @@ impl Browse {
         by
     }
 
-    /// A seed for a random order that arrived without one.
-    pub(in crate::ui) fn seeded(mut self) -> Self {
-        if self.sort == Some(Sort::Random) && self.seed.is_none() {
-            let now = std::time::SystemTime::now()
+    /// A seed for a random order that arrived without one. It goes into the
+    /// page's address, so that going back comes to the same shuffle.
+    pub(in crate::ui) fn new_seed(&self) -> Option<i64> {
+        let is_wanted = self.sort == Some(Sort::Random) && self.seed.is_none();
+        is_wanted.then(|| {
+            std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.subsec_nanos() as i64 ^ d.as_secs() as i64);
-            self.seed = Some(now);
-        }
-        self
+                .map_or(0, |d| d.subsec_nanos() as i64 ^ d.as_secs() as i64)
+        })
     }
 
     fn filter(&self) -> AlbumFilter<'_> {
