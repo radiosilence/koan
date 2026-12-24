@@ -1194,7 +1194,8 @@ impl Render for TouchShell {
         let under = behind.map(|(behind, behind_root)| {
             let bar = self.bar(behind, behind_root, false, window, cx);
             let page = self.under(behind, window, cx);
-            under_bar(bar, page, None, false, insets.top, window, cx).into_any_element()
+            let page = under_bar(bar, page, None, false, insets.top, cx);
+            crate::components::PageBehind::new(behind, page).into_any_element()
         });
         let stage = {
             let pull = crate::library::activity::pull_to_sync(
@@ -1217,7 +1218,6 @@ impl Render for TouchShell {
                 Some(notices),
                 true,
                 insets.top,
-                window,
                 cx,
             )
         };
@@ -1291,7 +1291,9 @@ impl Render for TouchShell {
             .on_back_gesture(cx.listener(|this, event: &BackGestureEvent, window, cx| {
                 // Now Playing covers the page: the page underneath stays put.
                 // So does the artwork viewer, whose own swipes turn pictures.
-                if this.now_playing.is_some() || crate::artwork::is_showing(cx) {
+                // A swipe under way still hears its end.
+                let covered = this.now_playing.is_some() || crate::artwork::is_showing(cx);
+                if covered && !this.stack.swiping() {
                     return;
                 }
                 PageStack::gesture(this, event, window, cx);
@@ -1348,7 +1350,6 @@ fn under_bar(
     notices: Option<Div>,
     live: bool,
     status: Pixels,
-    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let over = div()
@@ -1365,16 +1366,10 @@ fn under_bar(
         .when(live, |d| d.child(crate::components::bar_probe()))
         .child(bar)
         .children(notices.map(crate::components::BarNotices::new));
-    // What lies under the bar is told of the page in front alone.
-    let over = if live {
-        crate::components::OnPicture::bar(over, window, cx).into_any_element()
-    } else {
-        over.into_any_element()
-    };
     div()
         .relative()
         .size_full()
         .child(page)
-        .child(over)
+        .child(crate::components::OnPicture::bar(over))
         .into_any_element()
 }

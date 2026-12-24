@@ -4618,14 +4618,31 @@ pub fn report_scroll_edges(
 
 #### `page_shown`
 
-*function* · Names the page the window shows, as its shell draws: when it is another
-page than last time, the scroll edges are cleared, so its own scroll
-reports them again as it is laid out and a page with none leaves the
-frost clear.
+*function* · Names the page the window shows, as its shell draws. When it is another
+page than last time the bar stands over it as it did when that was last
+drawn, in front or under (`PageBehind`), or else as over the page before.
+The window is then drawn again with nothing from a cache: the page's own
+scroll reports its edges, and a page with none leaves the frost clear.
 
 ```rust
 pub fn page_shown(page: impl Hash, window: &mut Window, cx: &mut App)
 ```
+
+#### `PageBehind`
+
+*struct* · A page under the one in front, with its own bar: what a swipe back
+uncovers. The bar lies over it as it will once the page is in front, so
+nothing changes as it lands.
+
+```rust
+pub struct PageBehind { /* private fields */ }
+```
+
+- `pub fn new(page: impl Hash, child: impl IntoElement) -> Self`
+
+  `child` is `page`, as `page_shown` names it, and its bar.
+
+Implements `Element`.
 
 #### `OnPicture`
 
@@ -4636,10 +4653,9 @@ light on a dark one and dark on a light one.
 pub struct OnPicture { /* private fields */ }
 ```
 
-- `pub fn bar(bar: impl IntoElement, window: &Window, cx: &App) -> Self`
+- `pub fn bar(bar: impl IntoElement) -> Self`
 
-  The bar of the page in front. A page's that is only uncovered behind
-  it goes without.
+  The bar over a page.
 
 Implements `Element`.
 
@@ -7727,6 +7743,12 @@ pub struct Scrollbar<S: ScrollSource> { /* private fields */ }
 
   Over content that scrolls under a phone's bar and its foot: the
   track runs between them (`bar_inset`, `foot_inset`).
+
+- `pub fn headed(self, masthead: bool) -> Self`
+
+  Whether the content `under_bar` is headed by a `Masthead`, which a
+  virtualised list does not lay out once it is scrolled past: the bar
+  keeps the ground it covered it with.
 
 - `pub fn under_foot(self) -> Self`
 
