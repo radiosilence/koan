@@ -89,6 +89,7 @@ Only when asked, from a main whose `ci-cd.yml` run is green, and once the user h
 mise run check            # tests against a canary config dir, clippy -D warnings, actionlint
 mise run fmt              # cargo fmt and the askama templates
 mise run gui:run          # the desktop app from source, against target/gui-config
+mise run web:dev          # the server and its web UI, showing each change in the open page
 mise run web:css          # compile the web UI's stylesheets (committed)
 mise run ios:typecheck    # the iOS app's Swift (tv:typecheck for tvOS)
 ```

@@ -1,0 +1,31 @@
+# How `mise run web:dev` runs the server. It is released as `koan`, which has the web UI's assets built in, so nothing
+# here is about a release. koan.rocks has a `Sando.toml` of its own, in site/.
+
+[app]
+package = "koan-cli"
+bin = "koan"
+args = ["--headless"]
+# Answered without signing in.
+ready = "/favicon.ico"
+
+[dev]
+# Off 4000, where a koan in use on this machine listens.
+addr = "127.0.0.1:4010"
+# It indexes a library, and holds its database.
+overlap = false
+
+# What it writes is built into the server, which is then built again.
+[[steps]]
+name = "style"
+build = "mise run web:css"
+dev = "mise run web:css"
+# Every file that a class can be in.
+on = [
+    "crates/koan-server/styles/**",
+    "crates/koan-server/templates/**",
+    "crates/koan-server/src/**",
+    "crates/koan-server/scripts/**",
+    "koan-kit-web/*.css",
+    "koan-kit-web/templates/**",
+    "koan-kit-web/src/**",
+]

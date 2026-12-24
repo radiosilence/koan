@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+#MISE description="Run the server and its web UI on http://127.0.0.1:4010, showing each change in the open page"
+#MISE tools={"github:radiosilence/sando"="0.6.0"}
+#
+# On a library, a configuration and an account of its own, all in
+# target/web-dev/, which can be deleted to start again.
+set -euo pipefail
+mkdir -p "${CARGO_TARGET_DIR:-target}/web-dev"
+dev=$(cd "${CARGO_TARGET_DIR:-target}/web-dev" && pwd)
+export KOAN_CONFIG_DIR=$dev/config KOAN_PLACES_DIR=$dev/places
+export KOAN_SERVER__URL=http://127.0.0.1:4010 KOAN_GRAPHQL__AUTH_ENABLED=true KOAN_SUBSONIC__ENABLED=true
+if [ ! -f "$KOAN_CONFIG_DIR/config.toml" ]; then
+    mise run fixture:walk-library "$dev/library"
+    mkdir -p "$KOAN_CONFIG_DIR"
+    KOAN_USERNAME=owner KOAN_PASSWORD=koan-web-dev cargo run -q -p koan-cli -- auth setup
+    printf '[library]\nfolders = ["%s"]\n' "$dev/library" >> "$KOAN_CONFIG_DIR/config.toml"
+fi
+echo "sign in as owner, with the password koan-web-dev"
+sdo dev
