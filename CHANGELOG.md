@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.85.0
+
+### Changed
+
+- **Albums, Artists and playlists are whole again in the web interface.** Since 0.84.1 they came in parts, as they were scrolled, since a phone that was given thousands of covers at once heard no tap until it had laid them out. The first are there at once now and the rest follows by itself, 5,000 albums in two to four seconds, and a tap is heard all the while. Going back comes to the same place in the list. Covers are in 2, 3, 4, 6, 8 or 12 columns, so at some widths they are a little wider than they were.
+
+### Fixed
+
+- **The player and the tabs are solid again on a phone in the web interface.** The covers of the page showed blurred through them, which made the artist and the tabs hard to read. They have the plain ground and the thin rule that the app has.
+- **Going back to a random order in the web interface comes to the same shuffle.** Albums and Artists in random order were shuffled anew each time the page was opened, also on the way back from a record, so the place somebody had left was gone. The shuffle is in the page's address now. Reshuffle still makes another.
+
+### Internal
+
+- **koan-kit-web 0.30.1: the current tab is in sight in a row that scrolls.** `Tabs::scrolls` started at its first tab whichever was the current one, so on a phone most pages of an app with many tabs did not show which page they were. No page of the web interface has such a row.
+- **askamastar 0.5.0.** A list whose rest comes by itself can stay on the page while a row in it opens in place, and a search form can leave the page where it is. No long list of the web UI has rows that open, so neither is in use here.
+
 ## 0.84.3
 
 ### Changed
