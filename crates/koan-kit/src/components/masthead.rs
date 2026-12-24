@@ -44,7 +44,7 @@ pub struct Masthead {
     label: SharedString,
     tip: SharedString,
     arriving: bool,
-    found: Option<Instant>,
+    found: Option<(Instant, Pixels)>,
     on_click: Click,
 }
 
@@ -108,11 +108,13 @@ impl Masthead {
         self
     }
 
-    /// The page was drawn without a masthead until `found`, on the background
-    /// executor's clock. The room opens from then, out of the height of the
-    /// header alone, and its ground and picture come up in it.
-    pub fn found(mut self, found: Option<Instant>) -> Self {
-        self.found = found;
+    /// The page was drawn without a masthead until `at`, on the background
+    /// executor's clock, with a header and the bar's room `height` tall
+    /// together. The room opens or closes to its own height from there, and
+    /// its ground and picture come up in it. With less transparency or more
+    /// contrast asked for it is there at once.
+    pub fn found(mut self, at: Instant, height: Pixels) -> Self {
+        self.found = Some((at, height));
         self
     }
 
@@ -407,7 +409,6 @@ struct Drawn {
     dark: Option<bool>,
     /// The picture is less than half way up.
     faint: bool,
-    header: HeaderBounds,
     _half: Option<Task<()>>,
     _whole: Option<Task<()>>,
 }
@@ -420,7 +421,6 @@ impl Drawn {
             landed: 0,
             dark,
             faint: false,
-            header: HeaderBounds::default(),
             _half: None,
             _whole: None,
         };
@@ -535,11 +535,11 @@ impl RenderOnce for Masthead {
             .iter()
             .find_map(|art| behind_header(art, room, ground.into(), &look))
             .map(|lightness| reads_dark(lightness, None));
-        let since = self
+        let found = self
             .found
             .filter(|_| KoanTheme::motion_allowed(cx))
-            .map(|found| cx.background_executor().now().duration_since(found));
-        let new = since.is_some_and(|since| since < Motion::EMERGE);
+            .map(|(at, height)| (cx.background_executor().now().duration_since(at), height));
+        let new = found.is_some_and(|(since, _)| since < Motion::EMERGE);
         let drawn = window.use_keyed_state(child(&self.id, "drawn"), cx, |_, _| {
             if self.arriving || new {
                 Drawn::new(&[], None)
@@ -551,7 +551,7 @@ impl RenderOnce for Masthead {
         // With less transparency asked for the bar keeps its ground, and with
         // that or more contrast the header stands under the picture.
         let flat = look.opaque || look.contrast;
-        let header_at = drawn.read(cx).header.clone();
+        let header_at = HeaderBounds::default();
         let shade = |dark, window: &mut Window, cx: &mut App| {
             let ground = |window: &mut Window, cx: &mut App| Look::of(window, cx).palette.bg;
             (self.header.is_some() && !flat).then(|| {
@@ -591,18 +591,6 @@ impl RenderOnce for Masthead {
             .tooltip(move |window, cx| Tooltip::view(tip.clone(), window, cx))
             .children(layers)
             .on_click(self.on_click);
-        // The layout moves frame by frame while the room opens, the page under
-        // it with it.
-        let open = since.map_or(1.0, |since| {
-            since.as_secs_f32() / Motion::SETTLE.as_secs_f32()
-        });
-        if open < 1.0 {
-            window.request_animation_frame();
-        }
-        let opened = |from: Pixels| match open {
-            ..1.0 => from + (room.height - from) * Motion::ease_in_out(open),
-            _ => room.height,
-        };
         let page = div().relative().w(room.width).flex().flex_col();
         if flat {
             return page
@@ -610,20 +598,25 @@ impl RenderOnce for Masthead {
                     picture
                         .relative()
                         .w_full()
-                        .h(opened(Pixels::ZERO))
+                        .h(room.height)
                         .flex_none()
                         .children(tells),
                 )
                 .children(self.header.map(|header| head(header, &look)));
         }
-        let bar = self
-            .header
-            .as_ref()
-            .map_or(Pixels::ZERO, |_| bar_inset(window, cx));
-        let alone = header_at.get().map_or(bar, |at| bar + at.size.height);
-        page.min_h(opened(alone))
+        // The layout moves frame by frame while the room opens, the page under
+        // it with it.
+        let height = match found {
+            Some((since, height)) if since < Motion::SETTLE => {
+                window.request_animation_frame();
+                let t = since.as_secs_f32() / Motion::SETTLE.as_secs_f32();
+                height + (room.height - height) * Motion::ease_in_out(t)
+            }
+            _ => room.height,
+        };
+        page.min_h(height)
             .justify_end()
-            .pt(bar)
+            .when(self.header.is_some(), |d| d.pt(bar_inset(window, cx)))
             .child(picture.absolute().inset_0())
             .children(self.header.map(|header| {
                 OnPicture::over(
@@ -863,7 +856,7 @@ mod tests {
     /// picture land just before it was first drawn.
     struct Late {
         picture: Arc<RenderImage>,
-        found: Option<Instant>,
+        found: Option<(Instant, Pixels)>,
         arriving: bool,
         dark: Rc<RefCell<Option<bool>>>,
     }
@@ -874,7 +867,7 @@ mod tests {
             let masthead = Masthead::new("masthead", room, "open", "whose", |_, _, _| {})
                 .art(CoverArt::Image(self.picture.clone()))
                 .arriving(self.arriving)
-                .found(self.found)
+                .when_some(self.found, |d, (at, height)| d.found(at, height))
                 .header(PageHeader::data("Name").detail(Sees(self.dark.clone())));
             div()
                 .size_full()
@@ -911,36 +904,35 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_room_opens_on_a_page_drawn_without_it(cx: &mut TestAppContext) {
+    fn the_room_opens_from_what_stood_there_before_it(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
-        let dark = Rc::default();
-        let (page, cx) = cx.add_window_view(|window, cx| {
-            crate::theme::pin_appearance(Some(true), window, cx);
-            Late {
-                picture: plain(230),
-                found: Some(cx.background_executor().now()),
-                arriving: false,
-                dark: Rc::clone(&dark),
-            }
-        });
-        let mut after = |wait: Duration| {
-            cx.executor().advance_clock(wait);
-            page.update(cx, |_, cx| cx.notify());
-            cx.run_until_parked();
-            cx.debug_bounds("page").unwrap().size.height
-        };
-        // From the header alone to the whole of it, the picture coming up.
-        let alone = after(Duration::ZERO);
-        assert!(alone > px(20.0) && alone < px(200.0), "{alone:?}");
-        let half = after(Motion::SETTLE / 2);
-        assert!(
-            (half - (alone + px(300.0)) / 2.0).abs() < px(1.0),
-            "{half:?}"
-        );
-        assert_eq!(*dark.borrow(), Some(true));
-        assert_eq!(after(Motion::SETTLE / 2), px(300.0));
-        assert_eq!(after(Motion::EMERGE), px(300.0));
-        assert_eq!(*dark.borrow(), Some(false));
+        // A header alone, and one with a photo over it, taller than the room.
+        for stood in [200.0, 400.0] {
+            let dark = Rc::default();
+            let (page, cx) = cx.add_window_view(|window, cx| {
+                crate::theme::pin_appearance(Some(true), window, cx);
+                Late {
+                    picture: plain(230),
+                    found: Some((cx.background_executor().now(), px(stood))),
+                    arriving: false,
+                    dark: Rc::clone(&dark),
+                }
+            });
+            let mut after = |wait: Duration| {
+                cx.executor().advance_clock(wait);
+                page.update(cx, |_, cx| cx.notify());
+                cx.run_until_parked();
+                f32::from(cx.debug_bounds("page").unwrap().size.height)
+            };
+            assert_eq!(after(Duration::ZERO), stood);
+            let half = after(Motion::SETTLE / 2);
+            assert!((half - (stood + 300.0) / 2.0).abs() < 1.0, "{half}");
+            // Its picture is here, and comes up all the same.
+            assert_eq!(*dark.borrow(), Some(true));
+            assert_eq!(after(Motion::SETTLE / 2), 300.0);
+            assert_eq!(after(Motion::EMERGE), 300.0);
+            assert_eq!(*dark.borrow(), Some(false));
+        }
     }
 
     struct Scrolled {

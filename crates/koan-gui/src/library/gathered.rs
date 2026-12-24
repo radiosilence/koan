@@ -282,14 +282,14 @@ pub fn across(
     }
 }
 
-/// `across`, or the room for it, `room` large, on a page drawn without it until
-/// `found`. Opens the viewer.
+/// `across`, or the room for it, `room` large, `found` on a page drawn without
+/// it (`Masthead::found`). Opens the viewer.
 pub fn banner(
     all: &Rc<[Picture]>,
     Across { at, chosen }: Across,
     name: SharedString,
     room: Size<Pixels>,
-    found: Option<Instant>,
+    found: Option<(Instant, Pixels)>,
     cx: &mut App,
 ) -> Option<Masthead> {
     let picture = all.get(at)?;
@@ -304,7 +304,7 @@ pub fn banner(
             crate::artwork::show_pictures(all.clone(), at, name.clone(), window, cx)
         },
     )
-    .found(found);
+    .when_some(found, |d, (at, height)| d.found(at, height));
     if !chosen {
         return Some(banner);
     }

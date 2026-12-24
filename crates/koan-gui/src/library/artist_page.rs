@@ -104,8 +104,10 @@ pub struct ArtistPage {
     pictures: Rc<[Picture]>,
     /// The one across the top of the page.
     across: Option<Across>,
-    /// When that was known, on a page drawn without it.
-    found: Option<Instant>,
+    /// When that was known, on a page drawn without it, and how tall the
+    /// header then was.
+    found: Option<(Instant, Pixels)>,
+    _opened: Option<Task<()>>,
     /// Which that was last chosen, for the appearance there is: one that suits
     /// stays while more come, until the appearance changes.
     chosen: Option<i64>,
@@ -215,6 +217,7 @@ impl ArtistPage {
             pictures: Rc::new([]),
             across: None,
             found: None,
+            _opened: None,
             chosen: None,
             dark: Paint::of(window, cx).look.dark,
             patient: true,
@@ -404,8 +407,26 @@ impl ArtistPage {
             crate::pictures::seen(id, cx)
         });
         if self.across.is_some() != across.is_some() && !self.items.is_empty() {
+            // The room opens only in sight: the list measures an item above
+            // what it shows once, and would keep the height that one had then.
+            let stood = self
+                .list
+                .bounds_for_item(0)
+                .filter(|_| across.is_some() && self.list.logical_scroll_top().item_ix == 0);
+            self.found = stood.map(|at| (cx.background_executor().now(), at.size.height));
             self.list.remeasure_items(0..1);
-            self.found = across.map(|_| cx.background_executor().now());
+            // And again once it is open, for a page scrolled on meanwhile.
+            self._opened = self.found.map(|_| {
+                let timer = cx.background_executor().timer(Motion::SETTLE);
+                cx.spawn(async move |this, cx| {
+                    timer.await;
+                    this.update(cx, |this, cx| {
+                        this.list.remeasure_items(0..1);
+                        cx.notify();
+                    })
+                    .ok();
+                })
+            });
         }
         self.across = across;
         let chosen = across.filter(|across| across.chosen);
