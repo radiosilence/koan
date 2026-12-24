@@ -68,6 +68,19 @@ struct PageInsets {
     bottom: Pixels,
 }
 
+/// A page's picture, as the window's bar stands on it: each of two for its
+/// leading end and its trailing one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct UnderBar {
+    /// Whether the picture is dark there, which the bar's shade suits.
+    pub(super) behind: [bool; 2],
+    /// Whether the buttons are drawn as on a dark one: not yet as `behind`
+    /// has it while the picture is less than half way up.
+    pub(super) buttons: [bool; 2],
+    /// The picture is coming up, and the shade with it.
+    pub(super) rising: bool,
+}
+
 /// A window's insets and its scroll edges: whether the page's content runs
 /// under the bar and under the foot, and the tracks its frost fades by.
 struct Edges {
@@ -75,18 +88,19 @@ struct Edges {
     /// The page shown, hashed (`page_shown`).
     page: Option<u64>,
     under: (bool, bool),
-    /// The bar stands on a picture (`picture_under_bar`), and whether that
-    /// is dark behind its leading buttons and its trailing ones.
-    picture: Option<[bool; 2]>,
+    /// The picture the bar stands on (`picture_under_bar`).
+    picture: Option<UnderBar>,
     /// How wide the bar is.
     bar_width: Pixels,
     /// A picture under the bar of the page being laid out, for that page's
     /// scroll to report.
-    found: Option<[bool; 2]>,
+    found: Option<UnderBar>,
     /// The last report this frame, applied once it is drawn: of two pages
     /// on screen (one swiped away over the other) the one in front, drawn
     /// last, is what the frost follows.
-    reported: Option<(bool, bool, Option<[bool; 2]>)>,
+    reported: Option<(bool, bool, Option<UnderBar>)>,
+    /// The bar's shade over a picture (`BAR_SHADE`).
+    shade: Animated,
     bar: Animated,
     foot: Animated,
 }
@@ -101,9 +115,12 @@ impl Default for Edges {
             bar_width: Pixels::ZERO,
             found: None,
             reported: None,
+            shade: Animated::new(),
             bar: Animated::new(),
             foot: Animated::new(),
         };
+        edges.shade.hold(0, 0.0);
+        edges.shade.hold(1, 0.0);
         edges.bar.hold(0, 0.0);
         edges.foot.hold(0, 0.0);
         edges
@@ -274,12 +291,12 @@ pub fn keep_clear<S: ScrollSource>(spot: &CursorSpot, source: &S) -> impl IntoEl
     .size_full()
 }
 
-/// Says that a picture lies under the whole of the bar, and whether it is
-/// dark behind each end of it: what a page's picture finds as it is laid out, before the
-/// page's scroll reports its edges. The bar is clear over it, and what is on
-/// the bar is drawn to be read on it (`OnPicture`).
-pub(super) fn picture_under_bar(dark: [bool; 2], window: &Window, cx: &mut App) {
-    edges_mut(window, cx).found = Some(dark);
+/// Says that a picture lies under the whole of the bar: what a page's picture
+/// finds as it is laid out, before the page's scroll reports its edges. The
+/// bar is clear over it but for a shade, and what is on the bar is drawn to be
+/// read on it (`OnPicture`).
+pub(super) fn picture_under_bar(picture: UnderBar, window: &Window, cx: &mut App) {
+    edges_mut(window, cx).found = Some(picture);
 }
 
 /// How wide the window's bar is: more than its page, with a panel beside it.
@@ -287,9 +304,8 @@ pub(super) fn bar_width(window: &Window, cx: &mut App) -> Pixels {
     edges_mut(window, cx).bar_width
 }
 
-/// Whether the picture under the bar is dark behind its leading and its
-/// trailing buttons, where there is one.
-pub(super) fn bar_on_picture(window: &Window, cx: &App) -> Option<[bool; 2]> {
+/// The picture under the bar, where there is one.
+pub(super) fn bar_on_picture(window: &Window, cx: &App) -> Option<UnderBar> {
     cx.try_global::<WindowEdges>()?
         .by_window
         .get(&window.window_handle().window_id())?
@@ -317,10 +333,12 @@ pub fn report_scroll_edges(under_bar: bool, under_foot: bool, window: &mut Windo
             return;
         };
         let under = (bar, foot);
-        let repaint = std::mem::replace(&mut edges.picture, picture) != picture;
+        let stood = std::mem::replace(&mut edges.picture, picture);
+        let repaint = stood != picture;
         if edges.under == under && !repaint {
             return;
         }
+        suit_shade(&edges.shade, stood, picture);
         let was = std::mem::replace(&mut edges.under, under);
         if was.0 != under.0 {
             fade_frost(&edges.bar, under.0);
@@ -332,6 +350,29 @@ pub fn report_scroll_edges(under_bar: bool, under_foot: bool, window: &mut Windo
             cx.refresh_windows();
         }
     });
+}
+
+/// Has the bar's shade suit `picture`, where it suited `stood`: along with the
+/// picture as that comes up, and at once where it is there. Where the ends are
+/// unlike there is none, which would be against one of them; each is then far
+/// enough from its buttons without it.
+fn suit_shade(shade: &Animated, stood: Option<UnderBar>, picture: Option<UnderBar>) {
+    let suits = |picture: Option<UnderBar>| {
+        let [leading, trailing] = picture?.behind;
+        (leading == trailing).then_some(leading)
+    };
+    let ground = suits(picture);
+    if ground == suits(stood) {
+        return;
+    }
+    for (track, dark) in [false, true].into_iter().enumerate() {
+        let part = if ground == Some(dark) { 1.0 } else { 0.0 };
+        if picture.is_some_and(|picture| picture.rising) {
+            shade.to(track, part, Motion::EMERGE, Ease::InOut);
+        } else {
+            shade.hold(track, part);
+        }
+    }
 }
 
 /// Brings a frost's tint in as content comes under it, and takes it away.
@@ -378,6 +419,37 @@ fn shade(position: vec2<f32>, size: vec2<f32>, time: f32, u: array<vec4<f32>, 20
     prepare: None,
 };
 
+/// The shade of a bar over a picture, whole over its buttons and fading out
+/// at its foot. Uniforms: the light appearance's ground from 0 and the dark
+/// one's from 4, each as strong as the shade is. Tracks: 0 how much of the
+/// first shows and 1 how much of the second.
+pub(super) static BAR_SHADE: ShaderProgram = ShaderProgram {
+    name: "koan-bar-shade",
+    msl: r#"
+float4 shade(float2 position, float2 size, float time, constant float *u, texture2d<float> image, float4 tile) {
+    float light = u[3] * koan_track(u, 0, time);
+    float dark = u[7] * koan_track(u, 1, time);
+    float whole = light + dark;
+    float3 ground = mix(float3(u[0], u[1], u[2]), float3(u[4], u[5], u[6]), whole > 0.0 ? dark / whole : 0.0);
+    return float4(ground, whole * clamp((1.0 - position.y / size.y) / 0.7, 0.0, 1.0));
+}
+"#,
+    wgsl: r#"
+fn shade(position: vec2<f32>, size: vec2<f32>, time: f32, u: array<vec4<f32>, 20>, tile: vec4<f32>) -> vec4<f32> {
+    let light = u[0].w * koan_track(u, 0u, time);
+    let dark = u[1].w * koan_track(u, 1u, time);
+    let whole = light + dark;
+    var part = 0.0;
+    if (whole > 0.0) {
+        part = dark / whole;
+    }
+    let ground = mix(u[0].xyz, u[1].xyz, part);
+    return vec4<f32>(ground, whole * clamp((1.0 - position.y / size.y) / 0.7, 0.0, 1.0));
+}
+"#,
+    prepare: None,
+};
+
 /// Which of a window's edges a frost grounds.
 #[derive(Clone, Copy)]
 enum Edge {
@@ -397,7 +469,7 @@ impl OnPicture {
     /// it goes without.
     pub fn bar(bar: impl IntoElement, window: &Window, cx: &App) -> Self {
         Self {
-            on: bar_on_picture(window, cx).map(|[leading, _]| leading),
+            on: bar_on_picture(window, cx).map(|picture| picture.buttons[0]),
             child: bar.into_any_element(),
         }
     }
@@ -407,7 +479,7 @@ impl OnPicture {
     pub(super) fn trailing(child: impl IntoElement, window: &Window, cx: &App) -> Self {
         let on = drawing_on(cx)
             .and(bar_on_picture(window, cx))
-            .map(|[_, trailing]| trailing);
+            .map(|picture| picture.buttons[1]);
         Self {
             on,
             child: child.into_any_element(),
@@ -436,7 +508,7 @@ impl OnPicture {
     /// stands on one.
     #[cfg(target_os = "ios")]
     pub(super) fn status(window: &Window, cx: &App) -> Option<bool> {
-        bar_on_picture(window, cx).map(|[leading, _]| leading)
+        bar_on_picture(window, cx).map(|picture| picture.buttons[0])
     }
 }
 
@@ -563,25 +635,43 @@ impl RenderOnce for Frost {
         let tinted = !SHADED || look.opaque || matches!(self.edge, Edge::Foot);
         if matches!(self.edge, Edge::Bar)
             && drawing_on(cx).is_some()
-            && let Some([leading, trailing]) = bar_on_picture(window, cx)
+            && bar_on_picture(window, cx).is_some()
         {
-            let ground = look.palette.bg.hsla();
-            // Where the ends are unlike, one shade would be against one of
-            // them; each is then far enough from its buttons without it.
-            let shade = div().absolute().top_0().left_0().right_0();
-            return shade
-                .bottom(-SHADE_PAST)
-                .when(leading == trailing, |shade| {
-                    shade.bg(linear_gradient(
-                        180.,
-                        linear_color_stop(ground.opacity(SHADE), 0.3),
-                        linear_color_stop(ground.opacity(0.), 1.),
-                    ))
-                })
-                .into_any_element();
+            return bar_shade(window, cx).into_any_element();
         }
         frost(&animated, under, FROST_BLUR, tinted, &look).into_any_element()
     }
+}
+
+/// The ground of a bar over a picture, out past its foot.
+fn bar_shade(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+    let grounds = [false, true].map(|dark| {
+        drawn_on(Some(dark), window, cx, |window, cx| {
+            Look::of(window, cx).palette.bg.hsla().opacity(SHADE)
+        })
+    });
+    let shade = &edges_mut(window, cx).shade;
+    let place = div().absolute().top_0().left_0().right_0();
+    let place = place.bottom(-SHADE_PAST);
+    if SHADED {
+        shade.set_color(0, grounds[0]);
+        shade.set_color(4, grounds[1]);
+        return place.child(
+            AnimatedQuad::new(&BAR_SHADE, shade)
+                .decorative()
+                .absolute()
+                .inset_0(),
+        );
+    }
+    let mut shown = grounds.into_iter().enumerate();
+    let shown = shown.find(|(track, _)| shade.track(*track).to > 0.0);
+    place.when_some(shown, |place, (_, ground)| {
+        place.bg(linear_gradient(
+            180.,
+            linear_color_stop(ground, 0.3),
+            linear_color_stop(ground.opacity(0.), 1.),
+        ))
+    })
 }
 
 /// A frosted ground filling its parent: what lies under it blurred by
@@ -685,13 +775,43 @@ mod tests {
         }
     }
 
+    fn stood(behind: [bool; 2]) -> UnderBar {
+        UnderBar {
+            behind,
+            buttons: behind,
+            rising: false,
+        }
+    }
+
+    #[test]
+    fn the_bars_shade_comes_up_with_a_picture_and_is_there_with_one_that_stands() {
+        let shade = Animated::new();
+        // Where each ground is going, and how long it takes.
+        let going = || [0, 1].map(|k| (shade.track(k).to, shade.track(k).length));
+        let emerge = Motion::EMERGE.as_secs_f32();
+        let (dark, light) = (stood([true; 2]), stood([false; 2]));
+        let rising = |at: UnderBar| Some(UnderBar { rising: true, ..at });
+        suit_shade(&shade, None, rising(dark));
+        assert_eq!(going(), [(0.0, emerge), (1.0, emerge)]);
+        // Half way up the buttons turn, and at the end it stands.
+        suit_shade(&shade, rising(dark), Some(dark));
+        assert_eq!(going(), [(0.0, emerge), (1.0, emerge)]);
+        suit_shade(&shade, Some(dark), rising(light));
+        assert_eq!(going(), [(1.0, emerge), (0.0, emerge)]);
+        // Unlike ends have none, and one scrolled back to is shaded at once.
+        suit_shade(&shade, Some(light), Some(stood([true, false])));
+        assert_eq!(going(), [(0.0, 0.0), (0.0, 0.0)]);
+        suit_shade(&shade, None, Some(light));
+        assert_eq!(going(), [(1.0, 0.0), (0.0, 0.0)]);
+    }
+
     #[gpui::test]
     fn each_end_of_the_bar_suits_the_picture_behind_it(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
         let seen = Seen::default();
         let (_, cx) = cx.add_window_view(|window, cx| {
             crate::theme::pin_appearance(Some(false), window, cx);
-            edges_mut(window, cx).picture = Some([true, false]);
+            edges_mut(window, cx).picture = Some(stood([true, false]));
             Shell(seen.clone())
         });
         cx.run_until_parked();
@@ -704,7 +824,7 @@ mod tests {
         assert!(!told("menu"));
         assert!(!told("behind"));
         cx.update(|window, cx| {
-            edges_mut(window, cx).picture = Some([true, true]);
+            edges_mut(window, cx).picture = Some(stood([true, true]));
             window.refresh();
         });
         cx.run_until_parked();
