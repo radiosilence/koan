@@ -5487,7 +5487,9 @@ A picture that lands after the page is drawn comes up slowly, over the
 ground or over the one it takes the place of, and what stands on it turns
 light or dark once it is half way there. One that is here when the
 masthead is first drawn stands at once, so nothing fades in again as the
-page scrolls back to it.
+page scrolls back to it, unless its page says it has only just landed
+(`arriving`). A page that finds only later that it has a picture has the
+room for it open (`found`).
 
 #### `Masthead`
 
@@ -5521,6 +5523,20 @@ pub struct Masthead { /* private fields */ }
   on any picture; one taller than the room makes the picture taller. With
   less transparency or more contrast asked for it stands under the
   picture, on the page's ground.
+
+- `pub fn arriving(self, arriving: bool) -> Self`
+
+  The picture has only just landed, and comes up even if it is here when
+  the masthead is first drawn: a page drawn only once it has been read may
+  have its picture by then.
+
+- `pub fn found(self, at: Instant, height: Pixels) -> Self`
+
+  The page was drawn without a masthead until `at`, on the background
+  executor's clock, with a header and the bar's room `height` tall
+  together. The room opens or closes to its own height from there, and
+  its ground and picture come up in it. With less transparency or more
+  contrast asked for it is there at once.
 
 - `pub fn lightness(picture: &RenderImage) -> f64`
 

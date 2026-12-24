@@ -7,12 +7,14 @@
 //! ground or over the one it takes the place of, and what stands on it turns
 //! light or dark once it is half way there. One that is here when the
 //! masthead is first drawn stands at once, so nothing fades in again as the
-//! page scrolls back to it.
+//! page scrolls back to it, unless its page says it has only just landed
+//! (`arriving`). A page that finds only later that it has a picture has the
+//! room for it open (`found`).
 
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
 use gpui::*;
@@ -41,6 +43,8 @@ pub struct Masthead {
     header: Option<PageHeader>,
     label: SharedString,
     tip: SharedString,
+    arriving: bool,
+    found: Option<(Instant, Pixels)>,
     on_click: Click,
 }
 
@@ -73,6 +77,8 @@ impl Masthead {
             header: None,
             label: label.into(),
             tip: tip.into(),
+            arriving: false,
+            found: None,
             on_click: Box::new(on_click),
         }
     }
@@ -91,6 +97,24 @@ impl Masthead {
     /// picture, on the page's ground.
     pub fn header(mut self, header: PageHeader) -> Self {
         self.header = Some(header);
+        self
+    }
+
+    /// The picture has only just landed, and comes up even if it is here when
+    /// the masthead is first drawn: a page drawn only once it has been read may
+    /// have its picture by then.
+    pub fn arriving(mut self, arriving: bool) -> Self {
+        self.arriving = arriving;
+        self
+    }
+
+    /// The page was drawn without a masthead until `at`, on the background
+    /// executor's clock, with a header and the bar's room `height` tall
+    /// together. The room opens or closes to its own height from there, and
+    /// its ground and picture come up in it. With less transparency or more
+    /// contrast asked for it is there at once.
+    pub fn found(mut self, at: Instant, height: Pixels) -> Self {
+        self.found = Some((at, height));
         self
     }
 
@@ -238,8 +262,9 @@ struct Top {
 }
 
 /// Tells the bar of the picture on `top`, once there is one, and how far the
-/// bar has covered it: from where the header, standing at `header`, first runs
-/// under the bar to where the picture's foot does. Until the picture is half
+/// bar has covered it: from where half of what showed below the bar has gone
+/// under it, or the header, standing at `header`, first does if that is later,
+/// to where the picture's foot does. Until the picture is half
 /// way up the bar's buttons stay as they are: as on the picture before it, or
 /// without one as the window is, `dark` or light. They are as the window is
 /// again once the bar is mostly its own ground.
@@ -253,7 +278,8 @@ fn tells_bar(top: Option<Top>, header: HeaderBounds, dark: bool, ground: Rgba) -
             }
             // The page is clipped to where it scrolls, whose top is the bar's.
             let above = window.content_mask().bounds.top() - bounds.top();
-            let ramp = header.get().map_or(bar, |header| header.size.height);
+            let half = (room.height - bar) / 2.0;
+            let ramp = header.get().map_or(half, |at| at.size.height.min(half));
             let covered = bar_covers(room.height - above - bar, ramp);
             let was = bar_on_picture(window, cx);
             let picture = top.as_ref().and_then(|top| {
@@ -509,8 +535,17 @@ impl RenderOnce for Masthead {
             .iter()
             .find_map(|art| behind_header(art, room, ground.into(), &look))
             .map(|lightness| reads_dark(lightness, None));
+        let found = self
+            .found
+            .filter(|_| KoanTheme::motion_allowed(cx))
+            .map(|(at, height)| (cx.background_executor().now().duration_since(at), height));
+        let new = found.is_some_and(|(since, _)| since < Motion::EMERGE);
         let drawn = window.use_keyed_state(child(&self.id, "drawn"), cx, |_, _| {
-            Drawn::new(&images, dark)
+            if self.arriving || new {
+                Drawn::new(&[], None)
+            } else {
+                Drawn::new(&images, dark)
+            }
         });
         drawn.update(cx, |drawn, cx| drawn.draw(&images, dark, look.dark, cx));
         // With less transparency asked for the bar keeps its ground, and with
@@ -526,6 +561,10 @@ impl RenderOnce for Masthead {
         };
         let layer = || div().absolute().inset_0();
         let mut layers = Vec::new();
+        if new {
+            let ground = div().size_full().bg(ground);
+            layers.push(layer().child(FadeIn::new("masthead-ground", ground).fill().slowly()));
+        }
         for art in self.layers {
             if matches!(art, CoverArt::Colour(_)) {
                 layers.push(layer().child(laid(art, shade(dark, window, cx))));
@@ -547,7 +586,7 @@ impl RenderOnce for Masthead {
         let dark = drawn.dark;
         let picture = accessible(div().id(self.id), Role::Button, Some(self.label))
             .overflow_hidden()
-            .bg(ground)
+            .when(!new, |d| d.bg(ground))
             .cursor_pointer()
             .tooltip(move |window, cx| Tooltip::view(tip.clone(), window, cx))
             .children(layers)
@@ -565,7 +604,17 @@ impl RenderOnce for Masthead {
                 )
                 .children(self.header.map(|header| head(header, &look)));
         }
-        page.min_h(room.height)
+        // The layout moves frame by frame while the room opens, the page under
+        // it with it.
+        let height = match found {
+            Some((since, height)) if since < Motion::SETTLE => {
+                window.request_animation_frame();
+                let t = since.as_secs_f32() / Motion::SETTLE.as_secs_f32();
+                height + (room.height - height) * Motion::ease_in_out(t)
+            }
+            _ => room.height,
+        };
+        page.min_h(height)
             .justify_end()
             .when(self.header.is_some(), |d| d.pt(bar_inset(window, cx)))
             .child(picture.absolute().inset_0())
@@ -803,6 +852,91 @@ mod tests {
         }
     }
 
+    /// A page that was drawn without its masthead until `found`, or that had a
+    /// picture land just before it was first drawn.
+    struct Late {
+        picture: Arc<RenderImage>,
+        found: Option<(Instant, Pixels)>,
+        arriving: bool,
+        dark: Rc<RefCell<Option<bool>>>,
+    }
+
+    impl Render for Late {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let room = size(px(700.0), px(300.0));
+            let masthead = Masthead::new("masthead", room, "open", "whose", |_, _, _| {})
+                .art(CoverArt::Image(self.picture.clone()))
+                .arriving(self.arriving)
+                .when_some(self.found, |d, (at, height)| d.found(at, height))
+                .header(PageHeader::data("Name").detail(Sees(self.dark.clone())));
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_start()
+                .child(div().debug_selector(|| "page".into()).child(masthead))
+        }
+    }
+
+    #[gpui::test]
+    fn a_picture_that_has_just_landed_comes_up_on_a_page_drawn_with_it(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        for arriving in [false, true] {
+            let dark = Rc::default();
+            let (_, cx) = cx.add_window_view(|window, cx| {
+                crate::theme::pin_appearance(Some(true), window, cx);
+                Late {
+                    picture: plain(230),
+                    found: None,
+                    arriving,
+                    dark: Rc::clone(&dark),
+                }
+            });
+            cx.run_until_parked();
+            // Its room is there from the first either way.
+            let height = |cx: &mut VisualTestContext| cx.debug_bounds("page").unwrap().size.height;
+            assert_eq!(height(cx), px(300.0));
+            assert_eq!(*dark.borrow(), Some(arriving));
+            cx.executor().advance_clock(Motion::EMERGE);
+            cx.run_until_parked();
+            assert_eq!(*dark.borrow(), Some(false));
+        }
+    }
+
+    #[gpui::test]
+    fn the_room_opens_from_what_stood_there_before_it(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        // A header alone, and one with a photo over it, taller than the room.
+        for stood in [200.0, 400.0] {
+            let dark = Rc::default();
+            let (_, cx) = cx.add_window_view(|window, cx| {
+                crate::theme::pin_appearance(Some(true), window, cx);
+                Late {
+                    picture: plain(230),
+                    found: Some((cx.background_executor().now(), px(stood))),
+                    arriving: false,
+                    dark: Rc::clone(&dark),
+                }
+            });
+            // It asks for each frame itself, until it is open.
+            let after = |wait: Duration, cx: &mut VisualTestContext| {
+                cx.executor().advance_clock(wait);
+                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+                assert_eq!(asked > 0, wait < Motion::EMERGE);
+                cx.run_until_parked();
+                f32::from(cx.debug_bounds("page").unwrap().size.height)
+            };
+            assert_eq!(after(Duration::ZERO, cx), stood);
+            let half = after(Motion::SETTLE / 2, cx);
+            assert!((half - (stood + 300.0) / 2.0).abs() < 1.0, "{half}");
+            // Its picture is here, and comes up all the same.
+            assert_eq!(*dark.borrow(), Some(true));
+            assert_eq!(after(Motion::SETTLE / 2, cx), 300.0);
+            assert_eq!(after(Motion::EMERGE, cx), 300.0);
+            assert_eq!(*dark.borrow(), Some(false));
+        }
+    }
+
     struct Scrolled {
         picture: CoverArt,
         by: f32,
@@ -877,7 +1011,7 @@ mod tests {
         // white until the bar is mostly its own ground, and light as the
         // window is from there.
         let mut last = 1.0;
-        for by in [259.0, 250.0, 240.0, 235.0] {
+        for by in [259.0, 250.0, 235.0, 215.0] {
             let (ends, covered) = at(by, true, 700.0);
             let covered = covered.expect("a masthead");
             assert!(covered < last && covered > 0.0, "{covered} at {by}");

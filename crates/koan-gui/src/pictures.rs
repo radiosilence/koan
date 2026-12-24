@@ -16,6 +16,7 @@ use smallvec::smallvec;
 
 use crate::components::{CoverArt, Masthead};
 use crate::engine::engine;
+use crate::theme::Motion;
 
 /// Fetches at once: they are other people's servers.
 const IN_FLIGHT: usize = 4;
@@ -40,7 +41,8 @@ enum Held {
     Loading,
     /// Asked for again, having failed.
     Retrying,
-    Ready(Arc<RenderImage>, Cell<u64>),
+    /// Here since then, and last drawn at that tick.
+    Ready(Arc<RenderImage>, Instant, Cell<u64>),
     /// There is none, or it would not decode.
     Missing,
     Failed(Instant),
@@ -86,7 +88,7 @@ pub fn art(id: i64, whole: bool, cx: &mut App) -> CoverArt {
     let pictures = pictures(cx);
     let held = pictures.read(cx);
     match held.held.get(&key) {
-        Some(Held::Ready(image, drawn)) => {
+        Some(Held::Ready(image, _, drawn)) => {
             held.tick.set(held.tick.get() + 1);
             drawn.set(held.tick.get());
             return CoverArt::Image(image.clone());
@@ -116,6 +118,22 @@ pub fn landed(id: i64, cx: &mut App) -> Option<Arc<RenderImage>> {
             CoverArt::Image(image) => Some(image),
             _ => None,
         })
+}
+
+/// Whether the picture `id` landed so lately, small or whole, that a page first
+/// drawn now is to show it coming up.
+pub fn just_landed(id: i64, cx: &mut App) -> bool {
+    let now = cx.background_executor().now();
+    let held = &pictures(cx).read(cx).held;
+    let landed = [false, true]
+        .into_iter()
+        .filter_map(|whole| match held.get(&Key { id, whole }) {
+            Some(Held::Ready(_, at, _)) => Some(*at),
+            _ => None,
+        });
+    landed
+        .min()
+        .is_some_and(|at| now.duration_since(at) < Motion::EMERGE)
 }
 
 /// What is known of a picture that may go across a page.
@@ -178,7 +196,8 @@ impl Pictures {
                         Ok(Some(image)) => {
                             this.bytes += bytes(&image);
                             this.tick.set(this.tick.get() + 1);
-                            Held::Ready(Arc::new(image), Cell::new(this.tick.get()))
+                            let tick = Cell::new(this.tick.get());
+                            Held::Ready(Arc::new(image), cx.background_executor().now(), tick)
                         }
                         Ok(None) => Held::Missing,
                         Err(e) => {
@@ -210,7 +229,7 @@ impl Pictures {
                 .iter()
                 .filter_map(|(key, held)| match held {
                     // Held elsewhere too is on screen.
-                    Held::Ready(image, drawn) if Arc::strong_count(image) == 1 => {
+                    Held::Ready(image, _, drawn) if Arc::strong_count(image) == 1 => {
                         Some((drawn.get(), *key))
                     }
                     _ => None,
@@ -221,7 +240,7 @@ impl Pictures {
             if drawn == self.tick.get() {
                 return;
             }
-            if let Some(Held::Ready(image, _)) = self.held.remove(&key) {
+            if let Some(Held::Ready(image, ..)) = self.held.remove(&key) {
                 self.bytes -= bytes(&image);
                 cx.drop_image(image, None);
             }
@@ -261,7 +280,25 @@ fn decode(data: &[u8], longest: u32) -> Option<RenderImage> {
 
 #[cfg(test)]
 mod tests {
+    use koan_kit::app::test::TestAppContext;
+
     use super::*;
+
+    #[koan_kit::app::test::test]
+    fn a_picture_has_just_landed_while_it_would_be_coming_up(cx: &mut TestAppContext) {
+        let land = |whole, cx: &mut App| {
+            let pixels = ::image::Frame::new(::image::RgbaImage::new(1, 1));
+            let image = Arc::new(RenderImage::new(smallvec![pixels]));
+            let ready = Held::Ready(image, cx.background_executor().now(), Cell::new(0));
+            pictures(cx).update(cx, |held, _| held.held.insert(Key { id: 1, whole }, ready));
+            just_landed(1, cx)
+        };
+        assert!(!cx.update(|cx| just_landed(1, cx)));
+        assert!(cx.update(|cx| land(false, cx)));
+        // The original landing over the small one is not another arrival.
+        cx.executor().advance_clock(Motion::EMERGE);
+        assert!(!cx.update(|cx| land(true, cx)));
+    }
 
     #[test]
     fn a_picture_keeps_its_shape_and_is_never_enlarged() {
