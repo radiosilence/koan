@@ -265,7 +265,8 @@ fn a_button_answered_as_busy_and_disabled_is_both() {
     .replace(
         "ANSWER",
         &json!(format!(
-            "event: datastar-patch-elements\ndata: elements {answer}\n\n"
+            "event: datastar-patch-elements\ndata: elements {}\n\n",
+            answer.to_string().replace('\n', "\ndata: elements ")
         ))
         .to_string(),
     );
