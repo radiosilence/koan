@@ -235,52 +235,74 @@ struct Top {
     faint: bool,
 }
 
-/// Tells the bar of the picture on top for as long as it lies under all of it.
-/// Until it is half way up the bar's buttons stay as they are: as on the
-/// picture before it, or without one as the window is, `dark` or light.
-fn tells_bar(top: Top, dark: bool, ground: Rgba) -> impl IntoElement {
+/// Tells the bar of the picture on top, and how far the bar has covered it:
+/// from where the header, standing at `header`, first runs under the bar to
+/// where the picture's foot does. Until the picture is half way up the bar's
+/// buttons stay as they are: as on the picture before it, or without one as
+/// the window is, `dark` or light. They are as the window is again once the bar
+/// is mostly its own ground.
+fn tells_bar(top: Top, header: HeaderBounds, dark: bool, ground: Rgba) -> impl IntoElement {
     canvas(
         move |bounds, window, cx| {
             let room = bounds.size;
             // The page is clipped to where it scrolls, whose top is the bar's.
             let above = window.content_mask().bounds.top() - bounds.top();
             let bar = bar_inset(window, cx);
-            if bar <= Pixels::ZERO || above + bar > room.height {
-                return;
-            }
             // A panel beside the page has some of the bar over it.
-            if bar_width(window, cx) > room.width + px(1.0) {
+            if bar <= Pixels::ZERO || bar_width(window, cx) > room.width + px(1.0) {
                 return;
             }
-            let buttons = above + system_insets(Clear::System, window).top;
-            let row = Bounds {
-                origin: point(Pixels::ZERO, buttons.max(Pixels::ZERO)),
-                size: size(room.width, ToolbarMetrics::HEIGHT),
-            };
-            let place = placed(&top.image, room);
-            if let Some([leading, trailing]) = behind_ends(&top.image, place, row, ground) {
-                let was = bar_on_picture(window, cx);
-                let behind = [
+            let ramp = header.get().map_or(bar, |header| header.size.height);
+            let covered = bar_covers(room.height - above - bar, ramp);
+            let was = bar_on_picture(window, cx);
+            // One shade over both ends holds the buttons legible on whatever
+            // part of the picture scrolls under them.
+            let held = was
+                .filter(|was| was.image == top.image.id && was.behind[0] == was.behind[1])
+                .map(|was| was.behind);
+            let read = || {
+                let buttons = above + system_insets(Clear::System, window).top;
+                let row = Bounds {
+                    origin: point(Pixels::ZERO, buttons.max(Pixels::ZERO)),
+                    size: size(room.width, ToolbarMetrics::HEIGHT),
+                };
+                let place = placed(&top.image, room);
+                let [leading, trailing] = behind_ends(&top.image, place, row, ground)?;
+                Some([
                     reads_dark(leading, was.map(|was| was.behind[0])),
                     reads_dark(trailing, was.map(|was| was.behind[1])),
-                ];
-                let buttons = if top.faint {
-                    was.map_or([dark; 2], |was| was.buttons)
-                } else {
-                    behind
-                };
-                let picture = UnderBar {
-                    behind,
-                    buttons,
-                    rising: top.rising,
-                };
-                picture_under_bar(picture, window, cx);
-            }
+                ])
+            };
+            let Some(behind) = held.or_else(read) else {
+                return;
+            };
+            let buttons = if covered > 0.5 {
+                [dark; 2]
+            } else if top.faint {
+                was.map_or([dark; 2], |was| was.buttons)
+            } else {
+                behind
+            };
+            let picture = UnderBar {
+                image: top.image.id,
+                behind,
+                buttons,
+                rising: top.rising,
+            };
+            picture_under_bar(picture, covered, window, cx);
         },
         |_, _, _, _| {},
     )
     .absolute()
-    .size_full()
+    .inset_0()
+}
+
+/// How far a bar has covered a picture whose foot is `left` below the bar's,
+/// having begun at `ramp`: soonest at first, since what stands on the picture
+/// is then already behind the bar's buttons.
+fn bar_covers(left: Pixels, ramp: Pixels) -> f32 {
+    let left = (left / ramp.max(px(1.0))).clamp(0.0, 1.0);
+    1.0 - left * left
 }
 
 /// Where the header stands, once laid out: every layer is painted after.
@@ -509,7 +531,9 @@ impl RenderOnce for Masthead {
             });
         }
         let drawn = drawn.read(cx);
+        // With less transparency asked for the bar keeps its ground.
         let top = (!look.opaque).then(|| drawn.top()).flatten();
+        let tells = top.map(|top| tells_bar(top, header_at.clone(), look.dark, ground.into()));
         let dark = drawn.dark;
         let picture = accessible(div().id(self.id), Role::Button, Some(self.label))
             .overflow_hidden()
@@ -517,12 +541,18 @@ impl RenderOnce for Masthead {
             .cursor_pointer()
             .tooltip(move |window, cx| Tooltip::view(tip.clone(), window, cx))
             .children(layers)
-            .children(top.map(|top| tells_bar(top, look.dark, ground.into())))
             .on_click(self.on_click);
         let page = div().relative().w(room.width).flex().flex_col();
         if flat {
             return page
-                .child(picture.relative().w_full().h(room.height).flex_none())
+                .child(
+                    picture
+                        .relative()
+                        .w_full()
+                        .h(room.height)
+                        .flex_none()
+                        .children(tells),
+                )
                 .children(self.header.map(|header| head(header, &look)));
         }
         page.min_h(room.height)
@@ -544,6 +574,8 @@ impl RenderOnce for Masthead {
                         .child(head(header.on_picture(), &look).relative()),
                 )
             }))
+            // After the header, whose height it reads.
+            .children(tells)
     }
 }
 
@@ -551,6 +583,7 @@ impl RenderOnce for Masthead {
 mod tests {
     use std::cell::RefCell;
 
+    use super::super::insets::bar_covered;
     use super::super::{report_scroll_edges, set_bar_inset};
     use super::*;
     use core::prelude::v1::test;
@@ -736,13 +769,15 @@ mod tests {
         // The first over the ground, then one over another. The bar is told of
         // each from the start, and its buttons turn with the header.
         for (shade, reads_dark) in [(20, true), (230, false)] {
+            let image = plain(shade);
             page.update(cx, |page, cx| {
-                page.picture = CoverArt::Image(plain(shade));
+                page.picture = CoverArt::Image(Arc::clone(&image));
                 cx.notify();
             });
             cx.run_until_parked();
             assert_eq!(*dark.borrow(), Some(!reads_dark));
             let mut told = UnderBar {
+                image: image.id,
                 behind: [reads_dark; 2],
                 buttons: [!reads_dark; 2],
                 rising: true,
@@ -758,6 +793,83 @@ mod tests {
             told.rising = false;
             assert_eq!(bar(cx), Some(told));
         }
+    }
+
+    struct Scrolled {
+        picture: CoverArt,
+        by: Pixels,
+        /// The masthead is still laid out.
+        laid: bool,
+    }
+
+    impl Render for Scrolled {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let room = size(px(700.0), px(300.0));
+            let masthead = Masthead::new("masthead", room, "open", "whose", |_, _, _| {})
+                .art(self.picture.clone())
+                .header(PageHeader::data("Name"));
+            let by = self.by;
+            div()
+                .size_full()
+                .overflow_hidden()
+                .children(self.laid.then(|| div().mt(-by).child(masthead)))
+                .child(canvas(
+                    move |_, window, cx| report_scroll_edges(by > px(0.0), false, window, cx),
+                    |_, _, _, _| {},
+                ))
+        }
+    }
+
+    // White above and black below, as a crowd under a lit stage: the ends of
+    // the bar would be read anew all the way down it.
+    #[gpui::test]
+    fn the_bar_gains_its_ground_as_the_pictures_foot_nears_it(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let picture = ::image::RgbaImage::from_fn(70, 30, |_, y| {
+            ::image::Rgba(if y < 15 { [255; 4] } else { [0, 0, 0, 255] })
+        });
+        let picture = Arc::new(RenderImage::new(vec![::image::Frame::new(picture)]));
+        let (page, cx) = cx.add_window_view(|window, cx| {
+            crate::theme::pin_appearance(Some(true), window, cx);
+            set_bar_inset(px(40.0), window, cx);
+            Scrolled {
+                picture: CoverArt::Image(picture),
+                by: Pixels::ZERO,
+                laid: true,
+            }
+        });
+        cx.run_until_parked();
+        let mut at = |by: f32, laid: bool| {
+            page.update(cx, |page, cx| {
+                (page.by, page.laid) = (px(by), laid);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let told = cx.update(|window, cx| {
+                let picture = bar_on_picture(window, cx)?;
+                Some((picture.behind, picture.buttons, bar_covered(window, cx)))
+            });
+            told.expect("a picture under the bar")
+        };
+        // Dark on the white, all the way to where the bar is mostly its own
+        // ground, and light as the window is from there.
+        assert_eq!(at(0.0, true), ([false; 2], [false; 2], 0.0));
+        assert_eq!(at(150.0, true), ([false; 2], [false; 2], 0.0));
+        let mut last = 0.0;
+        for by in [240.0, 250.0, 259.0] {
+            let (behind, buttons, covered) = at(by, true);
+            assert!(covered > last && covered < 1.0, "{covered} at {by}");
+            assert_eq!((behind, buttons), ([false; 2], [covered > 0.5; 2]));
+            last = covered;
+        }
+        assert!(last > 0.9, "{last}");
+        // Nothing changes as its foot goes under the bar, nor as the page
+        // stops laying it out.
+        let whole = ([false; 2], [true; 2], 1.0);
+        assert_eq!(at(260.0, true), whole);
+        assert_eq!(at(400.0, true), whole);
+        assert_eq!(at(900.0, false), whole);
+        assert_eq!(at(0.0, true), ([false; 2], [false; 2], 0.0));
     }
 
     #[gpui::test]

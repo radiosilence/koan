@@ -158,7 +158,11 @@ impl PageStack {
         cx: &mut Context<T>,
     ) {
         match event.phase {
-            BackGesturePhase::Started | BackGesturePhase::Progressed => {
+            // A swipe the platform offers can still go to another gesture, a
+            // scroll, and is then never heard of again: it is one once it
+            // moves.
+            BackGesturePhase::Started => {}
+            BackGesturePhase::Progressed => {
                 if !this.can_go_back(cx) {
                     return;
                 }
@@ -255,5 +259,64 @@ impl PageStack {
                     ),
                 ),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+    use gpui::{Point, Render, TestAppContext};
+
+    #[derive(Default)]
+    struct Shell {
+        stack: PageStack,
+        backs: usize,
+    }
+
+    impl Stacked for Shell {
+        fn page_stack(&mut self) -> &mut PageStack {
+            &mut self.stack
+        }
+
+        fn can_go_back(&self, _: &App) -> bool {
+            true
+        }
+
+        fn went_back(&mut self, _: &mut Context<Self>) {
+            self.backs += 1;
+        }
+    }
+
+    impl Render for Shell {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    #[gpui::test]
+    fn a_swipe_that_never_moves_leaves_the_page_at_rest(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let (shell, cx) = cx.add_window_view(|_, _| Shell::default());
+        let mut swipe = |phase, progress| {
+            let event = BackGestureEvent {
+                phase,
+                start_position: Point::default(),
+                progress,
+            };
+            shell.update_in(cx, |shell, window, cx| {
+                PageStack::gesture(shell, &event, window, cx);
+                (shell.stack.shows_under(), shell.stack.swiping())
+            })
+        };
+        // Offered, and then taken by a scroll: nothing more is heard.
+        assert_eq!(swipe(BackGesturePhase::Started, 0.0), (false, false));
+        assert_eq!(swipe(BackGesturePhase::Progressed, 0.1), (true, true));
+        assert_eq!(swipe(BackGesturePhase::Committed, 0.6), (true, false));
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        shell.update(cx, |shell, _| {
+            assert_eq!((shell.stack.shows_under(), shell.backs), (false, 1));
+        });
     }
 }

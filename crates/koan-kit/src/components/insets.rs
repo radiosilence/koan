@@ -12,9 +12,10 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, Global, GlobalElementId, InspectorElementId,
-    InteractiveElement, IntoElement, LayoutId, ParentElement, Pixels, RenderOnce, Styled, Window,
-    WindowId, canvas, div, linear_color_stop, linear_gradient, px,
+    AnyElement, App, Bounds, Corners, Element, ElementId, Global, GlobalElementId, ImageId,
+    InspectorElementId, InteractiveElement, IntoElement, LayoutId, ParentElement, Pixels,
+    RenderOnce, Styled, Window, WindowId, canvas, div, fill, linear_color_stop, linear_gradient,
+    px,
 };
 
 use super::{Animated, AnimatedQuad, CursorSpot, Ease, SHADED, ScrollSource, ShaderProgram};
@@ -72,58 +73,102 @@ struct PageInsets {
 /// leading end and its trailing one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct UnderBar {
+    pub(super) image: ImageId,
     /// Whether the picture is dark there, which the bar's shade suits.
     pub(super) behind: [bool; 2],
     /// Whether the buttons are drawn as on a dark one: not yet as `behind`
-    /// has it while the picture is less than half way up.
+    /// has it while the picture is less than half way up, and as the window
+    /// is once the bar has mostly covered it.
     pub(super) buttons: [bool; 2],
     /// The picture is coming up, and the shade with it.
     pub(super) rising: bool,
 }
 
-/// A window's insets and its scroll edges: whether the page's content runs
-/// under the bar and under the foot, and the tracks its frost fades by.
-struct Edges {
-    insets: PageInsets,
-    /// The page shown, hashed (`page_shown`).
-    page: Option<u64>,
+/// How a page lies under the bar and the foot of the shell it is in: whether
+/// its content runs under each, and what its bar is drawn by.
+struct PageEdges {
     under: (bool, bool),
     /// The picture the bar stands on (`picture_under_bar`).
     picture: Option<UnderBar>,
-    /// How wide the bar is.
-    bar_width: Pixels,
-    /// A picture under the bar of the page being laid out, for that page's
-    /// scroll to report.
-    found: Option<UnderBar>,
-    /// The last report this frame, applied once it is drawn: of two pages
-    /// on screen (one swiped away over the other) the one in front, drawn
-    /// last, is what the frost follows.
+    /// How far the bar has covered that picture: from 0, clear over it, to 1
+    /// as its foot reaches the bar's. Read as the bar paints, so it is where
+    /// the page is in the same frame.
+    covered: f32,
+    /// A picture under the bar of the page as it is laid out, and how far that
+    /// is covered, for the page's scroll to report.
+    found: Option<(UnderBar, f32)>,
+    /// The last report this frame, applied once it is drawn.
     reported: Option<(bool, bool, Option<UnderBar>)>,
     /// The bar's shade over a picture (`BAR_SHADE`).
     shade: Animated,
     bar: Animated,
+}
+
+impl Default for PageEdges {
+    fn default() -> Self {
+        let edges = Self {
+            under: (false, false),
+            picture: None,
+            covered: 0.0,
+            found: None,
+            reported: None,
+            shade: Animated::new(),
+            bar: Animated::new(),
+        };
+        edges.shade.hold(0, 0.0);
+        edges.shade.hold(1, 0.0);
+        edges.bar.hold(0, 0.0);
+        edges
+    }
+}
+
+/// A window's insets, and the edges of the pages it is drawing: the one in
+/// front, and the one under it that a swipe back uncovers.
+struct Edges {
+    insets: PageInsets,
+    /// How wide the bar is.
+    bar_width: Pixels,
+    /// The page in front, hashed (`page_shown`).
+    front: u64,
+    /// The page being drawn where that is the one under (`PageBehind`).
+    behind: Option<u64>,
+    pages: HashMap<u64, PageEdges>,
+    /// The foot stands over every page: whether the one in front runs under
+    /// it, and the track its frost fades by.
+    under_foot: bool,
     foot: Animated,
 }
 
 impl Default for Edges {
     fn default() -> Self {
-        let edges = Self {
+        let foot = Animated::new();
+        foot.hold(0, 0.0);
+        Self {
             insets: PageInsets::default(),
-            page: None,
-            under: (false, false),
-            picture: None,
             bar_width: Pixels::ZERO,
-            found: None,
-            reported: None,
-            shade: Animated::new(),
-            bar: Animated::new(),
-            foot: Animated::new(),
-        };
-        edges.shade.hold(0, 0.0);
-        edges.shade.hold(1, 0.0);
-        edges.bar.hold(0, 0.0);
-        edges.foot.hold(0, 0.0);
-        edges
+            front: 0,
+            behind: None,
+            pages: HashMap::new(),
+            under_foot: false,
+            foot,
+        }
+    }
+}
+
+impl Edges {
+    fn drawing(&self) -> u64 {
+        self.behind.unwrap_or(self.front)
+    }
+
+    /// Has the foot suit the page in front: whether that changed it.
+    fn suit_foot(&mut self) -> bool {
+        let front = self.pages.get(&self.front);
+        let under = front.is_some_and(|page| page.under.1);
+        let changed = std::mem::replace(&mut self.under_foot, under) != under;
+        if changed {
+            fade_frost(&self.foot, under);
+        }
+        changed
     }
 }
 
@@ -155,6 +200,13 @@ fn edges_mut<'a>(window: &Window, cx: &'a mut App) -> &'a mut Edges {
         .by_window
         .entry(window.window_handle().window_id())
         .or_default()
+}
+
+/// The edges of the page being drawn.
+fn page_mut<'a>(window: &Window, cx: &'a mut App) -> &'a mut PageEdges {
+    let edges = edges_mut(window, cx);
+    let page = edges.drawing();
+    edges.pages.entry(page).or_default()
 }
 
 /// The room a page leaves at its top for the bar drawn over it (zero where
@@ -291,12 +343,12 @@ pub fn keep_clear<S: ScrollSource>(spot: &CursorSpot, source: &S) -> impl IntoEl
     .size_full()
 }
 
-/// Says that a picture lies under the whole of the bar: what a page's picture
-/// finds as it is laid out, before the page's scroll reports its edges. The
-/// bar is clear over it but for a shade, and what is on the bar is drawn to be
-/// read on it (`OnPicture`).
-pub(super) fn picture_under_bar(picture: UnderBar, window: &Window, cx: &mut App) {
-    edges_mut(window, cx).found = Some(picture);
+/// Says that a picture lies under the bar, `covered` so far by it: what a
+/// page's picture finds as it is laid out, before the page's scroll reports its
+/// edges. The bar is clear over it but for a shade, gaining its ground as it
+/// covers it, and what is on the bar is drawn to be read on it (`OnPicture`).
+pub(super) fn picture_under_bar(picture: UnderBar, covered: f32, window: &Window, cx: &mut App) {
+    page_mut(window, cx).found = Some((picture, covered));
 }
 
 /// How wide the window's bar is: more than its page, with a panel beside it.
@@ -306,10 +358,15 @@ pub(super) fn bar_width(window: &Window, cx: &mut App) -> Pixels {
 
 /// The picture under the bar, where there is one.
 pub(super) fn bar_on_picture(window: &Window, cx: &App) -> Option<UnderBar> {
-    cx.try_global::<WindowEdges>()?
-        .by_window
-        .get(&window.window_handle().window_id())?
-        .picture
+    let edges = cx.try_global::<WindowEdges>()?;
+    let edges = edges.by_window.get(&window.window_handle().window_id())?;
+    edges.pages.get(&edges.drawing())?.picture
+}
+
+/// How far the bar has covered that picture.
+#[cfg(test)]
+pub(super) fn bar_covered(window: &Window, cx: &mut App) -> f32 {
+    page_mut(window, cx).covered
 }
 
 /// Tells the window's frost whether the page's content now runs under its
@@ -317,8 +374,23 @@ pub(super) fn bar_on_picture(window: &Window, cx: &App) -> Option<UnderBar> {
 /// is laid out. A change fades the frost in or out on the GPU, with no
 /// frame drawn.
 pub fn report_scroll_edges(under_bar: bool, under_foot: bool, window: &mut Window, cx: &mut App) {
-    let edges = edges_mut(window, cx);
-    let picture = edges.found.take();
+    let look = Look::of(window, cx);
+    let page = edges_mut(window, cx).drawing();
+    let edges = page_mut(window, cx);
+    let (picture, covered) = match (edges.found.take(), edges.picture) {
+        (Some((picture, covered)), _) => (Some(picture), covered),
+        // Scrolled past, and no longer laid out.
+        (None, Some(picture)) if under_bar && !look.opaque => {
+            let picture = UnderBar {
+                buttons: [look.dark; 2],
+                rising: false,
+                ..picture
+            };
+            (Some(picture), 1.0)
+        }
+        _ => (None, 0.0),
+    };
+    edges.covered = covered;
     let under_bar = under_bar && picture.is_none();
     let report = (under_bar, under_foot, picture);
     if edges.reported.replace(report).is_some() {
@@ -326,27 +398,24 @@ pub fn report_scroll_edges(under_bar: bool, under_foot: bool, window: &mut Windo
     }
     let id = window.window_handle().window_id();
     cx.defer(move |cx| {
-        let Some(edges) = cx.default_global::<WindowEdges>().by_window.get_mut(&id) else {
+        let edges = cx.default_global::<WindowEdges>().by_window.get_mut(&id);
+        let Some(window) = edges else { return };
+        let Some(edges) = window.pages.get_mut(&page) else {
             return;
         };
         let Some((bar, foot, picture)) = edges.reported.take() else {
             return;
         };
-        let under = (bar, foot);
         let stood = std::mem::replace(&mut edges.picture, picture);
-        let repaint = stood != picture;
-        if edges.under == under && !repaint {
-            return;
+        let was = std::mem::replace(&mut edges.under, (bar, foot));
+        if stood != picture {
+            suit_shade(&edges.shade, stood, picture);
         }
-        suit_shade(&edges.shade, stood, picture);
-        let was = std::mem::replace(&mut edges.under, under);
-        if was.0 != under.0 {
-            fade_frost(&edges.bar, under.0);
+        if was.0 != bar {
+            fade_frost(&edges.bar, bar);
         }
-        if was.1 != under.1 {
-            fade_frost(&edges.foot, under.1);
-        }
-        if !SHADED || repaint {
+        let changed = window.suit_foot() || was.0 != bar;
+        if stood != picture || (!SHADED && changed) {
             cx.refresh_windows();
         }
     });
@@ -380,29 +449,143 @@ pub(super) fn fade_frost(animated: &Animated, on: bool) {
     animated.to(0, if on { 1.0 } else { 0.0 }, Motion::NORMAL, Ease::InOut);
 }
 
-/// Names the page the window shows, as its shell draws: when it is another
-/// page than last time, the scroll edges are cleared, so its own scroll
-/// reports them again as it is laid out and a page with none leaves the
-/// frost clear.
+/// Names the page the window shows, as its shell draws. When it is another
+/// page than last time the bar stands over it as it did when that was last
+/// drawn, in front or under (`PageBehind`); over one not drawn lately it is
+/// cleared, for the page's own scroll to report its edges as it is laid out.
 pub fn page_shown(page: impl Hash, window: &mut Window, cx: &mut App) {
-    let mut hasher = DefaultHasher::new();
-    page.hash(&mut hasher);
-    let page = hasher.finish();
+    let page = hashed(page);
     let edges = edges_mut(window, cx);
-    if edges.page == Some(page) {
+    if edges.front == page {
         return;
     }
-    edges.page = Some(page);
-    report_scroll_edges(false, false, window, cx);
+    let was = std::mem::replace(&mut edges.front, page);
+    edges.pages.retain(|kept, _| *kept == page || *kept == was);
+    if edges.pages.contains_key(&page) {
+        edges.suit_foot();
+    } else {
+        // From where the last page left the bar's ground.
+        let under = (
+            edges.pages.get(&was).is_some_and(|was| was.under.0),
+            edges.under_foot,
+        );
+        let new = PageEdges {
+            under,
+            ..PageEdges::default()
+        };
+        new.bar.hold(0, if under.0 { 1.0 } else { 0.0 });
+        edges.pages.insert(page, new);
+        report_scroll_edges(false, false, window, cx);
+    }
     // A page drawn from a cached view would otherwise keep its last
     // prepaint, and its scroll would never report its edges again.
     window.refresh();
+}
+
+fn hashed(page: impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    page.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// A page under the one in front, with its own bar: what a swipe back
+/// uncovers. The bar lies over it as it will once the page is in front, so
+/// nothing changes as it lands.
+pub struct PageBehind {
+    page: u64,
+    child: AnyElement,
+}
+
+impl PageBehind {
+    /// `child` is `page`, as `page_shown` names it, and its bar.
+    pub fn new(page: impl Hash, child: impl IntoElement) -> Self {
+        Self {
+            page: hashed(page),
+            child: child.into_any_element(),
+        }
+    }
+
+    fn within<R>(
+        &mut self,
+        window: &mut Window,
+        cx: &mut App,
+        draw: impl FnOnce(&mut AnyElement, &mut Window, &mut App) -> R,
+    ) -> R {
+        let was = edges_mut(window, cx).behind.replace(self.page);
+        let drawn = draw(&mut self.child, window, cx);
+        edges_mut(window, cx).behind = was;
+        drawn
+    }
+}
+
+impl IntoElement for PageBehind {
+    type Element = Self;
+
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl Element for PageBehind {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let layout = self.within(window, cx, |child, window, cx| {
+            child.request_layout(window, cx)
+        });
+        (layout, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.within(window, cx, |child, window, cx| {
+            child.prepaint(window, cx);
+        });
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.within(window, cx, |child, window, cx| child.paint(window, cx));
+    }
 }
 
 /// How much a frosted ground blurs what lies under it.
 pub(super) const FROST_BLUR: Pixels = px(14.);
 /// How much of the ground's colour a frosted ground lays over the blur.
 const FROST_TINT: f32 = 0.45;
+/// How much of the ground a bar lays over the blur once it has covered a
+/// page's picture.
+const COVERED_TINT: f32 = 0.7;
 /// A frost's tint: track 0 how much of it shows; `u[0..4]` its colour.
 pub(super) static FROST: ShaderProgram = ShaderProgram {
     name: "koan-frost",
@@ -460,16 +643,23 @@ enum Edge {
 /// What is drawn over a page's picture, a shell's bar or the page's header:
 /// light on a dark one and dark on a light one.
 pub struct OnPicture {
-    on: Option<bool>,
+    on: On,
     child: AnyElement,
 }
 
+/// What an `OnPicture` stands on.
+#[derive(Clone, Copy)]
+enum On {
+    /// The picture under the bar of the page being drawn, where there is one.
+    Bar,
+    Picture(Option<bool>),
+}
+
 impl OnPicture {
-    /// The bar of the page in front. A page's that is only uncovered behind
-    /// it goes without.
-    pub fn bar(bar: impl IntoElement, window: &Window, cx: &App) -> Self {
+    /// The bar over a page.
+    pub fn bar(bar: impl IntoElement) -> Self {
         Self {
-            on: bar_on_picture(window, cx).map(|picture| picture.buttons[0]),
+            on: On::Bar,
             child: bar.into_any_element(),
         }
     }
@@ -481,7 +671,7 @@ impl OnPicture {
             .and(bar_on_picture(window, cx))
             .map(|picture| picture.buttons[1]);
         Self {
-            on,
+            on: On::Picture(on),
             child: child.into_any_element(),
         }
     }
@@ -490,7 +680,7 @@ impl OnPicture {
     /// `None`, on no picture yet.
     pub(super) fn over(dark: Option<bool>, child: impl IntoElement) -> Self {
         Self {
-            on: dark,
+            on: On::Picture(dark),
             child: child.into_any_element(),
         }
     }
@@ -499,9 +689,24 @@ impl OnPicture {
     /// window is, since it has a ground of its own.
     pub(super) fn off(child: impl IntoElement) -> Self {
         Self {
-            on: None,
+            on: On::Picture(None),
             child: child.into_any_element(),
         }
+    }
+
+    fn within<R>(
+        &mut self,
+        window: &mut Window,
+        cx: &mut App,
+        draw: impl FnOnce(&mut AnyElement, &mut Window, &mut App) -> R,
+    ) -> R {
+        let on = match self.on {
+            On::Picture(on) => on,
+            On::Bar => None,
+        };
+        drawn_on(on, window, cx, |window, cx| {
+            draw(&mut self.child, window, cx)
+        })
     }
 
     /// Whether the window's status bar stands on a dark picture, where it
@@ -554,8 +759,12 @@ impl Element for OnPicture {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let layout = drawn_on(self.on, window, cx, |window, cx| {
-            self.child.request_layout(window, cx)
+        if let On::Bar = self.on {
+            let picture = bar_on_picture(window, cx);
+            self.on = On::Picture(picture.map(|picture| picture.buttons[0]));
+        }
+        let layout = self.within(window, cx, |child, window, cx| {
+            child.request_layout(window, cx)
         });
         (layout, ())
     }
@@ -569,8 +778,8 @@ impl Element for OnPicture {
         window: &mut Window,
         cx: &mut App,
     ) {
-        drawn_on(self.on, window, cx, |window, cx| {
-            self.child.prepaint(window, cx);
+        self.within(window, cx, |child, window, cx| {
+            child.prepaint(window, cx);
         });
     }
 
@@ -584,9 +793,7 @@ impl Element for OnPicture {
         window: &mut Window,
         cx: &mut App,
     ) {
-        drawn_on(self.on, window, cx, |window, cx| {
-            self.child.paint(window, cx)
-        });
+        self.within(window, cx, |child, window, cx| child.paint(window, cx));
     }
 }
 
@@ -623,10 +830,15 @@ impl Frost {
 impl RenderOnce for Frost {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = Look::of(window, cx);
-        let edges = edges_mut(window, cx);
         let (animated, under) = match self.edge {
-            Edge::Bar => (edges.bar.clone(), edges.under.0),
-            Edge::Foot => (edges.foot.clone(), edges.under.1),
+            Edge::Bar => {
+                let page = page_mut(window, cx);
+                (page.bar.clone(), page.under.0)
+            }
+            Edge::Foot => {
+                let edges = edges_mut(window, cx);
+                (edges.foot.clone(), edges.under_foot)
+            }
         };
         // A bar is blurred alone where the renderer blurs: a tint of the
         // ground over it darkens a bold wash. The foot keeps the tint, which
@@ -637,41 +849,68 @@ impl RenderOnce for Frost {
             && drawing_on(cx).is_some()
             && bar_on_picture(window, cx).is_some()
         {
-            return bar_shade(window, cx).into_any_element();
+            return over_picture(window, cx).into_any_element();
         }
         frost(&animated, under, FROST_BLUR, tinted, &look).into_any_element()
     }
 }
 
-/// The ground of a bar over a picture, out past its foot.
-fn bar_shade(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
-    let grounds = [false, true].map(|dark| {
-        drawn_on(Some(dark), window, cx, |window, cx| {
-            Look::of(window, cx).palette.bg.hsla().opacity(SHADE)
+/// The ground of a bar over a picture: its shade, out past its foot, and in
+/// place of that, as the bar covers the picture, a blur under the page's own
+/// ground.
+fn over_picture(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+    let ground = |on, window: &mut Window, cx: &mut App| {
+        drawn_on(on, window, cx, |window, cx| {
+            Look::of(window, cx).palette.bg.hsla()
         })
+    };
+    let own = ground(None, window, cx);
+    let grounds = [false, true].map(|dark| ground(Some(dark), window, cx));
+    let shade = page_mut(window, cx).shade.clone();
+    let quad = SHADED.then(|| {
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .bottom(-SHADE_PAST)
+            .child(
+                AnimatedQuad::new(&BAR_SHADE, &shade)
+                    .decorative()
+                    .absolute()
+                    .inset_0(),
+            )
     });
-    let shade = &edges_mut(window, cx).shade;
-    let place = div().absolute().top_0().left_0().right_0();
-    let place = place.bottom(-SHADE_PAST);
-    if SHADED {
-        shade.set_color(0, grounds[0]);
-        shade.set_color(4, grounds[1]);
-        return place.child(
-            AnimatedQuad::new(&BAR_SHADE, shade)
-                .decorative()
-                .absolute()
-                .inset_0(),
-        );
-    }
-    let mut shown = grounds.into_iter().enumerate();
-    let shown = shown.find(|(track, _)| shade.track(*track).to > 0.0);
-    place.when_some(shown, |place, (_, ground)| {
-        place.bg(linear_gradient(
-            180.,
-            linear_color_stop(ground, 0.3),
-            linear_color_stop(ground.opacity(0.), 1.),
-        ))
-    })
+    let covering = canvas(
+        |_, _, _| {},
+        move |bounds, _, window, cx| {
+            let covered = page_mut(window, cx).covered;
+            if covered > 0.0 {
+                window.paint_backdrop_blur(bounds, Corners::default(), FROST_BLUR * covered);
+                window.paint_quad(fill(bounds, own.opacity(COVERED_TINT * covered)));
+            }
+            for (track, ground) in grounds.into_iter().enumerate() {
+                let ground = ground.opacity(SHADE * (1.0 - covered));
+                if SHADED {
+                    shade.set_color(track * 4, ground);
+                } else if shade.track(track).to > 0.0 {
+                    let mut past = bounds;
+                    past.size.height += SHADE_PAST;
+                    let gradient = linear_gradient(
+                        180.,
+                        linear_color_stop(ground, 0.3),
+                        linear_color_stop(ground.opacity(0.), 1.),
+                    );
+                    window.paint_quad(fill(past, gradient));
+                }
+            }
+        },
+    );
+    div()
+        .absolute()
+        .inset_0()
+        .child(covering.absolute().size_full())
+        .children(quad)
 }
 
 /// A frosted ground filling its parent: what lies under it blurred by
@@ -760,7 +999,7 @@ mod tests {
     struct Shell(Seen);
 
     impl Render for Shell {
-        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let sees = |name| Sees(name, self.0.clone());
             div()
                 .child(OnPicture::bar(
@@ -768,8 +1007,6 @@ mod tests {
                         .leading(sees("leading"))
                         .leading(OnPicture::off(sees("menu")))
                         .trailing(sees("trailing")),
-                    window,
-                    cx,
                 ))
                 .child(super::super::Toolbar::new().trailing(sees("behind")))
         }
@@ -777,6 +1014,7 @@ mod tests {
 
     fn stood(behind: [bool; 2]) -> UnderBar {
         UnderBar {
+            image: ImageId(0),
             behind,
             buttons: behind,
             rising: false,
@@ -805,13 +1043,94 @@ mod tests {
         assert_eq!(going(), [(1.0, 0.0), (0.0, 0.0)]);
     }
 
+    /// Pages by name, each with a scroll that runs under the foot, and "b"
+    /// with a picture under the bar.
+    struct Pages {
+        front: &'static str,
+        under: Option<&'static str>,
+        seen: Seen,
+    }
+
+    impl Pages {
+        fn page(&self, name: &'static str) -> impl IntoElement + use<> {
+            let bar = OnPicture::bar(Sees(name, self.seen.clone()));
+            div()
+                .child(canvas(
+                    move |_, window, cx| {
+                        if name == "b" {
+                            picture_under_bar(stood([true; 2]), 0.25, window, cx);
+                        }
+                        report_scroll_edges(false, true, window, cx);
+                    },
+                    |_, _, _, _| {},
+                ))
+                .child(bar)
+        }
+    }
+
+    impl Render for Pages {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            page_shown(self.front, window, cx);
+            let under = self
+                .under
+                .map(|name| PageBehind::new(name, self.page(name)));
+            div().children(under).child(self.page(self.front))
+        }
+    }
+
+    #[gpui::test]
+    fn each_page_keeps_its_own_bar_and_all_share_the_foot(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let seen = Seen::default();
+        let (pages, cx) = cx.add_window_view(|window, cx| {
+            crate::theme::pin_appearance(Some(false), window, cx);
+            Pages {
+                front: "b",
+                under: None,
+                seen: seen.clone(),
+            }
+        });
+        // Whether each page's bar is drawn as on a dark picture, as it was
+        // first drawn and last.
+        let mut show = |front, under| {
+            seen.borrow_mut().clear();
+            pages.update(cx, |pages, cx| {
+                (pages.front, pages.under) = (front, under);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let foot = cx.update(|window, cx| {
+                let edges = edges_mut(window, cx);
+                assert!(edges.behind.is_none() && edges.pages.len() <= 2);
+                (edges.under_foot, edges.foot.track(0).to)
+            });
+            let seen = seen.borrow();
+            let of = |name| {
+                let mut told = seen.iter().filter(|(n, _)| *n == name).map(|(_, on)| *on);
+                let first = told.next();
+                first.zip(told.last().or(first))
+            };
+            (of("a"), of("b"), foot)
+        };
+        let foot = (true, 1.0);
+        assert_eq!(show("b", None), (None, Some((true, true)), foot));
+        // Another pushed over it: its own bar is as the window is, and the
+        // one it leaves stays as it was. The foot stays as it is.
+        let pushed = (Some((false, false)), Some((true, true)), foot);
+        assert_eq!(show("a", Some("b")), pushed);
+        assert_eq!(show("a", None), (Some((false, false)), None, foot));
+        // A swipe back uncovers it, and nothing changes as it lands.
+        assert_eq!(show("a", Some("b")), pushed);
+        assert_eq!(show("b", None), (None, Some((true, true)), foot));
+    }
+
     #[gpui::test]
     fn each_end_of_the_bar_suits_the_picture_behind_it(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
         let seen = Seen::default();
         let (_, cx) = cx.add_window_view(|window, cx| {
             crate::theme::pin_appearance(Some(false), window, cx);
-            edges_mut(window, cx).picture = Some(stood([true, false]));
+            page_mut(window, cx).picture = Some(stood([true, false]));
             Shell(seen.clone())
         });
         cx.run_until_parked();
@@ -824,7 +1143,7 @@ mod tests {
         assert!(!told("menu"));
         assert!(!told("behind"));
         cx.update(|window, cx| {
-            edges_mut(window, cx).picture = Some(stood([true, true]));
+            page_mut(window, cx).picture = Some(stood([true, true]));
             window.refresh();
         });
         cx.run_until_parked();
