@@ -1,0 +1,1 @@
+- **Dependencies are updated.** Both lockfiles move to the newest releases. `mimalloc` moves from 0.1 to 3.7, now published by its author from microsoft/mimalloc and still mimalloc v3 underneath; `sift-music`, `quick-xml` and `oxc` take breaking releases, as do `imagesize` and `two-face` on koan.rocks.

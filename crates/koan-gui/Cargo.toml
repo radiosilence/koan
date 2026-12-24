@@ -43,7 +43,7 @@ dirs = "7"
 # Decoding sleeves for the library's covers, and the playing record's,
 # scaled down, for its accent and the wash, in the version GPUI itself builds against; PNG for the examples' offscreen
 # renders; JPEG, WebP and GIF for sleeves.
-image = { version = "0.25.1", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 koan-core = { workspace = true }
 log = "0.4"
 # Waiting on the first of two events at startup (`select`, `oneshot`),
@@ -77,7 +77,7 @@ harness = false
 # The desktop binary's allocator (`src/main.rs`). The iOS library keeps the
 # system's, which answers the phone's memory pressure.
 [target.'cfg(not(target_os = "ios"))'.dependencies]
-mimalloc = "0.1"
+mimalloc = "3.7"
 
 # The About panel, the menu bar's status item and whether the app shows in
 # the Dock, which GPUI does not reach.

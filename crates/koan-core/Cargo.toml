@@ -27,7 +27,7 @@ figment = { version = "0.10", features = ["toml", "env"] }
 # Metadata
 lofty = "0.26"
 # Format strings, shared with sift's importer. Published as `sift-music`.
-sift = { package = "sift-music", version = "0.13", default-features = false }
+sift = { package = "sift-music", version = "0.18", default-features = false }
 unicode-normalization = "0.1"
 log = "0.4"
 # Subsonic/Navidrome
@@ -50,11 +50,11 @@ rtrb = "0.4"
 rusqlite = { workspace = true, features = ["backup", "collation", "functions"] }
 # Serialization
 serde = { version = "1", features = ["derive"] }
-serde_json = "1.0.129"
+serde_json = "1.0.157"
 # Content hashes of the EQ files synced through a kōan server
 sha2 = "0.11"
 # Opus decoding (Symphonia can demux but not decode Opus)
-opus-rs = "0.1.40"
+opus-rs = "0.1.42"
 # Audio
 symphonia = { version = "0.6", default-features = false, features = [
     "flac", "mp3", "aac", "vorbis", "alac", "pcm", "adpcm", "isomp4", "ogg", "mkv", "caf", "wav", "aiff", "opt-simd",
@@ -65,7 +65,7 @@ symphonia-common = { version = "0.6", default-features = false }
 # Utilities
 thiserror = "2"
 uuid = { version = "1", features = ["v7"] }
-toml = "1.1"
+toml = "1.2"
 toml_edit = "0.25"
 walkdir = { workspace = true }
 # Watches the library folders so files added while koan is open are indexed
@@ -80,13 +80,13 @@ rustls-platform-verifier = "0.7"
 biquad = "0.6"
 fft-convolver = "0.4"
 rubato = "5"
-zip = { version = "9.1.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-yaml-rust2 = { version = "0.13.0", default-features = false }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+yaml-rust2 = { version = "0.13.2", default-features = false }
 # UPnP renderers: device descriptions, SOAP and DIDL-Lite are XML.
-quick-xml = "0.42.0"
+quick-xml = "0.43.0"
 # SSDP announcements arrive on port 1900, which other processes hold too:
 # sharing it takes SO_REUSEADDR/SO_REUSEPORT before the bind.
-socket2 = { version = "0.6.5", features = ["all"] }
+socket2 = { version = "0.6.7", features = ["all"] }
 # Renderers declare the charset of what they send; decoded as reqwest's
 # `text()` would.
 encoding_rs = "0.8.44"
@@ -121,5 +121,5 @@ cpal = "0.18"
 [dev-dependencies]
 env_logger = "0.11"
 schemars = "1.2"
-serde_json = "1.0.129"
+serde_json = "1.0.157"
 tempfile = "3"

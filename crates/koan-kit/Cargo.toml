@@ -22,12 +22,12 @@ gpui.workspace = true
 gpui_platform.workspace = true
 # The wash's bake and the accent's sampling, in the version GPUI builds
 # against; PNG for the storybook's offscreen render.
-image = { version = "0.25.1", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 futures = "0.3"
 parking_lot = "0.13"
 smallvec = "1"
 # A text field's word and character boundaries.
-unicode-segmentation = "1.13"
+unicode-segmentation = "1.14"
 # The updater's releases and installs, which a sandboxed app's helper links
 # without the rest of the kit.
 koan-update = { path = "../koan-update" }

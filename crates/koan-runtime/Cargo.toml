@@ -17,7 +17,7 @@ publish = false
 
 [dependencies]
 # Config is written back from the settings window.
-toml = "1.1"
+toml = "1.2"
 koan-core = { workspace = true }
 # Sharing this device's library: see `serve.rs`.
 koan-server = { workspace = true }
