@@ -1,0 +1,1 @@
+- **The picture at the head of an artist's page fades in.** It comes up over 600 ms when it loads after the page, with the shade under the artist's name, where it had appeared at once. One already loaded is there with the page, and switching between light and dark dissolves one picture into the other.
