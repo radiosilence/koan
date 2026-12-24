@@ -446,8 +446,7 @@ fn a_page_filled_by_a_spawned_read_draws_without_input(cx: &mut TestAppContext) 
     route.update(cx, |_, cx| cx.notify());
     cx.run_until_parked_with_frame();
 
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(10));
+    cx.advance_clock(std::time::Duration::from_millis(10));
     cx.run_until_parked_with_frame();
     let (rows, drawn) = page.read_with(cx, |page, _| (page.rows, page.drawn_with_rows));
     assert_eq!(rows, Some(12), "the read landed");

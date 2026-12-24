@@ -451,7 +451,7 @@ mod tests {
             crate::theme::init(cx);
             crate::theme::KoanTheme::set_touch(setup.touch, cx);
         });
-        let (bar, mut cx) = cx.add_window_view(|window, cx| {
+        let (bar, cx) = cx.add_window_view(|window, cx| {
             let input = cx.new(|cx| {
                 FieldState::new(window, cx)
                     .placeholder("search")
@@ -589,8 +589,7 @@ mod tests {
             cx.debug_bounds("field-cleared").is_some(),
             "the cleared text fades"
         );
-        cx.executor()
-            .advance_clock(crate::theme::Motion::SETTLE * 2);
+        cx.advance_clock(crate::theme::Motion::SETTLE * 2);
         cx.run_until_parked_with_frame();
         assert!(
             cx.debug_bounds("field-cleared").is_none(),

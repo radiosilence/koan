@@ -412,8 +412,7 @@ fn a_hover_storm_gives_back_every_colour_slot(cx: &mut TestAppContext) {
     // Every leave fade lands, and its control wakes and lets its slot go,
     // with nothing else drawing the page.
     std::thread::sleep(Motion::LEAVE + Duration::from_millis(50));
-    cx.executor()
-        .advance_clock(Motion::LEAVE + Duration::from_millis(50));
+    cx.advance_clock(Motion::LEAVE + Duration::from_millis(50));
     cx.run_until_parked_with_frame();
     assert_given_back(free, "a slot outlived its fade");
 }
@@ -676,7 +675,7 @@ fn a_retarget_redraws_no_view(cx: &mut TestAppContext) {
         cx.update(|_, cx| KoanTheme::set_accent(accent(&mut rng), true, cx));
         cx.run_until_parked_with_frame();
     }
-    cx.executor().advance_clock(Motion::DISSOLVE * 2);
+    cx.advance_clock(Motion::DISSOLVE * 2);
     cx.run_until_parked_with_frame();
     assert_eq!(
         renders.load(Ordering::Relaxed),

@@ -188,7 +188,7 @@ mod tests {
             ..Default::default()
         };
         cx.simulate_event(touch(TouchPhase::Started));
-        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.advance_clock(Duration::from_secs(1));
         cx.run_until_parked_with_frame();
         cx.simulate_event(touch(TouchPhase::Ended));
         cx.run_until_parked_with_frame();

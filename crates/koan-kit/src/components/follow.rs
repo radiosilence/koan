@@ -1481,7 +1481,7 @@ mod tests {
             crate::theme::init(cx);
             crate::theme::KoanTheme::set_touch(true, cx);
         });
-        let (page, mut cx) = cx.add_window_view(move |window, _| Page {
+        let (page, cx) = cx.add_window_view(move |window, _| Page {
             elastic: Elastic::new(),
             list: ScrollHandle::new(),
             tall: f32::from(window.viewport_size().height) + tall_over_window,
@@ -1524,10 +1524,7 @@ mod tests {
     fn frames_until_still(cx: &mut VisualTestContext) {
         for _ in 0..1000 {
             std::thread::sleep(FRAME);
-            let ran = cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.executor().advance_clock(FRAME);
-            cx.run_until_parked_with_frame();
-            if ran == 0 {
+            if !crate::components::testing::frame(FRAME, cx) {
                 return;
             }
         }
@@ -1632,7 +1629,7 @@ mod tests {
         assert_eq!(offset(&page, cx).y, px(-600.));
         assert_eq!(give(&page, cx).2, 1);
         // The next gesture has its give again.
-        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.advance_clock(Duration::from_secs(2));
         cx.run_until_parked_with_frame();
         assert!(!give(&page, cx).1);
         let at = Instant::now();
@@ -1744,7 +1741,7 @@ mod tests {
             crate::theme::init(cx);
             crate::theme::KoanTheme::set_touch(true, cx);
         });
-        let (sheet, mut cx) = cx.add_window_view(move |_, _| Sheet { tall, head: HEAD });
+        let (sheet, cx) = cx.add_window_view(move |_, _| Sheet { tall, head: HEAD });
         cx.run_until_parked_with_frame();
         (sheet, cx)
     }
@@ -1770,7 +1767,7 @@ mod tests {
         assert_eq!(cx.debug_bounds("rows").unwrap().top(), body.top());
         touch(TouchPhase::Ended, 300., at + FRAME, cx);
         frames_until_still(cx);
-        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.advance_clock(Duration::from_secs(2));
         assert_eq!(groups(cx), 0);
     }
 
@@ -1790,7 +1787,7 @@ mod tests {
         let at = drag(200., 260., 4, at, cx);
         touch(TouchPhase::Ended, 260., at + FRAME, cx);
         frames_until_still(cx);
-        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.advance_clock(Duration::from_secs(2));
         assert_eq!(groups(cx), 0);
     }
 
@@ -1863,7 +1860,7 @@ mod tests {
         frames_until_still(cx);
         // Once still, laid out `HELD` down rather than moved there, so it
         // takes the pointer where it shows.
-        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.advance_clock(Duration::from_secs(2));
         cx.run_until_parked_with_frame();
         assert!(placed(&page, cx));
         assert_eq!(shown(&page, cx), 0.0);
@@ -1872,7 +1869,7 @@ mod tests {
         // Done: the page goes back to its place.
         set_busy(&page, false, cx);
         frames_until_still(cx);
-        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.advance_clock(Duration::from_secs(2));
         cx.run_until_parked_with_frame();
         assert_eq!(give(&page, cx).0, 0.0);
         assert!(!give(&page, cx).1);
@@ -1907,7 +1904,7 @@ mod tests {
         touch(TouchPhase::Ended, 160., at + FRAME, cx);
         frames_until_still(cx);
         assert_eq!(asked(&page, cx), 0);
-        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.advance_clock(Duration::from_secs(2));
         cx.run_until_parked_with_frame();
         assert_eq!(give(&page, cx), (0.0, false, 0));
     }
@@ -1935,7 +1932,7 @@ mod tests {
         let at = drag(100., 500., 20, at, cx);
         touch(TouchPhase::Ended, 500., at + FRAME, cx);
         assert_eq!(asked(&page, cx), 1);
-        cx.executor().advance_clock(super::ASKED * 2);
+        cx.advance_clock(super::ASKED * 2);
         cx.run_until_parked_with_frame();
         assert_eq!(give(&page, cx).0, 0.0);
     }

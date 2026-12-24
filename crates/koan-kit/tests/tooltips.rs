@@ -41,7 +41,7 @@ fn hover_finds_a_tooltip(cx: &mut gpui::VisualTestContext) -> bool {
     let before = TOOLTIPS_DRAWN.load(Ordering::Relaxed);
     (0..200).step_by(4).any(|x| {
         cx.simulate_mouse_move(point(px(x as f32), px(20.)), None, Modifiers::none());
-        cx.executor().advance_clock(Duration::from_millis(700));
+        cx.advance_clock(Duration::from_millis(700));
         cx.run_until_parked_with_frame();
         TOOLTIPS_DRAWN.load(Ordering::Relaxed) > before
     })
@@ -70,7 +70,7 @@ fn a_toolbar_button_shows_its_tooltip(cx: &mut TestAppContext) {
     // Along the toolbar's middle until a button's tooltip shows.
     let shown = (0..200).step_by(4).any(|x| {
         cx.simulate_mouse_move(point(px(x as f32), px(20.)), None, Modifiers::none());
-        cx.executor().advance_clock(Duration::from_millis(700));
+        cx.advance_clock(Duration::from_millis(700));
         cx.run_until_parked_with_frame();
         TOOLTIPS_DRAWN.load(Ordering::Relaxed) > before
     });

@@ -321,8 +321,7 @@ mod tests {
                 .and_then(|c| c.text())
         });
         assert_eq!(copied.as_deref(), Some("https://koan.rocks/x"));
-        cx.executor()
-            .advance_clock(COPIED + Duration::from_millis(10));
+        cx.advance_clock(COPIED + Duration::from_millis(10));
         cx.run_until_parked_with_frame();
     }
 }

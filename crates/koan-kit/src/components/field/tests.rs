@@ -548,8 +548,7 @@ fn an_unfocused_field_shows_no_caret(cx: &mut TestAppContext) {
     cx.update(|window, cx| f.update(cx, |f, cx| f.clean(window, cx)));
     cx.run_until_parked_with_frame();
     assert_eq!(f.read_with(cx, |f, _| f.caret.get(0)), 0.0);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_secs(2));
+    cx.advance_clock(std::time::Duration::from_secs(2));
     cx.run_until_parked_with_frame();
     assert_eq!(f.read_with(cx, |f, _| f.caret.get(0)), 0.0);
 }

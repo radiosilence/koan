@@ -593,8 +593,8 @@ mod tests {
 
     /// A labelled button, a glyph named by its tooltip, and a disabled one,
     /// each counting the clicks it is given.
-    fn buttons(cx: &mut TestAppContext, clicks: Rc<Cell<[u32; 3]>>) -> &mut VisualTestContext {
-        let (_, ref mut cx) = stage(cx, move |_, _| {
+    fn buttons(cx: &mut TestAppContext, clicks: Rc<Cell<[u32; 3]>>) -> VisualTestContext {
+        let (_, cx) = stage(cx, move |_, _| {
             let count = |at: usize| {
                 let clicks = clicks.clone();
                 move |_: &ClickEvent, _: &mut Window, _: &mut App| {
@@ -633,7 +633,7 @@ mod tests {
     #[gpui::test]
     fn a_click_reaches_its_own_button(cx: &mut TestAppContext) {
         let clicks = Rc::new(Cell::new([0; 3]));
-        let cx = buttons(cx, clicks.clone());
+        let cx = &mut buttons(cx, clicks.clone());
         click(cx, "queue");
         assert_eq!(clicks.get(), [1, 0, 0]);
         click(cx, "forget");
@@ -643,7 +643,7 @@ mod tests {
     #[gpui::test]
     fn enter_and_space_click_the_focused_button(cx: &mut TestAppContext) {
         let clicks = Rc::new(Cell::new([0; 3]));
-        let cx = buttons(cx, clicks.clone());
+        let cx = &mut buttons(cx, clicks.clone());
         cx.update(|window, cx| window.focus_next(cx));
         press(cx, "enter");
         press(cx, "space");
@@ -653,7 +653,7 @@ mod tests {
     #[gpui::test]
     fn a_disabled_button_refuses_the_pointer_the_keys_and_a_screen_reader(cx: &mut TestAppContext) {
         let clicks = Rc::new(Cell::new([0; 3]));
-        let cx = buttons(cx, clicks.clone());
+        let cx = &mut buttons(cx, clicks.clone());
         click(cx, "remove");
         act(cx, "remove", Action::Click);
         // Tab order skips it: from the last enabled button, focus wraps.
@@ -721,7 +721,7 @@ mod tests {
     #[gpui::test]
     fn buttons_are_named_by_their_label_or_their_tooltip(cx: &mut TestAppContext) {
         let clicks = Rc::new(Cell::new([0; 3]));
-        let cx = buttons(cx, clicks.clone());
+        let cx = &mut buttons(cx, clicks.clone());
         for name in ["queue", "forget this device", "remove"] {
             assert_eq!(node(cx, name).1["role"], "Button", "{name}");
         }

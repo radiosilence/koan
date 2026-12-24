@@ -272,7 +272,7 @@ mod tests {
             crate::theme::init(cx);
             cx.set_reduce_motion(true);
         });
-        let (shell, mut cx) = cx.add_window_view(|_, cx| {
+        let (shell, cx) = cx.add_window_view(|_, cx| {
             let list = cx.new(|_| List {
                 rows,
                 scroll: UniformListScrollHandle::new(),
@@ -335,11 +335,9 @@ mod tests {
     fn frames_until_still(when: &str, cx: &mut VisualTestContext) {
         const FRAME: Duration = Duration::from_millis(8);
         for _ in 0..1000 {
-            let ran = cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.executor().advance_clock(FRAME);
-            cx.run_until_parked_with_frame();
+            let asked = crate::components::testing::frame(FRAME, cx);
             in_step(when, cx);
-            if ran == 0 {
+            if !asked {
                 return;
             }
         }

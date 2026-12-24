@@ -357,8 +357,8 @@ mod tests {
         cx: &mut TestAppContext,
         on: Rc<Cell<bool>>,
         refused: Rc<Cell<bool>>,
-    ) -> &mut gpui::VisualTestContext {
-        let (_, ref mut cx) = stage(cx, move |_, _| {
+    ) -> gpui::VisualTestContext {
+        let (_, cx) = stage(cx, move |_, _| {
             let (on, refused) = (on.clone(), refused.clone());
             vec![
                 (
@@ -387,7 +387,7 @@ mod tests {
     #[gpui::test]
     fn a_click_flips_the_value_and_the_switch_reports_it(cx: &mut TestAppContext) {
         let on = Rc::new(Cell::new(false));
-        let cx = toggles(cx, on.clone(), Rc::default());
+        let cx = &mut toggles(cx, on.clone(), Rc::default());
         let (_, fade) = node(cx, "fade on pause");
         assert_eq!(fade["role"], "Switch");
         assert_eq!(fade["toggled"], "False");
@@ -402,7 +402,7 @@ mod tests {
     #[gpui::test]
     fn the_keyboard_flips_a_focused_toggle(cx: &mut TestAppContext) {
         let on = Rc::new(Cell::new(false));
-        let cx = toggles(cx, on.clone(), Rc::default());
+        let cx = &mut toggles(cx, on.clone(), Rc::default());
         cx.update(|window, cx| window.focus_next(cx));
         press(cx, "space");
         assert!(on.get(), "space did not reach the toggle");
@@ -411,7 +411,7 @@ mod tests {
     #[gpui::test]
     fn a_screen_reader_s_click_flips_it(cx: &mut TestAppContext) {
         let on = Rc::new(Cell::new(false));
-        let cx = toggles(cx, on.clone(), Rc::default());
+        let cx = &mut toggles(cx, on.clone(), Rc::default());
         act(cx, "fade on pause", Action::Click);
         assert!(on.get());
     }
@@ -419,7 +419,7 @@ mod tests {
     #[gpui::test]
     fn a_disabled_toggle_refuses_input_and_says_so(cx: &mut TestAppContext) {
         let refused = Rc::new(Cell::new(false));
-        let cx = toggles(cx, Rc::default(), refused.clone());
+        let cx = &mut toggles(cx, Rc::default(), refused.clone());
         click(cx, "locked");
         act(cx, "locked", Action::Click);
         assert!(!refused.get(), "a disabled toggle changed");
@@ -428,7 +428,7 @@ mod tests {
 
     #[gpui::test]
     fn an_icon_toggle_is_a_switch_named_by_its_text(cx: &mut TestAppContext) {
-        let cx = toggles(cx, Rc::default(), Rc::default());
+        let cx = &mut toggles(cx, Rc::default(), Rc::default());
         let (_, group) = node(cx, "group by album");
         assert_eq!(group["toggled"], "True");
     }

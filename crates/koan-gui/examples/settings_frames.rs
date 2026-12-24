@@ -15,7 +15,6 @@ use koan_gui::{app, theme};
 use koan_kit::app::*;
 use koan_runtime::KoanEngine;
 // A tool outside the app: GPUI's headless harness and input, driven directly.
-use koan_kit::raw::TestBackgroundExecutorExt as _;
 use koan_kit::raw::{
     PlatformInput, ScrollDelta, ScrollEvent, ScrollSource, TestAppContext, TouchPhase, point, px,
     size,

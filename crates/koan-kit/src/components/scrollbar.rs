@@ -660,7 +660,7 @@ mod tests {
 
     fn page(rows: usize, cx: &mut TestAppContext) -> (Entity<Page>, VisualTestContext) {
         cx.update(crate::theme::init);
-        let (page, mut cx) = cx.add_window_view(|_, _| Page {
+        let (page, cx) = cx.add_window_view(|_, _| Page {
             ground: Animated::new(),
             scroll: ScrollHandle::new(),
             rows,
@@ -788,7 +788,7 @@ mod tests {
             touch(TouchPhase::Ended, at, cx);
             assert_eq!(page.read_with(cx, |p, _| p.pressed.get()), taps);
             assert_eq!(offset(&page, cx), before);
-            cx.executor().advance_clock(LINGER * 2);
+            cx.advance_clock(LINGER * 2);
             cx.run_until_parked_with_frame();
         }
     }
@@ -804,10 +804,9 @@ mod tests {
         let before = offset(&page, cx);
         let max = page.read_with(cx, |p, _| p.scroll.max_offset().y);
         // Late in the linger: the touch keeps it for the hold.
-        cx.executor()
-            .advance_clock(LINGER - Duration::from_millis(100));
+        cx.advance_clock(LINGER - Duration::from_millis(100));
         touch(TouchPhase::Started, at, cx);
-        cx.executor().advance_clock(Duration::from_millis(600));
+        cx.advance_clock(Duration::from_millis(600));
         cx.run_until_parked_with_frame();
         assert_eq!(offset(&page, cx), before, "taken where it is");
         let foot = point(at.x, bounds.bottom() + px(40.0));
@@ -816,11 +815,11 @@ mod tests {
         touch(TouchPhase::Ended, foot, cx);
         assert_eq!(page.read_with(cx, |p, _| p.pressed.get()), 0);
 
-        cx.executor().advance_clock(LINGER * 2);
+        cx.advance_clock(LINGER * 2);
         cx.run_until_parked_with_frame();
         let at = point(at.x, bounds.bottom() - px(20.0));
         touch(TouchPhase::Started, at, cx);
-        cx.executor().advance_clock(Duration::from_millis(600));
+        cx.advance_clock(Duration::from_millis(600));
         cx.run_until_parked_with_frame();
         touch(TouchPhase::Moved, point(at.x, bounds.top()), cx);
         assert_eq!(offset(&page, cx), max, "faded, it takes nothing");
@@ -836,7 +835,7 @@ mod tests {
         let bounds = cx.debug_bounds("page").expect("drawn");
         let at = point(bounds.right() - px(20.0), bounds.top() + px(25.0));
         touch(TouchPhase::Started, at, cx);
-        cx.executor().advance_clock(Duration::from_millis(600));
+        cx.advance_clock(Duration::from_millis(600));
         cx.run_until_parked_with_frame();
         let foot = point(at.x, bounds.bottom());
         touch(TouchPhase::Moved, foot, cx);

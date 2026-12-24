@@ -103,5 +103,6 @@ fn a_toggle_turned_by_a_click_draws_its_tick_in(cx: &mut TestAppContext) {
     let cx: &mut VisualTestContext = cx;
     cx.run_until_parked_with_frame();
     cx.simulate_click(point(px(10.), px(50.)), Modifiers::default());
+    cx.run_frame();
     assert!(shaders(cx) > 0, "the tick did not draw itself in");
 }

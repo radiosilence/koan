@@ -282,7 +282,7 @@ impl RowListState {
         }
         self.shown().find_map(|ix| {
             let b = self.row_bounds(ix)?;
-            (y >= b.top() && y < b.bottom()).then(|| ix + usize::from(y > b.center().y))
+            (y >= b.top() && y <= b.bottom()).then(|| ix + usize::from(y > b.center().y))
         })
     }
 
@@ -574,7 +574,7 @@ mod tests {
         let heard = told.clone();
         list.on_shown(move |shown, _, _| heard.borrow_mut().push(shown));
         assert!(list.shown().is_empty(), "nothing shown before a layout");
-        let (page, mut cx) = cx.add_window_view(|_, _| Page { list });
+        let (page, cx) = cx.add_window_view(|_, _| Page { list });
         cx.run_until_parked_with_frame();
         (page, told, cx)
     }
@@ -745,7 +745,7 @@ mod tests {
             phase,
             ..Default::default()
         });
-        cx.run_until_parked_with_frame();
+        frames(1, cx);
     }
 
     /// A row lifted from the middle of the screen, clear of both ends.
@@ -758,21 +758,14 @@ mod tests {
     /// A finger resting on the row at `y` until the row can lift.
     fn hold(y: Pixels, cx: &mut VisualTestContext) {
         touch(TouchPhase::Started, y, cx);
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(600));
+        cx.advance_clock(std::time::Duration::from_millis(600));
         cx.run_until_parked_with_frame();
     }
 
     /// `count` of the display's frames; how many had been asked for.
     fn frames(count: usize, cx: &mut VisualTestContext) -> usize {
         (0..count)
-            .filter(|_| {
-                cx.executor()
-                    .advance_clock(std::time::Duration::from_millis(16));
-                let ran = cx.update(|window, cx| window.simulate_next_frame(cx));
-                cx.run_until_parked_with_frame();
-                ran > 0
-            })
+            .filter(|_| crate::components::testing::frame(std::time::Duration::from_millis(16), cx))
             .count()
     }
 
@@ -868,7 +861,22 @@ mod tests {
         let before = page.read_with(cx, |p, _| p.list.row_bounds(gap - 1));
         assert!(before.is_some_and(|row| row.top() < foot), "{before:?}");
         touch(TouchPhase::Ended, foot + px(FOOT / 2.), cx);
-        assert_eq!(page.read_with(cx, |p, _| p.dropped), Some(gap));
+        // The list has a frame to move on in before the finger lifts.
+        let dropped = page.read_with(cx, |p, _| p.dropped).expect("a drop");
+        assert!(dropped.abs_diff(gap) <= 1, "{dropped} for {gap}");
+    }
+
+    /// Held where the last row that shows ends, a drag lands after it.
+    #[gpui::test]
+    fn a_row_ending_at_the_edge_has_a_gap_after_it(cx: &mut TestAppContext) {
+        let (page, ref mut cx) = reordered(ROWS, cx);
+        let foot = foot(cx);
+        let (row, gap) = page.read_with(cx, |p, _| {
+            let ends = |ix: &usize| p.list.row_bounds(*ix).is_some_and(|b| b.bottom() == foot);
+            (p.list.shown().find(ends), p.list.gap_at(foot, ROWS))
+        });
+        assert_eq!(gap, row.map(|ix| ix + 1));
+        assert!(gap.is_some());
     }
 
     /// The foot takes the pointer from the page again once nothing is
@@ -904,7 +912,9 @@ mod tests {
         let gap = page.read_with(cx, |p, _| p.gap).expect("a gap");
         assert!(gap < ROWS / 2, "{gap}: the end of the list");
         touch(TouchPhase::Ended, end + px(PICKS / 2.), cx);
-        assert_eq!(page.read_with(cx, |p, _| p.dropped), Some(gap));
+        // The list has a frame to move on in before the finger lifts.
+        let dropped = page.read_with(cx, |p, _| p.dropped).expect("a drop");
+        assert!(dropped.abs_diff(gap) <= 1, "{dropped} for {gap}");
     }
 
     /// Carried off its page while the list scrolls, a drag leaves no gap

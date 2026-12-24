@@ -468,7 +468,8 @@ fn swipe_back(
     let mut start = 0;
     for step in 0..25 {
         cx.advance_clock(Duration::from_millis(8));
-        let frames = cx.update_window(window, |_, window, cx| window.simulate_next_frame(cx))?;
+        let frames =
+            cx.update_window(window, |_, window, cx| window.run_next_frame_callbacks(cx))?;
         if step < 4 {
             start += frames;
         } else {
@@ -624,7 +625,7 @@ fn carry_row(
     for _ in 0..90 {
         cx.advance_clock(FRAME);
         cx.update_window(window, |_, window, cx| {
-            asked += usize::from(window.simulate_next_frame(cx) > 0);
+            asked += usize::from(window.run_next_frame_callbacks(cx) > 0);
         })?;
         cx.run_until_parked_with_frame();
     }
@@ -682,7 +683,7 @@ fn pull(
                     cx,
                 );
             }
-            window.simulate_next_frame(cx);
+            window.run_next_frame_callbacks(cx);
         })?;
         cx.run_until_parked_with_frame();
         let main = began.elapsed();
@@ -758,7 +759,7 @@ fn swipe_close(
     let frame = |cx: &mut TestAppContext| -> Result<_, Box<dyn Error>> {
         std::thread::sleep(FRAME);
         cx.advance_clock(FRAME);
-        cx.update_window(window, |_, window, cx| window.simulate_next_frame(cx))?;
+        cx.update_window(window, |_, window, cx| window.run_next_frame_callbacks(cx))?;
         cx.run_until_parked_with_frame();
         let open = cx.update(|cx| shell.read(cx).now_playing_open());
         Ok((open, koan_kit::rgba(cx.capture_screenshot(window)?)))

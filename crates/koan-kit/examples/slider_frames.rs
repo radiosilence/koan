@@ -16,7 +16,6 @@ use koan_kit::components::Slider;
 use koan_kit::storybook::Storybook;
 use koan_kit::theme;
 // A measuring tool outside the app: GPUI's headless harness and input, driven directly.
-use koan_kit::raw::TestBackgroundExecutorExt as _;
 use koan_kit::raw::{PlatformInput, StyleRefinement, TestAppContext, point, px, size};
 
 const WIDTH: f32 = 1180.0;

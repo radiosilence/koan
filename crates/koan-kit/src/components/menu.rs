@@ -1463,8 +1463,7 @@ mod tests {
         };
         let at = page.origin + point(px(20.), px(20.));
         cx.simulate_event(touch(1, TouchPhase::Started, at));
-        cx.executor()
-            .advance_clock(std::time::Duration::from_secs(1));
+        cx.advance_clock(std::time::Duration::from_secs(1));
         cx.run_until_parked_with_frame();
         cx.simulate_event(touch(1, TouchPhase::Ended, at));
         cx.run_until_parked_with_frame();
@@ -1540,8 +1539,7 @@ mod tests {
             ..Default::default()
         };
         cx.simulate_event(touch(TouchPhase::Started, at));
-        cx.executor()
-            .advance_clock(std::time::Duration::from_secs(1));
+        cx.advance_clock(std::time::Duration::from_secs(1));
         cx.run_until_parked_with_frame();
         assert!(
             cx.debug_bounds("menu: play").is_some(),
@@ -1634,7 +1632,7 @@ mod tests {
         cx.update(|cx| {
             crate::theme::init(cx);
         });
-        let window = cx.add_empty_window();
+        let mut window = cx.add_empty_window();
         let menu = window
             .update(|window, cx| Menu::build(window, cx, |menu, _, _| rows(menu, &["mac", "tv"])));
         window.update(|_, cx| {
