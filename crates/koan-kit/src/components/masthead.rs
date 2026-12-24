@@ -909,7 +909,7 @@ mod tests {
         // A header alone, and one with a photo over it, taller than the room.
         for stood in [200.0, 400.0] {
             let dark = Rc::default();
-            let (page, cx) = cx.add_window_view(|window, cx| {
+            let (_, cx) = cx.add_window_view(|window, cx| {
                 crate::theme::pin_appearance(Some(true), window, cx);
                 Late {
                     picture: plain(230),
@@ -918,19 +918,21 @@ mod tests {
                     dark: Rc::clone(&dark),
                 }
             });
-            let mut after = |wait: Duration| {
+            // It asks for each frame itself, until it is open.
+            let after = |wait: Duration, cx: &mut VisualTestContext| {
                 cx.executor().advance_clock(wait);
-                page.update(cx, |_, cx| cx.notify());
+                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+                assert_eq!(asked > 0, wait < Motion::EMERGE);
                 cx.run_until_parked();
                 f32::from(cx.debug_bounds("page").unwrap().size.height)
             };
-            assert_eq!(after(Duration::ZERO), stood);
-            let half = after(Motion::SETTLE / 2);
+            assert_eq!(after(Duration::ZERO, cx), stood);
+            let half = after(Motion::SETTLE / 2, cx);
             assert!((half - (stood + 300.0) / 2.0).abs() < 1.0, "{half}");
             // Its picture is here, and comes up all the same.
             assert_eq!(*dark.borrow(), Some(true));
-            assert_eq!(after(Motion::SETTLE / 2), 300.0);
-            assert_eq!(after(Motion::EMERGE), 300.0);
+            assert_eq!(after(Motion::SETTLE / 2, cx), 300.0);
+            assert_eq!(after(Motion::EMERGE, cx), 300.0);
             assert_eq!(*dark.borrow(), Some(false));
         }
     }
