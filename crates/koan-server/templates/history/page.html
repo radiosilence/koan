@@ -1,11 +1,17 @@
 {#- The account's plays, grouped by day, each with a box to pick it, and what is done with those picked. -#}
 {% extends "frame.html" %}
 {% block main %}
-{% filter kit::wrap(self.picked()) %}
+  {% filter kit::wrap(self.picked()) %}
 <div class="flex flex-wrap items-baseline justify-between gap-2">
 <h1>History</h1>{{ self.bar() }}</div>
 {%- if plays.is_empty() && at.page == 0 %}
-{{ kit::Empty::new("Nothing played yet.").detail("What you play here, in the kōan apps or in a Subsonic app signed in as you, is listed by day.").icon(crate::icon::HISTORY) }}
+{{
+    kit::Empty::new("Nothing played yet.")
+        .detail(
+            "What you play here, in the kōan apps or in a Subsonic app signed in as you, is listed by day.",
+        )
+        .icon(crate::icon::HISTORY)
+}}
 {%- else %}
 <ol class="tracks" data-context="one">
 {%- for (day, row) in plays %}
@@ -14,10 +20,10 @@
 </ol>
 {%- endif %}
 {% endfilter %}
-{%- if at.page > 0 || more %}
-<p class="mt-5 flex gap-4">
-{%- if at.page > 0 %}<a{{ at.page(at.page - 1).link() }}>Newer</a>{% endif -%}
-{%- if more %}<a{{ at.page(at.page + 1).link() }}>Earlier</a>{% endif -%}
-</p>
-{%- endif %}
+  {%- if at.page > 0 || more %}
+    <p class="mt-5 flex gap-4">
+      {%- if at.page > 0 %}<a{{ at.page(at.page - 1).link() }}>Newer</a>{% endif -%}
+      {%- if more %}<a{{ at.page(at.page + 1).link() }}>Earlier</a>{% endif -%}
+    </p>
+  {%- endif %}
 {% endblock %}

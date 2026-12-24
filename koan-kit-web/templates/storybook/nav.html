@@ -1,26 +1,31 @@
 {#- The navigation: every page under its group, and what is on the page shown. -#}
 {% macro nav(groups) %}
-<div class="grid gap-6">
-  {%- for group in groups.iter() %}
-  <div>
-    <h3 class="m-0 mb-1.5 text-fine">{{ group.name }}</h3>
-    <ul class="m-0 grid list-none p-0 text-meta">
-      {%- for page in group.pages.iter() %}
-      <li>
-        <a href="{{ page.href }}"{% if page.sections.is_some() %} aria-current="page"{% endif %} class="block border-l-2 py-1 pl-3 hover:no-underline {% if page.sections.is_some() %}border-brand text-strong{% else %}border-rule text-muted hover:border-muted hover:text-ink{% endif %}">{{ page.title }}</a>
-        {%- if let Some(sections) = page.sections %}
-        {%- if sections.len() > 1 %}
-        <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
-          {%- for (label, to) in sections.iter() %}
-          <li><a href="#{{ to }}" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">{{ label }}</a></li>
+  <div class="grid gap-6">
+    {%- for group in groups.iter() %}
+      <div>
+        <h3 class="m-0 mb-1.5 text-fine">{{ group.name }}</h3>
+        <ul class="m-0 grid list-none p-0 text-meta">
+          {%- for page in group.pages.iter() %}
+            <li>
+              <a
+                href="{{ page.href }}"{% if page.sections.is_some() %} aria-current="page"{% endif %}
+                class="block border-l-2 py-1 pl-3 hover:no-underline {% if page.sections.is_some() %}border-brand text-strong{% else %}border-rule text-muted hover:border-muted hover:text-ink{% endif %}"
+              >
+                {{ page.title }}
+              </a>
+              {%- if let Some(sections) = page.sections %}
+                {%- if sections.len() > 1 %}
+                  <ul class="m-0 grid list-none border-l-2 border-rule p-0 pb-1">
+                    {%- for (label, to) in sections.iter() %}
+                      <li><a href="#{{ to }}" class="block py-0.5 pl-7 text-muted hover:text-ink hover:no-underline">{{ label }}</a></li>
+                    {%- endfor %}
+                  </ul>
+                {%- endif %}
+              {%- endif %}
+            </li>
           {%- endfor %}
         </ul>
-        {%- endif %}
-        {%- endif %}
-      </li>
-      {%- endfor %}
-    </ul>
+      </div>
+    {%- endfor %}
   </div>
-  {%- endfor %}
-</div>
 {% endmacro %}

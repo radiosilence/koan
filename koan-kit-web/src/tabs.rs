@@ -186,6 +186,7 @@ component!(Tab);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
     use crate::icon;
 
     #[test]
@@ -193,7 +194,7 @@ mod tests {
         let html = Tabs::new("pages")
             .scrolls()
             .tab(Tab::new("search", "/"))
-            .to_string();
+            .flat();
         assert!(html.starts_with("<nav class=\"tabs scrolls\""), "{html}");
     }
 
@@ -209,7 +210,7 @@ mod tests {
                         .post("/search/2/close"),
                 ),
             )
-            .to_string();
+            .flat();
         assert!(
             html.starts_with("<nav class=\"tabs\" aria-label=\"searches\">"),
             "{html}"
@@ -223,12 +224,12 @@ mod tests {
 
     #[test]
     fn a_tab_can_be_set_in_italic() {
-        let stale = Tab::new("Burial", "/search/1").italic().to_string();
+        let stale = Tab::new("Burial", "/search/1").italic().flat();
         assert!(stale.starts_with("<span class=\"tab italic\">"), "{stale}");
         let both = Tab::new("Phace", "/search/2")
             .tone(Tone::Bad)
             .italic()
-            .to_string();
+            .flat();
         assert!(
             both.starts_with("<span class=\"tab bad italic\">"),
             "a slant goes with a tone: {both}"
@@ -242,26 +243,26 @@ mod tests {
 
     #[test]
     fn a_tab_says_it_is_working_and_takes_a_tone() {
-        let html = Tab::new("Burial", "/search/1").busy(true).to_string();
+        let html = Tab::new("Burial", "/search/1").busy(true).flat();
         assert!(
             html.starts_with("<span class=\"tab\" aria-busy=\"true\">"),
             "{html}"
         );
         assert!(html.contains("class=\"spinner\""), "{html}");
-        let failed = Tab::new("Phace", "/search/2").tone(Tone::Bad).to_string();
+        let failed = Tab::new("Phace", "/search/2").tone(Tone::Bad).flat();
         assert!(failed.starts_with("<span class=\"tab bad\">"), "{failed}");
         assert!(!failed.contains("spinner"), "{failed}");
         assert!(
             Tab::new("Phace", "/")
                 .tone(Tone::Wait)
-                .to_string()
+                .flat()
                 .starts_with("<span class=\"tab wait\">"),
             "Wait is a tone like the others, not a way to say none"
         );
         assert!(
             Tab::new("Phace", "/")
                 .tone(None)
-                .to_string()
+                .flat()
                 .starts_with("<span class=\"tab\">"),
             "None is no tone"
         );

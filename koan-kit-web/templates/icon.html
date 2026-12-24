@@ -1,8 +1,8 @@
 {#- A glyph of the set on its 24-unit grid, its stroke set by the size it is drawn at: decoration, or named. -#}
 <svg class="icon{{ attrs.classes() }}" width="{{ px }}" height="{{ px }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{{ self.stroke() }}" stroke-linecap="square" stroke-linejoin="miter"
 {%- if let Some(label) = label.present() %} role="img" aria-label="{{ label }}"{% else %} aria-hidden="true"{% endif %}{% if let Some(motion) = self.motion() %} data-motion="{{ motion }}"{% endif %}{{ attrs }}>
-{%- for strokes in self.parts() %}<path d="{{ strokes }}"{% if self.motion() == Some("tick") %} pathLength="1"{% endif %}/>{% endfor -%}
-{%- if !glyph.fills.is_empty() %}<path d="{{ glyph.fills }}" fill="currentColor" stroke="none"/>{% endif -%}
-{#- The line a drop lands on, out of sight but while it moves. -#}
-{%- if self.motion() == Some("drop") %}<path d="M3 25h18" opacity="0"/>{% endif -%}
+  {%- for strokes in self.parts() %}<path d="{{ strokes }}"{% if self.motion() == Some("tick") %} pathLength="1"{% endif %}/>{% endfor -%}
+  {%- if !glyph.fills.is_empty() %}<path d="{{ glyph.fills }}" fill="currentColor" stroke="none"/>{% endif -%}
+  {#- The line a drop lands on, out of sight but while it moves. -#}
+  {%- if self.motion() == Some("drop") %}<path d="M3 25h18" opacity="0"/>{% endif -%}
 </svg>

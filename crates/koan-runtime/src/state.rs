@@ -586,7 +586,7 @@ mod tests {
         let wakes = Arc::new(Wakes(std::sync::atomic::AtomicUsize::new(0)));
         let waker = std::task::Waker::from(wakes.clone());
         let mut cx = std::task::Context::from_waker(&waker);
-        let mut next = Box::pin(stream.next());
+        let mut next = std::pin::pin!(stream.next());
         assert!(next.as_mut().poll(&mut cx).is_pending());
         for version in 1..=50 {
             state.publish(StateSlice::Library { version });

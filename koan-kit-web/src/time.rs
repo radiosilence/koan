@@ -306,6 +306,7 @@ impl Utc {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
 
     #[test]
     fn utc_is_read_from_the_day_count() {
@@ -318,7 +319,7 @@ mod tests {
 
     #[test]
     fn a_time_falls_back_to_utc_and_is_rewritten_from_its_own_data() {
-        let html = Time::seconds(1_795_791_315).to_string();
+        let html = Time::seconds(1_795_791_315).flat();
         assert!(
             html.starts_with("<time datetime=\"2026-11-27T14:55:15Z\" data-at=\"1795791315000\""),
             "{html}"
@@ -326,7 +327,7 @@ mod tests {
         assert!(html.ends_with(">2026-11-27 14:55 UTC</time>"), "{html}");
         assert!(html.contains("data-time=\"moment\""), "{html}");
         assert!(!html.contains("data-init"), "it carries no script: {html}");
-        let clock = Time::millis(1_795_791_315_000).clock().to_string();
+        let clock = Time::millis(1_795_791_315_000).clock().flat();
         assert!(clock.ends_with(">14:55:15</time>"), "{clock}");
         assert!(clock.contains("data-time=\"clock\""), "{clock}");
     }
@@ -409,7 +410,7 @@ mod tests {
     #[test]
     fn every_time_shares_one_localiser() {
         assert_eq!(
-            Time::millis(0).relative().to_string(),
+            Time::millis(0).relative().flat(),
             "<time datetime=\"1970-01-01T00:00:00Z\" data-at=\"0\" data-time=\"relative\">1970-01-01 00:00 UTC</time>",
         );
         assert_eq!(LOCALISE.matches("setInterval").count(), 1);

@@ -1,9 +1,17 @@
 {#- What is kept of another server's tracks, and what the library holds. -#}
 <div id="counts">
-{%- if let Some(d) = downloads %}
-<h3>Downloads</h3><p class="mt-0 mb-3.5 text-muted">{{ d.used }}{% if let Some(limit) = d.limit %} of {{ limit }}{% endif %}, {{ d.tracks }} tracks from the server this one syncs from.</p>
-{%- endif %}
-{%- if let Some(l) = library %}
-<h3>Library</h3><p class="mt-0 mb-3.5 text-muted">{{ l.total_tracks }} tracks, {{ l.total_albums }} records, {{ l.total_artists }} artists.{% if let Some(scan) = scan %} Last scan {{ scan.outcome }} {{ scan.finished }}, taking {{ scan.took }}.{% endif %}</p>
-{%- endif %}
+  {%- if let Some(d) = downloads %}
+    <h3>Downloads</h3>
+    <p class="mt-0 mb-3.5 text-muted">
+      {{ d.used }}{% if let Some(limit) = d.limit %} of {{ limit }}{% endif %}, {{ d.tracks }} tracks from the server this one syncs from.
+    </p>
+  {%- endif %}
+  {%- if let Some(l) = library %}
+    <h3>Library</h3>
+    <p class="mt-0 mb-3.5 text-muted">
+      {{ l.total_tracks }} tracks, {{ l.total_albums }} records, {{ l.total_artists }} artists.{% if let Some(scan) = scan %} Last scan {{ scan.outcome }}
+        {{ scan.finished }}, taking {{ scan.took }}.
+      {% endif %}
+    </p>
+  {%- endif %}
 </div>
