@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use gpui::*;
 
+use super::insets::{bar_past_page, report_past_masthead};
 use super::{Animated, Ease, Repeat, SHADED, ShaderProgram};
 use crate::theme::tokens::Motion;
 use crate::theme::{HIT, Look};
@@ -117,6 +118,7 @@ pub struct Scrollbar<S: ScrollSource> {
     source: S,
     under_bar: bool,
     under_foot: bool,
+    masthead: bool,
 }
 
 impl<S: ScrollSource> Scrollbar<S> {
@@ -126,6 +128,7 @@ impl<S: ScrollSource> Scrollbar<S> {
             source: source.clone(),
             under_bar: false,
             under_foot: false,
+            masthead: false,
         }
     }
 
@@ -134,6 +137,14 @@ impl<S: ScrollSource> Scrollbar<S> {
     pub fn under_bar(mut self) -> Self {
         self.under_bar = true;
         self.under_foot = true;
+        self
+    }
+
+    /// Whether the content `under_bar` is headed by a `Masthead`, which a
+    /// virtualised list does not lay out once it is scrolled past: the bar
+    /// keeps the ground it covered it with.
+    pub fn headed(mut self, masthead: bool) -> Self {
+        self.masthead = masthead;
         self
     }
 
@@ -260,7 +271,13 @@ impl<S: ScrollSource> Element for Scrollbar<S> {
         let content = bounds.size.height + max;
         // Content passing under what is drawn over the page frosts it.
         if self.under_bar || self.under_foot {
-            super::report_scroll_edges(
+            let headed = self.masthead && !bar_past_page(bounds.size.width, window, cx);
+            let report = if headed {
+                report_past_masthead
+            } else {
+                super::report_scroll_edges
+            };
+            report(
                 self.under_bar && offset > px(0.5),
                 self.under_foot && offset < max - px(0.5),
                 window,

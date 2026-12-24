@@ -12,7 +12,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Bounds, Corners, Element, ElementId, Global, GlobalElementId, ImageId,
+    AnyElement, App, Bounds, Corners, Element, ElementId, Global, GlobalElementId,
     InspectorElementId, InteractiveElement, IntoElement, LayoutId, ParentElement, Pixels,
     RenderOnce, Styled, Window, WindowId, canvas, div, fill, linear_color_stop, linear_gradient,
     px,
@@ -73,7 +73,6 @@ struct PageInsets {
 /// leading end and its trailing one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct UnderBar {
-    pub(super) image: ImageId,
     /// Whether the picture is dark there, which the bar's shade suits.
     pub(super) behind: [bool; 2],
     /// Whether the buttons are drawn as on a dark one: not yet as `behind`
@@ -84,21 +83,25 @@ pub(super) struct UnderBar {
     pub(super) rising: bool,
 }
 
+/// A page's masthead, as the bar stands over it: the picture on it, once there
+/// is one and until the page is scrolled past it.
+type Head = Option<UnderBar>;
+
 /// How a page lies under the bar and the foot of the shell it is in: whether
 /// its content runs under each, and what its bar is drawn by.
 struct PageEdges {
     under: (bool, bool),
-    /// The picture the bar stands on (`picture_under_bar`).
-    picture: Option<UnderBar>,
-    /// How far the bar has covered that picture: from 0, clear over it, to 1
+    /// The masthead of a page that has one (`masthead_under_bar`).
+    head: Option<Head>,
+    /// How far the bar has covered that masthead: from 0, clear over it, to 1
     /// as its foot reaches the bar's. Read as the bar paints, so it is where
     /// the page is in the same frame.
     covered: f32,
-    /// A picture under the bar of the page as it is laid out, and how far that
-    /// is covered, for the page's scroll to report.
-    found: Option<(UnderBar, f32)>,
+    /// The masthead under the bar of the page as it is laid out, and how far
+    /// that is covered, for the page's scroll to report.
+    found: Option<(Head, f32)>,
     /// The last report this frame, applied once it is drawn.
-    reported: Option<(bool, bool, Option<UnderBar>)>,
+    reported: Option<(bool, bool, Option<Head>)>,
     /// The bar's shade over a picture (`BAR_SHADE`).
     shade: Animated,
     bar: Animated,
@@ -108,7 +111,7 @@ impl Default for PageEdges {
     fn default() -> Self {
         let edges = Self {
             under: (false, false),
-            picture: None,
+            head: None,
             covered: 0.0,
             found: None,
             reported: None,
@@ -130,6 +133,8 @@ struct Edges {
     bar_width: Pixels,
     /// The page in front, hashed (`page_shown`).
     front: u64,
+    /// It has just come to the front.
+    arriving: bool,
     /// The page being drawn where that is the one under (`PageBehind`).
     behind: Option<u64>,
     pages: HashMap<u64, PageEdges>,
@@ -147,6 +152,7 @@ impl Default for Edges {
             insets: PageInsets::default(),
             bar_width: Pixels::ZERO,
             front: 0,
+            arriving: false,
             behind: None,
             pages: HashMap::new(),
             under_foot: false,
@@ -343,30 +349,32 @@ pub fn keep_clear<S: ScrollSource>(spot: &CursorSpot, source: &S) -> impl IntoEl
     .size_full()
 }
 
-/// Says that a picture lies under the bar, `covered` so far by it: what a
-/// page's picture finds as it is laid out, before the page's scroll reports its
-/// edges. The bar is clear over it but for a shade, gaining its ground as it
-/// covers it, and what is on the bar is drawn to be read on it (`OnPicture`).
-pub(super) fn picture_under_bar(picture: UnderBar, covered: f32, window: &Window, cx: &mut App) {
-    page_mut(window, cx).found = Some((picture, covered));
+/// Says that a masthead lies under the bar, `covered` so far by it: what it
+/// finds as it is laid out, before the page's scroll reports its edges. The bar
+/// is clear over its picture but for a shade, gaining its ground as it covers
+/// it, and what is on the bar is drawn to be read on it (`OnPicture`).
+pub(super) fn masthead_under_bar(head: Head, covered: f32, window: &Window, cx: &mut App) {
+    page_mut(window, cx).found = Some((head, covered));
 }
 
-/// How wide the window's bar is: more than its page, with a panel beside it.
-pub(super) fn bar_width(window: &Window, cx: &mut App) -> Pixels {
-    edges_mut(window, cx).bar_width
+/// Whether the bar is wider than a page this `wide`: a panel beside the page
+/// has some of the bar over it, which is then frosted as over any other.
+pub(super) fn bar_past_page(wide: Pixels, window: &Window, cx: &mut App) -> bool {
+    edges_mut(window, cx).bar_width > wide + px(1.0)
 }
 
 /// The picture under the bar, where there is one.
 pub(super) fn bar_on_picture(window: &Window, cx: &App) -> Option<UnderBar> {
     let edges = cx.try_global::<WindowEdges>()?;
     let edges = edges.by_window.get(&window.window_handle().window_id())?;
-    edges.pages.get(&edges.drawing())?.picture
+    edges.pages.get(&edges.drawing())?.head?
 }
 
-/// How far the bar has covered that picture.
+/// How far the bar has covered the page's masthead, where it has one.
 #[cfg(test)]
-pub(super) fn bar_covered(window: &Window, cx: &mut App) -> f32 {
-    page_mut(window, cx).covered
+pub(super) fn bar_covered(window: &Window, cx: &mut App) -> Option<f32> {
+    let page = page_mut(window, cx);
+    page.head.map(|_| page.covered)
 }
 
 /// Tells the window's frost whether the page's content now runs under its
@@ -374,25 +382,37 @@ pub(super) fn bar_covered(window: &Window, cx: &mut App) -> f32 {
 /// is laid out. A change fades the frost in or out on the GPU, with no
 /// frame drawn.
 pub fn report_scroll_edges(under_bar: bool, under_foot: bool, window: &mut Window, cx: &mut App) {
-    let look = Look::of(window, cx);
+    let found = page_mut(window, cx).found.take();
+    report(under_bar, under_foot, found, window, cx);
+}
+
+/// `report_scroll_edges` for a page headed by a masthead, which says where it
+/// lies for as long as it is laid out: a list lays out only what is near.
+/// Scrolled past, the bar keeps the ground it covered it with.
+pub(super) fn report_past_masthead(
+    under_bar: bool,
+    under_foot: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let opaque = Look::of(window, cx).opaque;
+    let found = page_mut(window, cx).found.take();
+    let found = found.or((under_bar && !opaque).then_some((None, 1.0)));
+    report(under_bar, under_foot, found, window, cx);
+}
+
+fn report(
+    under_bar: bool,
+    under_foot: bool,
+    found: Option<(Head, f32)>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let page = edges_mut(window, cx).drawing();
     let edges = page_mut(window, cx);
-    let (picture, covered) = match (edges.found.take(), edges.picture) {
-        (Some((picture, covered)), _) => (Some(picture), covered),
-        // Scrolled past, and no longer laid out.
-        (None, Some(picture)) if under_bar && !look.opaque => {
-            let picture = UnderBar {
-                buttons: [look.dark; 2],
-                rising: false,
-                ..picture
-            };
-            (Some(picture), 1.0)
-        }
-        _ => (None, 0.0),
-    };
-    edges.covered = covered;
-    let under_bar = under_bar && picture.is_none();
-    let report = (under_bar, under_foot, picture);
+    let head = found.map(|(head, _)| head);
+    edges.covered = found.map_or(0.0, |(_, covered)| covered);
+    let report = (under_bar && head.is_none(), under_foot, head);
     if edges.reported.replace(report).is_some() {
         return;
     }
@@ -403,19 +423,19 @@ pub fn report_scroll_edges(under_bar: bool, under_foot: bool, window: &mut Windo
         let Some(edges) = window.pages.get_mut(&page) else {
             return;
         };
-        let Some((bar, foot, picture)) = edges.reported.take() else {
+        let Some((bar, foot, head)) = edges.reported.take() else {
             return;
         };
-        let stood = std::mem::replace(&mut edges.picture, picture);
+        let stood = std::mem::replace(&mut edges.head, head);
         let was = std::mem::replace(&mut edges.under, (bar, foot));
-        if stood != picture {
-            suit_shade(&edges.shade, stood, picture);
+        if stood != head {
+            suit_shade(&edges.shade, stood.flatten(), head.flatten());
         }
         if was.0 != bar {
             fade_frost(&edges.bar, bar);
         }
         let changed = window.suit_foot() || was.0 != bar;
-        if stood != picture || (!SHADED && changed) {
+        if stood != head || (!SHADED && changed) {
             cx.refresh_windows();
         }
     });
@@ -451,35 +471,33 @@ pub(super) fn fade_frost(animated: &Animated, on: bool) {
 
 /// Names the page the window shows, as its shell draws. When it is another
 /// page than last time the bar stands over it as it did when that was last
-/// drawn, in front or under (`PageBehind`); over one not drawn lately it is
-/// cleared, for the page's own scroll to report its edges as it is laid out.
+/// drawn, in front or under (`PageBehind`), or else as over the page before.
+/// The window is then drawn again with nothing from a cache: the page's own
+/// scroll reports its edges, and a page with none leaves the frost clear.
 pub fn page_shown(page: impl Hash, window: &mut Window, cx: &mut App) {
     let page = hashed(page);
     let edges = edges_mut(window, cx);
     if edges.front == page {
+        if std::mem::take(&mut edges.arriving) {
+            report(false, false, None, window, cx);
+        }
         return;
     }
     let was = std::mem::replace(&mut edges.front, page);
+    edges.arriving = true;
     edges.pages.retain(|kept, _| *kept == page || *kept == was);
-    if edges.pages.contains_key(&page) {
-        edges.suit_foot();
-    } else {
+    if !edges.pages.contains_key(&page) {
         // From where the last page left the bar's ground.
-        let under = (
-            edges.pages.get(&was).is_some_and(|was| was.under.0),
-            edges.under_foot,
-        );
+        let under = edges.pages.get(&was).is_some_and(|was| was.under.0);
         let new = PageEdges {
-            under,
+            under: (under, edges.under_foot),
             ..PageEdges::default()
         };
-        new.bar.hold(0, if under.0 { 1.0 } else { 0.0 });
+        new.bar.hold(0, if under { 1.0 } else { 0.0 });
         edges.pages.insert(page, new);
-        report_scroll_edges(false, false, window, cx);
     }
-    // A page drawn from a cached view would otherwise keep its last
-    // prepaint, and its scroll would never report its edges again.
-    window.refresh();
+    edges.suit_foot();
+    cx.defer(|cx| cx.refresh_windows());
 }
 
 fn hashed(page: impl Hash) -> u64 {
@@ -629,6 +647,8 @@ fn shade(position: vec2<f32>, size: vec2<f32>, time: f32, u: array<vec4<f32>, 20
 #[derive(Clone, Copy)]
 enum Edge {
     Bar,
+    /// What hangs under a bar's buttons, frosted whatever the bar stands on.
+    Notices,
     Foot,
 }
 
@@ -726,7 +746,9 @@ impl RenderOnce for BarNotices {
         div()
             .relative()
             .when(drawing_on(cx).is_some(), |d| {
-                d.child(OnPicture::off(Frost::bar()))
+                d.child(OnPicture::off(Frost {
+                    edge: Edge::Notices,
+                }))
             })
             .child(OnPicture::off(self.0))
     }
@@ -823,8 +845,11 @@ impl RenderOnce for Frost {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = Look::of(window, cx);
         let (animated, under) = match self.edge {
-            Edge::Bar => {
+            Edge::Bar | Edge::Notices => {
                 let page = page_mut(window, cx);
+                if page.head.is_some() && matches!(self.edge, Edge::Bar) {
+                    return over_masthead(window, cx).into_any_element();
+                }
                 (page.bar.clone(), page.under.0)
             }
             Edge::Foot => {
@@ -837,20 +862,14 @@ impl RenderOnce for Frost {
         // sets the transport apart from the page. The ground stays for less
         // transparency, and as the whole frost where nothing blurs.
         let tinted = !SHADED || look.opaque || matches!(self.edge, Edge::Foot);
-        if matches!(self.edge, Edge::Bar)
-            && drawing_on(cx).is_some()
-            && bar_on_picture(window, cx).is_some()
-        {
-            return over_picture(window, cx).into_any_element();
-        }
         frost(&animated, under, FROST_BLUR, tinted, &look).into_any_element()
     }
 }
 
-/// The ground of a bar over a picture: its shade, out past its foot, and in
-/// place of that, as the bar covers the picture, a blur under the page's own
-/// ground.
-fn over_picture(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+/// The ground of a bar over a masthead: its picture's shade, out past the
+/// bar's foot, and in place of that, as the bar covers it, a blur under the
+/// page's own ground.
+fn over_masthead(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let ground = |on, window: &mut Window, cx: &mut App| {
         drawn_on(on, window, cx, |window, cx| {
             Look::of(window, cx).palette.bg.hsla()
@@ -970,7 +989,7 @@ impl<E: Styled> KoanFrosted for E {}
 mod tests {
     use super::*;
     use core::prelude::v1::test;
-    use gpui::{Context, Render, TestAppContext};
+    use gpui::{AppContext as _, Context, Render, TestAppContext};
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -1006,7 +1025,6 @@ mod tests {
 
     fn stood(behind: [bool; 2]) -> UnderBar {
         UnderBar {
-            image: ImageId(0),
             behind,
             buttons: behind,
             rising: false,
@@ -1035,8 +1053,8 @@ mod tests {
         assert_eq!(going(), [(1.0, 0.0), (0.0, 0.0)]);
     }
 
-    /// Pages by name, each with a scroll that runs under the foot, and "b"
-    /// with a picture under the bar.
+    /// Pages by name, each with a scroll that runs under the foot but for
+    /// "empty", and "b" with a picture under the bar.
     struct Pages {
         front: &'static str,
         under: Option<&'static str>,
@@ -1050,9 +1068,12 @@ mod tests {
                 .child(canvas(
                     move |_, window, cx| {
                         if name == "b" {
-                            picture_under_bar(stood([true; 2]), 0.25, window, cx);
+                            let picture = Some(stood([true; 2]));
+                            masthead_under_bar(picture, 0.25, window, cx);
                         }
-                        report_scroll_edges(false, true, window, cx);
+                        if name != "empty" {
+                            report_scroll_edges(false, true, window, cx);
+                        }
                     },
                     |_, _, _, _| {},
                 ))
@@ -1114,6 +1135,45 @@ mod tests {
         // A swipe back uncovers it, and nothing changes as it lands.
         assert_eq!(show("a", Some("b")), pushed);
         assert_eq!(show("b", None), (None, Some((true, true)), foot));
+        // A page with no scroll has nothing under either.
+        assert_eq!(show("empty", None), (None, None, (false, 0.0)));
+    }
+
+    // The window's root draws the status bar's text before the shell names the
+    // page: it is told of another by a second frame.
+    #[gpui::test]
+    fn a_page_come_to_the_front_draws_the_window_again(cx: &mut TestAppContext) {
+        struct Above(gpui::Entity<Pages>, Rc<RefCell<Vec<Option<bool>>>>);
+        impl Render for Above {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let on = bar_on_picture(window, cx).map(|picture| picture.buttons[0]);
+                self.1.borrow_mut().push(on);
+                div().child(self.0.clone())
+            }
+        }
+        cx.update(crate::theme::init);
+        let told = Rc::<RefCell<Vec<_>>>::default();
+        let (above, cx) = cx.add_window_view(|_, cx| {
+            let pages = cx.new(|_| Pages {
+                front: "b",
+                under: None,
+                seen: Seen::default(),
+            });
+            Above(pages, told.clone())
+        });
+        let mut show = |front, under| {
+            above.update(cx, |above, cx| {
+                above.0.update(cx, |pages, cx| {
+                    (pages.front, pages.under) = (front, under);
+                    cx.notify();
+                });
+            });
+            cx.run_until_parked();
+            told.borrow().last().copied().flatten()
+        };
+        assert_eq!(show("b", None), Some(true));
+        assert_eq!(show("a", Some("b")), None);
+        assert_eq!(show("b", None), Some(true));
     }
 
     #[gpui::test]
@@ -1122,7 +1182,7 @@ mod tests {
         let seen = Seen::default();
         let (_, cx) = cx.add_window_view(|window, cx| {
             crate::theme::pin_appearance(Some(false), window, cx);
-            page_mut(window, cx).picture = Some(stood([true, false]));
+            page_mut(window, cx).head = Some(Some(stood([true, false])));
             Shell(seen.clone())
         });
         cx.run_until_parked();
@@ -1135,7 +1195,7 @@ mod tests {
         assert!(!told("menu"));
         assert!(!told("behind"));
         cx.update(|window, cx| {
-            page_mut(window, cx).picture = Some(stood([true, true]));
+            page_mut(window, cx).head = Some(Some(stood([true, true])));
             window.refresh();
         });
         cx.run_until_parked();

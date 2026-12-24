@@ -1537,7 +1537,11 @@ impl Render for ArtistPage {
                 .child(body)
                 .child(crate::components::keep_clear(&self.spot, &self.list))
                 // GPUI's scrollbar over a virtualised list, which koan-kit's ScrollArea cannot wrap.
-                .child(crate::components::Scrollbar::vertical(&self.list).under_bar()),
+                .child(
+                    crate::components::Scrollbar::vertical(&self.list)
+                        .under_bar()
+                        .headed(self.across.is_some()),
+                ),
         )
         .when(self.selection.is_active(), |d| {
             d.child(chrome::selection_bar(
