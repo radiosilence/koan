@@ -25,14 +25,14 @@ koan-core = { workspace = true }
 koan-server = { workspace = true }
 koan-tui = { workspace = true }
 log = "0.4"
-mimalloc = "0.1"
+mimalloc = "3.7"
 owo-colors = "4"
 rayon = "1"
 reqwest = { workspace = true }
 ring = "0.17"
 rpassword = "7.5"
 serde_json = "1"
-toml = "1.1"
+toml = "1.2"
 walkdir = { workspace = true }
 
 [dev-dependencies]

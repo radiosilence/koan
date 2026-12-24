@@ -18,7 +18,7 @@ gpui = { package = "gpui-koan", git = "https://github.com/radiosilence/gpui", re
 # `font-kit` is the macOS text system: without it GPUI draws no text.
 gpui_platform = { package = "gpui-koan-platform", git = "https://github.com/radiosilence/gpui", rev = "f193f088cf5de2a7891cb4612d42c2b06b9314af", features = ["font-kit"] }
 # kōan's push relay's client: radiosilence/koan-push-relay.
-koan-relay-client = "0.1.2"
+koan-relay-client = "0.1.7"
 # Internal crates. Keep the version in step with [workspace.package] above —
 # a stale pin here publishes members that resolve against the wrong sibling.
 koan-auth = { path = "crates/koan-auth", version = "0.85.0" }
