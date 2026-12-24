@@ -3332,15 +3332,15 @@
     [aria-pressed="true"] > .swap > .icon[data-motion="heart"].pressed {
       transition-timing-function: var(--ease-in-out), cubic-bezier(0.3, 2.2, 0.5, 1);
     }
-    .swap > .icon[data-motion="tick"] {
+    .swap > .icon[data-motion="tick"].pressed {
       scale: 1;
     }
-    .swap > .icon[data-motion="tick"] > path {
+    .swap > .icon[data-motion="tick"].pressed > path {
       stroke-dasharray: 1.02;
       stroke-dashoffset: 1.02;
       transition: stroke-dashoffset var(--duration-settle) var(--ease-in-out);
     }
-    .copied > .swap > .icon[data-motion="tick"] > path {
+    :is([aria-pressed="true"], .copied) > .swap > .icon[data-motion="tick"].pressed > path {
       stroke-dashoffset: 0;
     }
     .fold > path {

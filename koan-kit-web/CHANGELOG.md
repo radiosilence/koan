@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.2
+
+### Fixed
+
+- **A toggle draws its tick.** Only a button that copies did, so one made with `Button::toggles(icon::CHECK, …)` was blank while pressed, and one with a tick for its own glyph was blank until it was, but for somebody who asks for reduced motion.
+
 ## 0.31.1
 
 ### Fixed
