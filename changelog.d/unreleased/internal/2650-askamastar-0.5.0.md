@@ -1,0 +1,1 @@
+- **askamastar 0.5.0.** A list whose rest comes by itself can stay on the page while a row in it opens in place, and a search form can leave the page where it is. No long list of the web UI has rows that open, so nothing on its pages changes.
