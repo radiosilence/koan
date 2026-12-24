@@ -20,15 +20,15 @@ koan-kit-web = { path = "../koan-kit-web", features = ["storybook"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 comrak = { version = "1.4", default-features = false }
-# sandō from the commit that adds `[dev].watch`, until a release carries it; mise.toml pins sdo to the same commit.
-sando = { git = "https://github.com/radiosilence/sando", rev = "6180fd3509ffdfc3f867175a7d3d834555a2d1e6", features = ["assets"] }
+# At the release mise.toml has sdo at.
+sando = { version = "0.6.0", features = ["assets"] }
 syntect = { version = "5.3", default-features = false, features = ["html", "regex-fancy"] }
 # Syntaxes syntect lacks, TOML, TypeScript and GraphQL among them.
 two-face = { version = "0.5.3", default-features = false, features = ["syntect-fancy"] }
 tokio = { version = "1.55", features = ["macros", "rt-multi-thread", "signal"] }
 
 [build-dependencies]
-sando = { git = "https://github.com/radiosilence/sando", rev = "6180fd3509ffdfc3f867175a7d3d834555a2d1e6", default-features = false, features = ["build"] }
+sando = { version = "0.6.0", default-features = false, features = ["build"] }
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -1,0 +1,1 @@
+- **The site is built with sandō 0.6.0.** It was pinned to a commit, so `mise install` compiled `sdo` from source; it now downloads the released binary.

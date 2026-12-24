@@ -942,8 +942,6 @@ impl Render for Shell {
                                             .child(self.banner.clone())
                                             .child(self.output_wait.clone()),
                                     )),
-                                window,
-                                cx,
                             ))
                             .when(!washed, |d| d.child(transport(cx))),
                     )

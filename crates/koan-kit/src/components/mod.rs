@@ -179,7 +179,7 @@ pub use form::{
 pub use guide::{Check, CheckItem, ChoiceCards, Steps};
 pub use heart::Heart;
 pub use insets::{
-    BarNotices, Clear, Frost, KoanFrosted, KoanInsets, OnPicture, bar_inset, bar_probe,
+    BarNotices, Clear, Frost, KoanFrosted, KoanInsets, OnPicture, PageBehind, bar_inset, bar_probe,
     bounds_probe, foot_inset, foot_probe, keep_clear, over_pages, page_shown, report_scroll_edges,
     set_bar_inset, set_foot_inset, system_insets,
 };
