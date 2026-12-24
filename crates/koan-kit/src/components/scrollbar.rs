@@ -677,7 +677,7 @@ mod tests {
 
     fn page(rows: usize, cx: &mut TestAppContext) -> (Entity<Page>, VisualTestContext) {
         cx.update(crate::theme::init);
-        let (page, ref mut cx) = cx.add_window_view(|_, _| Page {
+        let (page, cx) = cx.add_window_view(|_, _| Page {
             ground: Animated::new(),
             scroll: ScrollHandle::new(),
             rows,
