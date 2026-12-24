@@ -534,7 +534,7 @@ fn content() -> Vec<Specimen> {
             Cover::new(CoverArt::Missing, look.spaced(96.0))
         }),
         specimen!("Masthead", _, |look, _, _| {
-            let room = size(look.spaced(360.0), look.spaced(130.0));
+            let room = size(look.spaced(360.0), look.spaced(170.0));
             Masthead::new(
                 "masthead",
                 room,
@@ -542,7 +542,12 @@ fn content() -> Vec<Specimen> {
                 "A. N. Other",
                 |_, _, _| {},
             )
-            .art(CoverArt::Colour(hsla(0.05, 0.6, 0.45, 1.0)))
+            .art(CoverArt::Colour(hsla(0.05, 0.6, 0.25, 1.0)))
+            .header(
+                PageHeader::data("Polar Bear")
+                    .lead(PlayButton::new("masthead-play", "play"))
+                    .detail("6 albums"),
+            )
         }),
         specimen!("Strip", _, |look, _, _| {
             let (side, gap) = (look.spaced(96.0), look.spaced(12.0));

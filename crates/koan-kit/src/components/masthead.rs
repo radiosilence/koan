@@ -1,28 +1,32 @@
 //! A picture across the top of a page, out to its edges and up under the
-//! bar, which is clear over it: whose page it is, before anything on it is read. It has no words of
-//! its own and none are drawn over it; the page's header follows it.
+//! bar, which is clear over it: whose page it is, before anything on it is
+//! read. The page's header stands at its foot, drawn light on a dark picture
+//! and dark on a light one.
 
 use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::*;
 
-use super::insets::{bar_on_picture, bar_width, picture_under_bar};
+use super::insets::{SHADE, SHADE_PAST, bar_on_picture, bar_width, picture_under_bar};
+use super::page::head;
 use super::{
-    Clear, CoverArt, FadeIn, ToolbarMetrics, Tooltip, accessible, bar_inset, system_insets,
+    Clear, CoverArt, FadeIn, OnPicture, PageHeader, ToolbarMetrics, Tooltip, accessible, bar_inset,
+    system_insets,
 };
 use crate::theme::Look;
 use crate::theme::accent::oklch::luminance;
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-/// A page's picture, `Masthead::room` large. Pressing it is the page's to
-/// answer.
+/// A page's picture, at least `Masthead::room` large. Pressing it is the
+/// page's to answer.
 #[derive(IntoElement)]
 pub struct Masthead {
     id: ElementId,
     room: Size<Pixels>,
     layers: Vec<CoverArt>,
+    header: Option<PageHeader>,
     label: SharedString,
     tip: SharedString,
     on_click: Click,
@@ -54,6 +58,7 @@ impl Masthead {
             id: id.into(),
             room,
             layers: Vec::new(),
+            header: None,
             label: label.into(),
             tip: tip.into(),
             on_click: Box::new(on_click),
@@ -66,6 +71,32 @@ impl Masthead {
     pub fn art(mut self, art: CoverArt) -> Self {
         self.layers.push(art);
         self
+    }
+
+    /// The page's header, at the picture's foot over a shade that has it read
+    /// on any picture; one taller than the room makes the picture taller. With
+    /// less transparency or more contrast asked for it stands under the
+    /// picture, on the page's ground.
+    pub fn header(mut self, header: PageHeader) -> Self {
+        self.header = Some(header);
+        self
+    }
+
+    /// How light `picture` is as a whole, for a page with several to choose
+    /// from: 0 black, 1 white.
+    pub fn lightness(picture: &RenderImage) -> f64 {
+        let pixels = picture.size(0);
+        let whole = Bounds {
+            origin: Point::default(),
+            size: size(px(pixels.width.0 as f32), px(pixels.height.0 as f32)),
+        };
+        lightness(picture, whole, whole, rgb(0)).unwrap_or_default()
+    }
+
+    /// Whether a picture this light sits well in the `dark` appearance, or in
+    /// the light one.
+    pub fn suits(lightness: f64, dark: bool) -> bool {
+        reads_dark(lightness, None) == dark
     }
 }
 
@@ -90,18 +121,26 @@ fn placed(image: &RenderImage, room: Size<Pixels>) -> Bounds<Pixels> {
 /// How far in from either end of the bar its buttons are looked for.
 const ENDS: Pixels = px(200.0);
 
-/// How light `image`, laid at `place` over `ground`, is behind each end of a
-/// row of buttons at `row`: 0 black, 1 white.
+/// The most of the picture's foot a header is taken to stand on, at 100 %
+/// text size: what is told light or dark for it.
+const HEADER: Size<f32> = Size {
+    width: 420.0,
+    height: 150.0,
+};
+
+/// How light `image`, laid at `place` over `ground`, is behind `area`: 0
+/// black, 1 white. The mean is of lightness as it is seen, so that a few
+/// bright lamps do not have a dark stage taken for a light one.
 fn lightness(
     image: &RenderImage,
     place: Bounds<Pixels>,
-    row: Bounds<Pixels>,
+    area: Bounds<Pixels>,
     ground: Rgba,
-) -> Option<[f64; 2]> {
-    const ACROSS: usize = 12;
-    const DOWN: usize = 6;
+) -> Option<f64> {
+    const ACROSS: usize = 24;
+    const DOWN: usize = 12;
+    const SEEN: f64 = 1.0 / 2.2;
     let (pixels, bytes) = (image.size(0), image.as_bytes(0)?);
-    let end = ENDS.min(row.size.width / 2.0);
     let ground = [ground.r, ground.g, ground.b];
     let sample = |x: Pixels, y: Pixels| {
         let column = ((x - place.origin.x) / place.size.width * pixels.width.0 as f32) as i32;
@@ -123,16 +162,47 @@ fn lightness(
             seen(b, ground[2]),
         ]))
     };
-    let mean = |from: Pixels| {
-        let mut sum = 0.0;
-        for ix in 0..ACROSS * DOWN {
-            let x = from + end * (((ix % ACROSS) as f32 + 0.5) / ACROSS as f32);
-            let y = row.origin.y + row.size.height * (((ix / ACROSS) as f32 + 0.5) / DOWN as f32);
-            sum += sample(x, y)?;
+    let mut sum = 0.0;
+    for ix in 0..ACROSS * DOWN {
+        let x = area.origin.x + area.size.width * (((ix % ACROSS) as f32 + 0.5) / ACROSS as f32);
+        let y = area.origin.y + area.size.height * (((ix / ACROSS) as f32 + 0.5) / DOWN as f32);
+        sum += sample(x, y)?.powf(SEEN);
+    }
+    Some((sum / (ACROSS * DOWN) as f64).powf(1.0 / SEEN))
+}
+
+/// `lightness` behind each end of a row of buttons at `row`.
+fn behind_ends(
+    image: &RenderImage,
+    place: Bounds<Pixels>,
+    row: Bounds<Pixels>,
+    ground: Rgba,
+) -> Option<[f64; 2]> {
+    let end = size(ENDS.min(row.size.width / 2.0), row.size.height);
+    let trailing = point(row.right() - end.width, row.origin.y);
+    Some([
+        lightness(image, place, Bounds::new(row.origin, end), ground)?,
+        lightness(image, place, Bounds::new(trailing, end), ground)?,
+    ])
+}
+
+/// `lightness` behind a header at the foot of `art`, where it has landed.
+fn behind_header(art: &CoverArt, room: Size<Pixels>, ground: Rgba, look: &Look) -> Option<f64> {
+    match art {
+        CoverArt::Image(image) => {
+            let header = size(
+                look.sized(HEADER.width).min(room.width),
+                look.sized(HEADER.height).min(room.height),
+            );
+            let at = point(Pixels::ZERO, room.height - header.height);
+            lightness(image, placed(image, room), Bounds::new(at, header), ground)
         }
-        Some(sum / (ACROSS * DOWN) as f64)
-    };
-    Some([mean(row.origin.x)?, mean(row.right() - end)?])
+        CoverArt::Colour(colour) => {
+            let colour = Rgba::from(*colour);
+            Some(luminance([colour.r, colour.g, colour.b].map(f64::from)))
+        }
+        CoverArt::Loading | CoverArt::Missing => None,
+    }
 }
 
 /// Whether something this light is dark enough to be drawn on in white. It
@@ -148,9 +218,10 @@ fn reads_dark(lightness: f64, was: Option<bool>) -> bool {
 }
 
 /// Tells the bar of `image` for as long as it lies under all of it.
-fn tells_bar(image: Arc<RenderImage>, room: Size<Pixels>, ground: Rgba) -> impl IntoElement {
+fn tells_bar(image: Arc<RenderImage>, ground: Rgba) -> impl IntoElement {
     canvas(
         move |bounds, window, cx| {
+            let room = bounds.size;
             // The page is clipped to where it scrolls, whose top is the bar's.
             let above = window.content_mask().bounds.top() - bounds.top();
             let bar = bar_inset(window, cx);
@@ -166,7 +237,8 @@ fn tells_bar(image: Arc<RenderImage>, room: Size<Pixels>, ground: Rgba) -> impl 
                 origin: point(Pixels::ZERO, buttons.max(Pixels::ZERO)),
                 size: size(room.width, ToolbarMetrics::HEIGHT),
             };
-            if let Some([leading, trailing]) = lightness(&image, placed(&image, room), row, ground)
+            if let Some([leading, trailing]) =
+                behind_ends(&image, placed(&image, room), row, ground)
             {
                 let was = bar_on_picture(window, cx);
                 let dark = [
@@ -182,23 +254,50 @@ fn tells_bar(image: Arc<RenderImage>, room: Size<Pixels>, ground: Rgba) -> impl 
     .size_full()
 }
 
-fn laid(image: Arc<RenderImage>, room: Size<Pixels>) -> Div {
-    let place = placed(&image, room);
-    div().size_full().relative().child(
-        img(ImageSource::Render(image))
-            .absolute()
-            .left(place.origin.x)
-            .top(place.origin.y)
-            .w(place.size.width)
-            .h(place.size.height),
+/// `image` covering whatever it is laid out in.
+fn laid(image: Arc<RenderImage>) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let mut place = placed(&image, bounds.size);
+            place.origin += bounds.origin;
+            if let Err(e) = window.paint_image(bounds, place, Corners::default(), image, 0, false) {
+                log::warn!("a page's picture: {e}");
+            }
+        },
     )
+    .size_full()
+}
+
+/// What has a header read on the picture behind it, filling the header and a
+/// little above: a shade of the ground, whole from the title down.
+#[derive(IntoElement)]
+struct HeaderShade;
+
+impl RenderOnce for HeaderShade {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let ground = Look::of(window, cx).palette.bg.hsla();
+        div()
+            .absolute()
+            .top(-SHADE_PAST)
+            .bottom_0()
+            .left_0()
+            .right_0()
+            .bg(linear_gradient(
+                180.,
+                linear_color_stop(ground.opacity(0.), 0.),
+                linear_color_stop(ground.opacity(SHADE), 0.5),
+            ))
+    }
 }
 
 impl RenderOnce for Masthead {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let look = Look::of(window, cx);
         let (room, tip) = (self.room, self.tip);
+        let ground = look.palette.surface.hsla();
         // With less transparency asked for the bar keeps its ground.
-        let under = (!Look::of(window, cx).opaque)
+        let under = (!look.opaque)
             .then(|| {
                 self.layers.iter().rev().find_map(|art| match art {
                     CoverArt::Image(image) => Some(image.clone()),
@@ -206,33 +305,60 @@ impl RenderOnce for Masthead {
                 })
             })
             .flatten();
-        let ground = Look::of(window, cx).palette.surface.hsla();
+        // The first to land decides, so the original landing over it changes
+        // nothing.
+        let dark = self
+            .layers
+            .iter()
+            .find_map(|art| behind_header(art, room, ground.into(), &look))
+            .map(|lightness| reads_dark(lightness, None));
         let layers = self.layers.into_iter().enumerate().filter_map(|(ix, art)| {
             Some(match art {
                 CoverArt::Image(image) => div()
                     .absolute()
                     .inset_0()
-                    .child(FadeIn::new(("masthead", ix), laid(image, room)).fill()),
+                    .child(FadeIn::new(("masthead", ix), laid(image)).fill()),
                 CoverArt::Colour(colour) => div().absolute().inset_0().bg(colour),
                 CoverArt::Loading | CoverArt::Missing => return None,
             })
         });
-        accessible(div().id(self.id), Role::Button, Some(self.label))
-            .relative()
-            .w(room.width)
-            .h(room.height)
+        let picture = accessible(div().id(self.id), Role::Button, Some(self.label))
             .overflow_hidden()
             .bg(ground)
             .cursor_pointer()
             .tooltip(move |window, cx| Tooltip::view(tip.clone(), window, cx))
             .children(layers)
-            .children(under.map(|image| tells_bar(image, room, ground.into())))
-            .on_click(self.on_click)
+            .children(under.map(|image| tells_bar(image, ground.into())))
+            .on_click(self.on_click);
+        let page = div().relative().w(room.width).flex().flex_col();
+        if look.opaque || look.contrast {
+            return page
+                .child(picture.relative().w_full().h(room.height).flex_none())
+                .children(self.header.map(|header| head(header, &look)));
+        }
+        page.min_h(room.height)
+            .justify_end()
+            .when(self.header.is_some(), |d| d.pt(bar_inset(window, cx)))
+            .child(picture.absolute().inset_0())
+            .children(self.header.map(|header| {
+                OnPicture::over(
+                    dark,
+                    div()
+                        .relative()
+                        .w_full()
+                        .flex_none()
+                        .children(dark.map(|_| HeaderShade))
+                        .child(head(header.on_picture(), &look).relative()),
+                )
+            }))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
     use super::*;
     use core::prelude::v1::test;
 
@@ -262,7 +388,7 @@ mod tests {
         let room = size(px(1000.0), px(400.0));
         let at = |y, ground: u32| {
             let row = Bounds::new(point(px(0.0), px(y)), size(px(1000.0), px(50.0)));
-            lightness(&image, placed(&image, room), row, rgb(ground)).unwrap()
+            behind_ends(&image, placed(&image, room), row, rgb(ground)).unwrap()
         };
         let [left, right] = at(0.0, 0x000000);
         assert!(left > 0.99 && right < 0.01);
@@ -276,5 +402,117 @@ mod tests {
     fn the_buttons_change_only_well_past_the_middle() {
         assert!(reads_dark(0.1, None) && !reads_dark(0.5, None));
         assert!(reads_dark(0.2, Some(true)) && !reads_dark(0.2, Some(false)));
+    }
+
+    fn plain(shade: u8) -> Arc<RenderImage> {
+        let pixels =
+            ::image::RgbaImage::from_pixel(60, 40, ::image::Rgba([shade, shade, shade, 255]));
+        Arc::new(RenderImage::new(vec![::image::Frame::new(pixels)]))
+    }
+
+    #[test]
+    fn a_dark_picture_suits_the_dark_appearance_and_a_light_one_the_light() {
+        let (night, snow) = (plain(20), plain(230));
+        let (night, snow) = (Masthead::lightness(&night), Masthead::lightness(&snow));
+        assert!(night < 0.02 && snow > 0.7);
+        assert!(Masthead::suits(night, true) && !Masthead::suits(night, false));
+        assert!(Masthead::suits(snow, false) && !Masthead::suits(snow, true));
+        // A quarter of it blinding, the rest of it black.
+        let stage = ::image::RgbaImage::from_fn(80, 40, |x, _| {
+            ::image::Rgba(if x < 20 { [255; 4] } else { [0, 0, 0, 255] })
+        });
+        let stage = RenderImage::new(vec![::image::Frame::new(stage)]);
+        assert!(Masthead::suits(Masthead::lightness(&stage), true));
+    }
+
+    #[derive(IntoElement)]
+    struct Sees(Rc<RefCell<Option<bool>>>);
+
+    impl RenderOnce for Sees {
+        fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+            *self.0.borrow_mut() = Some(Look::of(window, cx).dark);
+            div()
+        }
+    }
+
+    struct Page {
+        picture: Arc<RenderImage>,
+        dark: Rc<RefCell<Option<bool>>>,
+        pressed: Rc<RefCell<Vec<&'static str>>>,
+        tall: Pixels,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (picture, verb) = (self.pressed.clone(), self.pressed.clone());
+            let press =
+                move |_: &ClickEvent, _: &mut Window, _: &mut App| verb.borrow_mut().push("verb");
+            let header = PageHeader::data("Name")
+                .detail(Sees(self.dark.clone()))
+                .action(
+                    div()
+                        .id("verb")
+                        .debug_selector(|| "verb".into())
+                        .w(px(40.0))
+                        .h(self.tall)
+                        .on_click(press),
+                );
+            let masthead = Masthead::new(
+                "masthead",
+                size(px(700.0), px(300.0)),
+                "open",
+                "whose",
+                move |_, _, _| picture.borrow_mut().push("picture"),
+            )
+            .art(CoverArt::Image(self.picture.clone()))
+            .header(header);
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_start()
+                .child(div().debug_selector(|| "page".into()).child(masthead))
+        }
+    }
+
+    #[gpui::test]
+    fn a_header_stands_on_the_picture_and_suits_it(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let (dark, pressed) = (Rc::default(), Rc::default());
+        let (page, cx) = cx.add_window_view(|window, cx| {
+            crate::theme::pin_appearance(Some(false), window, cx);
+            Page {
+                picture: plain(20),
+                dark: Rc::clone(&dark),
+                pressed: Rc::clone(&pressed),
+                tall: px(20.0),
+            }
+        });
+        cx.run_until_parked();
+        assert_eq!(*dark.borrow(), Some(true));
+        let bounds = cx.debug_bounds("page").unwrap();
+        assert_eq!(bounds.size, size(px(700.0), px(300.0)));
+
+        // A press on a verb is the verb's alone, and beside it the picture's.
+        let verb = cx.debug_bounds("verb").unwrap();
+        assert!(verb.bottom() < bounds.bottom() && verb.top() > bounds.center().y);
+        cx.simulate_click(verb.center(), Modifiers::default());
+        assert_eq!(*pressed.borrow(), ["verb"]);
+        let beside = point(verb.right() + px(200.0), verb.center().y);
+        cx.simulate_click(beside, Modifiers::default());
+        assert_eq!(*pressed.borrow(), ["verb", "picture"]);
+
+        page.update(cx, |page, cx| {
+            page.picture = plain(230);
+            page.tall = px(400.0);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(*dark.borrow(), Some(false));
+        let (bounds, verb) = (
+            cx.debug_bounds("page").unwrap(),
+            cx.debug_bounds("verb").unwrap(),
+        );
+        assert!(verb.top() > bounds.top() && verb.bottom() < bounds.bottom());
     }
 }

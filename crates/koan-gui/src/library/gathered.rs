@@ -15,6 +15,7 @@ use super::tokens::{Paint, Type};
 use crate::components::{
     Cover, CoverArt, FadeIn, Masthead, SectionHeading, Stack, Stars, Strip, StripState, Text,
 };
+use crate::pictures::Seen;
 use crate::theme::{Measure, Space, Tone};
 
 /// What the reviews open with: those quoted, and those that are a score.
@@ -22,6 +23,8 @@ const QUOTES: usize = 4;
 const SCORES: usize = 6;
 /// Text longer than this opens clamped.
 const CLAMP: usize = 160;
+/// How many pictures an artist's page fetches to choose the one across it.
+const CONSIDERED: usize = 6;
 
 /// A page whose answer was not complete asks again as more is gathered of its
 /// own, and this often where nothing says that it was, for as long as a server
@@ -206,20 +209,83 @@ fn credit(i: usize, review: &Review) -> Stack {
         .children(byline(review).map(|by| Text::new(Type::Fine).tone(Tone::Muted).child(by)))
 }
 
-/// The picture that goes across the top of an artist's page, by its place in
-/// `all`: wider than it is tall and large enough to fill a window, the one
-/// that heads the page before any other. A portrait would lose all but a
-/// slice of itself there.
-pub fn across(all: &[Picture]) -> Option<usize> {
-    all.iter().position(|p| {
-        p.aspect.is_some_and(|aspect| aspect >= 1.3) && p.width.is_none_or(|w| w >= 1000)
-    })
+/// The picture across the top of an artist's page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Across {
+    /// Its place among the artist's.
+    pub at: usize,
+    /// False while its room alone is kept, the pictures it is chosen from
+    /// being on their way.
+    pub chosen: bool,
 }
 
-/// The picture at `at` across a page, `room` large. Opens the viewer.
+/// The first of the artist's pictures that suits the appearance, `dark` or
+/// light, or where none does the nearest to it. Only those wider than they are
+/// tall and large enough to fill a window: a portrait would lose all but a
+/// slice of itself there. While `patient`, one still coming is waited for
+/// before any after it is taken. The one `held` across the page already gives
+/// way only to one that suits where it does not.
+pub fn across(
+    all: &[Picture],
+    dark: bool,
+    patient: bool,
+    held: Option<i64>,
+    mut seen: impl FnMut(i64) -> Seen,
+) -> Option<Across> {
+    let chosen = |at| Some(Across { at, chosen: true });
+    let unsuited = |seen| matches!(seen, Seen::Here(light) if !Masthead::suits(light, dark));
+    let held = held
+        .and_then(|id| all.iter().position(|p| p.id == id))
+        .map(|at| (at, seen(all[at].id)))
+        .filter(|(_, seen)| *seen != Seen::Gone);
+    if let Some((at, seen)) = held
+        && !unsuited(seen)
+    {
+        return chosen(at);
+    }
+    // Cut short before any is asked for: each failure would otherwise have
+    // another fetched in its place.
+    let wide: Vec<(usize, Seen)> = all
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| {
+            p.aspect.is_some_and(|aspect| aspect >= 1.3) && p.width.is_none_or(|w| w >= 1000)
+        })
+        .take(CONSIDERED)
+        .map(|(at, p)| (at, seen(p.id)))
+        .filter(|(_, seen)| *seen != Seen::Gone)
+        .collect();
+    let mut nearest: Option<(usize, f64)> = None;
+    for (at, seen) in &wide {
+        match *seen {
+            Seen::Here(light) if Masthead::suits(light, dark) => return chosen(*at),
+            Seen::Here(light) => {
+                if nearest.is_none_or(|(_, was)| if dark { light < was } else { light > was }) {
+                    nearest = Some((*at, light));
+                }
+            }
+            Seen::Coming if patient && held.is_none() => {
+                return Some(Across {
+                    at: *at,
+                    chosen: false,
+                });
+            }
+            Seen::Coming | Seen::Gone => {}
+        }
+    }
+    match held.map(|(at, _)| at).or(nearest.map(|(at, _)| at)) {
+        Some(at) => chosen(at),
+        None => wide.first().map(|(at, _)| Across {
+            at: *at,
+            chosen: false,
+        }),
+    }
+}
+
+/// `across`, or the room for it, `room` large. Opens the viewer.
 pub fn banner(
     all: &Rc<[Picture]>,
-    at: usize,
+    Across { at, chosen }: Across,
     name: SharedString,
     room: Size<Pixels>,
     cx: &mut App,
@@ -236,6 +302,9 @@ pub fn banner(
             crate::artwork::show_pictures(all.clone(), at, name.clone(), window, cx)
         },
     );
+    if !chosen {
+        return Some(banner);
+    }
     Some(
         banner
             .art(crate::pictures::art(picture.id, false, cx))
@@ -340,22 +409,120 @@ pub fn controversies(
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_wide_and_large_picture_goes_across_the_page() {
-        let picture = |aspect: Option<f32>, width: Option<u32>| Picture {
-            id: 1,
+    fn picture(id: i64, aspect: Option<f32>, width: Option<u32>) -> Picture {
+        Picture {
+            id,
             width,
             aspect,
             heading: false,
             url: "https://p".into(),
             credit: String::new(),
+        }
+    }
+
+    fn chosen(at: usize) -> Option<Across> {
+        Some(Across { at, chosen: true })
+    }
+
+    fn room(at: usize) -> Option<Across> {
+        Some(Across { at, chosen: false })
+    }
+
+    #[test]
+    fn a_wide_and_large_picture_goes_across_the_page() {
+        let tall = picture(1, Some(0.7), Some(4000));
+        let small = picture(2, Some(1.5), Some(640));
+        let unknown = picture(3, None, Some(4000));
+        let none = [tall.clone(), small, unknown];
+        let here = |_| Seen::Here(0.0);
+        assert_eq!(across(&none, true, true, None, here), None);
+        let one = [tall, picture(4, Some(1.8), None)];
+        assert_eq!(across(&one, true, true, None, here), chosen(1));
+        assert_eq!(across(&one, true, true, None, |_| Seen::Gone), None);
+    }
+
+    #[test]
+    fn the_picture_across_the_page_suits_the_appearance() {
+        let all: Vec<Picture> = (0..4)
+            .map(|id| picture(id, Some(1.5), Some(2000)))
+            .collect();
+        let of = |lights: [f64; 4]| move |id: i64| Seen::Here(lights[id as usize]);
+        // The first that suits, not the darkest or the lightest.
+        let mixed = of([0.4, 0.1, 0.02, 0.9]);
+        assert_eq!(across(&all, true, true, None, mixed), chosen(1));
+        assert_eq!(across(&all, false, true, None, mixed), chosen(0));
+        // Where none does, the nearest to it.
+        assert_eq!(
+            across(&all, true, true, None, of([0.6, 0.5, 0.3, 0.9])),
+            chosen(2)
+        );
+        assert_eq!(
+            across(&all, false, true, None, of([0.01, 0.12, 0.05, 0.02])),
+            chosen(1)
+        );
+    }
+
+    #[test]
+    fn a_picture_still_coming_is_waited_for_only_so_long() {
+        let all: Vec<Picture> = (0..3)
+            .map(|id| picture(id, Some(1.5), Some(2000)))
+            .collect();
+        let late = |id| match id {
+            0 => Seen::Gone,
+            1 => Seen::Coming,
+            _ => Seen::Here(0.05),
         };
-        let tall = picture(Some(0.7), Some(4000));
-        let small = picture(Some(1.5), Some(640));
-        let unknown = picture(None, Some(4000));
-        let none = [tall.clone(), small.clone(), unknown.clone()];
-        assert_eq!(across(&none), None);
-        assert_eq!(across(&[tall, picture(Some(1.8), None)]), Some(1));
+        assert_eq!(across(&all, true, true, None, late), room(1));
+        assert_eq!(across(&all, true, false, None, late), chosen(2));
+        assert_eq!(across(&all, false, false, None, late), chosen(2));
+        // One that suits is taken whatever comes after it.
+        let first = |id| match id {
+            0 => Seen::Here(0.05),
+            _ => Seen::Coming,
+        };
+        assert_eq!(across(&all, true, true, None, first), chosen(0));
+        // With nothing to choose from yet the room is kept.
+        assert_eq!(across(&all, true, false, None, |_| Seen::Coming), room(0));
+    }
+
+    #[test]
+    fn the_picture_held_gives_way_only_to_one_that_suits() {
+        let all: Vec<Picture> = (0..3)
+            .map(|id| picture(id, Some(1.5), Some(2000)))
+            .collect();
+        let of = |lights: [f64; 3]| move |id: i64| Seen::Here(lights[id as usize]);
+        // One listed before it later on does not take its place.
+        let dark = of([0.02, 0.05, 0.9]);
+        assert_eq!(across(&all, true, true, Some(1), dark), chosen(1));
+        // One that does not suit holds it until one that does is here, and is
+        // not changed for one a little nearer.
+        let coming = |id| match id {
+            0 => Seen::Coming,
+            1 => Seen::Here(0.5),
+            _ => Seen::Here(0.9),
+        };
+        assert_eq!(across(&all, true, true, Some(2), coming), chosen(2));
+        let landed = of([0.02, 0.5, 0.9]);
+        assert_eq!(across(&all, true, false, Some(2), landed), chosen(0));
+        // One that is gone is no longer held.
+        let gone = |id| match id {
+            2 => Seen::Gone,
+            _ => Seen::Here(0.05),
+        };
+        assert_eq!(across(&all, true, true, Some(2), gone), chosen(0));
+    }
+
+    #[test]
+    fn failures_have_no_further_pictures_fetched() {
+        let all: Vec<Picture> = (0..40)
+            .map(|id| picture(id, Some(1.5), Some(2000)))
+            .collect();
+        let mut asked = 0;
+        let found = across(&all, true, true, None, |_| {
+            asked += 1;
+            Seen::Gone
+        });
+        assert_eq!((found, asked), (None, CONSIDERED));
     }
 
     #[test]

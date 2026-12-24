@@ -25,12 +25,12 @@ use crate::components::{
     AccessoryBar, Availability, AvailabilityMark, Badge, Banner, Button, ButtonKind, Chip, Clear,
     ControlGroup, CopyButton, CopyField, Cover, CoverArt, Disclosure, DragChip, EmptyState,
     FormRow, INSERTION, IconToggle, KoanContextMenu, KoanInsets, Level, ListRow, Masthead, Menu,
-    MenuEntry, MenuPanel, MenuRow, Meter, NavRow, PageHeader, Picker, Placeholder, ProgressBar,
-    ProgressRing, ProgressRow, RowKind, RowMetrics, ScrollArea, SectionHeader, SectionHeading,
-    Segmented, SelectionBar, Slider, Sparkline, Spinner, Stars, Status, StatusBlock, StatusLine,
-    Stepper, Strip, StripState, TabStrip, TableRow, TextArea, TextField, TileArt, TileMark,
-    TileSleeve, Toggle, Toolbar, ToolbarButton, ToolbarTitle, Tooltip, TwoLines, UsageBar,
-    form_note, form_text,
+    MenuEntry, MenuPanel, MenuRow, Meter, NavRow, PageHeader, Picker, Placeholder, PlayButton,
+    ProgressBar, ProgressRing, ProgressRow, RowKind, RowMetrics, ScrollArea, SectionHeader,
+    SectionHeading, Segmented, SelectionBar, Slider, Sparkline, Spinner, Stars, Status,
+    StatusBlock, StatusLine, Stepper, Strip, StripState, TabStrip, TableRow, TextArea, TextField,
+    TileArt, TileMark, TileSleeve, Toggle, Toolbar, ToolbarButton, ToolbarTitle, Tooltip, TwoLines,
+    UsageBar, form_note, form_text,
 };
 use crate::theme::{
     self, Accent, HAIRLINE, Icon, KoanIcon, KoanStyled, KoanTheme, Look, Space, Tone, TypeRole,
@@ -1094,12 +1094,22 @@ impl StoryContent {
                     SectionHeader::new("Across the page").into_any_element(),
                     Masthead::new(
                         "story-masthead",
-                        gpui::size(look.spaced(520.0), look.spaced(180.0)),
+                        gpui::size(look.spaced(520.0), look.spaced(220.0)),
                         "show the picture",
                         "photo: A. N. Other",
                         |_, _, _| {},
                     )
-                    .art(CoverArt::Colour(warm))
+                    .art(CoverArt::Colour(gpui::hsla(0.05, 0.6, 0.25, 1.0)))
+                    .header(
+                        PageHeader::data("Polar Bear")
+                            .lead(PlayButton::new("story-masthead-play", "play"))
+                            .detail("6 albums")
+                            .action(
+                                Button::new("story-masthead-queue", ButtonKind::Compact)
+                                    .icon(Icon::Queue)
+                                    .label("queue"),
+                            ),
+                    )
                     .into_any_element(),
                     div()
                         .w(look.spaced(520.0))

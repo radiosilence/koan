@@ -4826,8 +4826,8 @@ pub fn page_shown(page: impl Hash, window: &mut Window, cx: &mut App)
 
 #### `OnPicture`
 
-*struct* · What a shell draws over the top of its pages: over a picture that runs
-under it, drawn light on a dark one and dark on a light one.
+*struct* · What is drawn over a page's picture, a shell's bar or the page's header:
+light on a dark one and dark on a light one.
 
 ```rust
 pub struct OnPicture { /* private fields */ }
@@ -5660,13 +5660,14 @@ pub struct Cue {
 ### components::masthead
 
 A picture across the top of a page, out to its edges and up under the
-bar, which is clear over it: whose page it is, before anything on it is read. It has no words of
-its own and none are drawn over it; the page's header follows it.
+bar, which is clear over it: whose page it is, before anything on it is
+read. The page's header stands at its foot, drawn light on a dark picture
+and dark on a light one.
 
 #### `Masthead`
 
-*struct* · A page's picture, `Masthead::room` large. Pressing it is the page's to
-answer.
+*struct* · A page's picture, at least `Masthead::room` large. Pressing it is the
+page's to answer.
 
 ```rust
 #[derive(IntoElement)]
@@ -5688,6 +5689,23 @@ pub struct Masthead { /* private fields */ }
   The picture, over any given before it: the small rendition first, so
   it shows while the original is on its way. Nothing is drawn for one
   that has not landed.
+
+- `pub fn header(self, header: PageHeader) -> Self`
+
+  The page's header, at the picture's foot over a shade that has it read
+  on any picture; one taller than the room makes the picture taller. With
+  less transparency or more contrast asked for it stands under the
+  picture, on the page's ground.
+
+- `pub fn lightness(picture: &RenderImage) -> f64`
+
+  How light `picture` is as a whole, for a page with several to choose
+  from: 0 black, 1 white.
+
+- `pub fn suits(lightness: f64, dark: bool) -> bool`
+
+  Whether a picture this light sits well in the `dark` appearance, or in
+  the light one.
 
 Implements `RenderOnce`.
 
