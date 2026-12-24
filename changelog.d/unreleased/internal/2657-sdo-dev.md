@@ -1,0 +1,1 @@
+- **`mise run web:dev` shows each change to the web UI in the open page.** It runs the server under `sdo dev`, on a library and an account of its own.
