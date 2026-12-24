@@ -276,7 +276,7 @@ fn tells_bar(top: Top, header: HeaderBounds, dark: bool, ground: Rgba) -> impl I
             let Some(behind) = held.or_else(read) else {
                 return;
             };
-            let buttons = if covered > 0.5 {
+            let buttons = if covered > turns_at(dark) {
                 [dark; 2]
             } else if top.faint {
                 was.map_or([dark; 2], |was| was.buttons)
@@ -303,6 +303,13 @@ fn tells_bar(top: Top, header: HeaderBounds, dark: bool, ground: Rgba) -> impl I
 fn bar_covers(left: Pixels, ramp: Pixels) -> f32 {
     let left = (left / ramp.max(px(1.0))).clamp(0.0, 1.0);
     1.0 - left * left
+}
+
+/// How far a bar has covered a picture unlike the window when its buttons read
+/// better as the window has them: its ground is lighter than middle grey, or
+/// darker, from there. That is later for a dark ground over a bright picture.
+fn turns_at(dark: bool) -> f32 {
+    if dark { 0.8 } else { 0.6 }
 }
 
 /// Where the header stands, once laid out: every layer is painted after.
@@ -856,10 +863,10 @@ mod tests {
         assert_eq!(at(0.0, true), ([false; 2], [false; 2], 0.0));
         assert_eq!(at(150.0, true), ([false; 2], [false; 2], 0.0));
         let mut last = 0.0;
-        for by in [240.0, 250.0, 259.0] {
+        for by in [235.0, 240.0, 250.0, 259.0] {
             let (behind, buttons, covered) = at(by, true);
             assert!(covered > last && covered < 1.0, "{covered} at {by}");
-            assert_eq!((behind, buttons), ([false; 2], [covered > 0.5; 2]));
+            assert_eq!((behind, buttons), ([false; 2], [covered > 0.8; 2]));
             last = covered;
         }
         assert!(last > 0.9, "{last}");
