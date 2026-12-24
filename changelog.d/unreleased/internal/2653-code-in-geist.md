@@ -1,0 +1,1 @@
+- **koan-kit-web 0.31.1: the code on koan.rocks is in Geist Mono.** The kit's tokens set the typeface of text and not of code, so the site, which takes the tokens alone, had its code in the typeface of the browser, without the ligatures.

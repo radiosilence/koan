@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.1
+
+### Fixed
+
+- **Code is in Geist Mono with the tokens alone.** `tokens.css` set the typeface of a page and not that of `<code>` and `<pre>`, which only `kit.css` puts right, so a site that takes the tokens by themselves had its code in whatever the browser has, without Geist Mono's ligatures.
+
 ## 0.31.0
 
 ### Added
