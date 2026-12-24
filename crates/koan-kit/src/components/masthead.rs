@@ -129,7 +129,8 @@ const HEADER: Size<f32> = Size {
 };
 
 /// How light `image`, laid at `place` over `ground`, is behind `area`: 0
-/// black, 1 white.
+/// black, 1 white. The mean is of lightness as it is seen, so that a few
+/// bright lamps do not have a dark stage taken for a light one.
 fn lightness(
     image: &RenderImage,
     place: Bounds<Pixels>,
@@ -138,6 +139,7 @@ fn lightness(
 ) -> Option<f64> {
     const ACROSS: usize = 24;
     const DOWN: usize = 12;
+    const SEEN: f64 = 1.0 / 2.2;
     let (pixels, bytes) = (image.size(0), image.as_bytes(0)?);
     let ground = [ground.r, ground.g, ground.b];
     let sample = |x: Pixels, y: Pixels| {
@@ -164,9 +166,9 @@ fn lightness(
     for ix in 0..ACROSS * DOWN {
         let x = area.origin.x + area.size.width * (((ix % ACROSS) as f32 + 0.5) / ACROSS as f32);
         let y = area.origin.y + area.size.height * (((ix / ACROSS) as f32 + 0.5) / DOWN as f32);
-        sum += sample(x, y)?;
+        sum += sample(x, y)?.powf(SEEN);
     }
-    Some(sum / (ACROSS * DOWN) as f64)
+    Some((sum / (ACROSS * DOWN) as f64).powf(1.0 / SEEN))
 }
 
 /// `lightness` behind each end of a row of buttons at `row`.
@@ -304,12 +306,12 @@ impl RenderOnce for Masthead {
             })
             .flatten();
         // The first to land decides, so the original landing over it changes
-        // nothing. Between dark and light, the window's own appearance does.
+        // nothing.
         let dark = self
             .layers
             .iter()
             .find_map(|art| behind_header(art, room, ground.into(), &look))
-            .map(|lightness| reads_dark(lightness, Some(look.dark)));
+            .map(|lightness| reads_dark(lightness, None));
         let layers = self.layers.into_iter().enumerate().filter_map(|(ix, art)| {
             Some(match art {
                 CoverArt::Image(image) => div()
@@ -415,6 +417,12 @@ mod tests {
         assert!(night < 0.02 && snow > 0.7);
         assert!(Masthead::suits(night, true) && !Masthead::suits(night, false));
         assert!(Masthead::suits(snow, false) && !Masthead::suits(snow, true));
+        // A quarter of it blinding, the rest of it black.
+        let stage = ::image::RgbaImage::from_fn(80, 40, |x, _| {
+            ::image::Rgba(if x < 20 { [255; 4] } else { [0, 0, 0, 255] })
+        });
+        let stage = RenderImage::new(vec![::image::Frame::new(stage)]);
+        assert!(Masthead::suits(Masthead::lightness(&stage), true));
     }
 
     #[derive(IntoElement)]
@@ -459,9 +467,11 @@ mod tests {
             .art(CoverArt::Image(self.picture.clone()))
             .header(header);
             div()
-                .debug_selector(|| "page".into())
-                .absolute()
-                .child(masthead)
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_start()
+                .child(div().debug_selector(|| "page".into()).child(masthead))
         }
     }
 

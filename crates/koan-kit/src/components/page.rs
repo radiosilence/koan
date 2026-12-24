@@ -35,10 +35,14 @@ pub struct PageHeader {
 
 /// A row of a header's controls: one `on_picture` keeps to their width and
 /// takes the presses on them from the picture.
-fn controls(row: Div, on_picture: bool) -> Div {
-    row.flex().flex_wrap().items_center().when(on_picture, |d| {
-        d.self_start().max_w_full().block_mouse_except_scroll()
-    })
+fn controls(on_picture: bool) -> Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .when(on_picture, |d| {
+            d.self_start().max_w_full().block_mouse_except_scroll()
+        })
 }
 
 impl PageHeader {
@@ -305,7 +309,7 @@ impl RenderOnce for PageHeader {
                     .gap(look.space(Space::Xs))
                     .when(!self.lead.is_empty(), |d| {
                         d.child(
-                            controls(div(), on_picture)
+                            controls(on_picture)
                                 .gap(look.space(Space::M))
                                 .pb(look.space(Space::S))
                                 .children(self.lead),
@@ -328,7 +332,7 @@ impl RenderOnce for PageHeader {
                     })
                     .when(self.detail.is_some() || !self.badges.is_empty(), |d| {
                         d.child(
-                            controls(div(), on_picture)
+                            controls(on_picture)
                                 .gap(look.space(Space::S))
                                 .text_role(TypeRole::Control, &look)
                                 .text_color(p.muted.hsla())
@@ -338,7 +342,7 @@ impl RenderOnce for PageHeader {
                     })
                     .when(!self.actions.is_empty(), |d| {
                         d.child(
-                            controls(div(), on_picture)
+                            controls(on_picture)
                                 .gap(look.space(Space::M))
                                 .pt(look.space(Space::Xs))
                                 .children(self.actions),
@@ -388,7 +392,7 @@ impl PageHeader {
             .child(title)
             .when(self.detail.is_some() || !self.badges.is_empty(), |d| {
                 d.child(
-                    controls(div(), on_picture)
+                    controls(on_picture)
                         .gap(look.space(Space::S))
                         .text_role(TypeRole::Control, look)
                         .text_color(p.muted.hsla())
@@ -398,7 +402,7 @@ impl PageHeader {
             })
             .when(!self.lead.is_empty() || !self.actions.is_empty(), |d| {
                 d.child(
-                    controls(div(), on_picture)
+                    controls(on_picture)
                         .gap(look.space(Space::M))
                         .children(self.lead)
                         .children(self.actions),
