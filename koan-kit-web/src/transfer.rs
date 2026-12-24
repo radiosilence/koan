@@ -360,6 +360,7 @@ component!(Transfer);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
 
     const AT: i64 = 1_790_000_000_000;
 
@@ -450,7 +451,7 @@ mod tests {
 
     #[test]
     fn a_still_transfer_has_no_rate_or_instant() {
-        let html = Transfer::new(5_u64, 10_u64).rate(0_u64, AT).to_string();
+        let html = Transfer::new(5_u64, 10_u64).rate(0_u64, AT).flat();
         assert!(html.contains("data-rate=\"0\" data-at=\"0\""), "{html}");
         assert!(
             html.contains("<span data-kit-rate></span> <span data-kit-left></span>"),
@@ -468,7 +469,7 @@ mod tests {
             Transfer::new(bytes, 10_u64)
                 .rate(rate, AT)
                 .still("next file")
-                .to_string()
+                .flat()
         };
         let said = "<span data-kit-rate>next file</span> <span data-kit-left></span>";
         assert!(at(5, 0).contains(said), "{}", at(5, 0));
@@ -479,9 +480,7 @@ mod tests {
 
     #[test]
     fn an_unknown_total_waits_and_counts_nothing_down() {
-        let html = Transfer::new(2048_u64, 0_u64)
-            .rate(1024_u64, AT)
-            .to_string();
+        let html = Transfer::new(2048_u64, 0_u64).rate(1024_u64, AT).flat();
         assert!(
             html.contains("<progress class=\"meter\"></progress>"),
             "{html}"
@@ -497,12 +496,12 @@ mod tests {
 
     #[test]
     fn an_unknown_total_draws_no_bytes() {
-        let html = Transfer::new(0_u64, 0_u64).to_string();
+        let html = Transfer::new(0_u64, 0_u64).flat();
         let nothing = "<p><span><span data-kit-done></span> <span data-kit-of></span></span><span><span data-kit-rate></span> <span data-kit-left></span></span></p>";
         assert!(html.contains(nothing), "{html}");
-        let metadata = Transfer::new(16_384_u64, 0_u64).to_string();
+        let metadata = Transfer::new(16_384_u64, 0_u64).flat();
         assert!(metadata.contains(nothing), "{metadata}");
-        let started = Transfer::new(0_u64, 10_u64).to_string();
+        let started = Transfer::new(0_u64, 10_u64).flat();
         assert!(
             started.contains("<span data-kit-done>0 B</span>"),
             "{started}"

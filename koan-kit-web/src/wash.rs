@@ -478,18 +478,19 @@ mod field {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
 
     #[test]
     fn a_wash_holds_its_first_picture() {
         assert_eq!(
-            Wash::new().to_string(),
+            Wash::new().flat(),
             "<div class=\"wash\" aria-hidden=\"true\" data-ignore-morph><div class=\"wash-field\"></div></div>"
         );
         assert_eq!(
             Wash::new()
                 .level(Level::Bright)
                 .picture("/w/a.png", "data:image/png;base64,AA==")
-                .to_string(),
+                .flat(),
             "<div class=\"wash bright\" aria-hidden=\"true\" data-ignore-morph><div class=\"wash-field\">\
              <img src=\"data:image/png;base64,AA==\" data-url=\"/w/a.png\" alt=\"\"></div></div>"
         );

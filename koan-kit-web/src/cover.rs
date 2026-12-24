@@ -65,6 +65,7 @@ component!(Cover);
 mod tests {
     use super::*;
     use crate::button::Button;
+    use crate::flat::Flat as _;
 
     #[test]
     fn a_cover_follows_its_groups_signal() {
@@ -75,7 +76,7 @@ mod tests {
                     .get("/pick?music")
                     .busy_key("picker"),
             )
-            .to_string();
+            .flat();
         assert!(html.starts_with("<div class=\"cover\""), "{html}");
         assert!(
             html.contains(&format!(

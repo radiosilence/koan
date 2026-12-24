@@ -111,6 +111,7 @@ component!(Slider);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
 
     #[test]
     fn a_slider_is_a_range_with_its_bounds_before_its_value() {
@@ -119,7 +120,7 @@ mod tests {
             .step(0.1)
             .value(60)
             .reach(120)
-            .to_string();
+            .flat();
         assert!(
             html.starts_with(
                 "<input type=\"range\" class=\"slider\" aria-label=\"position\" min=\"0\" max=\"240\" step=\"0.1\" \
@@ -129,7 +130,7 @@ mod tests {
         );
         let listening = Slider::new("volume")
             .datastar("on:input", "$volume = el.value")
-            .to_string();
+            .flat();
         assert_eq!(listening.matches("data-on:input=").count(), 1);
         assert!(listening.contains("; $volume = el.value\""), "{listening}");
         assert!(
@@ -137,10 +138,10 @@ mod tests {
             "the CSP refuses an inline style"
         );
         assert!(
-            !Slider::new("volume").to_string().contains("data-reach"),
+            !Slider::new("volume").flat().contains("data-reach"),
             "all of it has arrived unless told"
         );
-        let player = Slider::new("position").stepless().over().to_string();
+        let player = Slider::new("position").stepless().over().flat();
         assert!(
             player.contains("class=\"slider over\"") && player.contains("step=\"any\""),
             "{player}"

@@ -398,6 +398,7 @@ component!(Footer);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::Flat as _;
 
     #[test]
     fn the_import_map_is_let_through_by_its_own_hash() {
@@ -484,7 +485,7 @@ mod tests {
         let bar = TopBar::new("dïther", "/")
             .home_label("dïther: your albums")
             .wrap(Markup::kit("<a href=\"/account\">jc</a>".into()))
-            .to_string();
+            .flat();
         assert!(bar.starts_with("<header class=\"topbar\">"), "{bar}");
         assert!(
             bar.contains(
@@ -497,26 +498,26 @@ mod tests {
             !bar.contains("data-in-place"),
             "home is a whole load unless asked: {bar}"
         );
-        let in_place = TopBar::new("dïther", "/").in_place().to_string();
+        let in_place = TopBar::new("dïther", "/").in_place().flat();
         assert!(
             in_place.contains("class=\"wordmark\"") && in_place.contains(" data-in-place "),
             "{in_place}"
         );
         let released = TopBar::new("dïther", "/")
             .release(Release::new("dïther", "1.0.0", "https://x"))
-            .to_string();
+            .flat();
         assert!(
             released.contains("aria-label=\"dïther 1.0.0\">1.0.0</a></div>"),
             "the version alone, named in full for a screen reader: {released}"
         );
         let bare = TopBar::bare()
             .wrap(Markup::kit("<a href=\"/cv\">cv</a>".into()))
-            .to_string();
+            .flat();
         assert!(
             bare.contains("<a href=\"/cv\">cv</a>") && !bare.contains("wordmark"),
             "{bare}"
         );
-        let alone = Wordmark::new("dïther", "/").id("mark").to_string();
+        let alone = Wordmark::new("dïther", "/").id("mark").flat();
         assert!(
             alone.starts_with("<a href=\"/\" class=\"wordmark\" id=\"mark\""),
             "a wordmark alone carries its own props: {alone}"
@@ -539,7 +540,7 @@ mod tests {
             "0.25.0",
             "https://github.com/radiosilence/slsk-mcp/",
         )
-        .to_string();
+        .flat();
         assert!(
             link.contains("href=\"https://github.com/radiosilence/slsk-mcp/releases/tag/v0.25.0\""),
             "{link}"
@@ -547,7 +548,7 @@ mod tests {
         assert!(link.contains(">slsk 0.25.0<"), "{link}");
         let untagged = Release::new("kit", "1.0.0", "https://x/koan")
             .notes("https://x/koan/kit/CHANGELOG.md")
-            .to_string();
+            .flat();
         assert!(
             untagged.contains("href=\"https://x/koan/kit/CHANGELOG.md\""),
             "{untagged}"
