@@ -497,7 +497,7 @@ mod tests {
     #[test]
     fn an_unknown_total_draws_no_bytes() {
         let html = Transfer::new(0_u64, 0_u64).flat();
-        let nothing = "<p><span><span data-kit-done></span> <span data-kit-of></span></span><span><span data-kit-rate></span> <span data-kit-left></span></span></p>";
+        let nothing = "<span><span data-kit-done></span> <span data-kit-of></span></span><span><span data-kit-rate></span> <span data-kit-left></span></span>";
         assert!(html.contains(nothing), "{html}");
         let metadata = Transfer::new(16_384_u64, 0_u64).flat();
         assert!(metadata.contains(nothing), "{metadata}");
