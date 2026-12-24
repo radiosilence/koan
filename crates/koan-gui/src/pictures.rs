@@ -14,7 +14,7 @@ use koan_kit::app::image::RenderImage;
 use koan_kit::app::*;
 use smallvec::smallvec;
 
-use crate::components::CoverArt;
+use crate::components::{CoverArt, Masthead};
 use crate::engine::engine;
 
 /// Fetches at once: they are other people's servers.
@@ -118,18 +118,31 @@ pub fn landed(id: i64, cx: &mut App) -> Option<Arc<RenderImage>> {
         })
 }
 
-/// Whether room is worth keeping for the picture `id`: it has landed, or is
-/// on its way for the first time. One that failed is waited for no longer,
-/// though it is asked for again.
-pub fn expected(id: i64, cx: &mut App) -> bool {
-    [false, true].into_iter().any(|whole| {
-        art(id, whole, cx);
+/// What is known of a picture that may go across a page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Seen {
+    /// On its way for the first time.
+    Coming,
+    /// Here, and this light (`Masthead::lightness`).
+    Here(f64),
+    /// There is none, or it failed: waited for no longer, though it is asked
+    /// for again.
+    Gone,
+}
+
+/// What is known of the picture `id`, asked for if it is not here: small, and
+/// whole only where there is no small one.
+pub fn seen(id: i64, cx: &mut App) -> Seen {
+    for whole in [false, true] {
+        if let CoverArt::Image(image) = art(id, whole, cx) {
+            return Seen::Here(Masthead::lightness(&image));
+        }
         let held = &pictures(cx).read(cx).held;
-        matches!(
-            held.get(&Key { id, whole }),
-            Some(Held::Ready(..) | Held::Loading)
-        )
-    })
+        if matches!(held.get(&Key { id, whole }), Some(Held::Loading)) {
+            return Seen::Coming;
+        }
+    }
+    Seen::Gone
 }
 
 /// The width and height of a picture that has landed, as decoded.

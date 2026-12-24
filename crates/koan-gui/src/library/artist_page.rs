@@ -1,5 +1,6 @@
-//! An artist's page: a picture of them across its top, or where there is
-//! none wide enough a photograph beside their name, play as the one prominent action, their records under a
+//! An artist's page: a picture of them across its top with their name and the
+//! page's controls on it, or where there is none wide enough a photograph
+//! beside them, play as the one prominent action, their records under a
 //! heading per kind of release, the records they feature on, then the
 //! article's opening under "about" and their pictures. An artist with
 //! no records of their own shows the tracks they appear on instead.
@@ -27,7 +28,7 @@ use crate::components::{ListAlignment, ListOffset, ListState, list};
 
 use super::covers::{Art, Covers, Key, Priority, Sleeve, UPLOAD_BYTES_PER_FRAME};
 use super::drag::{Playable, PlayableDrag};
-use super::gathered::{self, Extras};
+use super::gathered::{self, Across, Extras};
 use super::nav::{Anchor, Anchored, Heading, Page};
 use super::rows::{self, RowPart, RowState, TrackList};
 use super::selection::Selection;
@@ -35,9 +36,11 @@ use super::tile::{Grid, Part, Record as TileRecord, TileHost, TileState, Tiles};
 use super::tokens::{Paint, Type, Typeset};
 use super::{Dismiss, Lib, SelectAll, actions, chrome};
 use crate::components::{
-    Cover, CoverArt, FadeIn, Masthead, Reveal, RowMetrics, SectionHeading, Spinner, StripState,
+    Cover, CoverArt, FadeIn, Masthead, PageHeader, Reveal, RowMetrics, SectionHeading, Spinner,
+    StripState,
 };
 use crate::components::{Inset, Stack, Text};
+use crate::pictures::Seen;
 use crate::theme::Tone;
 use crate::theme::{Measure, Motion, Space, TypeRole};
 
@@ -46,6 +49,9 @@ const BIO_CLAMP: usize = 300;
 /// How long the page waits, before it is first drawn, for what is held of the
 /// artist: long enough for this device's own copy, and no more.
 const GRACE: std::time::Duration = std::time::Duration::from_millis(150);
+/// How long the pictures of the artist are waited for to choose the one across
+/// the page, before it is chosen from those that came.
+const CHOOSING: std::time::Duration = std::time::Duration::from_secs(2);
 /// Until the header has been laid out once.
 const HEADER_GUESS: f32 = 320.0;
 
@@ -96,10 +102,15 @@ pub struct ArtistPage {
     _enrich: Option<Task<()>>,
     extras: Extras,
     pictures: Rc<[Picture]>,
-    /// The one across the top of the page, by its place among them.
-    across: Option<usize>,
-    /// As `photo_arriving`, for that one.
-    across_arriving: bool,
+    /// The one across the top of the page.
+    across: Option<Across>,
+    /// Which that was last chosen, and whether for the dark appearance: it
+    /// stays while more come, until the appearance changes.
+    chosen: Option<(i64, bool)>,
+    /// The page is dark, as of the last frame.
+    dark: bool,
+    /// Pictures still coming are waited for, until `_choosing` is up.
+    patient: bool,
     along: StripState,
     /// Moves the row of pictures along by itself.
     _drift: Task<()>,
@@ -107,7 +118,7 @@ pub struct ArtistPage {
     /// to read: the page is first drawn with it.
     read: Option<oneshot::Sender<()>>,
     reading: Option<oneshot::Receiver<()>>,
-    _banded: Option<Task<()>>,
+    _choosing: Option<Task<()>>,
     _gather: Option<Task<()>>,
     width: Rc<Cell<Option<Pixels>>>,
     /// The items, and the grid they were cut for.
@@ -201,12 +212,14 @@ impl ArtistPage {
             extras: Extras::default(),
             pictures: Rc::new([]),
             across: None,
-            across_arriving: false,
+            chosen: None,
+            dark: Paint::of(window, cx).look.dark,
+            patient: true,
             along: StripState::default(),
             _drift: drift,
             read: Some(read),
             reading: Some(reading),
-            _banded: None,
+            _choosing: None,
             _gather: None,
             width: Rc::new(Cell::new(None)),
             items: Rc::new(Vec::new()),
@@ -384,23 +397,38 @@ impl ArtistPage {
     /// Chooses the picture across the top of the page, passing by one that
     /// could not be fetched, and gives the window its colours.
     fn lead(&mut self, cx: &mut Context<Self>) {
-        let across = gathered::across(&self.pictures)
-            .filter(|at| crate::pictures::expected(self.pictures[*at].id, cx));
-        if self.across.is_some() == across.is_some() {
-            self.across = across;
-        } else {
-            self.across_arriving = across.is_some() && self.record.is_some();
-            self.across = across;
-            let timer = cx.background_executor().timer(Motion::NORMAL);
-            self._banded = Some(cx.spawn(async move |this, cx| {
-                timer.await;
-                this.update(cx, |this, _| this.across_arriving = false).ok();
-            }));
-            if !self.items.is_empty() {
-                self.list.remeasure_items(0..1);
-            }
+        let kept = self
+            .chosen
+            .filter(|(_, dark)| *dark == self.dark)
+            .and_then(|(id, _)| self.pictures.iter().position(|p| p.id == id))
+            .filter(|at| crate::pictures::seen(self.pictures[*at].id, cx) != Seen::Gone)
+            .map(|at| Across { at, chosen: true });
+        let across = kept.or_else(|| {
+            gathered::across(&self.pictures, self.dark, self.patient, |id| {
+                crate::pictures::seen(id, cx)
+            })
+        });
+        if self.across.is_some() != across.is_some() && !self.items.is_empty() {
+            self.list.remeasure_items(0..1);
         }
-        let picture = across.and_then(|at| crate::pictures::landed(self.pictures[at].id, cx));
+        self.across = across;
+        let chosen = across.filter(|across| across.chosen);
+        if let Some(Across { at, .. }) = chosen {
+            self.chosen = Some((self.pictures[at].id, self.dark));
+        } else if across.is_some() && self._choosing.is_none() {
+            let timer = cx.background_executor().timer(CHOOSING);
+            self._choosing = Some(cx.spawn(async move |this, cx| {
+                timer.await;
+                this.update(cx, |this, cx| {
+                    this.patient = false;
+                    this.lead(cx);
+                    cx.notify();
+                })
+                .ok();
+            }));
+        }
+        let picture =
+            chosen.and_then(|across| crate::pictures::landed(self.pictures[across.at].id, cx));
         crate::root::ShownRecord::banner(self.artist_id, picture, cx);
     }
 
@@ -429,6 +457,7 @@ impl ArtistPage {
         let pictures = gathered::pictures(
             &self.pictures,
             self.across
+                .map(|across| across.at)
                 .or_else(|| self.pictures.iter().position(|p| p.heading)),
             name.unwrap_or_default().into(),
             grid,
@@ -755,19 +784,19 @@ impl ArtistPage {
         let scale = window.scale_factor();
         match item {
             // Below the bar, which the page scrolls under; a picture across
-            // the page starts at the very top, beneath the bar.
+            // the page starts at the very top, beneath the bar, and runs out
+            // to the page's edges.
             Item::Header => {
-                let banner = self.banner(p, &record, window, cx);
-                let clear = if banner.is_some() {
-                    Pixels::ZERO
-                } else {
-                    crate::components::bar_inset(window, cx)
-                };
-                div()
-                    .pt(clear)
-                    .children(banner)
-                    .child(self.header(p, &record, grid, scale, window, cx))
-                    .into_any_element()
+                let header = self.header(p, &record, scale, window, cx);
+                match self.banner(&record, window, cx) {
+                    Some(banner) => div()
+                        .mx(-RowMetrics::page_margin(&p.look))
+                        .child(banner.header(header)),
+                    None => div()
+                        .pt(crate::components::bar_inset(window, cx))
+                        .child(Stack::block().page_head().w_full().child(header)),
+                }
+                .into_any_element()
             }
             Item::About => self.ending(p, &record, grid, cx),
             Item::Heading(title, _) => SectionHeading::new(title).into_any_element(),
@@ -929,33 +958,27 @@ impl ArtistPage {
         div().flex().gap(grid.gap).h(grid.row).children(tiles)
     }
 
-    /// The picture across the top of the page, out to its edges.
+    /// The picture across the top of the page.
     fn banner(
         &self,
-        p: &Paint,
         record: &Record,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<Masthead> {
         let name = record.artist.as_ref().map(|a| a.name.clone());
-        let margin = RowMetrics::page_margin(&p.look);
         let room = Masthead::room(self.width.get()?, window, cx);
         let name = name.unwrap_or_default().into();
-        let banner = gathered::banner(&self.pictures, self.across?, name, room, cx)?;
-        let banner = Reveal::new(("artist-banner", self.artist_id as u64), room, banner)
-            .arriving(self.across_arriving);
-        Some(div().mx(-margin).child(banner).into_any_element())
+        gathered::banner(&self.pictures, self.across?, name, room, cx)
     }
 
     fn header(
         &mut self,
         p: &Paint,
         record: &Record,
-        _grid: Grid,
         scale: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Stack {
+    ) -> PageHeader {
         let id = self.artist_id;
         let item = Playable::Artist(id);
         let name = record
@@ -1005,7 +1028,7 @@ impl ArtistPage {
         if let Some(photo) = photo {
             header = header.art(photo);
         }
-        Stack::block().page_head().w_full().child(header)
+        header
     }
 
     /// The article's opening, under "about" after the records, as the Mac's
@@ -1114,7 +1137,7 @@ impl ArtistPage {
 
     /// Whose the picture at the head of the page is.
     fn photo_credit(&self) -> Option<String> {
-        match self.across.and_then(|at| self.pictures.get(at)) {
+        match self.across.and_then(|across| self.pictures.get(across.at)) {
             Some(picture) => Some(picture.credit.clone()),
             None => self.info.as_ref()?.image_credit.clone(),
         }
@@ -1434,6 +1457,11 @@ impl chrome::Picking for ArtistPage {
 impl Render for ArtistPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = &Paint::of(window, cx);
+        // The picture across the page suits the appearance, which may change
+        // while it shows.
+        if std::mem::replace(&mut self.dark, p.look.dark) != p.look.dark {
+            self.lead(cx);
+        }
         let width = self.width.clone();
         let entity = cx.entity_id();
         let measure = crate::components::width_probe(width, entity);

@@ -385,8 +385,8 @@ enum Edge {
     Foot,
 }
 
-/// What a shell draws over the top of its pages: over a picture that runs
-/// under it, drawn light on a dark one and dark on a light one.
+/// What is drawn over a page's picture, a shell's bar or the page's header:
+/// light on a dark one and dark on a light one.
 pub struct OnPicture {
     on: Option<bool>,
     child: AnyElement,
@@ -410,6 +410,15 @@ impl OnPicture {
             .map(|[_, trailing]| trailing);
         Self {
             on,
+            child: child.into_any_element(),
+        }
+    }
+
+    /// What stands on a page's own picture, which is `dark`, or light; with
+    /// `None`, on no picture yet.
+    pub(super) fn over(dark: Option<bool>, child: impl IntoElement) -> Self {
+        Self {
+            on: dark,
             child: child.into_any_element(),
         }
     }
@@ -509,10 +518,11 @@ impl Element for OnPicture {
     }
 }
 
-/// How much of the ground the shade over a picture is at the bar's top.
-const SHADE: f32 = 0.55;
-/// How far past the bar's foot the shade fades out.
-const SHADE_PAST: Pixels = px(32.0);
+/// How much of the ground the shade over a picture is at the bar's top, and
+/// behind a header at the picture's foot.
+pub(super) const SHADE: f32 = 0.55;
+/// How far past the bar's foot, or the header's top, the shade fades out.
+pub(super) const SHADE_PAST: Pixels = px(32.0);
 
 /// The ground of what a shell draws over its pages, filling its parent,
 /// which is `relative`, and drawn before the rest of it: clear while

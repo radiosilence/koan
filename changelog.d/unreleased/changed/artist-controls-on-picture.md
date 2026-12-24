@@ -1,0 +1,1 @@
+- **An artist's name and controls stand on the picture at the head of their page.** They were under it. They sit in its bottom left corner now, on a phone as on the desktop, drawn light on a dark picture and dark on a light one. The page also chooses a picture that suits the appearance: a dark one in dark mode and a lighter one in light mode, where the artist has both.

@@ -935,7 +935,11 @@ impl Look {
             .unwrap_or_else(|| is_dark(window.appearance()));
         let contrast = theme.contrast;
         let surround = Surround::of(theme);
-        let palette = surround.palette(dark);
+        let mut palette = surround.palette(dark);
+        // What is quiet on a flat ground is lost on a picture.
+        if theme.drawn_on.get().is_some() {
+            palette.muted = palette.ink;
+        }
         let accent = accent_shade(dark, surround, cx);
         Look {
             dark,

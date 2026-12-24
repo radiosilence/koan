@@ -30,6 +30,15 @@ pub struct PageHeader {
     actions: Vec<AnyElement>,
     body: Option<AnyElement>,
     trailing: Option<AnyElement>,
+    on_picture: bool,
+}
+
+/// A row of a header's controls: one `on_picture` keeps to their width and
+/// takes the presses on them from the picture.
+fn controls(row: Div, on_picture: bool) -> Div {
+    row.flex().flex_wrap().items_center().when(on_picture, |d| {
+        d.self_start().max_w_full().block_mouse_except_scroll()
+    })
 }
 
 impl PageHeader {
@@ -50,7 +59,14 @@ impl PageHeader {
             actions: Vec::new(),
             body: None,
             trailing: None,
+            on_picture: false,
         }
+    }
+
+    /// Standing on a picture that is pressed itself.
+    pub(super) fn on_picture(mut self) -> Self {
+        self.on_picture = true;
+        self
     }
 
     /// The cover or photo, leading, top-aligned with the title.
@@ -271,6 +287,7 @@ impl RenderOnce for PageHeader {
         if window.viewport_size().width < px(NARROW) {
             return self.stacked(&look).into_any_element();
         }
+        let on_picture = self.on_picture;
         // The whole row's width, whatever holds it: a list item sizes to its
         // content, and the text beside a cover would collapse to nothing.
         div()
@@ -288,9 +305,7 @@ impl RenderOnce for PageHeader {
                     .gap(look.space(Space::Xs))
                     .when(!self.lead.is_empty(), |d| {
                         d.child(
-                            div()
-                                .flex()
-                                .items_center()
+                            controls(div(), on_picture)
                                 .gap(look.space(Space::M))
                                 .pb(look.space(Space::S))
                                 .children(self.lead),
@@ -313,10 +328,7 @@ impl RenderOnce for PageHeader {
                     })
                     .when(self.detail.is_some() || !self.badges.is_empty(), |d| {
                         d.child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .items_center()
+                            controls(div(), on_picture)
                                 .gap(look.space(Space::S))
                                 .text_role(TypeRole::Control, &look)
                                 .text_color(p.muted.hsla())
@@ -326,10 +338,7 @@ impl RenderOnce for PageHeader {
                     })
                     .when(!self.actions.is_empty(), |d| {
                         d.child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .items_center()
+                            controls(div(), on_picture)
                                 .gap(look.space(Space::M))
                                 .pt(look.space(Space::Xs))
                                 .children(self.actions),
@@ -358,6 +367,7 @@ const NARROW: f32 = 600.0;
 impl PageHeader {
     fn stacked(self, look: &Look) -> impl IntoElement {
         let p = look.palette;
+        let on_picture = self.on_picture;
         let title = super::accessible(
             div().id(ElementId::Name(format!("page-title-{}", self.title).into())),
             gpui::Role::Heading,
@@ -378,10 +388,7 @@ impl PageHeader {
             .child(title)
             .when(self.detail.is_some() || !self.badges.is_empty(), |d| {
                 d.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
+                    controls(div(), on_picture)
                         .gap(look.space(Space::S))
                         .text_role(TypeRole::Control, look)
                         .text_color(p.muted.hsla())
@@ -391,10 +398,7 @@ impl PageHeader {
             })
             .when(!self.lead.is_empty() || !self.actions.is_empty(), |d| {
                 d.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
+                    controls(div(), on_picture)
                         .gap(look.space(Space::M))
                         .children(self.lead)
                         .children(self.actions),
