@@ -25,6 +25,10 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # The changelog page runs `mise run changelog`, for which mise asks GitHub for the repository's tools. Without a token
+      # that is refused whenever others have used up the runner's allowance. This one can only read.
+      MISE_GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
