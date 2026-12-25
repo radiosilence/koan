@@ -758,7 +758,7 @@ mod tests {
                 .items_start()
                 .child(div().debug_selector(|| "page".into()).child(masthead))
                 .child(canvas(
-                    |_, window, cx| report_scroll_edges(true, false, window, cx),
+                    |_, window, cx| report_scroll_edges(px(1.0), false, window, cx),
                     |_, _, _, _| {},
                 ))
         }
@@ -962,7 +962,7 @@ mod tests {
                 .child(bar.child(bar_probe()))
                 .children(self.laid.then(|| div().mt(px(-by)).child(masthead)))
                 .child(canvas(
-                    move |_, window, cx| report(by > 0.0, false, window, cx),
+                    move |_, window, cx| report(px(by), false, window, cx),
                     |_, _, _, _| {},
                 ))
         }

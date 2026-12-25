@@ -12,7 +12,7 @@ use koan_kit::app::*;
 
 use crate::components::sheet::{self as ask, Layer};
 use crate::components::{
-    Fading, RowMetrics, Slide, SplitView, Toolbar, ToolbarButton, WINDOW_BUTTONS,
+    BlurHeader, Fading, RowMetrics, Slide, SplitView, Toolbar, ToolbarButton, WINDOW_BUTTONS,
 };
 use crate::navigator::{Navigator, Route};
 use crate::platform::actions::{
@@ -556,7 +556,7 @@ impl Shell {
         .detach();
     }
 
-    fn toolbar(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn toolbar(&self, window: &mut Window, cx: &mut Context<Self>) -> Toolbar {
         let nav = self.nav.read(cx);
         let (can_go_back, can_go_forward, route) =
             (nav.can_go_back(), nav.can_go_forward(), nav.current());
@@ -569,9 +569,7 @@ impl Shell {
                 .filter(|_| LibraryStage::draws(route))
                 .and_then(|library| library.read(cx).toolbar())
         };
-        // Flush: it stands on the frost drawn under it, which has no rule.
         Toolbar::new()
-            .flush()
             // With the sidebar hidden the window's buttons sit over the
             // toolbar, which leaves them their room.
             .under_window_buttons(!self.sidebar_shown)
@@ -922,27 +920,16 @@ impl Render for Shell {
                                     ),
                             )
                             // The toolbar and what is wrong, over the top of
-                            // the page, frosted while it runs under them, their
-                            // height the room it leaves at its top.
-                            .child(crate::components::OnPicture::bar(
-                                div()
-                                    .id("desktop-bar")
-                                    .absolute()
-                                    .top_0()
-                                    .left_0()
-                                    .right_0()
-                                    .flex()
-                                    .flex_col()
-                                    .map(|bar| crate::components::over_pages(bar, cx))
-                                    .child(crate::components::Frost::bar())
-                                    .child(crate::components::bar_probe())
-                                    .child(self.toolbar(window, cx))
-                                    .child(crate::components::BarNotices::new(
+                            // the page.
+                            .child(
+                                BlurHeader::new("desktop-bar")
+                                    .toolbar(self.toolbar(window, cx))
+                                    .notices(
                                         div()
                                             .child(self.banner.clone())
                                             .child(self.output_wait.clone()),
-                                    )),
-                            ))
+                                    ),
+                            )
                             .when(!washed, |d| d.child(transport(cx))),
                     )
                     .on_resize(cx.listener(|this, width: &Pixels, _, cx| {

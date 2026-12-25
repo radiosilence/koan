@@ -93,9 +93,10 @@ struct PageEdges {
     under: (bool, bool),
     /// The masthead of a page that has one (`masthead_under_bar`).
     head: Option<Head>,
-    /// How far the bar has covered that masthead: from 0, clear over it, to 1
-    /// as its foot reaches the bar's. Read as the bar paints, so it is where
-    /// the page is in the same frame.
+    /// How much of its ground the bar has, from 0, clear, to 1: over a
+    /// masthead by how much of that it has covered, and over any other page by
+    /// how far that is scrolled. Read as the bar paints, so it is where the
+    /// page is in the same frame.
     covered: f32,
     /// The masthead under the bar of the page as it is laid out, and how far
     /// that is covered, for the page's scroll to report.
@@ -370,6 +371,17 @@ pub(super) fn bar_on_picture(window: &Window, cx: &App) -> Option<UnderBar> {
     edges.pages.get(&edges.drawing())?.head?
 }
 
+/// Whether the page being drawn is the one under a swipe back (`PageBehind`).
+pub(super) fn drawing_behind(window: &Window, cx: &mut App) -> bool {
+    edges_mut(window, cx).behind.is_some()
+}
+
+/// How much of its ground the bar has.
+#[cfg(test)]
+pub(super) fn bar_ground(window: &Window, cx: &mut App) -> f32 {
+    page_mut(window, cx).covered
+}
+
 /// How far the bar has covered the page's masthead, where it has one.
 #[cfg(test)]
 pub(super) fn bar_covered(window: &Window, cx: &mut App) -> Option<f32> {
@@ -377,32 +389,37 @@ pub(super) fn bar_covered(window: &Window, cx: &mut App) -> Option<f32> {
     page.head.map(|_| page.covered)
 }
 
-/// Tells the window's frost whether the page's content now runs under its
-/// bar and under its foot: what a scroll passing under them reports as it
-/// is laid out. A change fades the frost in or out on the GPU, with no
-/// frame drawn.
-pub fn report_scroll_edges(under_bar: bool, under_foot: bool, window: &mut Window, cx: &mut App) {
+/// Tells the window's frost how far the page is `scrolled` under its bar, and
+/// whether its content runs under its foot: what a scroll passing under them
+/// reports as it is laid out. The bar's ground comes in with the distance; the
+/// foot's fades in or out on the GPU, with no frame drawn.
+pub fn report_scroll_edges(scrolled: Pixels, under_foot: bool, window: &mut Window, cx: &mut App) {
     let found = page_mut(window, cx).found.take();
-    report(under_bar, under_foot, found, window, cx);
+    report(scrolled, under_foot, found, window, cx);
 }
 
 /// `report_scroll_edges` for a page headed by a masthead, which says where it
 /// lies for as long as it is laid out: a list lays out only what is near.
 /// Scrolled past, the bar keeps the ground it covered it with.
 pub(super) fn report_past_masthead(
-    under_bar: bool,
+    scrolled: Pixels,
     under_foot: bool,
     window: &mut Window,
     cx: &mut App,
 ) {
     let opaque = Look::of(window, cx).opaque;
     let found = page_mut(window, cx).found.take();
-    let found = found.or((under_bar && !opaque).then_some((None, 1.0)));
-    report(under_bar, under_foot, found, window, cx);
+    let found = found.or((is_under(scrolled) && !opaque).then_some((None, 1.0)));
+    report(scrolled, under_foot, found, window, cx);
+}
+
+/// Whether a page `scrolled` so far has anything under its bar.
+fn is_under(scrolled: Pixels) -> bool {
+    scrolled > px(0.5)
 }
 
 fn report(
-    under_bar: bool,
+    scrolled: Pixels,
     under_foot: bool,
     found: Option<(Head, f32)>,
     window: &mut Window,
@@ -411,8 +428,11 @@ fn report(
     let page = edges_mut(window, cx).drawing();
     let edges = page_mut(window, cx);
     let head = found.map(|(head, _)| head);
-    edges.covered = found.map_or(0.0, |(_, covered)| covered);
-    let report = (under_bar && head.is_none(), under_foot, head);
+    edges.covered = match found {
+        Some((_, covered)) => covered,
+        None => (scrolled / FROST_BLUR).clamp(0.0, 1.0),
+    };
+    let report = (is_under(scrolled) && head.is_none(), under_foot, head);
     if edges.reported.replace(report).is_some() {
         return;
     }
@@ -479,7 +499,7 @@ pub fn page_shown(page: impl Hash, window: &mut Window, cx: &mut App) {
     let edges = edges_mut(window, cx);
     if edges.front == page {
         if std::mem::take(&mut edges.arriving) {
-            report(false, false, None, window, cx);
+            report(Pixels::ZERO, false, None, window, cx);
         }
         return;
     }
@@ -589,7 +609,9 @@ impl Element for PageBehind {
     }
 }
 
-/// How much a frosted ground blurs what lies under it.
+/// How much a frosted ground blurs what lies under it, growing a point for
+/// each that the page is scrolled under a bar, or a sheet's body under its
+/// head.
 pub(super) const FROST_BLUR: Pixels = px(14.);
 /// How much of the ground's colour a frosted ground lays over the blur.
 const FROST_TINT: f32 = 0.45;
@@ -822,8 +844,9 @@ pub(super) const SHADE_PAST: Pixels = px(32.0);
 /// nothing is under it, and frosted as the system's bars are while the
 /// page's content runs under it (what lies under blurred, and under a foot
 /// tinted with the page's ground; a bar is tinted only where the renderer
-/// cannot blur). With less
+/// cannot blur). A bar's comes in with the distance scrolled. With less
 /// transparency asked for, opaque and unblurred while content is under it.
+/// A shell's header is a `BlurHeader`, which draws it.
 #[derive(IntoElement)]
 pub struct Frost {
     edge: Edge,
@@ -831,7 +854,7 @@ pub struct Frost {
 
 impl Frost {
     /// Under a bar at the top of the pages.
-    pub fn bar() -> Self {
+    pub(super) fn bar() -> Self {
         Self { edge: Edge::Bar }
     }
 
@@ -847,8 +870,12 @@ impl RenderOnce for Frost {
         let (animated, under) = match self.edge {
             Edge::Bar | Edge::Notices => {
                 let page = page_mut(window, cx);
-                if page.head.is_some() && matches!(self.edge, Edge::Bar) {
+                let bar = matches!(self.edge, Edge::Bar);
+                if page.head.is_some() && bar {
                     return over_masthead(window, cx).into_any_element();
+                }
+                if bar && !look.opaque {
+                    return over_page(&look).into_any_element();
                 }
                 (page.bar.clone(), page.under.0)
             }
@@ -857,13 +884,34 @@ impl RenderOnce for Frost {
                 (edges.foot.clone(), edges.under_foot)
             }
         };
-        // A bar is blurred alone where the renderer blurs: a tint of the
-        // ground over it darkens a bold wash. The foot keeps the tint, which
-        // sets the transport apart from the page. The ground stays for less
-        // transparency, and as the whole frost where nothing blurs.
+        // The foot keeps the tint, which sets the transport apart from the
+        // page. The ground stays for less transparency, and as the whole
+        // frost where nothing blurs.
         let tinted = !SHADED || look.opaque || matches!(self.edge, Edge::Foot);
         frost(&animated, under, FROST_BLUR, tinted, &look).into_any_element()
     }
+}
+
+/// The ground of a bar over a page with no masthead, as far as that is scrolled
+/// under it: a blur alone where the renderer blurs, since a tint of the ground
+/// over it darkens a bold wash.
+fn over_page(look: &Look) -> impl IntoElement + use<> {
+    let ground = look.palette.bg.hsla();
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, cx| {
+            let covered = page_mut(window, cx).covered;
+            if covered <= 0.0 {
+                return;
+            }
+            window.paint_backdrop_blur(bounds, Corners::default(), FROST_BLUR * covered);
+            if !SHADED {
+                window.paint_quad(fill(bounds, ground.opacity(FROST_TINT * covered)));
+            }
+        },
+    )
+    .absolute()
+    .size_full()
 }
 
 /// The ground of a bar over a masthead: its picture's shade, out past the
@@ -1072,7 +1120,7 @@ mod tests {
                             masthead_under_bar(picture, 0.25, window, cx);
                         }
                         if name != "empty" {
-                            report_scroll_edges(false, true, window, cx);
+                            report_scroll_edges(Pixels::ZERO, true, window, cx);
                         }
                     },
                     |_, _, _, _| {},

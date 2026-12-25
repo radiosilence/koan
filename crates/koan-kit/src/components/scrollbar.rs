@@ -277,8 +277,9 @@ impl<S: ScrollSource> Element for Scrollbar<S> {
             } else {
                 super::report_scroll_edges
             };
+            let scrolled = if self.under_bar { offset } else { px(0.0) };
             report(
-                self.under_bar && offset > px(0.5),
+                scrolled,
                 self.under_foot && offset < max - px(0.5),
                 window,
                 cx,
