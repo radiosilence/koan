@@ -721,21 +721,17 @@ mod tests {
     }
 
     /// Reports a scroll as the scrollbar of a page does.
-    struct Reports;
-
-    impl Reports {
-        fn new(scroll: &Rc<()>, by: f32, headed: Headed) -> impl IntoElement + use<> {
-            let scroll = scroll.clone();
-            let reach = Reach {
-                scrolled: px(by),
-                under_foot: false,
-                headed,
-            };
-            canvas(
-                move |_, window, cx| report_reach(&scroll, reach, window, cx),
-                |_, _, _, _| {},
-            )
-        }
+    fn reports(scroll: &Rc<()>, by: f32, headed: Headed) -> impl IntoElement + use<> {
+        let scroll = scroll.clone();
+        let reach = Reach {
+            scrolled: px(by),
+            under_foot: false,
+            headed,
+        };
+        canvas(
+            move |_, window, cx| report_reach(&scroll, reach, window, cx),
+            |_, _, _, _| {},
+        )
     }
 
     struct Page {
@@ -776,7 +772,7 @@ mod tests {
                 .flex_col()
                 .items_start()
                 .child(div().debug_selector(|| "page".into()).child(masthead))
-                .child(Reports::new(&self.scroll, 1.0, Headed::No))
+                .child(reports(&self.scroll, 1.0, Headed::No))
         }
     }
 
@@ -980,7 +976,7 @@ mod tests {
                 .overflow_hidden()
                 .child(bar.child(bar_probe()))
                 .children(self.laid.then(|| div().mt(px(-by)).child(masthead)))
-                .child(Reports::new(&self.scroll, by, headed))
+                .child(reports(&self.scroll, by, headed))
         }
     }
 
