@@ -1,10 +1,9 @@
 //! The web UI: sign in, browse the library and play it in the browser.
 //!
-//! Server-rendered pages on askamastar. Each is a module under [`page`], named
-//! as the nav names it: its address, what it reads, and the view it draws by
-//! its own templates under `templates/<page>/`, inside what every page has
-//! around it ([`frame`]). An action is a handler in the module of the page
-//! that posts to it. A link or a form puts what it leads to in the place of
+//! Server-rendered pages on askamastar. What answers at an address is in the
+//! file of [`routes`] named for it, and draws its templates in the folder of the
+//! same name, inside what every page has around it ([`frame`]). `sdo` writes the
+//! router from those files. A link or a form puts what it leads to in the place of
 //! the page shown, so the player, which no page draws, plays on. Playback
 //! happens in the browser, streaming from `/ui/stream`: a headless server has
 //! no speakers.
@@ -18,10 +17,10 @@
 //! accepts a valid access cookie; a page load without one goes through
 //! `/auth/resume`, which spends the refresh cookie (scoped to `/auth`, so only
 //! that route sees it) for fresh cookies, or on to the sign-in form
-//! ([`sign_in`]). The routes behind the gate are declared in [`routes`]; the
-//! admin's behind one more layer that refuses everyone else.
+//! (`routes/_outside/`). The routes behind the gate are those in
+//! `routes/_signed-in/`, and the admin's those in its `_shell/_admin/`, whose
+//! layer refuses everyone else.
 
-mod assets;
 #[cfg(test)]
 mod cost;
 mod cx;
@@ -31,23 +30,23 @@ mod escaping;
 mod fixture;
 mod frame;
 mod live;
-mod media;
 mod oauth;
-mod page;
 mod parts;
-mod sign_in;
+mod routes;
+#[cfg(test)]
+mod tests;
 
-pub(crate) use assets::icons;
 pub use oauth::RESOURCE_METADATA;
-pub use sign_in::proxy::ProxyAuth;
-pub use sign_in::setup::SetupGate;
+pub use routes::_outside::setup::SetupGate;
+pub use routes::_outside::ui::ProxyAuth;
+pub(crate) use routes::ui::assets::icons;
 
 use std::sync::Arc;
 
 use askamastar::{Address as _, RouterExt as _, Topics};
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, Version, header};
-use axum::middleware::{Next, from_fn, from_fn_with_state};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use koan_core::auth::{self, Role};
@@ -55,15 +54,17 @@ use koan_core::db::pool::{Handle, Pool};
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
 
-use self::sign_in::proxy::ProxyResume;
-use self::sign_in::session::Resume;
+use self::routes::_outside::auth::Resume;
+use self::routes::_outside::ui::{self as proxy, ProxyResume};
+use self::routes::ui::assets;
 use crate::auth::AuthUser;
 use crate::auth::routes::AuthRouteState;
 use crate::covers::Covers;
 use crate::share::not_found;
 
 /// Where a browser that opens `/mcp` is sent.
-pub(crate) const ASSISTANTS: &str = <page::assistants::Assistants as askamastar::Route>::PATH;
+pub(crate) const ASSISTANTS: &str =
+    <routes::_signed_in::_shell::assistants::Assistants as askamastar::Route>::PATH;
 
 #[derive(Clone)]
 pub struct UiState {
@@ -129,98 +130,16 @@ pub(crate) fn router(
         assets: Arc::new(assets::Assets::under(&path)),
     };
     tokio::spawn(live::tell(&ui));
-    routes(ui)
+    app(ui)
 }
 
-/// Every route the UI answers, in one place: the pages, each in the module
-/// named after it, and the actions they post to, which are handlers in the
-/// same module. The admin's routes sit behind [`admin_only`] as well as the
-/// gate, so a route added to them is refused to everyone else by
-/// construction.
-fn routes(state: UiState) -> axum::Router {
-    use page::{
-        account, album, albums, artist, artists, assistants, favourites, history, library,
-        playlist, playlists, properties, queue, recently_played, scrobbling, search, tracks, users,
-    };
-
-    let pages = axum::Router::new()
-        .page::<albums::Home>()
-        .page::<albums::Albums>()
-        .page::<album::Album>()
-        .page::<artists::Artists>()
-        .page::<artist::Artist>()
-        .page::<tracks::Tracks>()
-        .page::<properties::Properties>()
-        .page::<playlists::Playlists>()
-        .page::<playlist::Playlist>()
-        .page::<search::Search>()
-        .page::<library::Library>()
-        .page::<recently_played::RecentlyPlayed>()
-        .page::<favourites::Favourites>()
-        .page::<queue::Queue>()
-        .page::<history::History>()
-        .page::<assistants::Assistants>()
-        .handle(assistants::moved)
-        .page::<account::Account>()
-        .handle(account::moved)
-        .page::<scrobbling::Scrobbling>()
-        .page::<scrobbling::ConnectLastfm>()
-        .page::<scrobbling::LastfmReturn>();
-    let actions = axum::Router::new()
-        // Library pages
-        .handle(album::share)
-        .handle(album::share_track)
-        .handle(artist::share)
-        .handle(parts::heart::toggle)
-        .handle(playlist::others)
-        .handle(queue::draw)
-        .handle(history::forget)
-        // Account
-        .handle(account::keys::create)
-        .handle(account::keys::revoke)
-        .handle(account::app_passwords::create)
-        .handle(account::app_passwords::revoke)
-        .handle(account::two_step::begin_totp)
-        .handle(account::two_step::confirm_totp)
-        .handle(account::two_step::remove_totp)
-        .handle(account::two_step::keys::begin)
-        .handle(account::two_step::keys::add)
-        .handle(account::two_step::remove_key)
-        .handle(account::two_step::new_codes)
-        // Scrobbling
-        .handle(scrobbling::connect)
-        .handle(scrobbling::disconnect)
-        .handle(scrobbling::disconnect_lastfm);
-    let admin = axum::Router::new()
-        .page::<users::Users>()
-        .handle(users::create)
-        .handle(users::set_role)
-        .handle(users::delete)
-        .handle(users::turn_off_two_step)
-        .handle(users::invites::reissue)
-        .handle(users::invites::reset)
-        .handle(users::password::ask)
-        .handle(users::password::set)
-        .handle(library::rescan::start)
-        .handle(library::caches::clear)
-        .handle(library::caches::warm)
-        .layer(from_fn(admin_only));
-    let gated = pages
-        .merge(actions)
-        .merge(admin)
-        .layer(axum::middleware::map_response(unstored))
-        .layer(askama_datastar::SecurityHeaders::new(&state.assets.csp()))
-        // The player's audio and covers
-        .handle(media::audio)
-        .handle(media::cover)
-        .handle(media::picture)
-        .layer(from_fn_with_state(state.clone(), gate));
+/// What stands around the router that `sdo` writes: OAuth's own endpoints, the
+/// icons, and what every answer is sent through.
+fn app(state: UiState) -> axum::Router {
     let base = crate::base::path_of(state.server_url.as_deref());
     axum::Router::new()
-        .merge(gated)
-        .merge(sign_in::routes(&state))
+        .merge(routes::router(&state))
         .merge(oauth::routes(&base))
-        .handle(assets::serve)
         .datastar()
         // Where anything that wants an icon for this host looks first, before
         // reading a page: without it, a favicon service settles for the parent
@@ -266,14 +185,6 @@ async fn unstored(mut res: Response) -> Response {
     res
 }
 
-/// The admin's routes: refused to every other account, with nothing drawn.
-async fn admin_only(req: Request, next: Next) -> Response {
-    match req.extensions().get::<AuthUser>() {
-        Some(user) if user.role == Role::Admin => next.run(req).await,
-        _ => (StatusCode::FORBIDDEN, "admins only").into_response(),
-    }
-}
-
 fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers
         .get_all(header::COOKIE)
@@ -300,17 +211,17 @@ fn is_navigation(req: &Request) -> bool {
 /// one account lets no session through.
 async fn gate(State(s): State<UiState>, mut req: Request, next: Next) -> Response {
     let user = if s.auth_enabled {
-        let vouched = sign_in::proxy::vouched(&s, req.headers(), req.extensions());
-        if vouched == sign_in::proxy::Vouch::Unusable {
-            return sign_in::proxy::unusable_header(&s);
+        let vouched = proxy::vouched(&s, req.headers(), req.extensions());
+        if vouched == proxy::Vouch::Unusable {
+            return proxy::unusable_header(&s);
         }
         let claims = cookie(req.headers(), "koan_access")
             .and_then(|t| auth::validate_access_token(&s.auth.public_pem, t).ok());
         match (claims, vouched) {
-            (Some(claims), sign_in::proxy::Vouch::Absent) => {
+            (Some(claims), proxy::Vouch::Absent) => {
                 crate::auth::current_user(&s.pool, claims).await
             }
-            (Some(claims), sign_in::proxy::Vouch::Named(name)) if name == claims.username => {
+            (Some(claims), proxy::Vouch::Named(name)) if name == claims.username => {
                 crate::auth::current_user(&s.pool, claims).await
             }
             _ => None,

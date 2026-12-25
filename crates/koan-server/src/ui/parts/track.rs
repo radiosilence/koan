@@ -13,13 +13,13 @@ use super::covers::Versions;
 use super::credit::{Credit, Credits, Link};
 use super::heart::{Heart, Hearts, Kind, Mark};
 use crate::auth::AuthUser;
-use crate::ui::media::{Audio, Cover};
-use crate::ui::page::album::{Album, ShareTrack};
-use crate::ui::page::history::Forget;
-use crate::ui::page::properties::Properties;
+use crate::ui::routes::_signed_in::_shell::album::id::{Album, ShareTrack};
+use crate::ui::routes::_signed_in::_shell::history::Forget;
+use crate::ui::routes::_signed_in::_shell::track::id::properties::Properties;
+use crate::ui::routes::_signed_in::ui::{Audio, Cover};
 
 /// What a page reads once for all its rows: covers, credits and hearts.
-pub(in crate::ui) struct Rows {
+pub struct Rows {
     pub(in crate::ui) versions: Versions,
     pub(in crate::ui) credits: Credits,
     hearts: Option<Hearts>,
@@ -65,7 +65,7 @@ impl Rows {
 }
 
 /// What leads a row.
-pub(in crate::ui) enum Lead {
+pub enum Lead {
     /// Its place in the list or on the record.
     Number(usize),
     /// A play in history: its time, and a box to pick it with.
@@ -78,7 +78,7 @@ pub(in crate::ui) enum Lead {
 
 /// One track's row.
 #[view("parts/track.html")]
-pub(in crate::ui) struct Row {
+pub struct Row {
     t: TrackRow,
     lead: Lead,
     cover: Option<Cover>,

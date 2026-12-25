@@ -6,22 +6,20 @@
 //! sync. Every copy of a heart on the page carries `data-fav`, and the answer
 //! replaces them all, so a track listed twice lights up twice.
 
+use crate::ui::routes::_signed_in::_shell::favourite::Favourite;
 use std::collections::HashSet;
 use std::hash::{BuildHasher as _, BuildHasherDefault, DefaultHasher};
 
-use askamastar::{post, view};
-use axum::http::StatusCode;
-use axum::response::Response;
+use askamastar::view;
 use koan_core::db::queries;
 use koan_kit_web as kit;
 
 use crate::auth::AuthUser;
 use crate::subsonic::EntityKind;
-use crate::ui::cx::{Cx, Failed};
 use crate::ui::{Logged, may_edit};
 
 /// What the signed-in account has favourited of one kind, for drawing hearts.
-pub(in crate::ui) struct Hearts {
+pub struct Hearts {
     kind: Kind,
     on: HashSet<i64>,
 }
@@ -65,7 +63,7 @@ impl Hearts {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
-pub(in crate::ui) enum Kind {
+pub enum Kind {
     Song,
     Album,
     Artist,
@@ -80,7 +78,7 @@ impl Kind {
         }
     }
 
-    fn entity(self) -> EntityKind {
+    pub(in crate::ui) fn entity(self) -> EntityKind {
         match self {
             Kind::Song => EntityKind::Song,
             Kind::Album => EntityKind::Album,
@@ -99,9 +97,9 @@ impl Kind {
 
 /// A heart for one thing, filled while it is a favourite.
 #[derive(Clone, Copy)]
-pub(in crate::ui) struct Heart {
-    kind: Kind,
-    id: i64,
+pub struct Heart {
+    pub(in crate::ui) kind: Kind,
+    pub(in crate::ui) id: i64,
     pub(in crate::ui) on: bool,
 }
 
@@ -135,7 +133,7 @@ pub(in crate::ui) const PRESSED: &str = "(heart => heart && !heart.disabled \
 
 /// What every copy of one thing's heart carries, for the answer to find them
 /// all.
-fn key(kind: Kind, id: i64) -> String {
+pub(in crate::ui) fn key(kind: Kind, id: i64) -> String {
     format!("{}-{id}", kind.as_str())
 }
 
@@ -144,36 +142,7 @@ fn key(kind: Kind, id: i64) -> String {
 /// it while the row's hidden heart is pressed, so it follows a toggle made
 /// from the menu.
 #[view("parts/mark.html")]
-pub(in crate::ui) struct Mark;
-
-/// Makes one thing a favourite, or with `on` false no longer one.
-#[post("/favourite/{kind}/{id}/{on}")]
-pub(in crate::ui) struct Favourite {
-    kind: Kind,
-    id: i64,
-    on: bool,
-}
-
-/// Redraws every heart for it on the page.
-pub(in crate::ui) async fn toggle(
-    cx: Cx,
-    Favourite { kind, id, on }: Favourite,
-) -> Result<Response, Failed> {
-    if !may_edit(&cx.user) {
-        return Err(Failed::forbidden("This account cannot favourite."));
-    }
-    let favourited = cx.act(move |db, cx| {
-        let AuthUser {
-            user_id, username, ..
-        } = &cx.user;
-        crate::subsonic::favourite(db, *user_id, username, kind.entity(), id, on)
-            .map_err(|words| Failed(StatusCode::INTERNAL_SERVER_ERROR, words.into()))
-    });
-    favourited.await?;
-    let heart = Heart { kind, id, on }.button().html().patch();
-    let every = format!("[data-fav=\"{}\"]", key(kind, id));
-    Ok(askama_datastar::events([heart.selector(every).into()]))
-}
+pub struct Mark;
 
 #[cfg(test)]
 mod tests {

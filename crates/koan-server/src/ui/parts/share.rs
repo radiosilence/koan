@@ -16,7 +16,7 @@ pub(in crate::ui) const ID: &str = "share";
 
 /// The share region: empty, or with the link made.
 #[view("parts/share.html")]
-pub(in crate::ui) struct Shared {
+pub struct Shared {
     url: Option<String>,
 }
 

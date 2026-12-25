@@ -1,0 +1,1 @@
+- **The web UI's files are named for their addresses.** What answers at an address is in the file of `src/ui/routes/` named for it, the folder says who may ask, and `sdo` writes the router from them.

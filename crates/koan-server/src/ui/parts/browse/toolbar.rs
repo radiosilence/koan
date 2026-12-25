@@ -17,7 +17,7 @@ use crate::ui::{Logged, UiState};
 const GENRES_OFFERED: u32 = 80;
 
 /// The codecs and genres the filters offer.
-pub(in crate::ui) type Options = Arc<(Vec<String>, Vec<String>)>;
+pub type Options = Arc<(Vec<String>, Vec<String>)>;
 
 /// The filter options, read again only when the library has moved: counting
 /// genres reads every track. Read outside the lock, and a failed read is shown
@@ -47,7 +47,7 @@ pub(in crate::ui) fn options(s: &UiState, conn: &Connection, library: LibrarySta
 /// one "sort · filter" disclosure on a phone. A form that reads its page in
 /// place as it changes; without script, an ordinary GET.
 #[view("parts/toolbar.html")]
-pub(in crate::ui) struct Toolbar {
+pub struct Toolbar {
     browse: Browse,
     kind: Kind,
     options: Options,

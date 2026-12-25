@@ -20,6 +20,7 @@ java = "temurin-21.0.13+9.0.LTS"
 # Our own tool, so mise's wait before installing a new release is off: CI runs the
 # release the editor runs.
 "github:radiosilence/askama-analyzer" = { version = "latest", minimum_release_age = "0" }
+"github:radiosilence/sando" = { version = "latest", minimum_release_age = "0" }
 
 # Tasks are the scripts in mise-tasks/. Values several of them share, as env
 # for those that `extends` this: env here, rather than in [env], stays out of

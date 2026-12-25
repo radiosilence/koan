@@ -26,7 +26,7 @@ use crate::clients;
 use crate::share::blocking;
 
 #[derive(Clone, Hash)]
-pub(super) enum Topic {
+pub enum Topic {
     /// The scan that runs, or the last that did.
     Scan,
     /// The covers kept, and the warm that makes them.

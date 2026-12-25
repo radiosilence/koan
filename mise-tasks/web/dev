@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 #MISE description="Run the server and its web UI on http://127.0.0.1:4010, showing each change in the open page"
-#MISE tools={"github:radiosilence/sando"="0.6.1"}
 #
 # On a library, a configuration and an account of its own, all in
 # target/web-dev/, which can be deleted to start again.
