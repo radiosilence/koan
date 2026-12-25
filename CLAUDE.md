@@ -71,7 +71,7 @@ Every change adds a fragment, `changelog.d/unreleased/<section>/<pr>-<slug>.md`,
 Only when asked, from a main whose `ci-cd.yml` run is green, and once the user has tried main's TestFlight build when the apps changed. Check first that `docs/` still describes what the code does.
 
 1. `mise run release patch|minor|major|X.Y.Z` bumps every version, writes the changelog and opens the release PR. Merging it is the release. It refuses while koan-kit-web has changed since its version last moved.
-2. The macOS CLI, `Koan.dmg` and the Linux GUI packages attach as their builds finish. If a Mac part fails, re-run that run's failed jobs (`gh run rerun <run> --failed`), since a new run finds the release out and attaches nothing. A release that failed before publishing is retried with `gh workflow run ci-cd.yml` on main.
+2. The macOS CLI, `Koan.dmg` and the Linux GUI packages attach as their builds finish. The release becomes `releases/latest` with `Koan.dmg`, since that is what the download links lead to. If a Mac part fails, re-run that run's failed jobs (`gh run rerun <run> --failed`), since a new run finds the release out and attaches nothing. A release that failed before publishing is retried with `gh workflow run ci-cd.yml` on main.
 3. Deploy the server once `gh release view vX.Y.Z` succeeds: `gh workflow run update-apps.yml -R radiosilence/jaritanet`.
 4. App Store: once the TestFlight builds have processed, `gh workflow run store.yml`.
 

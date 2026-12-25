@@ -1,0 +1,1 @@
+- **The Mac download works while a release is being built.** The links lead to the release before until the new one has its app.

@@ -1628,6 +1628,9 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: v${{ needs.check-version.outputs.version }}
           generate_release_notes: true
+          # The site, the README and invitations link to Koan.dmg in
+          # `releases/latest`, so app-attach makes it that once it has one.
+          make_latest: "false"
           # Prepended to the generated notes.
           body: |
             ## Install
@@ -1839,6 +1842,16 @@ jobs:
         run: test -n "$GH_TOKEN" || { echo "::error::RELEASE_TOKEN is not set"; exit 1; }
       - name: Attach the DMG
         run: gh release upload "v$VERSION" stapled/Koan.dmg --clobber --repo "$GITHUB_REPOSITORY"
+      # A Mac build can be run again after the next release is out, which
+      # stays the latest.
+      - name: Make it the latest release
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          newest=$(printf '%s\n' "$latest" "v$VERSION" | sort -V | tail -1)
+          if [ "$newest" = "v$VERSION" ]; then
+            gh release edit "v$VERSION" --latest --repo "$GITHUB_REPOSITORY"
+          fi
       - name: Update the Homebrew cask
         run: |
           set -euo pipefail
