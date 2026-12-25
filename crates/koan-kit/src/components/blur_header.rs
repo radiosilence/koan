@@ -275,4 +275,35 @@ mod tests {
         ground(cx);
         assert_eq!(ground(cx), 0.0);
     }
+
+    /// A header under a status bar 59 points tall, with a toolbar or without.
+    struct Notched {
+        toolbar: bool,
+    }
+
+    impl Render for Notched {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let status = Edges {
+                top: px(59.0),
+                ..Edges::default()
+            };
+            div().relative().size_full().child(
+                BlurHeader::new("header")
+                    .clear_of(status)
+                    .when(self.toolbar, |d| d.toolbar(Toolbar::new())),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn its_ground_fills_the_status_bar(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        for (toolbar, height) in [(true, px(59.0) + ToolbarMetrics::HEIGHT), (false, px(59.0))] {
+            let (_, ref mut cx) = cx.add_window_view(|_, _| Notched { toolbar });
+            cx.run_until_parked_with_frame();
+            let ground = cx.debug_bounds("bar-ground").expect("a ground");
+            assert_eq!((ground.top(), ground.size.height), (px(0.0), height));
+            assert_eq!(cx.update(|window, cx| bar_inset(window, cx)), height);
+        }
+    }
 }
