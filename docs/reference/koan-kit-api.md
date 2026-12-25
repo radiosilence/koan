@@ -4638,22 +4638,6 @@ list among the parent's children, so the row has been laid out.
 pub fn keep_clear<S: ScrollSource>(spot: &CursorSpot, source: &S) -> impl IntoElement
 ```
 
-#### `report_scroll_edges`
-
-*function* · Tells the window's frost how far the page is `scrolled` under its bar, and
-whether its content runs under its foot: what a scroll passing under them
-reports as it is laid out. The bar's ground comes in with the distance; the
-foot's fades in or out on the GPU, with no frame drawn.
-
-```rust
-pub fn report_scroll_edges(
-    scrolled: Pixels,
-    under_foot: bool,
-    window: &mut Window,
-    cx: &mut App,
-)
-```
-
 #### `page_shown`
 
 *function* · Names the page the window shows, as its shell draws. When it is another

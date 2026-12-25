@@ -833,6 +833,7 @@ mod tests {
             set_bar_inset(px(40.0), window, cx);
             Page {
                 picture: CoverArt::Loading,
+                scroll: Rc::default(),
                 dark: Rc::clone(&dark),
                 pressed: Rc::default(),
                 tall: px(20.0),
@@ -1011,6 +1012,8 @@ mod tests {
             });
             cx.run_until_parked_with_frame();
             cx.update(|window, cx| {
+                // Beside a panel it has the whole of its ground throughout.
+                assert!(bar <= 700.0 || bar_ground(window, cx) == 1.0);
                 let ends = bar_on_picture(window, cx).map(|picture| {
                     assert_eq!(picture.behind[0], picture.behind[1]);
                     assert_eq!(picture.buttons[0], picture.buttons[1]);
@@ -1039,7 +1042,6 @@ mod tests {
         // With a panel beside the page the bar is over the picture from the
         // top of it, and is frosted there as over any other page.
         assert_eq!(at(0.0, true, 1000.0), (None, None));
-        assert_eq!(cx.update(|window, cx| bar_ground(window, cx)), 1.0);
         assert_eq!(at(150.0, true, 1000.0), (None, None));
         assert_eq!(at(150.0, true, 700.0), clear);
         // Nothing changes as its foot goes under the bar, nor as the page
