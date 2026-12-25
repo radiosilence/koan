@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.86.1
+
+### Changed
+
+- **One header for every page.** The bar over a page is clear at the top and its blur comes in as the page scrolls, on every page and not only under an artist's picture. koan-kit has it as `BlurHeader`, in place of the parts each app put together itself.
+
+### Internal
+
+- **The header's blur fills the status bar.** Over a page without a picture it stood a status bar's height too low on a phone with a notch, between #2669 and this.
+
 ## 0.86.0
 
 ### Changed
