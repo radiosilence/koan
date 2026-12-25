@@ -944,7 +944,7 @@ impl RenderOnce for Frost {
 /// darkens a bold wash.
 fn over_page(look: &Look) -> impl IntoElement + use<> {
     let ground = look.palette.bg.hsla();
-    canvas(
+    let ground = canvas(
         |_, _, _| {},
         move |bounds, _, window, cx| {
             let part = page_mut(window, cx).ground();
@@ -956,9 +956,12 @@ fn over_page(look: &Look) -> impl IntoElement + use<> {
                 window.paint_quad(fill(bounds, ground.opacity(FROST_TINT * part)));
             }
         },
-    )
-    .absolute()
-    .size_full()
+    );
+    div()
+        .absolute()
+        .inset_0()
+        .debug_selector(|| "bar-ground".into())
+        .child(ground.absolute().size_full())
 }
 
 /// The ground of a bar over a masthead: its picture's shade, out past the
