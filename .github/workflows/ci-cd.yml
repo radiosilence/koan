@@ -1478,6 +1478,9 @@ jobs:
     # re-run after a later failure passes straight through.
     needs: [check-version, linux-build]
     if: ${{ !cancelled() && needs.check-version.outputs.should_release == 'true' && needs.linux-build.result == 'success' }}
+    # crates.io trusts this environment, which only main may use. Without it a
+    # branch could edit this workflow and publish an unreviewed version.
+    environment: crates-io
     permissions:
       contents: read
       id-token: write
