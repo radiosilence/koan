@@ -1,0 +1,1 @@
+- **koan.rocks is on sandō 0.12.0.** The files it is built into are the same.
