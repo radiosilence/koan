@@ -87,7 +87,9 @@ impl RenderOnce for BlurHeader {
 #[cfg(test)]
 mod tests {
     use core::prelude::v1::test;
-    use gpui::{Context, Render, ScrollHandle, TestAppContext, point, px};
+    use gpui::{
+        AnyView, Context, Entity, Render, ScrollHandle, StyleRefinement, TestAppContext, point, px,
+    };
 
     use super::super::insets::bar_ground;
     use super::super::{
@@ -196,5 +198,81 @@ mod tests {
         });
         cx.run_until_parked_with_frame();
         assert_eq!(room(cx), px(0.0));
+    }
+
+    /// A list that is drawn again only when it is told to.
+    struct List(ScrollHandle);
+
+    impl Render for List {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            ScrollArea::new("list", div().h(px(4000.0)))
+                .handle(&self.0)
+                .under_bar()
+        }
+    }
+
+    /// Two lists side by side under one header, as a tablet's settings are.
+    struct Split {
+        lists: [Entity<List>; 2],
+        second: bool,
+    }
+
+    impl Render for Split {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let shown = 1 + usize::from(self.second);
+            let lists = self.lists.iter().take(shown).map(|list| {
+                let full = StyleRefinement::default().size_full();
+                div()
+                    .flex_1()
+                    .child(AnyView::from(list.clone()).cached(full))
+            });
+            div()
+                .relative()
+                .size_full()
+                .child(div().size_full().flex().children(lists))
+                .child(BlurHeader::new("header").toolbar(Toolbar::new()))
+        }
+    }
+
+    #[gpui::test]
+    fn the_list_furthest_under_it_sets_its_ground(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let scrolls = [ScrollHandle::new(), ScrollHandle::new()];
+        let (split, ref mut cx) = cx.add_window_view(|_, cx| Split {
+            lists: scrolls.clone().map(|scroll| cx.new(|_| List(scroll))),
+            second: true,
+        });
+        cx.run_until_parked_with_frame();
+        let lists = split.read_with(cx, |split, _| split.lists.clone());
+        let ground = |cx: &mut gpui::VisualTestContext| {
+            cx.run_until_parked_with_frame();
+            cx.update(|window, cx| bar_ground(window, cx))
+        };
+        assert_eq!(ground(cx), 0.0);
+        // Either of them alone, whichever is laid out last.
+        for one in [0, 1] {
+            for (by, of) in [(7.0, 0.5), (200.0, 1.0)] {
+                scrolls[one].set_offset(point(px(0.0), px(-by)));
+                lists[one].update(cx, |_, cx| cx.notify());
+                assert_eq!(ground(cx), of);
+                // The other drawn again, and then the shell around both.
+                lists[1 - one].update(cx, |_, cx| cx.notify());
+                assert_eq!(ground(cx), of);
+                split.update(cx, |_, cx| cx.notify());
+                assert_eq!(ground(cx), of);
+            }
+            if one == 0 {
+                scrolls[0].set_offset(point(px(0.0), px(0.0)));
+                lists[0].update(cx, |_, cx| cx.notify());
+                assert_eq!(ground(cx), 0.0);
+            }
+        }
+        // One taken away asks for nothing more.
+        split.update(cx, |split, cx| {
+            split.second = false;
+            cx.notify();
+        });
+        ground(cx);
+        assert_eq!(ground(cx), 0.0);
     }
 }

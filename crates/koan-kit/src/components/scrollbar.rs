@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use gpui::*;
 
-use super::insets::{bar_past_page, report_past_masthead};
+use super::insets::{Headed, Reach, bar_past_page, report_reach};
 use super::{Animated, Ease, Repeat, SHADED, ShaderProgram};
 use crate::theme::tokens::Motion;
 use crate::theme::{HIT, Look};
@@ -271,19 +271,17 @@ impl<S: ScrollSource> Element for Scrollbar<S> {
         let content = bounds.size.height + max;
         // Content passing under what is drawn over the page frosts it.
         if self.under_bar || self.under_foot {
-            let headed = self.masthead && !bar_past_page(bounds.size.width, window, cx);
-            let report = if headed {
-                report_past_masthead
-            } else {
-                super::report_scroll_edges
+            let headed = match self.masthead {
+                false => Headed::No,
+                true if bar_past_page(bounds.size.width, window, cx) => Headed::Beside,
+                true => Headed::Alone,
             };
-            let scrolled = if self.under_bar { offset } else { px(0.0) };
-            report(
-                scrolled,
-                self.under_foot && offset < max - px(0.5),
-                window,
-                cx,
-            );
+            let reach = Reach {
+                scrolled: if self.under_bar { offset } else { px(0.0) },
+                under_foot: self.under_foot && offset < max - px(0.5),
+                headed,
+            };
+            report_reach(&bar, reach, window, cx);
         }
         if max <= px(0.5) || bounds.size.height <= px(0.0) {
             bar.borrow_mut().drawn = Some(offset);

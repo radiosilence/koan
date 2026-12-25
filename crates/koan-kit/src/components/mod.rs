@@ -183,8 +183,7 @@ pub use heart::Heart;
 use insets::{BarNotices, OnPicture, bar_probe};
 pub use insets::{
     Clear, Frost, KoanFrosted, KoanInsets, PageBehind, bar_inset, bounds_probe, foot_inset,
-    foot_probe, keep_clear, over_pages, page_shown, report_scroll_edges, set_bar_inset,
-    set_foot_inset, system_insets,
+    foot_probe, keep_clear, over_pages, page_shown, set_bar_inset, set_foot_inset, system_insets,
 };
 pub use inspector::{Inspector, plain_text};
 pub use layer::{AnimatedLayer, LAYER};

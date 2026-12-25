@@ -7,8 +7,10 @@
 //! inset change redraws the window, so an element reading these in its
 //! render follows rotation and the keyboard.
 
+use std::any::Any;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::rc::{Rc, Weak};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -93,11 +95,12 @@ struct PageEdges {
     under: (bool, bool),
     /// The masthead of a page that has one (`masthead_under_bar`).
     head: Option<Head>,
-    /// How much of its ground the bar has, from 0, clear, to 1: over a
-    /// masthead by how much of that it has covered, and over any other page by
-    /// how far that is scrolled. Read as the bar paints, so it is where the
-    /// page is in the same frame.
+    /// How far the bar has covered that masthead: from 0, clear over it, to 1
+    /// as its foot reaches the bar's. Read as the bar paints, so it is where
+    /// the page is in the same frame.
     covered: f32,
+    /// How each of the page's scrolls lies, for as long as it is there.
+    scrolls: Vec<(Weak<dyn Any>, Reach)>,
     /// The masthead under the bar of the page as it is laid out, and how far
     /// that is covered, for the page's scroll to report.
     found: Option<(Head, f32)>,
@@ -114,6 +117,7 @@ impl Default for PageEdges {
             under: (false, false),
             head: None,
             covered: 0.0,
+            scrolls: Vec::new(),
             found: None,
             reported: None,
             shade: Animated::new(),
@@ -123,6 +127,23 @@ impl Default for PageEdges {
         edges.shade.hold(1, 0.0);
         edges.bar.hold(0, 0.0);
         edges
+    }
+}
+
+impl PageEdges {
+    /// The scrolls still there.
+    fn scrolls(&self) -> impl Iterator<Item = Reach> {
+        let there = self
+            .scrolls
+            .iter()
+            .filter(|(held, _)| held.strong_count() > 0);
+        there.map(|(_, reach)| *reach)
+    }
+
+    /// How much of its ground the bar has over a page with no masthead, from
+    /// 0, clear, to 1: what the scroll furthest under it asks for.
+    fn ground(&self) -> f32 {
+        self.scrolls().map(Reach::ground).fold(0.0, f32::max)
     }
 }
 
@@ -379,7 +400,8 @@ pub(super) fn drawing_behind(window: &Window, cx: &mut App) -> bool {
 /// How much of its ground the bar has.
 #[cfg(test)]
 pub(super) fn bar_ground(window: &Window, cx: &mut App) -> f32 {
-    page_mut(window, cx).covered
+    let page = page_mut(window, cx);
+    page.head.map_or(page.ground(), |_| page.covered)
 }
 
 /// How far the bar has covered the page's masthead, where it has one.
@@ -389,50 +411,75 @@ pub(super) fn bar_covered(window: &Window, cx: &mut App) -> Option<f32> {
     page.head.map(|_| page.covered)
 }
 
-/// Tells the window's frost how far the page is `scrolled` under its bar, and
-/// whether its content runs under its foot: what a scroll passing under them
-/// reports as it is laid out. The bar's ground comes in with the distance; the
-/// foot's fades in or out on the GPU, with no frame drawn.
-pub fn report_scroll_edges(scrolled: Pixels, under_foot: bool, window: &mut Window, cx: &mut App) {
-    let found = page_mut(window, cx).found.take();
-    report(scrolled, under_foot, found, window, cx);
+/// How one scroll of a page lies under the bar and the foot.
+#[derive(Clone, Copy)]
+pub(super) struct Reach {
+    /// How far its content is scrolled under the bar.
+    pub(super) scrolled: Pixels,
+    pub(super) under_foot: bool,
+    pub(super) headed: Headed,
 }
 
-/// `report_scroll_edges` for a page headed by a masthead, which says where it
-/// lies for as long as it is laid out: a list lays out only what is near.
-/// Scrolled past, the bar keeps the ground it covered it with.
-pub(super) fn report_past_masthead(
-    scrolled: Pixels,
-    under_foot: bool,
+/// Whether a scroll's content is headed by a masthead.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Headed {
+    No,
+    /// By one with the whole bar over it. It says where it lies for as long as
+    /// it is laid out, and a list lays out only what is near: scrolled past,
+    /// the bar keeps the ground it covered it with.
+    Alone,
+    /// By one with a panel beside it that has part of the bar: the picture is
+    /// under the bar from the first, which is frosted as over any other page.
+    Beside,
+}
+
+impl Reach {
+    /// Whether anything is under the bar.
+    fn is_under(self) -> bool {
+        self.headed == Headed::Beside || self.scrolled > px(0.5)
+    }
+
+    /// How much of its ground it asks of the bar.
+    fn ground(self) -> f32 {
+        match self.headed {
+            Headed::Beside => 1.0,
+            Headed::No | Headed::Alone => (self.scrolled / FROST_BLUR).clamp(0.0, 1.0),
+        }
+    }
+}
+
+/// Tells the window's frost how far a page's content reaches under its bar and
+/// its foot: what a scroll passing under them reports as it is laid out. The
+/// bar's ground comes in with the distance; the foot's fades in or out on the
+/// GPU, with no frame drawn. `scroll` is what the scroll keeps between frames:
+/// its report counts, beside those of the page's other scrolls, until that is
+/// dropped, so one in a cached view that is not laid out again still does.
+pub(super) fn report_reach<T: 'static>(
+    scroll: &Rc<T>,
+    reach: Reach,
     window: &mut Window,
     cx: &mut App,
 ) {
     let opaque = Look::of(window, cx).opaque;
-    let found = page_mut(window, cx).found.take();
-    let found = found.or((is_under(scrolled) && !opaque).then_some((None, 1.0)));
-    report(scrolled, under_foot, found, window, cx);
+    let page = page_mut(window, cx);
+    let this = Rc::as_ptr(scroll).cast::<()>();
+    page.scrolls
+        .retain(|(held, _)| held.strong_count() > 0 && held.as_ptr().cast::<()>() != this);
+    let held: Weak<dyn Any> = Rc::downgrade(scroll) as _;
+    page.scrolls.push((held, reach));
+    let past = reach.headed == Headed::Alone && reach.is_under() && !opaque;
+    let found = page.found.take().or(past.then_some((None, 1.0)));
+    report(found, window, cx);
 }
 
-/// Whether a page `scrolled` so far has anything under its bar.
-fn is_under(scrolled: Pixels) -> bool {
-    scrolled > px(0.5)
-}
-
-fn report(
-    scrolled: Pixels,
-    under_foot: bool,
-    found: Option<(Head, f32)>,
-    window: &mut Window,
-    cx: &mut App,
-) {
+fn report(found: Option<(Head, f32)>, window: &mut Window, cx: &mut App) {
     let page = edges_mut(window, cx).drawing();
     let edges = page_mut(window, cx);
     let head = found.map(|(head, _)| head);
-    edges.covered = match found {
-        Some((_, covered)) => covered,
-        None => (scrolled / FROST_BLUR).clamp(0.0, 1.0),
-    };
-    let report = (is_under(scrolled) && head.is_none(), under_foot, head);
+    edges.covered = found.map_or(0.0, |(_, covered)| covered);
+    let under_bar = edges.scrolls().any(Reach::is_under) && head.is_none();
+    let under_foot = edges.scrolls().any(|reach| reach.under_foot);
+    let report = (under_bar, under_foot, head);
     if edges.reported.replace(report).is_some() {
         return;
     }
@@ -499,7 +546,7 @@ pub fn page_shown(page: impl Hash, window: &mut Window, cx: &mut App) {
     let edges = edges_mut(window, cx);
     if edges.front == page {
         if std::mem::take(&mut edges.arriving) {
-            report(Pixels::ZERO, false, None, window, cx);
+            report(None, window, cx);
         }
         return;
     }
@@ -892,21 +939,21 @@ impl RenderOnce for Frost {
     }
 }
 
-/// The ground of a bar over a page with no masthead, as far as that is scrolled
-/// under it: a blur alone where the renderer blurs, since a tint of the ground
-/// over it darkens a bold wash.
+/// The ground of a bar over a page with no masthead (`PageEdges::ground`): a
+/// blur alone where the renderer blurs, since a tint of the ground over it
+/// darkens a bold wash.
 fn over_page(look: &Look) -> impl IntoElement + use<> {
     let ground = look.palette.bg.hsla();
     canvas(
         |_, _, _| {},
         move |bounds, _, window, cx| {
-            let covered = page_mut(window, cx).covered;
-            if covered <= 0.0 {
+            let part = page_mut(window, cx).ground();
+            if part <= 0.0 {
                 return;
             }
-            window.paint_backdrop_blur(bounds, Corners::default(), FROST_BLUR * covered);
+            window.paint_backdrop_blur(bounds, Corners::default(), FROST_BLUR * part);
             if !SHADED {
-                window.paint_quad(fill(bounds, ground.opacity(FROST_TINT * covered)));
+                window.paint_quad(fill(bounds, ground.opacity(FROST_TINT * part)));
             }
         },
     )
@@ -1039,7 +1086,6 @@ mod tests {
     use core::prelude::v1::test;
     use gpui::{AppContext as _, Context, Render, TestAppContext, VisualTestContext};
     use std::cell::RefCell;
-    use std::rc::Rc;
 
     type Seen = Rc<RefCell<Vec<(&'static str, bool)>>>;
 
@@ -1107,11 +1153,13 @@ mod tests {
         front: &'static str,
         under: Option<&'static str>,
         seen: Seen,
+        scroll: Rc<()>,
     }
 
     impl Pages {
         fn page(&self, name: &'static str) -> impl IntoElement + use<> {
             let bar = OnPicture::bar(Sees(name, self.seen.clone()));
+            let scroll = self.scroll.clone();
             div()
                 .child(canvas(
                     move |_, window, cx| {
@@ -1120,7 +1168,12 @@ mod tests {
                             masthead_under_bar(picture, 0.25, window, cx);
                         }
                         if name != "empty" {
-                            report_scroll_edges(Pixels::ZERO, true, window, cx);
+                            let reach = Reach {
+                                scrolled: Pixels::ZERO,
+                                under_foot: true,
+                                headed: Headed::No,
+                            };
+                            report_reach(&scroll, reach, window, cx);
                         }
                     },
                     |_, _, _, _| {},
@@ -1156,6 +1209,7 @@ mod tests {
                 front: "b",
                 under: None,
                 seen: seen.clone(),
+                scroll: Rc::default(),
             }
         });
         // Whether each page's bar is drawn as on a dark picture, as it was
@@ -1213,6 +1267,7 @@ mod tests {
                 front: "b",
                 under: None,
                 seen: Seen::default(),
+                scroll: Rc::default(),
             });
             Above(pages, told.clone())
         });
