@@ -50,6 +50,7 @@ pub fn read_tags(path: &Path) -> Result<ReplayGainInfo, ReplayGainError> {
     // from the file, since downloads are cached under extensions that do not
     // name their format.
     let tag_error = |e: &dyn std::fmt::Display| ReplayGainError::Tag(e.to_string());
+    crate::index::metadata::raise_allocation_limit();
     let tagged_file = lofty::probe::Probe::open(path)
         .map_err(|e| tag_error(&e))?
         .guess_file_type()
