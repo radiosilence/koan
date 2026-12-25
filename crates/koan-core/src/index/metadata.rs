@@ -79,14 +79,12 @@ pub fn read_metadata(path: &Path) -> Result<TrackMeta, MetadataError> {
 /// Vorbis comments fails to parse at all, dropping every track on it to the
 /// Symphonia fallback with worse metadata and three file parses instead of one.
 /// The cap exists to stop a hostile file exhausting memory, which 256 MB still
-/// does on any machine that can run a music player.
-fn raise_allocation_limit() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        lofty::config::apply_global_options(
-            lofty::config::GlobalOptions::new().allocation_limit(256 * 1024 * 1024),
-        );
-    });
+/// does on any machine that can run a music player. lofty keeps the cap for each
+/// thread, and a scan reads on many, so this is said before every read.
+pub(crate) fn raise_allocation_limit() {
+    lofty::config::apply_global_options(
+        lofty::config::GlobalOptions::new().allocation_limit(256 * 1024 * 1024),
+    );
 }
 
 /// lofty's own reader, minus the pictures.
@@ -949,6 +947,42 @@ mod tests {
             "ALAC",
             "real ALAC .m4a should be identified as ALAC, not AAC"
         );
+    }
+
+    #[test]
+    fn a_tag_past_the_cap_of_lofty_is_read_on_every_thread() {
+        let chunk = |name: &[u8; 4], content: &[u8]| {
+            let size = (content.len() as u32).to_le_bytes();
+            [name.as_slice(), &size, content].concat()
+        };
+        let mut title = b"The title".to_vec();
+        title.resize(18 * 1024 * 1024, 0);
+        let info = [b"INFO".as_slice(), &chunk(b"INAM", &title)].concat();
+        let format: Vec<u8> = [1u16, 1, 8000, 0, 16000, 0, 2, 16]
+            .iter()
+            .flat_map(|field| field.to_le_bytes())
+            .collect();
+        let chunks = [
+            b"WAVE".to_vec(),
+            chunk(b"fmt ", &format),
+            chunk(b"LIST", &info),
+            chunk(b"data", &[0; 16000]),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("long.wav");
+        std::fs::write(&path, chunk(b"RIFF", &chunks.concat())).unwrap();
+        std::thread::scope(|scope| {
+            for _ in 0..2 {
+                let read = scope.spawn(|| {
+                    let file = read_tagged_file(&path).map_err(|e| e.to_string())?;
+                    let tag = file.primary_tag().or_else(|| file.first_tag());
+                    Ok::<_, String>(tag.and_then(|t| t.title().map(|t| t.to_string())))
+                });
+                assert_eq!(read.join().unwrap(), Ok(Some("The title".into())));
+            }
+            let gain = scope.spawn(|| crate::audio::replaygain::read_tags(&path).is_ok());
+            assert!(gain.join().unwrap());
+        });
     }
 
     /// The scan reads MP3 tags through a reader that blanks out the embedded

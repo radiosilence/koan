@@ -1,0 +1,1 @@
+- **Files with large art in their tags keep all of their metadata, and their ReplayGain.** Those with more than 16 MB of tags were read in full on one thread of a scan alone, and by a lesser reader on the rest.
