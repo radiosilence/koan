@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.86.0
+
+### Changed
+
+- **An artist's name and controls stand on the picture at the head of their page.** They were under it. They sit in its bottom left corner now, on a phone as on the desktop, drawn light on a dark picture and dark on a light one. The page also chooses a picture that suits the appearance: a dark one in dark mode and a lighter one in light mode, where the artist has both.
+- **The picture at the head of an artist's page fades in.** It comes up over 600 ms when it loads after the page, with the shade under the artist's name, where it had appeared at once. One already loaded is there with the page, and switching between light and dark dissolves one picture into the other.
+- **GPUI is synced with its main of 24 December.** A cached view inside one that is drawn again is reused rather than drawn once more, and on a Mac frames are readied off the main thread. A touch pan starts without a jump, and a hover style clears once a key is pressed.
+
+### Fixed
+
+- **A click beside an open menu only closes it.** It also pressed whatever lay under the pointer, such as a row or a record.
+- **The strip under the toolbar comes up with an artist's picture.** The toolbar blurred a picture that landed after the page until it was half way up and then cleared at once, and switching between light and dark changed the strip in one step.
+- **A row dropped at the foot of a list keeps its place.** When the last row on screen ended exactly at the foot, a track dragged there landed nowhere.
+- **The bar over an artist's picture gains its ground as the page scrolls.** It stayed clear until the picture had passed it, with the artist's name and play button running sharp behind the back button, and then frosted in one step; its buttons could turn between light and dark several times on the way. On a phone, a swipe from the edge that turned into a scroll also left a line down the side of the page.
+- **An artist's picture fades in when it is read before the page is drawn.** A phone can load a picture it has kept faster than the page around it, and it then appeared at once. On an artist found to have pictures only after their page is drawn, the room for one opens smoothly rather than moving the page down in one step. The bar over a picture gains its ground from half way down it, where it had begun almost at once.
+
+### Internal
+
+- **koan.rocks: the documentation's code has the colours of Monokoan.** They are those of the [theme for editors](https://github.com/radiosilence/monokoan-themes) built on kōan's palette: red keywords, mint functions, yellow strings, purple literals, cyan types and orange parameters.
+- **koan-kit-web 0.31.1: the code on koan.rocks is in Geist Mono.** The kit's tokens set the typeface of text and not of code, so the site, which takes the tokens alone, had its code in the typeface of the browser, without the ligatures.
+- **Dependencies are updated.** Both lockfiles move to the newest releases. `mimalloc` moves from 0.1 to 3.7, now published by its author from microsoft/mimalloc and still mimalloc v3 underneath; `sift-music`, `quick-xml` and `oxc` take breaking releases, as do `imagesize` and `two-face` on koan.rocks.
+- **`mise run web:dev` shows each change to the web UI in the open page.** It runs the server under `sdo dev`, on a library and an account of its own.
+- **Templates are formatted with askama-analyzer 0.9.0, and CI requires it.** The check was advisory until they were.
+- **askamastar 0.6.0.** An application can run on Cloudflare Workers, or as several processes that tell each other's pages of a change. The server is one process, so neither is in use here.
+- **The site is built with sandō 0.6.0.** It was pinned to a commit, so `mise install` compiled `sdo` from source; it now downloads the released binary.
+- **koan-kit-web 0.31.2: a toggle draws its tick.** Only the button that copies did. kōan has no toggle that shows one, so nothing of its own changes.
+- **`mise run check` finishes on a Mac.** The album grid benchmark ran as a test against an empty library and waited for sleeves that never came; it now runs under `cargo bench` alone.
+
 ## 0.85.0
 
 ### Changed
