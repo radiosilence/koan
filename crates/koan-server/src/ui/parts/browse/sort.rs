@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 /// The order a browser lists in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub(in crate::ui) enum Sort {
+pub enum Sort {
     /// Recently added.
     Recent,
     Title,
@@ -63,7 +63,7 @@ impl Sort {
 
 /// Which browser.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(in crate::ui) enum Kind {
+pub enum Kind {
     Albums,
     Artists,
     Tracks,

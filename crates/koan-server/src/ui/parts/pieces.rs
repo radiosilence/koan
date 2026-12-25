@@ -29,7 +29,7 @@ pub(in crate::ui) fn limit(whole: bool) -> Option<u32> {
 }
 
 /// A list in pieces, each drawn as a `P`.
-pub(in crate::ui) struct Pieces<P> {
+pub struct Pieces<P> {
     pub(in crate::ui) first: Vec<P>,
     pub(in crate::ui) others: Vec<P>,
     /// The link to all of them, where these are not.

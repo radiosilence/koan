@@ -19,7 +19,7 @@ use crate::share::blocking;
 /// The server, and who is asking: the account the gate let in.
 #[derive(Clone, FromRequestParts)]
 #[from_request(state(UiState))]
-pub(super) struct Cx {
+pub struct Cx {
     #[from_request(via(State))]
     pub(super) ui: UiState,
     #[from_request(via(Extension))]
@@ -76,7 +76,7 @@ impl Cx {
 
 /// Why an action did not do what it was asked: a status, and the words that
 /// the page shows.
-pub(super) struct Failed(pub(super) StatusCode, pub(super) Cow<'static, str>);
+pub struct Failed(pub(super) StatusCode, pub(super) Cow<'static, str>);
 
 impl Failed {
     /// What was asked cannot be done as it was asked.

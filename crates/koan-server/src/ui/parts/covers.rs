@@ -9,7 +9,7 @@ use koan_core::db::queries::{self, TrackRow};
 use koan_kit_web as kit;
 
 use crate::covers::{GRID, SIZES};
-use crate::ui::media::Cover;
+use crate::ui::routes::_signed_in::ui::Cover;
 
 /// A tile is some 170 points wide, on a phone and on a desk. A phone has three
 /// pixels to a point, and would be sent the larger file for every one, three
@@ -24,7 +24,7 @@ const HERO: &str = "100px";
 
 /// Each record's cover version.
 #[derive(Default)]
-pub(in crate::ui) struct Versions(HashMap<i64, i64>);
+pub struct Versions(HashMap<i64, i64>);
 
 impl Versions {
     /// The versions of `albums`' covers.

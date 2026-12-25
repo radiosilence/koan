@@ -17,41 +17,52 @@ the player's script fills is left alone.
 ## Layout
 
 ```
-src/ui.rs                  the route table, UiState, the gate
+src/ui.rs                  UiState, the gate, and what stands around the router
 src/ui/cx.rs               what a page or an action is asked with, and how it reads the library
 src/ui/frame.rs            what every page has around it: the nav, the transport bar
-src/ui/page/<page>.rs      one module per page, named as the nav names it, with its actions
+src/ui/routes/             what answers at each address, in the file named for it
+src/ui/routes.rs           the router, which `sdo` writes from those files
 src/ui/parts/              what several pages draw: track row, tile, credit, heart, toolbar, shelf
 src/ui/live.rs             what changes on its own, and telling the pages that show it
-src/ui/assets.rs           the stylesheet, the scripts and the policy that allows them
-src/ui/media.rs            audio and covers for the player
-src/ui/sign_in.rs          signing in; sign_in/ holds the session and the pages outside the shell
 src/ui/oauth.rs            the OAuth authorization server's protocol, no pages
+src/ui/tests/              tests of the pages through the router
 src/ui/fixture.rs          tests: a throwaway library, accounts and the router
 src/ui/escaping.rs         tests: the escaping guard
 src/ui/cost.rs             tests: what opening a page asks of the database
 templates/frame.html, templates/frame/     the document and what is around a page
-templates/<page>/                          each page, and the parts of it that are sent alone
+templates/_signed-in/, templates/_outside/ each page, in the folder named as its file is
 templates/parts/                           the shared parts
-templates/sign_in/                         the pages outside the shell and their frame
 scripts/ui.ts, scripts/player.ts           the player
 scripts/passkey.ts                         passkeys and security keys
 ```
 
-Library's Rescan and Caches sections are its submodules
-(`page/library/rescan.rs`, `page/library/caches.rs`); Account's API keys, app
-passwords and two-step sign-in are Account's (`page/account/`), and the invites
-and passwords of Users are its (`page/users/`).
+The files of `routes/` have TanStack Router's names, by askamastar's
+convention. `$id` is a parameter. A file whose name begins with `-` is part of
+the page whose folder it is in, as Account's API keys are
+(`account/-keys.rs`). A folder whose name begins with `_` is in no address: its
+own file has a `layer` that goes around every route in it, which is how who may
+ask is decided.
+
+| Folder | Who may ask, and what is added |
+|---|---|
+| `_signed-in/` | An account the gate lets in |
+| `_signed-in/_shell/` | The same; not stored, and under the pages' policy |
+| `_signed-in/_shell/_admin/` | An admin alone |
+| `_outside/` | Anyone; a POST only from this site; not stored, and under the pages' policy |
+| `_outside/_approvals/` | The same, and an account the gate lets in |
+
+`sdo routes` lists every address with its file, and so with who may ask for it.
+`mise run web:dev` rewrites the router as files change, and CI refuses one that
+is not what the files say.
 
 ## Routes and addresses
 
 An address is a struct under `#[get]` or `#[post]`, beside the page or the
-handler that has it, and is written only by that struct's `at`. `ui::routes`
-puts every one of them on the router in one place. The admin's sit behind
-`admin_only` as well as the gate, so a route added there is refused to everyone
-else by construction. A script formats no address: a track row carries those of
-its audio, record and properties in `data-` attributes, and the player reads
-them.
+handler that has it, and is written only by that struct's `at`. A route added in
+`_admin/` is refused to everyone but an admin by where it is, and one in
+`_signed-in/` to whoever is not signed in. A script formats no address: a track
+row carries those of its audio, record and properties in `data-` attributes, and
+the player reads them.
 
 The player tells a track that did not come from one that cannot be played. Where
 the server does not answer, as while it restarts, the player stays at the track
@@ -182,7 +193,7 @@ session and is asked again.
 The pages outside the shell (sign-in, its second step, setup, pairing a device,
 OAuth's consent) are documents that their handlers answer with, and not pages
 of askamastar's: none is ever put in the place of a page, and their forms need
-no script. `sign_in::routes` puts one layer around all that they post, which
+no script. The layer of `routes/_outside.rs` is around all that they post, and
 refuses what no page of this site is known to have sent. A browser names the
 sender in `Sec-Fetch-Site` or `Origin`; a request with neither is refused too,
 where askamastar's own check lets it through.

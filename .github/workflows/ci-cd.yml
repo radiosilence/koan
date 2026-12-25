@@ -388,8 +388,10 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
-          install_args: github:radiosilence/askama-analyzer
+          install_args: github:radiosilence/askama-analyzer github:radiosilence/sando
       - run: askama-analyzer fmt --check
+      # The web UI's router is what its files say.
+      - run: sdo check
 
   # CHANGELOG.md is generated from changelog.d/ (`mise run changelog`, shared from radiosilence/repo-tools). A pull
   # request adds fragments without regenerating it, so only its fragments and

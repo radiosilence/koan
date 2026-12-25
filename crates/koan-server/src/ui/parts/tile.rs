@@ -7,13 +7,13 @@ use super::covers::{self, Versions};
 use super::credit::{Credit, Credits};
 use super::heart::{Heart, Hearts};
 use crate::covers::GRID;
-use crate::ui::media::Cover;
-use crate::ui::page::album::Album;
+use crate::ui::routes::_signed_in::_shell::album::id::Album;
+use crate::ui::routes::_signed_in::ui::Cover;
 
 /// Record tiles, each with its heart over the corner where the account may
 /// favourite.
 #[view("parts/tiles.html")]
-pub(in crate::ui) struct Tiles {
+pub struct Tiles {
     tiles: Vec<Tile>,
     in_piece: bool,
 }

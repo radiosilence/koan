@@ -18,7 +18,7 @@ use rusqlite::Connection;
 
 use crate::share::blocking;
 use crate::ui::live::Topic;
-use crate::ui::media::Picture as Address;
+use crate::ui::routes::_signed_in::ui::Picture as Address;
 use crate::ui::{Logged, UiState, open};
 
 /// What the page opens with; the rest is under "more".
@@ -27,7 +27,7 @@ const SCORES: usize = 6;
 
 /// Whose page it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(in crate::ui) enum Subject {
+pub enum Subject {
     Artist(i64),
     Album(i64),
 }
@@ -110,7 +110,7 @@ impl<T> Few<T> {
 }
 
 #[view("parts/about.html")]
-pub(in crate::ui) struct About {
+pub struct About {
     subject: Subject,
     /// What the ids of this page's parts begin with.
     key: String,

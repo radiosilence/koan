@@ -14,26 +14,27 @@ use koan_kit_web as kit;
 
 use super::assets::Assets;
 use super::cx::Cx;
-use super::page::account::Account;
-use super::page::albums::{Albums, Home};
-use super::page::artists::Artists;
-use super::page::favourites::Favourites;
-use super::page::history::History;
-use super::page::library::Library;
-use super::page::playlists::Playlists;
-use super::page::queue::Queue;
-use super::page::recently_played::RecentlyPlayed;
-use super::page::search::Search;
-use super::page::tracks::Tracks;
 use super::parts::{Scrub, Transport};
-use super::sign_in::proxy::ProxyRenew;
-use super::sign_in::session::{Renew, SignOut};
 use super::{UiState, is_admin};
 use crate::auth::AuthUser;
+use crate::ui::routes::_outside::auth::{Renew, SignOut};
+use crate::ui::routes::_outside::ui::ProxyRenew;
+use crate::ui::routes::_signed_in::_shell::account::Account;
+use crate::ui::routes::_signed_in::_shell::albums::Albums;
+use crate::ui::routes::_signed_in::_shell::artists::Artists;
+use crate::ui::routes::_signed_in::_shell::favourites::Favourites;
+use crate::ui::routes::_signed_in::_shell::history::History;
+use crate::ui::routes::_signed_in::_shell::index::Home;
+use crate::ui::routes::_signed_in::_shell::library::Library;
+use crate::ui::routes::_signed_in::_shell::playlists::Playlists;
+use crate::ui::routes::_signed_in::_shell::queue::Queue;
+use crate::ui::routes::_signed_in::_shell::recent::RecentlyPlayed;
+use crate::ui::routes::_signed_in::_shell::search::Search;
+use crate::ui::routes::_signed_in::_shell::tracks::Tracks;
 
 /// Which entry of the nav a page is under.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Section {
+pub enum Section {
     Albums,
     Artists,
     Tracks,
@@ -63,7 +64,7 @@ impl Section {
     }
 }
 
-pub(super) struct Frame {
+pub struct Frame {
     pub(super) assets: Arc<Assets>,
     title: String,
     pub(super) nav: Nav,
@@ -94,7 +95,7 @@ impl Frame {
 /// meta size, so there Playlists and the other lists become Library, a page of
 /// them all.
 #[view("frame/nav.html")]
-pub(super) struct Nav {
+pub struct Nav {
     section: Section,
     username: String,
     /// Whether the wide sidebar links the Library page, for its rescan.
@@ -189,7 +190,7 @@ impl Nav {
 /// The transport bar. It stays from page to page, so nothing in it depends on
 /// which is shown.
 #[view("frame/player.html")]
-pub(super) struct Player {
+pub struct Player {
     /// Where the script renews the session, and where it asks if that did
     /// not: behind a trusted proxy, of the proxy first, since there is then no
     /// refresh cookie.
@@ -208,7 +209,7 @@ impl Player {
 
 /// Why a page has nothing of its own to show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Refusal {
+pub enum Refusal {
     /// What the address names is not there, or not this account's to see.
     NotFound,
     /// The library could not be read.
@@ -235,7 +236,7 @@ impl Refusal {
 
 /// The page drawn in place of one that has nothing of its own to show.
 #[view("frame/refused.html")]
-pub(super) struct Refused {
+pub struct Refused {
     frame: Frame,
     title: &'static str,
     detail: &'static str,

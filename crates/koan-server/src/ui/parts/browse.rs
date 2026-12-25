@@ -25,7 +25,7 @@ pub(in crate::ui) use toolbar::{Options, Toolbar, options};
 
 /// How a browser is narrowed and ordered: what its address says.
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
-pub(in crate::ui) struct Browse {
+pub struct Browse {
     pub(in crate::ui) sort: Option<Sort>,
     /// Fixes a random order, so a reload or a link lands on the same shuffle.
     pub(in crate::ui) seed: Option<i64>,
@@ -42,28 +42,10 @@ pub(in crate::ui) struct Browse {
     pub(in crate::ui) genre: String,
 }
 
-/// The address of a page that lists by a [`Browse`], and what more it says.
+/// Makes the address of a page that lists by a [`Browse`] into one and back,
+/// for one that says `$more` as well.
 macro_rules! browser {
-    ($(#[$doc:meta])* $name:ident at $path:tt $(, $(#[$said:meta])* $more:ident: $of:ty)?) => {
-        $(#[$doc])*
-        #[askamastar::get($path)]
-        pub(in crate::ui) struct $name {
-            sort: Option<$crate::ui::parts::browse::Sort>,
-            seed: Option<i64>,
-            q: String,
-            #[serde(deserialize_with = "crate::ui::parts::browse::flag")]
-            fav: bool,
-            #[serde(deserialize_with = "crate::ui::parts::browse::flag")]
-            recent: bool,
-            #[serde(deserialize_with = "crate::ui::parts::browse::flag")]
-            lossless: bool,
-            codec: String,
-            from: Option<i32>,
-            to: Option<i32>,
-            genre: String,
-            $($(#[$said])* $more: $of,)?
-        }
-
+    ($name:ident, $more:ident) => {
         impl From<$name> for $crate::ui::parts::browse::Browse {
             fn from(at: $name) -> Self {
                 Self {
@@ -94,7 +76,7 @@ macro_rules! browser {
                     from: by.from,
                     to: by.to,
                     genre: by.genre,
-                    $($more: Self::at().$more,)?
+                    $more: Self::at().$more,
                 }
             }
         }

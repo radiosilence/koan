@@ -18,14 +18,14 @@ use super::heart::{self, Hearts};
 use super::tile::Tiles;
 use super::track::{Row, Rows};
 use crate::auth::AuthUser;
-use crate::ui::page::albums::Albums;
-use crate::ui::page::artist::Artist;
-use crate::ui::page::artists::Artists;
-use crate::ui::page::tracks::Tracks;
+use crate::ui::routes::_signed_in::_shell::albums::Albums;
+use crate::ui::routes::_signed_in::_shell::artist::id::Artist;
+use crate::ui::routes::_signed_in::_shell::artists::Artists;
+use crate::ui::routes::_signed_in::_shell::tracks::Tracks;
 
 /// A section for each kind the shelf has any of.
 #[view("parts/shelf.html")]
-pub(in crate::ui) struct Previews {
+pub struct Previews {
     artists: Option<Section<Artists, Vec<ArtistRow>>>,
     albums: Option<Section<Albums, Tiles>>,
     tracks: Option<Section<Tracks, Vec<Row>>>,

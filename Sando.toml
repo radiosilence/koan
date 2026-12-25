@@ -29,3 +29,7 @@ on = [
     "koan-kit-web/templates/**",
     "koan-kit-web/src/**",
 ]
+
+# The files of the web UI's pages, from which `ui/routes.rs` is written.
+[routes]
+dir = "crates/koan-server/src/ui/routes"

@@ -1,7 +1,7 @@
 //! koan as an OAuth 2.1 authorization server, so an MCP client can sign in to
 //! `/mcp` with a koan account and nothing else in between. The protocol is
 //! `koan_auth::oauth`'s; the routes and the tokens a code is worth are kōan's,
-//! and the consent page is `sign_in::consent`.
+//! and the consent page is `routes/_outside/_approvals/oauth/authorize.rs`.
 //!
 //! The client finds this server from the `/mcp` 401 (RFC 9728), reads its
 //! metadata (RFC 8414), registers itself (RFC 7591), and sends its user here to

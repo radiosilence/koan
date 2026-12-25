@@ -9,13 +9,13 @@ use koan_core::db::queries::TrackRow;
 use koan_core::db::queries::batch::CreditsOf;
 use koan_core::helpers::{CreditPart, ListCredits, RowCredits, credits_by_id, record_credit};
 
-use crate::ui::page::album::Album;
-use crate::ui::page::artist::Artist;
+use crate::ui::routes::_signed_in::_shell::album::id::Album;
+use crate::ui::routes::_signed_in::_shell::artist::id::Artist;
 
 /// The artists credited on a page's tracks and albums. Where the read fails
 /// each credit is one link, to the artist it is filed under.
 #[derive(Default)]
-pub(in crate::ui) struct Credits {
+pub struct Credits {
     list: ListCredits,
     /// The albums the page lists as albums, beside its tracks' records.
     albums: HashMap<i64, Vec<(i64, String)>>,
@@ -71,7 +71,7 @@ impl Credits {
 /// the text joining them plain. `quiet` links are left out of the tab order,
 /// as beside a tile's own link.
 #[view("parts/credit.html")]
-pub(in crate::ui) struct Credit {
+pub struct Credit {
     pub(super) parts: Vec<CreditPart>,
     quiet: bool,
 }
@@ -92,7 +92,7 @@ impl Credit {
 /// A record's name linked to its page, or the name alone where the row has no
 /// id for it.
 #[view("parts/link.html")]
-pub(in crate::ui) struct Link {
+pub struct Link {
     album: Option<i64>,
     name: String,
 }
