@@ -1,0 +1,1 @@
+- **The header's blur fills the status bar.** Over a page without a picture it stood a status bar's height too low on a phone with a notch, between #2669 and this.
