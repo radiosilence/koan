@@ -336,7 +336,7 @@ pub fn form_note(text: impl Into<SharedString>, icon: Icon, tone: Tone, look: &L
         .text_role(TypeRole::Control, look)
         .text_color(color)
         .child(KoanIcon::new(icon).role(TypeRole::Control).color(color))
-        .child(div().flex_1().child(text.into()))
+        .child(div().flex_1().min_w_0().child(text.into()))
         .into_any_element()
 }
 
@@ -409,4 +409,36 @@ pub fn form_item(
         )
         .children(controls)
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Notes;
+
+    impl Render for Notes {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let look = Look::of(window, cx);
+            let note = |id: &'static str, text: &'static str| {
+                div()
+                    .w(px(240.0))
+                    .debug_selector(move || id.into())
+                    .child(form_note(text, Icon::Info, Tone::Muted, &look))
+            };
+            div().child(note("short", "one line")).child(note(
+                "long",
+                "a note that says more than there is room for on one line of its form",
+            ))
+        }
+    }
+
+    #[gpui::test]
+    fn a_note_wider_than_its_form_wraps(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let (_, ref mut cx) = cx.add_window_view(|_, _| Notes);
+        let short = cx.debug_bounds("short").expect("drawn").size.height;
+        let long = cx.debug_bounds("long").expect("drawn").size.height;
+        assert!(long >= short * 2.0, "{long:?} against {short:?}");
+    }
 }
