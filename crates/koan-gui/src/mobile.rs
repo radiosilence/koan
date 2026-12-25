@@ -15,7 +15,8 @@ mod tablet;
 
 use crate::components::sheet::{self as ask, Layer};
 use crate::components::{
-    Clear, NavRow, PageStack, ScrollArea, Stacked, TabStrip, Toolbar, ToolbarButton, ToolbarTitle,
+    BlurHeader, Clear, NavRow, PageStack, ScrollArea, Stacked, TabStrip, Toolbar, ToolbarButton,
+    ToolbarTitle,
 };
 use crate::library::{self, stage::LibraryStage};
 use crate::navigator::{Navigator, Route};
@@ -771,7 +772,6 @@ impl TouchShell {
             library_controls
         };
         Toolbar::new()
-            .flush()
             .when(!self.compact && live, |bar| {
                 bar.leading(
                     ToolbarButton::new("sidebar", Icon::Sidebar, "sidebar").on_click(
@@ -1194,7 +1194,8 @@ impl Render for TouchShell {
         let under = behind.map(|(behind, behind_root)| {
             let bar = self.bar(behind, behind_root, false, window, cx);
             let page = self.under(behind, window, cx);
-            let page = under_bar(bar, page, None, false, insets.top, cx);
+            let bar = BlurHeader::new("phone-bar").toolbar(bar);
+            let page = under_bar(bar, page, insets.top);
             crate::components::PageBehind::new(behind, page).into_any_element()
         });
         let stage = {
@@ -1212,14 +1213,10 @@ impl Render for TouchShell {
             let notices = div()
                 .child(self.banner.clone())
                 .child(self.output_wait.clone());
-            under_bar(
-                self.bar(route, root, true, window, cx),
-                stage,
-                Some(notices),
-                true,
-                insets.top,
-                cx,
-            )
+            let bar = BlurHeader::new("phone-bar")
+                .toolbar(self.bar(route, root, true, window, cx))
+                .notices(notices);
+            under_bar(bar, stage, insets.top)
         };
         // The page, its bar, and over it what the library is busy with. A
         // sidebar's foot holds that when there is one showing.
@@ -1339,37 +1336,17 @@ impl Render for TouchShell {
     }
 }
 
-/// A page under its bar, the two moving as one: the page fills the screen
-/// and scrolls under the bar, which is frosted and reaches up under the
-/// status bar (`status`). `notices` hang under the bar, frosted with it. The
-/// page leaves the room they take at its top (`bar_inset`), so at rest
-/// nothing is under them; the page in front (`live`) measures it.
-fn under_bar(
-    bar: Toolbar,
-    page: AnyElement,
-    notices: Option<Div>,
-    live: bool,
-    status: Pixels,
-    cx: &App,
-) -> AnyElement {
-    let over = div()
-        .id("phone-bar")
-        .absolute()
-        .top_0()
-        .left_0()
-        .right_0()
-        .flex()
-        .flex_col()
-        .map(|bar| crate::components::over_pages(bar, cx))
-        .pt(status)
-        .child(crate::components::Frost::bar())
-        .when(live, |d| d.child(crate::components::bar_probe()))
-        .child(bar)
-        .children(notices.map(crate::components::BarNotices::new));
+/// A page under its bar, the two moving as one, the bar reaching up under the
+/// status bar (`status`).
+fn under_bar(bar: BlurHeader, page: AnyElement, status: Pixels) -> AnyElement {
+    let status = Edges {
+        top: status,
+        ..Edges::default()
+    };
     div()
         .relative()
         .size_full()
         .child(page)
-        .child(crate::components::OnPicture::bar(over))
+        .child(bar.clear_of(status))
         .into_any_element()
 }

@@ -26,6 +26,7 @@ mod banner;
 mod bar_control;
 mod bars;
 mod bars_feed;
+mod blur_header;
 mod button;
 mod chain;
 pub mod chart;
@@ -133,6 +134,7 @@ pub use bars_feed::{
     BandSource, BarsFeed, bars_feed, bars_prism, bars_visibility, install_bars, live_bars,
     paint_bars,
 };
+pub use blur_header::BlurHeader;
 pub use button::{Button, ButtonKind};
 pub use chain::{ChainEnd, ChainJoin, ChainLink, ChainSlot, ChainStage};
 pub use collection::{Collection, CollectionSection, CollectionWidth};
@@ -178,10 +180,10 @@ pub use form::{
 };
 pub use guide::{Check, CheckItem, ChoiceCards, Steps};
 pub use heart::Heart;
+use insets::{BarNotices, OnPicture, bar_probe};
 pub use insets::{
-    BarNotices, Clear, Frost, KoanFrosted, KoanInsets, OnPicture, PageBehind, bar_inset, bar_probe,
-    bounds_probe, foot_inset, foot_probe, keep_clear, over_pages, page_shown, report_scroll_edges,
-    set_bar_inset, set_foot_inset, system_insets,
+    Clear, Frost, KoanFrosted, KoanInsets, PageBehind, bar_inset, bounds_probe, foot_inset,
+    foot_probe, keep_clear, over_pages, page_shown, set_bar_inset, set_foot_inset, system_insets,
 };
 pub use inspector::{Inspector, plain_text};
 pub use layer::{AnimatedLayer, LAYER};

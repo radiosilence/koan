@@ -74,8 +74,8 @@ impl Toolbar {
         Self::default()
     }
 
-    /// No ground and no rule: a bar the page runs under, standing on the
-    /// frost its shell draws (`Frost`).
+    /// No ground and no rule: a bar the page runs under, as in a `BlurHeader`,
+    /// which asks for it itself.
     pub fn flush(mut self) -> Self {
         self.flush = true;
         self

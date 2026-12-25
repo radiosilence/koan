@@ -1,0 +1,1 @@
+- **One header for every page.** The bar over a page is clear at the top and its blur comes in as the page scrolls, on every page and not only under an artist's picture. koan-kit has it as `BlurHeader`, in place of the parts each app put together itself.

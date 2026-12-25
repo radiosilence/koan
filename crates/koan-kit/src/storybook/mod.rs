@@ -22,15 +22,15 @@ use gpui::prelude::*;
 use gpui::*;
 
 use crate::components::{
-    AccessoryBar, Availability, AvailabilityMark, Badge, Banner, Button, ButtonKind, Chip, Clear,
-    ControlGroup, CopyButton, CopyField, Cover, CoverArt, Disclosure, DragChip, EmptyState,
-    FormRow, INSERTION, IconToggle, KoanContextMenu, KoanInsets, Level, ListRow, Masthead, Menu,
-    MenuEntry, MenuPanel, MenuRow, Meter, NavRow, PageHeader, Picker, Placeholder, PlayButton,
-    ProgressBar, ProgressRing, ProgressRow, RowKind, RowMetrics, ScrollArea, SectionHeader,
-    SectionHeading, Segmented, SelectionBar, Slider, Sparkline, Spinner, Stars, Status,
-    StatusBlock, StatusLine, Stepper, Strip, StripState, TabStrip, TableRow, TextArea, TextField,
-    TileArt, TileMark, TileSleeve, Toggle, Toolbar, ToolbarButton, ToolbarTitle, Tooltip, TwoLines,
-    UsageBar, form_note, form_text,
+    AccessoryBar, Availability, AvailabilityMark, Badge, Banner, BlurHeader, Button, ButtonKind,
+    Chip, Clear, ControlGroup, CopyButton, CopyField, Cover, CoverArt, Disclosure, DragChip,
+    EmptyState, FormRow, INSERTION, IconToggle, KoanContextMenu, KoanInsets, Level, ListRow,
+    Masthead, Menu, MenuEntry, MenuPanel, MenuRow, Meter, NavRow, PageHeader, Picker, Placeholder,
+    PlayButton, ProgressBar, ProgressRing, ProgressRow, RowKind, RowMetrics, ScrollArea,
+    SectionHeader, SectionHeading, Segmented, SelectionBar, Slider, Sparkline, Spinner, Stars,
+    Status, StatusBlock, StatusLine, Stepper, Strip, StripState, TabStrip, TableRow, TextArea,
+    TextField, TileArt, TileMark, TileSleeve, Toggle, Toolbar, ToolbarButton, ToolbarTitle,
+    Tooltip, TwoLines, UsageBar, form_note, form_text,
 };
 use crate::theme::{
     self, Accent, HAIRLINE, Icon, KoanIcon, KoanStyled, KoanTheme, Look, Space, Tone, TypeRole,
@@ -1429,7 +1429,8 @@ impl Render for StoryContent {
             }));
         let controls = self.controls(&look, cx);
         let viewer = self.viewer(cx);
-        let page = div().flex_1().min_h_0().child(ScrollArea::new(
+        // A phone's page runs the height of the screen, under its header.
+        let page = ScrollArea::new(
             ("story", story as usize),
             div()
                 .flex()
@@ -1437,7 +1438,9 @@ impl Render for StoryContent {
                 .gap(look.space(Space::M))
                 .p(look.space(if narrow { Space::L } else { Space::Xxl }))
                 .children(self.page(&look, window, cx)),
-        ));
+        )
+        .when(narrow, ScrollArea::under_bar);
+        let page = div().flex_1().min_h_0().child(page);
         let root = div()
             .font_family(theme::FONT_FAMILY)
             .relative()
@@ -1460,28 +1463,33 @@ impl Render for StoryContent {
         let open = self.menu_open;
         let toggle = entity.clone();
         root.flex_col()
-            .child(
-                Toolbar::new()
-                    .leading(
-                        ToolbarButton::new("story-menu", Icon::Sidebar, "pages")
-                            .selected(open)
-                            .on_click(move |_, _, cx| {
-                                toggle.update(cx, |content, cx| {
-                                    content.menu_open = !content.menu_open;
-                                    cx.notify();
-                                })
-                            }),
-                    )
-                    .principal(ToolbarTitle::new(story.name())),
-            )
             .child(if open {
-                div().flex_1().min_h_0().child(ScrollArea::new(
-                    "story-menu-list",
-                    div().flex().flex_col().child(controls).child(nav),
-                ))
+                div().flex_1().min_h_0().child(
+                    ScrollArea::new(
+                        "story-menu-list",
+                        div().flex().flex_col().child(controls).child(nav),
+                    )
+                    .under_bar(),
+                )
             } else {
                 page
             })
+            .child(
+                BlurHeader::new("story-header").toolbar(
+                    Toolbar::new()
+                        .leading(
+                            ToolbarButton::new("story-menu", Icon::Sidebar, "pages")
+                                .selected(open)
+                                .on_click(move |_, _, cx| {
+                                    toggle.update(cx, |content, cx| {
+                                        content.menu_open = !content.menu_open;
+                                        cx.notify();
+                                    })
+                                }),
+                        )
+                        .principal(ToolbarTitle::new(story.name())),
+                ),
+            )
             .children(viewer)
     }
 }

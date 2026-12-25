@@ -15,7 +15,7 @@ pub use gpui::prelude::*;
 pub use gpui::{
     Action, AnyElement, AnyEntity, AnyView, AnyWeakEntity, AnyWindowHandle, App, AppContext,
     AsyncApp, AsyncWindowContext, BackGestureEvent, BackGesturePhase, Bounds, ClickEvent,
-    ClipboardItem, ClipboardKind, Context, Div, DragMoveEvent, ElementId, Entity, EntityId,
+    ClipboardItem, ClipboardKind, Context, Div, DragMoveEvent, Edges, ElementId, Entity, EntityId,
     EventEmitter, ExternalPaths, FocusHandle, Focusable, Global, HapticFeedback, IntoElement,
     KeyBinding, KeyContext, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, NavigationDirection, ParentElement, PathPromptOptions, Pixels,

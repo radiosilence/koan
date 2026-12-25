@@ -642,8 +642,8 @@ impl RenderOnce for Masthead {
 mod tests {
     use std::cell::RefCell;
 
-    use super::super::insets::{bar_covered, report_past_masthead};
-    use super::super::{bar_probe, report_scroll_edges, set_bar_inset};
+    use super::super::insets::{Headed, Reach, bar_covered, bar_ground, report_reach};
+    use super::super::{bar_probe, set_bar_inset};
     use super::*;
     use core::prelude::v1::test;
 
@@ -720,8 +720,23 @@ mod tests {
         }
     }
 
+    /// Reports a scroll as the scrollbar of a page does.
+    fn reports(scroll: &Rc<()>, by: f32, headed: Headed) -> impl IntoElement + use<> {
+        let scroll = scroll.clone();
+        let reach = Reach {
+            scrolled: px(by),
+            under_foot: false,
+            headed,
+        };
+        canvas(
+            move |_, window, cx| report_reach(&scroll, reach, window, cx),
+            |_, _, _, _| {},
+        )
+    }
+
     struct Page {
         picture: CoverArt,
+        scroll: Rc<()>,
         dark: Rc<RefCell<Option<bool>>>,
         pressed: Rc<RefCell<Vec<&'static str>>>,
         tall: Pixels,
@@ -757,10 +772,7 @@ mod tests {
                 .flex_col()
                 .items_start()
                 .child(div().debug_selector(|| "page".into()).child(masthead))
-                .child(canvas(
-                    |_, window, cx| report_scroll_edges(true, false, window, cx),
-                    |_, _, _, _| {},
-                ))
+                .child(reports(&self.scroll, 1.0, Headed::No))
         }
     }
 
@@ -772,6 +784,7 @@ mod tests {
             crate::theme::pin_appearance(Some(false), window, cx);
             Page {
                 picture: CoverArt::Image(plain(20)),
+                scroll: Rc::default(),
                 dark: Rc::clone(&dark),
                 pressed: Rc::clone(&pressed),
                 tall: px(20.0),
@@ -816,6 +829,7 @@ mod tests {
             set_bar_inset(px(40.0), window, cx);
             Page {
                 picture: CoverArt::Loading,
+                scroll: Rc::default(),
                 dark: Rc::clone(&dark),
                 pressed: Rc::default(),
                 tall: px(20.0),
@@ -937,6 +951,7 @@ mod tests {
 
     struct Scrolled {
         picture: CoverArt,
+        scroll: Rc<()>,
         by: f32,
         /// The masthead is still laid out.
         laid: bool,
@@ -951,20 +966,17 @@ mod tests {
                 .art(self.picture.clone())
                 .header(PageHeader::data("Name"));
             let bar = div().absolute().top_0().w(px(self.bar)).h(px(40.0));
-            let report = if self.bar > 700.0 {
-                report_scroll_edges
+            let headed = if self.bar > 700.0 {
+                Headed::Beside
             } else {
-                report_past_masthead
+                Headed::Alone
             };
             div()
                 .size_full()
                 .overflow_hidden()
                 .child(bar.child(bar_probe()))
                 .children(self.laid.then(|| div().mt(px(-by)).child(masthead)))
-                .child(canvas(
-                    move |_, window, cx| report(by > 0.0, false, window, cx),
-                    |_, _, _, _| {},
-                ))
+                .child(reports(&self.scroll, by, headed))
         }
     }
 
@@ -981,6 +993,7 @@ mod tests {
             crate::theme::pin_appearance(Some(true), window, cx);
             Scrolled {
                 picture: CoverArt::Image(picture),
+                scroll: Rc::default(),
                 by: 900.0,
                 laid: false,
                 bar: 700.0,
@@ -995,6 +1008,8 @@ mod tests {
             });
             cx.run_until_parked_with_frame();
             cx.update(|window, cx| {
+                // Beside a panel it has the whole of its ground throughout.
+                assert!(bar <= 700.0 || bar_ground(window, cx) == 1.0);
                 let ends = bar_on_picture(window, cx).map(|picture| {
                     assert_eq!(picture.behind[0], picture.behind[1]);
                     assert_eq!(picture.buttons[0], picture.buttons[1]);
@@ -1020,7 +1035,9 @@ mod tests {
         let clear = (Some((false, false)), Some(0.0));
         assert_eq!(at(150.0, true, 700.0), clear);
         assert_eq!(at(0.0, true, 700.0), clear);
-        // With a panel beside the page the bar is frosted as over any other.
+        // With a panel beside the page the bar is over the picture from the
+        // top of it, and is frosted there as over any other page.
+        assert_eq!(at(0.0, true, 1000.0), (None, None));
         assert_eq!(at(150.0, true, 1000.0), (None, None));
         assert_eq!(at(150.0, true, 700.0), clear);
         // Nothing changes as its foot goes under the bar, nor as the page

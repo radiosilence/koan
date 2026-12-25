@@ -37,7 +37,7 @@ canvases, lists, overlays, animation) is not here: it goes through the
 components and tokens, or through `raw` with a reason. Sleeves decoded
 for the components to draw are in `image`.
 
-Re-exported from `gpui`: `Action`, `AnyElement`, `AnyEntity`, `AnyView`, `AnyWeakEntity`, `AnyWindowHandle`, `App`, `AppContext`, `AsyncApp`, `AsyncWindowContext`, `BackGestureEvent`, `BackGesturePhase`, `Bounds`, `ClickEvent`, `ClipboardItem`, `ClipboardKind`, `Context`, `Div`, `DragMoveEvent`, `ElementId`, `Entity`, `EntityId`, `EventEmitter`, `ExternalPaths`, `FocusHandle`, `Focusable`, `Global`, `HapticFeedback`, `IntoElement`, `KeyBinding`, `KeyContext`, `KeyDownEvent`, `Keystroke`, `Modifiers`, `MouseButton`, `MouseDownEvent`, `MouseMoveEvent`, `MouseUpEvent`, `NavigationDirection`, `ParentElement`, `PathPromptOptions`, `Pixels`, `Point`, `QuitMode`, `ReadGlobal`, `Render`, `RenderOnce`, `ScrollEvent`, `ScrollHandle`, `ScrollSource`, `SharedString`, `Size`, `Stateful`, `StyleRefinement`, `Subscription`, `Task`, `UpdateGlobal`, `WeakEntity`, `Window`, `WindowBounds`, `WindowHandle`, `WindowId`, `WindowVisibility`, `actions`, `div`, `relative`.
+Re-exported from `gpui`: `Action`, `AnyElement`, `AnyEntity`, `AnyView`, `AnyWeakEntity`, `AnyWindowHandle`, `App`, `AppContext`, `AsyncApp`, `AsyncWindowContext`, `BackGestureEvent`, `BackGesturePhase`, `Bounds`, `ClickEvent`, `ClipboardItem`, `ClipboardKind`, `Context`, `Div`, `DragMoveEvent`, `Edges`, `ElementId`, `Entity`, `EntityId`, `EventEmitter`, `ExternalPaths`, `FocusHandle`, `Focusable`, `Global`, `HapticFeedback`, `IntoElement`, `KeyBinding`, `KeyContext`, `KeyDownEvent`, `Keystroke`, `Modifiers`, `MouseButton`, `MouseDownEvent`, `MouseMoveEvent`, `MouseUpEvent`, `NavigationDirection`, `ParentElement`, `PathPromptOptions`, `Pixels`, `Point`, `QuitMode`, `ReadGlobal`, `Render`, `RenderOnce`, `ScrollEvent`, `ScrollHandle`, `ScrollSource`, `SharedString`, `Size`, `Stateful`, `StyleRefinement`, `Subscription`, `Task`, `UpdateGlobal`, `WeakEntity`, `Window`, `WindowBounds`, `WindowHandle`, `WindowId`, `WindowVisibility`, `actions`, `div`, `relative`.
 
 Re-exported from `gpui::prelude`: everything.
 
@@ -1744,6 +1744,53 @@ are quads. Drawn last by a window's root.
 ```rust
 pub fn paint_bars(cx: &App) -> impl IntoElement + use<>
 ```
+
+### components::blur_header
+
+The header over a page: clear while the page is at its top, and blurring
+what runs under it as the page scrolls.
+
+#### `BlurHeader`
+
+*struct* · The header a shell draws over its page, after it in a `relative` parent
+that both fill. It is clear with the page at its top, and its ground comes
+in with the distance scrolled: a blur, or over a page with a `Masthead` what
+that asks for, its buttons drawn to be read on the picture. The page leaves
+it room (`bar_inset`) and scrolls under it (`ScrollArea::under_bar`).
+
+```ignore
+div().relative().size_full().child(page).child(
+    BlurHeader::new("bar")
+        .toolbar(Toolbar::new().principal(ToolbarTitle::new("albums")))
+        .clear_of(system_insets(Clear::System, window)),
+)
+```
+
+```rust
+#[derive(IntoElement)]
+pub struct BlurHeader { /* private fields */ }
+```
+
+- `pub fn new(id: impl Into<ElementId>) -> Self`
+
+  A header with nothing in it: over a page with no toolbar, the ground of
+  the status bar alone (`clear_of`).
+
+- `pub fn toolbar(self, toolbar: Toolbar) -> Self`
+
+  Its buttons and title.
+
+- `pub fn notices(self, notices: impl IntoElement) -> Self`
+
+  What hangs under the toolbar, each of which may draw nothing: legible
+  on any picture (`BarNotices`).
+
+- `pub fn clear_of(self, insets: Edges<Pixels>) -> Self`
+
+  Holds what is in it clear of the system's insets at the top and the
+  sides, its ground filling them (`system_insets`).
+
+Implements `RenderOnce`.
 
 ### components::button
 
@@ -4559,15 +4606,6 @@ it is let go there.
 pub fn over_pages<E: InteractiveElement>(bar: E, cx: &App) -> E
 ```
 
-#### `bar_probe`
-
-*function* · An element filling its parent that keeps `bar_inset` at the parent's
-height: in what a shell draws over the top of its pages.
-
-```rust
-pub fn bar_probe() -> impl IntoElement
-```
-
 #### `bounds_probe`
 
 *function* · An element filling its parent that tells `told` its bounds as it is laid
@@ -4600,22 +4638,6 @@ list among the parent's children, so the row has been laid out.
 pub fn keep_clear<S: ScrollSource>(spot: &CursorSpot, source: &S) -> impl IntoElement
 ```
 
-#### `report_scroll_edges`
-
-*function* · Tells the window's frost whether the page's content now runs under its
-bar and under its foot: what a scroll passing under them reports as it
-is laid out. A change fades the frost in or out on the GPU, with no
-frame drawn.
-
-```rust
-pub fn report_scroll_edges(
-    under_bar: bool,
-    under_foot: bool,
-    window: &mut Window,
-    cx: &mut App,
-)
-```
-
 #### `page_shown`
 
 *function* · Names the page the window shows, as its shell draws. When it is another
@@ -4644,37 +4666,6 @@ pub struct PageBehind { /* private fields */ }
 
 Implements `Element`.
 
-#### `OnPicture`
-
-*struct* · What is drawn over a page's picture, a shell's bar or the page's header:
-light on a dark one and dark on a light one.
-
-```rust
-pub struct OnPicture { /* private fields */ }
-```
-
-- `pub fn bar(bar: impl IntoElement) -> Self`
-
-  The bar over a page.
-
-Implements `Element`.
-
-#### `BarNotices`
-
-*struct* · Notices that hang under a bar's buttons: frosted where the bar over them is
-clear, for a line of text to be read on any picture.
-
-```rust
-#[derive(IntoElement)]
-pub struct BarNotices(_);
-```
-
-- `pub fn new(notices: impl IntoElement) -> Self`
-
-  `notices`, each of which may draw nothing.
-
-Implements `RenderOnce`.
-
 #### `Frost`
 
 *struct* · The ground of what a shell draws over its pages, filling its parent,
@@ -4682,17 +4673,14 @@ which is `relative`, and drawn before the rest of it: clear while
 nothing is under it, and frosted as the system's bars are while the
 page's content runs under it (what lies under blurred, and under a foot
 tinted with the page's ground; a bar is tinted only where the renderer
-cannot blur). With less
+cannot blur). A bar's comes in with the distance scrolled. With less
 transparency asked for, opaque and unblurred while content is under it.
+A shell's header is a `BlurHeader`, which draws it.
 
 ```rust
 #[derive(IntoElement)]
 pub struct Frost { /* private fields */ }
 ```
-
-- `pub fn bar() -> Self`
-
-  Under a bar at the top of the pages.
 
 - `pub fn foot() -> Self`
 
@@ -9291,8 +9279,8 @@ pub struct Toolbar { /* private fields */ }
 
 - `pub fn flush(self) -> Self`
 
-  No ground and no rule: a bar the page runs under, standing on the
-  frost its shell draws (`Frost`).
+  No ground and no rule: a bar the page runs under, as in a `BlurHeader`,
+  which asks for it itself.
 
 - `pub fn under_window_buttons(self, under: bool) -> Self`
 
