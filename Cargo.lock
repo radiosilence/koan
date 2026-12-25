@@ -457,9 +457,9 @@ dependencies = [
 
 [[package]]
 name = "askamastar"
-version = "0.7.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38fa58a15f9100ca1c986f1e0ab5b78ed89783d3002e4e3515cef7796986efac"
+checksum = "4e7cabf6391ff915c58f425a826c99ccdeef54b8ec08c5bda629a4c0dbfd6749"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -485,13 +485,15 @@ dependencies = [
 
 [[package]]
 name = "askamastar-macros"
-version = "0.7.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "60f65d505a050bf546afa6340da260b0d4c01339cb60964ad376bef6428900fc"
+checksum = "49c26535261016812d798619e7365b3e950746889254c70eb72cd105bdfe32ff"
 dependencies = [
  "proc-macro2",
  "quote",
+ "serde",
  "syn 3.0.10",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
