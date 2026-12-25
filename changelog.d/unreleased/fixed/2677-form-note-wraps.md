@@ -1,0 +1,1 @@
+- **Long notes in the app's forms wrap.** A warning or explanation longer than its form was wide ran past the edge and was cut off.

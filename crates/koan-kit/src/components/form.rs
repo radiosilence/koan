@@ -413,7 +413,10 @@ pub fn form_item(
 
 #[cfg(test)]
 mod tests {
+    use gpui::{TestAppContext, VisualTestContext};
+
     use super::*;
+    use core::prelude::v1::test;
 
     struct Notes;
 
@@ -437,6 +440,8 @@ mod tests {
     fn a_note_wider_than_its_form_wraps(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
         let (_, ref mut cx) = cx.add_window_view(|_, _| Notes);
+        let cx: &mut VisualTestContext = cx;
+        cx.run_until_parked_with_frame();
         let short = cx.debug_bounds("short").expect("drawn").size.height;
         let long = cx.debug_bounds("long").expect("drawn").size.height;
         assert!(long >= short * 2.0, "{long:?} against {short:?}");
