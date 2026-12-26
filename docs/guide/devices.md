@@ -315,9 +315,10 @@ has processed instead, ReplayGain included; see
   the renderer says otherwise. The bar waits at the start of a track until the
   renderer says it is playing, since some take a second or more to begin.
 - **If the renderer cannot be reached** for a moment, as when a phone changes
-  access point, kōan tries it for fifteen seconds and then carries on there. After
-  that, or at once if it was switched off and says so, the music comes back to
-  this device, paused where it was.
+  access point, kōan tries it for fifteen seconds. Once it answers, whatever was
+  asked of it meanwhile is done, stopping included, and music that ran out goes on
+  from where it stopped. After that, or at once if it was switched off and says
+  so, the music comes back to this device, paused where it was.
 
 ### With an iPhone locked
 
@@ -329,6 +330,7 @@ with another output chosen, the app is suspended as usual and uses nothing.
 The lock screen shows the usual Now Playing controls, and a Live Activity that
 adds the amplifier's name and its volume, in steps of five, if kōan can set it.
 Swiping the Live Activity away keeps it away until another output is chosen.
+Paused for half an hour, it drops its buttons and asks for kōan to be opened.
 
 A call, or another app playing on the phone, does not stop the amplifier. While
 another app has the phone's audio, Now Playing shows that app; the Live Activity

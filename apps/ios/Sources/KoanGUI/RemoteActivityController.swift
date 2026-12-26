@@ -27,6 +27,10 @@ final class RemoteActivityController {
     private var activity: Activity<RemoteActivity>?
     private var following: [Task<Void, Never>] = []
     private var shown: RemoteActivity.ContentState?
+    /// When what is shown goes stale.
+    private var staleAt: Date?
+    /// The last change sent to an activity, which waits for the one before.
+    private var sending: Task<Void, Never>?
     /// What the person swept the activity of off the lock screen. It stays
     /// off until something else is to be shown.
     private var dismissed: String?
@@ -45,8 +49,8 @@ final class RemoteActivityController {
     /// The volume last asked of the renderer, and when: what a second tap
     /// steps from while the first is on its way.
     private var asked: (volume: UInt8, at: Date)?
-    /// Buttons waiting for the music to go on before iOS may suspend the app.
-    private var untilPlaying: [CheckedContinuation<Void, Never>] = []
+    /// What buttons are waiting to see: see `until`.
+    private var awaited: [UUID: (seen: () -> Bool, waiting: CheckedContinuation<Void, Never>)] = [:]
 
     init(engine: KoanEngine) {
         self.engine = engine
@@ -74,6 +78,7 @@ final class RemoteActivityController {
                 guard let self else { return }
                 for slice in batch { self.take(slice) }
                 self.refresh()
+                for (id, wait) in self.awaited where wait.seen() { self.stopWaiting(id) }
             }
         }
         let centre = NotificationCenter.default
@@ -102,7 +107,6 @@ final class RemoteActivityController {
             self.output = output
         case .playback(let nowPlaying):
             self.nowPlaying = nowPlaying
-            if nowPlaying.state == .playing { played() }
         case .playhead(let positionMs, _, _, _):
             self.positionMs = positionMs
             positionAt = .now
@@ -167,24 +171,46 @@ final class RemoteActivityController {
         let (state, id) = (subject.state, subject.attributes.deviceId)
         if dismissed != id { dismissed = nil }
         if let activity, activity.attributes.deviceId == id {
-            guard !Self.looksTheSame(state, shown) else { return }
+            let stale = staleAt.map { $0 <= .now } ?? false
+            guard stale || !Self.looksTheSame(state, shown) else { return }
             shown = state
             let content = Self.content(subject)
+            staleAt = content.staleDate
             let running = activity.id
-            Task.detached { await Self.running(running)?.update(content) }
+            send { await Self.running(running)?.update(content) }
         } else {
             end()
             start(subject)
         }
     }
 
+    /// How long a paused renderer's activity is good for. The app is suspended
+    /// meanwhile, and iOS may end it without a word.
+    private static let pausedFor: TimeInterval = 30 * 60
+
     /// A renderer's activity goes stale once its track should have ended with
-    /// no word of the next, which is the app having gone without ending it. A
-    /// device's is the server's to keep.
+    /// no word of the next, or it has been paused for long: the app may have
+    /// gone without ending it. A device's is the server's to keep.
     private static func content(_ subject: Subject) -> ActivityContent<RemoteActivity.ContentState> {
         let state = subject.state
-        let stale = subject.attributes.isRenderer == true && state.playing && state.durationMs > 0
-        return ActivityContent(state: state, staleDate: stale ? state.ends.addingTimeInterval(60) : nil)
+        let stale: Date? = if subject.attributes.isRenderer != true {
+            nil
+        } else if !state.playing {
+            .now.addingTimeInterval(pausedFor)
+        } else if state.durationMs > 0 {
+            state.ends.addingTimeInterval(60)
+        } else {
+            nil
+        }
+        return ActivityContent(state: state, staleDate: stale)
+    }
+
+    private func send(_ change: @escaping @Sendable () async -> Void) {
+        let before = sending
+        sending = Task.detached {
+            await before?.value
+            await change()
+        }
     }
 
     /// Whether `state` would show what `shown` already does. The device list
@@ -250,14 +276,16 @@ final class RemoteActivityController {
               UIApplication.shared.applicationState != .background,
               ActivityAuthorizationInfo().areActivitiesEnabled
         else { return }
+        let content = Self.content(subject)
         do {
             let started = try Activity.request(
                 attributes: subject.attributes,
-                content: Self.content(subject),
+                content: content,
                 pushType: subject.attributes.isRenderer == true ? nil : .token
             )
             activity = started
             shown = subject.state
+            staleAt = content.staleDate
             follow(started)
         } catch {
             engine.logNote(message: "live activity refused: \(error)")
@@ -304,12 +332,13 @@ final class RemoteActivityController {
         }
         activity = nil
         shown = nil
+        staleAt = nil
     }
 
     private func end() {
         guard let id = activity?.id else { return }
         forget()
-        Task.detached { await Self.running(id)?.end(nil, dismissalPolicy: .immediate) }
+        send { await Self.running(id)?.end(nil, dismissalPolicy: .immediate) }
     }
 
     /// The app is quitting, and a renderer's activity with it. A device's
@@ -337,44 +366,65 @@ final class RemoteActivityController {
     /// How far a tap moves the volume.
     private static let step: UInt8 = 5
 
+    /// How long an app a button has just launched takes to find the renderer
+    /// it last played to, at most.
+    private static let finding: Duration = .seconds(10)
+
+    /// iOS may suspend the app the moment a button's intent returns, so each
+    /// is held until what it asked for has happened and the activity shows it.
     private func perform(_ action: RemoteAction) async throws {
+        // With no renderer the music would come out of the phone.
+        await until(Self.finding) { self.output != nil }
         // While another device is controlled, these commands would go to it.
-        guard target == nil else { return }
+        guard target == nil, let output else { return }
         switch action {
-        case .previous: try await engine.previous()
-        case .pause: try await engine.pause()
-        case .next: try await engine.next()
+        case .previous: try await skip { try await engine.previous() }
+        case .next: try await skip { try await engine.next() }
+        case .pause:
+            try await engine.pause()
+            await until(.seconds(5)) { self.nowPlaying?.state != .playing }
         case .resume:
+            // Playing, the silent output that keeps the app running has
+            // started.
             try await engine.resume()
-            await waitUntilPlaying()
-        case .quieter: try await turn { $0 > Self.step ? $0 - Self.step : 0 }
-        case .louder: try await turn { min($0 + Self.step, 100) }
+            await until(.seconds(15)) { self.nowPlaying?.state == .playing }
+        case .quieter: try await turn(output) { $0 > Self.step ? $0 - Self.step : 0 }
+        case .louder: try await turn(output) { min($0 + Self.step, 100) }
+        }
+        await sending?.value
+    }
+
+    /// Until another entry is current, or the same one is back at its start.
+    private func skip(_ command: () async throws -> Void) async throws {
+        let (item, asked) = (nowPlaying?.queueItemId, Date.now)
+        try await command()
+        await until(.seconds(5)) {
+            self.nowPlaying?.queueItemId != item || (self.positionAt > asked && self.positionMs < 1000)
         }
     }
 
-    private func turn(_ to: (UInt8) -> UInt8) async throws {
-        guard let heard = output?.volume else { return }
+    private func turn(_ output: RendererOutput, _ to: (UInt8) -> UInt8) async throws {
+        guard let heard = output.volume else { return }
         let from = if let asked, asked.at.timeIntervalSinceNow > -2 { asked.volume } else { heard }
         let volume = to(from)
         asked = (volume, .now)
         try await engine.setOutputVolume(volume: volume)
+        await until(.seconds(5)) { self.output?.volume == volume }
     }
 
-    /// Paused, the app may have been suspended, and may be again the moment
-    /// the button's intent returns: held until the music has gone on, which is
-    /// when the silent output that keeps the app running has started.
-    private func waitUntilPlaying() async {
-        guard nowPlaying?.state != .playing else { return }
-        let limit = Task {
-            try await Task.sleep(for: .seconds(15))
-            played()
+    /// Wait for the engine's state to be as `seen` has it, for `limit` at most.
+    private func until(_ limit: Duration, _ seen: @escaping () -> Bool) async {
+        guard !seen() else { return }
+        let id = UUID()
+        let late = Task {
+            try await Task.sleep(for: limit)
+            stopWaiting(id)
         }
-        await withCheckedContinuation { untilPlaying.append($0) }
-        limit.cancel()
+        await withCheckedContinuation { awaited[id] = (seen, $0) }
+        late.cancel()
     }
 
-    private func played() {
-        for waiting in untilPlaying { waiting.resume() }
-        untilPlaying = []
+    private func stopWaiting(_ id: UUID) {
+        awaited.removeValue(forKey: id)?.waiting.resume()
     }
 }
