@@ -1,0 +1,1 @@
+- **The MCP instructions call séanced by its name.** They, the GraphQL descriptions and the server guide called it slsk, which no longer matches the server an assistant sees connected.
