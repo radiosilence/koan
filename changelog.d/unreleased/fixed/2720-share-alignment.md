@@ -1,0 +1,1 @@
+- **The share page lines up.** Track numbers start at the cover's edge and durations end at the download button's, both level with the track's title, and the previous button starts where the title above it does.
