@@ -742,6 +742,7 @@ impl Elastic {
             }
             match event.touch_phase {
                 TouchPhase::Started => {
+                    state.travelled += dy;
                     state.finger = true;
                     state.spent = false;
                     state.lifted = false;
@@ -785,11 +786,14 @@ impl Elastic {
                     state.finger = false;
                     state.lifted = pointer;
                     if state.layered && state.settling.is_none() {
-                        state.spent = true;
+                        // Pushed back to its place, the page let the finger
+                        // go on to the list, whose speed it then is.
+                        let home = state.pulled == 0.0;
+                        state.spent = !home;
                         let shown = rubber(state.pulled, dimension);
                         // The finger's speed as the page moved under it,
                         // through the rubber band's give where it stands.
-                        let thrown = if state.still {
+                        let thrown = if state.still || home {
                             0.0
                         } else {
                             let give = (rubber(state.pulled + 1.0, dimension)
@@ -841,13 +845,13 @@ impl Elastic {
                             .detach();
                         }
                         cx.stop_propagation();
+                    } else {
+                        state.travelled += dy;
                     }
                     return;
                 }
                 _ => {
-                    if dy != 0.0 {
-                        state.travelled += dy;
-                    }
+                    state.travelled += dy;
                     if matches!(event.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled) {
                         state.spent = false;
                     }
@@ -2010,12 +2014,12 @@ mod tests {
             });
             cx.run_until_parked_with_frame();
             let pull = |dy: f32, cx: &mut VisualTestContext| {
-                trackpad(TouchPhase::Started, 0., cx);
+                trackpad(TouchPhase::Started, dy, cx);
                 for _ in 0..20 {
                     trackpad(TouchPhase::Moved, dy, cx);
                 }
                 let (pulled, ..) = give(&page, cx);
-                trackpad(TouchPhase::Ended, 0., cx);
+                trackpad(TouchPhase::Ended, dy, cx);
                 trackpad(TouchPhase::Moved, dy, cx);
                 cx.advance_clock(Duration::from_secs(2));
                 cx.run_until_parked_with_frame();
@@ -2058,6 +2062,37 @@ mod tests {
                 }
             });
         }
+    }
+
+    /// Pulled down, pushed back and scrolled on without lifting: the lift
+    /// throws the list, and not the page with it.
+    #[gpui::test]
+    fn a_page_pushed_back_to_its_place_is_not_thrown(cx: &mut TestAppContext) {
+        let (page, ref mut cx) = opened(3000., cx);
+        trackpad(TouchPhase::Started, 0., cx);
+        for dy in [20.; 3].into_iter().chain([-20.; 20]) {
+            trackpad(TouchPhase::Moved, dy, cx);
+        }
+        cx.run_until_parked_with_frame();
+        assert!(offset(&page, cx).y < px(-100.), "{:?}", offset(&page, cx));
+        page.read_with(cx, |page, _| {
+            let mut state = page.elastic.state.borrow_mut();
+            state.last = Some(Instant::now());
+            state.speed = 8000.0;
+        });
+        trackpad(TouchPhase::Ended, 0., cx);
+        page.read_with(cx, |page, _| {
+            let animated = page.elastic.follow.animated();
+            let now = Animated::now();
+            for ms in (0..1500).step_by(5) {
+                let shown = animated.at(2, now + Duration::from_millis(ms));
+                assert!(shown.abs() < 0.5, "{shown} at {ms} ms");
+            }
+            assert!(
+                !page.elastic.state.borrow().spent,
+                "the fling may still bounce at an end"
+            );
+        });
     }
 
     #[gpui::test]
