@@ -1,8 +1,8 @@
 //! What a koan server keeps about the devices that link to it, so it outlives
 //! a restart: each device an account has linked, where it last linked from,
-//! the commands waiting for it, its push handle, the Apple TVs paired to be
-//! woken, devices shared between accounts, and standing orders to queue an
-//! album once it arrives.
+//! the commands waiting for it, its push handle, the Live Activity it shows of
+//! another, the Apple TVs paired to be woken, devices shared between accounts,
+//! and standing orders to queue an album once it arrives.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -103,6 +103,11 @@ pub fn forget_stale(
         "DELETE FROM link_handles WHERE (device, username) IN
            (SELECT device, username FROM link_devices WHERE last_seen < ?1)
            AND (device, username) NOT IN (SELECT device, username FROM link_tv)",
+        [before],
+    )?;
+    conn.execute(
+        "DELETE FROM link_activities WHERE (device, username) IN
+           (SELECT device, username FROM link_devices WHERE last_seen < ?1)",
         [before],
     )?;
     let dropped = conn.execute(
@@ -316,6 +321,64 @@ pub fn forget_push(conn: &Connection, username: &str, device: &str) -> Result<()
     Ok(())
 }
 
+/// The Live Activity in which `username`'s `device` shows `target`, and the
+/// push relay's handle for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownActivity {
+    pub username: String,
+    pub device: String,
+    pub target: String,
+    pub handle: String,
+}
+
+pub fn activities(conn: &Connection) -> Result<Vec<ShownActivity>, DbError> {
+    let mut stmt =
+        conn.prepare_cached("SELECT username, device, target, handle FROM link_activities")?;
+    let rows = stmt.query_map([], |r| {
+        Ok(ShownActivity {
+            username: r.get(0)?,
+            device: r.get(1)?,
+            target: r.get(2)?,
+            handle: r.get(3)?,
+        })
+    })?;
+    rows.collect::<Result<_, _>>().map_err(Into::into)
+}
+
+/// Keep `shown`, in place of the one its device showed before.
+pub fn save_activity(conn: &Connection, shown: &ShownActivity, now: i64) -> Result<(), DbError> {
+    conn.execute(
+        "INSERT INTO link_activities (device, username, target, handle, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (device, username)
+         DO UPDATE SET target = ?3, handle = ?4, updated_at = ?5",
+        params![
+            shown.device,
+            shown.username,
+            shown.target,
+            shown.handle,
+            now
+        ],
+    )?;
+    Ok(())
+}
+
+/// Forget the activity `username`'s `device` shows: whichever it is, or only
+/// the one reached by `handle`.
+pub fn forget_activity(
+    conn: &Connection,
+    username: &str,
+    device: &str,
+    handle: Option<&str>,
+) -> Result<(), DbError> {
+    conn.execute(
+        "DELETE FROM link_activities
+         WHERE device = ?1 AND username = ?2 AND (?3 IS NULL OR handle = ?3)",
+        params![device, username, handle],
+    )?;
+    Ok(())
+}
+
 /// A device the push relay can reach.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushTarget {
@@ -429,11 +492,17 @@ pub fn tv_pairings(conn: &Connection, username: &str) -> Result<Vec<TvPairing>, 
         .collect())
 }
 
-/// Forget `username`'s `device`: its record, its push handle, its pairing and
-/// what waits for it. It is recorded afresh if it links again.
+/// Forget `username`'s `device`: its record, its push handle, its Live
+/// Activity, its pairing and what waits for it. It is recorded afresh if it links again.
 pub fn forget_device(conn: &Connection, device: &str, username: &str) -> Result<(), DbError> {
     super::atomically(conn, || {
-        for table in ["link_handles", "link_tv", "link_outbox", "link_devices"] {
+        for table in [
+            "link_handles",
+            "link_activities",
+            "link_tv",
+            "link_outbox",
+            "link_devices",
+        ] {
             conn.execute(
                 &format!("DELETE FROM {table} WHERE device = ?1 AND username = ?2"),
                 [device, username],
@@ -525,6 +594,35 @@ mod tests {
         assert_eq!(orders(&conn).unwrap(), ["{\"n\":3}", "{\"n\":2}"]);
         drop_order(&conn, "a").unwrap();
         assert_eq!(orders(&conn).unwrap(), ["{\"n\":2}"]);
+    }
+
+    /// A phone shows one activity at a time, and word that an earlier one has
+    /// ended leaves the one that took its place.
+    #[test]
+    fn the_activity_a_device_shows_is_kept_until_it_ends() {
+        let conn = db();
+        let shown = |handle: &str, target: &str| ShownActivity {
+            username: "j".into(),
+            device: "phone".into(),
+            target: target.into(),
+            handle: handle.into(),
+        };
+        save_activity(&conn, &shown("old", "mac"), 1).unwrap();
+        save_activity(&conn, &shown("new", "tv"), 2).unwrap();
+        assert_eq!(activities(&conn).unwrap(), [shown("new", "tv")]);
+        forget_activity(&conn, "j", "phone", Some("old")).unwrap();
+        forget_activity(&conn, "k", "phone", None).unwrap();
+        assert_eq!(activities(&conn).unwrap(), [shown("new", "tv")]);
+        forget_activity(&conn, "j", "phone", None).unwrap();
+        assert!(activities(&conn).unwrap().is_empty());
+
+        record_device(&conn, "phone", "j", "phone", "ios", 1).unwrap();
+        save_activity(&conn, &shown("new", "tv"), 1).unwrap();
+        forget_stale(&conn, &[], 40 * DAY, 30 * DAY).unwrap();
+        assert!(
+            activities(&conn).unwrap().is_empty(),
+            "gone with its device"
+        );
     }
 
     /// A command waits for each device that is away, a sync only once, and

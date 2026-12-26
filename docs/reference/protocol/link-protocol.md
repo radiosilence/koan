@@ -94,7 +94,7 @@ A field marked `?` may be absent, and senders leave most of them out when they h
 | `command` | `to`, `command`, `ack?` | Send `command` to device `to` ([Devices](#devices)) |
 | `received` | `ack` | A command sent under `ack` came off this link, before it is acted on |
 | `ack` | `ack`, `outcome` | This device's answer to a command sent under `ack` |
-| `activity` | `handle?`, `device?` | The push relay's handle for a Live Activity showing device `device`; `null` for both when the activity has ended |
+| `activity` | `handle?`, `device?` | The push relay's handle for a Live Activity showing device `device`; `null` for both when the activity has ended. The server keeps it across a restart, since a suspended app cannot send it again |
 | `wake` | `to`, `notify?` | Wake device `to`, which is not linked: with a background push, or with `notify` a notification to tap |
 | `share` | `grantee`, `allow` | Let account `grantee` control this device, or stop letting it. Only ever about the device sending it |
 | `forget` | `device` | Remove a device from the account |

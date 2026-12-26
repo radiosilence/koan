@@ -2,7 +2,7 @@ use rusqlite::Connection;
 
 /// Bumped whenever the schema changes. Stored in `PRAGMA user_version` so an
 /// older build refuses a database it does not understand rather than writing to it.
-pub const SCHEMA_VERSION: i64 = 38;
+pub const SCHEMA_VERSION: i64 = 39;
 
 /// Create all tables. Idempotent — safe to call on every startup.
 pub fn create_tables(conn: &Connection) -> rusqlite::Result<()> {
@@ -233,6 +233,18 @@ fn upgrade(conn: &Connection, found: i64) -> rusqlite::Result<()> {
         CREATE TABLE IF NOT EXISTS link_handles (
             device      TEXT NOT NULL,
             username    TEXT NOT NULL,
+            handle      TEXT NOT NULL,
+            updated_at  INTEGER NOT NULL,
+            PRIMARY KEY (device, username)
+        );
+
+        -- The push relay's handle for the Live Activity in which `device`, a
+        -- phone, shows `target`. Kept because a phone iOS has suspended cannot
+        -- link to give it again after a restart.
+        CREATE TABLE IF NOT EXISTS link_activities (
+            device      TEXT NOT NULL,
+            username    TEXT NOT NULL,
+            target      TEXT NOT NULL,
             handle      TEXT NOT NULL,
             updated_at  INTEGER NOT NULL,
             PRIMARY KEY (device, username)

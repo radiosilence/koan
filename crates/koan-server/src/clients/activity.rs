@@ -1,6 +1,11 @@
 //! Live Activities: a device showing another's playback on its lock screen,
 //! kept up to date by push as that device's state changes.
+//!
+//! What each phone shows is kept in the database: a phone iOS has suspended
+//! cannot link to give its handle again, so a server that forgot it on
+//! restarting would leave the lock screen as it was until the app is opened.
 
+use super::outbox::ShownActivity;
 use super::*;
 
 /// A Live Activity on a phone showing another device, and where to push its
@@ -17,6 +22,19 @@ pub(super) struct Activity {
     pub(super) sent: Option<koan_relay_client::ActivityState>,
 }
 
+impl Activity {
+    /// `shown`, with nothing sent to it by this run of the server.
+    pub(super) fn unsent(shown: ShownActivity) -> Self {
+        Self {
+            username: shown.username,
+            watcher: shown.device,
+            target: shown.target,
+            handle: shown.handle,
+            sent: None,
+        }
+    }
+}
+
 impl Registry {
     /// Where to push a Live Activity's updates: `watcher` shows `target`.
     /// `None` ends it.
@@ -24,17 +42,39 @@ impl Registry {
         let mut activities = self.activities.lock();
         activities.retain(|a| !(a.username == username && a.watcher == watcher));
         let Some((handle, target)) = activity else {
+            outbox::forget_activity(username, watcher, None);
             return;
         };
-        activities.push(Activity {
+        let shown = ShownActivity {
             username: username.to_string(),
-            watcher: watcher.to_string(),
+            device: watcher.to_string(),
             target: target.clone(),
             handle,
-            sent: None,
-        });
+        };
+        // Under the lock, so the row and the list agree on which came last.
+        outbox::save_activity(&shown);
+        activities.push(Activity::unsent(shown));
         drop(activities);
         self.update_activities(username, &target);
+    }
+
+    /// The activity reached by `handle` has ended. One the phone has shown
+    /// since, or the same one under the token iOS replaced it with, stays.
+    fn activity_ended(&self, username: &str, watcher: &str, handle: &str) {
+        let mut activities = self.activities.lock();
+        activities
+            .retain(|a| !(a.username == username && a.watcher == watcher && a.handle == handle));
+        outbox::forget_activity(username, watcher, Some(handle));
+    }
+
+    /// `state` did not reach the activity: the device's next report sends
+    /// what it shows then, changed or not.
+    fn activity_missed(&self, handle: &str, state: &koan_relay_client::ActivityState) {
+        for a in self.activities.lock().iter_mut() {
+            if a.handle == handle && a.sent.as_ref() == Some(state) {
+                a.sent = None;
+            }
+        }
     }
 
     /// Push `target`'s state to every Live Activity showing it, where it has
@@ -96,13 +136,64 @@ impl Registry {
                     crate::push::Outcome::Sent => {}
                     crate::push::Outcome::Gone => {
                         log::info!("push: a Live Activity on {watcher} has ended");
-                        registry().set_activity(&username, &watcher, None);
+                        registry().activity_ended(&username, &watcher, &handle);
                     }
                     crate::push::Outcome::Failed(e) => {
                         log::warn!("push: Live Activity on {watcher}: {e}");
+                        registry().activity_missed(&handle, &state);
                     }
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn handles(registry: &Registry) -> Vec<String> {
+        let activities = registry.activities.lock();
+        activities.iter().map(|a| a.handle.clone()).collect()
+    }
+
+    /// iOS replaces an activity's token as it runs, and Apple's answer about
+    /// the old one can come after the phone has given the new.
+    #[test]
+    fn an_old_handle_ending_leaves_the_new_one() {
+        let registry = Registry::default();
+        let show = |handle: &str| {
+            registry.set_activity("j", "phone", Some((handle.into(), "mac".into())));
+        };
+        show("old");
+        show("new");
+        registry.activity_ended("j", "phone", "old");
+        assert_eq!(handles(&registry), ["new"]);
+        registry.activity_ended("j", "phone", "new");
+        assert!(handles(&registry).is_empty());
+    }
+
+    #[test]
+    fn an_update_that_failed_is_sent_again() {
+        let state = |title: &str| koan_relay_client::ActivityState {
+            device: "Desk".into(),
+            linked: true,
+            title: Some(title.into()),
+            artist: None,
+            album: None,
+            playing: true,
+            position_ms: 0,
+            duration_ms: 1,
+            at: 0.0,
+            art: None,
+        };
+        let registry = Registry::default();
+        registry.set_activity("j", "phone", Some(("h".into(), "mac".into())));
+        let sent = |registry: &Registry| registry.activities.lock()[0].sent.clone();
+        registry.activities.lock()[0].sent = Some(state("second"));
+        registry.activity_missed("h", &state("first"));
+        assert_eq!(sent(&registry), Some(state("second")), "one sent since");
+        registry.activity_missed("h", &state("second"));
+        assert_eq!(sent(&registry), None);
     }
 }
