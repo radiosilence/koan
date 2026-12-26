@@ -7336,6 +7336,12 @@ pub struct RowListState(_, _, _, _, _, _);
   there: a wheel, the scrollbar, the keys, a restored place. Empty
   before the list is first laid out.
 
+- `pub fn lead_shown(&self) -> bool`
+
+  Whether any of the leading header shows below the bar drawn over the
+  list, as of its last layout: what a toolbar repeats of a header, it
+  repeats once this is false. A list not yet laid out shows it.
+
 - `pub fn top(&self) -> RowOffset`
 
   The row at the top; within the leading header, the first row.
@@ -9422,6 +9428,23 @@ pub struct TextTrigger { /* private fields */ }
 
 Implements `RenderOnce`, `Selectable`.
 
+#### `ToolbarSummary`
+
+*struct* · What a page holds, said in the toolbar while the header that says it is
+scrolled away (`RowListState::lead_shown`): "42 tracks · 2:51:07", in
+`muted`, cut short where the toolbar is narrow.
+
+```rust
+#[derive(IntoElement)]
+pub struct ToolbarSummary { /* private fields */ }
+```
+
+- `pub fn new(summary: impl Into<SharedString>) -> Self`
+
+  `summary` is a figure or two, kept as given.
+
+Implements `RenderOnce`.
+
 #### `ToolbarSelection`
 
 *struct* · What a toolbar says while things are picked, the Mac's selection bar: how
@@ -9435,7 +9458,8 @@ pub struct ToolbarSelection { /* private fields */ }
 
 - `pub fn new(count: impl Into<SharedString>) -> Self`
 
-  `count` says how many: "3 selected".
+  `count` says how many, and how long where that is known:
+  "3 selected · 12:34".
 
 - `pub fn action(self, id: impl Into<ElementId>, label: impl AsRef<str>, on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self`
 
