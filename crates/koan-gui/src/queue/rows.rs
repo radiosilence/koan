@@ -43,6 +43,15 @@ pub fn longest(items: &[QueueItem]) -> usize {
         .map_or(4, |ms| crate::time::clock(ms).len())
 }
 
+/// `count` with how long `items` last together: "3 selected · 12:34". The
+/// count alone where none of them states a length.
+pub fn lasting<'a>(count: String, items: impl IntoIterator<Item = &'a QueueItem>) -> String {
+    match items.into_iter().filter_map(|item| item.duration_ms).sum() {
+        0 => count,
+        total => format!("{count} · {}", crate::time::clock(total)),
+    }
+}
+
 /// A track's place on its record: its number, or `disc.NN` on a record that
 /// numbers by disc.
 pub fn track_place(item: &QueueItem, by_disc: bool) -> String {
@@ -210,6 +219,20 @@ mod tests {
             item("b2", RunRole::Continues),
             item("b3", RunRole::Continues),
         ]
+    }
+
+    #[test]
+    fn a_count_says_how_long_its_items_last() {
+        let mut items = queue();
+        assert_eq!(lasting("6 tracks".into(), &items), "6 tracks");
+        items[0].duration_ms = Some(3_600_000);
+        items[2].duration_ms = Some(65_000);
+        assert_eq!(lasting("6 tracks".into(), &items), "6 tracks · 1:01:05");
+        assert_eq!(
+            lasting("1 selected".into(), &items[2..3]),
+            "1 selected · 1:05"
+        );
+        assert_eq!(lasting("0 selected".into(), &items[..0]), "0 selected");
     }
 
     #[test]

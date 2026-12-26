@@ -118,6 +118,8 @@ The queue is grouped by record: a heading with the sleeve over each record's run
 | Undo, redo | ⌘Z, ⇧⌘Z |
 | Follow what's playing | The crosshair in the toolbar keeps the playing track in view as the queue plays and changes. It stops when you scroll the queue, jump to its top or end, press the crosshair again, or nothing is left under the cursor |
 
+The heading says how many tracks the queue holds and how long they last; once it has scrolled away the toolbar says so instead, and while rows are selected, how many and how long those are. A playlist's page does the same.
+
 The queue keeps its place and selection when you visit another page and come back.
 
 A row's context menu acts on the rows under it, or the selection: play, remove, add to playlist, organise, the files on this device, go to album and a share link. A heading's acts on its whole record, and its share link names the record. A share link is made on your server and copied; only tracks the server holds go in it, and the notice says how many were left out.

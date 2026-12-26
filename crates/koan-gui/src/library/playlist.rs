@@ -23,7 +23,7 @@ use crate::components::{
     Badge, Cover, CoverArt, EmptyState, INSERTION, IconToggle, KoanContextMenu, Menu, MenuEntry,
     MenuPanel, MenuRow, Mosaic, Page, PageHeader, PlayButton, RowKind, RowList, RowListState,
     RowMetrics, RowOffset, ShuffleButton, TableRow, ToolbarButton, ToolbarGroup, ToolbarMenu,
-    ToolbarSelection,
+    ToolbarSelection, ToolbarSummary,
 };
 use crate::covers::{self, CoversHandle};
 use crate::engine::command;
@@ -100,6 +100,9 @@ pub struct PlaylistPage {
     /// Up to four records, whose sleeves make the header's.
     faces: Vec<i64>,
     list: RowListState,
+    /// The header has scrolled away, so the toolbar says what it said. Not
+    /// under touch, whose bar has no room for it.
+    header_away: bool,
     /// Picked entries, by id. A heading reads as picked when its run is.
     selected: HashSet<String>,
     /// Where a shift-click extends from: an entry id.
@@ -174,8 +177,21 @@ impl PlaylistPage {
             list: {
                 let list = RowListState::new();
                 list.set_lead(true, 0, RowKind::Text);
+                let weak = cx.weak_entity();
+                list.on_shown(move |_, _, cx| {
+                    weak.update(cx, |this, cx| {
+                        let away = !cx.global::<crate::theme::KoanTheme>().touch
+                            && !this.list.lead_shown();
+                        if this.header_away != away {
+                            this.header_away = away;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                });
                 list
             },
+            header_away: false,
             selected: HashSet::new(),
             anchor: None,
             drop_at: None,
@@ -835,11 +851,6 @@ impl PlaylistPage {
         if more {
             window.request_animation_frame();
         }
-        let total: u64 = self.items.iter().filter_map(|i| i.duration_ms).sum();
-        let mut detail = count(self.items.len() as u64, "track", "tracks");
-        if total > 0 {
-            detail = format!("{detail} · {}", crate::time::clock(total));
-        }
         let empty = self.items.is_empty();
         let (play, shuffle) = (cx.entity(), cx.entity());
         let playlist = self.playlist.as_ref();
@@ -861,7 +872,7 @@ impl PlaylistPage {
                     .disabled(empty)
                     .on_click(move |_, _, cx| shuffle.read(cx).play_from(None, true, cx)),
             )
-            .detail(detail)
+            .detail(self.summary())
             .when(playlist.is_some_and(|p| p.smart), |h| {
                 h.badge(Badge::new("smart"))
             })
@@ -878,8 +889,15 @@ impl PlaylistPage {
             .when_some(self.note.clone(), |h, note| h.body(note))
     }
 
-    /// The playlist's controls in the window's toolbar, the Mac's: the pick
-    /// and its verbs, grouping, undo and redo, and the rest under ⋯.
+    /// How many tracks the playlist holds, and how long they last.
+    fn summary(&self) -> String {
+        let tracks = count(self.items.len() as u64, "track", "tracks");
+        rows::lasting(tracks, &self.items)
+    }
+
+    /// The playlist's controls in the window's toolbar, the Mac's: the pick,
+    /// how long it lasts and its verbs, or else what the header says once it
+    /// has scrolled away; then grouping, undo and redo, and the rest under ⋯.
     pub fn controls(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let view = cx.entity();
         let fillable = self.fillable();
@@ -887,7 +905,8 @@ impl PlaylistPage {
         let mut controls = ToolbarGroup::new();
         if picked > 0 {
             let (clear, remove) = (view.clone(), view.clone());
-            let mut selection = ToolbarSelection::new(format!("{picked} selected")).action(
+            let summary = rows::lasting(format!("{picked} selected"), self.selected_items());
+            let mut selection = ToolbarSelection::new(summary).action(
                 "playlist-deselect",
                 "clear",
                 move |_, _, cx| {
@@ -906,6 +925,8 @@ impl PlaylistPage {
                 });
             }
             controls = controls.child(selection).spacer();
+        } else if !self.items.is_empty() && self.header_away {
+            controls = controls.child(ToolbarSummary::new(self.summary())).spacer();
         }
         let id = self.id;
         let regroup = view.clone();

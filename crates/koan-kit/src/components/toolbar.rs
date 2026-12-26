@@ -389,6 +389,35 @@ impl RenderOnce for TextTrigger {
     }
 }
 
+/// What a page holds, said in the toolbar while the header that says it is
+/// scrolled away (`RowListState::lead_shown`): "42 tracks · 2:51:07", in
+/// `muted`, cut short where the toolbar is narrow.
+#[derive(IntoElement)]
+pub struct ToolbarSummary {
+    summary: SharedString,
+}
+
+impl ToolbarSummary {
+    /// `summary` is a figure or two, kept as given.
+    pub fn new(summary: impl Into<SharedString>) -> Self {
+        Self {
+            summary: summary.into(),
+        }
+    }
+}
+
+impl RenderOnce for ToolbarSummary {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let look = Look::of(window, cx);
+        div()
+            .min_w_0()
+            .truncate()
+            .text_role(crate::theme::TypeRole::Meta, &look)
+            .text_color(look.palette.muted.hsla())
+            .child(self.summary)
+    }
+}
+
 /// What a toolbar says while things are picked, the Mac's selection bar: how
 /// many, in `ink`, then what can be done to them as text buttons in the
 /// accent, the toolbar's group spacing between each.
@@ -399,7 +428,8 @@ pub struct ToolbarSelection {
 }
 
 impl ToolbarSelection {
-    /// `count` says how many: "3 selected".
+    /// `count` says how many, and how long where that is known:
+    /// "3 selected · 12:34".
     pub fn new(count: impl Into<SharedString>) -> Self {
         Self {
             count: count.into(),
@@ -428,18 +458,24 @@ impl ToolbarSelection {
 impl RenderOnce for ToolbarSelection {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = Look::of(window, cx);
+        // In a narrow toolbar the count is cut short and its buttons stay.
         div()
-            .flex_none()
+            .min_w_0()
             .flex()
             .items_center()
             .gap(ToolbarMetrics::SPACER)
             .child(
                 div()
+                    .min_w_0()
+                    .truncate()
                     .text_role(crate::theme::TypeRole::Meta, &look)
                     .text_color(look.palette.ink.hsla())
-                    .whitespace_nowrap()
                     .child(self.count),
             )
-            .children(self.actions)
+            .children(
+                self.actions
+                    .into_iter()
+                    .map(|action| div().flex_none().child(action)),
+            )
     }
 }
