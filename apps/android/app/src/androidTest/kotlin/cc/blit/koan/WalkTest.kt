@@ -125,7 +125,7 @@ class WalkTest {
         // In the order Settings lists them, so each is found scrolling down from the last.
         for ((name, shot) in listOf(
             "Server" to "09b-server-end", "Account" to "09d-account", "People" to "09e-people",
-            "Playback" to "09j-playback", "EQ" to "09h-eq", "Downloads" to "09k-downloads",
+            "Playback" to "09j-playback", "EQ" to "09h-eq", "Storage" to "09k-downloads",
             "Devices" to "09f-devices", "Integrations" to "09g-server-capabilities",
             "Appearance" to "09c-appearance", "About" to "09l-about",
         )) {
