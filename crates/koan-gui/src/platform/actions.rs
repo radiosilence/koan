@@ -204,8 +204,8 @@ pub const MENU: &[Shortcut] = &[
         FavouriteCurrentTrack
     ),
     shortcut!("EQ…", ["secondary-alt-e"], Playback, ShowEq),
-    shortcut!("Toggle Sidebar", ["ctrl-secondary-s"], View, ToggleSidebar),
-    shortcut!("Toggle Lyrics", ["secondary-alt-l"], View, ToggleLyrics),
+    shortcut!("Toggle Sidebar", ["secondary-s"], View, ToggleSidebar),
+    shortcut!("Toggle Lyrics", ["secondary-l"], View, ToggleLyrics),
     shortcut!("Keyboard Shortcuts", ["secondary-/"], View, ShowShortcuts),
     shortcut!("Bigger", ["secondary-+", "secondary-="], View, Bigger),
     shortcut!("Smaller", ["secondary--"], View, Smaller),
