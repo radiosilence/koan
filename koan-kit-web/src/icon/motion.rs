@@ -23,13 +23,14 @@ pub(super) fn of(name: &str) -> Option<&'static str> {
         "play-next" => "next",
         "check" => "tick",
         "heart" | "heart-filled" => "heart",
-        "account" | "album" | "alert" | "appearance" | "artist" | "cable" | "chevron-up-down"
-        | "clock" | "cloud-error" | "copy" | "devices" | "display" | "drive" | "extensions"
-        | "filter" | "folder" | "folder-unknown" | "headphones" | "history" | "info"
-        | "keyboard" | "laptop" | "library" | "link" | "list" | "lyrics" | "more" | "muted"
-        | "people" | "phone" | "renderer" | "search" | "server" | "settings" | "shuffle"
-        | "sleep" | "sleep-set" | "sort" | "speaker" | "television" | "track" | "tuning"
-        | "unknown-album" | "volume" | "warning" | "wifi" | "wifi-blocked" | "wifi-off" => "wiggle",
+        "account" | "album" | "alert" | "appearance" | "artist" | "bell" | "cable"
+        | "chevron-up-down" | "clock" | "cloud-error" | "copy" | "devices" | "display"
+        | "drive" | "extensions" | "filter" | "folder" | "folder-unknown" | "headphones"
+        | "history" | "info" | "keyboard" | "laptop" | "library" | "link" | "list" | "lyrics"
+        | "more" | "muted" | "people" | "phone" | "renderer" | "search" | "server" | "settings"
+        | "shuffle" | "sleep" | "sleep-set" | "sort" | "speaker" | "television" | "track"
+        | "tuning" | "unknown-album" | "volume" | "warning" | "wifi" | "wifi-blocked"
+        | "wifi-off" => "wiggle",
         _ => return None,
     })
 }

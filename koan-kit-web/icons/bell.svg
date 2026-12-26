@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-sf="bell" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter">
+  <path d="M12 3 V4.5"/>
+  <path d="M6 16.5 V10.5 A6 6 0 0 1 18 10.5 V16.5"/>
+  <path d="M4 16.5 H20"/>
+  <path d="M10 20 H14"/>
+</svg>

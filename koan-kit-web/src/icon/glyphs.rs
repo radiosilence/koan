@@ -62,6 +62,12 @@ pub const ARTIST: Glyph = Glyph {
     strokes: "M10.5 9C10.5 6.515 12.515 4.5 15 4.5C17.485 4.5 19.5 6.515 19.5 9C19.5 11.485 17.485 13.5 15 13.5C12.515 13.5 10.5 11.485 10.5 9ZM11.8 12.2L5 19M7.5 16.5L4 20",
     fills: "",
 };
+/// `bell`.
+pub const BELL: Glyph = Glyph {
+    name: "bell",
+    strokes: "M12 3L12 4.5M6 16.5L6 10.5C6 7.186 8.686 4.5 12 4.5C15.314 4.5 18 7.186 18 10.5L18 16.5M4 16.5L20 16.5M10 20L14 20",
+    fills: "",
+};
 /// `cable`.
 pub const CABLE: Glyph = Glyph {
     name: "cable",
@@ -705,6 +711,7 @@ pub const ALL: &[Glyph] = &[
     ARROW_RIGHT,
     ARROW_UP,
     ARTIST,
+    BELL,
     CABLE,
     CHECK,
     CHEVRON_DOWN,

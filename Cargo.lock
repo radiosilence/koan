@@ -4887,7 +4887,7 @@ dependencies = [
 
 [[package]]
 name = "koan-kit-web"
-version = "0.31.2"
+version = "0.32.0"
 dependencies = [
  "askama",
  "askama_datastar",
