@@ -116,7 +116,8 @@ pub(in crate::subsonic) struct LinkPeer {
     remembered: bool,
 }
 
-/// Keep every keyed link's list current as accounts change. A revoked key,
+/// Keep every keyed link's list current as accounts change, and stop updating
+/// the Live Activities of phones that were signed out. A revoked key,
 /// a signed-out device or a deleted account takes its public key with it,
 /// and the accounts it was shared with are linked on their own, so nothing
 /// else would tell them. Account changes are rare, and each sends every
@@ -134,7 +135,9 @@ pub(in crate::subsonic) fn spawn_key_publisher(
             mark = koan_core::auth::any_account_changed_since(mark).await;
             let pool = pool.clone();
             let _ = tokio::task::spawn_blocking(move || {
-                for username in crate::clients::registry().keyed_accounts() {
+                let registry = crate::clients::registry();
+                registry.drop_unkept_activities();
+                for username in registry.keyed_accounts() {
                     publish_device_keys(&pool, &username);
                 }
             })
@@ -494,10 +497,11 @@ pub(in crate::subsonic) async fn link_session(
                                 Ok(LinkReport::Activity { .. }) if !remembered => {}
                                 Ok(LinkReport::Activity { handle, device: shown }) => {
                                     let activity = handle.zip(shown);
-                                    let (username, device) = (username.clone(), device.clone());
-                                    tokio::task::spawn_blocking(move || {
-                                        registry.set_activity(&username, &device, activity);
-                                    });
+                                    let id = id.clone();
+                                    let _ = tokio::task::spawn_blocking(move || {
+                                        registry.set_activity(&id, activity);
+                                    })
+                                    .await;
                                 }
                                 Ok(LinkReport::Wake { to, notify }) => {
                                     let (username, device) = (username.clone(), device.clone());

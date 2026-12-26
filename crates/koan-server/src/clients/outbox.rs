@@ -201,15 +201,14 @@ pub fn save_push(username: &str, device: &str, handle: &str) {
     });
 }
 
-/// The Live Activities phones were showing when the server last ran.
-pub fn load_activities() -> Vec<ShownActivity> {
-    with("read Live Activities", link::activities).unwrap_or_default()
+/// The Live Activities kept for phones, or `None` when they cannot be read.
+pub fn activities() -> Option<Vec<ShownActivity>> {
+    with("read Live Activities", link::activities)
 }
 
-pub fn save_activity(shown: &ShownActivity) {
-    with("keep a Live Activity", |c| {
-        link::save_activity(c, shown, now())
-    });
+/// Whether `shown` was kept.
+pub fn save_activity(shown: &ShownActivity) -> bool {
+    with("keep a Live Activity", |c| link::save_activity(c, shown)).unwrap_or(false)
 }
 
 /// Forget the activity `device` shows, or only the one reached by `handle`.

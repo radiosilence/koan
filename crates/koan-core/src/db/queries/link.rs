@@ -345,22 +345,22 @@ pub fn activities(conn: &Connection) -> Result<Vec<ShownActivity>, DbError> {
     rows.collect::<Result<_, _>>().map_err(Into::into)
 }
 
-/// Keep `shown`, in place of the one its device showed before.
-pub fn save_activity(conn: &Connection, shown: &ShownActivity, now: i64) -> Result<(), DbError> {
-    conn.execute(
-        "INSERT INTO link_activities (device, username, target, handle, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT (device, username)
-         DO UPDATE SET target = ?3, handle = ?4, updated_at = ?5",
-        params![
-            shown.device,
-            shown.username,
-            shown.target,
-            shown.handle,
-            now
-        ],
-    )?;
-    Ok(())
+/// Keep `shown`, in place of the one its device showed before, until the API
+/// key that signed the device in is revoked. Whether it was kept: a device
+/// signed in by password has no key to tie it to.
+pub fn save_activity(conn: &Connection, shown: &ShownActivity) -> Result<bool, DbError> {
+    super::atomically(conn, || {
+        forget_activity(conn, &shown.username, &shown.device, None)?;
+        let kept = conn.execute(
+            "INSERT INTO link_activities (device, username, target, handle, key_id)
+             SELECT ?1, ?2, ?3, ?4, k.id
+               FROM api_keys k JOIN users u ON u.id = k.user_id
+              WHERE u.username = ?2 AND k.device = ?1
+              ORDER BY k.id DESC LIMIT 1",
+            [&shown.device, &shown.username, &shown.target, &shown.handle],
+        )?;
+        Ok::<_, DbError>(kept > 0)
+    })
 }
 
 /// Forget the activity `username`'s `device` shows: whichever it is, or only
@@ -605,39 +605,53 @@ mod tests {
         assert_eq!(orders(&conn).unwrap(), ["{\"n\":2}"]);
     }
 
-    /// A phone shows one activity at a time, and word that an earlier one has
-    /// ended leaves the one that took its place.
+    /// A phone shows one activity at a time, word that an earlier one has
+    /// ended leaves the one that took its place, and it is kept for as long as
+    /// the phone and its key are.
     #[test]
     fn the_activity_a_device_shows_is_kept_until_it_ends() {
+        use crate::db::queries::{api_keys, auth};
         let conn = db();
+        let sign_in = || {
+            let jo = auth::get_user_by_username(&conn, "j").unwrap().unwrap();
+            let (id, raw) = api_keys::create_api_key(&conn, jo.id, "phone").unwrap();
+            assert!(api_keys::set_device_key(&conn, &raw, "phone", "KEY").unwrap());
+            id
+        };
         let shown = |handle: &str, target: &str| ShownActivity {
             username: "j".into(),
             device: "phone".into(),
             target: target.into(),
             handle: handle.into(),
         };
-        save_activity(&conn, &shown("old", "mac"), 1).unwrap();
-        save_activity(&conn, &shown("new", "tv"), 2).unwrap();
-        assert_eq!(activities(&conn).unwrap(), [shown("new", "tv")]);
+        let none = || activities(&conn).unwrap().is_empty();
+        auth::create_user(&conn, "j", "pw", crate::auth::Role::User).unwrap();
+        assert!(!save_activity(&conn, &shown("h", "mac")).unwrap());
+        assert!(none(), "signed in by password: no key to tie it to");
+
+        let key = sign_in();
+        assert!(save_activity(&conn, &shown("old", "mac")).unwrap());
+        assert!(save_activity(&conn, &shown("new", "tv")).unwrap());
         forget_activity(&conn, "j", "phone", Some("old")).unwrap();
         forget_activity(&conn, "k", "phone", None).unwrap();
-        assert_eq!(activities(&conn).unwrap(), [shown("new", "tv")]);
-        forget_activity(&conn, "j", "phone", None).unwrap();
-        assert!(activities(&conn).unwrap().is_empty());
-
-        record_device(&conn, "phone", "j", "phone", "ios", 1).unwrap();
-        save_activity(&conn, &shown("new", "tv"), 1).unwrap();
-        forget_stale(&conn, &[], 40 * DAY, 30 * DAY).unwrap();
-        assert!(
-            activities(&conn).unwrap().is_empty(),
-            "gone with its device"
-        );
-
-        save_activity(&conn, &shown("new", "tv"), 1).unwrap();
         forget_activities(&conn, "k").unwrap();
-        assert_eq!(activities(&conn).unwrap().len(), 1);
-        forget_activities(&conn, "j").unwrap();
-        assert!(activities(&conn).unwrap().is_empty());
+        assert_eq!(activities(&conn).unwrap(), [shown("new", "tv")]);
+        forget_activity(&conn, "j", "phone", Some("new")).unwrap();
+        assert!(none());
+
+        save_activity(&conn, &shown("new", "tv")).unwrap();
+        api_keys::revoke_api_key(&conn, key, None).unwrap();
+        assert!(none(), "gone with the phone's key");
+
+        sign_in();
+        save_activity(&conn, &shown("new", "tv")).unwrap();
+        record_device(&conn, "phone", "j", "phone", "ios", 1).unwrap();
+        forget_stale(&conn, &[], 40 * DAY, 30 * DAY).unwrap();
+        assert!(none(), "gone with a phone long unseen");
+
+        save_activity(&conn, &shown("new", "tv")).unwrap();
+        auth::update_password(&conn, "j", "other").unwrap();
+        assert!(none(), "gone with the password the phone signed in with");
     }
 
     /// A command waits for each device that is away, a sync only once, and

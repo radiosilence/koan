@@ -228,9 +228,10 @@ pub fn registry() -> &'static Registry {
     static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
         let registry = Registry::default();
         *registry.orders.lock() = outbox::load_orders();
-        *registry.activities.lock() = outbox::load_activities()
+        *registry.activities.lock() = outbox::activities()
+            .unwrap_or_default()
             .into_iter()
-            .map(Activity::unsent)
+            .map(|shown| Activity::unsent(shown, true))
             .collect();
         *registry.grants.lock() = outbox::load_grants();
         *registry.addresses.lock() = outbox::load_addresses();

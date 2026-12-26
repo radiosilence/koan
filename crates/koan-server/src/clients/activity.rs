@@ -5,8 +5,13 @@
 //! cannot link to give its handle again, so a server that forgot it on
 //! restarting would leave the lock screen as it was until the app is opened.
 
+use std::time::Duration;
+
+use koan_relay_client::ActivityState;
+
 use super::outbox::ShownActivity;
 use super::*;
+use crate::push::{Outcome, Push};
 
 /// A Live Activity on a phone showing another device, and where to push its
 /// updates.
@@ -19,45 +24,77 @@ pub(super) struct Activity {
     /// The relay's handle for the activity.
     pub(super) handle: String,
     /// What it was last sent, so only a change goes out: Apple budgets these.
-    pub(super) sent: Option<koan_relay_client::ActivityState>,
+    pub(super) sent: Option<ActivityState>,
+    /// It is in the database, and goes when its row does. One a device signed
+    /// in by password shows lasts only as long as the server runs.
+    pub(super) kept: bool,
 }
+
+/// An update on its way to an activity.
+struct Due {
+    handle: String,
+    watcher: String,
+    username: String,
+}
+
+/// How long after an update fails it is tried again, each time. The device
+/// shown reports only what changes, so nothing else would send it.
+const RETRY_AFTER: [Duration; 3] = [
+    Duration::from_secs(5),
+    Duration::from_secs(20),
+    Duration::from_secs(60),
+];
 
 impl Activity {
     /// `shown`, with nothing sent to it by this run of the server.
-    pub(super) fn unsent(shown: ShownActivity) -> Self {
+    pub(super) fn unsent(shown: ShownActivity, kept: bool) -> Self {
         Self {
             username: shown.username,
             watcher: shown.device,
             target: shown.target,
             handle: shown.handle,
             sent: None,
+            kept,
         }
     }
 }
 
 impl Registry {
-    /// Where to push a Live Activity's updates: `watcher` shows `target`.
-    /// `None` ends it.
-    pub fn set_activity(&self, username: &str, watcher: &str, activity: Option<(String, String)>) {
+    /// Where to push updates of the Live Activity on the phone at the end of
+    /// `link`: its handle, and the device it shows. `None` ends it.
+    pub fn set_activity(&self, link: &str, activity: Option<(String, String)>) {
+        let saving = self.saving_activities.lock();
+        // A link closed since it sent this may be of a phone signed out, whose
+        // activities have been ended.
+        let phone = |e: &Entry| (e.info.username.clone(), e.device.clone());
+        let phone = {
+            let entries = self.entries.lock();
+            entries.iter().find(|e| e.info.id == link).map(phone)
+        };
+        let Some((username, device)) = phone else {
+            return;
+        };
         let shown = activity.map(|(handle, target)| ShownActivity {
-            username: username.to_string(),
-            device: watcher.to_string(),
+            username: username.clone(),
+            device: device.clone(),
             target,
             handle,
         });
-        let saving = self.saving_activities.lock();
+        let kept = match &shown {
+            Some(shown) => outbox::save_activity(shown),
+            None => {
+                outbox::forget_activity(&username, &device, None);
+                false
+            }
+        };
         {
             let mut activities = self.activities.lock();
-            activities.retain(|a| !(a.username == username && a.watcher == watcher));
-            activities.extend(shown.clone().map(Activity::unsent));
-        }
-        match &shown {
-            Some(shown) => outbox::save_activity(shown),
-            None => outbox::forget_activity(username, watcher, None),
+            activities.retain(|a| !(a.username == username && a.watcher == device));
+            activities.extend(shown.clone().map(|shown| Activity::unsent(shown, kept)));
         }
         drop(saving);
         if let Some(shown) = shown {
-            self.update_activities(username, &shown.target);
+            self.update_activities(&username, &shown.target);
         }
     }
 
@@ -71,19 +108,75 @@ impl Registry {
         outbox::forget_activity(username, watcher, Some(handle));
     }
 
-    /// Send nothing more to the activities of `username`'s phones. One still
-    /// signed in gives its handle again when it links.
-    pub(super) fn end_activities(&self, username: &str) {
+    /// Send nothing more to the activity on `username`'s `device`, or on any of
+    /// its devices. One still signed in gives its handle again when it links.
+    pub(super) fn end_activities(&self, username: &str, device: Option<&str>) {
         let _saving = self.saving_activities.lock();
-        self.activities.lock().retain(|a| a.username != username);
-        outbox::forget_activities(username);
+        self.activities
+            .lock()
+            .retain(|a| a.username != username || device.is_some_and(|d| a.watcher != d));
+        match device {
+            Some(device) => outbox::forget_activity(username, device, None),
+            None => outbox::forget_activities(username),
+        }
     }
 
-    /// `state` did not reach the activity: the device's next report sends
-    /// what it shows then, changed or not.
-    fn activity_missed(&self, handle: &str, state: &koan_relay_client::ActivityState) {
+    /// Drop each activity whose row has gone from the database, with its
+    /// device or with the key that signed the device in.
+    pub fn drop_unkept_activities(&self) {
+        let _saving = self.saving_activities.lock();
+        if let Some(rows) = outbox::activities() {
+            self.keep_activities(&rows);
+        }
+    }
+
+    fn keep_activities(&self, rows: &[ShownActivity]) {
+        self.activities.lock().retain(|a| {
+            !a.kept
+                || rows.iter().any(|r| {
+                    r.handle == a.handle && r.device == a.watcher && r.username == a.username
+                })
+        });
+    }
+
+    /// Send `state` to each of `due` with `send`, trying one that fails again
+    /// after each of `waits` unless it has been sent something newer. One that
+    /// never got it is sent what the device's next report says, changed or not.
+    fn deliver(
+        &self,
+        mut due: Vec<Due>,
+        state: &ActivityState,
+        waits: &[Duration],
+        send: impl Fn(&str) -> Outcome,
+    ) {
+        let mut waits = waits.iter();
+        loop {
+            due.retain(|d| match send(&d.handle) {
+                Outcome::Sent => false,
+                Outcome::Gone => {
+                    log::info!("push: a Live Activity on {} has ended", d.watcher);
+                    self.activity_ended(&d.username, &d.watcher, &d.handle);
+                    false
+                }
+                Outcome::Failed(e) => {
+                    log::warn!("push: Live Activity on {}: {e}", d.watcher);
+                    true
+                }
+            });
+            if due.is_empty() {
+                return;
+            }
+            let Some(wait) = waits.next() else { break };
+            std::thread::sleep(*wait);
+            let activities = self.activities.lock();
+            due.retain(|d| {
+                activities
+                    .iter()
+                    .any(|a| a.handle == d.handle && a.sent.as_ref() == Some(state))
+            });
+        }
         for a in self.activities.lock().iter_mut() {
-            if a.handle == handle && a.sent.as_ref() == Some(state) {
+            if a.sent.as_ref() == Some(state) && due.iter().any(|d| d.handle == a.handle) {
                 a.sent = None;
             }
         }
@@ -135,27 +228,20 @@ impl Registry {
                     .is_none_or(|s| crate::push::differs(&state, s))
             {
                 a.sent = Some(state.clone());
-                due.push((a.handle.clone(), a.watcher.clone(), a.username.clone()));
+                due.push(Due {
+                    handle: a.handle.clone(),
+                    watcher: a.watcher.clone(),
+                    username: a.username.clone(),
+                });
             }
         }
         if due.is_empty() {
             return;
         }
         std::thread::spawn(move || {
-            for (handle, watcher, username) in due {
-                let push = crate::push::Push::Activity(state.clone());
-                match pusher.send(&handle, &push) {
-                    crate::push::Outcome::Sent => {}
-                    crate::push::Outcome::Gone => {
-                        log::info!("push: a Live Activity on {watcher} has ended");
-                        registry().activity_ended(&username, &watcher, &handle);
-                    }
-                    crate::push::Outcome::Failed(e) => {
-                        log::warn!("push: Live Activity on {watcher}: {e}");
-                        registry().activity_missed(&handle, &state);
-                    }
-                }
-            }
+            registry().deliver(due, &state, &RETRY_AFTER, |handle| {
+                pusher.send(handle, &Push::Activity(state.clone()))
+            });
         });
     }
 }
@@ -163,41 +249,23 @@ impl Registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
+
+    /// A registry with `user`'s phone linked, and the link's id.
+    fn linked(registry: &Registry, user: &str) -> String {
+        let (tx, _rx) = LinkTx::channel();
+        let phone = format!("{user}-phone");
+        let (id, _) = registry.register(user, "phone", "ios", &phone, tx, false, false);
+        id
+    }
 
     fn handles(registry: &Registry) -> Vec<String> {
         let activities = registry.activities.lock();
         activities.iter().map(|a| a.handle.clone()).collect()
     }
 
-    /// iOS replaces an activity's token as it runs, and Apple's answer about
-    /// the old one can come after the phone has given the new.
-    #[test]
-    fn an_old_handle_ending_leaves_the_new_one() {
-        let registry = Registry::default();
-        let show = |handle: &str| {
-            registry.set_activity("j", "phone", Some((handle.into(), "mac".into())));
-        };
-        show("old");
-        show("new");
-        registry.activity_ended("j", "phone", "old");
-        assert_eq!(handles(&registry), ["new"]);
-        registry.activity_ended("j", "phone", "new");
-        assert!(handles(&registry).is_empty());
-    }
-
-    #[test]
-    fn an_account_disconnected_is_told_nothing_more() {
-        let registry = Registry::default();
-        for user in ["j", "k"] {
-            registry.set_activity(user, "phone", Some((user.into(), "mac".into())));
-        }
-        registry.disconnect("j");
-        assert_eq!(handles(&registry), ["k"]);
-    }
-
-    #[test]
-    fn an_update_that_failed_is_sent_again() {
-        let state = |title: &str| koan_relay_client::ActivityState {
+    fn state(title: &str) -> ActivityState {
+        ActivityState {
             device: "Desk".into(),
             linked: true,
             title: Some(title.into()),
@@ -208,14 +276,109 @@ mod tests {
             duration_ms: 1,
             at: 0.0,
             art: None,
-        };
+        }
+    }
+
+    /// iOS replaces an activity's token as it runs, and Apple's answer about
+    /// the old one can come after the phone has given the new.
+    #[test]
+    fn an_old_handle_ending_leaves_the_new_one() {
         let registry = Registry::default();
-        registry.set_activity("j", "phone", Some(("h".into(), "mac".into())));
-        let sent = |registry: &Registry| registry.activities.lock()[0].sent.clone();
-        registry.activities.lock()[0].sent = Some(state("second"));
-        registry.activity_missed("h", &state("first"));
-        assert_eq!(sent(&registry), Some(state("second")), "one sent since");
-        registry.activity_missed("h", &state("second"));
-        assert_eq!(sent(&registry), None);
+        let link = linked(&registry, "j");
+        for handle in ["old", "new"] {
+            registry.set_activity(&link, Some((handle.into(), "mac".into())));
+        }
+        registry.activity_ended("j", "j-phone", "old");
+        assert_eq!(handles(&registry), ["new"]);
+        registry.activity_ended("j", "j-phone", "new");
+        assert!(handles(&registry).is_empty());
+    }
+
+    #[test]
+    fn an_account_disconnected_is_told_nothing_more() {
+        let registry = Registry::default();
+        let links = ["j", "k"].map(|user| {
+            let link = linked(&registry, user);
+            registry.set_activity(&link, Some((user.into(), "mac".into())));
+            link
+        });
+        registry.disconnect("j");
+        assert_eq!(handles(&registry), ["k"]);
+        registry.set_activity(&links[0], Some(("j".into(), "mac".into())));
+        assert_eq!(handles(&registry), ["k"], "sent before the link closed");
+    }
+
+    #[test]
+    fn a_forgotten_phone_is_told_nothing_more() {
+        let registry = Registry::default();
+        let link = linked(&registry, "j");
+        registry.set_activity(&link, Some(("h".into(), "mac".into())));
+        registry.unregister(&link);
+        assert_eq!(handles(&registry), ["h"], "suspended, and still updated");
+        registry.forget("j", "j-phone").unwrap();
+        assert!(handles(&registry).is_empty());
+    }
+
+    #[test]
+    fn an_activity_goes_with_its_row() {
+        let registry = Registry::default();
+        let shown = |device: &str| ShownActivity {
+            username: "j".into(),
+            device: device.into(),
+            target: "mac".into(),
+            handle: device.into(),
+        };
+        registry.activities.lock().extend([
+            Activity::unsent(shown("signed-out"), true),
+            Activity::unsent(shown("signed-in"), true),
+            Activity::unsent(shown("by-password"), false),
+        ]);
+        registry.keep_activities(&[shown("signed-in")]);
+        assert_eq!(handles(&registry), ["signed-in", "by-password"]);
+    }
+
+    /// The device shown says nothing more until something changes, so the
+    /// update itself is tried again; but not over a newer one.
+    #[test]
+    fn an_update_that_failed_is_sent_again() {
+        let registry = Registry::default();
+        let link = linked(&registry, "j");
+        registry.set_activity(&link, Some(("h".into(), "mac".into())));
+        let show = |title: &str| registry.activities.lock()[0].sent = Some(state(title));
+        let tries = |answers: Vec<Outcome>, meanwhile: Option<&str>| {
+            show("first");
+            let (answers, tried) = (RefCell::new(answers.into_iter()), RefCell::new(0));
+            let due = vec![Due {
+                handle: "h".into(),
+                watcher: "j-phone".into(),
+                username: "j".into(),
+            }];
+            registry.deliver(due, &state("first"), &[Duration::ZERO; 2], |_| {
+                *tried.borrow_mut() += 1;
+                if let Some(title) = meanwhile {
+                    show(title);
+                }
+                answers.borrow_mut().next().unwrap()
+            });
+            (
+                tried.into_inner(),
+                registry.activities.lock()[0].sent.clone(),
+            )
+        };
+        let failed = || Outcome::Failed("timed out".into());
+        assert_eq!(
+            tries(vec![failed(), Outcome::Sent], None),
+            (2, Some(state("first")))
+        );
+        assert_eq!(
+            tries(vec![failed()], Some("second")),
+            (1, Some(state("second"))),
+            "a newer one was sent"
+        );
+        assert_eq!(
+            tries(vec![failed(), failed(), failed()], None),
+            (3, None),
+            "given up: the next report sends it"
+        );
     }
 }
