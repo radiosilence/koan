@@ -82,6 +82,9 @@ pub struct AudioEngine {
     /// on iOS and tvOS.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     sample_rate: f64,
+    /// Plays nothing, to keep the app running: see `silent`.
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    silent: bool,
 }
 
 // SAFETY: AudioEngine contains an AudioUnit (opaque C pointer) and a *mut CallbackData.
@@ -297,15 +300,35 @@ impl AudioEngine {
             fade,
             lead_in,
             sample_rate,
+            #[cfg(any(target_os = "ios", target_os = "tvos"))]
+            silent: false,
         })
+    }
+
+    /// An engine over a ring nothing is written to, which plays silence for as
+    /// long as it runs. The system converts it to whatever rate the hardware
+    /// is at, so it asks for none.
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    pub fn silent() -> Result<Self> {
+        let (_, nothing) = rtrb::RingBuffer::new(1);
+        let mut engine = Self::new(0, 48_000.0, 1, nothing, Arc::default())?;
+        engine.silent = true;
+        Ok(engine)
     }
 
     pub fn start(&self) -> Result<()> {
         // A RemoteIO unit started on an inactive session reports success and
         // produces silence.
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
-        if !super::ios_backend::activate_session(self.sample_rate) {
-            return Err(EngineError::SessionInactive);
+        {
+            let active = if self.silent {
+                super::ios_backend::activate_silent()
+            } else {
+                super::ios_backend::activate_session(self.sample_rate)
+            };
+            if !active {
+                return Err(EngineError::SessionInactive);
+            }
         }
         self.running.store(true, Ordering::Release);
         check(unsafe { AudioOutputUnitStart(self.audio_unit) })

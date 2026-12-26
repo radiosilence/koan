@@ -805,8 +805,8 @@ mod tests {
     }
 }
 
-/// The album browser's view: the grid of sleeves, or a list whose titles
-/// wrap. The button offers the other one.
+/// How the album browser and an artist's page draw records: tiles, or a list
+/// whose titles wrap. The button offers the other one.
 pub fn album_view_button(lib: &Lib, cx: &App) -> ToolbarButton {
     let view = lib.browse.read(cx).album_view;
     let (icon, label, next) = match view {

@@ -1,0 +1,1 @@
+- **A Live Activity while an iPhone plays to an amplifier.** The lock screen and the Dynamic Island show what is playing and on what, with previous, play or pause, next, and the amplifier's volume in steps of five where it can be set.

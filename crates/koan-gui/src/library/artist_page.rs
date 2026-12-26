@@ -9,10 +9,13 @@
 //! slot grows to make room, moving the title along, as the photo fades in
 //! (`Reveal`); the biography fades in where a spinner stood.
 //!
-//! A list of variable-height items (the header, headings, rows of tiles,
-//! track rows), so only what is on screen is built, however many records an
-//! artist features on. Every item's height but the header's is fixed, which
-//! is what lets the page rank sleeves by their distance from the screen.
+//! The records are tiles, or a list with a row a record, as the album browser
+//! draws them (`Browse::album_view`), under the same headings either way.
+//!
+//! A list of variable-height items (the header, headings, rows of tiles or
+//! records, track rows), so only what is on screen is built, however many records an
+//! artist features on. A tile's row is of a fixed height, and one not yet
+//! measured is taken at its least, which is what lets the page rank sleeves by their distance from the screen.
 
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -27,6 +30,8 @@ use koan_runtime::{
 // virtualised lists and their scroll state, which GPUI owns and koan-kit's rows sit in.
 use crate::components::{ListAlignment, ListOffset, ListState, list};
 
+use super::album_row::{self, AlbumRowState};
+use super::browse::AlbumView;
 use super::covers::{Art, Covers, Key, Priority, Sleeve, UPLOAD_BYTES_PER_FRAME};
 use super::drag::{Playable, PlayableDrag};
 use super::gathered::{self, Across, Extras};
@@ -68,8 +73,9 @@ enum Item {
     Header,
     Heading(SharedString, Heading),
     FeaturesHeading,
-    /// A row of tiles: `albums[range]` of the records or the features.
-    Tiles {
+    /// `albums[range]` of the records or the features: a row of tiles, or in
+    /// the list one record.
+    Records {
         features: bool,
         range: std::ops::Range<usize>,
     },
@@ -128,6 +134,8 @@ pub struct ArtistPage {
     /// The items, and the grid they were cut for.
     items: Rc<Vec<Item>>,
     grid: Option<Grid>,
+    /// The records drawn as a list rather than tiles, as of the last cut.
+    as_list: bool,
     list: ListState,
     /// Where to put the scroll back to the next time the page is cut: on
     /// arriving, after a library change, after a change of columns.
@@ -173,6 +181,11 @@ impl ArtistPage {
                 cx.notify();
             }),
             cx.observe(&lib.covers, |_, _, cx| cx.notify()),
+            cx.observe(&lib.browse, |this, browse, cx| {
+                if (browse.read(cx).album_view == AlbumView::List) != this.as_list {
+                    cx.notify();
+                }
+            }),
             cx.observe(&pictures, |this, _, cx| {
                 this.lead(cx);
                 cx.notify();
@@ -198,6 +211,7 @@ impl ArtistPage {
             }),
         ];
         let restore = lib.nav.read(cx).anchor(Page::Artist(artist_id));
+        let as_list = lib.browse.read(cx).album_view == AlbumView::List;
         let mut this = Self {
             lib,
             artist_id,
@@ -230,6 +244,7 @@ impl ArtistPage {
             width: Rc::new(Cell::new(None)),
             items: Rc::new(Vec::new()),
             grid: None,
+            as_list,
             list: ListState::new(0, ListAlignment::Top, crate::components::OVERDRAW),
             restore,
             selection: Selection::default(),
@@ -538,14 +553,14 @@ impl ArtistPage {
         self.about_changed(cx);
     }
 
-    /// The items for `record` cut into rows of `grid`.
-    fn cut(record: &Record, grid: Grid) -> Vec<Item> {
+    /// The items for `record`, its records cut into rows of `columns`.
+    fn cut(record: &Record, columns: usize) -> Vec<Item> {
         let mut items = vec![Item::Header];
         let rows = |items: &mut Vec<Item>, features: bool, from: usize, len: usize| {
             let mut start = from;
             while start < from + len {
-                let end = (start + grid.columns).min(from + len);
-                items.push(Item::Tiles {
+                let end = (start + columns).min(from + len);
+                items.push(Item::Records {
                     features,
                     range: start..end,
                 });
@@ -580,19 +595,20 @@ impl ArtistPage {
         SectionHeading::height(&p.look)
     }
 
-    fn height(&self, p: &Paint, item: &Item, grid: Grid) -> f32 {
+    /// How many records a row holds.
+    fn across_row(&self, grid: Grid) -> usize {
+        if self.as_list { 1 } else { grid.columns }
+    }
+
+    fn height(&self, p: &Paint, ix: usize, item: &Item, grid: Grid) -> f32 {
+        let measured = |or: Pixels| self.list.bounds_for_item(ix).map_or(or, |b| b.size.height);
         f32::from(match item {
-            Item::Header => self
-                .list
-                .bounds_for_item(0)
-                .map_or(Pixels::from(HEADER_GUESS), |b| b.size.height),
+            Item::Header => measured(Pixels::from(HEADER_GUESS)),
             Item::Heading(..) | Item::FeaturesHeading => Self::heading_height(p),
-            Item::Tiles { .. } => grid.row,
+            Item::Records { .. } if self.as_list => measured(album_row::height(p)),
+            Item::Records { .. } => grid.row,
             Item::Track(_) => rows::art_height(p),
-            Item::About => self
-                .list
-                .bounds_for_item(self.items.len().saturating_sub(1))
-                .map_or(Pixels::ZERO, |b| b.size.height),
+            Item::About => measured(Pixels::ZERO),
         })
     }
 
@@ -605,7 +621,7 @@ impl ArtistPage {
             Item::Header => Anchored::Header,
             Item::Heading(_, heading) => Anchored::Heading(*heading),
             Item::FeaturesHeading => Anchored::Heading(Heading::Features),
-            Item::Tiles { features, range } => {
+            Item::Records { features, range } => {
                 let albums = if *features {
                     &record.features
                 } else {
@@ -623,6 +639,7 @@ impl ArtistPage {
             at,
             offset: top.offset_in_item,
             item_ix: top.item_ix,
+            as_list: self.as_list,
         })
     }
 
@@ -632,7 +649,7 @@ impl ArtistPage {
             (Item::Header, Anchored::Header) => true,
             (Item::Heading(_, heading), Anchored::Heading(h)) => *heading == h,
             (Item::FeaturesHeading, Anchored::Heading(Heading::Features)) => true,
-            (Item::Tiles { features, range }, Anchored::Album { id, features: f })
+            (Item::Records { features, range }, Anchored::Album { id, features: f })
                 if *features == f =>
             {
                 let albums = if *features {
@@ -653,7 +670,10 @@ impl ArtistPage {
         match item_ix {
             Some(item_ix) => ListOffset {
                 item_ix,
-                offset_in_item: anchor.offset,
+                offset_in_item: match self.items[item_ix] {
+                    Item::Records { .. } if self.as_list != anchor.as_list => Pixels::ZERO,
+                    _ => anchor.offset,
+                },
             },
             // Gone from the page (a record the library lost): the place it
             // was, rather than the top.
@@ -672,7 +692,8 @@ impl ArtistPage {
         let top = self.list.logical_scroll_top();
         let above: f32 = self.items[..top.item_ix.min(self.items.len())]
             .iter()
-            .map(|i| self.height(p, i, grid))
+            .enumerate()
+            .map(|(ix, item)| self.height(p, ix, item, grid))
             .sum();
         Pixels::from(above) + top.offset_in_item
     }
@@ -691,8 +712,13 @@ impl ArtistPage {
         let bottom = top + viewport;
         let mut y = 0.0;
         let mut ranked = Vec::new();
-        for item in self.items.iter() {
-            let h = self.height(p, item, grid);
+        let side = if self.as_list {
+            album_row::sleeve(p)
+        } else {
+            grid.side
+        };
+        for (ix, item) in self.items.iter().enumerate() {
+            let h = self.height(p, ix, item, grid);
             let distance = (y - bottom).max(top - (y + h)).max(0.0);
             y += h;
             if distance > 2.0 * viewport {
@@ -714,14 +740,14 @@ impl ArtistPage {
                         priority,
                     ));
                 }
-                Item::Tiles { features, range } => {
+                Item::Records { features, range } => {
                     let albums = if *features {
                         &record.features
                     } else {
                         &record.albums
                     };
                     for album in albums.get(range.clone()).unwrap_or_default() {
-                        ranked.push((Key::new(Art::Album(album.id), grid.side, scale), priority));
+                        ranked.push((Key::new(Art::Album(album.id), side, scale), priority));
                     }
                 }
                 Item::Track(i) => {
@@ -765,11 +791,11 @@ impl ArtistPage {
             .iter()
             .enumerate()
             .filter_map(|(ix, item)| match item {
-                Item::Tiles {
+                Item::Records {
                     features: false,
                     range,
                 } => Some((ix, range.clone())),
-                Item::Tiles {
+                Item::Records {
                     features: true,
                     range,
                 } => Some((ix, albums + range.start..albums + range.end)),
@@ -806,9 +832,7 @@ impl ArtistPage {
             Item::Header => {
                 let header = self.header(p, &record, scale, window, cx);
                 match self.banner(&record, window, cx) {
-                    Some(banner) => div()
-                        .mx(-RowMetrics::page_margin(&p.look))
-                        .child(banner.header(header)),
+                    Some(banner) => to_edges(p, banner.header(header)),
                     None => div()
                         .pt(crate::components::bar_inset(window, cx))
                         .child(Stack::block().page_head().w_full().child(header)),
@@ -837,7 +861,7 @@ impl ArtistPage {
                     )
                     .into_any_element()
             }
-            Item::Tiles { features, range } => {
+            Item::Records { features, range } => {
                 let (albums, first) = if features {
                     (&record.features, record.albums.len() + range.start)
                 } else {
@@ -848,6 +872,16 @@ impl ArtistPage {
                 let Some(albums) = albums.get(range) else {
                     return div().into_any_element();
                 };
+                if self.as_list {
+                    let Some(album) = albums.first() else {
+                        return div().into_any_element();
+                    };
+                    return to_edges(
+                        p,
+                        self.album_row(p, album, first, section, features, ix, scale, cx),
+                    )
+                    .into_any_element();
+                }
                 self.tiles(albums, first, section, features, grid, scale, cx)
                     .into_any_element()
             }
@@ -889,21 +923,90 @@ impl ArtistPage {
                     place: Some((index, record.appearances.len())),
                     reveal: p.a11y.then(|| rows::Reveal::List(self.list.clone(), ix)),
                 };
-                // A row insets itself by the page's margin, as the body does.
-                div()
-                    .mx(-RowMetrics::page_margin(&p.look))
-                    .child(rows::track_row(
-                        p,
-                        track,
-                        index,
-                        state,
-                        sleeve,
-                        Some(self.artist_id),
-                        cx,
-                    ))
-                    .into_any_element()
+                to_edges(
+                    p,
+                    rows::track_row(p, track, index, state, sleeve, Some(self.artist_id), cx),
+                )
+                .into_any_element()
             }
         }
+    }
+
+    /// What a drag of `item`, or its menu, acts on: the pick when it is in
+    /// it, with the pick's revision and what ends it, or itself.
+    fn carried(
+        &mut self,
+        item: Playable,
+        title: &SharedString,
+        cx: &mut Context<Self>,
+    ) -> (PlayableDrag, Option<u64>, actions::After) {
+        match self.pick().filter(|_| self.selection.contains(item)) {
+            Some(pick) => {
+                let entity = cx.entity();
+                let after: actions::After = Some(Rc::new(move |cx: &mut App| {
+                    entity.update(cx, |this, cx| {
+                        this.selection.end();
+                        cx.notify();
+                    })
+                }));
+                (pick, Some(self.selection.revision()), after)
+            }
+            None => (PlayableDrag::new(&[item], title.clone()), None, None),
+        }
+    }
+
+    /// `album`'s strings as the view in force words them.
+    fn worded(&mut self, album: &Album, features: bool) -> Rc<TileRecord> {
+        let (artist, as_list) = (self.artist_id, self.as_list);
+        self.records
+            .entry(album.id)
+            .or_insert_with(|| {
+                Rc::new(match (features, as_list) {
+                    (true, _) => TileRecord::of(album),
+                    (false, true) => TileRecord::beside(album, artist),
+                    (false, false) => TileRecord::on_page_of(album, artist),
+                })
+            })
+            .clone()
+    }
+
+    /// One record of the list: `at` in the keyboard's order, `item_ix` in the
+    /// page's items.
+    #[allow(clippy::too_many_arguments)]
+    fn album_row(
+        &mut self,
+        p: &Paint,
+        album: &Album,
+        at: usize,
+        place: (usize, usize),
+        features: bool,
+        item_ix: usize,
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let record = self.worded(album, features);
+        let item = Playable::Album(album.id);
+        let (drag, _, after) = self.carried(item, &record.title, cx);
+        let key = Key::new(Art::Album(album.id), album_row::sleeve(p), scale);
+        let sleeve = self
+            .lib
+            .covers
+            .update(cx, |c: &mut Covers, _| c.sleeve(key));
+        let feed = self.lib.feed.read(cx);
+        let state = AlbumRowState {
+            favourite: feed.is_favourite(item),
+            playing: feed.playing_album == Some(album.id),
+            selected: self.selection.contains(item),
+            cursor: (self.keyed && self.cursor.at == Some(at)).then(|| self.spot.clone()),
+            sleeve,
+            drag,
+            after,
+            place,
+            reveal: p
+                .a11y
+                .then(|| rows::Reveal::List(self.list.clone(), item_ix)),
+        };
+        album_row::album_row(p, &record, state, cx)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -917,35 +1020,13 @@ impl ArtistPage {
         scale: f32,
         cx: &mut Context<Self>,
     ) -> Div {
-        let pick = self.pick();
-        let revision = self.selection.revision();
-        let entity = cx.entity();
-        let after: actions::After = Some(Rc::new(move |cx: &mut App| {
-            entity.update(cx, |this, cx| {
-                this.selection.end();
-                cx.notify();
-            })
-        }));
         let height = grid.tile_height();
         let mut tiles = Vec::with_capacity(albums.len());
         for (ix, album) in albums.iter().enumerate() {
-            let record = self
-                .records
-                .entry(album.id)
-                .or_insert_with(|| {
-                    Rc::new(if features {
-                        TileRecord::of(album)
-                    } else {
-                        TileRecord::on_page_of(album, self.artist_id)
-                    })
-                })
-                .clone();
+            let record = self.worded(album, features);
             let item = Playable::Album(album.id);
             let selected = self.selection.contains(item);
-            let (drag, pick, after) = match (&pick, selected) {
-                (Some(pick), true) => (pick.clone(), Some(revision), after.clone()),
-                _ => (PlayableDrag::new(&[item], record.title.clone()), None, None),
-            };
+            let (drag, pick, after) = self.carried(item, &record.title, cx);
             let key = Key::new(Art::Album(album.id), grid.side, scale);
             let sleeve = self
                 .lib
@@ -1204,6 +1285,12 @@ impl ArtistPage {
     }
 }
 
+/// `content` out to the page's edges, past the margin each item is given:
+/// for what insets itself, as rows do, or fills the width, as a picture.
+fn to_edges(p: &Paint, content: impl IntoElement) -> Div {
+    div().mx(-RowMetrics::page_margin(&p.look)).child(content)
+}
+
 /// The sections of an artist's records, in page order, as (section, start,
 /// length): the engine lists them section by section, so a section is a run.
 fn sections(albums: &[Album]) -> Vec<(ReleaseSection, usize, usize)> {
@@ -1370,7 +1457,7 @@ impl super::keys::KeyedList for ArtistPage {
     }
 
     fn columns(&self) -> usize {
-        self.grid.map_or(1, |grid| grid.columns)
+        self.grid.map_or(1, |grid| self.across_row(grid))
     }
 
     /// Rows of a section's tiles hold the column; a section's last row may
@@ -1451,16 +1538,24 @@ impl super::keys::KeyedList for ArtistPage {
 }
 
 impl ArtistPage {
-    /// Whether records and tracks are being picked: what the toolbar's
-    /// select shows.
-    pub fn picking(&self) -> bool {
-        self.selection.is_active()
+    /// What the toolbar's controls show of the page: whether records and
+    /// tracks are being picked, and whether there are records to draw as
+    /// tiles or a list.
+    pub fn controls_show(&self) -> (bool, bool) {
+        let records = self
+            .record
+            .as_ref()
+            .is_some_and(|r| !r.albums.is_empty() || !r.features.is_empty());
+        (self.selection.is_active(), records)
     }
 
-    /// The page's controls, in the window's toolbar: select.
+    /// The page's controls, in the window's toolbar: tiles or a list, and
+    /// select.
     pub fn controls(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let (picking, records) = self.controls_show();
         crate::components::ToolbarGroup::new()
-            .child(chrome::pick_toggle(self.selection.is_active(), cx))
+            .children(records.then(|| chrome::album_view_button(&self.lib, cx)))
+            .child(chrome::pick_toggle(picking, cx))
             .into_any_element()
     }
 }
@@ -1491,6 +1586,17 @@ impl Render for ArtistPage {
         // back to where it was left once there is content under it.
         if let (Some(width), Some(record)) = (self.width.get(), self.record.clone()) {
             let grid = Grid::for_look(width, &p.look);
+            let as_list = self.lib.browse.read(cx).album_view == AlbumView::List;
+            if as_list != self.as_list {
+                // The records at the top stay there in the other view, which
+                // words them its own way.
+                if self.restore.is_none() {
+                    self.restore = self.anchor();
+                }
+                self.as_list = as_list;
+                self.records.clear();
+                self.grid = None;
+            }
             // Only the room between tiles moved: the rows are cut as they were.
             if self.grid.is_some_and(|g| g.same_rows(&grid)) {
                 self.grid = Some(grid);
@@ -1500,7 +1606,7 @@ impl Render for ArtistPage {
                     self.restore = self.anchor();
                 }
                 self.grid = Some(grid);
-                self.items = Rc::new(Self::cut(&record, grid));
+                self.items = Rc::new(Self::cut(&record, self.across_row(grid)));
                 self.list.reset(self.items.len());
                 if let Some(anchor) = self.restore.take() {
                     let top = self.find(&record, anchor);
@@ -1651,14 +1757,14 @@ mod tests {
         };
         let grid = Grid::for_width(Pixels::from(560.0), &Scale::of(100));
         assert_eq!(grid.columns, 3);
-        let items = ArtistPage::cut(&record, grid);
+        let items = ArtistPage::cut(&record, grid.columns);
         let shape: Vec<String> = items
             .iter()
             .map(|i| match i {
                 Item::Header => "header".into(),
                 Item::Heading(t, _) => format!("[{t}]"),
                 Item::FeaturesHeading => "[features]".into(),
-                Item::Tiles { range, .. } => format!("{}..{}", range.start, range.end),
+                Item::Records { range, .. } => format!("{}..{}", range.start, range.end),
                 Item::Track(i) => format!("track {i}"),
                 Item::About => "about".into(),
             })
@@ -1677,6 +1783,19 @@ mod tests {
                 "about"
             ]
         );
+        // The list has a row a record, under the same headings.
+        let listed = ArtistPage::cut(&record, 1);
+        let headings = |items: &[Item]| {
+            items
+                .iter()
+                .filter(|i| matches!(i, Item::Heading(..) | Item::FeaturesHeading))
+                .count()
+        };
+        assert_eq!(headings(&listed), headings(&items));
+        assert!(listed.iter().all(|i| match i {
+            Item::Records { range, .. } => range.len() == 1,
+            _ => true,
+        }));
         // Albums alone are headed too.
         let alone = Record {
             artist: None,
@@ -1684,7 +1803,7 @@ mod tests {
             features: Vec::new(),
             appearances: Vec::new(),
         };
-        let items = ArtistPage::cut(&alone, grid);
+        let items = ArtistPage::cut(&alone, grid.columns);
         assert!(matches!(&items[1], Item::Heading(t, _) if t.as_ref() == "Albums / Live Albums"));
     }
 }

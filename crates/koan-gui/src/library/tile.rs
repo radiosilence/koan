@@ -90,10 +90,16 @@ impl Record {
 
     /// A record on the page of an artist it is by: its caption names who else
     /// it is by, which is what tells one recording of a work from another.
-    /// The year leads, since a long credit is cut short at its end.
-    pub fn on_page_of(album: &Album, artist: i64) -> Self {
+    pub fn beside(album: &Album, artist: i64) -> Self {
         let mut record = Self::of(album);
         record.credit = beside(record.credit, artist);
+        record
+    }
+
+    /// The same as its tile there says it: the year leads, since a long
+    /// credit is cut short at its end.
+    pub fn on_page_of(album: &Album, artist: i64) -> Self {
+        let mut record = Self::beside(album, artist);
         if !record.credit.is_empty()
             && let Some(year) = record.year.take()
         {
@@ -183,6 +189,9 @@ pub struct TileView<V: TileHost> {
     /// The credit's names' widths, shaped at the size they were drawn at
     /// when the pointer first needed them.
     credit_widths: Option<(Pixels, Vec<Pixels>)>,
+    /// The title's width, found as the credit's are, to tell whether the
+    /// tile cuts it short.
+    title_width: Option<(Pixels, Pixels)>,
     /// The sleeve fading in, while it does.
     fade: Option<Arrival>,
     /// The record's colour, last shown before its sleeve: what the sleeve
@@ -210,6 +219,7 @@ impl<V: TileHost> TileView<V> {
             hovered: None,
             origin: Rc::new(Cell::new(Point::default())),
             credit_widths: None,
+            title_width: None,
             fade: None,
             ground,
             // The accent is drawn only in the playing bars: a step of the
@@ -269,10 +279,26 @@ impl<V: TileHost> TileView<V> {
         None
     }
 
+    /// Whether the title is too long for the tile, and so drawn cut short.
+    fn title_cut(&mut self, window: &Window, cx: &App) -> bool {
+        let size = crate::theme::Look::of(window, cx).font_size(Type::Meta);
+        let width = match self.title_width {
+            Some((at, width)) if at == size => width,
+            _ => {
+                let title = std::slice::from_ref(&self.record.title);
+                let width = text_widths(title, Type::Meta, window, cx).into_iter().sum();
+                self.title_width = Some((size, width));
+                width
+            }
+        };
+        width > self.state.side
+    }
+
     /// Shows `record` in `state`, redrawing only if either moved.
     pub fn show(&mut self, record: &Rc<Record>, state: TileState, cx: &mut Context<Self>) {
         if !Rc::ptr_eq(&self.record, record) {
             self.credit_widths = None;
+            self.title_width = None;
         }
         let moved = !Rc::ptr_eq(&self.record, record) || !self.state.same(&state);
         // A sleeve arriving where there was none fades in; one replacing a
@@ -313,6 +339,11 @@ impl<V: TileHost> Render for TileView<V> {
         if self.hovered.is_some() {
             self.hovered = self.part_at(window.mouse_position(), window, cx);
         }
+        // The whole title, where the tile cuts it. There before the pointer
+        // is: GPUI times a tooltip from a move over it, and the move onto the
+        // title may be the last.
+        let whole_title =
+            (!p.look.touch && self.title_cut(window, cx)).then(|| self.record.title.clone());
         let (record, state) = (&self.record, &self.state);
         let id = record.id;
         let side = state.side;
@@ -384,6 +415,15 @@ impl<V: TileHost> Render for TileView<V> {
                 d.underline()
             })
             .child(record.title.clone());
+        let title = div()
+            .id("tile-title")
+            .w_full()
+            .when_some(whole_title, |d, whole| {
+                d.tooltip(move |window, cx| {
+                    crate::components::Tooltip::view(whole.clone(), window, cx)
+                })
+            })
+            .child(title);
 
         let mut credit = Stack::row()
             .type_role(Type::Fine)
@@ -600,6 +640,98 @@ mod tests {
             .iter()
             .map(|(t, _)| t.as_ref())
             .collect()
+    }
+
+    /// Holds tiles and does nothing with them.
+    struct Host;
+
+    impl actions::Menus for Host {
+        fn lib(&self) -> &crate::library::Lib {
+            unreachable!("a hover reads no library")
+        }
+
+        fn menu_target(&mut self) -> &mut Option<actions::MenuTarget> {
+            unreachable!("a hover opens no menu")
+        }
+
+        fn menu_target_ref(&self) -> &Option<actions::MenuTarget> {
+            &None
+        }
+    }
+
+    impl TileHost for Host {
+        fn clicked(
+            &mut self,
+            _: i64,
+            _: Part,
+            _: Modifiers,
+            _: &mut Window,
+            _: &mut Context<Self>,
+        ) {
+        }
+    }
+
+    /// Whether resting the pointer on the title of a tile named `title`
+    /// shows a tooltip.
+    fn title_tells(title: &'static str, cx: &mut koan_kit::app::test::TestAppContext) -> bool {
+        use crate::components::TOOLTIPS_DRAWN;
+        use std::sync::atomic::Ordering;
+
+        cx.update(|cx| {
+            crate::theme::init(cx);
+        });
+        let side = Pixels::from(160.0);
+        let record = Rc::new(Record {
+            id: 1,
+            title: title.into(),
+            credit: Vec::new(),
+            year_after: None,
+            year: Some("2002".into()),
+            codec: None,
+            badge: None,
+            on_device: None,
+        });
+        let state = TileState {
+            favourite: false,
+            playing: false,
+            arriving: false,
+            selecting: false,
+            selected: false,
+            starting: false,
+            cursor: None,
+            show_artist: false,
+            side,
+            sleeve: Sleeve::None,
+            drag: PlayableDrag::new(&[Playable::Album(1)], title),
+            pick: None,
+            after: None,
+            place: (0, 1),
+        };
+        let host = cx.new(|_| Host).downgrade();
+        let (_, ref mut cx) = cx.add_window_view(|_, cx| TileView::new(host, record, state, cx));
+        cx.run_until_parked_with_frame();
+        let line = cx.update(|window, cx| {
+            let (title, _) = TileGrid::caption_lines(&crate::theme::Look::of(window, cx), side);
+            (title.start + title.end) / 2.0
+        });
+        let before = TOOLTIPS_DRAWN.load(Ordering::Relaxed);
+        // Straight onto the title in one move, and still.
+        let at = Point {
+            x: Pixels::from(40.0),
+            y: Pixels::from(line),
+        };
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.run_until_parked_with_frame();
+        cx.advance_clock(std::time::Duration::from_millis(700));
+        cx.run_until_parked_with_frame();
+        TOOLTIPS_DRAWN.load(Ordering::Relaxed) > before
+    }
+
+    /// Both in one test, since the count of tooltips drawn is the process's.
+    #[koan_kit::app::test::test]
+    fn a_title_cut_short_is_told_whole_in_a_tooltip(cx: &mut koan_kit::app::test::TestAppContext) {
+        assert!(!title_tells("Mix Sessions 2", cx));
+        assert!(title_tells("As Heard on Radio Soulwax Pt. 3", cx));
     }
 
     #[test]

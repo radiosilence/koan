@@ -225,6 +225,8 @@ pub struct Player {
     /// The UPnP renderer chosen as the output, when one is: every session
     /// opened while it is set plays there. Not a transport of its own.
     renderer: Option<renderer::RendererLink>,
+    /// Held while a renderer plays, to keep the app from being suspended.
+    awake: Option<renderer::Awake>,
     /// Shuffle and repeat. Published by `publish`, which the queue's own
     /// reads follow.
     mode: PlayMode,
@@ -617,6 +619,7 @@ impl Player {
             silence_waiters: Vec::new(),
             pause_fade_since: None,
             renderer: None,
+            awake: None,
             mode: PlayMode::default(),
             sleep: None,
             sleep_fade: None,
@@ -2783,6 +2786,7 @@ impl Player {
         self.release_idle_session();
         self.follow_playhead();
         self.renderer_tick();
+        self.stay_awake();
         self.publish();
     }
 
@@ -3444,6 +3448,11 @@ impl Player {
                 }
             }
             PlayerCommand::SetOutputDevice(name) => self.set_output_device(name),
+            // This device's output is not what a renderer plays through.
+            PlayerCommand::RestartOutput if self.renderer.is_some() => {
+                log::info!("restarting the silent output");
+                self.renew_renderer_output();
+            }
             PlayerCommand::RestartOutput => {
                 log::info!("restarting audio output");
                 self.drop_prepared();
@@ -9261,6 +9270,9 @@ mod tests {
     impl crate::audio::ios_backend::AudioSession for SwitchingDac {
         fn activate(&self, sample_rate: f64) -> Option<f64> {
             Some(self.follow(sample_rate))
+        }
+        fn activate_silent(&self) -> bool {
+            true
         }
         fn follow(&self, sample_rate: f64) -> f64 {
             if sample_rate == 44100.0 {

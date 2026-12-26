@@ -4,7 +4,8 @@ import SwiftUI
 import WidgetKit
 
 /// The widget extension: what iOS draws for kōan outside the app — the Live
-/// Activity for another device this phone is controlling.
+/// Activity for another device this phone is controlling, or the renderer it
+/// is playing to.
 @main
 struct KoanWidgets: WidgetBundle {
     var body: some Widget {
@@ -15,19 +16,19 @@ struct KoanWidgets: WidgetBundle {
 struct RemoteActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RemoteActivity.self) { context in
-            LockScreen(state: context.state, device: context.attributes.deviceId)
+            LockScreen(state: context.state, on: context.attributes, stale: context.isStale)
                 .padding(16)
                 .activityBackgroundTint(nil)
         } dynamicIsland: { context in
             let state = context.state
-            let device = context.attributes.deviceId
+            let on = context.attributes
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Sleeve(art: state.art, side: 44)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Label(state.device, systemImage: "laptopcomputer.and.iphone")
+                        Label(state.device, systemImage: on.symbol)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -35,13 +36,23 @@ struct RemoteActivityWidget: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 8) {
-                        Progress(state: state)
-                        Buttons(state: state, device: device)
+                    if context.isStale {
+                        Stale()
+                    } else {
+                        VStack(spacing: 8) {
+                            Progress(state: state)
+                            HStack {
+                                Buttons(state: state, on: on)
+                                if let volume = state.volume {
+                                    Spacer()
+                                    Volume(volume: volume)
+                                }
+                            }
+                        }
                     }
                 }
             } compactLeading: {
-                Sleeve(art: state.art, side: 22, placeholder: "laptopcomputer.and.iphone")
+                Sleeve(art: state.art, side: 22, placeholder: on.symbol)
             } compactTrailing: {
                 Image(systemName: state.playing ? "waveform" : "pause.fill")
             } minimal: {
@@ -51,23 +62,52 @@ struct RemoteActivityWidget: Widget {
     }
 }
 
+private extension RemoteActivity {
+    var symbol: String {
+        isRenderer == true ? "hifispeaker" : "laptopcomputer.and.iphone"
+    }
+}
+
 private struct LockScreen: View {
     let state: RemoteActivity.ContentState
-    let device: String
+    let on: RemoteActivity
+    let stale: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Playing on \(state.device)", systemImage: "laptopcomputer.and.iphone")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            HStack {
+                Label("Playing on \(state.device)", systemImage: on.symbol)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                if let volume = state.volume, !stale {
+                    Spacer()
+                    Volume(volume: volume)
+                }
+            }
             HStack(alignment: .center, spacing: 12) {
                 Sleeve(art: state.art, side: 48)
                 Titles(state: state)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Buttons(state: state, device: device)
+                if !stale {
+                    Buttons(state: state, on: on)
+                }
             }
-            Progress(state: state)
+            if stale {
+                Stale()
+            } else {
+                Progress(state: state)
+            }
         }
+    }
+}
+
+/// The app went without ending the activity, so nothing here is known.
+private struct Stale: View {
+    var body: some View {
+        Text("Open kōan to carry on")
+            .font(.caption)
+            .foregroundStyle(.secondary)
     }
 }
 
@@ -136,25 +176,53 @@ private struct Progress: View {
 
 private struct Buttons: View {
     let state: RemoteActivity.ContentState
-    let device: String
+    let on: RemoteActivity
 
     var body: some View {
         HStack(spacing: 18) {
-            Button(intent: RemoteControlIntent(device: device, command: #"{"type":"previous"}"#)) {
-                Image(systemName: "backward.fill")
-            }
-            Button(intent: RemoteControlIntent(
-                device: device,
-                command: state.playing ? #"{"type":"pause"}"# : #"{"type":"resume"}"#
-            )) {
-                Image(systemName: state.playing ? "pause.fill" : "play.fill")
-                    .font(.title2)
-            }
-            Button(intent: RemoteControlIntent(device: device, command: #"{"type":"next"}"#)) {
-                Image(systemName: "forward.fill")
-            }
+            button(.previous, "backward.fill")
+            button(state.playing ? .pause : .resume, state.playing ? "pause.fill" : "play.fill")
+                .font(.title2)
+            button(.next, "forward.fill")
         }
         .buttonStyle(.plain)
         .font(.title3)
+    }
+
+    @ViewBuilder
+    private func button(_ action: RemoteAction, _ symbol: String) -> some View {
+        if on.isRenderer == true {
+            Button(intent: RendererControlIntent(action: action)) { Image(systemName: symbol) }
+        } else {
+            Button(intent: RemoteControlIntent(device: on.deviceId, action: action)) {
+                Image(systemName: symbol)
+            }
+        }
+    }
+}
+
+/// The renderer's volume, in steps: a Live Activity has no sliders.
+private struct Volume: View {
+    let volume: UInt8
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(intent: RendererControlIntent(action: .quieter)) {
+                Label("Volume down", systemImage: "speaker.minus.fill")
+            }
+            .disabled(volume == 0)
+            Text(volume, format: .number)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 24)
+                .accessibilityLabel("Volume \(volume)")
+            Button(intent: RendererControlIntent(action: .louder)) {
+                Label("Volume up", systemImage: "speaker.plus.fill")
+            }
+            .disabled(volume >= 100)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.plain)
+        .font(.body)
     }
 }

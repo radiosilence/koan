@@ -34,14 +34,22 @@ use std::time::{Duration, Instant};
 use super::commands::{self, PlayerCommand};
 use super::state::{ItemState, QueueItemId, RendererClock, TrackInfo};
 use super::{Output, Player, PlayerError, Run, Session, Source, Transport, media_extension};
+use crate::audio::backend::AudioEngineHandle;
 use crate::audio::buffer;
+use crate::clock::Moment;
 use crate::remote::client::PlaybackReportState;
+use crate::upnp::soap::SoapError;
 use crate::upnp::{self, Connection, didl, session, stream};
 
 /// How near its end a track that stops counts as finished rather than
 /// stopped by someone at the renderer. Covers the drift of the extrapolated
 /// clock and how late the event arrives.
 const END_TOLERANCE_MS: u64 = 5_000;
+
+/// Tries at loading a track again that nobody asked to have loaded again, and
+/// the time between them: a renderer just back on the network may be busy.
+const RELOADS: u8 = 3;
+const RELOAD_GAP: Duration = Duration::from_millis(if cfg!(test) { 100 } else { 2_000 });
 
 /// Slack either side of a renderer's reading before the clock follows it:
 /// the reading is a round trip old by the time it is compared.
@@ -84,6 +92,10 @@ pub(super) struct RendererLink {
     /// Tracks this renderer cannot play, marked failed in the queue for as
     /// long as it is the output.
     refused: Vec<QueueItemId>,
+    /// The load under way is one koan makes by itself, for what the renderer
+    /// missed, and how many of those in a row have failed.
+    reloading: bool,
+    reloads: u8,
 }
 
 /// One session on the renderer: what it holds, and what koan is waiting for
@@ -104,7 +116,7 @@ pub(super) struct Play {
     next_refused: Option<QueueItemId>,
     /// Not before this: it refused the next track while still opening the
     /// current one.
-    next_retry: Option<Instant>,
+    next_retry: Option<Moment>,
     /// Where the track should be once the renderer is playing it. Sent when
     /// it first says it is playing: several ignore a seek while they are
     /// still opening the file, and differ on whether they seek a stopped or
@@ -115,14 +127,14 @@ pub(super) struct Play {
     /// up and follows it.
     seek_tries: u8,
     /// Its position readings are not followed before this: see `SETTLE`.
-    settle_until: Instant,
+    settle_until: Moment,
     /// When to ask it where it is without waiting for an event: the end of a
     /// settle window, whose readings were set aside. Renderers send nothing
     /// once they have settled, so without asking, a seek they ignored while
     /// opening the file would never be noticed.
     look_at: Vec<Instant>,
     /// When koan last told it to play.
-    started: Instant,
+    started: Moment,
     /// Told to play since the track was loaded. Until it has been, a renderer
     /// is meant to say `STOPPED`, and saying so means nothing.
     played: bool,
@@ -136,12 +148,38 @@ pub(super) struct Play {
     /// session's run. A renderer still opening a file drops commands, so for
     /// `INTENT_HOLD` one that contradicts the request is asked again.
     asked: Asked,
+    /// What it holds is not what the session asks for: a command did not
+    /// reach it, or it was given URLs that no longer lead here. Once it
+    /// answers the track is loaded afresh, as the session then has it: where
+    /// the playhead is, playing or paused.
+    unsent: bool,
+    /// Not before this, for a load that has just failed.
+    reload_at: Option<Moment>,
+    /// How far it had been sent the track when it last answered after a gap,
+    /// in which it may not have been able to read on. Stopping with no more
+    /// sent since, it ran dry: see `ran_dry`.
+    cut: Option<u64>,
 }
 
 struct Asked {
-    at: Instant,
-    resent: Instant,
+    at: Moment,
+    resent: Moment,
     resends: u8,
+}
+
+/// What keeps the app running while a renderer plays, for as long as this is
+/// held: see `AudioBackend::stay_awake`. Nothing where the platform needs
+/// nothing.
+pub(super) struct Awake(Option<Box<dyn AudioEngineHandle>>);
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        if let Some(unit) = &self.0
+            && let Err(e) = unit.stop()
+        {
+            log::warn!("upnp: the silent output did not stop: {e}");
+        }
+    }
 }
 
 struct Slot {
@@ -201,7 +239,7 @@ impl Play {
     }
 
     fn new(current: Slot, seek_ms: u64) -> Self {
-        let now = Instant::now();
+        let now = Moment::now();
         Self {
             current,
             stream: None,
@@ -221,19 +259,22 @@ impl Play {
                 resent: now,
                 resends: 0,
             },
+            unsent: false,
+            reload_at: None,
+            cut: None,
         }
     }
 
     /// Koan has just asked it to play or pause. An answer in the next moment
     /// predates the renderer acting on it, and is no reason to ask again.
     fn asked_now(&mut self) {
-        let now = Instant::now();
+        let now = Moment::now();
         self.asked = Asked {
             at: now,
             resent: now,
             resends: 0,
         };
-        self.look_at.push(now + RESEND_GAP);
+        self.look_at.push(Instant::now() + RESEND_GAP);
     }
 
     /// The renderer says it is `reported` (playing or not) against `wanted`,
@@ -248,17 +289,18 @@ impl Play {
         }
         if self.asked.resent.elapsed() >= RESEND_GAP && self.asked.resends < MAX_RESENDS {
             self.asked.resends += 1;
-            self.asked.resent = Instant::now();
+            self.asked.resent = Moment::now();
             log::info!(
                 "upnp: renderer is {} against what was asked; asking again",
                 if reported { "playing" } else { "not playing" }
             );
-            let _ = if wanted {
+            let sent = if wanted {
                 self.played = true;
                 link.session.play()
             } else {
                 link.session.pause()
             };
+            self.note(&sent);
             self.look_at.push(Instant::now() + RESEND_GAP);
         }
         true
@@ -268,12 +310,21 @@ impl Play {
     /// and once more a little later: a renderer that rebuffers after a seek
     /// loses time without saying so.
     fn settle(&mut self) {
+        self.settle_until = Moment::now() + SETTLE;
         let now = Instant::now();
-        self.settle_until = now + SETTLE;
-        self.look_at = vec![
-            self.settle_until + Duration::from_millis(100),
-            now + RECHECK,
-        ];
+        self.look_at = vec![now + SETTLE + Duration::from_millis(100), now + RECHECK];
+    }
+
+    /// The track could not be sent, for want of a way to reach the renderer.
+    /// The session stands, holding its place, until that changes.
+    fn hold(&mut self) {
+        self.loaded = false;
+        self.unsent = true;
+    }
+
+    /// Note a command that failed for want of a way to reach the renderer.
+    fn note(&mut self, result: &Result<(), SoapError>) {
+        self.unsent |= matches!(result, Err(SoapError::Unreachable(_)));
     }
 
     fn tokens(&self) -> Vec<&str> {
@@ -370,6 +421,16 @@ impl Player {
             return;
         }
         if let Some((link, session)) = self.on_renderer()
+            && let Output::Renderer(play) = &session.output
+            && play.unsent
+            && play.reload_at.is_none_or(|at| at <= Moment::now())
+            && link.session.answers()
+        {
+            log::info!("upnp: loading the track again for what it was not told");
+            self.reload_on_renderer(self.shared_state.position_ms());
+            return;
+        }
+        if let Some((link, session)) = self.on_renderer()
             && let Output::Renderer(play) = &mut session.output
         {
             let now = Instant::now();
@@ -380,6 +441,99 @@ impl Player {
             }
         }
         self.queue_next_on_renderer();
+    }
+
+    /// Load the session's track on the renderer again at `position_ms`, for
+    /// what the renderer missed. Nobody asked for it, so its failing does not
+    /// end the session: see `load_failed`.
+    fn reload_on_renderer(&mut self, position_ms: u64) {
+        if let Some(link) = self.renderer.as_mut() {
+            link.reloading = true;
+        }
+        if let Err(e) = self.restart_current(position_ms) {
+            log::error!("upnp: could not load the track again: {e}");
+        }
+        if let Some(link) = self.renderer.as_mut() {
+            link.reloading = false;
+        }
+    }
+
+    /// A load the renderer did not take: the run the session has from here, or
+    /// the error again when the open fails with it. For want of a way to reach
+    /// the renderer, the session stands and the load is made once there is
+    /// one. A reload is tried `RELOADS` times, then left paused in its place.
+    fn load_failed(
+        &mut self,
+        play: &mut Play,
+        start: Run,
+        error: SoapError,
+    ) -> Result<Run, SoapError> {
+        let Some(link) = self.renderer.as_mut().filter(|l| !l.session.is_lost()) else {
+            return Err(error);
+        };
+        if matches!(error, SoapError::Unreachable(_)) {
+            play.hold();
+            return Ok(start);
+        }
+        if !link.reloading {
+            return Err(error);
+        }
+        link.reloads += 1;
+        if link.reloads < RELOADS {
+            log::info!("upnp: the track did not load again: {error}; trying once more");
+            play.hold();
+            play.reload_at = Some(Moment::now() + RELOAD_GAP);
+            play.look_at.push(Instant::now() + RELOAD_GAP);
+            return Ok(start);
+        }
+        log::warn!("upnp: the track did not load again: {error}; left paused");
+        link.reloads = 0;
+        play.loaded = false;
+        let problem = format!("{} did not go on playing", link.session.renderer().name);
+        self.shared_state
+            .update_renderer(|o| o.problem = Some(problem));
+        if start == Run::Playing {
+            self.report(PlaybackReportState::Paused);
+        }
+        Ok(Run::Paused)
+    }
+
+    /// The renderer took the track.
+    fn load_taken(&mut self, play: &Play) {
+        if play.loaded {
+            if let Some(link) = self.renderer.as_mut() {
+                link.reloads = 0;
+            }
+            self.shared_state.update_renderer(|o| o.problem = None);
+        }
+    }
+
+    /// Keep the app running while a renderer is to play, and only then. The
+    /// app serves the files, hands over the next track and hears the events,
+    /// so with it suspended the music stops where the renderer's buffer does.
+    /// Paused, or played here, there is nothing to keep it for.
+    ///
+    /// One the system stopped is not started again from here, which could take
+    /// the audio back from whatever was given it: `RestartOutput` says when.
+    pub(super) fn stay_awake(&mut self) {
+        if self.renderer.is_none() || self.intent() != Some(Run::Playing) {
+            self.awake = None;
+        } else if self.awake.is_none() {
+            let unit = self.backend.stay_awake();
+            if let Some(Err(e)) = unit.as_ref().map(|u| u.start()) {
+                log::warn!("upnp: the app may be suspended while the renderer plays: {e}");
+            }
+            self.awake = Some(Awake(unit));
+        }
+    }
+
+    /// The system stopped this device's output, or gave it back: start the
+    /// silent one again if a renderer is playing, and hear what was missed.
+    pub(super) fn renew_renderer_output(&mut self) {
+        self.awake = None;
+        if let Some(link) = self.renderer.as_ref() {
+            link.session.check();
+        }
     }
 
     /// Make `connection`'s renderer the output, or this device with `None`,
@@ -436,6 +590,8 @@ impl Player {
                 session,
                 tag,
                 refused: Vec::new(),
+                reloading: false,
+                reloads: 0,
             });
         }
 
@@ -531,10 +687,6 @@ impl Player {
                 String::new()
             }
         );
-        if let Err(e) = link.session.set_uri(&url, &metadata) {
-            return self.renderer_failed_to_open(id, path, info, seek_ms, start, e);
-        }
-
         let mut play = Play::new(
             Slot {
                 id,
@@ -544,23 +696,31 @@ impl Player {
             seek_ms,
         );
         play.asked_now();
-        if start == Run::Playing {
-            // Seeked before it plays, so a renderer that takes it starts in
-            // the right place and none of the top is heard. One that ignores
-            // it is seeked again once it plays.
-            if seek_ms > 0 {
-                let _ = link.session.seek(seek_ms);
-                play.seek_tries = 1;
+        let opened = link.session.set_uri(&url, &metadata).and_then(|()| {
+            if start == Run::Playing {
+                // Seeked before it plays, so a renderer that takes it starts
+                // in the right place and none of the top is heard. One that
+                // ignores it is seeked again once it plays.
+                if seek_ms > 0 {
+                    let _ = link.session.seek(seek_ms);
+                    play.seek_tries = 1;
+                }
+                link.session.play()?;
+                play.played = true;
+                play.started = Moment::now();
+                play.settle();
             }
-            if let Err(e) = link.session.play() {
-                return self.renderer_failed_to_open(id, path, info, seek_ms, start, e);
-            }
-            play.played = true;
-            play.started = Instant::now();
-            play.settle();
-        }
+            Ok(())
+        });
         link.session.look();
-        self.shared_state.update_renderer(|o| o.problem = None);
+        let start = match opened {
+            Ok(()) => start,
+            Err(e) => match self.load_failed(&mut play, start, e) {
+                Ok(run) => run,
+                Err(e) => return self.renderer_failed_to_open(id, path, info, seek_ms, start, e),
+            },
+        };
+        self.load_taken(&play);
         // Held where it opens until the renderer says it is playing: several
         // take a second or more to start, and a bar that ran from the command
         // would have to be pulled back when the sound began.
@@ -708,18 +868,24 @@ impl Player {
             if start == Run::Playing {
                 link.session.play()?;
                 play.played = true;
-                play.started = Instant::now();
+                play.started = Moment::now();
                 play.settle();
             }
             Ok(())
         });
-        if let Err(e) = opened {
-            processed.end();
-            return self.renderer_failed_to_open(id, path, info, seek_ms, start, e);
-        }
-        play.stream = Some(Box::new(processed));
         link.session.look();
-        self.shared_state.update_renderer(|o| o.problem = None);
+        let start = match opened {
+            Ok(()) => start,
+            Err(e) => match self.load_failed(&mut play, start, e) {
+                Ok(run) => run,
+                Err(e) => {
+                    processed.end();
+                    return self.renderer_failed_to_open(id, path, info, seek_ms, start, e);
+                }
+            },
+        };
+        play.stream = Some(Box::new(processed));
+        self.load_taken(&play);
         // The stream starts at `seek_ms`, which the timeline's first boundary
         // carries: the clock counts from the top of the stream.
         self.timeline.set_clock(Some(RendererClock {
@@ -754,7 +920,7 @@ impl Player {
         info: buffer::StreamInfo,
         seek_ms: u64,
         start: Run,
-        error: upnp::soap::SoapError,
+        error: SoapError,
     ) -> Result<(), PlayerError> {
         if !self.renderer.as_ref().is_some_and(|l| l.session.is_lost()) {
             return Err(PlayerError::Renderer(error.to_string()));
@@ -776,6 +942,7 @@ impl Player {
                 self.shared_state.update_item_state(id, ItemState::Ready);
             }
         }
+        self.awake = None;
         self.shared_state.set_renderer_clock(None);
         self.shared_state.set_renderer(None);
     }
@@ -862,7 +1029,11 @@ impl Player {
         if next.is_some() && next.as_ref().map(|(id, _)| *id) == refused {
             return;
         }
-        if retry.is_some_and(|at| Instant::now() < at) {
+        if retry.is_some_and(|at| Moment::now() < at) {
+            return;
+        }
+        // Offered once it can be reached.
+        if self.renderer.as_ref().is_some_and(|l| !l.session.answers()) {
             return;
         }
         let Some((next_id, path)) = next else {
@@ -904,12 +1075,14 @@ impl Player {
                     path,
                 });
             }
+            Err(_) if !link.session.answers() => {}
             Err(_) => {
-                if play.started.elapsed() < START_GRACE {
+                let since = play.started.elapsed();
+                if since < START_GRACE {
                     // Refused while it opens the current file, as Kodi does:
                     // offered again once that is done.
                     play.next_retry = Some(play.started + START_GRACE);
-                    play.look_at.push(play.started + START_GRACE);
+                    play.look_at.push(Instant::now() + (START_GRACE - since));
                 } else {
                     play.next_refused = Some(next_id);
                 }
@@ -960,9 +1133,11 @@ impl Player {
             return;
         }
         play.asked_now();
-        if let Err(e) = link.session.pause() {
+        let paused = link.session.pause();
+        if let Err(e) = &paused {
             log::error!("upnp: pause failed: {e}");
         }
+        play.note(&paused);
         link.session.look();
         self.set_clock(Some(RendererClock {
             position_ms: at,
@@ -995,14 +1170,18 @@ impl Player {
             play.seek_tries = 1;
         }
         play.asked_now();
-        if let Err(e) = link.session.play() {
+        let resumed = link.session.play();
+        if let Err(e) = &resumed {
             log::error!("upnp: resume failed: {e}");
         }
+        play.note(&resumed);
         play.played = true;
-        play.started = Instant::now();
+        play.started = Moment::now();
         play.settle();
         let at = play.pending_seek.unwrap_or(at);
-        link.session.look();
+        // Paused, the app may have been suspended, and the renderer's events
+        // lost.
+        link.session.check();
         // Held until it says it is playing, as when a track opens.
         self.set_clock(Some(RendererClock {
             position_ms: at,
@@ -1029,7 +1208,9 @@ impl Player {
         }
         play.pending_seek = Some(position_ms);
         if playing {
-            match link.session.seek(position_ms) {
+            let sought = link.session.seek(position_ms);
+            play.note(&sought);
+            match sought {
                 // Sent to a playing renderer, which takes it: only a check
                 // once it has settled, not the instant retry a seek before
                 // `Play` gets.
@@ -1049,7 +1230,7 @@ impl Player {
         self.bank_listening();
         self.set_clock(Some(RendererClock {
             position_ms,
-            running: playing.then(Instant::now),
+            running: playing.then(Moment::now),
         }));
         self.shared_state.set_position_ms(position_ms);
         self.on_track_changed(id, position_ms);
@@ -1085,6 +1266,13 @@ impl Player {
             session::Event::Gone => {
                 if self.renderer.as_ref().is_some_and(|l| l.session.is_lost()) {
                     self.renderer_gone();
+                }
+            }
+            session::Event::Moved => {
+                if let Some((_, session)) = self.on_renderer()
+                    && let Output::Renderer(play) = &mut session.output
+                {
+                    play.unsent |= play.loaded;
                 }
             }
             session::Event::Snapshot(snapshot) if session == self.session => {
@@ -1170,9 +1358,17 @@ impl Player {
 
     /// The renderer answered where it is. Follow it.
     fn on_renderer_snapshot(&mut self, mut snap: session::Snapshot) {
+        // Before the answer is judged by its epoch: the gap was there whatever
+        // has been asked of the renderer since.
+        let sent = self.sent_to_renderer().map_or(0, |s| s.to);
         let Some((link, session)) = self.on_renderer() else {
             return;
         };
+        if snap.regained
+            && let Output::Renderer(play) = &mut session.output
+        {
+            play.cut = Some(sent);
+        }
         // A stream's position counts from where the renderer's connection
         // joined it.
         if let Output::Renderer(play) = &session.output
@@ -1183,7 +1379,7 @@ impl Player {
         let Output::Renderer(play) = &session.output else {
             return;
         };
-        if snap.epoch != link.session.epoch() || !play.loaded {
+        if snap.epoch != link.session.epoch() || !play.loaded || play.unsent {
             return;
         }
         let token = link.session.token_of(&snap.track_uri).map(str::to_string);
@@ -1250,18 +1446,20 @@ impl Player {
                     // ignored, and every moment spent waiting is heard. One
                     // more is tried once that has settled, then koan follows
                     // the renderer wherever it is.
-                    let settled = Instant::now() >= play.settle_until;
+                    let settled = Moment::now() >= play.settle_until;
                     if play.seek_tries < 2 || settled && play.seek_tries < 3 {
                         log::info!("upnp: renderer at {at}ms, seeking to {target}ms");
-                        if let Err(e) = link.session.seek(target) {
+                        let sought = link.session.seek(target);
+                        if let Err(e) = &sought {
                             log::warn!("upnp: seek refused: {e}");
                         }
+                        play.note(&sought);
                         play.seek_tries += 1;
                         play.settle();
                         link.session.look();
                         self.set_clock(Some(RendererClock {
                             position_ms: target,
-                            running: Some(Instant::now()),
+                            running: Some(Moment::now()),
                         }));
                     } else if settled {
                         log::info!("upnp: renderer will not seek; following it from {at}ms");
@@ -1322,7 +1520,10 @@ impl Player {
                     }
                     None => duration > 0 && at + END_TOLERANCE_MS >= duration,
                 };
-                if finished {
+                if let Some(at) = self.ran_dry(&snap) {
+                    log::info!("upnp: renderer ran out of music at {at}ms; carrying on");
+                    self.reload_on_renderer(at);
+                } else if finished {
                     log::info!("upnp: track finished on the renderer");
                     // It holds nothing to stop; the next session tells it what
                     // to play.
@@ -1339,6 +1540,55 @@ impl Player {
             }
             session::Transport::Transitioning => {}
         }
+    }
+
+    /// How much of the current track the renderer has been sent, from where
+    /// it was last known to be.
+    fn sent_to_renderer(&self) -> Option<upnp::serve::Sent> {
+        let play = self.renderer_play()?;
+        let known = self.clock().map_or(0, |c| c.position_ms);
+        let duration = self.session()?.track.duration_ms.max(1);
+        self.renderer
+            .as_ref()?
+            .session
+            .sent(&play.current.token, known as f64 / duration as f64)
+    }
+
+    /// Where in the track a renderer that has stopped ran out of music, if
+    /// that is why it stopped. It could not read on through a gap, and it has
+    /// not read on since; one that has, or that had the whole track, was
+    /// stopped by someone.
+    ///
+    /// The clock ran on meanwhile. It stopped where it says it did, or, as many
+    /// say 0:00 of a track that is over, at the end of what it was sent.
+    fn ran_dry(&self, snap: &session::Snapshot) -> Option<u64> {
+        let play = self.renderer_play()?;
+        let cut = play.cut?;
+        let clock = self.clock()?;
+        let now = self.clock_ms();
+        let sent = self.sent_to_renderer();
+        if sent.is_some_and(|s| s.to != cut || s.whole()) {
+            return None;
+        }
+        let reached = match sent {
+            Some(s) if play.stream.is_some() => s.to,
+            Some(s) => {
+                let duration = self.session()?.track.duration_ms;
+                (duration as f64 * s.to as f64 / s.of.max(1) as f64) as u64
+            }
+            None => 0,
+        };
+        let known = clock.position_ms.min(now);
+        let at = snap
+            .position_ms
+            .filter(|at| *at > 0 && (known..=now + READING_SLACK_MS).contains(at))
+            .unwrap_or(reached.clamp(known, now));
+        // The clock counts a stream from its top; the playhead, the track.
+        Some(
+            self.shared_state
+                .position_ms()
+                .saturating_sub(now.saturating_sub(at)),
+        )
     }
 
     /// Take the renderer's reading as the playhead where the clock has
@@ -1359,7 +1609,7 @@ impl Player {
         let moving = clock.is_some_and(|c| c.running.is_some());
         // Settling after a command, or not yet where koan sent it: either way
         // the reading says where it was, not where the music is meant to be.
-        let settling = Instant::now() < play.settle_until || play.pending_seek.is_some();
+        let settling = Moment::now() < play.settle_until || play.pending_seek.is_some();
         let paused_reading = play.paused_reading;
         let correction = snap.position_ms.filter(|_| !settling).and_then(|at| {
             let width = if at % 1000 == 0 { 999 } else { 0 };
@@ -1392,7 +1642,7 @@ impl Player {
             // Started or stopped on its own: keep the place, change the motion.
             None if moving != running => self.set_clock(Some(RendererClock {
                 position_ms: now,
-                running: running.then(Instant::now),
+                running: running.then(Moment::now),
             })),
             None => {}
         }
@@ -1427,7 +1677,8 @@ impl Player {
         // to the track that just ended.
         play.pending_seek = None;
         play.seek_tries = 0;
-        play.started = Instant::now();
+        play.cut = None;
+        play.started = Moment::now();
         play.played = true;
         play.next_refused = None;
         play.next_retry = None;
@@ -1451,7 +1702,7 @@ impl Player {
         log::info!("upnp: renderer moved on to {id:?}");
         self.set_clock(Some(RendererClock {
             position_ms: 0,
-            running: Some(Instant::now()),
+            running: Some(Moment::now()),
         }));
         self.shared_state.move_on_to(id, None);
         // A new play even of the same item, repeated: the renderer opened it
@@ -1470,6 +1721,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::audio::backend::{AudioBackend, BackendError, DeviceInfo};
     use crate::player::commands::PlayerCommand;
     use crate::player::state::{PlaybackState, PlaylistItem, QueueMode};
     use crate::upnp::fake::FakeRenderer;
@@ -1597,8 +1849,8 @@ mod tests {
             self.settle();
             self.fake.set_position(ms);
             let play = self.play_mut();
-            play.started = Instant::now() - START_GRACE;
-            play.settle_until = Instant::now();
+            play.started = Moment::now() - START_GRACE;
+            play.settle_until = Moment::now();
             self.link().session.look();
             // RelTime is whole seconds.
             let floor = ms / 1000 * 1000;
@@ -1615,8 +1867,8 @@ mod tests {
         fn past_grace(&mut self) {
             self.settle();
             let play = self.play_mut();
-            play.started = Instant::now() - START_GRACE;
-            play.settle_until = Instant::now();
+            play.started = Moment::now() - START_GRACE;
+            play.settle_until = Moment::now();
         }
 
         /// Run the player's loop until the renderer has been sent `action`
@@ -1932,7 +2184,7 @@ mod tests {
     fn an_answer_from_before_the_last_command_is_ignored() {
         let mut r = rig(WAV, false, &["a.wav"]);
         r.player.play(r.ids[0]);
-        r.play_mut().started = Instant::now() - START_GRACE;
+        r.play_mut().started = Moment::now() - START_GRACE;
         let session = r.player.session;
         r.player.on_renderer_event(
             session,
@@ -1942,7 +2194,8 @@ mod tests {
                 track_uri: String::new(),
                 position_ms: Some(0),
                 duration_ms: None,
-                at: Instant::now(),
+                at: Moment::now(),
+                regained: false,
             }),
         );
         assert_eq!(r.state(), PlaybackState::Playing);
@@ -2122,7 +2375,8 @@ mod tests {
             track_uri: String::new(),
             position_ms: Some(ms),
             duration_ms: None,
-            at: Instant::now(),
+            at: Moment::now(),
+            regained: false,
         };
         r.player.follow_renderer_clock(&paused_at(0), false);
         let held = r.player.shared_state.position_ms();
@@ -2254,7 +2508,7 @@ mod tests {
             .store(true, std::sync::atomic::Ordering::Relaxed);
         r.player.cue(r.ids[0], 4_000, Run::Playing);
         assert_eq!(r.count("Seek"), 1, "tried before playing");
-        r.play_mut().settle_until = Instant::now();
+        r.play_mut().settle_until = Moment::now();
         r.await_count("Seek", 2);
         r.pump_until(|p| p.renderer_play().is_some_and(|o| o.pending_seek.is_none()));
         assert!((4_000..5_000).contains(&r.player.shared_state.position_ms()));
@@ -2800,7 +3054,7 @@ mod tests {
     fn a_track_loaded_paused_is_not_released_by_its_renderer_saying_stopped() {
         let mut r = rig(WAV, false, &["a.wav"]);
         r.player.cue(r.ids[0], 3_000, Run::Paused);
-        r.play_mut().started = Instant::now() - START_GRACE;
+        r.play_mut().started = Moment::now() - START_GRACE;
         r.link().session.look();
         r.settle();
         assert!(r.player.renderer_loaded(), "still loaded, waiting for play");
@@ -2905,7 +3159,8 @@ mod tests {
                         track_uri: String::new(),
                         position_ms: Some(0),
                         duration_ms: None,
-                        at: Instant::now(),
+                        at: Moment::now(),
+                        regained: false,
                     }),
                 };
                 let cmd = match rng.below(25) {
@@ -2964,8 +3219,8 @@ mod tests {
                             fake.press_stop(1_000);
                         }
                         if let Some(play) = player.renderer_play_mut() {
-                            play.started = Instant::now() - START_GRACE;
-                            play.settle_until = Instant::now();
+                            play.started = Moment::now() - START_GRACE;
+                            play.settle_until = Moment::now();
                         }
                         None
                     }
@@ -3510,7 +3765,7 @@ mod tests {
         );
 
         r.fake.refuses_next.store(false, Relaxed);
-        r.play_mut().next_retry = Some(Instant::now());
+        r.play_mut().next_retry = Some(Moment::now());
         r.player.update_playback_state();
         assert_eq!(r.count("SetNextAVTransportURI"), 3);
         assert_eq!(
@@ -3595,5 +3850,362 @@ mod tests {
             .process_command(PlayerCommand::UseRenderer(Some(Box::new(again))));
         assert_eq!(r.count("SetAVTransportURI"), loads, "not loaded again");
         assert_eq!(r.count("Stop"), 0);
+    }
+
+    /// The test backend on a system that suspends an app with no output:
+    /// `running` counts the silent ones started and not stopped, `made` all of
+    /// them.
+    struct Phone {
+        inner: crate::player::tests::StuckBackend,
+        running: Arc<std::sync::atomic::AtomicUsize>,
+        made: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    struct Silent(Arc<std::sync::atomic::AtomicUsize>);
+
+    impl AudioEngineHandle for Silent {
+        fn start(&self) -> Result<(), BackendError> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        }
+        fn stop(&self) -> Result<(), BackendError> {
+            self.0.fetch_sub(1, Ordering::Relaxed);
+            Ok(())
+        }
+        fn is_running(&self) -> bool {
+            true
+        }
+        fn fade_out(&self) {}
+        fn fade_in(&self) -> Result<(), BackendError> {
+            Ok(())
+        }
+        fn is_silent(&self) -> bool {
+            true
+        }
+    }
+
+    impl AudioBackend for Phone {
+        fn list_devices(&self) -> Result<Vec<DeviceInfo>, BackendError> {
+            self.inner.list_devices()
+        }
+        fn default_device(&self) -> Result<DeviceInfo, BackendError> {
+            self.inner.default_device()
+        }
+        fn supported_sample_rates(&self, device: &DeviceInfo) -> Result<Vec<f64>, BackendError> {
+            self.inner.supported_sample_rates(device)
+        }
+        fn get_device_sample_rate(&self, device: &DeviceInfo) -> Result<f64, BackendError> {
+            self.inner.get_device_sample_rate(device)
+        }
+        fn set_device_sample_rate(
+            &self,
+            device: &DeviceInfo,
+            rate: f64,
+        ) -> Result<f64, BackendError> {
+            self.inner.set_device_sample_rate(device, rate)
+        }
+        fn create_engine(
+            &self,
+            device: &DeviceInfo,
+            sample_rate: f64,
+            channels: u32,
+            consumer: rtrb::Consumer<f32>,
+            played: Arc<AtomicU64>,
+        ) -> Result<Box<dyn AudioEngineHandle>, BackendError> {
+            self.inner
+                .create_engine(device, sample_rate, channels, consumer, played)
+        }
+        fn stay_awake(&self) -> Option<Box<dyn AudioEngineHandle>> {
+            self.made.fetch_add(1, Ordering::Relaxed);
+            Some(Box::new(Silent(self.running.clone())))
+        }
+    }
+
+    #[test]
+    fn a_silent_output_runs_while_a_renderer_plays_and_at_no_other_time() {
+        let mut r = rig(WAV, false, &["a.wav", "b.wav"]);
+        let (running, made) = (Arc::default(), Arc::default());
+        r.player.backend = Arc::new(Phone {
+            inner: crate::player::tests::StuckBackend {
+                rate: 8_000.0,
+                asked: Default::default(),
+                starts: Default::default(),
+            },
+            running: Arc::clone(&running),
+            made: Arc::clone(&made),
+        });
+        let counts = || {
+            (
+                running.load(Ordering::Relaxed),
+                made.load(Ordering::Relaxed),
+            )
+        };
+        r.settle();
+        assert_eq!(counts(), (0, 0), "nothing plays");
+
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.settle();
+        assert_eq!(counts(), (1, 1));
+        r.player.process_command(PlayerCommand::NextTrack);
+        r.settle();
+        assert_eq!(counts(), (1, 1), "one for as long as it plays");
+
+        r.player.process_command(PlayerCommand::Pause);
+        r.settle();
+        assert_eq!(counts(), (0, 1), "paused");
+        r.player.process_command(PlayerCommand::Resume);
+        r.settle();
+        assert_eq!(counts(), (1, 2));
+
+        // A call took the audio: made again, and the renderer plays on.
+        let commands = r.commands();
+        r.player.process_command(PlayerCommand::RestartOutput);
+        r.settle();
+        assert_eq!(counts(), (1, 3));
+        assert_eq!(r.commands(), commands, "the renderer was told nothing");
+        assert_eq!(r.state(), PlaybackState::Playing);
+
+        r.player.process_command(PlayerCommand::UseRenderer(None));
+        r.player.update_playback_state();
+        assert_eq!(counts(), (0, 3), "played here");
+    }
+
+    #[test]
+    fn a_command_sent_while_the_renderer_cannot_be_reached_is_done_once_it_can() {
+        let mut r = rig(WAV, false, &["a.wav", "b.wav"]);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+
+        r.link().session.cut_off(true);
+        r.player.process_command(PlayerCommand::NextTrack);
+        r.player.update_playback_state();
+        assert!(r.player.renderer.is_some(), "still the output");
+        assert_eq!(r.player.session().unwrap().track.id, r.ids[1]);
+        assert_eq!(r.state(), PlaybackState::Playing, "as asked");
+        assert_eq!(r.count("SetAVTransportURI"), 1);
+
+        r.link().session.cut_off(false);
+        r.await_count("SetAVTransportURI", 2);
+        r.await_count("Play", 2);
+        assert_eq!(r.player.session().unwrap().track.id, r.ids[1]);
+        assert_eq!(r.state(), PlaybackState::Playing);
+    }
+
+    #[test]
+    fn a_pause_that_never_arrived_is_made_once_the_renderer_answers() {
+        let mut r = rig(WAV, false, &["a.wav"]);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+
+        r.link().session.cut_off(true);
+        r.player.process_command(PlayerCommand::Pause);
+        r.link().session.cut_off(false);
+        r.await_count("SetAVTransportURI", 2);
+        r.settle();
+        assert_eq!(r.count("Play"), 1, "loaded again, and left paused");
+        assert_eq!(r.state(), PlaybackState::Paused);
+        assert!(r.player.shared_state.position_ms() >= 5_000);
+    }
+
+    /// A track the renderer had been sent part of, whose clock ran on through
+    /// a gap to its end, and whose renderer is found stopped at `stopped_at`.
+    /// Where it was loaded again.
+    fn after_running_dry(stopped_at: u64) -> u64 {
+        let mut r = rig(WAV, false, &["a.wav", "b.wav"]);
+        // Long enough that the sockets between hold little of it.
+        let path = r.player.shared_state.get_item(r.ids[0]).unwrap().path;
+        crate::test_utils::generate_wav(&path, 44_100, 2, 30.0, 16);
+        r.fake.reads.store(2_000_000, Ordering::Relaxed);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+
+        let anchor = Moment::now() - Duration::from_secs(24);
+        r.player.set_clock(Some(RendererClock {
+            position_ms: 5_000,
+            running: Some(anchor),
+        }));
+        r.fake.reads.store(0, Ordering::Relaxed);
+        {
+            let mut fake = r.fake.state.lock();
+            fake.transport = "STOPPED";
+            fake.position_ms = stopped_at;
+        }
+        r.link().session.check_after_gap();
+        r.await_count("SetAVTransportURI", 2);
+        assert_eq!(
+            r.player.session().unwrap().track.id,
+            r.ids[0],
+            "not taken for finished"
+        );
+        assert_eq!(r.state(), PlaybackState::Playing);
+        r.player.shared_state.position_ms()
+    }
+
+    #[test]
+    fn music_that_ran_dry_goes_on_from_where_the_renderer_stopped() {
+        let at = after_running_dry(9_000);
+        assert!((9_000..10_000).contains(&at), "{at}");
+    }
+
+    #[test]
+    fn music_that_ran_dry_goes_on_from_the_end_of_what_was_sent() {
+        // 2 MB of it is 11 s, and the sockets take a little more.
+        let at = after_running_dry(0);
+        assert!((11_000..20_000).contains(&at), "{at}");
+    }
+
+    #[test]
+    fn a_track_sent_whole_and_stopped_after_a_gap_was_stopped_by_someone() {
+        let mut r = rig(WAV, false, &["a.wav"]);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+        r.link().session.check_after_gap();
+        r.settle();
+        r.fake.press_stop(9_000);
+        r.pump_until(|p| p.shared_state.playback_state() == PlaybackState::Paused);
+        assert_eq!(r.count("SetAVTransportURI"), 1);
+    }
+
+    #[test]
+    fn a_stop_that_did_not_arrive_is_sent_once_the_renderer_answers() {
+        let mut r = rig(WAV, false, &["a.wav"]);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+        r.link().session.cut_off(true);
+        r.player.process_command(PlayerCommand::Stop);
+        r.settle();
+        assert_eq!(r.count("Stop"), 0);
+        r.link().session.cut_off(false);
+        r.await_count("Stop", 1);
+    }
+
+    #[test]
+    fn a_stop_outlasts_the_session_that_could_not_send_it() {
+        let mut r = rig(WAV, false, &["a.wav"]);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+        let off = r.link().session.cut_off_switch();
+        off.store(true, Ordering::Release);
+        r.player.process_command(PlayerCommand::UseRenderer(None));
+        assert!(r.player.renderer.is_none());
+        assert_eq!(r.count("Stop"), 0);
+        off.store(false, Ordering::Release);
+        r.await_count("Stop", 1);
+    }
+
+    #[test]
+    fn a_listener_on_another_port_has_the_track_loaded_from_there() {
+        let mut r = rig(WAV, false, &["a.wav"]);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+        let port = r.link().session.listener().port();
+        let before = r.fake.subscriptions();
+        r.link().session.listener().break_socket(true);
+        r.await_count("SetAVTransportURI", 2);
+        r.await_count("Play", 2);
+
+        let now = r.link().session.listener().port();
+        assert_ne!(now, port);
+        let uri = r.fake.state.lock().uri.clone();
+        assert!(uri.contains(&format!(":{now}/")), "{uri}");
+        assert_eq!(r.state(), PlaybackState::Playing);
+        assert!(r.player.shared_state.position_ms() >= 5_000);
+        r.settle();
+        assert!(
+            r.fake.subscriptions() >= before + 2,
+            "events come there too"
+        );
+    }
+
+    #[test]
+    fn a_track_that_does_not_load_again_at_first_is_tried_again() {
+        let mut r = rig(WAV, false, &["a.wav", "b.wav"]);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+        r.link().session.cut_off(true);
+        r.player.process_command(PlayerCommand::Seek(12_000));
+        r.fake.refuses_uri.store(1, Ordering::Relaxed);
+        r.link().session.cut_off(false);
+        r.await_count("SetAVTransportURI", 3);
+        r.await_count("Play", 2);
+        assert_eq!(r.state(), PlaybackState::Playing);
+        assert!(r.player.shared_state.position_ms() >= 12_000);
+    }
+
+    #[test]
+    fn a_track_that_will_not_load_again_is_left_paused_in_its_place() {
+        let mut r = rig(WAV, false, &["a.wav", "b.wav"]);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+        r.link().session.cut_off(true);
+        r.player.process_command(PlayerCommand::Seek(12_000));
+        r.fake
+            .refuses_uri
+            .store(RELOADS as usize, Ordering::Relaxed);
+        r.link().session.cut_off(false);
+        r.pump_until(|p| p.shared_state.playback_state() == PlaybackState::Paused);
+        assert_eq!(r.player.session().unwrap().track.id, r.ids[0]);
+        assert!(r.player.shared_state.position_ms() >= 12_000);
+        let problem = r.player.shared_state.renderer().unwrap().problem;
+        assert!(problem.is_some(), "and says so");
+
+        r.player.process_command(PlayerCommand::Resume);
+        r.settle();
+        assert_eq!(r.state(), PlaybackState::Playing);
+        assert_eq!(r.player.shared_state.renderer().unwrap().problem, None);
+    }
+
+    #[test]
+    fn a_pause_asked_again_that_does_not_arrive_is_not_forgotten() {
+        let mut r = rig(WAV, false, &["a.wav"]);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+        r.player.process_command(PlayerCommand::Pause);
+        r.settle();
+
+        // It acknowledged the pause and plays on, and then cannot be reached.
+        r.link().session.cut_off(true);
+        r.play_mut().asked.at = Moment::now();
+        r.play_mut().asked.resent = Moment::now() - RESEND_GAP;
+        let snapshot = session::Snapshot {
+            epoch: r.link().session.epoch(),
+            transport: session::Transport::Playing,
+            track_uri: r.fake.state.lock().uri.clone(),
+            position_ms: Some(6_000),
+            duration_ms: None,
+            at: Moment::now(),
+            regained: false,
+        };
+        r.player.on_renderer_snapshot(snapshot);
+        assert!(r.play_mut().unsent);
+        assert_eq!(r.state(), PlaybackState::Paused);
+    }
+
+    #[test]
+    fn a_renderer_that_stays_out_of_reach_is_left() {
+        let mut r = rig(WAV, false, &["a.wav"]);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+
+        r.link().session.cut_off(true);
+        r.link().session.look();
+        r.pump_until(|p| p.renderer.is_none());
+        assert_eq!(r.state(), PlaybackState::Paused);
+        assert!(r.player.shared_state.position_ms() >= 5_000, "in its place");
+    }
+
+    #[test]
+    fn a_session_checked_renews_its_subscriptions_and_hears_what_it_missed() {
+        let mut r = rig(WAV, false, &["a.wav"]);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+        let before = r.fake.subscriptions();
+        r.fake.set_position(20_000);
+        r.fake.state.lock().volume = 35;
+
+        r.link().session.check();
+        r.pump_until(|p| p.shared_state.position_ms() >= 20_000);
+        r.pump_until(|p| p.shared_state.renderer().and_then(|o| o.volume) == Some(35));
+        assert!(r.fake.subscriptions() >= before + 2, "transport and volume");
     }
 }

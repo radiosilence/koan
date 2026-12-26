@@ -150,6 +150,7 @@ fn update(f: impl FnOnce(&mut State)) {
             // Announcements went unheard while the app was suspended, and it
             // may be on another network.
             crate::upnp::discovery::search_again();
+            crate::upnp::session::check_open();
         } else {
             log::info!("quiet: nothing runs until asked");
             crate::remote::nearby::suspend();

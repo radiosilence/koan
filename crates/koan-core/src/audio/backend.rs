@@ -126,6 +126,14 @@ pub trait AudioBackend: Send + Sync {
     /// restarts. Called on a thread of the platform's; it must only send.
     fn on_disconnect(&self, _rebuild: Arc<dyn Fn() + Send + Sync>) {}
 
+    /// An output that plays nothing, for as long as music plays somewhere
+    /// else and this device must go on running for it. `None` where the
+    /// system lets an app run without one, which is everywhere but iOS and
+    /// tvOS. Not started yet.
+    fn stay_awake(&self) -> Option<Box<dyn AudioEngineHandle>> {
+        None
+    }
+
     /// Whether `watch_device_sample_rate` is cheap enough for the player's
     /// own thread, and has to be made there: iOS keeps one watch, for the
     /// session playing, in a slot of its own that a watch made for an output

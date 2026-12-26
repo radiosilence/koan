@@ -527,6 +527,9 @@ pub fn network_changed() {
     if crate::quiet::awake() {
         crate::upnp::discovery::search_again();
     }
+    // The renderer in use, awake or not: it plays on with the app behind
+    // others.
+    crate::upnp::session::check_open();
 }
 
 type CachedClient = Option<(SubsonicAuth, Arc<SubsonicClient>)>;

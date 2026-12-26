@@ -1,6 +1,6 @@
 //! The library page's controls in the window's toolbar: its filter field,
 //! then filters, sort, a new deal and select (a record's or an artist's page
-//! has select alone), as the Mac's toolbar carries
+//! has select, and an artist's the choice of tiles or a list), as the Mac's toolbar carries
 //! them. The shell draws the slot in the toolbar's trailing items; the page
 //! on screen fills it, and its controls redraw whenever the page does.
 
@@ -36,15 +36,15 @@ impl ControlsSlot {
     }
 
     /// The controls of `page`, redrawn only when what they show moves:
-    /// whether it is picking (`picking`), and the browse state their filter
+    /// what `shown` reads of the page, as whether it is picking, and the browse state their filter
     /// and sort buttons read, when they have any. A page notifies for every
     /// sleeve that lands while it scrolls, which leaves its controls as they
     /// were.
-    pub fn show_keyed<V: 'static>(
+    pub fn show_keyed<V: 'static, K: PartialEq + 'static>(
         &mut self,
         page: &Entity<V>,
         controls: fn(&mut V, &mut Window, &mut Context<V>) -> AnyElement,
-        picking: fn(&V) -> bool,
+        shown: fn(&V) -> K,
         browse: Option<&Entity<super::browse::Browse>>,
         cx: &mut Context<Self>,
     ) {
@@ -53,9 +53,9 @@ impl ControlsSlot {
             weak.update(cx, |page, cx| controls(page, window, cx))
                 .unwrap_or_else(|_| div().into_any_element())
         }));
-        let mut was = picking(page.read(cx));
+        let mut was = shown(page.read(cx));
         self._page = Some(cx.observe(page, move |_, page, cx| {
-            let now = picking(page.read(cx));
+            let now = shown(page.read(cx));
             if now != was {
                 was = now;
                 cx.notify();

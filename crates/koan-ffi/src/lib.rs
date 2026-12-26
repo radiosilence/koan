@@ -645,9 +645,10 @@ impl KoanEngine {
         Arc::new(StateStream(self.0.observe()))
     }
 
-    /// `observe`, for a client that reads only the `Devices` slice.
-    pub fn observe_devices(&self) -> Arc<StateStream> {
-        Arc::new(StateStream(self.0.observe_devices()))
+    /// `observe`, for a client that reads only what the phone's Live Activity
+    /// shows: the `Devices`, `Playback`, `Playhead` and `Renderers` slices.
+    pub fn observe_activity(&self) -> Arc<StateStream> {
+        Arc::new(StateStream(self.0.observe_activity()))
     }
 
     /// `observe`, for a client that reads only the downloads: the

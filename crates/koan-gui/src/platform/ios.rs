@@ -5,9 +5,16 @@
 //! app's Info.plist asks for the audio background mode. A call, Siri or
 //! another app taking the audio pauses the music and, when iOS says to,
 //! resumes it; headphones unplugged pause it.
+//!
+//! While a renderer plays, the engine runs an output of silence, since iOS
+//! suspends an app that has none and the renderer is fed by this one (see
+//! `AudioBackend::stay_awake`). Its session is the ordinary one, which has the
+//! lock screen's controls, unless another app has the audio. Then it mixes: it
+//! has no lock screen controls, and neither app stops the other.
 
 use std::path::PathBuf;
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -32,11 +39,11 @@ use koan_kit::app::App;
 use koan_kit::app::platform::AppLifecyclePhase;
 use koan_runtime::{AudioSessionHost, KoanEngine, RepeatMode};
 use objc2_avf_audio::{
-    AVAudioSession, AVAudioSessionCategoryPlayback, AVAudioSessionInterruptionNotification,
-    AVAudioSessionInterruptionOptionKey, AVAudioSessionInterruptionReasonKey,
-    AVAudioSessionInterruptionTypeKey, AVAudioSessionMediaServicesWereResetNotification,
-    AVAudioSessionRouteChangeNotification, AVAudioSessionRouteChangeReasonKey,
-    AVAudioSessionSetActiveOptions,
+    AVAudioSession, AVAudioSessionCategoryOptions, AVAudioSessionCategoryPlayback,
+    AVAudioSessionInterruptionNotification, AVAudioSessionInterruptionOptionKey,
+    AVAudioSessionInterruptionReasonKey, AVAudioSessionInterruptionTypeKey,
+    AVAudioSessionMediaServicesWereResetNotification, AVAudioSessionRouteChangeNotification,
+    AVAudioSessionRouteChangeReasonKey, AVAudioSessionSetActiveOptions,
 };
 
 use super::inbox::{sweep_opened, sweep_taken, take_shares};
@@ -52,6 +59,8 @@ impl AudioSessionHost for Session {
         // SAFETY: the shared session is safe to use from any thread.
         unsafe {
             let session = AVAudioSession::sharedInstance();
+            mix(&session, false);
+            hold_off_alerts(&session, false);
             prefer(&session, sample_rate);
             match session.setActive_error(true) {
                 Ok(()) => Some(session.sampleRate()),
@@ -66,6 +75,34 @@ impl AudioSessionHost for Session {
                 }
             }
         }
+    }
+
+    fn activate_silent(&self) -> bool {
+        // SAFETY: as above.
+        let refused = unsafe {
+            let session = AVAudioSession::sharedInstance();
+            hold_off_alerts(&session, true);
+            REFUSED.store(false, Ordering::Release);
+            let others =
+                INTERRUPTED.load(Ordering::Acquire) || session.secondaryAudioShouldBeSilencedHint();
+            if !others {
+                mix(&session, false);
+                if session.setActive_error(true).is_ok() {
+                    return true;
+                }
+            }
+            mix(&session, true);
+            match session.setActive_error(true) {
+                Ok(()) => return true,
+                Err(e) => e,
+            }
+        };
+        log::warn!("audio session refused to mix with others: {refused:?}");
+        REFUSED.store(true, Ordering::Release);
+        if let Some(heard) = HEARD.get() {
+            heard.unbounded_send(Heard::Refused).ok();
+        }
+        false
     }
 
     fn follow(&self, sample_rate: f64) -> f64 {
@@ -112,6 +149,60 @@ unsafe fn prefer(session: &AVAudioSession, sample_rate: f64) {
     }
 }
 
+/// Whether the session plays beside other apps' sound.
+///
+/// # Safety
+/// `session` is the shared session.
+unsafe fn mixes(session: &AVAudioSession) -> bool {
+    // SAFETY: per the function's contract.
+    unsafe { session.categoryOptions() }.contains(AVAudioSessionCategoryOptions::MixWithOthers)
+}
+
+/// Has the session play beside other apps' sound, or be the one that plays.
+///
+/// # Safety
+/// `session` is the shared session.
+unsafe fn mix(session: &AVAudioSession, others: bool) {
+    // SAFETY: per the function's contract.
+    unsafe {
+        if mixes(session) == others {
+            return;
+        }
+        let options = if others {
+            AVAudioSessionCategoryOptions::MixWithOthers
+        } else {
+            AVAudioSessionCategoryOptions::empty()
+        };
+        if let Some(playback) = AVAudioSessionCategoryPlayback
+            && let Err(e) = session.setCategory_withOptions_error(playback, options)
+        {
+            log::warn!("audio session refused {options:?}: {e:?}");
+        }
+    }
+}
+
+/// Asks that a call ringing as a banner not interrupt the session, only one
+/// that is answered: the ringing is not heard where a renderer plays.
+///
+/// # Safety
+/// `session` is the shared session.
+unsafe fn hold_off_alerts(session: &AVAudioSession, on: bool) {
+    // SAFETY: per the function's contract.
+    if let Err(e) = unsafe { session.setPrefersNoInterruptionsFromSystemAlerts_error(on) } {
+        log::warn!("audio session refused to hold off alerts: {e:?}");
+    }
+}
+
+/// Something else has the audio, as far as iOS has said: a session activated
+/// now takes nothing from it.
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+/// iOS would not have the silent output, and has not been asked again.
+static REFUSED: AtomicBool = AtomicBool::new(false);
+
+/// Where `follow` hears of a refusal, once it runs.
+static HEARD: OnceLock<mpsc::UnboundedSender<Heard>> = OnceLock::new();
+
 /// Sets the session's category and buffer, as at launch and after iOS
 /// resets its media services.
 fn configure() {
@@ -147,6 +238,11 @@ enum Heard {
     Settled,
     /// The app is active again.
     Returned,
+    /// The app has left the screen.
+    Left,
+    /// iOS would not have the silent output that keeps the app running while
+    /// a renderer plays.
+    Refused,
 }
 
 /// `AVAudioSessionInterruptionType.began`.
@@ -218,42 +314,52 @@ fn listen(heard: &mpsc::UnboundedSender<Heard>) {
 /// Acts on what the session says, as the SwiftUI app does, and answers what
 /// is sent on the channel returned. The phone's own audio events are about
 /// the phone: while another device is controlled, or a renderer plays, they
-/// change nothing here.
+/// do not pause the music, which is not coming out of it. The output is made
+/// again all the same, as a renderer needs the silent one.
 fn follow(engine: Arc<KoanEngine>, cx: &mut App) -> mpsc::UnboundedSender<Heard> {
     let (told, mut hearing) = mpsc::unbounded();
     listen(&told);
+    HEARD.set(told.clone()).ok();
     let settle = told.clone();
     cx.spawn(async move |cx: &mut koan_kit::app::AsyncApp| {
         let mut interruption = Interruption::default();
         while let Some(heard) = hearing.next().await {
-            let (here, renderer) = cx.update(|cx| {
+            let (controlled, renderer) = cx.update(|cx| {
                 let mirror = cx.global::<Mirror>();
-                let renderer = mirror.renderers.read(cx).0.output.is_some();
-                let controlled = mirror.devices.read(cx).0.target.is_some();
-                (!controlled && !renderer, renderer)
+                (
+                    mirror.devices.read(cx).0.target.is_some(),
+                    mirror.renderers.read(cx).0.output.is_some(),
+                )
             });
+            let here = !controlled && !renderer;
+            // The unit iOS stopped does not start again: it is made afresh.
             let rebuild = |resume: bool| {
-                let resume = resume && here;
-                // The unit iOS stopped does not start again: it is made
-                // afresh, unless a renderer is the output.
-                if !renderer {
-                    let engine = engine.clone();
-                    std::thread::spawn(move || {
-                        futures::executor::block_on(async {
-                            engine.clone().restart_output().await.ok();
-                            if resume {
-                                engine.resume().await.ok();
-                            }
-                        })
-                    });
-                }
+                let resume = resume && !controlled;
+                let engine = engine.clone();
+                std::thread::spawn(move || {
+                    futures::executor::block_on(async {
+                        engine.clone().restart_output().await.ok();
+                        if resume {
+                            engine.resume().await.ok();
+                        }
+                    })
+                });
+            };
+            let pause = || {
+                let engine = engine.clone();
+                std::thread::spawn(move || futures::executor::block_on(engine.pause()));
             };
             match heard {
                 Heard::Began { route_gone } => {
+                    INTERRUPTED.store(true, Ordering::Release);
                     interruption.began(here && engine.is_playing());
                     if here {
-                        let engine = engine.clone();
-                        std::thread::spawn(move || futures::executor::block_on(engine.pause()));
+                        pause();
+                    } else if renderer {
+                        // At once, beside whatever took the audio: iOS
+                        // suspends the app within seconds of its output
+                        // stopping.
+                        rebuild(false);
                     }
                     // iOS sends no "ended" for it. Heard on the same channel
                     // as everything else, so what arrives meanwhile, the
@@ -272,21 +378,49 @@ fn follow(engine: Arc<KoanEngine>, cx: &mut App) -> mpsc::UnboundedSender<Heard>
                 }
                 Heard::Settled => {
                     if let Some(resume) = interruption.settled(Instant::now()) {
+                        INTERRUPTED.store(false, Ordering::Release);
                         rebuild(resume);
                     }
                 }
-                Heard::Ended { resume } => rebuild(interruption.ended(resume)),
+                Heard::Ended { resume } => {
+                    INTERRUPTED.store(false, Ordering::Release);
+                    rebuild(interruption.ended(resume));
+                }
                 Heard::Returned => {
-                    if interruption.returned() {
+                    INTERRUPTED.store(false, Ordering::Release);
+                    // Nothing says that the app it mixed with has stopped, so
+                    // this is where the lock screen's controls are had back.
+                    // SAFETY: the shared session is safe to use from any
+                    // thread.
+                    let alone = renderer
+                        && unsafe {
+                            let session = AVAudioSession::sharedInstance();
+                            mixes(&session) && !session.secondaryAudioShouldBeSilencedHint()
+                        };
+                    if interruption.returned() || alone {
                         rebuild(false);
+                    }
+                }
+                // The two together, in either order, have the app about to
+                // be suspended, and the renderer with nothing to
+                // read: paused where it is rather than cut off somewhere
+                // later, and resumed when the interruption ends.
+                Heard::Refused | Heard::Left => {
+                    if renderer
+                        && !controlled
+                        && REFUSED.load(Ordering::Acquire)
+                        && application_state() == UIApplicationState::Background
+                    {
+                        // A track still downloading counts: it was to play.
+                        interruption.began(engine.wants_to_play());
+                        pause();
                     }
                 }
                 Heard::RouteGone => {
                     report_route(&engine);
                     interruption.route_lost(Instant::now());
                     if here {
-                        let engine = engine.clone();
-                        std::thread::spawn(move || futures::executor::block_on(engine.pause()));
+                        pause();
                     }
                 }
                 Heard::Reset => {
@@ -541,7 +675,10 @@ pub fn init(engine: &Arc<KoanEngine>, cx: &mut App) {
     answer_repeat(engine.clone());
     let lifecycle_engine = engine.clone();
     cx.on_app_lifecycle(move |phase, cx| match phase {
-        AppLifecyclePhase::Background => lifecycle_engine.set_background(true),
+        AppLifecyclePhase::Background => {
+            lifecycle_engine.set_background(true);
+            session.unbounded_send(Heard::Left).ok();
+        }
         AppLifecyclePhase::Foreground | AppLifecyclePhase::Active => {
             lifecycle_engine.set_background(false);
             // Suspended in the background, the link to the server went with

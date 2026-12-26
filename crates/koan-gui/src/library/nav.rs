@@ -19,6 +19,9 @@ pub struct Anchor {
     /// Where the item was, for when it is gone: the place nearest it rather
     /// than the top.
     pub item_ix: usize,
+    /// Left in the list of records rather than the tiles: an offset into a
+    /// row of one means nothing in the other.
+    pub as_list: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

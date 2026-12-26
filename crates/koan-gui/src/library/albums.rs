@@ -18,23 +18,24 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::components::{
-    Cover, CoverArt, Inset, RowKind, RowList, RowListState, RowMetrics, Stack, TableRow, Text,
-    UniformListScrollHandle, uniform_list,
+    Inset, RowKind, RowList, RowListState, Stack, UniformListScrollHandle, uniform_list,
 };
 use koan_kit::app::platform::TouchPhase;
 use koan_kit::app::*;
 use koan_runtime::{AlbumSort, BrowseFilter};
 
+use super::album_row::{self, AlbumRowState};
 use super::browse::AlbumView;
 use super::covers::{Art, Covers, Key, Priority, Sleeve, UPLOAD_BYTES_PER_FRAME};
 use super::drag::{Playable, PlayableDrag};
 use super::nav::Page;
+use super::rows::Reveal;
 use super::selection::Selection;
 use super::tile::{Grid, Part, Record, TileHost, TileState, Tiles};
 use super::tokens::{Paint, Type, Typeset};
 use super::{Dismiss, Lib, SelectAll, actions, chrome};
 use crate::navigator::{Listing, Shelf};
-use crate::theme::{Space, Tone};
+use crate::theme::Space;
 
 #[derive(Clone, PartialEq)]
 struct Query {
@@ -674,11 +675,6 @@ impl AlbumGrid {
         self.list_laid = Some(laid);
     }
 
-    /// A list row's sleeve: a record heading's, as the queue's.
-    fn row_sleeve(p: &Paint) -> Pixels {
-        RowMetrics::heading_sleeve(&p.look)
-    }
-
     /// What happens once a frame for the list: the sleeves on screen asked
     /// for first, then a screen's worth either side, and a few new ones taken
     /// into the atlas.
@@ -696,7 +692,7 @@ impl AlbumGrid {
         self.listed = visible.clone();
         let scale = window.scale_factor();
         self.scale.set(scale);
-        let side = Self::row_sleeve(p);
+        let side = album_row::sleeve(p);
         let reach = visible.len().max(10);
         let from = visible.start.saturating_sub(reach);
         let to = (visible.end + reach).min(count);
@@ -746,23 +742,18 @@ impl AlbumGrid {
             .into_any_element()
     }
 
-    /// One record as a list's row: its sleeve, which plays it, beside its
-    /// title, credit and year, which wrap; the heart; a click opens it.
     fn list_row(&mut self, p: &Paint, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let Some(record) = self.records.get(ix).cloned() else {
             return div().into_any_element();
         };
-        let id = record.id;
-        let item = Playable::Album(id);
+        let item = Playable::Album(record.id);
         let selected = self.selection.contains(item);
-        let p = &p.picked(selected);
-        let pick = self.pick();
-        let (drag, after): (PlayableDrag, actions::After) = match (&pick, selected) {
+        let (drag, after): (PlayableDrag, actions::After) = match (self.pick(), selected) {
             (Some(pick), true) => {
                 let entity = cx.entity();
                 (
-                    pick.clone(),
-                    Some(std::rc::Rc::new(move |cx: &mut App| {
+                    pick,
+                    Some(Rc::new(move |cx: &mut App| {
                         entity.update(cx, |this, cx| {
                             this.selection.end();
                             cx.notify();
@@ -772,103 +763,28 @@ impl AlbumGrid {
             }
             _ => (PlayableDrag::new(&[item], record.title.clone()), None),
         };
-        let side = Self::row_sleeve(p);
-        let sleeve = self.lib.covers.update(cx, |c: &mut Covers, _| {
-            c.sleeve(Key::new(Art::Album(id), side, self.scale.get()))
-        });
+        let key = Key::new(
+            Art::Album(record.id),
+            album_row::sleeve(p),
+            self.scale.get(),
+        );
+        let sleeve = self
+            .lib
+            .covers
+            .update(cx, |c: &mut Covers, _| c.sleeve(key));
         let feed = self.lib.feed.read(cx);
-        let favourite = feed.is_favourite(item);
-        let playing = feed.playing_album == Some(id);
-        let view = cx.weak_entity();
-        let click = |part: Part| {
-            super::listen(
-                view.clone(),
-                move |this: &mut AlbumGrid, e: &ClickEvent, window, cx| {
-                    if part != Part::Title {
-                        cx.stop_propagation();
-                    }
-                    this.clicked(id, part, e.modifiers(), window, cx)
-                },
-            )
-        };
-        let key = id as u64;
-        let credit = record.credit.iter().enumerate().map(|(i, (name, artist))| {
-            crate::components::link_element(
-                ("album-row-credit", key << 8 | i as u64),
-                name.clone(),
-                p.ink,
-                artist.map(|artist| crate::components::link_action(click(Part::Artist(artist)))),
-            )
-            .into_any_element()
-        });
-        let detail: Vec<SharedString> = [record.year.clone(), record.codec.clone()]
-            .into_iter()
-            .flatten()
-            .collect();
-        let heart = crate::components::Heart::new(("album-row-heart", key), favourite)
-            .when(!favourite && !p.look.touch, |d| {
-                d.invisible()
-                    .group_hover(crate::components::ROW_GROUP, |s| s.visible())
-            })
-            .on_click(click(Part::Heart));
-        let target = actions::MenuTarget {
-            items: drag.items.clone(),
-            album: None,
+        let state = AlbumRowState {
+            favourite: feed.is_favourite(item),
+            playing: feed.playing_album == Some(record.id),
+            selected,
+            cursor: (self.keyed && self.cursor.at == Some(ix)).then(|| self.spot.clone()),
+            sleeve,
+            drag,
             after,
+            place: (ix, self.records.len()),
+            reveal: p.a11y.then(|| Reveal::Rows(self.list.clone(), ix)),
         };
-        let count = self.records.len();
-        let spoken = p.a11y.then(|| {
-            let credit: String = record
-                .credit
-                .iter()
-                .map(|(name, _)| name.as_ref())
-                .collect();
-            crate::components::spoken([
-                record.title.as_ref(),
-                credit.as_str(),
-                record.year.as_deref().unwrap_or(""),
-                if playing { "playing" } else { "" },
-                if favourite { "favourite" } else { "" },
-            ])
-        });
-        TableRow::new(("album-row", key), RowKind::Heading)
-            .wraps(true)
-            .when_some(spoken, |row, spoken| row.spoken(spoken))
-            .when(p.a11y, |row| row.place(ix, count))
-            .when(p.a11y, |row| {
-                let list = self.list.clone();
-                row.on_reveal(move |_, _| list.reveal_around(ix))
-            })
-            .selected(selected)
-            .cursor(self.keyed && self.cursor.at == Some(ix))
-            .when(self.keyed && self.cursor.at == Some(ix), |row| {
-                row.spot(&self.spot)
-            })
-            .lead_exact(
-                side,
-                div()
-                    .id(("album-row-sleeve", key))
-                    .cursor_pointer()
-                    .on_click(click(Part::Sleeve))
-                    .child(Cover::new(CoverArt::from(sleeve), side)),
-            )
-            .title(
-                Text::in_tone(if playing { Tone::Accent } else { Tone::Ink })
-                    .picked(selected)
-                    .child(record.title.clone()),
-            )
-            .when(!record.credit.is_empty(), |row| {
-                row.line(div().flex().flex_wrap().min_w_0().children(credit))
-            })
-            .when(!detail.is_empty(), |row| row.line(detail.join(" · ")))
-            .figure(
-                if p.look.touch { 28.0 } else { 20.0 },
-                div().w_full().flex().justify_center().child(heart),
-            )
-            .on_click(click(Part::Title))
-            .on_drag(drag, |drag: &PlayableDrag, at, _, cx| drag.preview(at, cx))
-            .on_mouse_down(MouseButton::Right, actions::mark(view, target))
-            .into_any_element()
+        album_row::album_row(p, &record, state, cx)
     }
 
     fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {

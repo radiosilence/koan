@@ -188,7 +188,9 @@ pub enum PlayerCommand {
     /// Build the output again on the same device and carry on from where the
     /// current track is, paused if it was. For an output the system stopped
     /// underneath us: an iOS interruption (a call, Siri) or a reset of its
-    /// media services leaves the old unit unable to start again.
+    /// media services leaves the old unit unable to start again. With a
+    /// renderer as the output, the silent unit that keeps the app running is
+    /// what is built again, and the renderer is left as it is.
     RestartOutput,
     /// Play to this renderer from now on, carrying on from where the current
     /// track is; `None` brings the music back to this device's own output.

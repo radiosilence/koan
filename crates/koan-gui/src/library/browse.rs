@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 const DEFAULT_ALBUM_SORT: AlbumSort = AlbumSort::RecentlyAdded;
 const DEFAULT_TRACK_SORT: TrackBrowseSort = TrackBrowseSort::Artist;
 
-/// How the album browser draws its records: the grid of sleeves, or a list
-/// of rows whose titles wrap.
+/// How the album browser and an artist's page draw their records: the grid of
+/// sleeves, or a list of rows whose titles wrap.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AlbumView {
     #[default]
