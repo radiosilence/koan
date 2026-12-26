@@ -500,7 +500,12 @@ impl RenderOnce for PickedFigure {
             Self::Length(length) => {
                 #[cfg(test)]
                 let figure = figure.debug_selector(|| "picked-length".into());
-                figure.min_w_0().truncate().child(length)
+                // One line of text with the count: the row's gap is taken back.
+                figure
+                    .ml(-ToolbarMetrics::GROUP_GAP)
+                    .min_w_0()
+                    .truncate()
+                    .child(length)
             }
         }
     }
