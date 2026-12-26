@@ -1443,6 +1443,15 @@
     @apply text-muted hover:text-ink hover:no-underline;
   }
 
+  /* Words somebody typed, cut short so that one long tab does not take the row from the rest. */
+  .tab.truncates {
+    @apply max-w-full min-w-0;
+  }
+
+  .tab.truncates > a {
+    @apply max-w-[18em] min-w-0 truncate;
+  }
+
   .tab.current {
     @apply border-brand;
   }

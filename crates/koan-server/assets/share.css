@@ -2345,6 +2345,17 @@
       }
     }
   }
+  .tab.truncates {
+    max-width: 100%;
+    min-width: 0px;
+  }
+  .tab.truncates > a {
+    max-width: 18em;
+    min-width: 0px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .tab.current {
     border-color: var(--brand);
   }

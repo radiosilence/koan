@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0
+
+### Added
+
+- **`Tab::truncates` cuts a tab's words short with an ellipsis.** It is for words somebody typed, such as a search, where one long tab would take the row from the rest. An app had to style the link inside the tab to do it.
+
 ## 0.32.1
 
 ### Changed
