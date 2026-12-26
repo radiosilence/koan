@@ -4,7 +4,7 @@
  * number says exactly which build a pin gets. CI refuses a release where
  * `Cargo.toml`, `package.json` and this disagree.
  */
-export const APP_VERSION = "0.87.0";
+export const APP_VERSION = "0.88.0";
 
 export const VERSIONS = {
   koan: `ghcr.io/radiosilence/koan:v${APP_VERSION}`,

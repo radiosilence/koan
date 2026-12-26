@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.88.0
+
+### Added
+
+- **A Live Activity while an iPhone plays to an amplifier.** The lock screen and the Dynamic Island show what is playing and on what, with previous, play or pause, next, and the amplifier's volume in steps of five where it can be set.
+- **An artist's records as a list, and cut titles in full.** The desktop app's artist page has the album browser's button for tiles or a list, with its headings kept in either view. Resting the pointer on an album title too long for its tile shows the whole title, which tells apart records whose names start alike.
+- **The Android app is level with the iPhone's again.** An artist's page opens with a picture of them and ends with the rest, records have reviews, and both can be looked up again. Downloads lists every track waiting its turn, with the time left and a button to cancel, retry or remove each. A banner says when the server or an output cannot be reached. Artists can be sorted, a tap on a track in search plays it, removing cached files asks first, and Settings has the metamuse service, the background's drift and turn, and a slider for how far ahead to download.
+- **The Mac's menu bar item and Dock menu have the everyday controls.** Both now have the playing track with its heart and share links, the transport, the outputs with their volume and EQ, and the devices to control, so none of it needs the window. The menu bar icon is as tall as its neighbours, fills as the track plays and shows when it is paused, and can name the track beside it.
+
+### Fixed
+
+- **A renderer that cannot be reached for a moment is no longer dropped.** One unanswered command, as in the seconds before a waking phone has Wi-Fi, brought the music back to this device, paused. It is now tried for fifteen seconds, and commands given meanwhile, stopping included, are carried out when it answers. Music that ran out meanwhile goes on from where it stopped, and a phone that changed address serves the track again from the new one. Time a device spent asleep is counted too, so a track that finished meanwhile is no longer taken for one stopped on the renderer.
+- **An iPhone goes on playing to an amplifier with its screen locked.** iOS suspended the app soon after the lock, and the music stopped with it, since the app serves the files and hands over each track. The app now keeps running while a UPnP renderer plays, through calls and other apps' sound, and is suspended as before once paused or on another output.
+- **The Android app carries only its own libraries.** The build copied every dependency's shared library into the APK, a build tool's included, which added 1.5 MB, and on a Mac it failed on the build tool's.
+- **No EQ turns the EQ off.** Chosen from the output list on Android or an Apple TV, it took away the correction and left the tuning filters playing. It now plays the output untouched, as the desktop app's EQ menu does.
+
+### Internal
+
+- **The web kit is 0.32.1.** Its drawer and toast templates are formatted; what they draw is unchanged.
+
 ## 0.87.0
 
 ### Added
