@@ -39,32 +39,44 @@ impl Registry {
     /// Where to push a Live Activity's updates: `watcher` shows `target`.
     /// `None` ends it.
     pub fn set_activity(&self, username: &str, watcher: &str, activity: Option<(String, String)>) {
-        let mut activities = self.activities.lock();
-        activities.retain(|a| !(a.username == username && a.watcher == watcher));
-        let Some((handle, target)) = activity else {
-            outbox::forget_activity(username, watcher, None);
-            return;
-        };
-        let shown = ShownActivity {
+        let shown = activity.map(|(handle, target)| ShownActivity {
             username: username.to_string(),
             device: watcher.to_string(),
-            target: target.clone(),
+            target,
             handle,
-        };
-        // Under the lock, so the row and the list agree on which came last.
-        outbox::save_activity(&shown);
-        activities.push(Activity::unsent(shown));
-        drop(activities);
-        self.update_activities(username, &target);
+        });
+        let saving = self.saving_activities.lock();
+        {
+            let mut activities = self.activities.lock();
+            activities.retain(|a| !(a.username == username && a.watcher == watcher));
+            activities.extend(shown.clone().map(Activity::unsent));
+        }
+        match &shown {
+            Some(shown) => outbox::save_activity(shown),
+            None => outbox::forget_activity(username, watcher, None),
+        }
+        drop(saving);
+        if let Some(shown) = shown {
+            self.update_activities(username, &shown.target);
+        }
     }
 
     /// The activity reached by `handle` has ended. One the phone has shown
     /// since, or the same one under the token iOS replaced it with, stays.
     fn activity_ended(&self, username: &str, watcher: &str, handle: &str) {
-        let mut activities = self.activities.lock();
-        activities
+        let _saving = self.saving_activities.lock();
+        self.activities
+            .lock()
             .retain(|a| !(a.username == username && a.watcher == watcher && a.handle == handle));
         outbox::forget_activity(username, watcher, Some(handle));
+    }
+
+    /// Send nothing more to the activities of `username`'s phones. One still
+    /// signed in gives its handle again when it links.
+    pub(super) fn end_activities(&self, username: &str) {
+        let _saving = self.saving_activities.lock();
+        self.activities.lock().retain(|a| a.username != username);
+        outbox::forget_activities(username);
     }
 
     /// `state` did not reach the activity: the device's next report sends
@@ -171,6 +183,16 @@ mod tests {
         assert_eq!(handles(&registry), ["new"]);
         registry.activity_ended("j", "phone", "new");
         assert!(handles(&registry).is_empty());
+    }
+
+    #[test]
+    fn an_account_disconnected_is_told_nothing_more() {
+        let registry = Registry::default();
+        for user in ["j", "k"] {
+            registry.set_activity(user, "phone", Some((user.into(), "mac".into())));
+        }
+        registry.disconnect("j");
+        assert_eq!(handles(&registry), ["k"]);
     }
 
     #[test]

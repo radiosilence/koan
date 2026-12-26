@@ -379,6 +379,15 @@ pub fn forget_activity(
     Ok(())
 }
 
+/// Forget the activities of every device of `username`'s.
+pub fn forget_activities(conn: &Connection, username: &str) -> Result<(), DbError> {
+    conn.execute(
+        "DELETE FROM link_activities WHERE username = ?1",
+        [username],
+    )?;
+    Ok(())
+}
+
 /// A device the push relay can reach.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushTarget {
@@ -623,6 +632,12 @@ mod tests {
             activities(&conn).unwrap().is_empty(),
             "gone with its device"
         );
+
+        save_activity(&conn, &shown("new", "tv"), 1).unwrap();
+        forget_activities(&conn, "k").unwrap();
+        assert_eq!(activities(&conn).unwrap().len(), 1);
+        forget_activities(&conn, "j").unwrap();
+        assert!(activities(&conn).unwrap().is_empty());
     }
 
     /// A command waits for each device that is away, a sync only once, and

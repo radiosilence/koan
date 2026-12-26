@@ -194,6 +194,10 @@ pub struct Registry {
     /// The Live Activities phones show of other devices, kept in
     /// `link_activities` too.
     activities: Mutex<Vec<Activity>>,
+    /// Held to change both, so they agree on which activity came last. Apart
+    /// from `activities`, which every device's report takes: a write to the
+    /// database can wait behind a scan.
+    saving_activities: Mutex<()>,
     grants: Mutex<Vec<Grant>>,
     /// Which devices have another's playing bars on screen. Held in memory
     /// only, and forgotten with the watcher's link.

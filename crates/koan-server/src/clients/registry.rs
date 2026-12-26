@@ -228,10 +228,13 @@ impl Registry {
         Ok(())
     }
 
-    /// Close every link `username` has open. Dropping an entry's sender ends
-    /// its session, and the client must then sign in again to reconnect.
+    /// Close every link `username` has open, and stop pushing to its phones'
+    /// Live Activities. Dropping an entry's sender ends its session, and the
+    /// client must then sign in again to reconnect. Writes to the database, so
+    /// never call it from async code.
     pub fn disconnect(&self, username: &str) {
         self.entries.lock().retain(|e| e.info.username != username);
+        self.end_activities(username);
     }
 
     pub fn unregister(&self, id: &str) {

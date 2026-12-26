@@ -219,6 +219,13 @@ pub fn forget_activity(username: &str, device: &str, handle: Option<&str>) {
     });
 }
 
+/// Forget the activities of every device of `username`'s.
+pub fn forget_activities(username: &str) {
+    with("forget an account's Live Activities", |c| {
+        link::forget_activities(c, username)
+    });
+}
+
 /// Whether `device` is an Apple TV that has linked as `username`'s.
 pub fn is_tv(username: &str, device: &str) -> bool {
     with("read a device", |c| link::is_tv(c, username, device)).unwrap_or(false)

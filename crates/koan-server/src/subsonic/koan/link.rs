@@ -489,6 +489,9 @@ pub(in crate::subsonic) async fn link_session(
                                         registry.answered(&username, &device, ack, outcome);
                                     });
                                 }
+                                // Kept under the device's id, which a link that
+                                // gave none makes up afresh each time.
+                                Ok(LinkReport::Activity { .. }) if !remembered => {}
                                 Ok(LinkReport::Activity { handle, device: shown }) => {
                                     let activity = handle.zip(shown);
                                     let (username, device) = (username.clone(), device.clone());
