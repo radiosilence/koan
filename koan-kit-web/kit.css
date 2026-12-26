@@ -323,6 +323,20 @@
     }
   }
 
+  /* How many there are of what a button leads to: after its words, or on the corner of a glyph alone, filled with the
+   * accent so that it is seen without being read. */
+  :is(button, .button) > .count {
+    @apply ms-1.5 text-fine text-muted tabular-nums;
+  }
+
+  .icon-button:has(> .count) {
+    @apply relative;
+  }
+
+  .icon-button > .count {
+    @apply absolute end-0 top-0 ms-0 min-w-[1lh] bg-brand px-1 text-center text-bg;
+  }
+
   /* Over a picture or a video: on a veil of the ground, darker under the pointer, so it reads on any picture. A glyph
    * alone takes a 48px target, since a picture gives no edge to aim by. After the glyph button, whose ground it
    * replaces. */
@@ -989,6 +1003,63 @@
     @apply animate-fade;
   }
 
+  /* News of something that happened elsewhere: what it is over a line about it, its dismiss button at the far end. It
+   * goes by itself later than a flash, and not while it is pointed at or holds the focus. */
+  .toast.news {
+    @apply grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 text-ink;
+    animation: fade 10s forwards;
+
+    &:is(:hover, :focus-within) {
+      animation-play-state: paused;
+    }
+  }
+
+  .toast.news.warn {
+    @apply border-warn;
+  }
+
+  .toast.news > .title {
+    @apply col-start-1 m-0 wrap-anywhere text-strong;
+  }
+
+  .toast.news > .about {
+    @apply col-start-1 m-0 line-clamp-2 text-meta wrap-anywhere text-muted;
+  }
+
+  .toast.news > button {
+    @apply col-start-2 row-start-1;
+  }
+
+  /* Where toasts stack, with the page's flash among them if it is put there. What is between them is the page's, and is
+   * pressed through. Beside an open drawer it is a popover, which a browser would centre, fill and edge. */
+  .toasts {
+    @apply pointer-events-none fixed inset-x-4 top-auto z-50 mx-auto my-0 h-auto w-auto max-w-form overflow-visible border-0 bg-transparent p-0 text-inherit;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  /* No more than a phone has room for. The fade of one that is not drawn has not begun. */
+  .toasts .toast.news:nth-last-child(n + 5 of .toast.news:not([hidden])) {
+    @apply hidden;
+  }
+
+  .toasts .toast {
+    @apply pointer-events-auto static m-0 mt-2 max-w-none;
+  }
+
+  /* A panel along the trailing edge, as tall as the window and over the page, which stays in the light. Across a phone's
+   * whole width, clear of its notch and home indicator. */
+  .drawer {
+    @apply inset-y-0 start-auto end-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 border-rule bg-bg p-0 text-ink;
+    --head-inset: env(safe-area-inset-top);
+    /* What Tab reaches stops clear of the head, as a sheet's does. */
+    scroll-padding-top: 7rem;
+    padding-bottom: env(safe-area-inset-bottom);
+
+    @media (width >= 40rem) {
+      @apply w-[26rem] border-s;
+    }
+  }
+
   /* A dialog that rises from the bottom on a phone and is a centred panel wherever there is a pointer. iOS shrinks the
    * visual viewport for its keyboard and not the layout one fixed elements sit in, so the kit's sheets measure the
    * difference and set `--keyboard-inset` to keep the sheet above the keyboard. */
@@ -1243,25 +1314,27 @@
     @apply pt-1 pb-2 pl-[1em];
   }
 
-  /* A sheet's parts: its head (the title, and its buttons at the far end), and what it holds. The parts carry the
+  /* A sheet's parts, and a drawer's: its head (the title, and its buttons at the far end), and what it holds. The parts carry the
    * padding, so what it holds can run edge to edge. The head stays at the top, frosted (`.frost` in its markup) as the
    * rest scrolls beneath it, so the answer to a question is in reach however long its detail is. The buttons take a line
    * of their own where the title would otherwise be squeezed. */
-  dialog.sheet > header {
+  :is(dialog.sheet, .drawer) > header {
     @apply sticky top-0 z-20 flex flex-wrap items-baseline justify-end gap-x-4 gap-y-3 px-4 py-4;
+    /* A drawer's is under a phone's status bar, and covers what scrolls there. */
+    padding-top: max(1rem, var(--head-inset, 0px));
   }
 
   /* Closer to whatever shows beneath it. */
-  dialog.sheet > header:has(~ :not([hidden], section:empty:not([aria-busy="true"]))) {
+  :is(dialog.sheet, .drawer) > header:has(~ :not([hidden], section:empty:not([aria-busy="true"]))) {
     @apply pb-3;
   }
 
   /* The title takes the focus in a sheet with nothing safer to give it to, and is no control, so it draws no ring. */
-  dialog.sheet > header > h2 {
+  :is(dialog.sheet, .drawer) > header > h2 {
     @apply m-0 outline-none min-w-0 flex-[1_1_14ch] wrap-anywhere;
   }
 
-  dialog.sheet > header > .actions {
+  :is(dialog.sheet, .drawer) > header > .actions {
     @apply max-w-full flex-none;
   }
 
@@ -1281,7 +1354,7 @@
     @apply normal-case;
   }
 
-  dialog.sheet > section {
+  :is(dialog.sheet, .drawer) > section {
     @apply px-4 pb-4 text-control;
   }
 

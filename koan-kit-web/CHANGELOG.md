@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.32.0
+
+### Added
+
+- **`Drawer` is a panel along the page's trailing edge.** It is for what is waiting beside the page, where a `Sheet` takes the page over for a task. A button opens it with `opens_drawer`, with no script, and following a link in it closes it. What it holds can be patched while it is open. A button in it that asks first has it back once the question is answered.
+- **`Toast` is news of something the reader did not do, and `Toasts` is where several stack.** A `Flash` is one message that the next replaces, so two things that happened at once showed as one. A toast has a title that leads somewhere, a line of detail and a button that dismisses it, and goes after ten seconds that wait while it is pointed at. The page's `Flash` region can stand in the same region, so neither covers the other, and both are raised above an open drawer. The newest four toasts show at once. `Flash` itself is used as before.
+- **`Button::count` says how many there are of what a button leads to**, after its words or on the corner of a glyph alone, and in its name for a screen reader.
+- **`icon::BELL`.**
+
+### Changed
+
+- **A brief flash takes no room once it has faded.** It was only invisible, which would hold a gap open among toasts.
+
 ## 0.31.2
 
 ### Fixed

@@ -1,0 +1,1 @@
+- **Pulling a page no longer freezes the Mac app.** The window could stand still for up to a second at a time, dropping input, while a page was pulled past its end: the two threads that draw it waited on each other. Two fingers rested on a trackpad and lifted again also no longer hold a page partway.

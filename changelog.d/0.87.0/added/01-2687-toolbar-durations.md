@@ -1,0 +1,1 @@
+- **How long a selection lasts, in the toolbar.** With rows selected in the queue or a playlist on the desktop, the toolbar says how long they last as well as how many. With none selected it says how long the whole list lasts once the heading that says so has scrolled away.

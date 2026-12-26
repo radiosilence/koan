@@ -943,6 +943,28 @@
       height: calc(var(--spacing) * 11);
     }
   }
+  :is(button, .button) > .count {
+    margin-inline-start: calc(var(--spacing) * 1.5);
+    font-size: var(--text-fine);
+    line-height: var(--tw-leading, var(--text-fine--line-height));
+    color: var(--muted);
+    --tw-numeric-spacing: tabular-nums;
+    font-variant-numeric: var(--tw-ordinal,) var(--tw-slashed-zero,) var(--tw-numeric-figure,) var(--tw-numeric-spacing,) var(--tw-numeric-fraction,);
+  }
+  .icon-button:has(> .count) {
+    position: relative;
+  }
+  .icon-button > .count {
+    position: absolute;
+    inset-inline-end: calc(var(--spacing) * 0);
+    top: 0px;
+    margin-inline-start: 0px;
+    min-width: 1lh;
+    background-color: var(--brand);
+    padding-inline: var(--spacing);
+    text-align: center;
+    color: var(--bg);
+  }
   .over {
     border-color: transparent;
     background-color: var(--bg);
@@ -1715,6 +1737,97 @@
   .toast.brief {
     animation: var(--animate-fade);
   }
+  .toast.news {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: flex-start;
+    column-gap: calc(var(--spacing) * 3);
+    color: var(--ink);
+    animation: fade 10s forwards;
+    &:is(:hover, :focus-within) {
+      animation-play-state: paused;
+    }
+  }
+  .toast.news.warn {
+    border-color: var(--warn);
+  }
+  .toast.news > .title {
+    grid-column-start: 1;
+    margin: 0px;
+    overflow-wrap: anywhere;
+    color: var(--strong);
+  }
+  .toast.news > .about {
+    grid-column-start: 1;
+    margin: 0px;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: var(--text-meta);
+    line-height: var(--tw-leading, var(--text-meta--line-height));
+    overflow-wrap: anywhere;
+    color: var(--muted);
+  }
+  .toast.news > button {
+    grid-column-start: 2;
+    grid-row-start: 1;
+  }
+  .toasts {
+    pointer-events: none;
+    position: fixed;
+    inset-inline: calc(var(--spacing) * 4);
+    top: auto;
+    z-index: 50;
+    margin-inline: auto;
+    margin-block: 0px;
+    height: auto;
+    width: auto;
+    max-width: var(--container-form);
+    overflow: visible;
+    border-style: var(--tw-border-style);
+    border-width: 0px;
+    background-color: transparent;
+    padding: 0px;
+    color: inherit;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+  .toasts .toast.news:nth-last-child(n + 5 of .toast.news:not([hidden])) {
+    display: none;
+  }
+  .toasts .toast {
+    pointer-events: auto;
+    position: static;
+    margin: 0px;
+    margin-top: calc(var(--spacing) * 2);
+    max-width: none;
+  }
+  .drawer {
+    inset-block: 0px;
+    inset-inline-start: auto;
+    inset-inline-end: calc(var(--spacing) * 0);
+    margin: 0px;
+    height: 100dvh;
+    max-height: none;
+    width: 100%;
+    max-width: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-style: var(--tw-border-style);
+    border-width: 0px;
+    border-color: var(--rule);
+    background-color: var(--bg);
+    padding: 0px;
+    color: var(--ink);
+    --head-inset: env(safe-area-inset-top);
+    scroll-padding-top: 7rem;
+    padding-bottom: env(safe-area-inset-bottom);
+    @media (width >= 40rem) {
+      width: 26rem;
+      border-inline-start-style: var(--tw-border-style);
+      border-inline-start-width: var(--hairline);
+    }
+  }
   dialog.sheet {
     position: fixed;
     inset: auto 0 var(--keyboard-inset, 0px) 0;
@@ -2075,7 +2188,7 @@
     padding-bottom: calc(var(--spacing) * 2);
     padding-left: 1em;
   }
-  dialog.sheet > header {
+  :is(dialog.sheet, .drawer) > header {
     position: sticky;
     top: 0px;
     z-index: 20;
@@ -2087,11 +2200,12 @@
     row-gap: calc(var(--spacing) * 3);
     padding-inline: calc(var(--spacing) * 4);
     padding-block: calc(var(--spacing) * 4);
+    padding-top: max(1rem, var(--head-inset, 0px));
   }
-  dialog.sheet > header:has(~ :not([hidden], section:empty:not([aria-busy="true"]))) {
+  :is(dialog.sheet, .drawer) > header:has(~ :not([hidden], section:empty:not([aria-busy="true"]))) {
     padding-bottom: calc(var(--spacing) * 3);
   }
-  dialog.sheet > header > h2 {
+  :is(dialog.sheet, .drawer) > header > h2 {
     margin: 0px;
     min-width: 0px;
     flex: 1 1 14ch;
@@ -2099,7 +2213,7 @@
     --tw-outline-style: none;
     outline-style: none;
   }
-  dialog.sheet > header > .actions {
+  :is(dialog.sheet, .drawer) > header > .actions {
     max-width: 100%;
     flex: none;
   }
@@ -2118,7 +2232,7 @@
   #kit-confirm-question {
     text-transform: none;
   }
-  dialog.sheet > section {
+  :is(dialog.sheet, .drawer) > section {
     padding-inline: calc(var(--spacing) * 4);
     padding-bottom: calc(var(--spacing) * 4);
     font-size: var(--text-control);

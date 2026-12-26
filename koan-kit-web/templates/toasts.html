@@ -1,0 +1,3 @@
+{#- Where toasts stack, along the page's foot. A log: what is added is read out, and what goes is not. An open drawer makes a
+    popover of it, to raise it, which a page drawn around it leaves so. -#}
+<div class="toasts{{ attrs.classes() }}" role="log" data-preserve-attr="popover"{{ attrs }}>{{ content }}</div>

@@ -195,6 +195,18 @@ impl RowListState {
         first.saturating_sub(lead)..end.saturating_sub(lead)
     }
 
+    /// Whether any of the leading header shows below the bar drawn over the
+    /// list, as of its last layout: what a toolbar repeats of a header, it
+    /// repeats once this is false. A list not yet laid out shows it.
+    pub fn lead_shown(&self) -> bool {
+        let bar = self.0.viewport_bounds().top() + self.5.borrow().covered.0;
+        self.lead() > 0
+            && match self.0.bounds_for_item(0) {
+                Some(header) => header.bottom() > bar,
+                None => self.0.logical_scroll_top().item_ix == 0,
+            }
+    }
+
     /// The row at the top; within the leading header, the first row.
     pub fn top(&self) -> RowOffset {
         let top = self.0.logical_scroll_top();
@@ -551,14 +563,15 @@ mod tests {
 
     impl Render for Page {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div()
-                .size_full()
-                .child(RowList::new(&self.list, |ix, _, _| {
+            div().size_full().child(
+                RowList::new(&self.list, |ix, _, _| {
                     div()
                         .h(px(20.))
                         .child(format!("row {ix}"))
                         .into_any_element()
-                }))
+                })
+                .lead(|_, _| div().h(px(40.)).child("header").into_any_element()),
+            )
         }
     }
 
@@ -588,6 +601,27 @@ mod tests {
         assert_eq!(last.start, 0);
         assert!(last.len() > 1, "a screenful, not one row: {last:?}");
         page.read_with(cx, |p, _| assert_eq!(p.list.shown(), last));
+    }
+
+    /// The header shows until it has scrolled away, and again at the top.
+    #[gpui::test]
+    fn the_header_shows_until_it_scrolls_away(cx: &mut TestAppContext) {
+        let (page, _, ref mut cx) = page(cx);
+        page.read_with(cx, |p, _| assert!(p.list.lead_shown(), "at the top"));
+        let to = |item_ix, offset_in_item, cx: &mut VisualTestContext| {
+            page.update(cx, |p, cx| {
+                p.list.scroll_to(RowOffset {
+                    item_ix,
+                    offset_in_item,
+                });
+                cx.notify();
+            });
+            cx.run_until_parked_with_frame();
+            page.read_with(cx, |p, _| p.list.lead_shown())
+        };
+        assert!(!to(30, px(0.), cx), "scrolled away");
+        assert!(to(0, px(0.), cx), "back at the top");
+        assert!(!to(0, px(1.), cx), "just past it");
     }
 
     /// A move by anything but the wheel is told too: a place restored, a

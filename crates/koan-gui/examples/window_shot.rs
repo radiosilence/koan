@@ -12,6 +12,8 @@
 //! printed. `KOAN_SHOT_WIDTH` draws it that many points wide.
 //! `KOAN_SHOT_LYRICS` shows the lyrics beside the page, at that many points
 //! wide as though dragged there, or at its own width given `default`.
+//! `KOAN_SHOT_KEYS` presses those keys on the page before it is drawn:
+//! `cmd-a` selects every row, `shift-g` scrolls the queue to its end.
 //!
 //! KOAN_CONFIG_DIR=… cargo run -p koan-gui --example window_shot -- target/window.png
 
@@ -85,6 +87,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         theme::init(cx);
         app::install(&engine, cx);
         koan_gui::library::bind_keys(cx);
+        cx.bind_keys(koan_gui::queue::bindings());
+        koan_gui::platform::actions::register(&engine, cx);
     });
 
     let mut shots = Vec::new();
@@ -123,6 +127,15 @@ fn main() -> Result<(), Box<dyn Error>> {
             cx.update_window(window.into(), |_, window, _| window.refresh())?;
         }
         cx.run_until_parked_with_frame();
+        if let Ok(keys) = std::env::var("KOAN_SHOT_KEYS") {
+            cx.simulate_keystrokes(window.into(), &keys);
+            // What the keys moved is told as it is laid out, and drawn next.
+            for _ in 0..3 {
+                cx.advance_clock(Duration::from_millis(1100));
+                cx.update_window(window.into(), |_, window, _| window.refresh())?;
+                cx.run_until_parked_with_frame();
+            }
+        }
         shots.push(koan_kit::rgba(cx.capture_screenshot(window.into())?));
     }
 

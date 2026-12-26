@@ -301,7 +301,7 @@ impl FakeRenderer {
                     "SetNextAVTransportURI" => self.refuses_next.load(Relaxed),
                     "SetAVTransportURI" => self
                         .refuses_uri
-                        .fetch_update(Relaxed, Relaxed, |n| n.checked_sub(1))
+                        .try_update(Relaxed, Relaxed, |n| n.checked_sub(1))
                         .is_ok(),
                     _ => false,
                 };

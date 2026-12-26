@@ -26,6 +26,7 @@ use askama_datastar::Html;
 
 use crate as kit;
 use crate::attrs::render;
+use crate::slot::Wrap as _;
 pub use arrangement::{Arranged, COUNTERPARTS, PAGES};
 use contract::{Api, Ask, Method, Need, Piece};
 use prose::{Is, Prose};
@@ -459,9 +460,13 @@ impl Shell {
                 .body(kit::Link::new("kōan kit", "https://kit.koan.rocks"))
                 .html(),
             confirm: kit::Confirm::new("cancel").html(),
-            flash: kit::Flash::region()
-                .failed("That did not work. Try again.")
-                .unreachable("The storybook's server could not be reached.")
+            flash: kit::Toasts::new()
+                .wrap(
+                    kit::Flash::region()
+                        .failed("That did not work. Try again.")
+                        .unreachable("The storybook's server could not be reached.")
+                        .into(),
+                )
                 .html(),
             navigation: kit::Navigation::new().html(),
             clock: kit::ServerClock(STORY_AT),
@@ -1042,6 +1047,8 @@ mod tests {
                 "Icon",
                 "Navigation",
                 "SkipLink",
+                "Toast",
+                "Toasts",
                 "Wash",
                 "controls in a row",
             ])

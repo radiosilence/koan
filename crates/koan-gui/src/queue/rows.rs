@@ -43,6 +43,22 @@ pub fn longest(items: &[QueueItem]) -> usize {
         .map_or(4, |ms| crate::time::clock(ms).len())
 }
 
+/// How long `items` last together, as a clock; nothing where none of them
+/// states a length.
+pub fn length<'a>(items: impl IntoIterator<Item = &'a QueueItem>) -> Option<String> {
+    let total: u64 = items.into_iter().filter_map(|item| item.duration_ms).sum();
+    (total > 0).then(|| crate::time::clock(total))
+}
+
+/// How many `items` there are and how long they last: "42 tracks · 2:51:07".
+pub fn summary(items: &[QueueItem]) -> String {
+    let count = crate::library::chrome::count(items.len() as u64, "track", "tracks");
+    match length(items) {
+        Some(length) => format!("{count} · {length}"),
+        None => count,
+    }
+}
+
 /// A track's place on its record: its number, or `disc.NN` on a record that
 /// numbers by disc.
 pub fn track_place(item: &QueueItem, by_disc: bool) -> String {
@@ -210,6 +226,17 @@ mod tests {
             item("b2", RunRole::Continues),
             item("b3", RunRole::Continues),
         ]
+    }
+
+    #[test]
+    fn a_length_is_said_where_any_item_states_one() {
+        let mut items = queue();
+        assert_eq!(length(&items), None);
+        assert_eq!(summary(&items), "6 tracks");
+        items[0].duration_ms = Some(3_600_000);
+        items[2].duration_ms = Some(65_000);
+        assert_eq!(length(&items[2..3]).as_deref(), Some("1:05"));
+        assert_eq!(summary(&items), "6 tracks · 1:01:05");
     }
 
     #[test]

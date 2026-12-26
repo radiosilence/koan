@@ -72,10 +72,12 @@ enum Act<'a> {
         url: Text<'a>,
         ask: Option<Ask<'a>>,
     },
-    /// Opens or closes the dialog or menu with this id, with no script.
+    /// Opens or closes the dialog, drawer or menu with this id, with no script.
     Command {
         command: &'static str,
         target: Text<'a>,
+        /// What it opens, as `aria-haspopup` has it, where the platform does not say.
+        popup: Option<&'static str>,
     },
 }
 
@@ -110,6 +112,8 @@ pub struct Button<'a> {
     autofocus: bool,
     icon: Option<Glyph>,
     icon_only: bool,
+    /// How many of what it opens there are, or empty.
+    count: Text<'a>,
     named: Option<(&'static str, Text<'a>)>,
     act: Act<'a>,
     /// A question given before the request it guards.
@@ -143,6 +147,7 @@ impl<'a> Button<'a> {
             autofocus: false,
             icon: None,
             icon_only: false,
+            count: Text::default(),
             named: None,
             act: Act::Nothing,
             pending: None,
@@ -216,6 +221,13 @@ impl<'a> Button<'a> {
     pub fn icon_only(mut self, glyph: Glyph) -> Self {
         self.icon = Some(glyph);
         self.icon_only = true;
+        self
+    }
+
+    /// How many there are of what it leads to, after its label, or on the corner of a glyph alone, whose name then ends
+    /// with it. Empty draws none.
+    pub fn count(mut self, count: impl Into<Text<'a>>) -> Self {
+        self.count = count.into();
         self
     }
 
@@ -393,6 +405,7 @@ impl<'a> Button<'a> {
         self.act = Act::Command {
             command: "show-modal",
             target: id.into(),
+            popup: None,
         };
         self
     }
@@ -407,6 +420,7 @@ impl<'a> Button<'a> {
         self.act = Act::Command {
             command: "close",
             target: id.into(),
+            popup: None,
         };
         self
     }
@@ -421,6 +435,22 @@ impl<'a> Button<'a> {
         self.act = Act::Command {
             command: "toggle-popover",
             target: id.into(),
+            popup: Some("menu"),
+        };
+        self
+    }
+
+    /// Opens the [`Drawer`](crate::Drawer) `id`, and closes it again, through `commandfor`, with no script.
+    ///
+    /// # Panics
+    ///
+    /// When a question was given, which only a post can ask.
+    pub fn opens_drawer(mut self, id: impl Into<Text<'a>>) -> Self {
+        self.refuse_pending("opens a drawer");
+        self.act = Act::Command {
+            command: "toggle-popover",
+            target: id.into(),
+            popup: Some("dialog"),
         };
         self
     }
@@ -676,11 +706,15 @@ impl fmt::Display for Wiring<'_, '_> {
                     button.busy_attributes(f, *busy)?;
                 }
             }
-            Act::Command { command, target } => {
+            Act::Command {
+                command,
+                target,
+                popup,
+            } => {
                 attribute(f, "commandfor", target.as_str())?;
                 write!(f, " command=\"{command}\"")?;
-                if *command == "toggle-popover" {
-                    f.write_str(" aria-haspopup=\"menu\"")?;
+                if let Some(popup) = popup {
+                    write!(f, " aria-haspopup=\"{popup}\"")?;
                 }
             }
             Act::Request {
@@ -746,7 +780,16 @@ impl fmt::Display for Wiring<'_, '_> {
             attribute(f, "value", value.as_str())?;
         }
         if button.icon_only {
-            attribute(f, "aria-label", button.label.as_str())?;
+            match button.count.present() {
+                Some(count) => {
+                    attribute(
+                        f,
+                        "aria-label",
+                        &format!("{}, {count}", button.label.as_str()),
+                    )?;
+                }
+                None => attribute(f, "aria-label", button.label.as_str())?,
+            }
         }
         if let Some((_, pressed)) = button.toggle {
             write!(f, " aria-pressed=\"{pressed}\"")?;
@@ -1086,6 +1129,28 @@ mod tests {
         assert!(
             !button.contains(">more<"),
             "the label is not drawn beside the glyph: {button}"
+        );
+    }
+
+    #[test]
+    fn a_count_is_drawn_and_heard() {
+        let glyph = Button::quiet("<new>").icon_only(icon::BELL).count(3);
+        let button = glyph.to_string();
+        assert!(
+            button.contains("aria-label=\"&#60;new&#62;, 3\""),
+            "{button}"
+        );
+        assert!(
+            button.contains("<small class=\"count\">3</small>"),
+            "{button}"
+        );
+        let none = glyph.count("").to_string();
+        assert!(none.contains("aria-label=\"&#60;new&#62;\""), "{none}");
+        assert!(!none.contains("count"), "{none}");
+        let worded = Button::bordered("messages").count(3).to_string();
+        assert!(
+            worded.contains(">messages<small class=\"count\">3</small>"),
+            "{worded}"
         );
     }
 

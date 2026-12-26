@@ -562,7 +562,7 @@ impl std::fmt::Debug for Session {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")
             .field("renderer", &self.shared.renderer.name)
-            .field("base", &self.base)
+            .field("base", &*self.shared.base.lock())
             .finish()
     }
 }
@@ -714,17 +714,19 @@ impl Shared {
         let mut gap = RETRY_FIRST;
         self.gap.store(true, Ordering::Release);
         loop {
-            match self.snapshot() {
+            let answer = self.snapshot();
+            // Before any other command is let through, which it would undo.
+            if answer.is_ok() && self.stop_owed.swap(false, Ordering::AcqRel) {
+                let id = [("InstanceID", "0")];
+                let _ = self.ask(&self.renderer.av_transport, "Stop", &id);
+                self.epoch.fetch_add(1, Ordering::AcqRel);
+            }
+            match answer {
                 Ok(snapshot)
                     if self.move_reach(Reach::Silent, Reach::Answering)
                         || self.reach() == Reach::Answering =>
                 {
                     log::info!("upnp: {} answers again", self.renderer.name);
-                    if self.stop_owed.swap(false, Ordering::AcqRel) {
-                        let id = [("InstanceID", "0")];
-                        let _ = self.ask(&self.renderer.av_transport, "Stop", &id);
-                        self.epoch.fetch_add(1, Ordering::AcqRel);
-                    }
                     // Its events went nowhere meanwhile, and it may have
                     // dropped the subscriptions for it.
                     let _ = self.renew.try_send(());

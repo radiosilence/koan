@@ -19,7 +19,7 @@ use crate::components::{
     Availability, AvailabilityMark, Button, ButtonKind, Cover, DragChip, EmptyState, INSERTION,
     IconToggle, KoanContextMenu, Menu, MenuEntry, MenuPanel, MenuRow, Page, PageHeader, RowKind,
     RowList, RowListState, RowMetrics, RowOffset, SelectionBar, TableRow, ToolbarButton,
-    ToolbarGroup, ToolbarMenu, ToolbarSelection,
+    ToolbarGroup, ToolbarMenu, ToolbarSelection, ToolbarSummary,
 };
 use crate::covers::{self, CoversHandle};
 use crate::engine::{command, engine};
@@ -147,6 +147,9 @@ pub struct QueueView {
     queue: Entity<Queue>,
     focus: FocusHandle,
     list: RowListState,
+    /// The heading has scrolled away, so the toolbar says what it said. Not
+    /// under touch, whose bar has no room for it.
+    heading_away: bool,
     /// The `Queue::whole` the list was last reset for.
     whole: u64,
     /// Picked queue items. A heading reads as picked when its whole run is.
@@ -294,6 +297,17 @@ impl QueueView {
         list.on_scroll(move |start, _, cx| {
             weak.update(cx, |this, cx| this.keep_top(start, cx)).ok();
         });
+        let weak = cx.weak_entity();
+        list.on_shown(move |_, _, cx| {
+            weak.update(cx, |this, cx| {
+                let away = !cx.global::<crate::theme::KoanTheme>().touch && !this.list.lead_shown();
+                if this.heading_away != away {
+                    this.heading_away = away;
+                    cx.notify();
+                }
+            })
+            .ok();
+        });
         let follow_demo = crate::mobile::handheld()
             .then(|| cx.try_global::<crate::settings::Settings>())
             .flatten()
@@ -311,6 +325,7 @@ impl QueueView {
             queue,
             focus: cx.focus_handle().tab_stop(true),
             list,
+            heading_away: false,
             whole: 0,
             selected: HashSet::new(),
             anchor: None,
@@ -2115,19 +2130,12 @@ impl QueueView {
     /// record it follows, or the queue), how many tracks and how long, and
     /// what can be done to it as a whole.
     fn header(&self, cx: &mut Context<Self>) -> PageHeader {
-        let queue = self.queue.read(cx);
-        let count = queue.items.len() as u64;
-        let total: u64 = queue.items.iter().filter_map(|item| item.duration_ms).sum();
         let title = match &cx.global::<Mirror>().lock.read(cx).0 {
             Some(QueueLock::Playlist { playlist }) => format!("playing {}", playlist.name),
             Some(QueueLock::Album { album }) => format!("playing {}", album.title),
             None => "queue".into(),
         };
-        let mut detail = crate::library::chrome::count(count, "track", "tracks");
-        if total > 0 {
-            detail = format!("{detail} · {}", crate::time::clock(total));
-        }
-        PageHeader::data(title).detail(detail)
+        PageHeader::data(title).detail(rows::summary(&self.queue.read(cx).items))
     }
 
     /// A phone's bar while picking, along the page's foot as the iOS app's:
@@ -2196,7 +2204,8 @@ impl QueueView {
     }
 
     /// The queue's controls in the window's toolbar, the Mac's: while rows
-    /// are picked, how many and what to do with them; then jump to playing,
+    /// are picked, how many, how long and what to do with them, or else what
+    /// the heading says once it has scrolled away; then jump to playing,
     /// the dice, grouping, undo and redo, and the rest under ⋯.
     pub fn controls(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let queue = self.queue.read(cx);
@@ -2229,9 +2238,14 @@ impl QueueView {
         }
         if picked > 0 && !touch {
             let (clear, remove) = (view.clone(), view.clone());
+            let items = self
+                .selected
+                .iter()
+                .filter_map(|id| queue.items.get(*queue.at.get(id)?));
             controls = controls
-                .child(
+                .selection(
                     ToolbarSelection::new(format!("{picked} selected"))
+                        .lasting(rows::length(items))
                         .action("queue-deselect", "clear", move |_, _, cx| {
                             clear.update(cx, |this, cx| {
                                 this.selected.clear();
@@ -2245,6 +2259,10 @@ impl QueueView {
                             })
                         }),
                 )
+                .spacer();
+        } else if count > 0 && self.heading_away {
+            controls = controls
+                .child(ToolbarSummary::new(rows::summary(&queue.items)))
                 .spacer();
         }
         let (jump, regroup) = (view.clone(), view.clone());

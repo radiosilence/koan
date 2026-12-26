@@ -1,4 +1,4 @@
-{#- The region every flash replaces, a live region whatever it holds. A brief one fades; an error, one that stays and
+{#- The region every flash replaces, a live region whatever it holds. A brief one fades, and then takes no room; an error, one that stays and
     one with a link wait to be dismissed, by pressing them or their dismiss button. The page's own script raises one
     with a `kit-flash` event on window, whose detail is set as text: nothing in it is read as markup. A region that hears
     failures raises one itself when a request the person started is answered with an error or its retries are spent,
@@ -21,6 +21,7 @@
     data-on:datastar-fetch__document="(({type, el: from, argsRaw}) => type == 'error' &amp;&amp; argsRaw.status == '401' &amp;&amp; el.dataset.signIn ? location.assign(el.dataset.signIn) : (message => message &amp;&amp; (type == 'datastar-unreached' ? (evt.preventDefault(), evt.defaultPrevented) : !from?.dataset?.reopenUrl) &amp;&amp; (type == 'datastar-said' ? dispatchEvent(new CustomEvent('kit-flash', {detail: {message}})) : el._kitsay(from, message)))(type == 'error' ? argsRaw.text ? !from?.parentElement?.closest('dialog.sheet') &amp;&amp; argsRaw.text : el.dataset.failed : ['retries-failed', 'datastar-unreached'].includes(type) ? el.dataset.unreachable : type == 'datastar-said' &amp;&amp; argsRaw.text))(evt.detail)"></div>
 {% endif -%}
 <div{{ attrs }}{% if !attrs.classes().is_empty() %} class="{{ attrs.classes() }}"{% endif %} role="status"
+  data-on:animationend="evt.target.matches('.brief') &amp;&amp; (evt.target.hidden = true)"
   data-on:kit-flash__window="(d => (el.replaceChildren(Object.assign(document.createElement('p'), {id: 'flash-' + Date.now(), className: d.bad ? 'toast bad' : d.stays || d.href ? 'toast' : 'toast brief', textContent: d.message})), d.bad &amp;&amp; el.firstChild.setAttribute('role', 'alert'), d.href &amp;&amp; el.firstChild.append(' ', Object.assign(document.createElement('a'), {href: d.href, textContent: d.link || d.href})), (d.bad || d.stays || d.href) &amp;&amp; el.firstChild.addEventListener('click', e => e.target.closest('a') || e.currentTarget.remove())))(evt.detail)">
   {%- if let Some(message) = message.present() -%}
     {%- if self.lasting() %}
