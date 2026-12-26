@@ -228,6 +228,7 @@ private fun AheadRow(set: UInt?, onChange: (UInt) -> Unit) {
                 stateDescription = label
             },
             range = 0f..stops.lastIndex.toFloat(),
+            steps = stops.size - 2,
         )
     }
 }

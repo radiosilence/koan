@@ -222,16 +222,33 @@ private fun koanScheme(c: KoanColors, accent: Color, dark: Boolean): ColorScheme
     )
 }
 
-/** `content` as it is drawn on a picture: light ink on a `dark` one, dark ink on a light one, the accent kept. */
+/**
+ * `content` as it is drawn on a picture: light ink on a `dark` one, dark ink on
+ * a light one, the accent kept. Material's scheme goes with it, so a menu or a
+ * dialog opened from there is of one piece.
+ */
 @Composable
 fun KoanOnPicture(dark: Boolean, content: @Composable () -> Unit) {
     val look = LocalKoanLook.current
     val colors = if (dark) KoanColors.Dark else KoanColors.Light
-    CompositionLocalProvider(
-        LocalKoanLook provides look.copy(dark = dark, colors = colors),
-        LocalContentColor provides colors.ink,
-        content = content,
-    )
+    // Provided even where nothing changes, so what `content` remembers outlives a change of picture.
+    val scheme = when {
+        dark == look.dark -> MaterialTheme.colorScheme
+        look.isOn -> koanScheme(colors, look.accent, dark)
+        else -> systemScheme(dark)
+    }
+    MaterialTheme(scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
+        CompositionLocalProvider(
+            LocalKoanLook provides look.copy(
+                dark = dark,
+                colors = colors,
+                accent = if (look.isOn) look.accent else scheme.primary,
+                accentReadsAsText = if (dark == look.dark) look.accentReadsAsText else !look.isOn,
+            ),
+            LocalContentColor provides if (look.isOn) colors.ink else scheme.onBackground,
+            content = content,
+        )
+    }
 }
 
 /**

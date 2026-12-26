@@ -646,10 +646,14 @@ fn found(gathered: Gathered, heading: Option<&str>, of: Option<&str>) -> Found {
 
 fn listed(pictures: Vec<GatheredPicture>) -> impl Iterator<Item = GatheredPicture> {
     let mut seen = HashSet::new();
+    let mut small = HashSet::new();
     pictures
         .into_iter()
         .filter(|p| p.small().starts_with("https://") && p.url.starts_with("https://"))
         .filter(move |p| seen.insert(p.url.clone()))
+        // An id is made from the rendition's address, so two sources of one
+        // rendition would share it.
+        .filter(move |p| small.insert(p.small().to_owned()))
         .take(MAX_PICTURES)
 }
 
@@ -828,6 +832,18 @@ mod tests {
         let known = PICTURES.lock().unwrap();
         assert_eq!(known[&picture.id].large, "https://i/3840px-a.jpg");
         assert_eq!(known[&picture.id].of.as_deref(), Some("low"));
+    }
+
+    #[test]
+    fn sources_of_one_rendition_are_one_picture() {
+        let gathered = Gathered {
+            pictures: vec![
+                at("https://i/a.jpg", Some("https://i/960px-a.jpg")),
+                at("https://i/a.jpg?from=b", Some("https://i/960px-a.jpg")),
+            ],
+            ..Gathered::finished()
+        };
+        assert_eq!(found(gathered, None, None).pictures.len(), 1);
     }
 
     #[test]

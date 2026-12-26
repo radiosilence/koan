@@ -61,16 +61,18 @@ fun outputMessage(wait: OutputWait): String {
 
 /** The server this device cannot use and the output it still waits for, across the top of every page while either holds. */
 @Composable
-fun StandingBanners(onSignIn: () -> Unit) {
+fun StandingBanners(onSignIn: () -> Unit, onServer: () -> Unit) {
     val app = koanApp()
     val connection by app.mirror.connection.collectAsStateWithLifecycle()
     val now by app.mirror.nowPlaying.collectAsStateWithLifecycle()
     val standing = connection?.standing ?: ServerStanding.FINE
     val server = serverMessage(standing, now?.startFailure, ::awaitsServer)?.let { message ->
-        if (standing == ServerStanding.UNREACHABLE) {
-            Standing(message, KoanIcons.offline, KoanTone.Bad, listOf("Work offline" to { app.mirror.launch { setOffline(true) } }))
-        } else {
-            Standing(message, KoanIcons.warning, KoanTone.Bad, listOf("Sign in" to onSignIn))
+        when (standing) {
+            ServerStanding.UNREACHABLE ->
+                Standing(message, KoanIcons.offline, KoanTone.Bad, listOf("Work offline" to { app.mirror.launch { setOffline(true) } }))
+            // Still signed in as far as this device goes, so signing out comes first.
+            ServerStanding.REFUSED -> Standing(message, KoanIcons.warning, KoanTone.Bad, listOf("Server settings" to onServer))
+            else -> Standing(message, KoanIcons.warning, KoanTone.Bad, listOf("Sign in" to onSignIn))
         }
     }
     val output = now?.outputWait?.let { wait ->

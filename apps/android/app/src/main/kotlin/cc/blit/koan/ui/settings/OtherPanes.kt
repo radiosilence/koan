@@ -418,6 +418,7 @@ internal fun WashRow(label: String, unit: String, value: Int, most: Int, step: I
             },
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
             range = 0f..most.toFloat(),
+            steps = most / step - 1,
             low = { KoanText(low, role = KoanType.Fine, tone = KoanTone.Muted) },
             high = { KoanText(high, role = KoanType.Fine, tone = KoanTone.Muted) },
         )

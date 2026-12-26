@@ -199,7 +199,7 @@ fun Controversies(all: List<Controversy>, modifier: Modifier = Modifier) {
                     account.text.replace("\n", "\n\n"),
                     role = KoanType.Meta,
                     tone = KoanTone.Muted,
-                    maxLines = if (whole) Int.MAX_VALUE else 4,
+                    maxLines = if (whole || !long(account)) Int.MAX_VALUE else 4,
                 )
                 KoanButton("From ${account.source}", { uri.openUri(account.url) }, kind = KoanButtonKind.Link)
             }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -166,7 +167,7 @@ fun bannerRoom(width: Dp, height: Dp) = (width * 0.7f).coerceAtMost(height * 0.4
 fun BannerHeader(banner: Banner, picture: Picture, room: Dp, bar: Dp, onOpen: () -> Unit, header: @Composable BoxScope.() -> Unit) {
     val shown by animateFloatAsState(if (banner.across.chosen) 1f else 0f, KoanMotion.settle(), label = "banner")
     KoanOnPicture(if (banner.across.chosen) banner.dark else KoanTheme.look.dark) {
-        val ground = KoanTheme.colors.bg
+        val ground = KoanTheme.metric(KoanTheme.colors.bg, MaterialTheme.colorScheme.background)
         Box(
             Modifier
                 .fillMaxWidth()

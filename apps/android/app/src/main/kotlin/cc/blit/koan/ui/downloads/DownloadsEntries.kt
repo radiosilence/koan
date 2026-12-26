@@ -122,18 +122,25 @@ private fun DownloadsPage() {
     val connection by app.mirror.connection.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val controlled = devices.target != null
-    var cancelled by remember { mutableIntStateOf(0) }
+    var asked by remember { mutableIntStateOf(0) }
+    // Cancelled from the waiting list: hidden until a read leaves them out,
+    // since one taken straight after can still come before the cancel is done.
+    var cancelled by remember { mutableStateOf(emptySet<Long>()) }
     var clearing by remember { mutableStateOf(false) }
     var clearingFinished by remember { mutableStateOf(false) }
     var cancelling by remember { mutableStateOf<DownloadLine?>(null) }
     var uncaching by remember { mutableStateOf<CachedCopies?>(null) }
     // Read again as the transfers move, the queue is edited or another track
     // plays, any of which reorders what waits.
-    val read by produceState<OwedDownloads?>(null, transfers, controlled, queue.version, now?.entry?.queueItemId, cancelled) {
-        value = if (controlled) null else attempt { app.mirror.engine().owedDownloads(WAITING_SHOWN) }.getOrNull() ?: value
+    val read by produceState<OwedDownloads?>(null, transfers, controlled, queue.version, now?.entry?.queueItemId, asked) {
+        val next = if (controlled) null else attempt { app.mirror.engine().owedDownloads(WAITING_SHOWN) }.getOrNull() ?: value
+        if (next != null && next !== value) cancelled = cancelled intersect next.waiting.map { it.transfer.trackId }.toSet()
+        value = next
     }
     val owed = read.takeIf { !controlled }
-    val lines = remember(transfers, owed) { downloadLines(transfers, owed?.waiting.orEmpty()) }
+    val lines = remember(transfers, owed, cancelled) {
+        downloadLines(transfers, owed?.waiting.orEmpty().filter { it.transfer.trackId !in cancelled })
+    }
     val settled = transfers.count { it.state.settled }
     val outOfReach = !controlled && connection?.outOfReach == true
 
@@ -202,9 +209,11 @@ private fun DownloadsPage() {
             dismiss = "Keep",
         ) {
             scope.launch {
-                attempt { app.mirror.engine().cancelDownloads(listOf(line.transfer.trackId)) }
+                val id = line.transfer.trackId
+                if (attempt { app.mirror.engine().cancelDownloads(listOf(id)) }.isFailure) return@launch
+                if (line.waiting) cancelled = cancelled + id
                 // No transfer settles to say a waiting one has gone.
-                cancelled += 1
+                asked += 1
             }
         }
     }

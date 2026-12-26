@@ -391,6 +391,8 @@ fun KoanSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     range: ClosedFloatingPointRange<Float> = 0f..1f,
+    /** The stops between the ends, which accessibility services move it by; 0 for a continuous one. */
+    steps: Int = 0,
     onValueChangeFinished: () -> Unit = {},
     enabled: Boolean = true,
     low: (@Composable () -> Unit)? = null,
@@ -399,7 +401,7 @@ fun KoanSlider(
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(KoanSpace.s), verticalAlignment = Alignment.CenterVertically) {
         ProvideKoanType(KoanType.Fine, KoanTheme.color(KoanTone.Muted)) { low?.invoke() }
         if (KoanTheme.isOn) {
-            KoanTrack(value, onValueChange, Modifier.weight(1f), range, onValueChangeFinished, enabled)
+            KoanTrack(value, onValueChange, Modifier.weight(1f), range, steps, onValueChangeFinished, enabled)
         } else {
             Slider(
                 value = value,
@@ -407,6 +409,7 @@ fun KoanSlider(
                 modifier = Modifier.weight(1f),
                 enabled = enabled,
                 valueRange = range,
+                steps = steps,
                 onValueChangeFinished = onValueChangeFinished,
             )
         }
@@ -420,6 +423,7 @@ private fun KoanTrack(
     onValueChange: (Float) -> Unit,
     modifier: Modifier,
     range: ClosedFloatingPointRange<Float>,
+    steps: Int,
     finished: () -> Unit,
     enabled: Boolean,
 ) {
@@ -437,7 +441,7 @@ private fun KoanTrack(
             .alpha(if (enabled) 1f else 0.4f)
             .onFocusChanged { focused = it.isFocused }
             .semantics {
-                progressBarRangeInfo = ProgressBarRangeInfo(value, range)
+                progressBarRangeInfo = ProgressBarRangeInfo(value, range, steps)
                 if (enabled) {
                     setProgress { target ->
                         change(target.coerceIn(range))

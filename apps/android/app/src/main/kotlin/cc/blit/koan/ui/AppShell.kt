@@ -76,7 +76,7 @@ fun AppShell() {
         startFailure != null -> CouldNotStart(startFailure)
         state.signedIn == null -> Unit
         state.signedIn == false -> SignInPage(account)
-        else -> Signed()
+        else -> Signed(account::signedOut)
     }
     val dsp = dspModel()
     OpenedLinks(account, dsp)
@@ -105,7 +105,7 @@ private fun Notices() {
 }
 
 @Composable
-private fun Signed() {
+private fun Signed(onSignIn: () -> Unit) {
     val root = rememberNavBackStack(Shell)
     val stacks = Tab.all.associateWith { rememberNavBackStack(it) }
     val selected = rememberSaveable { mutableIntStateOf(Tab.all.indexOf(Tab.Library)) }
@@ -119,7 +119,7 @@ private fun Signed() {
                 onBack = { navigator.closeNowPlaying() },
                 entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
                 entryProvider = entryProvider {
-                    entry<Shell> { Tabs(navigator, stacks) }
+                    entry<Shell> { Tabs(navigator, stacks, onSignIn) }
                     nowPlayingEntries()
                 },
             )
@@ -128,7 +128,7 @@ private fun Signed() {
 }
 
 @Composable
-private fun Tabs(navigator: Navigator, stacks: Map<Tab, List<NavKey>>) {
+private fun Tabs(navigator: Navigator, stacks: Map<Tab, List<NavKey>>, onSignIn: () -> Unit) {
     val app = koanApp()
     val current = navigator.tab
     val stack = stacks.getValue(current)
@@ -147,7 +147,8 @@ private fun Tabs(navigator: Navigator, stacks: Map<Tab, List<NavKey>>) {
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             StandingBanners(
-                onSignIn = {
+                onSignIn = onSignIn,
+                onServer = {
                     if (navigator.tab != Tab.Settings) navigator.select(Tab.Settings)
                     navigator.push(SettingsPaneRoute(Pane.Server))
                 },

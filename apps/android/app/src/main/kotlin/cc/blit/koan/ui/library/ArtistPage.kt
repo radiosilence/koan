@@ -1,6 +1,7 @@
 package cc.blit.koan.ui.library
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -44,6 +46,7 @@ import cc.blit.koan.ffi.Placement
 import cc.blit.koan.ffi.ReleaseSection
 import cc.blit.koan.ffi.TrackSet
 import cc.blit.koan.ffi.releaseSectionTitle
+import cc.blit.koan.ui.Read
 import cc.blit.koan.ui.StaleNotice
 import cc.blit.koan.ui.koanApp
 import cc.blit.koan.ui.navigation.LocalNavigator
@@ -60,7 +63,6 @@ import cc.blit.koan.ui.theme.KoanTone
 import cc.blit.koan.ui.theme.KoanType
 import cc.blit.koan.ui.theme.KoanUnavailable
 import cc.blit.koan.ui.theme.LocalKoanTokens
-import cc.blit.koan.ui.theme.koanSurface
 import cc.blit.koan.ui.value
 
 /**
@@ -87,14 +89,16 @@ fun ArtistPage(artistId: Long) {
     // The name moves into the bar once the header has scrolled away.
     val scrolled by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 || list.firstVisibleItemIndex > 0 } }
     val pictures = about.found?.pictures.orEmpty()
+    // A notice over the page takes the picture's place under the bar.
+    val stale = (read as? Read.Done)?.stale != null
     val banner = rememberBanner(pictures)
+    val under = banner.takeIf { !stale }
     var viewing by remember { mutableStateOf<Int?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val room = bannerRoom(maxWidth, maxHeight)
-        Column {
-            // Under the bar where a picture heads the page, which the bar is then clear over.
+        Column(Modifier.padding(top = if (under == null) BarHeight else 0.dp)) {
             read.StaleNotice("this artist", model.record::retry)
-            Box(Modifier.weight(1f).padding(top = if (banner == null) BarHeight else 0.dp)) {
+            Box(Modifier.weight(1f)) {
                 if (held == null) {
                     read.shown("this artist", model.record::retry)
                     return@Box
@@ -173,9 +177,9 @@ fun ArtistPage(artistId: Long) {
             }
         }
         when {
-            banner == null -> bar()
-            scrolled -> Box(Modifier.koanSurface()) { bar() }
-            else -> KoanOnPicture(if (banner.across.chosen) banner.dark else KoanTheme.look.dark) { bar() }
+            under == null -> bar()
+            scrolled -> Box(Modifier.background(KoanTheme.metric(KoanTheme.colors.bg, MaterialTheme.colorScheme.background))) { bar() }
+            else -> KoanOnPicture(if (under.across.chosen) under.dark else KoanTheme.look.dark) { bar() }
         }
     }
     viewing?.let { at ->
