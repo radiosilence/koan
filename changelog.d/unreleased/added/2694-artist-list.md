@@ -1,0 +1,1 @@
+- **An artist's records as a list, and cut titles in full.** The desktop app's artist page has the album browser's button for tiles or a list, with its headings kept in either view. Resting the pointer on an album title too long for its tile shows the whole title, which tells apart records whose names start alike.
