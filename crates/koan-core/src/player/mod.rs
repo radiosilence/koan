@@ -9271,6 +9271,9 @@ mod tests {
         fn activate(&self, sample_rate: f64) -> Option<f64> {
             Some(self.follow(sample_rate))
         }
+        fn activate_silent(&self) -> bool {
+            true
+        }
         fn follow(&self, sample_rate: f64) -> f64 {
             if sample_rate == 44100.0 {
                 44100.0

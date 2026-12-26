@@ -1,0 +1,1 @@
+- **An iPhone goes on playing to an amplifier with its screen locked.** iOS suspended the app soon after the lock, and the music stopped with it, since the app serves the files and hands over each track. The app now keeps running while a UPnP renderer plays, through calls and other apps' sound, and is suspended as before once paused or on another output.
