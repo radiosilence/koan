@@ -41,7 +41,7 @@ impl Output {
     /// What to say is wrong with it, if anything is.
     pub fn trouble(&self) -> Option<String> {
         if self.kept_off {
-            return Some("macOS isn't letting kōan on the local network".into());
+            return Some("macOS is keeping kōan from it".into());
         }
         self.problem.clone()
     }

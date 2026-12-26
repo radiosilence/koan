@@ -331,7 +331,7 @@ pub fn offer_reopen(cx: &mut App) {
     let name = app.product.name;
     let Some(main) = (app.window)(cx) else {
         (app.notice)(
-            format!("Another copy of {name} was installed over this one: restart it to finish"),
+            format!("Restart {name}: another copy was installed over this one"),
             cx,
         );
         return;
@@ -347,10 +347,8 @@ pub fn offer_reopen(cx: &mut App) {
         ],
         note: None,
     };
-    main.update(cx, |_, window, cx| {
-        ask::confirm(confirm, window, cx, restart)
-    })
-    .ok();
+    main.update(cx, |_, window, cx| ask::offer(confirm, window, cx, restart))
+        .ok();
 }
 
 /// Stops a check or a fetch running and forgets a version staged. Whether one
@@ -816,10 +814,8 @@ fn offer_restart(version: &str, cx: &mut App) {
         lines: vec![format!("{name} quits and opens again as {version}.").into()],
         note: Some(format!("Otherwise it is installed when {name} next quits.").into()),
     };
-    main.update(cx, |_, window, cx| {
-        ask::confirm(confirm, window, cx, restart)
-    })
-    .ok();
+    main.update(cx, |_, window, cx| ask::offer(confirm, window, cx, restart))
+        .ok();
 }
 
 /// A version this install cannot take itself, said once: how it is updated,

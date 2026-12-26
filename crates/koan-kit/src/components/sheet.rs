@@ -588,7 +588,7 @@ pub struct Asking {
     /// stood.
     leaving_sheet: Option<(AnyView, Fading)>,
     leaving_ask: Option<(Ask, Fading)>,
-    /// News told while a question was open, shown in turn as each is put
+    /// News told and questions offered while a question was open, shown in turn as each is put
     /// away rather than over what the person was answering.
     told: std::collections::VecDeque<Ask>,
 }
@@ -820,6 +820,36 @@ pub fn confirm(c: Confirm, window: &mut Window, cx: &mut App, run: impl Fn(&mut 
         },
         cx,
     );
+}
+
+/// As `confirm`, for a question nobody asked for, raised by something that
+/// happened: one already open keeps the window and the keyboard, and this
+/// waits its turn. Dropped if the same question is open or waiting.
+pub fn offer(c: Confirm, window: &mut Window, cx: &mut App, run: impl Fn(&mut App) + 'static) {
+    let host = asking(cx);
+    let a = host.read(cx);
+    if a.ask.iter().chain(&a.told).any(|ask| ask.title == c.title) {
+        return;
+    }
+    if a.ask.is_none() {
+        return confirm(c, window, cx, run);
+    }
+    let lines = c.lines;
+    let waiting = Ask {
+        title: c.title,
+        verb: c.verb,
+        destructive: c.destructive,
+        cancel: true,
+        preview: Rc::new(move |_| lines.clone()),
+        note: c.note,
+        name: None,
+        ready: Rc::new(|| true),
+        run: Rc::new(move |_, cx| run(cx)),
+        focus: Some(cx.focus_handle()),
+        before: None,
+        _enter: None,
+    };
+    host.update(cx, |a, _| a.told.push_back(waiting));
 }
 
 /// Says why something asked for could not be done, over the window, until
@@ -1587,6 +1617,36 @@ mod tests {
         redraw(cx);
         let now = labels(cx);
         assert!(now.iter().any(|l| l == "ok"), "{now:?}");
+    }
+
+    /// A question nobody asked for waits for the one open, and is put once
+    /// however often it is raised meanwhile.
+    #[gpui::test]
+    fn an_offer_waits_for_the_question_open(cx: &mut TestAppContext) {
+        use crate::components::testing::stage;
+
+        let question = |title: &str| Confirm {
+            title: title.to_owned().into(),
+            verb: "go".into(),
+            destructive: false,
+            lines: vec![],
+            note: None,
+        };
+        let (_, ref mut cx) = stage(cx, |_, _| vec![]);
+        cx.update(|window, cx| {
+            confirm(question("asked"), window, cx, |_| {});
+            offer(question("raised"), window, cx, |_| {});
+            offer(question("raised"), window, cx, |_| {});
+            let open = |cx: &mut App| {
+                let host = asking(cx);
+                host.read(cx).ask.as_ref().map(|ask| ask.title.to_string())
+            };
+            assert_eq!(open(cx).as_deref(), Some("asked"));
+            dismiss(window, cx);
+            assert_eq!(open(cx).as_deref(), Some("raised"));
+            dismiss(window, cx);
+            assert_eq!(open(cx), None);
+        });
     }
 
     struct Both {

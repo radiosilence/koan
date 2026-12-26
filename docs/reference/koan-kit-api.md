@@ -10905,6 +10905,21 @@ pub fn confirm(
 )
 ```
 
+#### `offer`
+
+*function* · As `confirm`, for a question nobody asked for, raised by something that
+happened: one already open keeps the window and the keyboard, and this
+waits its turn. Dropped if the same question is open or waiting.
+
+```rust
+pub fn offer(
+    c: Confirm,
+    window: &mut Window,
+    cx: &mut App,
+    run: impl Fn(&mut App) + 'static,
+)
+```
+
 #### `tell`
 
 *function* · Says why something asked for could not be done, over the window, until

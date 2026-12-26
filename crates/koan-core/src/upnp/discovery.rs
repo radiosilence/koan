@@ -145,27 +145,40 @@ pub fn local_network_blocked() -> bool {
     BLOCKED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Whether that is a change.
-pub(crate) fn set_blocked(blocked: bool) -> bool {
-    let changed = BLOCKED.swap(blocked, std::sync::atomic::Ordering::Relaxed) != blocked;
-    if changed {
-        crate::signal::engine_changed().bump();
+/// Allowed again, the sessions kept through the refusal are tried.
+pub(crate) fn set_blocked(blocked: bool) {
+    if BLOCKED.swap(blocked, std::sync::atomic::Ordering::Relaxed) == blocked {
+        return;
     }
-    changed
+    crate::signal::engine_changed().bump();
+    if !blocked {
+        super::session::check_open();
+    }
+}
+
+/// What a search says of macOS: `None` when it could not be sent for any
+/// other reason, such as no network, which says nothing either way.
+fn heed(sent: Sent) -> Option<bool> {
+    let refused = match sent {
+        Sent::Yes => false,
+        Sent::Refused => true,
+        Sent::No => return None,
+    };
+    set_blocked(refused);
+    Some(refused)
 }
 
 /// Whether macOS keeps this app off the local network, found by sending a
 /// search now. A connection to a renderer that is switched off can fail with
 /// the same error as one macOS refuses; multicast fails so only when refused.
+/// `None` when there is no telling.
 #[cfg(not(test))]
-pub(crate) fn refused_now() -> bool {
+pub(crate) fn refused_now() -> Option<bool> {
     if !cfg!(target_os = "macos") {
-        return false;
+        return Some(false);
     }
     let network = NETWORK.lock().clone();
-    let refused = send_search(&interfaces(network.as_deref())) == Sent::Refused;
-    set_blocked(refused);
-    refused
+    heed(send_search(&interfaces(network.as_deref())))
 }
 
 /// When `search` last ran.
@@ -481,11 +494,7 @@ pub fn search() {
         renderers().len()
     );
     ask_known();
-    let refused = send_search(&interfaces) == Sent::Refused;
-    if set_blocked(refused) && !refused {
-        // Allowed again: a session kept through the refusal goes on.
-        super::session::check_open();
-    }
+    heed(send_search(&interfaces));
     let repeats = thread::Builder::new()
         .name("koan-ssdp-repeat".into())
         .spawn(move || {

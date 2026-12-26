@@ -441,6 +441,13 @@ impl Session {
 
     /// `kept_off`, found out now if the renderer is not answering.
     pub(crate) fn refused(&self) -> bool {
+        // Without a volume to read, opening the session asked it nothing
+        // that says whether it answers.
+        if self.shared.renderer.rendering_control.is_none() {
+            let id = [("InstanceID", "0")];
+            let service = &self.shared.renderer.av_transport;
+            let _ = self.shared.ask(service, "GetTransportInfo", &id);
+        }
         !self.answers() && self.shared.refused()
     }
 
@@ -460,8 +467,15 @@ impl Session {
     /// As `cut_off`, with macOS the one refusing.
     #[cfg(test)]
     pub(crate) fn keep_off(&self, off: bool) {
-        self.shared.refusing.store(off, Ordering::Release);
+        self.let_back(!off);
         self.cut_off(off);
+    }
+
+    /// macOS allows the app again, or not, whether or not the renderer can
+    /// be reached.
+    #[cfg(test)]
+    pub(crate) fn let_back(&self, back: bool) {
+        self.shared.refusing.store(!back, Ordering::Release);
     }
 
     /// The switch `cut_off` works, which outlasts the session.
@@ -699,12 +713,13 @@ impl Shared {
         }
     }
 
-    /// Whether macOS is what keeps the renderer out of reach, asked now.
+    /// Whether macOS is what keeps the renderer out of reach, asked now; as
+    /// last found where there is no telling, as with no network.
     fn refused(&self) -> bool {
         #[cfg(test)]
         return self.refusing.load(Ordering::Acquire);
         #[cfg(not(test))]
-        super::discovery::refused_now()
+        super::discovery::refused_now().unwrap_or_else(|| self.kept_off.load(Ordering::Acquire))
     }
 
     fn set_kept_off(&self, off: bool) {
@@ -774,10 +789,11 @@ impl Shared {
     /// and say what it answered; `None` once it is given up on or the session
     /// is over. A stop it is owed is sent first, and outlasts the session.
     /// With macOS the one refusing it is not given up on: after `PATIENCE` it
-    /// is tried once for each `look`.
+    /// is tried once for each `look`, and for `PATIENCE` again once macOS lets
+    /// the app back.
     fn win_back(&self, look: &Receiver<()>, stop: &Receiver<()>) -> Option<Snapshot> {
         self.set_kept_off(self.refused());
-        let since = Instant::now();
+        let mut since = Instant::now();
         let mut gap = RETRY_FIRST;
         self.gap.store(true, Ordering::Release);
         loop {
@@ -805,17 +821,23 @@ impl Shared {
                 _ => {}
             }
             if since.elapsed() >= PATIENCE {
-                let refused = !self.closed.load(Ordering::Acquire) && self.refused();
+                let was = self.kept_off.load(Ordering::Acquire);
+                let closed = self.closed.load(Ordering::Acquire);
+                let refused = !closed && self.refused();
                 self.set_kept_off(refused);
-                if !refused {
+                if refused {
+                    crossbeam_channel::select! {
+                        recv(look) -> _ => {}
+                        recv(stop) -> _ => {}
+                    }
+                    continue;
+                }
+                if closed || !was {
                     self.lost();
                     return None;
                 }
-                crossbeam_channel::select! {
-                    recv(look) -> _ => {}
-                    recv(stop) -> _ => {}
-                }
-                continue;
+                since = Instant::now();
+                gap = RETRY_FIRST;
             }
             if self.closed.load(Ordering::Acquire) {
                 if !self.stop_owed.load(Ordering::Acquire) {

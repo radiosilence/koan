@@ -88,7 +88,7 @@ pub fn follow_network(cx: &mut App) {
         if update::replaced(cx) {
             update::offer_reopen(cx);
         } else {
-            let text = "macOS isn't letting kōan control the speaker it plays to";
+            let text = "Speaker cut off by macOS: see the output menu";
             crate::notice::show(text.to_owned(), Tone::Bad, cx);
         }
     })
