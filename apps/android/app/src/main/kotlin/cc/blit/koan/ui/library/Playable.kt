@@ -1,7 +1,5 @@
 package cc.blit.koan.ui.library
 
-import cc.blit.koan.ui.downloads.SaveChoices
-import cc.blit.koan.ui.downloads.saved
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
@@ -17,6 +15,10 @@ import cc.blit.koan.ffi.KoanEngine
 import cc.blit.koan.ffi.Placement
 import cc.blit.koan.ffi.Track
 import cc.blit.koan.ffi.TrackSet
+import cc.blit.koan.ui.downloads.CachedCopies
+import cc.blit.koan.ui.downloads.RemoveCachedDialog
+import cc.blit.koan.ui.downloads.SaveChoices
+import cc.blit.koan.ui.downloads.saved
 import cc.blit.koan.ui.koanApp
 import cc.blit.koan.ui.navigation.LocalNavigator
 import cc.blit.koan.ui.navigation.Navigator
@@ -89,6 +91,10 @@ fun PlayableMenu(playable: Playable, expanded: Boolean, more: @Composable Column
     }
     var adding by remember { mutableStateOf(false) }
     if (adding) AddToPlaylistSheet(listOf(playable.source)) { adding = false }
+    var removing by remember { mutableStateOf(false) }
+    if (removing) {
+        RemoveCachedDialog(CachedCopies(playable.name, playable is Playable.OfTrack) { playable.trackIds(this) }) { removing = false }
+    }
     Box {
         KoanMenu(expanded = expanded, onDismissRequest = onDismiss) {
             KoanMenuItem("Play", KoanIcons.play) { onDismiss(); app.play(playable) }
@@ -126,7 +132,7 @@ fun PlayableMenu(playable: Playable, expanded: Boolean, more: @Composable Column
             if (choices.save) KoanMenuItem(if (single) "Offline" else "Offline All", KoanIcons.saved) { act { ids -> downloadToCache(ids) } }
             if (choices.unsave) KoanMenuItem("Unoffline", KoanIcons.savedPending) { act { ids -> unpinDownloads(ids) } }
             if (!single || (playable as Playable.OfTrack).track.onDisk) {
-                KoanMenuItem(if (single) "Remove Cached File" else "Remove Cached Files", KoanIcons.clear) { act { ids -> clearDownloads(ids) } }
+                KoanMenuItem(if (single) "Remove Cached File…" else "Remove Cached Files…", KoanIcons.clear) { onDismiss(); removing = true }
             }
             val albumId = when (playable) {
                 is Playable.OfTrack -> playable.track.albumId
@@ -173,8 +179,8 @@ fun GoToArtists(credit: List<CreditPart>, id: Long?, onDismiss: () -> Unit) {
     }
 }
 
-/** Play `trackIds` from `index`, then show the queue, as a list gathered from all over does. */
-fun KoanApp.playFrom(trackIds: List<Long>, index: Int, nav: Navigator) {
-    player.playTracks(trackIds, index)
+/** Play `tracks` from `index`, then show the queue, as a list gathered from all over does. */
+fun KoanApp.playFrom(tracks: List<Track>, index: Int, nav: Navigator) {
+    player.playList(tracks, index)
     nav.select(Tab.Queue)
 }

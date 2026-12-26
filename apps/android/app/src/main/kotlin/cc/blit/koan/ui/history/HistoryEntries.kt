@@ -208,7 +208,7 @@ private fun HistoryRow(entry: PlayHistoryEntry, times: PlayClock, selection: Sel
                     Named(elsewhere),
                 ),
                 linked = !selection.active,
-                onClick = { if (!selection.take(entry)) app.player.playTracks(listOf(track.id)) },
+                onClick = { if (!selection.take(entry)) app.player.playList(listOf(track), 0) },
                 onLongClick = if (selection.active) null else ({ menu = true }),
                 leading = {
                     if (selection.active) Tick(selection.contains(entry))

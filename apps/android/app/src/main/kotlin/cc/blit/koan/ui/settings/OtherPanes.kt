@@ -35,7 +35,9 @@ import cc.blit.koan.engine.attempt
 import cc.blit.koan.engine.describe
 import cc.blit.koan.ffi.Assistants
 import cc.blit.koan.ffi.KoanException
+import cc.blit.koan.ffi.Metamuse
 import cc.blit.koan.playback.BitPerfectHost
+import cc.blit.koan.ui.Read
 import cc.blit.koan.ui.koanApp
 import cc.blit.koan.ui.theme.Graphics
 import cc.blit.koan.ui.theme.KoanButton
@@ -49,9 +51,10 @@ import cc.blit.koan.ui.theme.KoanSpace
 import cc.blit.koan.ui.theme.KoanText
 import cc.blit.koan.ui.theme.KoanTone
 import cc.blit.koan.ui.theme.KoanType
+import cc.blit.koan.ui.value
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /** How music sounds: fades and ReplayGain. The route is the phone's to choose. */
 @Composable
@@ -134,6 +137,10 @@ fun IntegrationsPane(model: SettingsModel) {
     val connection by app.mirror.connection.collectAsStateWithLifecycle()
     val uri = LocalUriHandler.current
     var token by rememberSaveable { mutableStateOf("") }
+    var metamuseUrl by rememberSaveable { mutableStateOf("") }
+    var metamuseKey by rememberSaveable { mutableStateOf("") }
+    // Whose it is moves with the account and with what the server offers.
+    LaunchedEffect(connection.offers(METAMUSE), state.settings?.remoteUrl, state.settings?.remoteUsername) { model.loadMetamuse() }
     val offered = connection?.scrobbling == true
     LaunchedEffect(offered) { if (offered) model.loadScrobbling() }
     val busy = SettingsModel.SCROBBLING in state.running
@@ -147,59 +154,139 @@ fun IntegrationsPane(model: SettingsModel) {
 
     SettingsPage(Pane.Integrations.title, state) {
         assistants?.let { assistantsSection(it, uri::openUri) }
-        if (!offered) return@SettingsPage
-        header("Scrobbling")
-        when (val scrobbling = state.scrobbling) {
-            Scrobbling.Checking -> line("Checking…", KoanTone.Muted)
-            Scrobbling.Unknown -> item { ButtonRow { KoanButton("Try again", model::loadScrobbling, kind = KoanButtonKind.Bordered) } }
-            is Scrobbling.Known -> {
-                val c = scrobbling.connection
-                if (c != null) {
-                    line("Scrobbling to ListenBrainz as ${c.account}")
-                    val refused = c.error
-                    if (refused != null) {
-                        line(refused, KoanTone.Bad)
-                        line("Disconnect, then connect again with a current token. Plays recorded meanwhile are kept and sent.", KoanTone.Muted)
-                    } else if (c.pending > 0) {
-                        line("${c.pending} ${if (c.pending == 1L) "play" else "plays"} waiting to be sent", KoanTone.Muted)
-                    }
-                    item {
-                        ButtonRow {
-                            KoanButton("Disconnect", model::disconnectScrobbling, kind = KoanButtonKind.Bordered, enabled = !busy, destructive = true)
+        if (offered) {
+            header("Scrobbling")
+            when (val scrobbling = state.scrobbling) {
+                Scrobbling.Checking -> line("Checking…", KoanTone.Muted)
+                Scrobbling.Unknown -> item { ButtonRow { KoanButton("Try again", model::loadScrobbling, kind = KoanButtonKind.Bordered) } }
+                is Scrobbling.Known -> {
+                    val c = scrobbling.connection
+                    if (c != null) {
+                        line("Scrobbling to ListenBrainz as ${c.account}")
+                        val refused = c.error
+                        if (refused != null) {
+                            line(refused, KoanTone.Bad)
+                            line("Disconnect, then connect again with a current token. Plays recorded meanwhile are kept and sent.", KoanTone.Muted)
+                        } else if (c.pending > 0) {
+                            line("${c.pending} ${if (c.pending == 1L) "play" else "plays"} waiting to be sent", KoanTone.Muted)
                         }
-                    }
-                } else {
-                    item {
-                        KoanFormRow("User token", inset) {
-                            KoanField(
-                                token,
-                                { token = it },
-                                Modifier.fillMaxWidth(),
-                                placeholder = "ListenBrainz user token",
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Password,
-                                    autoCorrectEnabled = false,
-                                    imeAction = ImeAction.Done,
-                                ),
-                                keyboardActions = KeyboardActions(onDone = { connect() }),
-                                visualTransformation = PasswordVisualTransformation(),
-                            )
+                        item {
+                            ButtonRow {
+                                KoanButton("Disconnect", model::disconnectScrobbling, kind = KoanButtonKind.Bordered, enabled = !busy, destructive = true)
+                            }
                         }
-                    }
-                    item {
-                        ButtonRow {
-                            KoanButton("Find your token", { uri.openUri("https://listenbrainz.org/settings/") }, kind = KoanButtonKind.Link)
-                            KoanButton("Connect", connect, kind = KoanButtonKind.Bordered, enabled = !busy && token.isNotBlank())
+                    } else {
+                        item {
+                            KoanFormRow("User token", inset) {
+                                KoanField(
+                                    token,
+                                    { token = it },
+                                    Modifier.fillMaxWidth(),
+                                    placeholder = "ListenBrainz user token",
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Password,
+                                        autoCorrectEnabled = false,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(onDone = { connect() }),
+                                    visualTransformation = PasswordVisualTransformation(),
+                                )
+                            }
+                        }
+                        item {
+                            ButtonRow {
+                                KoanButton("Find your token", { uri.openUri("https://listenbrainz.org/settings/") }, kind = KoanButtonKind.Link)
+                                KoanButton("Connect", connect, kind = KoanButtonKind.Bordered, enabled = !busy && token.isNotBlank())
+                            }
                         }
                     }
                 }
             }
+            footer(
+                "The server sends what you play to ListenBrainz, from every app signed in as you, your history included " +
+                    "when you connect. The token is kept on the server.",
+            )
         }
-        footer(
-            "The server sends what you play to ListenBrainz, from every app signed in as you, your history included " +
-                "when you connect. The token is kept on the server.",
-        )
+        metamuseSection(
+            state.metamuse,
+            busy = SettingsModel.METAMUSE in state.running,
+            url = metamuseUrl,
+            onUrl = { metamuseUrl = it },
+            key = metamuseKey,
+            onKey = { metamuseKey = it },
+            onRetry = model::loadMetamuse,
+        ) { url, key ->
+            model.setMetamuse(url, key) {
+                metamuseUrl = ""
+                metamuseKey = ""
+            }
+        }
     }
+}
+
+/**
+ * The metamuse service what is written about artists and records comes from:
+ * the server's, where it keeps one for its devices, else this device's own.
+ */
+private fun LazyListScope.metamuseSection(
+    held: Read<Metamuse>,
+    busy: Boolean,
+    url: String,
+    onUrl: (String) -> Unit,
+    key: String,
+    onKey: (String) -> Unit,
+    onRetry: () -> Unit,
+    onSet: (url: String, key: String) -> Unit,
+) {
+    header("Metamuse")
+    val metamuse = held.value
+    when {
+        held is Read.Failed -> item { ButtonRow { KoanButton("Try again", onRetry, kind = KoanButtonKind.Bordered) } }
+        metamuse == null -> line("Checking…", KoanTone.Muted)
+        metamuse.connected -> {
+            line(metamuse.url.ifEmpty { "Connected" })
+            if (metamuse.mayChange) {
+                item { ButtonRow { KoanButton("Disconnect", { onSet("", "") }, kind = KoanButtonKind.Bordered, enabled = !busy, destructive = true) } }
+            }
+        }
+        metamuse.mayChange -> {
+            val connect = { if (!busy && url.isNotBlank()) onSet(url.trim(), key.trim()) }
+            item {
+                KoanFormRow("Address", inset) {
+                    KoanField(
+                        url,
+                        onUrl,
+                        Modifier.fillMaxWidth(),
+                        placeholder = "https://",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next),
+                    )
+                }
+            }
+            item {
+                KoanFormRow("Key", inset) {
+                    KoanField(
+                        key,
+                        onKey,
+                        Modifier.fillMaxWidth(),
+                        placeholder = "If it asks for one",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { connect() }),
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                }
+            }
+            item { ButtonRow { KoanButton("Connect", connect, kind = KoanButtonKind.Bordered, enabled = !busy && url.isNotBlank()) } }
+        }
+        else -> line("Not connected. An admin of your server can connect it.", KoanTone.Muted)
+    }
+    footer(
+        "What is written about artists and records, and their pictures, come from a metamuse service. Without one, kōan looks " +
+            "nothing up about them. " + if (metamuse?.onServer == true) {
+            "It is kept on your server, which asks for every device signed in to it, so the address is one the server can reach."
+        } else {
+            "It is kept on this device."
+        },
+    )
 }
 
 /**
@@ -265,12 +352,31 @@ fun AppearancePane(model: SettingsModel) {
         footer("kōan is the site's look; System, the platform's own. Show icons puts icons beside the labels in the tabs and the buttons.")
         header("Colour")
         item { SwitchRow("Colours from the record", a.recordColours) { on -> mirror.setAppearance { setRecordColours(on) } } }
-        if (a.koan && a.recordColours) item { WashTintRow(a.washTint.toInt()) { percent -> mirror.setAppearance { setWashTint(percent.toUByte()) } } }
+        if (a.koan && a.recordColours) {
+            item {
+                WashRow("Theme tint", "%", a.washTint.toInt(), 100, 5, "full colour", "held") { percent ->
+                    mirror.setAppearance { setWashTint(percent.toUByte()) }
+                }
+            }
+            if (graphics.drifts) {
+                item {
+                    WashRow("Drift", "%", a.washDrift.toInt(), 200, 10, "still", "twice as fast") { percent ->
+                        mirror.setAppearance { setWashDrift(percent.toUShort()) }
+                    }
+                }
+                item {
+                    WashRow("Turn", "°", a.washTurn.toInt(), 10, 1, "none", "10°") { degrees ->
+                        mirror.setAppearance { setWashTurn(degrees.toUByte()) }
+                    }
+                }
+            }
+        }
         footer(
             "The record playing colours the accent on selection and progress. Off, the accent is kōan's mint, in either theme." +
                 if (a.koan && a.recordColours) {
                     " Theme tint is how far the wash is darkened in dark mode, or lightened in light, so text over it keeps " +
-                        "its contrast: at 0 the sleeve keeps its own colours."
+                        "its contrast: at 0 the sleeve keeps its own colours. Drift is how fast it moves while the music plays, and Turn " +
+                        "how far it turns as it does."
                 } else {
                     ""
                 },
@@ -293,27 +399,27 @@ fun AppearancePane(model: SettingsModel) {
 }
 
 /**
- * "Theme tint", saved when the drag ends: one bake and one write per drag. The
- * dragged value stands until the saved one comes back from the engine, so the
- * thumb does not jump back to the old value in between.
+ * One of the wash's settings, saved when the drag ends: one bake and one write
+ * per drag. The dragged value stands until the saved one comes back from the
+ * engine, so the thumb does not jump back to the old value in between.
  */
 @Composable
-private fun WashTintRow(tint: Int, onChange: (Int) -> Unit) {
+internal fun WashRow(label: String, unit: String, value: Int, most: Int, step: Int, low: String, high: String, onChange: (Int) -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(tint) { dragging = null }
-    val shown = (dragging ?: tint.toFloat()).roundToInt()
+    LaunchedEffect(value) { dragging = null }
+    val shown = (dragging ?: value.toFloat()).roundToInt()
     Column(inset.padding(vertical = KoanSpace.s)) {
-        KoanText("Theme tint $shown%", appText = true)
+        KoanText("$label $shown$unit", appText = true)
         KoanSlider(
-            value = dragging ?: tint.toFloat(),
-            onValueChange = { dragging = (it / 5).roundToInt() * 5f },
+            value = dragging ?: value.toFloat(),
+            onValueChange = { dragging = (it / step).roundToInt() * step.toFloat() },
             onValueChangeFinished = {
-                dragging?.let { if (it.roundToInt() == tint) dragging = null else onChange(it.roundToInt()) }
+                dragging?.let { if (it.roundToInt() == value) dragging = null else onChange(it.roundToInt()) }
             },
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Theme tint" },
-            range = 0f..100f,
-            low = { KoanText("full colour", role = KoanType.Fine, tone = KoanTone.Muted) },
-            high = { KoanText("held", role = KoanType.Fine, tone = KoanTone.Muted) },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+            range = 0f..most.toFloat(),
+            low = { KoanText(low, role = KoanType.Fine, tone = KoanTone.Muted) },
+            high = { KoanText(high, role = KoanType.Fine, tone = KoanTone.Muted) },
         )
     }
 }

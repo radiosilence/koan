@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,6 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,23 +31,24 @@ import cc.blit.koan.ffi.ConnectionInfo
 import cc.blit.koan.ffi.SyncPhase
 import cc.blit.koan.ffi.SyncProgress
 import cc.blit.koan.ffi.sizeInBytes
+import cc.blit.koan.ui.downloads.UsageBar
+import cc.blit.koan.ui.downloads.cacheUsage
 import cc.blit.koan.ui.koanApp
 import cc.blit.koan.ui.playlists.ConfirmDialog
 import cc.blit.koan.ui.theme.KoanButton
 import cc.blit.koan.ui.theme.KoanButtonKind
 import cc.blit.koan.ui.theme.KoanField
 import cc.blit.koan.ui.theme.KoanFormRow
+import cc.blit.koan.ui.theme.KoanIcon
 import cc.blit.koan.ui.theme.KoanIcons
+import cc.blit.koan.ui.theme.KoanSlider
 import cc.blit.koan.ui.theme.KoanSpace
 import cc.blit.koan.ui.theme.KoanText
+import cc.blit.koan.ui.theme.KoanTheme
 import cc.blit.koan.ui.theme.KoanTone
 import cc.blit.koan.ui.theme.KoanType
-import androidx.compose.foundation.layout.padding
-import cc.blit.koan.ui.downloads.UsageBar
-import cc.blit.koan.ui.downloads.cacheUsage
-import cc.blit.koan.ui.theme.KoanIcon
-import cc.blit.koan.ui.theme.KoanTheme
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** The server signed in to, syncing it, signing out, and what it offers. */
 @Composable
@@ -188,6 +193,45 @@ private fun LazyListScope.serverOffers(c: ConnectionInfo?) {
     )
 }
 
+/** The whole queue, as the core has it. */
+private const val AHEAD_ALL = UInt.MAX_VALUE
+
+/** What none set means. */
+private const val AHEAD_DEFAULT = 250u
+
+/** The slider's stops, with a number set elsewhere among them. */
+fun aheadStops(set: UInt?): List<UInt> =
+    (listOf(0u, 1u, 2u, 3u, 5u, 10u, 25u, 50u, 100u, AHEAD_DEFAULT, AHEAD_ALL) + listOfNotNull(set)).distinct().sorted()
+
+fun aheadLabel(n: UInt) = when (n) {
+    0u -> "Playing track only"
+    1u -> "1 track"
+    AHEAD_ALL -> "Whole queue"
+    else -> "$n tracks"
+}
+
+/** How far ahead of the playing track to download: a slider over the stops, written when let go. */
+@Composable
+private fun AheadRow(set: UInt?, onChange: (UInt) -> Unit) {
+    val stops = remember(set) { aheadStops(set) }
+    val at = stops.indexOf(set ?: AHEAD_DEFAULT)
+    var dragging by remember(set) { mutableStateOf<Int?>(null) }
+    val label = aheadLabel(stops[dragging ?: at])
+    Column(inset.padding(vertical = KoanSpace.s)) {
+        KoanText("Download ahead: $label", appText = true)
+        KoanSlider(
+            value = (dragging ?: at).toFloat(),
+            onValueChange = { dragging = it.roundToInt().coerceIn(stops.indices) },
+            onValueChangeFinished = { dragging?.let { if (it == at) dragging = null else onChange(stops[it]) } },
+            modifier = Modifier.fillMaxWidth().semantics {
+                contentDescription = "Download ahead"
+                stateDescription = label
+            },
+            range = 0f..stops.lastIndex.toFloat(),
+        )
+    }
+}
+
 /** Downloads kept on this phone, and how many run at once. */
 @Composable
 fun DownloadsPane(model: SettingsModel) {
@@ -241,7 +285,6 @@ fun DownloadsPane(model: SettingsModel) {
         }
         draft = null
     }
-    val ahead = s.downloadAhead?.let { minOf(it, Int.MAX_VALUE.toUInt()).toInt() } ?: -1
     val note = listOfNotNull(
         "Nothing plays gaplessly, and each track waits for its download before it starts."
             .takeIf { s.downloadAhead == 0u },
@@ -280,32 +323,7 @@ fun DownloadsPane(model: SettingsModel) {
                 }
             }
         }
-        item {
-            ChoiceRow(
-                "Download ahead",
-                ahead,
-                listOf("Playing track only" to 0, "1 track" to 1) +
-                    (2..10).map { "$it tracks" to it } +
-                    listOf(25, 50, 100).map { "$it tracks" to it } +
-                    // A number past the choices, set by hand, shows as itself.
-                    listOfNotNull(
-                        ahead.takeIf { it > 10 && it !in listOf(25, 50, 100) && it != Int.MAX_VALUE }
-                            ?.let { "$it tracks" to it },
-                    ) +
-                    ("250 tracks" to -1) +
-                    ("Whole queue" to Int.MAX_VALUE),
-            ) { n ->
-                model.edit {
-                    it.copy(
-                        downloadAhead = when (n) {
-                            -1 -> null
-                            Int.MAX_VALUE -> UInt.MAX_VALUE
-                            else -> n.toUInt()
-                        },
-                    )
-                }
-            }
-        }
+        item { AheadRow(s.downloadAhead) { n -> model.edit { it.copy(downloadAhead = n) } } }
         item {
             ChoiceRow(
                 "Keep downloads",

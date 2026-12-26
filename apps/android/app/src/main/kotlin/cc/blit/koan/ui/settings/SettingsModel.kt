@@ -8,10 +8,12 @@ import cc.blit.koan.ffi.ConnectedInfo
 import cc.blit.koan.ffi.HeldInfo
 import cc.blit.koan.ffi.KoanEngineInterface
 import cc.blit.koan.ffi.KoanException
+import cc.blit.koan.ffi.Metamuse
 import cc.blit.koan.ffi.ScrobblingConnection
 import cc.blit.koan.ffi.ServerQueue
 import cc.blit.koan.ffi.Settings
 import cc.blit.koan.ui.ActivityModel
+import cc.blit.koan.ui.Read
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +42,8 @@ data class SettingsState(
     /** Things running, by what they hold, so a second sync waits for the first. */
     val running: Set<String> = emptySet(),
     val scrobbling: Scrobbling = Scrobbling.Checking,
+    /** Where what is written about the music comes from. */
+    val metamuse: Read<Metamuse> = Read.Reading,
     /** What the server holds, while asking before it replaces this device's queue. */
     val replacingQueue: ServerQueue? = null,
 )
@@ -234,6 +238,29 @@ class SettingsModel(
         null
     }
 
+    // -- Metamuse --------------------------------------------------------
+
+    fun loadMetamuse() {
+        viewModelScope.launch {
+            try {
+                val held = engine().metamuse()
+                _state.update { it.copy(metamuse = Read.Done(held)) }
+            } catch (e: KoanException) {
+                _state.update { it.copy(metamuse = Read.Failed(e.describe())) }
+                failed(e)
+            }
+        }
+    }
+
+    /** Look artists and records up at the metamuse at `url`; an empty one stops. `then` runs once it is set. */
+    fun setMetamuse(url: String, key: String, then: () -> Unit) = run(holds = METAMUSE) {
+        setMetamuse(url, key)
+        val held = metamuse()
+        _state.update { it.copy(metamuse = Read.Done(held)) }
+        then()
+        null
+    }
+
     // -- Running ---------------------------------------------------------
 
     fun isRunning(holds: String) = holds in _state.value.running
@@ -269,6 +296,7 @@ class SettingsModel(
         const val REMOTE = "remote"
         const val DOWNLOADS = "downloads"
         const val SCROBBLING = "scrobbling"
+        const val METAMUSE = "metamuse"
     }
 }
 

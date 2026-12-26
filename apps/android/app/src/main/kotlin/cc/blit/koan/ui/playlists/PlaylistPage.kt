@@ -35,18 +35,20 @@ import cc.blit.koan.art.Art
 import cc.blit.koan.ffi.KoanEngine
 import cc.blit.koan.ffi.Playlist
 import cc.blit.koan.ffi.PlaylistEntry
-import cc.blit.koan.ui.StaleNotice
-
 import cc.blit.koan.ffi.TrackSet
+import cc.blit.koan.ui.StaleNotice
+import cc.blit.koan.ui.downloads.CachedCopies
 import cc.blit.koan.ui.downloads.DownloadMenuItems
+import cc.blit.koan.ui.downloads.RemoveCachedDialog
 import cc.blit.koan.ui.downloads.SaveChoices
 import cc.blit.koan.ui.downloads.saved
 import cc.blit.koan.ui.koanApp
 import cc.blit.koan.ui.library.AlbumRoute
+import cc.blit.koan.ui.library.GoToArtists
 import cc.blit.koan.ui.library.PageBar
 import cc.blit.koan.ui.library.PageHeader
-import cc.blit.koan.ui.library.RecordAccent
 import cc.blit.koan.ui.library.Playable
+import cc.blit.koan.ui.library.RecordAccent
 import cc.blit.koan.ui.library.Removal
 import cc.blit.koan.ui.library.SelectButton
 import cc.blit.koan.ui.library.SelectMode
@@ -55,7 +57,6 @@ import cc.blit.koan.ui.library.SelectionBar
 import cc.blit.koan.ui.library.Sleeve
 import cc.blit.koan.ui.library.Tick
 import cc.blit.koan.ui.library.albumName
-import cc.blit.koan.ui.library.GoToArtists
 import cc.blit.koan.ui.library.artistCredit
 import cc.blit.koan.ui.library.favourites
 import cc.blit.koan.ui.navigation.LocalNavigator
@@ -107,6 +108,7 @@ fun PlaylistPage(playlistId: Long) {
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf<List<Long>?>(null) }
+    var uncaching by remember { mutableStateOf<CachedCopies?>(null) }
     val allTrackIds: suspend KoanEngine.() -> List<Long> = { playlistTracks(playlistId).map { it.track.id } }
     // Entries, not tracks: the same song twice is two rows to pick.
     val selection = remember { Selection<PlaylistEntry> { it.entryId } }
@@ -135,7 +137,7 @@ fun PlaylistPage(playlistId: Long) {
                             KoanMenuItem("Add to Playlist…", KoanIcons.playlist) { menu = false; adding = entries.map { it.track.id } }
                             val marks by saved().marks.collectAsStateWithLifecycle()
                             val choices = SaveChoices.of(entries.map { it.track.id }, marks.tracks)
-                            DownloadMenuItems(onDisk = null, choices = choices, dismiss = { menu = false }, trackIds = allTrackIds)
+                            DownloadMenuItems(onDisk = null, choices = choices, dismiss = { menu = false }, onRemove = { uncaching = CachedCopies(playlist?.name, single = false, allTrackIds) }, trackIds = allTrackIds)
                         }
                         KoanMenuItem("Delete Playlist", KoanIcons.clear, destructive = true) { menu = false; deleting = true }
                     }
@@ -172,6 +174,7 @@ fun PlaylistPage(playlistId: Long) {
     }
 
     adding?.let { ids -> AddToPlaylistSheet(listOf(TrackSet.Tracks(ids))) { adding = null } }
+    uncaching?.let { RemoveCachedDialog(it) { uncaching = null } }
     if (renaming && playlist != null) {
         NameDialog("Rename Playlist", "Rename", playlist.name, onDismiss = { renaming = false }) {
             renaming = false
@@ -385,6 +388,8 @@ private fun EntryRow(
     val nav = LocalNavigator.current
     val track = entry.track
     var menu by remember { mutableStateOf(false) }
+    var uncaching by remember { mutableStateOf<CachedCopies?>(null) }
+    uncaching?.let { RemoveCachedDialog(it) { uncaching = null } }
     val showInfo = LocalShowTrackInfo.current
 
     Box {
@@ -430,7 +435,9 @@ private fun EntryRow(
                 store.toggleTrack(track.id)
             }
             val marks by saved().marks.collectAsStateWithLifecycle()
-            DownloadMenuItems(onDisk = track.onDisk, choices = SaveChoices.of(listOf(track.id), marks.tracks), dismiss = { menu = false }) { listOf(track.id) }
+            DownloadMenuItems(onDisk = track.onDisk, choices = SaveChoices.of(listOf(track.id), marks.tracks), dismiss = { menu = false }, onRemove = {
+                uncaching = CachedCopies(track.title, single = true) { listOf(track.id) }
+            }) { listOf(track.id) }
             track.albumId?.let { albumId ->
                 KoanMenuItem("Go to Album", KoanIcons.album) { menu = false; nav.push(AlbumRoute(albumId, track.id)) }
             }

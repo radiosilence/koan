@@ -84,9 +84,7 @@ fn message(standing: ServerStanding, why: Option<&str>) -> Option<SharedString> 
         (ServerStanding::Fine, _) => return None,
         (ServerStanding::SignedOut, _) => "Signed out of your server".into(),
         (ServerStanding::Refused, _) => "Your server refused kōan's sign-in".into(),
-        (ServerStanding::Unreachable, Some(why))
-            if why == koan_runtime::NOTHING_HERE || why == koan_runtime::NOT_HERE =>
-        {
+        (ServerStanding::Unreachable, Some(why)) if koan_runtime::awaits_server(why) => {
             SharedString::from(why.to_owned())
         }
         (ServerStanding::Unreachable, _) => "Can't reach your server. kōan keeps trying.".into(),

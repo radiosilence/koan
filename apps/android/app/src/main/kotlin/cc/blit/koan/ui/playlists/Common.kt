@@ -142,13 +142,21 @@ fun NameDialog(title: String, confirm: String, initial: String = "", onDismiss: 
 
 /** Ask before something that cannot be undone. */
 @Composable
-fun ConfirmDialog(title: String, detail: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+fun ConfirmDialog(
+    title: String,
+    detail: String,
+    confirm: String,
+    onDismiss: () -> Unit,
+    destructive: Boolean = true,
+    dismiss: String = "Cancel",
+    onConfirm: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { KoanText(title, role = KoanType.TitleSmall, appText = true) },
         text = { KoanText(detail, role = KoanType.Meta, tone = KoanTone.Muted) },
-        confirmButton = { KoanButton(confirm, { onDismiss(); onConfirm() }, destructive = true) },
-        dismissButton = { KoanButton("Cancel", onDismiss) },
+        confirmButton = { KoanButton(confirm, { onDismiss(); onConfirm() }, destructive = destructive) },
+        dismissButton = { KoanButton(dismiss, onDismiss) },
     )
 }
 

@@ -51,6 +51,13 @@ fun artistCredit(credit: List<CreditPart>, except: Long? = null): Named {
     return Named(parts.text, credit = parts)
 }
 
+/** `credit` without `artist` and the text joining them to the rest; `null` where it names nobody else. */
+fun creditBeside(credit: List<CreditPart>, artist: Long?): Named? {
+    val at = credit.indexOfFirst { it.artistId != null && it.artistId == artist }
+    val rest = if (at < 0) credit else credit.filterIndexed { i, _ -> if (at == 0) i > 1 else i !in at - 1..at }
+    return if (rest.any { it.artistId != null }) Named(rest.text, credit = rest) else null
+}
+
 /** A credit as plain text, for what cannot hold a link: the media session, a share. */
 val List<CreditPart>.text get() = joinToString("") { it.text }
 

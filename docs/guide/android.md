@@ -13,6 +13,33 @@ downloads and history. It is drawn in the kōan theme by default; Settings →
 Appearance offers Android's own look instead, in Material You's colours, with
 the playing record's accent in place of the wallpaper's.
 
+An artist's page opens with a picture of them across its top, where one is
+wide and large enough, and ends with their biography, their pictures and any
+controversies; tap a picture to see it whole and swipe to the next. A record's
+page ends with what is written about it, its reviews and any controversies.
+**Look again** asks for the text afresh. All of it comes from a
+[metamuse](../reference/configuration.md#metamuse) service, set in Settings →
+Integrations; signed in to a kōan server, that is the server's setting, which
+only an admin changes.
+
+Tapping a track in a list of tracks, search results included, plays it with
+those listed after it. In search, the record's name under a track opens the
+record.
+
+When the server cannot be reached or no longer accepts the sign-in, a banner
+over every page says so and offers what can be done about it, as one does while
+kōan waits for an output to open.
+
+## Downloads
+
+Library → Downloads lists what is arriving from the server, then every track
+waiting its turn, in the order they will be fetched, then what finished or
+failed. Its head says how many are queued, roughly how much is still to come
+and how long that takes, and whether it is more than the cache keeps. Each row
+has its button: cancel, retry or remove. **Settings → Storage → Download
+ahead** sets how much of the queue is fetched before it is played, from the
+playing track alone to the whole queue.
+
 ## Installing the APK
 
 Until kōan is on Google Play, the app is installed from an APK. Each release
@@ -49,6 +76,9 @@ An invite link from the server's admin, or a `koan://join` link, opens the app
 signed in. **Sign in with a code** pairs the phone from a device that is
 already signed in, as the Apple TV does: the phone shows a code, and you
 approve it from the other device or the web UI.
+
+**Try the demo server** signs in to demo.koan.rocks, whose account everyone
+shares, to look around without a server of your own.
 
 Once signed in, pulling a library listing down past its top and letting go
 syncs with the server, as Settings → Server → Sync does.

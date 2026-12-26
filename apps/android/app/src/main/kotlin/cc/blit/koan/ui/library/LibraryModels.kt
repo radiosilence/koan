@@ -14,13 +14,18 @@ import cc.blit.koan.ffi.AlbumPage
 import cc.blit.koan.ffi.AlbumSort
 import cc.blit.koan.ffi.Artist
 import cc.blit.koan.ffi.ArtistInfo
+import cc.blit.koan.ffi.ArtistSort
 import cc.blit.koan.ffi.BrowseChoices
 import cc.blit.koan.ffi.BrowseFilter
 import cc.blit.koan.ffi.Track
 import cc.blit.koan.ffi.TrackBrowseSort
+import cc.blit.koan.ffi.artistSortsOffered
+import cc.blit.koan.ffi.nameInitial
+import cc.blit.koan.ffi.naturalArtistSort
 import cc.blit.koan.ui.Listing
 import cc.blit.koan.ui.read
 import cc.blit.koan.ui.value
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +39,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Every filter off: the whole library. */
 val NoFilter = BrowseFilter(
@@ -174,14 +180,76 @@ class AlbumsModel(private val mirror: EngineMirror, private val shelf: Shelf?, p
     }
 }
 
-class ArtistsModel(private val mirror: EngineMirror, shelf: Shelf?) : ViewModel() {
+/** `sort` as a menu names it. */
+val ArtistSort.label
+    get() = when (this) {
+        ArtistSort.NAME -> "A–Z"
+        ArtistSort.ALBUMS -> "Most Records"
+        ArtistSort.TRACKS -> "Most Tracks"
+        ArtistSort.RECENTLY_ADDED -> "Recently Added"
+        ArtistSort.LAST_PLAYED -> "Last Played"
+        ArtistSort.BEST_MATCH -> "Best Match"
+    }
+
+/** A line of the artist browser: the heading of a run of one initial, by its first artist's place, or an artist. */
+sealed interface ArtistLine {
+    data class Initial(val initial: String, val at: Int) : ArtistLine
+
+    data class Row(val artist: Artist) : ArtistLine
+}
+
+/** `artists` as lines, under a heading per run of one initial where `initial` gives one. */
+fun artistLines(artists: List<Artist>, initial: (Artist) -> String?): List<ArtistLine> {
+    var last: String? = null
+    return artists.flatMapIndexed { at, artist ->
+        val here = initial(artist)
+        val heading = here?.takeIf { it != last }?.let { ArtistLine.Initial(it, at) }
+        last = here
+        listOfNotNull(heading, ArtistLine.Row(artist))
+    }
+}
+
+/** Artists as listed, the order they came in, and the orders the listing offers. */
+data class ArtistListing(val artists: List<Artist>, val lines: List<ArtistLine>, val sort: ArtistSort, val offered: List<ArtistSort>)
+
+/**
+ * The artist browser. A chosen sort is remembered by the plain browser, and
+ * stands while the listing offers it; without one the listing takes the order
+ * natural to its filter and search.
+ */
+class ArtistsModel(private val mirror: EngineMirror, private val shelf: Shelf?, private val prefs: SharedPreferences) : ViewModel() {
     /** Things picked to play or queue together; ends with the page. */
     val selection = playableSelection()
 
-    val query = MutableStateFlow(shelf.albumQuery(AlbumSort.ARTIST))
+    val query = MutableStateFlow(
+        shelf.albumQuery(AlbumSort.ARTIST).let { q ->
+            BrowseQuery(
+                prefs.getString(SORT, null)?.takeIf { shelf == null }?.let { runCatching { ArtistSort.valueOf(it) }.getOrNull() },
+                q.filter,
+                q.search,
+            )
+        },
+    )
 
     val artists = listing(combine(mirror.versions(query.map { it.filter.recent }), query) { _, q -> q }) { q ->
-        mirror.engine().artists(q.search.ifBlank { null }, q.filter)
+        val searching = q.search.isNotBlank()
+        val offered = artistSortsOffered(q.filter, searching)
+        val sort = q.sort?.takeIf { it in offered } ?: naturalArtistSort(q.filter, searching)
+        val artists = mirror.engine().artistListing(q.search.ifBlank { null }, q.filter, sort)
+        // Off the main thread: the core is asked for every name's initial.
+        val lines = withContext(Dispatchers.Default) {
+            artistLines(artists) { if (sort == ArtistSort.NAME) nameInitial(it.name) else null }
+        }
+        ArtistListing(artists, lines, sort, offered)
+    }
+
+    fun sort(sort: ArtistSort) {
+        query.update { it.copy(sort = sort) }
+        if (shelf == null) prefs.edit { putString(SORT, sort.name) }
+    }
+
+    private companion object {
+        const val SORT = "artists.sort"
     }
 
     val choices = choicesOf(mirror)
@@ -266,20 +334,18 @@ class ShelfModel(mirror: EngineMirror, shelf: Shelf) : ViewModel() {
  * failed read. A failure is said as one, never left as a page still reading;
  * a page read with no `album` is a record that has left the library.
  */
-class AlbumModel(fetch: suspend () -> AlbumPage, library: Flow<Long>, about: suspend () -> AlbumInfo?) : ViewModel() {
+class AlbumModel(
+    fetch: suspend () -> AlbumPage,
+    library: Flow<Long>,
+    gathers: Gathers<AlbumInfo>,
+) : ViewModel() {
     /** Things picked to play or queue together; ends with the page. */
     val selection = playableSelection()
 
     val page = listing(library) { fetch() }
 
-    private val _info = MutableStateFlow<AlbumInfo?>(null)
-
-    /** What has been written about the record, looked up once per visit. Most have nothing, so the page never says it is looking. */
-    val info: StateFlow<AlbumInfo?> = _info
-
-    init {
-        viewModelScope.launch { _info.value = attempt { about() }.getOrNull() }
-    }
+    /** What has been written about the record, looked up once per visit. */
+    val about = About(viewModelScope, gathers)
 }
 
 data class ArtistRecord(
@@ -312,24 +378,6 @@ class ArtistModel(mirror: EngineMirror, artistId: Long) : ViewModel() {
         )
     }
 
-    private val _info = MutableStateFlow<ArtistInfo?>(null)
-    val info: StateFlow<ArtistInfo?> = _info
-
-    private val _looking = MutableStateFlow(false)
-
-    /** A lookup is under way and nothing is cached to show meanwhile. */
-    val looking: StateFlow<Boolean> = _looking
-
-    init {
-        viewModelScope.launch {
-            val engine = mirror.engine()
-            // A biography is extra to the page: one that cannot be read is left out.
-            val cached = attempt { engine.artistInfo(artistId) }.getOrNull()
-            _info.value = cached
-            _looking.value = cached == null
-            val fetched = attempt { engine.fetchArtistInfo(artistId) }.getOrNull()
-            _looking.value = false
-            if (fetched != null) _info.value = fetched
-        }
-    }
+    /** Their biography and photograph, and what else is gathered about them. */
+    val about = About(viewModelScope, artistGathers(mirror, artistId))
 }

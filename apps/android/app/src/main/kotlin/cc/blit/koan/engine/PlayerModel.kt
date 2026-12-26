@@ -2,6 +2,7 @@ package cc.blit.koan.engine
 
 import cc.blit.koan.ffi.KoanEngine
 import cc.blit.koan.ffi.Placement
+import cc.blit.koan.ffi.Track
 import cc.blit.koan.ffi.TrackSet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,20 @@ class PlayerModel(private val mirror: EngineMirror) {
     /** Replace the queue with `trackIds` and play from `startAt`, in order or shuffled. */
     fun playTracks(trackIds: List<Long>, startAt: Int = 0, shuffled: Boolean = false) =
         mirror.launch { replaceQueue(trackIds, startAt.toUInt(), shuffled) }
+
+    /**
+     * Replace the queue with a listing's `tracks` and play from `startAt`.
+     * Named by uid where every one has a uid: a row id a page holds can name
+     * another track once a sync has deleted its own.
+     */
+    fun playList(tracks: List<Track>, startAt: Int) = mirror.launch {
+        val uids = tracks.mapNotNull { it.uid }
+        if (uids.size == tracks.size) {
+            playUids(uids, startAt.toUInt())
+        } else {
+            replaceQueue(tracks.map { it.id }, startAt.toUInt(), false)
+        }
+    }
 
     fun enqueue(trackIds: List<Long>) = mirror.launch { addToQueue(trackIds) }
 

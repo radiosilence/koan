@@ -1404,6 +1404,13 @@ pub struct Review {
     pub excerpt: Option<String>,
 }
 
+/// A score printed as stars, in halves of one: three and a half out of four.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stars {
+    pub halves: u8,
+    pub of: u8,
+}
+
 #[derive(Debug, Clone)]
 pub struct Picture {
     /// What `picture` takes.

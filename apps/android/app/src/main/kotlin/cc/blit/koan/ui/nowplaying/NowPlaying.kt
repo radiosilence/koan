@@ -184,7 +184,7 @@ private fun NowPlayingPage() {
         val stage = @Composable { modifier: Modifier ->
             AnimatedContent(lyrics, modifier, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "stage") { showLyrics ->
                 if (showLyrics) {
-                    LyricsPanel(entry?.trackId, now.length(), Modifier.fillMaxSize())
+                    LyricsPanel(entry, now.length(), Modifier.fillMaxSize())
                 } else {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Sleeve(entry) }
                 }

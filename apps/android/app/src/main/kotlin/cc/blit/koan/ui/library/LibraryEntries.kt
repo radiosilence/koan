@@ -61,26 +61,15 @@ private fun LibraryPage() {
     }
 }
 
-/**
- * Why the library shows less than it holds: the server refused this device's
- * sign-in, or koan is offline, by hand, with the way back, or because the
- * server is out of reach, which lifts by itself.
- */
+/** Why the library shows less than it holds: koan is offline by choice, with the way back. A server out of reach is said over every page. */
 @Composable
 private fun LibraryStatus() {
     val app = koanApp()
     val connection by app.mirror.connection.collectAsStateWithLifecycle()
-    val held = connection ?: return
-    val (title, detail) = when {
-        held.signInRefused -> "Your server refused this device's sign-in" to "Sign in again in Settings."
-        held.offline -> (if (held.offlineManual) "Offline mode is on" else "Can't reach your server") to "Showing what is on this device."
-        else -> return
-    }
+    if (connection?.offlineManual != true) return
     Column(Modifier.padding(horizontal = LocalKoanTokens.current.gutter, vertical = KoanSpace.s)) {
-        KoanText(title, tone = if (held.signInRefused) KoanTone.Bad else KoanTone.Ink, appText = true)
-        KoanText(detail, role = KoanType.Meta, tone = KoanTone.Muted, appText = true)
-        if (!held.signInRefused && held.offlineManual) {
-            KoanButton("Go Online", { app.mirror.launch { setOffline(false) } }, kind = KoanButtonKind.Link)
-        }
+        KoanText("Offline mode is on", appText = true)
+        KoanText("Showing what is on this device.", role = KoanType.Meta, tone = KoanTone.Muted, appText = true)
+        KoanButton("Go Online", { app.mirror.launch { setOffline(false) } }, kind = KoanButtonKind.Link)
     }
 }

@@ -222,6 +222,18 @@ private fun koanScheme(c: KoanColors, accent: Color, dark: Boolean): ColorScheme
     )
 }
 
+/** `content` as it is drawn on a picture: light ink on a `dark` one, dark ink on a light one, the accent kept. */
+@Composable
+fun KoanOnPicture(dark: Boolean, content: @Composable () -> Unit) {
+    val look = LocalKoanLook.current
+    val colors = if (dark) KoanColors.Dark else KoanColors.Light
+    CompositionLocalProvider(
+        LocalKoanLook provides look.copy(dark = dark, colors = colors),
+        LocalContentColor provides colors.ink,
+        content = content,
+    )
+}
+
 /**
  * `content` in a record's accent, the look around it otherwise kept: what a
  * record's own page wraps itself in. `null` keeps the accent in force.

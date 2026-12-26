@@ -36,7 +36,7 @@ enum class ArtSize(val px: UInt?) {
  * by `key`, so the engine is asked once per cover and size.
  */
 data class Art(val kind: Kind, val id: Long, val size: ArtSize) {
-    enum class Kind { Album, Track, Artist }
+    enum class Kind { Album, Track, Artist, Picture }
 
     val key get() = "${kind.name.lowercase()}:$id:${size.name.lowercase()}"
 
@@ -47,6 +47,9 @@ data class Art(val kind: Kind, val id: Long, val size: ArtSize) {
 
         /** The artist's photograph, from Wikimedia Commons: one size, the network on a miss. */
         fun artist(id: Long) = Art(Kind.Artist, id, ArtSize.Original)
+
+        /** One of the pictures gathered of an artist: `whole`, or a rendition of a thousand pixels or so. */
+        fun picture(id: Long, whole: Boolean = false) = Art(Kind.Picture, id, if (whole) ArtSize.Original else ArtSize.Large)
     }
 }
 
@@ -99,6 +102,7 @@ class ArtFetcher(
             Art.Kind.Album -> albumCoverArt(art.id, art.size.px)
             Art.Kind.Track -> coverArt(art.id, art.size.px)
             Art.Kind.Artist -> artistImage(art.id)
+            Art.Kind.Picture -> picture(art.id, whole = art.size == ArtSize.Original)
         }
     }
 

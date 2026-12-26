@@ -1,6 +1,8 @@
 package cc.blit.koan.ui.library
 
+import cc.blit.koan.ffi.AlbumInfo
 import cc.blit.koan.ffi.AlbumPage
+import cc.blit.koan.ffi.Gathered
 import cc.blit.koan.ui.Read
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,6 +24,16 @@ class AlbumModelTest {
     private val library = MutableStateFlow(0L)
     private val gone = AlbumPage(null, emptyList())
 
+    private val nothing = Gathers<AlbumInfo>(
+        held = { null },
+        fetch = { null },
+        refresh = { null },
+        says = { true },
+        mark = { 0 },
+        gathered = { Gathered(reviews = emptyList(), pictures = emptyList(), controversies = emptyList(), complete = true) },
+        moved = { _, _ -> },
+    )
+
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After fun tearDown() = Dispatchers.resetMain()
@@ -29,7 +41,7 @@ class AlbumModelTest {
     @Test
     fun aFailedReadSaysSoAndTryAgainReadsAgain() = runTest(dispatcher) {
         var failing = true
-        val model = AlbumModel({ if (failing) error("database is locked") else gone }, library) { null }
+        val model = AlbumModel({ if (failing) error("database is locked") else gone }, library, nothing)
         backgroundScope.launch { model.page.state.collect {} }
         assertEquals(Read.Reading, model.page.state.value)
         advanceUntilIdle()
@@ -43,7 +55,7 @@ class AlbumModelTest {
     @Test
     fun aFailedReadAgainKeepsWhatWasReadAndSaysWhy() = runTest(dispatcher) {
         var failing = false
-        val model = AlbumModel({ if (failing) error("database is locked") else gone }, library) { null }
+        val model = AlbumModel({ if (failing) error("database is locked") else gone }, library, nothing)
         backgroundScope.launch { model.page.state.collect {} }
         advanceUntilIdle()
         failing = true
@@ -59,7 +71,7 @@ class AlbumModelTest {
     @Test
     fun theLibraryMovingReadsAgain() = runTest(dispatcher) {
         var reads = 0
-        val model = AlbumModel({ reads++; gone }, library) { null }
+        val model = AlbumModel({ reads++; gone }, library, nothing)
         backgroundScope.launch { model.page.state.collect {} }
         advanceUntilIdle()
         library.value = 1

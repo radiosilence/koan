@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -34,6 +35,7 @@ import cc.blit.koan.ui.shown
 import cc.blit.koan.ui.theme.KoanButton
 import cc.blit.koan.ui.theme.KoanButtonKind
 import cc.blit.koan.ui.theme.KoanIcons
+import cc.blit.koan.ui.theme.KoanSectionHeader
 import cc.blit.koan.ui.theme.KoanUnavailable
 import cc.blit.koan.ui.theme.LocalKoanTokens
 import cc.blit.koan.ui.value
@@ -132,9 +134,11 @@ fun AlbumGrid(albums: List<Album>, state: LazyGridState, modifier: Modifier = Mo
 @Composable
 fun ArtistsPage(shelf: Shelf?) {
     val app = koanApp()
-    val model = viewModel { ArtistsModel(app.mirror, shelf) }
+    val context = LocalContext.current
+    val model = viewModel { ArtistsModel(app.mirror, shelf, context.libraryPrefs()) }
     val read by model.artists.state.collectAsStateWithLifecycle()
-    val artists = read.value
+    val listing = read.value
+    val artists = listing?.artists
     val query by model.query.collectAsStateWithLifecycle()
     val choices by model.choices.collectAsStateWithLifecycle()
     val selection = model.selection
@@ -146,6 +150,7 @@ fun ArtistsPage(shelf: Shelf?) {
             title = "Artists",
             subtitle = artists?.takeIf { narrowed }?.let { count(it.size.toLong(), "artist") },
         ) {
+            listing?.let { SortButton(it.sort, it.offered, { sort -> sort.label }, model::sort) }
             FilterButton(query.filter, choices, model::filter)
             if (!artists.isNullOrEmpty()) SelectButton(selection)
         }
@@ -153,7 +158,7 @@ fun ArtistsPage(shelf: Shelf?) {
         read.StaleNotice("the artists", model.artists::retry)
         Box(Modifier.weight(1f)) {
             val shown = read.shown("the artists", model.artists::retry) ?: return@Box
-            if (shown.isEmpty()) {
+            if (shown.artists.isEmpty()) {
                 KoanUnavailable(
                     if (narrowed) "Nothing matches" else "No artists yet",
                     KoanIcons.artist,
@@ -161,7 +166,21 @@ fun ArtistsPage(shelf: Shelf?) {
                 )
             } else {
                 LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
-                    items(shown, key = { it.id }, contentType = { "artist" }) { ArtistRow(it, selection = selection) }
+                    items(
+                        shown.lines,
+                        key = {
+                            when (it) {
+                                is ArtistLine.Initial -> "initial-${it.at}"
+                                is ArtistLine.Row -> it.artist.id
+                            }
+                        },
+                        contentType = { it::class },
+                    ) { line ->
+                        when (line) {
+                            is ArtistLine.Initial -> KoanSectionHeader(line.initial, Modifier.padding(horizontal = LocalKoanTokens.current.gutter))
+                            is ArtistLine.Row -> ArtistRow(line.artist, selection = selection)
+                        }
+                    }
                 }
             }
         }
@@ -208,7 +227,6 @@ fun TracksPage(shelf: Shelf) {
                 val narrowed = shelf.trackQuery().let { query.filter != it.filter || query.search != it.search }
                 return@Box KoanUnavailable(if (narrowed) "Nothing matches" else "No tracks", KoanIcons.track, if (narrowed) "Try a different filter." else null)
             }
-            val ids = remember(shown) { shown.tracks.map { it.id } }
             LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(shown.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
                     TrackRow(
@@ -216,7 +234,7 @@ fun TracksPage(shelf: Shelf) {
                         lead = "${index + 1}",
                         current = track.id == current,
                         playing = playing,
-                        onPlay = { app.playFrom(ids, index, nav) },
+                        onPlay = { app.playFrom(shown.tracks, index, nav) },
                         selection = selection,
                         mixed = true,
                     )

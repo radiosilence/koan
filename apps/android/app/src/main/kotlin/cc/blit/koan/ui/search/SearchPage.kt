@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -58,6 +59,7 @@ import cc.blit.koan.ui.library.SelectionBar
 import cc.blit.koan.ui.library.Shelf
 import cc.blit.koan.ui.library.TracksRoute
 import cc.blit.koan.ui.library.play
+import cc.blit.koan.ui.library.playFrom
 import cc.blit.koan.ui.navigation.LocalNavigator
 import cc.blit.koan.ui.navigation.Navigator
 import cc.blit.koan.ui.theme.KoanButton
@@ -77,7 +79,7 @@ import cc.blit.koan.ui.theme.koanRule
  * Search, as its own tab: the field always showing at the top, and what it
  * finds as artists, records and tracks beneath, each heading opening the
  * library's browser on the search. A result goes where it lives in the
- * library; a record's sleeve plays it. The select button picks several to
+ * library; a track plays, with those found after it. The select button picks several to
  * play or queue together.
  */
 @Composable
@@ -174,6 +176,7 @@ private fun SearchField(field: TextFieldState, modifier: Modifier) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Found(query: String, shelf: ShelfSummary, selection: Selection<Playable>) {
+    val app = koanApp()
     val nav = LocalNavigator.current
     val search = Shelf.Search(query)
     LazyVerticalGrid(
@@ -201,8 +204,8 @@ private fun Found(query: String, shelf: ShelfSummary, selection: Selection<Playa
         }
         if (shelf.tracks.isNotEmpty()) {
             heading("Tracks", shelf.trackTotal) { nav.push(TracksRoute(search)) }
-            items(shelf.tracks, key = { "track:${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { track ->
-                TrackRow(track, selection)
+            itemsIndexed(shelf.tracks, key = { _, it -> "track:${it.id}" }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { at, track ->
+                TrackRow(track, selection) { app.playFrom(shelf.tracks, at, nav) }
             }
         }
     }

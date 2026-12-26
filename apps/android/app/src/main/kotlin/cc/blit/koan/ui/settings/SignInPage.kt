@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cc.blit.koan.ui.playlists.ConfirmDialog
 import cc.blit.koan.ui.theme.KoanButton
 import cc.blit.koan.ui.theme.KoanButtonKind
 import cc.blit.koan.ui.theme.KoanField
@@ -46,6 +47,9 @@ import cc.blit.koan.ui.theme.KoanTone
 import cc.blit.koan.ui.theme.KoanType
 import cc.blit.koan.ui.theme.koanSurface
 import kotlinx.coroutines.launch
+
+/** The public demo server. */
+internal const val DEMO = "https://demo.koan.rocks"
 
 /**
  * Sign in to a koan or Subsonic server: what the app shows until one is
@@ -93,6 +97,7 @@ private fun PasswordForm(model: AccountModel, enabled: Boolean, wantsCode: Boole
     var withApiKey by rememberSaveable { mutableStateOf(false) }
     var code by rememberSaveable { mutableStateOf("") }
     var notInvite by rememberSaveable { mutableStateOf(false) }
+    var demo by rememberSaveable { mutableStateOf(false) }
     val askCode = wantsCode && !withApiKey
     val ready = enabled && url.isNotBlank() && username.isNotBlank() && secret.isNotEmpty() &&
         (!askCode || code.isNotBlank())
@@ -173,6 +178,17 @@ private fun PasswordForm(model: AccountModel, enabled: Boolean, wantsCode: Boole
             enabled = enabled,
         )
         KoanButton("Sign in with a code", onCode, kind = KoanButtonKind.Link, enabled = enabled)
+    }
+    KoanButton("Try the demo server", { demo = true }, kind = KoanButtonKind.Link, enabled = enabled)
+    if (demo) {
+        ConfirmDialog(
+            "Try the demo server?",
+            "kōan signs in to ${host(DEMO)} as demo. The demo's library, favourites and history appear on this phone. Signing out removes them.",
+            "Sign in",
+            onDismiss = { demo = false },
+            destructive = false,
+            onConfirm = model::signInDemo,
+        )
     }
     if (notInvite) KoanText("That isn't a kōan invite.", tone = KoanTone.Bad)
     KoanText(

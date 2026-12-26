@@ -99,6 +99,9 @@ class AccountModel(
         }
     }
 
+    /** Sign in to the public demo, whose account everyone shares. */
+    fun signInDemo() = signIn(DEMO, "demo", "demo", withApiKey = false)
+
     /** `text` as an invite, if it is one. */
     suspend fun parseInvite(text: String): Invite? = engine().parseInvite(text)
 

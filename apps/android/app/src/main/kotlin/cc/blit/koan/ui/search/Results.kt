@@ -88,10 +88,9 @@ internal fun AlbumTile(album: Album, selection: Selection<Playable>) {
     }
 }
 
-/** A track points at its record: that is where it lives, and where it is played from. */
+/** A track found: a tap plays it with those found after it, and its record is a link under its title. */
 @Composable
-internal fun TrackRow(track: Track, selection: Selection<Playable>) {
-    val nav = LocalNavigator.current
+internal fun TrackRow(track: Track, selection: Selection<Playable>, onPlay: () -> Unit) {
     val playable = Playable.OfTrack(track)
     val picked = selection.contains(playable)
     var menu by remember { mutableStateOf(false) }
@@ -100,7 +99,7 @@ internal fun TrackRow(track: Track, selection: Selection<Playable>) {
             Modifier
                 .fillMaxWidth()
                 .koanRow(picked)
-                .pickable(playable, selection, { menu = true }) { track.albumId?.let { nav.push(AlbumRoute(it, track.id)) } }
+                .pickable(playable, selection, { menu = true }, onPlay)
                 .padding(vertical = KoanSpace.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(KoanSpace.m),

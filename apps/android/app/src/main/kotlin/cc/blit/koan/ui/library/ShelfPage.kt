@@ -105,7 +105,6 @@ fun ShelfSections(shelf: Shelf, summary: ShelfSummary, selection: Selection<Play
     val nav = LocalNavigator.current
     val gutter = LocalKoanTokens.current.gutter
     val (current, playing) = nowPlayingTrack()
-    val trackIds = remember(summary) { summary.tracks.map { it.id } }
     val list = rememberLazyListState()
     BoxWithConstraints(modifier.fillMaxSize()) {
         // As many tiles across as fit at the grids' smallest size.
@@ -143,7 +142,7 @@ fun ShelfSections(shelf: Shelf, summary: ShelfSummary, selection: Selection<Play
                         lead = "${index + 1}",
                         current = track.id == current,
                         playing = playing,
-                        onPlay = { app.playFrom(trackIds, index, nav) },
+                        onPlay = { app.playFrom(summary.tracks, index, nav) },
                         selection = selection,
                         mixed = true,
                     )

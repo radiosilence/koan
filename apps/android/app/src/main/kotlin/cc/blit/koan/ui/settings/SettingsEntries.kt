@@ -147,7 +147,7 @@ private fun SettingsRoot() {
         when (it) {
             Pane.Account -> signedIn && accountShown(connection)
             Pane.People -> signedIn && admin
-            Pane.Integrations -> signedIn && integrationsShown(connection)
+            Pane.Integrations -> signedIn
             else -> true
         }
     }
@@ -237,12 +237,8 @@ internal const val ASSISTANTS = "koanMcp"
 /** Accounts arrived with invites, and making one answers with its invite. */
 internal const val INVITE = "koanInvite"
 
-/**
- * Whether the Integrations page has anything on it: scrobbling, or
- * assistants, which a koan server lists only once it knows the public address
- * it is reached at (`server.url`), since MCP's sign-in goes through it.
- */
-internal fun integrationsShown(c: ConnectionInfo?) = c?.scrobbling == true || c.offers(ASSISTANTS)
+/** A koan server lists it when it keeps a metamuse service for its devices. */
+internal const val METAMUSE = "koanMetamuse"
 
 /** Whether the Account page has anything on it: a password to change, or keys to manage. */
 internal fun accountShown(c: ConnectionInfo?) =

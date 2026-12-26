@@ -31,9 +31,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.blit.koan.engine.Playhead
+import cc.blit.koan.engine.attempt
 import cc.blit.koan.ffi.LyricLine
 import cc.blit.koan.ffi.Lyrics
+import cc.blit.koan.ffi.QueueItem
 import cc.blit.koan.ui.koanApp
+import cc.blit.koan.ui.library.text
 import cc.blit.koan.ui.theme.KoanDivider
 import cc.blit.koan.ui.theme.KoanIcons
 import cc.blit.koan.ui.theme.KoanSpace
@@ -46,7 +49,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /** What was found, and for which track, so words never show beside another song. */
-private data class Loaded(val trackId: Long, val lyrics: Lyrics?)
+private data class Loaded(val key: String, val lyrics: Lyrics?)
 
 /**
  * The words, in the sleeve's place: synced lines highlighted against the
@@ -57,44 +60,39 @@ private data class Loaded(val trackId: Long, val lyrics: Lyrics?)
  * copy that may have a synced one upstream by now.
  */
 @Composable
-fun LyricsPanel(trackId: Long?, durationMs: Long, modifier: Modifier = Modifier) {
+fun LyricsPanel(entry: QueueItem?, durationMs: Long, modifier: Modifier = Modifier) {
     val mirror = koanApp().mirror
     var loaded by remember { mutableStateOf<Loaded?>(null) }
-    // The track LRCLIB is being asked about: a cancelled ask for the last one
+    // What LRCLIB is being asked about: a cancelled ask for the last track
     // must not clear the next one's.
-    var fetching by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(trackId) {
-        if (trackId == null) return@LaunchedEffect
+    var fetching by remember { mutableStateOf<String?>(null) }
+    val trackId = entry?.trackId
+    val key = entry?.let { trackId?.toString() ?: it.queueItemId }
+    LaunchedEffect(key) {
+        if (entry == null || key == null) return@LaunchedEffect
         val engine = mirror.engine()
         // A failed lookup is no lyrics; a cancelled one, for a track gone by, writes nothing.
-        val cached = try {
-            engine.lyrics(trackId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        }
-        loaded = Loaded(trackId, cached)
+        val cached = trackId?.let { attempt { engine.lyrics(it) }.getOrNull() }
+        if (trackId != null) loaded = Loaded(key, cached)
         if (cached?.synced == true) return@LaunchedEffect
-        fetching = trackId
+        fetching = key
         try {
-            val fetched = try {
-                engine.fetchLyrics(trackId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
+            val fetched = if (trackId != null) {
+                attempt { engine.fetchLyrics(trackId) }.getOrNull()
+            } else {
+                // Gone from the library: its tags are all there is to ask by.
+                engine.lyricsByTags(entry.artistCredit.text, entry.title, entry.album, entry.durationMs)
             }
-            loaded = Loaded(trackId, fetched ?: cached)
+            loaded = Loaded(key, fetched ?: cached)
         } finally {
-            if (fetching == trackId) fetching = null
+            if (fetching == key) fetching = null
         }
     }
     // Nothing is said about a track until the cache has answered for it.
-    val answered = loaded?.trackId == trackId
+    val answered = loaded?.key == key
     // Only words worth showing: an empty copy is "No lyrics found", uncredited.
     val lyrics = loaded?.takeIf { answered }?.lyrics?.takeIf { it.lines.isNotEmpty() || it.content.isNotBlank() }
-    val loading = trackId != null && (fetching == trackId || !answered)
+    val loading = key != null && (fetching == key || !answered)
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(vertical = KoanSpace.m), verticalAlignment = Alignment.CenterVertically) {
             KoanText("Lyrics", Modifier.weight(1f).semantics { heading() }, appText = true)
@@ -115,7 +113,7 @@ fun LyricsPanel(trackId: Long?, durationMs: Long, modifier: Modifier = Modifier)
                         role = KoanType.Control,
                     )
                 loading -> Unit
-                else -> KoanUnavailable(if (trackId == null) "Nothing playing" else "No lyrics found", KoanIcons.lyricsText, null)
+                else -> KoanUnavailable(if (entry == null) "Nothing playing" else "No lyrics found", KoanIcons.lyricsText, null)
             }
         }
     }

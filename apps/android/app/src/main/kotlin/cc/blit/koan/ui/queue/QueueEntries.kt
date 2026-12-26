@@ -1,12 +1,5 @@
 package cc.blit.koan.ui.queue
 
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import cc.blit.koan.ui.library.availability
-import cc.blit.koan.ui.library.SavedMark
-import cc.blit.koan.ui.downloads.Saved
-import cc.blit.koan.ui.downloads.SaveChoices
-import cc.blit.koan.ui.downloads.saved
 import android.content.Context
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -70,6 +63,11 @@ import cc.blit.koan.ffi.PlayState
 import cc.blit.koan.ffi.QueueItem
 import cc.blit.koan.ffi.QueueLock
 import cc.blit.koan.ffi.TrackSet
+import cc.blit.koan.ui.downloads.CachedCopies
+import cc.blit.koan.ui.downloads.RemoveCachedDialog
+import cc.blit.koan.ui.downloads.SaveChoices
+import cc.blit.koan.ui.downloads.Saved
+import cc.blit.koan.ui.downloads.saved
 import cc.blit.koan.ui.koanApp
 import cc.blit.koan.ui.library.AlbumRoute
 import cc.blit.koan.ui.library.BarItem
@@ -78,9 +76,11 @@ import cc.blit.koan.ui.library.GoToArtists
 import cc.blit.koan.ui.library.Heart
 import cc.blit.koan.ui.library.NameLine
 import cc.blit.koan.ui.library.PlayingBars
+import cc.blit.koan.ui.library.SavedMark
 import cc.blit.koan.ui.library.SelectionBarFrame
 import cc.blit.koan.ui.library.albumName
 import cc.blit.koan.ui.library.artistCredit
+import cc.blit.koan.ui.library.availability
 import cc.blit.koan.ui.library.creditedArtists
 import cc.blit.koan.ui.library.favourite
 import cc.blit.koan.ui.library.favourites
@@ -112,6 +112,8 @@ import cc.blit.koan.ui.theme.koanRule
 import cc.blit.koan.ui.theme.koanSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
@@ -162,6 +164,8 @@ private fun QueuePage() {
     // Held here rather than in a row's menu, which is gone once it closes.
     var adding by remember { mutableStateOf<List<Long>?>(null) }
     adding?.let { ids -> AddToPlaylistSheet(listOf(TrackSet.Tracks(ids))) { adding = null } }
+    var uncaching by remember { mutableStateOf<CachedCopies?>(null) }
+    uncaching?.let { RemoveCachedDialog(it) { uncaching = null } }
     var selecting by rememberSaveable { mutableStateOf(false) }
     fun stopSelecting() {
         selecting = false
@@ -309,7 +313,7 @@ private fun QueuePage() {
                                     onDrag = { dragged = lifted(row) },
                                     onDrop = { drop(row) },
                                 )
-                                if (menu) QueueMenu(row, onDismiss = { menu = false }, remove = { remove(row.itemIds, row.label) }, addToPlaylist = { adding = it })
+                                if (menu) QueueMenu(row, onDismiss = { menu = false }, remove = { remove(row.itemIds, row.label) }, addToPlaylist = { adding = it }, uncache = { uncaching = it })
                             }
                         }
                     }
@@ -637,7 +641,13 @@ private fun SelectionBar(rows: List<QueueRow>, ids: List<String>, done: () -> Un
  * run, which may be only part of the record.
  */
 @Composable
-private fun QueueMenu(row: QueueRow, onDismiss: () -> Unit, remove: () -> Unit, addToPlaylist: (List<Long>) -> Unit) {
+private fun QueueMenu(
+    row: QueueRow,
+    onDismiss: () -> Unit,
+    remove: () -> Unit,
+    addToPlaylist: (List<Long>) -> Unit,
+    uncache: (CachedCopies) -> Unit,
+) {
     val app = koanApp()
     val nav = LocalNavigator.current
     val heading = row is QueueRow.Album
@@ -650,7 +660,7 @@ private fun QueueMenu(row: QueueRow, onDismiss: () -> Unit, remove: () -> Unit, 
     KoanMenu(true, onDismissRequest = onDismiss) {
         KoanMenuItem("Play", KoanIcons.play) { act { app.player.play(first.queueItemId) } }
         KoanMenuItem(if (heading) "Remove Album" else "Remove", KoanIcons.remove, destructive = true) { act(remove) }
-        if (trackIds.isNotEmpty()) TrackItems(row, trackIds, act = ::act, addToPlaylist = addToPlaylist)
+        if (trackIds.isNotEmpty()) TrackItems(row, trackIds, act = ::act, addToPlaylist = addToPlaylist, uncache = uncache)
         val albumId = first.albumId
         val trackId = first.trackId.takeIf { !heading }
         val credit = if (heading) first.albumArtistCredit else first.artistCredit
@@ -669,7 +679,13 @@ private fun QueueMenu(row: QueueRow, onDismiss: () -> Unit, remove: () -> Unit, 
 
 /** What a row's menu offers for the library tracks behind it: playlists, hearts, sharing, downloads. */
 @Composable
-private fun TrackItems(row: QueueRow, trackIds: List<Long>, act: (() -> Unit) -> Unit, addToPlaylist: (List<Long>) -> Unit) {
+private fun TrackItems(
+    row: QueueRow,
+    trackIds: List<Long>,
+    act: (() -> Unit) -> Unit,
+    addToPlaylist: (List<Long>) -> Unit,
+    uncache: (CachedCopies) -> Unit,
+) {
     val app = koanApp()
     val signedIn = app.mirror.connection.collectAsStateWithLifecycle().value != null
     val store = favourites()
@@ -712,8 +728,9 @@ private fun TrackItems(row: QueueRow, trackIds: List<Long>, act: (() -> Unit) ->
         KoanMenuItem("Unoffline", KoanIcons.savedPending) { act { app.mirror.launch { unpinDownloads(ids) } } }
     }
     if (trackId == null || first.onDisk) {
-        KoanMenuItem(if (trackId != null) "Remove Cached File" else "Remove Cached Files", KoanIcons.clear) {
-            act { app.mirror.launch { clearDownloads(ids) } }
+        KoanMenuItem(if (trackId != null) "Remove Cached File…" else "Remove Cached Files…", KoanIcons.clear) {
+            val name = if (trackId != null) first.title else (row as? QueueRow.Album)?.group?.album
+            act { uncache(CachedCopies(name, single = trackId != null) { ids }) }
         }
     }
 }

@@ -2,6 +2,7 @@ package cc.blit.koan.ui.library
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -32,6 +33,7 @@ import cc.blit.koan.ui.theme.KoanButton
 import cc.blit.koan.ui.theme.KoanButtonKind
 import cc.blit.koan.ui.theme.KoanIcons
 import cc.blit.koan.ui.theme.KoanSectionHeader
+import cc.blit.koan.ui.theme.KoanSpace
 import cc.blit.koan.ui.theme.KoanText
 import cc.blit.koan.ui.theme.KoanTone
 import cc.blit.koan.ui.theme.KoanType
@@ -50,15 +52,15 @@ fun AlbumPage(albumId: Long, track: Long? = null) {
     val app = koanApp()
     val nav = LocalNavigator.current
     val model = viewModel {
-        AlbumModel({ app.mirror.engine().albumPage(albumId) }, app.mirror.library) { app.mirror.engine().fetchAlbumInfo(albumId) }
+        AlbumModel({ app.mirror.engine().albumPage(albumId) }, app.mirror.library, albumGathers(app.mirror, albumId))
     }
-    val info by model.info.collectAsStateWithLifecycle()
+    val about by model.about.state.collectAsStateWithLifecycle()
     val read by model.page.state.collectAsStateWithLifecycle()
     val held = read.value
     val album = held?.album
     when {
         read == Read.Reading -> PageBar("")
-        held != null && album != null -> RecordAccent(albumId) { Record(album, held.tracks, info, track, model.selection) }
+        held != null && album != null -> RecordAccent(albumId) { Record(album, held.tracks, about, model.about::lookAgain, track, model.selection) }
         // Never a record page with nothing on it: gone from the library, or
         // the read failed, each said as such. A failed read is worth trying
         // again; a record that has gone comes back, if it does, with the library.
@@ -95,11 +97,17 @@ fun recordItems(tracks: List<Track>): List<RecordItem> {
 }
 
 @Composable
-private fun Record(album: Album, tracks: List<Track>, info: AlbumInfo?, reveal: Long?, selection: Selection<Playable>) {
+private fun Record(
+    album: Album,
+    tracks: List<Track>,
+    about: AboutState<AlbumInfo>,
+    onLookAgain: () -> Unit,
+    reveal: Long?,
+    selection: Selection<Playable>,
+) {
     val app = koanApp()
     SelectMode(selection)
     val (current, playing) = nowPlayingTrack()
-    val ids = remember(tracks) { tracks.map { it.id } }
     val items = remember(tracks) { recordItems(tracks) }
     val list = rememberLazyListState()
     // Opened from one of its tracks: that track is marked, and brought into
@@ -138,23 +146,35 @@ private fun Record(album: Album, tracks: List<Track>, info: AlbumInfo?, reveal: 
                         lead = item.track.trackNumber?.toString() ?: "${item.index + 1}",
                         current = item.track.id == current,
                         playing = playing,
-                        onPlay = { app.player.playTracks(ids, item.index) },
+                        onPlay = { app.player.playList(tracks, item.index) },
                         selection = selection,
                         marked = item.track.id == reveal,
                     )
                 }
             }
-            val about = info?.about
-            if (about != null) {
-                item(key = "about") {
-                    Column(Modifier.padding(horizontal = LocalKoanTokens.current.gutter)) {
-                        KoanSectionHeader("About")
-                        Bio(about, info.url, imageCredit = null, sourceName = info.source.orEmpty())
-                    }
-                }
-            }
+            item(key = "ending") { Ending(about, onLookAgain, Modifier.padding(horizontal = LocalKoanTokens.current.gutter)) }
         }
         if (selection.active) SelectionBar(selection)
+    }
+}
+
+/** After the tracks: what is written about the record, or word that nothing is, then its reviews and any controversies. */
+@Composable
+private fun Ending(about: AboutState<AlbumInfo>, onLookAgain: () -> Unit, modifier: Modifier) {
+    val info = about.info
+    val text = info?.about
+    Column(modifier.padding(vertical = KoanSpace.l), verticalArrangement = Arrangement.spacedBy(KoanSpace.l)) {
+        if (text != null) {
+            Column {
+                KoanSectionHeader("About")
+                Bio(text, info.url, imageCredit = null, sourceName = info.source.orEmpty()) { LookAgainLink(about.again, onLookAgain) }
+            }
+        } else if (info != null || about.again != LookAgain.Idle) {
+            NothingFound("Nothing found about this record".takeIf { info != null }) { LookAgainLink(about.again, onLookAgain) }
+        }
+        val found = about.found ?: return@Column
+        Reviews(found.reviews)
+        Controversies(found.controversies)
     }
 }
 

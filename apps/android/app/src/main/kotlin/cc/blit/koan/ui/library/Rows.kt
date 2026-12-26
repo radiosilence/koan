@@ -177,6 +177,8 @@ fun AlbumTile(
     showArtist: Boolean = true,
     /** The artist whose page this tile is on, whose name it leaves as text. */
     onArtistPage: Long? = null,
+    /** Names only who else it is by, after the year: on the page of an artist it is by. */
+    besides: Boolean = false,
 ) {
     val nav = LocalNavigator.current
     val playable = Playable.OfAlbum(album)
@@ -220,7 +222,11 @@ fun AlbumTile(
         }
         KoanText(album.title, role = KoanType.Control, maxLines = 1)
         NameLine(
-            listOfNotNull(artistCredit(album.artistCredit, except = onArtistPage).takeIf { showArtist }, album.year?.let { Named("$it") }),
+            if (besides) {
+                listOfNotNull(album.year?.let { Named("$it") }, creditBeside(album.artistCredit, onArtistPage))
+            } else {
+                listOfNotNull(artistCredit(album.artistCredit, except = onArtistPage).takeIf { showArtist }, album.year?.let { Named("$it") })
+            },
             role = KoanType.Fine,
             linked = selection?.active != true,
             dense = true,

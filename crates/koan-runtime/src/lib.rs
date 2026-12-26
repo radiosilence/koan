@@ -489,6 +489,32 @@ pub fn name_initial(name: &str) -> char {
     koan_core::helpers::initial(name)
 }
 
+/// Whether `NowPlaying::start_failure` says that nothing plays because the
+/// server cannot be reached, rather than of a track or an output that failed.
+pub fn awaits_server(start_failure: &str) -> bool {
+    [NOT_HERE, NOTHING_HERE].contains(&start_failure)
+}
+
+/// A review's words as a page quotes them: in quotation marks, ending at a
+/// sentence or a word where they run long.
+pub fn quotation(words: &str) -> String {
+    koan_core::gathered::quotation(words)
+}
+
+/// Where a review can be read, or `None` where `url` is only an article that
+/// names it.
+pub fn review_url(url: &str) -> Option<String> {
+    koan_core::gathered::review_url(url).map(str::to_owned)
+}
+
+/// A review's score as stars, where it was printed as those.
+pub fn stars(rating: &str) -> Option<Stars> {
+    koan_core::gathered::stars(rating).map(|s| Stars {
+        halves: s.halves,
+        of: s.of,
+    })
+}
+
 /// As `album_sorts_offered`, for the track browser.
 pub fn track_sorts_offered(filter: BrowseFilter, searching: bool) -> Vec<TrackBrowseSort> {
     koan_core::browse::TrackSort::offered(&filter.into(), searching)
