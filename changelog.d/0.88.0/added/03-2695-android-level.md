@@ -1,1 +1,20 @@
-- **The Android app is level with the iPhone's again.** An artist's page opens with a picture of them and ends with the rest, records have reviews, and both can be looked up again. Downloads lists every track waiting its turn, with the time left and a button to cancel, retry or remove each. A banner says when the server or an output cannot be reached. Artists can be sorted, a tap on a track in search plays it, removing cached files asks first, and Settings has the metamuse service, the background's drift and turn, and a slider for how far ahead to download.
+- **The Android app is level with the iPhone's again.** It has what the iPhone app gained since October:
+  - An artist's page opens with a picture of them across the top, a dark one in dark mode and a light one in light mode where they have both, with their name and the controls on it.
+  - It ends with their biography, their other pictures in a row, and any controversies. A tapped picture opens whole, with whose it is and a link to its source, and a swipe goes to the next.
+  - A record's page ends with what is written about it, its reviews with their stars or score, and any controversies.
+  - "Look again" on either page looks its text up afresh, and a page with nothing says so. Pages fill in by themselves while the server is still gathering.
+  - A record on an artist's page names who else it is by.
+  - Artists can be sorted, by name under a heading for each initial, by most records or tracks, or by most recently added.
+  - A tap on a track in search plays it with those found after it, where it used to open the record.
+  - Lists play the tracks they show even where a sync has replaced them since the page was read.
+  - Downloads lists every track waiting its turn, in the order they will be fetched, between those arriving and those that finished or failed.
+  - Its head says how many are queued, roughly how much is to come, how long that takes, and whether it is more than the cache keeps.
+  - Each download has its own button to cancel, retry or remove it.
+  - Removing cached files, cancelling a download and clearing the finished ones each say what will happen and ask first.
+  - A banner over every page says when the server is out of reach, has refused the sign-in or is signed out, with a button for what can be done about it.
+  - Another says when an output is still being waited for, with buttons to retry or cancel.
+  - Settings → Integrations connects a metamuse service, on the server where it keeps one for its devices and otherwise on the phone.
+  - Settings → Appearance sets how fast the background drifts and how far it turns.
+  - Settings → Storage sets how far ahead to download with a slider, from the playing track alone to the whole queue.
+  - The sign-in page offers the demo server.
+  - Lyrics are found for a queued track that is no longer in the library.
