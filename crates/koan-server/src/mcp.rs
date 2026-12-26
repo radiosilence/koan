@@ -278,7 +278,7 @@ to tap the notification
 `removeFromClient(trackIds)`, `clearClient`, `syncClient`
 - **Making a playlist the user asked for** (\"make me a cyberpunk playlist\"): research what \
 fits, find each track in the library, `createPlaylist` with those in order. For picks the \
-library lacks, fetch the album with slsk's `grab`, then `addToPlaylistWhenAdded(playlistId, \
+library lacks, fetch the album with séanced's `grab`, then `addToPlaylistWhenAdded(playlistId, \
 artist, album, titles)` to add the wanted tracks once it is imported. Tell the user what is \
 there now and what is on its way.
 - Playlists made or edited here (`createPlaylist`, `setPlaylistTracks`…) reach every device \
@@ -287,7 +287,7 @@ on request.
 - `evictOnClients(trackIds)` makes every linked device drop its downloaded copies of those \
 tracks: when a track plays as noise or glitches, after the file on the server is replaced
 - `queueOnClientWhenAdded(artist, album)` queues an album once it reaches the library, e.g. \
-one being downloaded with slsk's `grab`; `clientOrders` lists those waiting
+one being downloaded with séanced's `grab`; `clientOrders` lists those waiting
 Leave `client` out unless the user named a device (\"my phone\", \"the desktop\": match it \
 against `clients` names and platforms). Without it the server picks the device that is \
 playing, else the one played most recently; if it answers that it cannot tell, ask the user \

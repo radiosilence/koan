@@ -265,7 +265,7 @@ impl MutationRoot {
     }
 
     /// Queue an album on a linked koan app once it is in the library: for
-    /// one being downloaded now (slsk's `grab`). Matched by artist and title
+    /// one being downloaded now (séanced's `grab`). Matched by artist and title
     /// substrings after each library scan; if it is already here it is sent
     /// at once. Unfulfilled orders lapse after a day. `client` as for
     /// `playOnClient`, resolved when the album arrives.
@@ -300,7 +300,7 @@ impl MutationRoot {
     }
 
     /// Add an album to a playlist once it is in the library: for one being
-    /// downloaded now (slsk's `grab`). `titles` narrows it to those tracks
+    /// downloaded now (séanced's `grab`). `titles` narrows it to those tracks
     /// (title substrings, in that order); empty or absent adds the whole
     /// album. Matched after each library scan, and at once if already here.
     /// The playlist then reaches every device like any edit. Orders are kept
