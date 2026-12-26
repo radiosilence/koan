@@ -3528,7 +3528,7 @@ A finger on a touchscreen and a trackpad's scroll (AppKit's phases, with
 precise deltas) give it; a mouse wheel does not. A list's scroll reaches
 the page whether or not the list took it, so on a trackpad the
 `Scrollbar` over the list says whether the list stood at an end. A page
-that fits gives at its top alone there.
+that fits, or has no `Scrollbar`, gives at its top alone there.
 
 Given a `Refresh`, the top pulled past `PULL` and let go starts it, and
 the page stays open by `HELD` with a spinner until the owner says it is

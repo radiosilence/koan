@@ -467,7 +467,7 @@ struct ElasticState {
 /// precise deltas) give it; a mouse wheel does not. A list's scroll reaches
 /// the page whether or not the list took it, so on a trackpad the
 /// `Scrollbar` over the list says whether the list stood at an end. A page
-/// that fits gives at its top alone there.
+/// that fits, or has no `Scrollbar`, gives at its top alone there.
 ///
 /// Given a `Refresh`, the top pulled past `PULL` and let go starts it, and
 /// the page stays open by `HELD` with a spinner until the owner says it is
@@ -797,6 +797,14 @@ impl Elastic {
                                 / 2.0;
                             state.speed * give
                         };
+                        // Past the spring's own pace a flick back up would
+                        // carry the page over its place, under a bar that is
+                        // clear.
+                        let thrown = if pointer && shown >= 0.0 {
+                            thrown.max(-RETURN_STIFFNESS.sqrt() * shown)
+                        } else {
+                            thrown
+                        };
                         let refresh = state.refresh.clone().filter(|_| {
                             event.touch_phase == TouchPhase::Ended
                                 && (shown >= PULL || state.held.is_some() && shown > 0.0)
@@ -850,16 +858,15 @@ impl Elastic {
         // Bubbling: nothing under the finger could take this step. A
         // trackpad's scroll bubbles whether or not a list took it, so it
         // gives only where the list under it stood at the end it goes past.
-        if pointer {
-            let free = ENDS.with(|ends| ends.get()).is_none_or(|ends| {
-                (dy > 0.0 && ends.top) || (dy < 0.0 && ends.foot && ends.scrolls)
-            });
-            if !free {
-                return;
-            }
+        let ends = ENDS.with(|ends| ends.get()).filter(|_| pointer);
+        if ends.is_some_and(|ends| !(dy > 0.0 && ends.top || dy < 0.0 && ends.foot)) {
+            return;
         }
         let mut state = self.state.borrow_mut();
         state.travelled -= dy;
+        if pointer && dy < 0.0 && !ends.is_some_and(|ends| ends.scrolls) {
+            return;
+        }
         match event.touch_phase {
             TouchPhase::Moved if state.finger && dy != 0.0 => {
                 let was = rubber(state.pulled, dimension);
@@ -1458,6 +1465,8 @@ mod tests {
         elastic: Elastic,
         list: ScrollHandle,
         tall: f32,
+        /// Whether its list has a `Scrollbar`; an empty page has neither.
+        barred: bool,
         refreshes: bool,
         key: u64,
         busy: bool,
@@ -1485,7 +1494,7 @@ mod tests {
                         .track_scroll(&self.list)
                         .child(div().w_full().flex_none().h(px(self.tall))),
                 )
-                .child(Scrollbar::vertical(&self.list));
+                .children(self.barred.then(|| Scrollbar::vertical(&self.list)));
             div().size_full().child(self.elastic.wrap(list, window, cx))
         }
     }
@@ -1501,6 +1510,7 @@ mod tests {
             elastic: Elastic::new(),
             list: ScrollHandle::new(),
             tall: f32::from(window.viewport_size().height) + tall_over_window,
+            barred: true,
             refreshes: true,
             key: 0,
             busy: false,
@@ -1896,20 +1906,27 @@ mod tests {
 
     #[gpui::test]
     fn another_page_drops_a_page_held_open(cx: &mut TestAppContext) {
-        let (page, ref mut cx) = opened(3000., cx);
-        let at = Instant::now();
-        touch(TouchPhase::Started, 100., at, cx);
-        let at = drag(100., 500., 20, at, cx);
-        touch(TouchPhase::Ended, 500., at + FRAME, cx);
-        set_busy(&page, true, cx);
-        page.update(cx, |page, cx| {
-            page.key = 1;
-            cx.notify();
-        });
-        cx.run_until_parked_with_frame();
-        assert_eq!(give(&page, cx), (0.0, false, 0));
-        assert!(!placed(&page, cx));
-        assert_eq!(shown(&page, cx), 0.0);
+        for settled in [false, true] {
+            let (page, ref mut cx) = opened(3000., cx);
+            let at = Instant::now();
+            touch(TouchPhase::Started, 100., at, cx);
+            let at = drag(100., 500., 20, at, cx);
+            touch(TouchPhase::Ended, 500., at + FRAME, cx);
+            set_busy(&page, true, cx);
+            if settled {
+                cx.advance_clock(Duration::from_secs(2));
+                cx.run_until_parked_with_frame();
+                assert!(placed(&page, cx));
+            }
+            page.update(cx, |page, cx| {
+                page.key = 1;
+                cx.notify();
+            });
+            cx.run_until_parked_with_frame();
+            assert_eq!(give(&page, cx), (0.0, false, 0));
+            assert!(!placed(&page, cx));
+            assert_eq!(shown(&page, cx), 0.0);
+        }
     }
 
     #[gpui::test]
@@ -1981,25 +1998,66 @@ mod tests {
     }
 
     /// Nothing is past the foot of a page that fits, and pulled up it would
-    /// pass under a bar still clear.
+    /// pass under a bar still clear. An empty page has no `Scrollbar` to say
+    /// that it fits.
     #[gpui::test]
     fn a_trackpad_pulls_a_page_that_fits_down_and_not_up(cx: &mut TestAppContext) {
-        let (page, ref mut cx) = opened(0., cx);
-        let pull = |dy: f32, cx: &mut VisualTestContext| {
-            trackpad(TouchPhase::Started, 0., cx);
-            for _ in 0..20 {
-                trackpad(TouchPhase::Moved, dy, cx);
-            }
-            let (pulled, ..) = give(&page, cx);
-            trackpad(TouchPhase::Ended, 0., cx);
-            trackpad(TouchPhase::Moved, dy, cx);
-            cx.advance_clock(Duration::from_secs(2));
+        for barred in [true, false] {
+            let (page, ref mut cx) = opened(0., cx);
+            page.update(cx, |page, cx| {
+                page.barred = barred;
+                cx.notify();
+            });
             cx.run_until_parked_with_frame();
-            pulled
-        };
-        assert_eq!(pull(-20., cx), 0.0);
-        assert_eq!(give(&page, cx), (0.0, false, 0), "nor bounces");
-        assert!(pull(20., cx) > 0.0);
+            let pull = |dy: f32, cx: &mut VisualTestContext| {
+                trackpad(TouchPhase::Started, 0., cx);
+                for _ in 0..20 {
+                    trackpad(TouchPhase::Moved, dy, cx);
+                }
+                let (pulled, ..) = give(&page, cx);
+                trackpad(TouchPhase::Ended, 0., cx);
+                trackpad(TouchPhase::Moved, dy, cx);
+                cx.advance_clock(Duration::from_secs(2));
+                cx.run_until_parked_with_frame();
+                pulled
+            };
+            assert_eq!(pull(-20., cx), 0.0, "barred: {barred}");
+            assert_eq!(give(&page, cx), (0.0, false, 0), "nor bounces");
+            assert!(
+                !page.read_with(cx, |page, _| page.elastic.scrolled()),
+                "nor counts as scrolled"
+            );
+            assert!(pull(20., cx) > 0.0);
+        }
+    }
+
+    /// Pulled down and flicked back up without lifting.
+    #[gpui::test]
+    fn a_trackpad_flicking_a_pulled_page_shut_stops_at_its_place(cx: &mut TestAppContext) {
+        for (open, shut) in [(20, 30), (20, 19), (20, 10), (4, 2)] {
+            let (page, ref mut cx) = opened(0., cx);
+            trackpad(TouchPhase::Started, 0., cx);
+            for _ in 0..open {
+                trackpad(TouchPhase::Moved, 20., cx);
+            }
+            for _ in 0..shut {
+                trackpad(TouchPhase::Moved, -20., cx);
+            }
+            page.read_with(cx, |page, _| {
+                let mut state = page.elastic.state.borrow_mut();
+                state.last = Some(Instant::now());
+                state.speed = -8000.0;
+            });
+            trackpad(TouchPhase::Ended, 0., cx);
+            page.read_with(cx, |page, _| {
+                let animated = page.elastic.follow.animated();
+                let now = Animated::now();
+                for ms in (0..1500).step_by(5) {
+                    let shown = animated.at(2, now + Duration::from_millis(ms));
+                    assert!(shown > -0.5, "{open} down, {shut} up: {shown} at {ms} ms");
+                }
+            });
+        }
     }
 
     #[gpui::test]
