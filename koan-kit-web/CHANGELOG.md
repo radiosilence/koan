@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.1
+
+### Changed
+
+- **The drawer's and the toast's opening tags are written over several lines.** Whitespace alone; what they draw is unchanged.
+
 ## 0.32.0
 
 ### Added
