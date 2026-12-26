@@ -836,9 +836,7 @@ impl ArtistPage {
             Item::Header => {
                 let header = self.header(p, &record, scale, window, cx);
                 match self.banner(&record, window, cx) {
-                    Some(banner) => div()
-                        .mx(-RowMetrics::page_margin(&p.look))
-                        .child(banner.header(header)),
+                    Some(banner) => to_edges(p, banner.header(header)),
                     None => div()
                         .pt(crate::components::bar_inset(window, cx))
                         .child(Stack::block().page_head().w_full().child(header)),
@@ -882,12 +880,11 @@ impl ArtistPage {
                     let Some(album) = albums.first() else {
                         return div().into_any_element();
                     };
-                    // A row insets itself by the page's margin, as the body
-                    // does.
-                    return div()
-                        .mx(-RowMetrics::page_margin(&p.look))
-                        .child(self.album_row(p, album, first, section, features, ix, scale, cx))
-                        .into_any_element();
+                    return to_edges(
+                        p,
+                        self.album_row(p, album, first, section, features, ix, scale, cx),
+                    )
+                    .into_any_element();
                 }
                 self.tiles(albums, first, section, features, grid, scale, cx)
                     .into_any_element()
@@ -930,19 +927,11 @@ impl ArtistPage {
                     place: Some((index, record.appearances.len())),
                     reveal: p.a11y.then(|| rows::Reveal::List(self.list.clone(), ix)),
                 };
-                // A row insets itself by the page's margin, as the body does.
-                div()
-                    .mx(-RowMetrics::page_margin(&p.look))
-                    .child(rows::track_row(
-                        p,
-                        track,
-                        index,
-                        state,
-                        sleeve,
-                        Some(self.artist_id),
-                        cx,
-                    ))
-                    .into_any_element()
+                to_edges(
+                    p,
+                    rows::track_row(p, track, index, state, sleeve, Some(self.artist_id), cx),
+                )
+                .into_any_element()
             }
         }
     }
@@ -1298,6 +1287,12 @@ impl ArtistPage {
             cx.notify();
         }
     }
+}
+
+/// `content` out to the page's edges, past the margin each item is given:
+/// for what insets itself, as rows do, or fills the width, as a picture.
+fn to_edges(p: &Paint, content: impl IntoElement) -> Div {
+    div().mx(-RowMetrics::page_margin(&p.look)).child(content)
 }
 
 /// The sections of an artist's records, in page order, as (section, start,
