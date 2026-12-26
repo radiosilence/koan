@@ -608,7 +608,7 @@ mod tests {
     fn the_header_shows_until_it_scrolls_away(cx: &mut TestAppContext) {
         let (page, _, ref mut cx) = page(cx);
         page.read_with(cx, |p, _| assert!(p.list.lead_shown(), "at the top"));
-        let mut to = |item_ix, offset_in_item, cx: &mut VisualTestContext| {
+        let to = |item_ix, offset_in_item, cx: &mut VisualTestContext| {
             page.update(cx, |p, cx| {
                 p.list.scroll_to(RowOffset {
                     item_ix,

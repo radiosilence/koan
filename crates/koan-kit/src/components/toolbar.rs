@@ -548,7 +548,7 @@ mod tests {
     fn a_selections_length_gives_way_before_its_buttons(cx: &mut TestAppContext) {
         cx.update(crate::theme::init);
         let (bar, ref mut cx) = cx.add_window_view(|_, _| Bar { width: px(600.) });
-        let mut at = |width: f32, cx: &mut VisualTestContext| {
+        let at = |width: f32, cx: &mut VisualTestContext| {
             bar.update(cx, |bar, cx| {
                 bar.width = px(width);
                 cx.notify();
