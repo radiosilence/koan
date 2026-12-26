@@ -87,6 +87,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         theme::init(cx);
         app::install(&engine, cx);
         koan_gui::library::bind_keys(cx);
+        cx.bind_keys(koan_gui::queue::bindings());
+        koan_gui::platform::actions::register(&engine, cx);
     });
 
     let mut shots = Vec::new();
