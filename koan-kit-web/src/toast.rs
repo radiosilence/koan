@@ -92,7 +92,8 @@ component!(Toast);
 /// Where a page's [`Toast`]s stack, along its foot: `kit::Toasts::new()`, once in the page's shell.
 ///
 /// The page's [`Flash`](crate::Flash) region can stand in it, in the block of a `{% filter kit::wrap(kit::Toasts::new()) %}`,
-/// and then neither covers the other. It is a live region, so each toast is read out as it comes.
+/// and then neither covers the other. It is a live region, so each toast is read out as it comes. The newest four show, and
+/// one before them has its turn as they go.
 #[must_use = "a region draws nothing until it is rendered"]
 #[derive(Clone, Debug, Template)]
 #[template(path = "toasts.html")]
@@ -145,7 +146,9 @@ mod tests {
             .tone(Tone::Bad)
             .flat();
         assert!(
-            toast.starts_with("<div class=\"toast news bad\" id=\"m-7\""),
+            toast.starts_with(
+                "<div class=\"toast news bad\" data-preserve-attr=\"hidden\" id=\"m-7\""
+            ),
             "{toast}"
         );
         assert!(
@@ -170,7 +173,7 @@ mod tests {
         let region = Toasts::new().to_string();
         assert_eq!(
             region,
-            "<div class=\"toasts\" role=\"log\" id=\"toasts\"></div>"
+            "<div class=\"toasts\" role=\"log\" data-preserve-attr=\"popover\" id=\"toasts\"></div>"
         );
     }
 }

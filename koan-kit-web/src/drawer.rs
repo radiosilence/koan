@@ -8,8 +8,16 @@ use crate::button::Button;
 use crate::slot::Wrap;
 
 /// Closes once a link in it is followed here, since the page it leads to is under the drawer. One opened elsewhere, as
-/// with a modifier held, leaves it open.
-const FOLLOWED: &str = "evt.target.closest('a[href]') && !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) && el.hidePopover()";
+/// with a modifier held, leaves it open. A button is noted for as long as its press lasts, for [`HIDING`].
+const PRESSED: &str = "el._from = evt.target.closest('button'), setTimeout(() => el._from = null), evt.target.closest('a[href]') && !(evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) && el.hidePopover()";
+
+/// The browser closes it as a dialog opens over the page. When that is a question asked by the button in it being pressed,
+/// it is where the answer leaves the reader, so it opens again once the dialog has closed, with that button focused.
+/// `toggle` would be too late to say so: it comes in its own time, by when the question may have been answered.
+const HIDING: &str = "evt.newState == 'closed' && el._from && ((asked, from) => asked?.addEventListener('close', () => el.isConnected && (el.showPopover(), from.focus()), {once: true}))(document.querySelector('dialog:modal'), el._from)";
+
+/// It is over everything else on the page, so the page's toasts are raised above it while it is open.
+const TOGGLED: &str = "document.querySelectorAll('.toasts').forEach(toasts => evt.newState == 'open' ? (toasts.popover = 'manual', toasts.showPopover()) : toasts.removeAttribute('popover'))";
 
 /// A panel along the trailing edge, across a phone's whole width: what is waiting, a queue, whatever is looked at beside
 /// the page rather than instead of it. `kit::Drawer::new("waiting", "notifications").close("close")`.
@@ -17,6 +25,10 @@ const FOLLOWED: &str = "evt.target.closest('a[href]') && !(evt.metaKey || evt.ct
 /// A [`Button`] opens and closes it with [`opens_drawer`](Button::opens_drawer), with no script. The page behind is not
 /// dimmed and is still live: a press on it, Escape and [`close`](Self::close) close the drawer, and so does following a
 /// link in it. A task that has to be finished or given up is a [`Sheet`](crate::Sheet).
+///
+/// A button in it can ask first, with [`confirm`](Button::confirm): the drawer makes way for the question and is back once
+/// it is answered. What its actions say is seen over it where the page's [`Flash`](crate::Flash) region stands in
+/// [`Toasts`](crate::Toasts).
 ///
 /// Its body is [`body`](Self::body), or the markup of a `{% filter kit::wrap(drawer) %}` block. Whether it is open is
 /// known to the browser alone, so what it holds can be patched while it is.

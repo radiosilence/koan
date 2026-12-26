@@ -1777,10 +1777,23 @@
     pointer-events: none;
     position: fixed;
     inset-inline: calc(var(--spacing) * 4);
+    top: auto;
     z-index: 50;
     margin-inline: auto;
+    margin-block: 0px;
+    height: auto;
+    width: auto;
     max-width: var(--container-form);
+    overflow: visible;
+    border-style: var(--tw-border-style);
+    border-width: 0px;
+    background-color: transparent;
+    padding: 0px;
+    color: inherit;
     bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+  .toasts .toast.news:nth-last-child(n + 5 of .toast.news:not([hidden])) {
+    display: none;
   }
   .toasts .toast {
     pointer-events: auto;
@@ -1806,7 +1819,8 @@
     background-color: var(--bg);
     padding: 0px;
     color: var(--ink);
-    padding-top: env(safe-area-inset-top);
+    --head-inset: env(safe-area-inset-top);
+    scroll-padding-top: 7rem;
     padding-bottom: env(safe-area-inset-bottom);
     @media (width >= 40rem) {
       width: 26rem;
@@ -2186,6 +2200,7 @@
     row-gap: calc(var(--spacing) * 3);
     padding-inline: calc(var(--spacing) * 4);
     padding-block: calc(var(--spacing) * 4);
+    padding-top: max(1rem, var(--head-inset, 0px));
   }
   :is(dialog.sheet, .drawer) > header:has(~ :not([hidden], section:empty:not([aria-busy="true"]))) {
     padding-bottom: calc(var(--spacing) * 3);
