@@ -75,6 +75,7 @@ jobs:
       apple: ${{ steps.filter.outputs.apple }}
       apple_apps: ${{ steps.filter.outputs.apple_apps }}
       gui_mac: ${{ steps.filter.outputs.gui_mac }}
+      gui_app: ${{ steps.filter.outputs.gui_app }}
       android: ${{ steps.filter.outputs.android }}
       release: ${{ steps.filter.outputs.release }}
       version: ${{ steps.filter.outputs.version }}
@@ -106,7 +107,7 @@ jobs:
         # command rather than an answer, so every question is asked in a
         # condition.
         run: |
-          ci=true rust=true web=true deps=true docker=true package=true apple=true apple_apps=true gui_mac=true android=true release=false
+          ci=true rust=true web=true deps=true docker=true package=true apple=true apple_apps=true gui_mac=true gui_app=true android=true release=false
           version_of() { sed -n 's/^version = "\(.*\)"/\1/p' | head -1; }
           # A pull request merged or closed as its run was created: the
           # cancelling workflow can look before this run is listed, and the
@@ -121,11 +122,25 @@ jobs:
           base=HEAD^1
           if [ "$EVENT" = "push" ]; then
             base=
-            passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci-cd.yml --branch main --event push \
-              --status success --limit 1 --json headSha --jq '.[0].headSha // empty' || true)
+            passes=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci-cd.yml --branch main --event push \
+              --status success --limit 100 --json headSha --jq '.[].headSha' || true)
+            git fetch -q --deepen=200 origin main || true
+            # A release skips the macOS checks and cancels the runs before it,
+            # so its pass counts only if the commit it was cut from passed too.
+            checked() {
+              local sha=$1
+              while git log -1 --format=%s "$sha" 2>/dev/null | grep -q '^release: '; do
+                sha=$(git rev-parse -q --verify "$sha^1") || return 1
+                grep -qx "$sha" <<<"$passes" || return 1
+              done
+            }
+            passed=
+            for sha in $passes; do
+              if checked "$sha"; then passed=$sha; break; fi
+            done
             if [ "$passed" = "$(git rev-parse HEAD)" ]; then
               base=HEAD^1
-            elif [ -n "$passed" ] && git fetch -q --deepen=200 origin main && git merge-base --is-ancestor "$passed" HEAD; then
+            elif [ -n "$passed" ] && git merge-base --is-ancestor "$passed" HEAD; then
               base=$passed
             else
               echo "::notice::no passed run on main within reach -- running everything"
@@ -170,7 +185,7 @@ jobs:
           github='|^\.github/'; [ "${{ github.event_name }}" != pull_request ] || github=
           if [ "$state" != "OPEN" ]; then
             echo "pull request #$PR is no longer open -- skipping everything"
-            ci=false rust=false web=false deps=false docker=false package=false apple=false apple_apps=false gui_mac=false android=false release=false
+            ci=false rust=false web=false deps=false docker=false package=false apple=false apple_apps=false gui_mac=false gui_app=false android=false release=false
           elif [ "$EVENT" != "workflow_dispatch" ] && [ -n "$base" ] && files=$(git diff --name-only "$base" HEAD); then
             echo "changes since $(git rev-parse --short "$base"):"
             printf '%s\n' "$files" | sed 's/^/  /'
@@ -222,17 +237,24 @@ jobs:
             # What the Apple apps contain, for CD: everything above, and the
             # core and server they link, which the Linux jobs check.
             apple_apps=$apple
-            if touches '^crates/(koan-auth|koan-core|koan-server|koan-runtime)/|^Cargo\.toml$'; then
-              apple_apps=true
+            linked=false
+            if touches '^crates/(koan-auth|koan-core|koan-server|koan-runtime)/|^koan-kit-web/|^Cargo\.toml$'; then
+              linked=true apple_apps=true
             fi
 
             # The kōan GUI app on macOS: its Now Playing backend, menus and ⌘
-            # bindings build there alone. A change to the core or server it
-            # links is checked on Linux, and packaged for macOS by CD
-            # (`apple_apps`).
+            # bindings build there alone. The CLI and TUI too, since this job
+            # builds them and no app does, and notarisation, which a release
+            # would otherwise be the first to run.
             gui_mac=false
-            if touches '^crates/(koan-gui|koan-kit|koan-update|koan-runtime)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain|^mise-tasks/(gui|fixture)/'"$github"; then
+            if touches '^crates/(koan-gui|koan-kit|koan-update|koan-runtime|koan-cli|koan-tui)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain|^mise-tasks/((gui|fixture)/|notarise$)'"$github"; then
               gui_mac=true
+            fi
+            # What the Mac app contains, for CD: that, and the core and server
+            # it links, which the Linux jobs check.
+            gui_app=$gui_mac
+            if [ "$linked" = true ]; then
+              gui_app=true
             fi
 
             # The Android app links koan-core and koan-server through
@@ -251,7 +273,7 @@ jobs:
           # breaks only on macOS, in Android's build or in the image is
           # found on main and fixed forward.
           if [ "$EVENT" = "pull_request" ]; then
-            apple=false gui_mac=false android=false docker=false
+            apple=false gui_mac=false gui_app=false android=false docker=false
           fi
           # A release is cut from a main whose run passed (STANDARD §18), so
           # its own push does not hold the release behind the macOS GUI checks
@@ -269,6 +291,7 @@ jobs:
             echo "apple=$apple"
             echo "apple_apps=$apple_apps"
             echo "gui_mac=$gui_mac"
+            echo "gui_app=$gui_app"
             echo "android=$android"
             echo "release=$release"
             echo "version=$version"
@@ -371,7 +394,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 100
     needs: changes
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.changes.outputs.release != 'true' && (needs.changes.outputs.apple == 'true' || needs.changes.outputs.apple_apps == 'true' || needs.changes.outputs.gui_mac == 'true')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.changes.outputs.release != 'true' && (needs.changes.outputs.apple == 'true' || needs.changes.outputs.apple_apps == 'true' || needs.changes.outputs.gui_app == 'true')
     permissions:
       actions: read
       contents: read
@@ -381,6 +404,8 @@ jobs:
           SELF: ${{ github.run_id }}
           # The release's macOS jobs, by name. One waiting on another job is
           # not listed by the API yet, so what is counted is those finished.
+          # A skipped upload, as when the release's checks fail, is listed
+          # under other names and counts as both.
           MAC_JOBS: '["Release (macOS)", "Release (GUI, macos-arm64)", "TestFlight (release) / TestFlight (ios)", "TestFlight (release) / TestFlight (tvos)"]'
         run: |
           # Prints the releases with macOS work left; fails if it cannot tell.
@@ -400,7 +425,10 @@ jobs:
               if [[ "$title" != "release: "* ]] && ! jq -e 'any(.jobs[]; .name == "Make room for the release" and .conclusion != "skipped")' <<<"$jobs" >/dev/null; then
                 continue
               fi
-              if ! jq -e --argjson mac "$MAC_JOBS" '[.jobs[] | select(.status == "completed") | .name] as $done | $mac - $done == []' <<<"$jobs" >/dev/null; then
+              if ! jq -e --argjson mac "$MAC_JOBS" '
+                (.jobs | map(select(.status == "completed"))) as $done
+                | any($done[]; .conclusion == "skipped" and (.name | startswith("TestFlight (release)"))) as $none
+                | $mac - ($done | map(.name)) | map(select(($none and startswith("TestFlight")) | not)) == []' <<<"$jobs" >/dev/null; then
                 echo "$id $title"
               fi
             done < <(sort -u <<<"$runs")
@@ -851,7 +879,7 @@ jobs:
   # running them on one runner's three cores.
   #
   # Main alone runs them, for a change the Linux jobs cannot see (`apple`).
-  # Shared Rust that breaks only on macOS shows in the app builds CD makes.
+  # Shared Rust that fails to build only on macOS shows in the apps CD builds.
   #
   # A release push is not checked again: main's previous pushes were. The
   # release builds belong to `macos-release`.
@@ -1312,7 +1340,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     needs: [changes, make-room, hold]
-    if: ${{ !cancelled() && (needs.make-room.result == 'success' || (github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.changes.outputs.release != 'true' && (needs.changes.outputs.apple_apps == 'true' || needs.changes.outputs.gui_mac == 'true'))) }}
+    if: ${{ !cancelled() && (needs.make-room.result == 'success' || (github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.changes.outputs.release != 'true' && needs.changes.outputs.gui_app == 'true')) }}
     env:
       # Empty for a release, whose version is the crate's.
       KOAN_VERSION: ${{ needs.changes.outputs.release != 'true' && needs.changes.outputs.main_version || '' }}
