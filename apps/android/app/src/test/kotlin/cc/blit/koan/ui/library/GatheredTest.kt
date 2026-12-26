@@ -76,7 +76,7 @@ class GatheredTest {
     }
 
     @Test fun aHeadingStandsOverEachRunOfOneInitial() {
-        val artists = listOf("Abba", "Air", "Björk", "Can").mapIndexed { i, name -> artist(i.toLong(), name) }
+        val artists = listOf("Abba", "Air", "Björk", "Can").mapIndexed { i, name -> Artist(id = i.toLong(), name = name, sortName = null, albumCount = 1, trackCount = 1) }
         val lines = artistLines(artists) { it.name.take(1) }
         assertEquals(listOf("A" to 0, "B" to 2, "C" to 3), lines.filterIsInstance<ArtistLine.Initial>().map { it.initial to it.at })
         assertEquals(artists, lines.filterIsInstance<ArtistLine.Row>().map { it.artist })

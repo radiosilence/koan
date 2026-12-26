@@ -127,6 +127,13 @@ abstract class KoanFfi @Inject constructor(private val exec: ExecOperations) : D
     @get:OutputDirectory
     abstract val kotlin: DirectoryProperty
 
+    private val triples = mapOf(
+        "arm64-v8a" to "aarch64-linux-android",
+        "armeabi-v7a" to "armv7-linux-androideabi",
+        "x86" to "i686-linux-android",
+        "x86_64" to "x86_64-linux-android",
+    )
+
     @TaskAction
     fun build() {
         val root = workspace.get().asFile
@@ -134,12 +141,20 @@ abstract class KoanFfi @Inject constructor(private val exec: ExecOperations) : D
             workingDir = root
             environment("ANDROID_NDK_HOME", ndk.get().asFile.path)
             commandLine(
-                listOf("cargo", "ndk", "--platform", minSdk.get().toString(), "-o", jniLibs.get().asFile.path) +
+                listOf("cargo", "ndk", "--platform", minSdk.get().toString()) +
                     abis.get().flatMap { listOf("-t", it) } +
                     listOf("rustc", "--release", "-p", "koan-ffi", "--crate-type", "cdylib"),
             )
         }
-        val lib = jniLibs.get().dir(abis.get().first()).file("libkoan_ffi.so").asFile
+        // Not cargo-ndk's `-o`, which copies every dependency's cdylib too, the
+        // build machine's own among them, and fails where one is not a `.so`.
+        val target = System.getenv("CARGO_TARGET_DIR")?.let(root::resolve) ?: root.resolve("target")
+        val libs = jniLibs.get().asFile
+        libs.deleteRecursively()
+        for (abi in abis.get()) {
+            target.resolve("${triples.getValue(abi)}/release/libkoan_ffi.so").copyTo(libs.resolve("$abi/libkoan_ffi.so"))
+        }
+        val lib = libs.resolve("${abis.get().first()}/libkoan_ffi.so")
         kotlin.get().asFile.deleteRecursively()
         exec.exec {
             workingDir = root

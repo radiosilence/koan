@@ -1,0 +1,1 @@
+- **The Android app carries only its own libraries.** The build copied every dependency's shared library into the APK, a build tool's included, which added 1.5 MB, and on a Mac it failed on the build tool's.
