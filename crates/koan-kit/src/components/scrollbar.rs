@@ -362,11 +362,7 @@ impl<S: ScrollSource> Element for Scrollbar<S> {
         let source = self.source.clone();
         window.on_mouse_event(move |event: &ScrollEvent, phase, _, _| {
             if phase == DispatchPhase::Capture && bounds.contains(&event.position) {
-                let offset = source.offset().y;
-                super::follow::scroll_ends(
-                    offset >= px(-0.5),
-                    offset <= -source.max_offset() + px(0.5),
-                );
+                super::follow::scroll_ends(-source.offset().y, source.max_offset());
             }
         });
         let (Some(hitbox), Some(thumb)) = (prepaint.hitbox.clone(), prepaint.thumb) else {

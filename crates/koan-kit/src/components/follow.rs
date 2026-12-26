@@ -386,20 +386,36 @@ enum Held {
 }
 
 thread_local! {
-    /// Whether every list under the pointer stood at its top, and every one
-    /// at its foot, as the scroll being dispatched arrived, as the
-    /// `Scrollbar`s over them read it: a trackpad's scroll reaches the page
-    /// however much of it the lists took.
-    static ENDS: std::cell::Cell<Option<(bool, bool)>> = const { std::cell::Cell::new(None) };
+    /// How the lists under the pointer stood as the scroll being dispatched
+    /// arrived, as the `Scrollbar`s over them read it: a trackpad's scroll
+    /// reaches the page however much of it the lists took.
+    static ENDS: std::cell::Cell<Option<Ends>> = const { std::cell::Cell::new(None) };
 }
 
-/// A list under the pointer stood `at_top` and `at_foot` as the scroll
-/// being dispatched arrived. A `Scrollbar` says so as the scroll is
+#[derive(Clone, Copy)]
+struct Ends {
+    /// Every list stood at its top.
+    top: bool,
+    /// Every list stood at its foot.
+    foot: bool,
+    /// Some list has more than it shows. One that fits has nothing past its
+    /// foot, and pulled up would pass under a bar that is clear, as nothing
+    /// was scrolled under it.
+    scrolls: bool,
+}
+
+/// A list under the pointer stood `offset` down, of up to `max`, as the
+/// scroll being dispatched arrived. A `Scrollbar` says so as the scroll is
 /// captured, before any list takes it.
-pub(crate) fn scroll_ends(at_top: bool, at_foot: bool) {
+pub(crate) fn scroll_ends(offset: Pixels, max: Pixels) {
+    const SLACK: Pixels = px(0.5);
     ENDS.with(|ends| {
-        let (top, foot) = ends.get().unwrap_or((true, true));
-        ends.set(Some((top && at_top, foot && at_foot)));
+        let others = ends.get();
+        ends.set(Some(Ends {
+            top: others.is_none_or(|ends| ends.top) && offset <= SLACK,
+            foot: others.is_none_or(|ends| ends.foot) && offset >= max - SLACK,
+            scrolls: others.is_some_and(|ends| ends.scrolls) || max > SLACK,
+        }));
     });
 }
 
@@ -450,7 +466,8 @@ struct ElasticState {
 /// A finger on a touchscreen and a trackpad's scroll (AppKit's phases, with
 /// precise deltas) give it; a mouse wheel does not. A list's scroll reaches
 /// the page whether or not the list took it, so on a trackpad the
-/// `Scrollbar` over the list says whether the list stood at an end.
+/// `Scrollbar` over the list says whether the list stood at an end. A page
+/// that fits gives at its top alone there.
 ///
 /// Given a `Refresh`, the top pulled past `PULL` and let go starts it, and
 /// the page stays open by `HELD` with a spinner until the owner says it is
@@ -670,7 +687,6 @@ impl Elastic {
         }
         cx.notify(view);
         let state = self.state.clone();
-        let animated = self.follow.animated().clone();
         cx.spawn(async move |cx| {
             cx.background_executor().timer(after).await;
             let landed = {
@@ -682,11 +698,12 @@ impl Elastic {
                     true
                 } else if landed && state.held.is_some() {
                     // Held open: laid out there instead, to take the
-                    // pointer where it shows.
+                    // pointer where it shows. The layer's offset stays, as
+                    // the platform may present the layer once more before
+                    // that frame is drawn.
                     state.settling = None;
                     state.layered = false;
                     state.placed = true;
-                    animated.hold(2, 0.0);
                     true
                 } else {
                     false
@@ -834,9 +851,9 @@ impl Elastic {
         // trackpad's scroll bubbles whether or not a list took it, so it
         // gives only where the list under it stood at the end it goes past.
         if pointer {
-            let free = ENDS
-                .with(|ends| ends.get())
-                .is_none_or(|(top, foot)| (dy > 0.0 && top) || (dy < 0.0 && foot));
+            let free = ENDS.with(|ends| ends.get()).is_none_or(|ends| {
+                (dy > 0.0 && ends.top) || (dy < 0.0 && ends.foot && ends.scrolls)
+            });
             if !free {
                 return;
             }
@@ -1017,8 +1034,7 @@ impl<S: super::ScrollSource> Element for GivingList<S> {
             }
             elastic.heard(event, phase, dimension, view, window, cx);
             if phase == DispatchPhase::Capture {
-                let offset = source.offset().y;
-                scroll_ends(offset >= px(-0.5), offset <= px(0.5) - max);
+                scroll_ends(-source.offset().y, max);
             }
         });
         self.child.paint(window, cx);
@@ -1842,7 +1858,7 @@ mod tests {
         page.read_with(cx, |page, _| page.elastic.state.borrow().placed)
     }
 
-    /// How far down the page stands, in points.
+    /// How far down the page's layer stands, in points.
     fn shown(page: &Entity<Page>, cx: &mut VisualTestContext) -> f32 {
         let scale = cx.update(|window, _| window.scale_factor());
         page.read_with(cx, |page, _| page.elastic.follow.at().y) / scale
@@ -1863,7 +1879,9 @@ mod tests {
         cx.advance_clock(Duration::from_secs(2));
         cx.run_until_parked_with_frame();
         assert!(placed(&page, cx));
-        assert_eq!(shown(&page, cx), 0.0);
+        assert!(!give(&page, cx).1);
+        // The layer is left where it stood, for a present of it before that.
+        assert!((shown(&page, cx) - HELD).abs() < 1.0);
         let tall = cx.update(|window, _| f32::from(window.viewport_size().height));
         assert!((rubber(give(&page, cx).0, tall) - HELD).abs() < 1.0);
         // Done: the page goes back to its place.
@@ -1960,6 +1978,40 @@ mod tests {
         cx.run_until_parked_with_frame();
         assert_eq!(give(&page, cx), (0.0, false, 0));
         assert!(offset(&page, cx).y > px(-400.), "{:?}", offset(&page, cx));
+    }
+
+    /// Nothing is past the foot of a page that fits, and pulled up it would
+    /// pass under a bar still clear.
+    #[gpui::test]
+    fn a_trackpad_pulls_a_page_that_fits_down_and_not_up(cx: &mut TestAppContext) {
+        let (page, ref mut cx) = opened(0., cx);
+        let pull = |dy: f32, cx: &mut VisualTestContext| {
+            trackpad(TouchPhase::Started, 0., cx);
+            for _ in 0..20 {
+                trackpad(TouchPhase::Moved, dy, cx);
+            }
+            let (pulled, ..) = give(&page, cx);
+            trackpad(TouchPhase::Ended, 0., cx);
+            trackpad(TouchPhase::Moved, dy, cx);
+            cx.advance_clock(Duration::from_secs(2));
+            cx.run_until_parked_with_frame();
+            pulled
+        };
+        assert_eq!(pull(-20., cx), 0.0);
+        assert_eq!(give(&page, cx), (0.0, false, 0), "nor bounces");
+        assert!(pull(20., cx) > 0.0);
+    }
+
+    #[gpui::test]
+    fn a_trackpad_pulls_the_foot_of_a_page_that_scrolls(cx: &mut TestAppContext) {
+        let (page, ref mut cx) = opened(3000., cx);
+        page.update(cx, |page, _| {
+            page.list.set_offset(point(px(0.), px(-3000.)))
+        });
+        cx.run_until_parked_with_frame();
+        trackpad(TouchPhase::Started, 0., cx);
+        trackpad(TouchPhase::Moved, -20., cx);
+        assert!(give(&page, cx).0 < 0.0);
     }
 
     #[gpui::test]
