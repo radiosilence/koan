@@ -9552,6 +9552,11 @@ pub struct ToolbarGroup { /* private fields */ }
 
   Starts a new group, a fixed spacer after the last.
 
+- `pub fn selection(self, selection: ToolbarSelection) -> Self`
+
+  What is picked and what can be done to it, each part an item of the
+  row a spacer apart.
+
 Implements `ParentElement`, `RenderOnce`.
 
 #### `ToolbarButton`
@@ -9652,23 +9657,25 @@ Implements `RenderOnce`.
 
 *struct* · What a toolbar says while things are picked, the Mac's selection bar: how
 many, in `ink`, then what can be done to them as text buttons in the
-accent, the toolbar's group spacing between each.
+accent, the toolbar's group spacing between each. A page's group takes it
+(`ToolbarGroup::selection`).
 
 ```rust
-#[derive(IntoElement)]
 pub struct ToolbarSelection { /* private fields */ }
 ```
 
 - `pub fn new(count: impl Into<SharedString>) -> Self`
 
-  `count` says how many, and how long where that is known:
-  "3 selected · 12:34".
+  `count` says how many: "3 selected".
+
+- `pub fn lasting(self, length: Option<String>) -> Self`
+
+  How long they last together, after the count: "12:34". Where the
+  toolbar is narrow this is cut short, never the count or a button.
 
 - `pub fn action(self, id: impl Into<ElementId>, label: impl AsRef<str>, on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self`
 
   `label` is lowercased with the theme's other labels.
-
-Implements `RenderOnce`.
 
 ### components::touch
 
