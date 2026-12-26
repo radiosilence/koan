@@ -56,7 +56,7 @@ New to the code: read `player/state.rs`, `player/mod.rs`, `audio/buffer.rs`, `db
 - Never push tags or run `cargo publish`; CI does both when a release PR merges.
 - `Checks` is the only status the ruleset requires. Add a new CI job to `checks`' needs, never to the ruleset.
 
-**Test on main.** A PR is for review and runs the basic checks on Linux alone; main runs every check and build, and uploads an iOS build to internal TestFlight when the Apple apps change.
+**Test on main.** A PR is for review and runs the basic checks on Linux alone; main runs the checks and builds a change can affect (macOS checks only where Linux cannot see it), and uploads an iOS build to internal TestFlight when the Apple apps change.
 
 - Once a change is reviewed (`/code-review` with its findings fixed, or the user's go-ahead), squash-merge it with the admin bypass without waiting for the PR's CI: `gh api -X PUT repos/radiosilence/koan/pulls/N/merge -f merge_method=squash -f sha=<head>`. Mark a draft ready first (`gh api -X POST repos/radiosilence/koan/pulls/N/ccr/ready_for_review`). Then cancel the PR's run.
 - PR CI is advice: read a failure it reports, but do not wait on it or re-run it.

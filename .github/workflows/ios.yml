@@ -7,9 +7,8 @@ name: iOS
 # release. The version is the workspace's and the build number rises with the
 # time. Called rather than listening for the release event: releases are
 # published with the workflow token, and events raised by that token start no
-# other workflows. Runnable by hand for a build between releases, for either
-# platform: a dispatch from a branch should not put its shared code on the
-# other platform's TestFlight.
+# other workflows. Runnable by hand, from main only, for a build between
+# releases, for either platform.
 on:
   workflow_call:
     inputs:
@@ -64,7 +63,7 @@ jobs:
   testflight:
     name: TestFlight (${{ matrix.platform }})
     needs: signable
-    if: needs.signable.outputs.ready == 'true'
+    if: github.ref == 'refs/heads/main' && needs.signable.outputs.ready == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
     # A runner per platform: one after the other, a release's uploads took
@@ -160,7 +159,7 @@ jobs:
   whats-new:
     name: What to Test (${{ matrix.platform }})
     needs: [signable, testflight]
-    if: ${{ !cancelled() && needs.signable.outputs.ready == 'true' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.signable.outputs.ready == 'true' }}
     runs-on: ubuntu-latest
     # Processing and then the public group's wait, each up to 45 minutes,
     # with room for the calls between and the setup.
