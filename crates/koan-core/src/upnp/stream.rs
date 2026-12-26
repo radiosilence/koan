@@ -186,6 +186,22 @@ impl Pipe {
         self.origin.load(Ordering::Acquire) * 1000 / self.rate.max(1) as u64
     }
 
+    /// How far into the stream any connection has read.
+    pub fn sent(&self) -> super::serve::Sent {
+        let state = self.state.lock();
+        let ms = |frame: u64| frame * 1000 / u64::from(self.rate.max(1));
+        let index = state.furthest().0;
+        let next = state.log.get(index - state.base);
+        super::serve::Sent {
+            to: ms(next.map_or(state.next_frame, |c| c.start)),
+            of: if state.finished {
+                ms(state.next_frame)
+            } else {
+                u64::MAX
+            },
+        }
+    }
+
     /// End the stream now: the encoder and every connection let go.
     pub fn close(&self) {
         self.state.lock().closed = true;

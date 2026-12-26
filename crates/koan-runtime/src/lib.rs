@@ -1521,6 +1521,11 @@ impl KoanEngine {
         self.state.playback_state() == koan_core::player::state::PlaybackState::Playing
     }
 
+    /// Playing here, or to play as soon as a track being waited for arrives.
+    pub fn wants_to_play(&self) -> bool {
+        self.state.wants_to_play()
+    }
+
     /// Follow the spectrum, one message per analysed frame.
     ///
     /// The analyser is the clock. It runs at the rate the display asks for

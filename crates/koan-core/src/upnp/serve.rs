@@ -14,7 +14,7 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -60,16 +60,108 @@ fn notice_departure(stream: &std::net::TcpStream) {
     if let Err(e) = socket.set_tcp_keepalive(&keepalive) {
         log::debug!("upnp http: keepalive: {e}");
     }
+    // Written is then nearly received, which is what `Sent` is read as.
+    if let Err(e) = socket.set_send_buffer_size(SEND_BUFFER) {
+        log::debug!("upnp http: send buffer: {e}");
+    }
 }
+
+/// Enough for a 24/192 WAV over Wi-Fi that sleeps between packets.
+const SEND_BUFFER: usize = 256 * 1024;
+
 /// Tries at taking the listener's port again, which its last connections can
 /// hold for a moment.
-const REOPEN_TRIES: u32 = 40;
+const REOPEN_TRIES: u32 = 8;
 const REOPEN_GAP: Duration = Duration::from_millis(250);
+/// Between tries once no port at all can be had.
+const REOPEN_LONG: Duration = Duration::from_secs(5);
 const MAX_HEAD: u64 = 8 * 1024;
 const MAX_BODY: usize = 64 * 1024;
 
+/// How far into a track or a stream the renderer has been sent, and how much
+/// there is: bytes of a file, milliseconds of a stream, whose end is
+/// `u64::MAX` until it is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sent {
+    pub to: u64,
+    pub of: u64,
+}
+
+impl Sent {
+    pub fn whole(&self) -> bool {
+        self.to >= self.of
+    }
+}
+
+/// The parts of a file that have been sent, apart from each other: a renderer
+/// reads its tail for tags before it plays it from the top.
+#[derive(Default)]
+struct Parts {
+    len: u64,
+    runs: Vec<(u64, u64)>,
+}
+
+impl Parts {
+    fn add(&mut self, mut start: u64, mut end: u64) {
+        self.runs.retain(|&(s, e)| {
+            let joined = s <= end && start <= e;
+            if joined {
+                start = start.min(s);
+                end = end.max(e);
+            }
+            !joined
+        });
+        self.runs.push((start, end));
+    }
+
+    /// Where the part holding `from` ends. `from` is reckoned from a time, so
+    /// a part beginning just after it holds it too.
+    fn reach(&self, from: u64) -> u64 {
+        let near = from + self.len / 50;
+        self.runs
+            .iter()
+            .filter(|&&(s, e)| s <= near && from <= e)
+            .map(|&(_, e)| e)
+            .max()
+            .unwrap_or(from)
+    }
+}
+
+/// A file being sent, noting how far it has got as each piece is asked for:
+/// all before it has been written by then.
+struct Noted<'a> {
+    file: std::io::Take<File>,
+    start: u64,
+    at: u64,
+    len: u64,
+    token: &'a str,
+    shared: &'a Shared,
+}
+
+impl Read for Noted<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.at > self.start {
+            let mut sent = self.shared.sent.lock();
+            let parts = sent.entry(self.token.to_owned()).or_default();
+            parts.len = self.len;
+            parts.add(self.start, self.at);
+        }
+        let n = self.file.read(buf)?;
+        self.at += n as u64;
+        Ok(n)
+    }
+}
+
 struct Shared {
     tracks: Mutex<HashMap<String, Served>>,
+    /// What each file's token has been sent of it.
+    sent: Mutex<HashMap<String, Parts>>,
+    port: Arc<AtomicU16>,
+    /// Told when `port` is another one.
+    on_moved: Mutex<Option<Box<dyn Fn() + Send>>>,
+    /// Has the listener find its own port taken when it opens it again.
+    #[cfg(test)]
+    port_taken: AtomicBool,
     on_event: EventSink,
     stopped: AtomicBool,
     connections: AtomicUsize,
@@ -91,6 +183,7 @@ impl Shared {
             }
             kept
         });
+        self.sent.lock().retain(|token, _| !dropped.contains(token));
         dropped
     }
 
@@ -127,24 +220,47 @@ impl Drop for Serving<'_> {
 
 pub struct Listener {
     shared: Arc<Shared>,
-    port: u16,
     /// The socket it began with, for a test to break.
     #[cfg(test)]
     socket: Mutex<Option<TcpListener>>,
 }
 
-/// Listen on `port` again, which every URL handed out names. `None` once the
-/// listener is stopped, or if something else has the port.
-fn reopen(port: u16, stopped: &AtomicBool) -> Option<TcpListener> {
-    for _ in 0..REOPEN_TRIES {
-        if stopped.load(Ordering::Acquire) {
+/// Listen again, on the same port if it can be had, since every URL handed out
+/// names it, and on another if not, which `on_moved` is told of. `None` once
+/// the listener is stopped.
+fn reopen(shared: &Shared) -> Option<TcpListener> {
+    let port = shared.port.load(Ordering::Acquire);
+    for tries in 0.. {
+        if shared.stopped.load(Ordering::Acquire) {
             return None;
         }
-        match TcpListener::bind(("0.0.0.0", port)) {
-            Ok(listener) => return Some(listener),
-            Err(e) => log::warn!("upnp http: port {port}: {e}"),
+        #[cfg(test)]
+        let tries = if shared.port_taken.load(Ordering::Acquire) {
+            REOPEN_TRIES
+        } else {
+            tries
+        };
+        let wanted = if tries < REOPEN_TRIES { port } else { 0 };
+        let opened =
+            TcpListener::bind(("0.0.0.0", wanted)).and_then(|l| Ok((l.local_addr()?.port(), l)));
+        match opened {
+            Ok((now, listener)) => {
+                if now != port {
+                    log::info!("upnp http: port {port} is taken; serving on {now}");
+                    shared.port.store(now, Ordering::Release);
+                    if let Some(moved) = shared.on_moved.lock().as_ref() {
+                        moved();
+                    }
+                }
+                return Some(listener);
+            }
+            Err(e) => log::warn!("upnp http: port {wanted}: {e}"),
         }
-        thread::sleep(REOPEN_GAP);
+        thread::sleep(if tries < REOPEN_TRIES {
+            REOPEN_GAP
+        } else {
+            REOPEN_LONG
+        });
     }
     None
 }
@@ -157,6 +273,11 @@ impl Listener {
         let port = listener.local_addr()?.port();
         let shared = Arc::new(Shared {
             tracks: Mutex::new(HashMap::new()),
+            sent: Mutex::default(),
+            port: Arc::new(AtomicU16::new(port)),
+            on_moved: Mutex::new(None),
+            #[cfg(test)]
+            port_taken: AtomicBool::new(false),
             on_event,
             stopped: AtomicBool::new(false),
             connections: AtomicUsize::new(0),
@@ -180,9 +301,9 @@ impl Listener {
                         // iOS takes the sockets of a suspended app, and one
                         // it took accepts nothing again.
                         Err(e) => {
-                            log::info!("upnp http: {e}; opening port {port} again");
+                            log::info!("upnp http: {e}; listening again");
                             drop(listener);
-                            let Some(again) = reopen(port, &accept.stopped) else {
+                            let Some(again) = reopen(&accept) else {
                                 break;
                             };
                             listener = again;
@@ -212,14 +333,50 @@ impl Listener {
         log::info!("upnp: serving on port {port}");
         Ok(Self {
             shared,
-            port,
             #[cfg(test)]
             socket: Mutex::new(Some(socket)),
         })
     }
 
     pub fn port(&self) -> u16 {
-        self.port
+        self.shared.port.load(Ordering::Acquire)
+    }
+
+    /// The port, as it is whenever read.
+    pub fn port_now(&self) -> Arc<AtomicU16> {
+        self.shared.port.clone()
+    }
+
+    /// Call `moved` when the listener had to take another port: the URLs
+    /// handed out no longer lead to it.
+    pub fn on_moved(&self, moved: impl Fn() + Send + 'static) {
+        *self.shared.on_moved.lock() = Some(Box::new(moved));
+    }
+
+    /// How much of what `token` names has been sent, following on from the
+    /// share `from` of a file; `None` before any has.
+    pub fn sent(&self, token: &str, from: f64) -> Option<Sent> {
+        if let Some(Served::Stream { pipe, .. }) = self.shared.tracks.lock().get(token) {
+            return Some(pipe.sent());
+        }
+        let sent = self.shared.sent.lock();
+        let parts = sent.get(token)?;
+        Some(Sent {
+            to: parts.reach((from.clamp(0.0, 1.0) * parts.len as f64) as u64),
+            of: parts.len,
+        })
+    }
+
+    /// Break its socket, as iOS does to a suspended app's, with its port to be
+    /// had again or not.
+    #[cfg(test)]
+    pub(crate) fn break_socket(&self, port_taken: bool) {
+        self.shared.port_taken.store(port_taken, Ordering::Release);
+        // Every accept from here on fails, the one under way excepted.
+        let socket = self.socket.lock().take().expect("broken once");
+        socket.set_nonblocking(true).unwrap();
+        drop(socket);
+        let _ = TcpStream::connect(("127.0.0.1", self.port()));
     }
 
     /// Mint a token for `served`. The token alone names the file; the
@@ -262,7 +419,7 @@ impl Drop for Listener {
         self.shared.stopped.store(true, Ordering::Release);
         // Wake the accept loop so it sees the flag.
         let _ = TcpStream::connect_timeout(
-            &SocketAddr::from(([127, 0, 0, 1], self.port)),
+            &SocketAddr::from(([127, 0, 0, 1], self.port())),
             Duration::from_millis(200),
         );
     }
@@ -384,7 +541,9 @@ fn handle(shared: &Shared, mut stream: TcpStream) -> std::io::Result<()> {
             let _serving = shared.serving(&stream, token);
             let served = shared.tracks.lock().get(token).cloned();
             match served {
-                Some(Served::File { path, mime }) => serve_file(&mut stream, &req, &path, &mime),
+                Some(Served::File { path, mime }) => {
+                    serve_file(shared, token, &mut stream, &req, &path, &mime)
+                }
                 Some(Served::Stream { pipe, .. }) => stream::serve(&mut stream, &req, &pipe),
                 None => status(&mut stream, 404, "Not Found"),
             }
@@ -455,6 +614,8 @@ fn parse_range(header: &str, len: u64) -> Option<Result<(u64, u64), ()>> {
 }
 
 fn serve_file(
+    shared: &Shared,
+    token: &str,
     stream: &mut TcpStream,
     req: &Request,
     path: &std::path::Path,
@@ -490,7 +651,15 @@ fn serve_file(
         return Ok(());
     }
     file.seek(SeekFrom::Start(start))?;
-    std::io::copy(&mut file.take(count), stream)?;
+    let mut noted = Noted {
+        file: file.take(count),
+        start,
+        at: start,
+        len,
+        token,
+        shared,
+    };
+    std::io::copy(&mut noted, stream)?;
     Ok(())
 }
 
@@ -605,12 +774,7 @@ mod tests {
         });
         let request = format!("GET /t/{token}.flac HTTP/1.1\r\nHost: x\r\n\r\n");
 
-        // Every accept from here on fails, the one under way excepted.
-        let socket = listener.socket.lock().take().unwrap();
-        socket.set_nonblocking(true).unwrap();
-        drop(socket);
-        let _ = TcpStream::connect(("127.0.0.1", listener.port()));
-
+        listener.break_socket(false);
         let deadline = Instant::now() + Duration::from_secs(5);
         let response = loop {
             assert!(Instant::now() < deadline, "the port never came back");
@@ -626,6 +790,27 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         };
         assert_eq!(split(&response).1, b"0123456789");
+    }
+
+    #[test]
+    fn what_was_sent_is_what_follows_on_from_where_it_plays() {
+        let mut parts = Parts {
+            len: 1_000,
+            runs: Vec::new(),
+        };
+        assert_eq!(parts.reach(0), 0);
+        parts.add(0, 200);
+        // The tail, read for tags, does not make it whole.
+        parts.add(900, 1_000);
+        assert_eq!(parts.reach(100), 200);
+        parts.add(200, 300);
+        assert_eq!(parts.reach(100), 300);
+        // A seek, to a byte a little after where the time reckons it.
+        parts.add(610, 700);
+        assert_eq!(parts.reach(600), 700);
+        parts.add(290, 950);
+        assert_eq!(parts.reach(0), 1_000);
+        assert_eq!(parts.runs.len(), 1);
     }
 
     #[test]

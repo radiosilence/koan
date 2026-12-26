@@ -44,6 +44,11 @@ pub struct FakeRenderer {
     pub seeks_only_playing: std::sync::atomic::AtomicBool,
     /// Fault `SetNextAVTransportURI`, as Kodi does while it opens a file.
     pub refuses_next: std::sync::atomic::AtomicBool,
+    /// Fault this many `SetAVTransportURI`s, as a renderer that is busy.
+    pub refuses_uri: std::sync::atomic::AtomicUsize,
+    /// Hang up on a file after this many bytes, as a network that goes would
+    /// have it; 0 reads all of it.
+    pub reads: std::sync::atomic::AtomicUsize,
     /// Switched off: the port is closed, so nothing connects.
     off: std::sync::atomic::AtomicBool,
     subscribed: std::sync::atomic::AtomicUsize,
@@ -67,6 +72,8 @@ impl FakeRenderer {
             lag: Default::default(),
             seeks_only_playing: Default::default(),
             refuses_next: Default::default(),
+            refuses_uri: Default::default(),
+            reads: Default::default(),
             off: Default::default(),
             subscribed: Default::default(),
             stale_uri: Default::default(),
@@ -289,9 +296,16 @@ impl FakeRenderer {
                             .collect()
                     })
                     .unwrap_or_default();
-                if action == "SetNextAVTransportURI"
-                    && self.refuses_next.load(std::sync::atomic::Ordering::Relaxed)
-                {
+                use std::sync::atomic::Ordering::Relaxed;
+                let refused = match action.as_str() {
+                    "SetNextAVTransportURI" => self.refuses_next.load(Relaxed),
+                    "SetAVTransportURI" => self
+                        .refuses_uri
+                        .fetch_update(Relaxed, Relaxed, |n| n.checked_sub(1))
+                        .is_ok(),
+                    _ => false,
+                };
+                if refused {
                     self.state
                         .lock()
                         .actions
@@ -452,7 +466,12 @@ impl FakeRenderer {
             .contains("content-length");
         let mut body = out.split_off(at + 4);
         if !is_stream {
-            let _ = stream.read_to_end(&mut body);
+            let most = self.reads.load(std::sync::atomic::Ordering::Relaxed);
+            let _ = if most == 0 {
+                stream.read_to_end(&mut body)
+            } else {
+                (&stream).take(most as u64).read_to_end(&mut body)
+            };
             self.state
                 .lock()
                 .fetched

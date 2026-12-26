@@ -19,6 +19,11 @@
 //! has no network for its first seconds. It is asked again for `PATIENCE`,
 //! while commands to it fail at once instead of each waiting out a timeout,
 //! and is given up on after that. See `Reach`.
+//!
+//! The renderer reaches this device at an address too, for the music and for
+//! its events, and that can change under a session: another Wi-Fi, or the
+//! listener losing its port. `check` notices, subscribes again from the new
+//! one and says `Event::Moved`, since the URLs handed out are dead.
 
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU16, AtomicU64, Ordering};
@@ -82,8 +87,9 @@ pub struct Snapshot {
     pub duration_ms: Option<u64>,
     /// When the answer came back, to extrapolate the position from.
     pub at: Moment,
-    /// The first answer after a time it could not be reached. It could not
-    /// reach this device either, to read what it was playing.
+    /// The first answer after a gap: it could not be reached, or this device
+    /// was suspended or changed network. It may not have been able to read
+    /// what it was playing meanwhile.
     pub regained: bool,
 }
 
@@ -94,6 +100,9 @@ pub enum Event {
     /// The renderer stopped answering, or said goodbye on the network. A
     /// reason to check `Session::is_lost`, which says which renderer.
     Gone,
+    /// The renderer reaches this device at another address: the URLs it was
+    /// given are dead, and what it plays has to be given to it again.
+    Moved,
 }
 
 struct Subscription {
@@ -128,12 +137,21 @@ struct Shared {
     volume: Arc<AtomicU16>,
     subscriptions: Mutex<Vec<Subscription>>,
     trust: Arc<Trust>,
-    callback: String,
+    /// Where the renderer is, and the listener's port: what `base` is
+    /// worked out from.
+    host: IpAddr,
+    port: Arc<AtomicU16>,
+    /// `http://ip:port`, as the renderer reaches the listener.
+    base: Mutex<String>,
+    /// The next answer is the first after a gap: see `Snapshot::regained`.
+    gap: AtomicBool,
+    /// A stop that did not reach it.
+    stop_owed: AtomicBool,
     closed: AtomicBool,
     reach: AtomicU8,
     /// Stands in for a network that is down.
     #[cfg(test)]
-    cut_off: AtomicBool,
+    cut_off: Arc<AtomicBool>,
     on_event: Arc<dyn Fn(Event) + Send + Sync>,
 }
 
@@ -150,8 +168,6 @@ struct Trust {
 pub struct Session {
     shared: Arc<Shared>,
     listener: Listener,
-    /// `http://ip:port`, as the renderer reaches the listener.
-    base: String,
     sink: Vec<Option<String>>,
     stop: Sender<()>,
     gone: u64,
@@ -201,10 +217,13 @@ impl Session {
             }))
             .map_err(|e| format!("cannot listen for {}: {e}", renderer.name))?
         };
-        let base = match ip {
-            IpAddr::V6(v6) => format!("http://[{v6}]:{}", listener.port()),
-            IpAddr::V4(v4) => format!("http://{v4}:{}", listener.port()),
-        };
+        let base = base_url(ip, listener.port());
+        {
+            let renew = renew_tx.clone();
+            listener.on_moved(move || {
+                let _ = renew.try_send(());
+            });
+        }
 
         let http = soap::client();
         let sink = renderer
@@ -238,11 +257,15 @@ impl Session {
             volume: volume.clone(),
             subscriptions: Mutex::new(Vec::new()),
             trust,
-            callback: format!("<{base}/events/>"),
+            host,
+            port: listener.port_now(),
+            base: Mutex::new(base),
+            gap: AtomicBool::new(false),
+            stop_owed: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             reach: AtomicU8::new(Reach::Answering as u8),
             #[cfg(test)]
-            cut_off: AtomicBool::new(false),
+            cut_off: Default::default(),
             on_event: on_event.clone(),
         });
 
@@ -286,13 +309,19 @@ impl Session {
         {
             let mut open = OPEN.lock();
             open.retain(|s| s.strong_count() > 0);
+            // What an earlier session still owes this renderer would stop
+            // what this one plays.
+            for earlier in open.iter().filter_map(Weak::upgrade) {
+                if earlier.renderer.udn == shared.renderer.udn {
+                    earlier.stop_owed.store(false, Ordering::Release);
+                }
+            }
             open.push(Arc::downgrade(&shared));
         }
 
         Ok(Self {
             shared,
             listener,
-            base,
             sink,
             stop: stop_tx,
             gone,
@@ -344,9 +373,16 @@ impl Session {
 
     fn offer(&self, served: Served, extension: &str) -> (String, String, String) {
         let token = self.listener.add(served);
-        let url = format!("{}/t/{token}.{extension}", self.base);
-        let art = format!("{}/art/{token}", self.base);
+        let base = self.shared.base.lock();
+        let url = format!("{base}/t/{token}.{extension}");
+        let art = format!("{base}/art/{token}");
         (token, url, art)
+    }
+
+    /// How much of what `token` names the renderer has been sent, following on
+    /// from the share `from` of a file.
+    pub fn sent(&self, token: &str, from: f64) -> Option<super::serve::Sent> {
+        self.listener.sent(token, from)
     }
 
     /// Stop serving every token but these, ending their connections.
@@ -360,10 +396,12 @@ impl Session {
         self.listener.revoke(tokens);
     }
 
-    /// The token in a URL this session handed out.
+    /// The token in a URL this session handed out, at whichever address it
+    /// then had: a token is random, and names one track wherever it is.
     pub fn token_of<'a>(&self, uri: &'a str) -> Option<&'a str> {
-        let rest = uri.strip_prefix(&self.base)?.strip_prefix("/t/")?;
-        rest.split('.').next()
+        let (_, path) = uri.strip_prefix("http://")?.split_once('/')?;
+        let token = path.strip_prefix("t/")?.split('.').next()?;
+        (token.len() == 32 && token.bytes().all(|b| b.is_ascii_hexdigit())).then_some(token)
     }
 
     /// It turned a connection away, said goodbye on the network, or could not
@@ -391,6 +429,23 @@ impl Session {
         self.shared.cut_off.store(off, Ordering::Release);
     }
 
+    /// The switch `cut_off` works, which outlasts the session.
+    #[cfg(test)]
+    pub(crate) fn cut_off_switch(&self) -> Arc<AtomicBool> {
+        self.shared.cut_off.clone()
+    }
+
+    /// As `check_open` does, for this session alone.
+    #[cfg(test)]
+    pub(crate) fn check_after_gap(&self) {
+        self.shared.check_after_gap();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn listener(&self) -> &Listener {
+        &self.listener
+    }
+
     pub fn epoch(&self) -> u64 {
         self.shared.epoch.load(Ordering::Acquire)
     }
@@ -401,6 +456,7 @@ impl Session {
     }
 
     pub fn set_uri(&self, uri: &str, metadata: &str) -> Result<(), SoapError> {
+        self.shared.stop_owed.store(false, Ordering::Release);
         self.transport(
             "SetAVTransportURI",
             &[("CurrentURI", uri), ("CurrentURIMetaData", metadata)],
@@ -424,9 +480,17 @@ impl Session {
         self.transport("Pause", &[])
     }
 
+    /// Stop. If the renderer cannot be reached it is stopped once it can be,
+    /// even with this session closed by then: it may have minutes buffered.
     pub fn stop(&self) -> Result<(), SoapError> {
         self.shared.playing.store(false, Ordering::Release);
-        self.transport("Stop", &[])
+        // Owed before it is tried, so an answer in between finds it.
+        self.shared.stop_owed.store(true, Ordering::Release);
+        let result = self.transport("Stop", &[]);
+        if !matches!(result, Err(SoapError::Unreachable(_))) || self.is_lost() {
+            self.shared.stop_owed.store(false, Ordering::Release);
+        }
+        result
     }
 
     pub fn seek(&self, position_ms: u64) -> Result<(), SoapError> {
@@ -538,7 +602,15 @@ static OPEN: Mutex<Vec<Weak<Shared>>> = Mutex::new(Vec::new());
 pub fn check_open() {
     let open: Vec<_> = OPEN.lock().iter().filter_map(Weak::upgrade).collect();
     for shared in open {
-        shared.check();
+        shared.check_after_gap();
+    }
+}
+
+/// `http://ip:port`, as a renderer reaches the listener.
+fn base_url(ip: IpAddr, port: u16) -> String {
+    match ip {
+        IpAddr::V6(v6) => format!("http://[{v6}]:{port}"),
+        IpAddr::V4(v4) => format!("http://{v4}:{port}"),
     }
 }
 
@@ -584,6 +656,30 @@ impl Shared {
         let _ = self.renew.try_send(());
     }
 
+    fn check_after_gap(&self) {
+        self.gap.store(true, Ordering::Release);
+        self.check();
+    }
+
+    /// Take the address the renderer now reaches this device at. `true` if it
+    /// is another one than before.
+    fn readdress(&self) -> bool {
+        let Some(ip) = super::serve::local_ip_towards(self.host) else {
+            return false;
+        };
+        let now = base_url(ip, self.port.load(Ordering::Acquire));
+        let mut base = self.base.lock();
+        if *base == now {
+            return false;
+        }
+        log::info!(
+            "upnp: {} is served from {now}, not {base}",
+            self.renderer.name
+        );
+        *base = now;
+        true
+    }
+
     fn polling(&self) -> bool {
         self.mute.load(Ordering::Acquire) || self.unsubscribed.load(Ordering::Acquire)
     }
@@ -612,21 +708,27 @@ impl Shared {
 
     /// Ask a renderer that could not be reached where it is until it answers,
     /// and say what it answered; `None` once it is given up on or the session
-    /// is over.
+    /// is over. A stop it is owed is sent first, and outlasts the session.
     fn win_back(&self, stop: &Receiver<()>) -> Option<Snapshot> {
         let since = Instant::now();
         let mut gap = RETRY_FIRST;
+        self.gap.store(true, Ordering::Release);
         loop {
             match self.snapshot() {
-                Ok(snapshot) if self.move_reach(Reach::Silent, Reach::Answering) => {
+                Ok(snapshot)
+                    if self.move_reach(Reach::Silent, Reach::Answering)
+                        || self.reach() == Reach::Answering =>
+                {
                     log::info!("upnp: {} answers again", self.renderer.name);
+                    if self.stop_owed.swap(false, Ordering::AcqRel) {
+                        let id = [("InstanceID", "0")];
+                        let _ = self.ask(&self.renderer.av_transport, "Stop", &id);
+                        self.epoch.fetch_add(1, Ordering::AcqRel);
+                    }
                     // Its events went nowhere meanwhile, and it may have
                     // dropped the subscriptions for it.
                     let _ = self.renew.try_send(());
-                    return Some(Snapshot {
-                        regained: true,
-                        ..snapshot
-                    });
+                    return Some(snapshot);
                 }
                 _ if self.reach() == Reach::Lost => return None,
                 _ => {}
@@ -635,8 +737,13 @@ impl Shared {
                 self.lost();
                 return None;
             }
-            if stop.recv_timeout(gap) != Err(RecvTimeoutError::Timeout) {
-                return None;
+            if self.closed.load(Ordering::Acquire) {
+                if !self.stop_owed.load(Ordering::Acquire) {
+                    return None;
+                }
+                thread::sleep(gap);
+            } else if stop.recv_timeout(gap) != Err(RecvTimeoutError::Timeout) {
+                continue;
             }
             gap = (gap * 2).min(RETRY_MOST);
         }
@@ -646,7 +753,7 @@ impl Shared {
         let response = self
             .http
             .request(method("SUBSCRIBE"), service.events.clone())
-            .header("CALLBACK", &self.callback)
+            .header("CALLBACK", format!("<{}/events/>", self.base.lock()))
             .header("NT", "upnp:event")
             .header("TIMEOUT", format!("Second-{SUBSCRIPTION_SECONDS}"))
             .send()
@@ -690,7 +797,7 @@ impl Shared {
                 .and_then(soap::parse_time)
                 .filter(|d| *d > 0),
             at: Moment::now(),
-            regained: false,
+            regained: self.gap.swap(false, Ordering::AcqRel),
         })
     }
 
@@ -756,10 +863,13 @@ fn spawn_watcher(
                 };
                 let woke = crossbeam_channel::select! {
                     recv(look) -> r => r.is_ok(),
-                    recv(stop) -> _ => return,
+                    recv(stop) -> _ => false,
                     default(wait.unwrap_or(Duration::from_secs(3600))) => wait.is_some(),
                 };
                 if shared.closed.load(Ordering::Acquire) {
+                    if shared.stop_owed.load(Ordering::Acquire) {
+                        shared.win_back(&stop);
+                    }
                     return;
                 }
                 if !woke {
@@ -815,6 +925,22 @@ fn spawn_renewer(shared: Arc<Shared>, renew: Receiver<()>, stop: Receiver<()>) {
                 if shared.closed.load(Ordering::Acquire) {
                     return;
                 }
+                let mut moved = false;
+                if all {
+                    // An address is only worth taking on a network the
+                    // renderer is on, so it is asked for something first. One
+                    // that does not answer is being tried by the watcher,
+                    // which has this done once it does.
+                    let id = [("InstanceID", "0")];
+                    let _ = shared.ask(&shared.renderer.av_transport, "GetTransportInfo", &id);
+                    if shared.reach() != Reach::Answering {
+                        continue;
+                    }
+                    moved = shared.readdress();
+                    if moved {
+                        (shared.on_event)(Event::Moved);
+                    }
+                }
                 let now = Moment::now();
                 let due: Vec<Subscription> = {
                     let mut subs = shared.subscriptions.lock();
@@ -823,11 +949,16 @@ fn spawn_renewer(shared: Arc<Shared>, renew: Receiver<()>, stop: Receiver<()>) {
                     due
                 };
                 for sub in due {
-                    // A renderer that rebooted has forgotten the SID; a fresh
-                    // subscription is the only way back.
-                    let renewed = shared
-                        .renew(&sub)
-                        .or_else(|_| shared.subscribe(&sub.service));
+                    // A renderer that rebooted has forgotten the SID, and one
+                    // told of another address sends to it only what is
+                    // subscribed from there.
+                    let renewed = if moved {
+                        shared.subscribe(&sub.service)
+                    } else {
+                        shared
+                            .renew(&sub)
+                            .or_else(|_| shared.subscribe(&sub.service))
+                    };
                     let transport = sub.service == shared.renderer.av_transport;
                     let kept = match renewed {
                         Ok(s) => {

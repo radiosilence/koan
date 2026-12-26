@@ -82,6 +82,7 @@ impl AudioSessionHost for Session {
         let refused = unsafe {
             let session = AVAudioSession::sharedInstance();
             hold_off_alerts(&session, true);
+            REFUSED.store(false, Ordering::Release);
             let others =
                 INTERRUPTED.load(Ordering::Acquire) || session.secondaryAudioShouldBeSilencedHint();
             if !others {
@@ -97,6 +98,7 @@ impl AudioSessionHost for Session {
             }
         };
         log::warn!("audio session refused to mix with others: {refused:?}");
+        REFUSED.store(true, Ordering::Release);
         if let Some(heard) = HEARD.get() {
             heard.unbounded_send(Heard::Refused).ok();
         }
@@ -195,6 +197,9 @@ unsafe fn hold_off_alerts(session: &AVAudioSession, on: bool) {
 /// now takes nothing from it.
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
+/// iOS would not have the silent output, and has not been asked again.
+static REFUSED: AtomicBool = AtomicBool::new(false);
+
 /// Where `follow` hears of a refusal, once it runs.
 static HEARD: OnceLock<mpsc::UnboundedSender<Heard>> = OnceLock::new();
 
@@ -233,6 +238,8 @@ enum Heard {
     Settled,
     /// The app is active again.
     Returned,
+    /// The app has left the screen.
+    Left,
     /// iOS would not have the silent output that keeps the app running while
     /// a renderer plays.
     Refused,
@@ -394,15 +401,18 @@ fn follow(engine: Arc<KoanEngine>, cx: &mut App) -> mpsc::UnboundedSender<Heard>
                         rebuild(false);
                     }
                 }
-                // About to be suspended, and the renderer with nothing to
+                // The two together, in either order, have the app about to
+                // be suspended, and the renderer with nothing to
                 // read: paused where it is rather than cut off somewhere
                 // later, and resumed when the interruption ends.
-                Heard::Refused => {
+                Heard::Refused | Heard::Left => {
                     if renderer
                         && !controlled
+                        && REFUSED.load(Ordering::Acquire)
                         && application_state() == UIApplicationState::Background
                     {
-                        interruption.began(engine.is_playing());
+                        // A track still downloading counts: it was to play.
+                        interruption.began(engine.wants_to_play());
                         pause();
                     }
                 }
@@ -665,7 +675,10 @@ pub fn init(engine: &Arc<KoanEngine>, cx: &mut App) {
     answer_repeat(engine.clone());
     let lifecycle_engine = engine.clone();
     cx.on_app_lifecycle(move |phase, cx| match phase {
-        AppLifecyclePhase::Background => lifecycle_engine.set_background(true),
+        AppLifecyclePhase::Background => {
+            lifecycle_engine.set_background(true);
+            session.unbounded_send(Heard::Left).ok();
+        }
         AppLifecyclePhase::Foreground | AppLifecyclePhase::Active => {
             lifecycle_engine.set_background(false);
             // Suspended in the background, the link to the server went with
