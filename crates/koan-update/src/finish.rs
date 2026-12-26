@@ -183,6 +183,13 @@ pub fn leave(leave: Leave) -> Result<(), String> {
                 leave.relaunch,
             );
         }
+        // Replaced by something else, which this copy could not do itself:
+        // only opened again.
+        #[cfg(target_os = "macos")]
+        Install::Told(_) if leave.relaunch => (
+            crate::install::own().ok_or("this is not an app bundle")?,
+            std::env::current_exe().map_err(|e| e.to_string())?,
+        ),
         _ => return Ok(()),
     };
     Finish {

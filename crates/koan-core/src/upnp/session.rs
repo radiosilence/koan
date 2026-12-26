@@ -20,6 +20,12 @@
 //! while commands to it fail at once instead of each waiting out a timeout,
 //! and is given up on after that. See `Reach`.
 //!
+//! macOS can also keep the app off the local network while a session is open:
+//! its permission is withdrawn, or its bundle is replaced while it runs. The
+//! renderer is then as it was, and no number of tries reaches it, so the
+//! session is kept (`Session::kept_off`), and tried again when a command, a
+//! search or a change of network gives reason to.
+//!
 //! The renderer reaches this device at an address too, for the music and for
 //! its events, and that can change under a session: another Wi-Fi, or the
 //! listener losing its port. `check` notices, subscribes again from the new
@@ -100,6 +106,9 @@ pub enum Event {
     /// The renderer stopped answering, or said goodbye on the network. A
     /// reason to check `Session::is_lost`, which says which renderer.
     Gone,
+    /// macOS began keeping this app off the network, or let it back. A reason
+    /// to read `Session::kept_off`.
+    KeptOff,
     /// The renderer reaches this device at another address: the URLs it was
     /// given are dead, and what it plays has to be given to it again.
     Moved,
@@ -149,9 +158,14 @@ struct Shared {
     stop_owed: AtomicBool,
     closed: AtomicBool,
     reach: AtomicU8,
+    /// It cannot be reached because macOS keeps this app off the network.
+    kept_off: AtomicBool,
     /// Stands in for a network that is down.
     #[cfg(test)]
     cut_off: Arc<AtomicBool>,
+    /// Stands in for macOS being why.
+    #[cfg(test)]
+    refusing: AtomicBool,
     on_event: Arc<dyn Fn(Event) + Send + Sync>,
 }
 
@@ -264,8 +278,11 @@ impl Session {
             stop_owed: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             reach: AtomicU8::new(Reach::Answering as u8),
+            kept_off: AtomicBool::new(false),
             #[cfg(test)]
             cut_off: Default::default(),
+            #[cfg(test)]
+            refusing: AtomicBool::new(false),
             on_event: on_event.clone(),
         });
 
@@ -416,6 +433,24 @@ impl Session {
         self.shared.reach() == Reach::Answering
     }
 
+    /// It cannot be reached because macOS keeps this app off the local
+    /// network, as last found.
+    pub fn kept_off(&self) -> bool {
+        self.shared.kept_off.load(Ordering::Acquire)
+    }
+
+    /// `kept_off`, found out now if the renderer is not answering.
+    pub(crate) fn refused(&self) -> bool {
+        // Without a volume to read, opening the session asked it nothing
+        // that says whether it answers.
+        if self.shared.renderer.rendering_control.is_none() {
+            let id = [("InstanceID", "0")];
+            let service = &self.shared.renderer.av_transport;
+            let _ = self.shared.ask(service, "GetTransportInfo", &id);
+        }
+        !self.answers() && self.shared.refused()
+    }
+
     /// This device may have missed something: ask the renderer where it is,
     /// and renew the subscriptions its events come by.
     pub fn check(&self) {
@@ -427,6 +462,20 @@ impl Session {
     #[cfg(test)]
     pub(crate) fn cut_off(&self, off: bool) {
         self.shared.cut_off.store(off, Ordering::Release);
+    }
+
+    /// As `cut_off`, with macOS the one refusing.
+    #[cfg(test)]
+    pub(crate) fn keep_off(&self, off: bool) {
+        self.let_back(!off);
+        self.cut_off(off);
+    }
+
+    /// macOS allows the app again, or not, whether or not the renderer can
+    /// be reached.
+    #[cfg(test)]
+    pub(crate) fn let_back(&self, back: bool) {
+        self.shared.refusing.store(!back, Ordering::Release);
     }
 
     /// The switch `cut_off` works, which outlasts the session.
@@ -535,6 +584,10 @@ impl Session {
     fn reachable(&self) -> Result<(), SoapError> {
         if self.answers() {
             return Ok(());
+        }
+        // A session macOS keeps off tries again only when there is reason to.
+        if self.kept_off() {
+            self.look();
         }
         Err(SoapError::Unreachable(format!(
             "{} is not answering",
@@ -652,8 +705,34 @@ impl Shared {
     }
 
     fn check(&self) {
-        // The renewer looks once it is done.
+        // The renewer looks once it is done, but not at a renderer that does
+        // not answer it.
         let _ = self.renew.try_send(());
+        if self.kept_off.load(Ordering::Acquire) {
+            let _ = self.look.try_send(());
+        }
+    }
+
+    /// Whether macOS is what keeps the renderer out of reach, asked now; as
+    /// last found where there is no telling, as with no network.
+    fn refused(&self) -> bool {
+        #[cfg(test)]
+        return self.refusing.load(Ordering::Acquire);
+        #[cfg(not(test))]
+        super::discovery::refused_now().unwrap_or_else(|| self.kept_off.load(Ordering::Acquire))
+    }
+
+    fn set_kept_off(&self, off: bool) {
+        if self.kept_off.swap(off, Ordering::AcqRel) != off && !self.closed.load(Ordering::Acquire)
+        {
+            if off {
+                log::warn!(
+                    "upnp: macOS keeps this app off the local network; {} stays the output",
+                    self.renderer.name
+                );
+            }
+            (self.on_event)(Event::KeptOff);
+        }
     }
 
     fn check_after_gap(&self) {
@@ -709,8 +788,12 @@ impl Shared {
     /// Ask a renderer that could not be reached where it is until it answers,
     /// and say what it answered; `None` once it is given up on or the session
     /// is over. A stop it is owed is sent first, and outlasts the session.
-    fn win_back(&self, stop: &Receiver<()>) -> Option<Snapshot> {
-        let since = Instant::now();
+    /// With macOS the one refusing it is not given up on: after `PATIENCE` it
+    /// is tried once for each `look`, and for `PATIENCE` again once macOS lets
+    /// the app back.
+    fn win_back(&self, look: &Receiver<()>, stop: &Receiver<()>) -> Option<Snapshot> {
+        self.set_kept_off(self.refused());
+        let mut since = Instant::now();
         let mut gap = RETRY_FIRST;
         self.gap.store(true, Ordering::Release);
         loop {
@@ -727,6 +810,8 @@ impl Shared {
                         || self.reach() == Reach::Answering =>
                 {
                     log::info!("upnp: {} answers again", self.renderer.name);
+                    self.set_kept_off(false);
+                    super::discovery::set_blocked(false);
                     // Its events went nowhere meanwhile, and it may have
                     // dropped the subscriptions for it.
                     let _ = self.renew.try_send(());
@@ -736,8 +821,23 @@ impl Shared {
                 _ => {}
             }
             if since.elapsed() >= PATIENCE {
-                self.lost();
-                return None;
+                let was = self.kept_off.load(Ordering::Acquire);
+                let closed = self.closed.load(Ordering::Acquire);
+                let refused = !closed && self.refused();
+                self.set_kept_off(refused);
+                if refused {
+                    crossbeam_channel::select! {
+                        recv(look) -> _ => {}
+                        recv(stop) -> _ => {}
+                    }
+                    continue;
+                }
+                if closed || !was {
+                    self.lost();
+                    return None;
+                }
+                since = Instant::now();
+                gap = RETRY_FIRST;
             }
             if self.closed.load(Ordering::Acquire) {
                 if !self.stop_owed.load(Ordering::Acquire) {
@@ -870,7 +970,7 @@ fn spawn_watcher(
                 };
                 if shared.closed.load(Ordering::Acquire) {
                     if shared.stop_owed.load(Ordering::Acquire) {
-                        shared.win_back(&stop);
+                        shared.win_back(&look, &stop);
                     }
                     return;
                 }
@@ -888,7 +988,7 @@ fn spawn_watcher(
                     Reach::Answering => {}
                     Reach::Lost => continue,
                     Reach::Silent => {
-                        if let Some(snapshot) = shared.win_back(&stop) {
+                        if let Some(snapshot) = shared.win_back(&look, &stop) {
                             on_event(Event::Snapshot(snapshot));
                         }
                         if shared.closed.load(Ordering::Acquire) {

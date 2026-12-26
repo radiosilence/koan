@@ -139,16 +139,48 @@ static SEARCH: Mutex<Option<UdpSocket>> = Mutex::new(None);
 static BLOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether the last search was refused the local network, as macOS does for
-/// an app not allowed it: no renderer can be found until it is.
+/// an app not allowed it, and for one whose bundle was replaced while it runs:
+/// no renderer can be found or controlled until that changes.
 pub fn local_network_blocked() -> bool {
     BLOCKED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-fn set_blocked(blocked: bool) {
-    if BLOCKED.swap(blocked, std::sync::atomic::Ordering::Relaxed) != blocked {
-        crate::signal::engine_changed().bump();
+/// Allowed again, the sessions kept through the refusal are tried.
+pub(crate) fn set_blocked(blocked: bool) {
+    if BLOCKED.swap(blocked, std::sync::atomic::Ordering::Relaxed) == blocked {
+        return;
+    }
+    crate::signal::engine_changed().bump();
+    if !blocked {
+        super::session::check_open();
     }
 }
+
+/// What a search says of macOS: `None` when it could not be sent for any
+/// other reason, such as no network, which says nothing either way.
+fn heed(sent: Sent) -> Option<bool> {
+    let refused = match sent {
+        Sent::Yes => false,
+        Sent::Refused => true,
+        Sent::No => return None,
+    };
+    set_blocked(refused);
+    Some(refused)
+}
+
+/// Whether macOS keeps this app off the local network, found by sending a
+/// search now. A connection to a renderer that is switched off can fail with
+/// the same error as one macOS refuses; multicast fails so only when refused.
+/// `None` when there is no telling.
+#[cfg(not(test))]
+pub(crate) fn refused_now() -> Option<bool> {
+    if !cfg!(target_os = "macos") {
+        return Some(false);
+    }
+    let network = NETWORK.lock().clone();
+    heed(send_search(&interfaces(network.as_deref())))
+}
+
 /// When `search` last ran.
 static SEARCHED: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -241,9 +273,11 @@ fn with_sessions() -> HashSet<String> {
 }
 
 /// Whether the renderer was playing or paused when last asked: picking one
-/// that is takes it over from whatever is driving it.
+/// that is takes it over from whatever is driving it. Never while macOS keeps
+/// this app off the network: the last answer is then from before that, and may
+/// be about kōan's own playback.
 pub fn busy(udn: &str) -> bool {
-    with(|s| s.renderers.get(udn).is_some_and(|k| k.busy))
+    !local_network_blocked() && with(|s| s.renderers.get(udn).is_some_and(|k| k.busy))
 }
 
 /// Whether `renderer` is playing or paused for something, asked now. `None`
@@ -460,7 +494,7 @@ pub fn search() {
         renderers().len()
     );
     ask_known();
-    set_blocked(send_search(&interfaces) == Sent::Refused);
+    heed(send_search(&interfaces));
     let repeats = thread::Builder::new()
         .name("koan-ssdp-repeat".into())
         .spawn(move || {
@@ -528,8 +562,12 @@ fn send_search(interfaces: &[Ipv4Addr]) -> Sent {
             .and_then(|()| socket.send_to(msg.as_bytes(), (GROUP, PORT)));
         match out {
             Ok(_) => sent = Sent::Yes,
-            // EHOSTUNREACH with a network up.
-            Err(e) if cfg!(target_os = "macos") && e.raw_os_error() == Some(65) => {
+            // EHOSTUNREACH with a network up; without one it means only that.
+            Err(e)
+                if cfg!(target_os = "macos")
+                    && e.raw_os_error() == Some(65)
+                    && !interface.is_unspecified() =>
+            {
                 log::warn!(
                     "upnp: search from {interface} refused ({e}): macOS has not allowed this app the local network (System Settings › Privacy & Security › Local Network)"
                 );
@@ -553,8 +591,9 @@ pub fn search_again() {
 }
 
 /// The app's window is in front again: search if what is known may be out of
-/// date, so the list is right before a picker opens. Nothing until something
-/// has asked for renderers.
+/// date, so the list is right before a picker opens, or if macOS refused the
+/// last one, which the person may have been away to put right. Nothing until
+/// something has asked for renderers.
 pub fn returned() {
     let Some(searched) = *SEARCHED.lock() else {
         return;
@@ -568,7 +607,7 @@ pub fn returned() {
         });
         s.stands(searched, listening, now)
     });
-    if !stands {
+    if !stands || local_network_blocked() {
         search();
     }
 }

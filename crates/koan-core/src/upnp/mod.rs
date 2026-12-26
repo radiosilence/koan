@@ -32,6 +32,19 @@ pub struct Output {
     pub volume: Option<u8>,
     /// Why the current track is not playing there, when koan skipped it.
     pub problem: Option<String>,
+    /// macOS keeps this app off the local network, so it cannot be told
+    /// anything: see `session::Session::kept_off`.
+    pub kept_off: bool,
+}
+
+impl Output {
+    /// What to say is wrong with it, if anything is.
+    pub fn trouble(&self) -> Option<String> {
+        if self.kept_off {
+            return Some("macOS is keeping kōan from it".into());
+        }
+        self.problem.clone()
+    }
 }
 
 /// An open session with a renderer, for the player to play to.
@@ -103,6 +116,13 @@ pub fn connect(
     let renderer = discovery::find(udn)
         .ok_or_else(|| "That renderer is no longer on the network.".to_string())?;
     let connection = open(renderer, player)?;
+    // The music stays where it is rather than moving to where it cannot play.
+    if connection.session.refused() {
+        return Err(format!(
+            "macOS isn't letting kōan on the local network, so {} can't be reached.",
+            connection.session.renderer().name
+        ));
+    }
     if CHOICE.load(std::sync::atomic::Ordering::Acquire) != choice {
         log::info!(
             "upnp: {} opened after a later choice of output; not used",
