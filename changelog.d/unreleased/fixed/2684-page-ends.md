@@ -1,0 +1,1 @@
+- **Short and empty pages stay under the bar on a Mac.** A page that fits its window could be pulled or flicked up by a trackpad, its heading passing behind the window's buttons with nothing drawn between them. It now gives only when pulled down, to refresh, and no longer jumps for a frame as it settles open.
