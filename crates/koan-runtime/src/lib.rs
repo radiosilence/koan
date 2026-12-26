@@ -3784,7 +3784,8 @@ impl KoanEngine {
                 &to,
                 koan_core::remote::link::LinkCommand::SetPreset { device, profile },
             ),
-            None => self.assign_dsp(profile, &device),
+            None => koan_core::remote::outputs::set_preset(&device, profile.as_deref(), &self.tx)
+                .map_err(|message| KoanError::BadArgument { message }),
         })
     }
 

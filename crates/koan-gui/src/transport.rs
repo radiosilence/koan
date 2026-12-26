@@ -6,9 +6,7 @@
 use std::time::Instant;
 
 use koan_kit::app::*;
-use koan_runtime::{
-    DspOverview, NowPlaying, OutputChoice, PlayState, RepeatMode, SleepTimer, StreamFormat,
-};
+use koan_runtime::{DspOverview, NowPlaying, OutputChoice, RepeatMode, SleepTimer, StreamFormat};
 
 use crate::components::{
     Badge, BarControl, Button, Cover, CoverArt, Glide, Level, Menu as ThemeMenu, MenuEntry,
@@ -909,11 +907,7 @@ impl Render for Transport {
         let entry = now.entry.as_ref();
         self.scale = window.scale_factor();
         self.cover = covers::art(entry.and_then(|e| e.album_id), COVER, self.scale, cx);
-        // A skip to a track still arriving reports `Stopped` while it waits,
-        // and opens playing: it is playing, so play and pause do not fold
-        // back and forth for it.
-        let playing =
-            now.state == PlayState::Playing || (now.state == PlayState::Stopped && now.waiting);
+        let playing = crate::mirror::playing(&now);
         let left = Stack::row()
             .space(Space::M)
             .flex_1()

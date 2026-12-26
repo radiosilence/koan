@@ -16,7 +16,7 @@ use std::sync::Arc;
 use koan_kit::app::platform::{Menu, MenuItem};
 use koan_kit::app::{Action, App, Global};
 use koan_runtime::{
-    KoanEngine, NowPlaying, OutputChoice, OutputsInfo, PlayState, RepeatMode, SleepTimer, TrackSet,
+    KoanEngine, NowPlaying, OutputChoice, OutputsInfo, RepeatMode, SleepTimer, TrackSet,
 };
 
 use crate::devices::ControlView;
@@ -192,7 +192,7 @@ fn lines(v: &View) -> Vec<Line> {
     }
 
     lines.push(Line::Separator);
-    let playing = v.now.state == PlayState::Playing;
+    let playing = crate::mirror::playing(v.now);
     let (name, symbol) = if playing {
         ("Pause", "pause.fill")
     } else {
@@ -327,10 +327,13 @@ fn outputs(v: &View, lines: &mut Vec<Line>) {
         let chosen = output.preset.as_ref() == Some(name) && !output.unsaved;
         preset(name.clone(), chosen, Some(name.clone())).into()
     }));
-    presets.extend([
-        Line::Separator,
-        Item::new("Edit…", Act::EditEq(output.id.clone())).into(),
-    ]);
+    // Settings edits this Mac's EQs; only the choice crosses to another device.
+    if outputs.owner.is_none() {
+        presets.extend([
+            Line::Separator,
+            Item::new("Edit…", Act::EditEq(output.id.clone())).into(),
+        ]);
+    }
     lines.push(Line::Submenu {
         name: "EQ",
         symbol: "slider.vertical.3",
@@ -539,7 +542,7 @@ fn read_favourites(cx: &mut App) {
 }
 
 /// Describes the menu again, and hands it on where it differs.
-fn describe(cx: &mut App) {
+pub fn describe(cx: &mut App) {
     let next = {
         let mirror = cx.global::<Mirror>();
         let now = &mirror.playback.read(cx).0;
@@ -627,7 +630,7 @@ fn copy_link(set: TrackSet, name: String, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use koan_runtime::{DeviceInfo, EntryStatus, OutputInfo, QueueItem, RunRole};
+    use koan_runtime::{DeviceInfo, EntryStatus, OutputInfo, PlayState, QueueItem, RunRole};
 
     use super::*;
 
@@ -801,6 +804,38 @@ mod tests {
                 ..
             })
         )));
+    }
+
+    #[test]
+    fn a_track_on_its_way_is_playing() {
+        let now = NowPlaying {
+            state: PlayState::Stopped,
+            waiting: true,
+            ..playing()
+        };
+        let lines = described(&now, None, &control(Vec::new(), None));
+        assert_eq!(item(&lines, &Act::PlayPause).name, "Pause");
+    }
+
+    #[test]
+    fn another_devices_eq_is_chosen_here_and_not_edited() {
+        let edits = |outputs: &OutputsInfo| {
+            let lines = described(&playing(), Some(outputs), &control(Vec::new(), None));
+            let eq = lines.into_iter().find_map(|l| match l {
+                Line::Submenu {
+                    name: "EQ", lines, ..
+                } => Some(lines),
+                _ => None,
+            });
+            eq.expect("the presets are offered")
+                .iter()
+                .any(|l| matches!(l, Line::Item(i) if matches!(i.act, Act::EditEq(_))))
+        };
+        let mut outputs = outputs_info();
+        outputs.profiles = vec!["Harman".into()];
+        assert!(edits(&outputs));
+        outputs.owner = Some("Phone".into());
+        assert!(!edits(&outputs));
     }
 
     #[test]

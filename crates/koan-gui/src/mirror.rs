@@ -20,14 +20,21 @@ use std::time::Instant;
 use koan_kit::app::{App, AppContext, Entity, Global};
 use koan_runtime::{
     ArtistWalk, ConnectionInfo, CoverPreload, DeviceInfo, DeviceReach, KoanEngine, NowPlaying,
-    OutputsInfo, QueueItem, QueueLock, RendererInfo, RendererOutput, StateSlice, SyncProgress,
-    Transfer, TransferFigure,
+    OutputsInfo, PlayState, QueueItem, QueueLock, RendererInfo, RendererOutput, StateSlice,
+    SyncProgress, Transfer, TransferFigure,
 };
 
 use crate::queue::rows::{self, Row};
 
 /// Everything a transport bar shows other than the position.
 pub struct Playback(pub NowPlaying);
+
+/// Whether `now` is playing as a play button has it. A skip to a track still
+/// arriving reports `Stopped` while it waits, and opens playing: it is
+/// playing, so play and pause do not fold back and forth for it.
+pub fn playing(now: &NowPlaying) -> bool {
+    now.state == PlayState::Playing || (now.state == PlayState::Stopped && now.waiting)
+}
 
 /// Where the playhead was when the engine last said, and whether it has been
 /// moving since.
@@ -483,7 +490,7 @@ impl From<StateSlice> for Prepared {
 
 pub(crate) fn idle() -> NowPlaying {
     NowPlaying {
-        state: koan_runtime::PlayState::Stopped,
+        state: PlayState::Stopped,
         waiting: false,
         position_ms: 0,
         duration_ms: 0,

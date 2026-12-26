@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 use futures::StreamExt as _;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use koan_kit::app::*;
-use koan_runtime::PlayState;
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{
@@ -46,6 +45,9 @@ const TITLE: usize = 36;
 /// How long the volume slider rests before the renderer is told: each telling
 /// is a request to it that the player waits out.
 const VOLUME_REST: Duration = Duration::from_millis(120);
+/// How long after that the slider goes back to what the renderer says, where
+/// it has not said what was asked: it may have refused, or been there already.
+const VOLUME_ANSWER: Duration = Duration::from_secs(2);
 
 /// What the menu tells the task that answers it.
 enum Heard {
@@ -193,6 +195,20 @@ impl Target {
                 volume.slider.setIntegerValue(isize::from(*now));
                 volume.label.setStringValue(&percent(*now));
             }
+        }
+    }
+
+    /// The slider shows what the renderer says again.
+    fn settle_volume(&self) {
+        let held = &mut *self.ivars().borrow_mut();
+        let now = held.built.iter().find_map(|l| match l {
+            Line::Volume(now) => Some(*now),
+            _ => None,
+        });
+        if let (Some(volume), Some(now)) = (&mut held.volume, now) {
+            volume.asked = None;
+            volume.slider.setIntegerValue(isize::from(now));
+            volume.label.setStringValue(&percent(now));
         }
     }
 
@@ -484,14 +500,23 @@ impl StatusItem {
             let mut volume = None;
             while let Some(heard) = heard.next().await {
                 match heard {
-                    // As the window's own menu does: the list follows as they
-                    // answer.
-                    Heard::Opened => cx.update(|cx| crate::transport::ask_outputs(cx)),
+                    // As the window's own menu does: the ages are told as of
+                    // now, and the list follows as outputs answer.
+                    Heard::Opened => cx.update(|cx| {
+                        quick_menu::describe(cx);
+                        crate::transport::ask_outputs(cx);
+                    }),
                     Heard::Chosen(act) => cx.update(|cx| quick_menu::run(act, cx)),
                     Heard::Volume(to) => {
                         volume = Some(cx.spawn(async move |cx| {
                             cx.background_executor().timer(VOLUME_REST).await;
                             cx.update(|cx| quick_menu::run(Act::Volume(to), cx));
+                            cx.background_executor().timer(VOLUME_ANSWER).await;
+                            cx.update(|cx| {
+                                if let Some(item) = status(cx) {
+                                    item.target.settle_volume();
+                                }
+                            });
                         }));
                     }
                 }
@@ -506,11 +531,11 @@ impl StatusItem {
             cx.observe(&mirror.devices, |_, cx| draw(cx)),
             cx.observe_global::<crate::notice::Notice>(draw),
         ];
-        let mut lines = quick_menu::current(cx);
-        lines.extend(quick_menu::app_lines());
-        target.show(&menu, lines);
-        // Once the item is where `draw` looks for it.
-        cx.defer(draw);
+        // Once the item is where they look for it.
+        cx.defer(|cx| {
+            show(quick_menu::current(cx), cx);
+            draw(cx);
+        });
         Some(StatusItem {
             item,
             menu,
@@ -579,8 +604,18 @@ fn fetch_sleeve(album: Option<i64>, cx: &mut App) {
     };
     let art = crate::engine::engine(cx).album_cover_art(album, Some(SLEEVE as u32 * 2));
     cx.spawn(async move |cx| {
-        let Ok(Some(art)) = art.await else {
-            return;
+        let art = match art.await {
+            Ok(Some(art)) => art,
+            Ok(None) => return,
+            // Nothing is known of it: asked again when the menu next changes.
+            Err(e) => {
+                log::debug!("menu bar sleeve: {e}");
+                return cx.update(|cx| {
+                    if let Some(item) = status(cx).filter(|i| i.sleeve_of == Some(album)) {
+                        item.sleeve_of = None;
+                    }
+                });
+            }
         };
         cx.update(|cx| {
             let data = NSData::with_bytes(&art.data);
@@ -603,7 +638,7 @@ fn fetch_sleeve(album: Option<i64>, cx: &mut App) {
 pub fn draw(cx: &mut App) {
     let mirror = cx.global::<Mirror>();
     let now = &mirror.playback.read(cx).0;
-    let playing = now.state == PlayState::Playing;
+    let playing = crate::mirror::playing(now);
     let mut next = None;
     let (mut face, mut title, mut tip) = (Face::IDLE, String::new(), "kōan".to_owned());
     if let Some(entry) = &now.entry {
