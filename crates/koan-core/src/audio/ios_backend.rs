@@ -52,6 +52,11 @@ pub trait AudioSession: Send + Sync {
     /// the session is active; `None` if the system refused, as it does during
     /// a call or to an app in the background with nothing to interrupt for.
     fn activate(&self, sample_rate: f64) -> Option<f64>;
+    /// Make the session active for an output that plays only silence, because
+    /// the music is playing somewhere else and the app must go on running for
+    /// it. Nothing of koan's is heard here, so it must not stop another app's
+    /// sound. `false` if the system refused.
+    fn activate_silent(&self) -> bool;
     /// Ask for `sample_rate` without activating, and answer the rate the
     /// hardware runs at. For a route change: the session may have been taken
     /// by another app since it was activated, and must not be taken back.
@@ -108,6 +113,18 @@ pub(crate) fn activate_session(sample_rate: f64) -> bool {
     };
     tell_watch(granted);
     true
+}
+
+/// `activate_session` for an output that plays only silence. No rate is asked
+/// for, and none is told to the watch, which is a session's that plays here.
+pub(crate) fn activate_silent() -> bool {
+    let session = SESSION.read().clone();
+    let Some(session) = session else { return true };
+    let active = session.activate_silent();
+    if active {
+        HELD.store(true, Ordering::Release);
+    }
+    active
 }
 
 fn tell_watch(granted: f64) {
@@ -203,6 +220,17 @@ impl AudioBackend for IosAudioBackend {
         }
     }
 
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    fn stay_awake(&self) -> Option<Box<dyn AudioEngineHandle>> {
+        match engine::AudioEngine::silent() {
+            Ok(engine) => Some(Box::new(engine)),
+            Err(e) => {
+                log::warn!("no silent output to keep the app running: {e}");
+                None
+            }
+        }
+    }
+
     fn rate_watch_on_player(&self) -> bool {
         true
     }
@@ -276,6 +304,9 @@ mod tests {
             }
             self.activations.fetch_add(1, Ordering::Relaxed);
             Some(self.rate_for(sample_rate))
+        }
+        fn activate_silent(&self) -> bool {
+            !self.refuse.load(Ordering::Relaxed)
         }
         fn follow(&self, sample_rate: f64) -> f64 {
             self.rate_for(sample_rate)

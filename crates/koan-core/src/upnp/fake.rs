@@ -46,6 +46,7 @@ pub struct FakeRenderer {
     pub refuses_next: std::sync::atomic::AtomicBool,
     /// Switched off: the port is closed, so nothing connects.
     off: std::sync::atomic::AtomicBool,
+    subscribed: std::sync::atomic::AtomicUsize,
     stale_uri: Mutex<Option<String>>,
 }
 
@@ -67,6 +68,7 @@ impl FakeRenderer {
             seeks_only_playing: Default::default(),
             refuses_next: Default::default(),
             off: Default::default(),
+            subscribed: Default::default(),
             stale_uri: Default::default(),
         });
         let serving = fake.clone();
@@ -190,6 +192,11 @@ impl FakeRenderer {
         thread::sleep(std::time::Duration::from_millis(50));
     }
 
+    /// Subscriptions asked for, renewals included.
+    pub fn subscriptions(&self) -> usize {
+        self.subscribed.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     pub fn set_position(&self, ms: u64) {
         self.state.lock().position_ms = ms;
     }
@@ -243,6 +250,8 @@ impl FakeRenderer {
         };
         match req.method.as_str() {
             "SUBSCRIBE" => {
+                self.subscribed
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if let Some(cb) = req.header("CALLBACK") {
                     self.state.lock().callbacks.push(cb.to_string());
                 }

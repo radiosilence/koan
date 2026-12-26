@@ -13,10 +13,16 @@
 //! A renderer that refuses a subscription, or sends no initial event after
 //! one (GENA requires it), is asked once a second instead, and only while it
 //! is playing.
+//!
+//! A renderer that turns a connection away is gone, as is one that says
+//! goodbye. One that cannot be reached may only look gone: a phone just woken
+//! has no network for its first seconds. It is asked again for `PATIENCE`,
+//! while commands to it fail at once instead of each waiting out a timeout,
+//! and is given up on after that. See `Reach`.
 
 use std::net::IpAddr;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU16, AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -27,12 +33,21 @@ use super::description::{Renderer, Service};
 use super::serve::{Listener, Served};
 use super::soap::{self, SoapError, arg};
 use super::{didl, xml};
+use crate::clock::Moment;
 
 const SUBSCRIPTION_SECONDS: u64 = 1800;
 /// How long the initial event may take before the renderer is taken to send
 /// none.
 const INITIAL_EVENT: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_secs(1);
+/// How long a renderer that cannot be reached is tried for. Counted while this
+/// device is awake, since asleep it is not trying.
+const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 15 });
+/// Between tries: soon at first, for a network on its way back.
+const RETRY_FIRST: Duration = Duration::from_millis(250);
+const RETRY_MOST: Duration = Duration::from_secs(2);
+/// Before a subscription that could not be renewed is asked for again.
+const RESUBSCRIBE: Duration = Duration::from_secs(60);
 const UNKNOWN_VOLUME: u16 = u16::MAX;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +81,10 @@ pub struct Snapshot {
     pub position_ms: Option<u64>,
     pub duration_ms: Option<u64>,
     /// When the answer came back, to extrapolate the position from.
-    pub at: Instant,
+    pub at: Moment,
+    /// The first answer after a time it could not be reached. It could not
+    /// reach this device either, to read what it was playing.
+    pub regained: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -81,7 +99,18 @@ pub enum Event {
 struct Subscription {
     service: Service,
     sid: String,
-    renew_at: Instant,
+    renew_at: Moment,
+}
+
+/// Whether the renderer answers, as far as this device can tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+enum Reach {
+    Answering,
+    /// It could not be reached and is being tried again. Nothing is sent.
+    Silent,
+    /// Gone, for good: a renderer that comes back is picked again.
+    Lost,
 }
 
 struct Shared {
@@ -89,7 +118,11 @@ struct Shared {
     http: reqwest::blocking::Client,
     epoch: AtomicU64,
     look: Sender<()>,
-    polling: AtomicBool,
+    renew: Sender<()>,
+    /// It takes subscriptions and sends nothing.
+    mute: AtomicBool,
+    /// It has no subscription to its transport.
+    unsubscribed: AtomicBool,
     playing: AtomicBool,
     /// Its volume as last read or heard, `UNKNOWN_VOLUME` until then.
     volume: Arc<AtomicU16>,
@@ -97,7 +130,10 @@ struct Shared {
     trust: Arc<Trust>,
     callback: String,
     closed: AtomicBool,
-    unreachable: AtomicBool,
+    reach: AtomicU8,
+    /// Stands in for a network that is down.
+    #[cfg(test)]
+    cut_off: AtomicBool,
     on_event: Arc<dyn Fn(Event) + Send + Sync>,
 }
 
@@ -138,6 +174,7 @@ impl Session {
 
         let on_event: Arc<dyn Fn(Event) + Send + Sync> = Arc::new(on_event);
         let (look_tx, look_rx) = crossbeam_channel::bounded::<()>(1);
+        let (renew_tx, renew_rx) = crossbeam_channel::bounded::<()>(1);
         let seen = Arc::new(AtomicBool::new(false));
         let trust = Arc::new(Trust::default());
         let volume = Arc::new(AtomicU16::new(UNKNOWN_VOLUME));
@@ -194,14 +231,18 @@ impl Session {
             http,
             epoch: AtomicU64::new(0),
             look: look_tx,
-            polling: AtomicBool::new(false),
+            renew: renew_tx,
+            mute: AtomicBool::new(false),
+            unsubscribed: AtomicBool::new(false),
             playing: AtomicBool::new(false),
             volume: volume.clone(),
             subscriptions: Mutex::new(Vec::new()),
             trust,
             callback: format!("<{base}/events/>"),
             closed: AtomicBool::new(false),
-            unreachable: AtomicBool::new(false),
+            reach: AtomicU8::new(Reach::Answering as u8),
+            #[cfg(test)]
+            cut_off: AtomicBool::new(false),
             on_event: on_event.clone(),
         });
 
@@ -215,7 +256,7 @@ impl Session {
                 Err(e) => {
                     log::info!("upnp: {} refused a subscription: {e}", shared.renderer.name);
                     if i == 0 {
-                        shared.polling.store(true, Ordering::Release);
+                        shared.unsubscribed.store(true, Ordering::Release);
                     }
                 }
             }
@@ -241,7 +282,12 @@ impl Session {
 
         let (stop_tx, stop_rx) = crossbeam_channel::bounded::<()>(1);
         spawn_watcher(shared.clone(), look_rx, seen, on_event, stop_rx.clone());
-        spawn_renewer(shared.clone(), stop_rx);
+        spawn_renewer(shared.clone(), renew_rx, stop_rx);
+        {
+            let mut open = OPEN.lock();
+            open.retain(|s| s.strong_count() > 0);
+            open.push(Arc::downgrade(&shared));
+        }
 
         Ok(Self {
             shared,
@@ -320,10 +366,29 @@ impl Session {
         rest.split('.').next()
     }
 
-    /// It stopped answering, or said goodbye on the network: nothing more is
-    /// sent to it.
+    /// It turned a connection away, said goodbye on the network, or could not
+    /// be reached for `PATIENCE`: nothing more is sent to it.
     pub fn is_lost(&self) -> bool {
-        self.shared.unreachable.load(Ordering::Acquire)
+        self.shared.reach() == Reach::Lost
+    }
+
+    /// Whether a command would be sent: not while the renderer cannot be
+    /// reached, nor once it is lost.
+    pub fn answers(&self) -> bool {
+        self.shared.reach() == Reach::Answering
+    }
+
+    /// This device may have missed something: ask the renderer where it is,
+    /// and renew the subscriptions its events come by.
+    pub fn check(&self) {
+        self.shared.check();
+    }
+
+    /// Cut the renderer off, or put it back, as this device's network going
+    /// and coming would.
+    #[cfg(test)]
+    pub(crate) fn cut_off(&self, off: bool) {
+        self.shared.cut_off.store(off, Ordering::Release);
     }
 
     pub fn epoch(&self) -> u64 {
@@ -387,50 +452,43 @@ impl Session {
         let Some(rc) = &self.shared.renderer.rendering_control else {
             return Ok(());
         };
+        self.reachable()?;
         let volume = volume.min(100);
         self.shared
             .volume
             .store(u16::from(volume), Ordering::Release);
-        soap::call(
-            &self.shared.http,
-            rc,
-            "SetVolume",
-            &[
-                ("InstanceID", "0"),
-                ("Channel", "Master"),
-                ("DesiredVolume", &volume.min(100).to_string()),
-            ],
-        )
-        .map(|_| ())
+        let args = [
+            ("InstanceID", "0"),
+            ("Channel", "Master"),
+            ("DesiredVolume", &volume.to_string()),
+        ];
+        self.shared.ask(rc, "SetVolume", &args).map(|_| ())
+    }
+
+    /// An error once the renderer has failed to answer at all. Nothing more is
+    /// sent until it does: each attempt would hold the player for a timeout,
+    /// and a skip is three of them.
+    fn reachable(&self) -> Result<(), SoapError> {
+        if self.answers() {
+            return Ok(());
+        }
+        Err(SoapError::Unreachable(format!(
+            "{} is not answering",
+            self.shared.renderer.name
+        )))
     }
 
     /// Run an AVTransport action, and move the epoch once the renderer has
     /// taken it.
-    ///
-    /// Once the renderer has failed to answer at all, nothing more is sent:
-    /// each attempt would hold the player for a timeout, and a skip is three
-    /// of them.
     fn transport(&self, action: &str, args: &[(&str, &str)]) -> Result<(), SoapError> {
-        if self.shared.unreachable.load(Ordering::Acquire) {
-            return Err(SoapError::Unreachable(format!(
-                "{} stopped answering",
-                self.shared.renderer.name
-            )));
-        }
+        self.reachable()?;
         let mut full = vec![("InstanceID", "0")];
         full.extend_from_slice(args);
-        let result = soap::call(
-            &self.shared.http,
-            &self.shared.renderer.av_transport,
-            action,
-            &full,
-        );
+        let service = &self.shared.renderer.av_transport;
+        let result = self.shared.ask(service, action, &full);
         self.shared.epoch.fetch_add(1, Ordering::AcqRel);
         if let Err(e) = &result {
             log::warn!("upnp: {}: {e}", self.shared.renderer.name);
-            if matches!(e, SoapError::Unreachable(_)) {
-                self.shared.lost();
-            }
         }
         result.map(|_| ())
     }
@@ -471,12 +529,116 @@ fn method(name: &str) -> reqwest::Method {
     reqwest::Method::from_bytes(name.as_bytes()).expect("valid method")
 }
 
+/// The sessions open, for `check_open`.
+static OPEN: Mutex<Vec<Weak<Shared>>> = Mutex::new(Vec::new());
+
+/// `Session::check` for every session open: the app was suspended, or this
+/// device moved to another network, and what a renderer sent meanwhile may not
+/// have arrived.
+pub fn check_open() {
+    let open: Vec<_> = OPEN.lock().iter().filter_map(Weak::upgrade).collect();
+    for shared in open {
+        shared.check();
+    }
+}
+
 impl Shared {
+    fn reach(&self) -> Reach {
+        match self.reach.load(Ordering::Acquire) {
+            0 => Reach::Answering,
+            1 => Reach::Silent,
+            _ => Reach::Lost,
+        }
+    }
+
+    /// Move from one reach to another; `false` if it was not `from`.
+    fn move_reach(&self, from: Reach, to: Reach) -> bool {
+        self.reach
+            .compare_exchange(from as u8, to as u8, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+
     /// Say once that the renderer is gone.
     fn lost(&self) {
-        if !self.unreachable.swap(true, Ordering::AcqRel) && !self.closed.load(Ordering::Acquire) {
+        let before = self.reach.swap(Reach::Lost as u8, Ordering::AcqRel);
+        if before != Reach::Lost as u8 && !self.closed.load(Ordering::Acquire) {
             log::info!("upnp: {} is gone", self.renderer.name);
             (self.on_event)(Event::Gone);
+        }
+    }
+
+    /// The renderer could not be reached: have the watcher try it again.
+    fn unanswered(&self) {
+        if self.move_reach(Reach::Answering, Reach::Silent) {
+            log::info!(
+                "upnp: {} cannot be reached; trying it for {}s",
+                self.renderer.name,
+                PATIENCE.as_secs()
+            );
+            let _ = self.look.try_send(());
+        }
+    }
+
+    fn check(&self) {
+        // The renewer looks once it is done.
+        let _ = self.renew.try_send(());
+    }
+
+    fn polling(&self) -> bool {
+        self.mute.load(Ordering::Acquire) || self.unsubscribed.load(Ordering::Acquire)
+    }
+
+    /// Run an action, and note what a failure to connect says about the
+    /// renderer.
+    fn ask(
+        &self,
+        service: &Service,
+        action: &str,
+        args: &[(&str, &str)],
+    ) -> Result<Vec<(String, String)>, SoapError> {
+        #[cfg(test)]
+        if self.cut_off.load(Ordering::Acquire) {
+            self.unanswered();
+            return Err(SoapError::Unreachable("cut off".into()));
+        }
+        let result = soap::call(&self.http, service, action, args);
+        match &result {
+            Err(SoapError::Refused(_)) => self.lost(),
+            Err(SoapError::Unreachable(_)) => self.unanswered(),
+            _ => {}
+        }
+        result
+    }
+
+    /// Ask a renderer that could not be reached where it is until it answers,
+    /// and say what it answered; `None` once it is given up on or the session
+    /// is over.
+    fn win_back(&self, stop: &Receiver<()>) -> Option<Snapshot> {
+        let since = Instant::now();
+        let mut gap = RETRY_FIRST;
+        loop {
+            match self.snapshot() {
+                Ok(snapshot) if self.move_reach(Reach::Silent, Reach::Answering) => {
+                    log::info!("upnp: {} answers again", self.renderer.name);
+                    // Its events went nowhere meanwhile, and it may have
+                    // dropped the subscriptions for it.
+                    let _ = self.renew.try_send(());
+                    return Some(Snapshot {
+                        regained: true,
+                        ..snapshot
+                    });
+                }
+                _ if self.reach() == Reach::Lost => return None,
+                _ => {}
+            }
+            if since.elapsed() >= PATIENCE {
+                self.lost();
+                return None;
+            }
+            if stop.recv_timeout(gap) != Err(RecvTimeoutError::Timeout) {
+                return None;
+            }
+            gap = (gap * 2).min(RETRY_MOST);
         }
     }
 
@@ -515,10 +677,10 @@ impl Shared {
 
     fn snapshot(&self) -> Result<Snapshot, SoapError> {
         let epoch = self.epoch.load(Ordering::Acquire);
-        let avt = &self.renderer.av_transport;
         let id = [("InstanceID", "0")];
-        let info = soap::call(&self.http, avt, "GetTransportInfo", &id)?;
-        let position = soap::call(&self.http, avt, "GetPositionInfo", &id)?;
+        let service = &self.renderer.av_transport;
+        let info = self.ask(service, "GetTransportInfo", &id)?;
+        let position = self.ask(service, "GetPositionInfo", &id)?;
         Ok(Snapshot {
             epoch,
             transport: Transport::parse(arg(&info, "CurrentTransportState").unwrap_or_default()),
@@ -527,19 +689,15 @@ impl Shared {
             duration_ms: arg(&position, "TrackDuration")
                 .and_then(soap::parse_time)
                 .filter(|d| *d > 0),
-            at: Instant::now(),
+            at: Moment::now(),
+            regained: false,
         })
     }
 
     fn volume(&self) -> Option<u8> {
         let rc = self.renderer.rendering_control.as_ref()?;
-        let args = soap::call(
-            &self.http,
-            rc,
-            "GetVolume",
-            &[("InstanceID", "0"), ("Channel", "Master")],
-        )
-        .ok()?;
+        let channel = [("InstanceID", "0"), ("Channel", "Master")];
+        let args = self.ask(rc, "GetVolume", &channel).ok()?;
         arg(&args, "CurrentVolume")?
             .parse::<u32>()
             .ok()
@@ -572,7 +730,7 @@ fn subscription(
         sid,
         // Renewed at half its lifetime, so one failed attempt leaves time
         // for another.
-        renew_at: Instant::now() + Duration::from_secs(seconds / 2),
+        renew_at: Moment::now() + Duration::from_secs(seconds / 2),
     })
 }
 
@@ -588,7 +746,7 @@ fn spawn_watcher(
         .spawn(move || {
             let started = Instant::now();
             loop {
-                let polling = shared.polling.load(Ordering::Acquire);
+                let polling = shared.polling();
                 let wait = if polling {
                     shared.playing.load(Ordering::Acquire).then_some(POLL)
                 } else if !seen.load(Ordering::Acquire) {
@@ -612,7 +770,20 @@ fn spawn_watcher(
                         "upnp: {} sent no events; asking it once a second while playing",
                         shared.renderer.name
                     );
-                    shared.polling.store(true, Ordering::Release);
+                    shared.mute.store(true, Ordering::Release);
+                }
+                match shared.reach() {
+                    Reach::Answering => {}
+                    Reach::Lost => continue,
+                    Reach::Silent => {
+                        if let Some(snapshot) = shared.win_back(&stop) {
+                            on_event(Event::Snapshot(snapshot));
+                        }
+                        if shared.closed.load(Ordering::Acquire) {
+                            return;
+                        }
+                        continue;
+                    }
                 }
                 match shared.snapshot() {
                     Ok(snapshot) => on_event(Event::Snapshot(snapshot)),
@@ -625,23 +796,29 @@ fn spawn_watcher(
     }
 }
 
-fn spawn_renewer(shared: Arc<Shared>, stop: Receiver<()>) {
+/// Renews each subscription at half its life, and all of them when told to on
+/// `renew`.
+fn spawn_renewer(shared: Arc<Shared>, renew: Receiver<()>, stop: Receiver<()>) {
     let spawned = thread::Builder::new()
         .name("koan-upnp-renew".into())
         .spawn(move || {
             loop {
                 let next = shared.subscriptions.lock().iter().map(|s| s.renew_at).min();
                 let wait = next
-                    .map(|at| at.saturating_duration_since(Instant::now()))
+                    .map(|at| at.since(Moment::now()))
                     .unwrap_or(Duration::from_secs(3600));
-                match stop.recv_timeout(wait) {
-                    Err(RecvTimeoutError::Timeout) => {}
-                    _ => return,
+                let all = crossbeam_channel::select! {
+                    recv(renew) -> _ => true,
+                    recv(stop) -> _ => return,
+                    default(wait) => false,
+                };
+                if shared.closed.load(Ordering::Acquire) {
+                    return;
                 }
-                let now = Instant::now();
+                let now = Moment::now();
                 let due: Vec<Subscription> = {
                     let mut subs = shared.subscriptions.lock();
-                    let (due, keep) = subs.drain(..).partition(|s| s.renew_at <= now);
+                    let (due, keep) = subs.drain(..).partition(|s| all || s.renew_at <= now);
                     *subs = keep;
                     due
                 };
@@ -651,15 +828,37 @@ fn spawn_renewer(shared: Arc<Shared>, stop: Receiver<()>) {
                     let renewed = shared
                         .renew(&sub)
                         .or_else(|_| shared.subscribe(&sub.service));
-                    match renewed {
-                        Ok(s) => shared.subscriptions.lock().push(s),
+                    let transport = sub.service == shared.renderer.av_transport;
+                    let kept = match renewed {
+                        Ok(s) => {
+                            if transport {
+                                shared.unsubscribed.store(false, Ordering::Release);
+                            }
+                            s
+                        }
                         Err(e) => {
-                            log::info!("upnp: lost events from {}: {e}", shared.renderer.name);
-                            if sub.service == shared.renderer.av_transport {
-                                shared.polling.store(true, Ordering::Release);
+                            log::info!("upnp: no events from {}: {e}", shared.renderer.name);
+                            if transport {
+                                shared.unsubscribed.store(true, Ordering::Release);
                                 let _ = shared.look.try_send(());
                             }
+                            Subscription {
+                                renew_at: Moment::now() + RESUBSCRIBE,
+                                ..sub
+                            }
                         }
+                    };
+                    shared.subscriptions.lock().push(kept);
+                }
+                if all {
+                    // What happened before the renewals went through, which a
+                    // renewed subscription does not repeat.
+                    let _ = shared.look.try_send(());
+                    if let Some(volume) = shared.volume()
+                        && shared.volume.swap(u16::from(volume), Ordering::AcqRel)
+                            != u16::from(volume)
+                    {
+                        (shared.on_event)(Event::Volume(volume));
                     }
                 }
             }

@@ -11,8 +11,13 @@ const TIMEOUT: Duration = Duration::from_secs(4);
 
 #[derive(Debug, thiserror::Error)]
 pub enum SoapError {
-    /// No connection: refused or unroutable. A renderer that was switched
-    /// off looks like this; a slow answer does not.
+    /// Its host answered, and nothing listens where the renderer did: it has
+    /// stopped, and the network between is fine.
+    #[error("connection refused: {0}")]
+    Refused(String),
+    /// No route, or no reply to a connection. The renderer may be switched
+    /// off, or this device may have no network yet, as in the first seconds
+    /// after it wakes; nothing here says which.
     #[error("not answering: {0}")]
     Unreachable(String),
     #[error("{0}")]
@@ -93,6 +98,14 @@ pub fn envelope(service_type: &str, action: &str, args: &[(&str, &str)]) -> Stri
     )
 }
 
+/// Whether the far end turned the connection away, from the error under the
+/// client's own.
+fn refused(error: &reqwest::Error) -> bool {
+    std::iter::successors(std::error::Error::source(error), |e| e.source())
+        .filter_map(|e| e.downcast_ref::<std::io::Error>())
+        .any(|e| e.kind() == std::io::ErrorKind::ConnectionRefused)
+}
+
 /// Run `action` and return its out-arguments by name.
 pub fn call(
     http: &reqwest::blocking::Client,
@@ -110,10 +123,13 @@ pub fn call(
         .body(envelope(&service.service_type, action, args))
         .send()
         .map_err(|e| {
-            // Only a connection that cannot be made means the renderer is
-            // gone. A slow answer is a failed command: some fetch the head of
-            // the file before they acknowledge `SetAVTransportURI`.
-            if e.is_connect() {
+            // Only a connection that cannot be made says anything about the
+            // renderer being there. A slow answer is a failed command: some
+            // fetch the head of the file before they acknowledge
+            // `SetAVTransportURI`.
+            if refused(&e) {
+                SoapError::Refused(e.to_string())
+            } else if e.is_connect() {
                 SoapError::Unreachable(e.to_string())
             } else {
                 SoapError::Http(e.to_string())

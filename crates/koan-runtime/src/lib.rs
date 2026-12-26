@@ -152,6 +152,13 @@ pub trait AudioSessionHost: Send + Sync {
     /// Also called on a session already active, when a track wants another
     /// rate.
     fn activate(&self, sample_rate: f64) -> Option<f64>;
+    /// Activate for an output that plays only silence, which keeps the app
+    /// running while a UPnP renderer plays, without stopping another app's
+    /// sound; `false` if activation was refused. A host whose app plays to no
+    /// renderer can leave it.
+    fn activate_silent(&self) -> bool {
+        false
+    }
     /// Ask for `sample_rate` without activating, and answer
     /// `AVAudioSession.sampleRate`: on a route change, when another app may
     /// hold the session.
@@ -323,6 +330,10 @@ struct SessionBridge(Arc<dyn AudioSessionHost>);
 impl koan_core::audio::ios_backend::AudioSession for SessionBridge {
     fn activate(&self, sample_rate: f64) -> Option<f64> {
         self.0.activate(sample_rate)
+    }
+
+    fn activate_silent(&self) -> bool {
+        self.0.activate_silent()
     }
 
     fn follow(&self, sample_rate: f64) -> f64 {
@@ -1463,9 +1474,10 @@ impl KoanEngine {
         state::StateStream::new(&self.out)
     }
 
-    /// `observe`, for a client that reads only the `Devices` slice.
-    pub fn observe_devices(&self) -> Arc<state::StateStream> {
-        state::StateStream::devices(&self.out)
+    /// `observe`, for a client that reads only what the phone's Live Activity
+    /// shows: the `Devices`, `Playback`, `Playhead` and `Renderers` slices.
+    pub fn observe_activity(&self) -> Arc<state::StateStream> {
+        state::StateStream::activity(&self.out)
     }
 
     /// `observe`, for a client that reads only the downloads: the

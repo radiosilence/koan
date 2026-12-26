@@ -61,6 +61,10 @@ fn notice_departure(stream: &std::net::TcpStream) {
         log::debug!("upnp http: keepalive: {e}");
     }
 }
+/// Tries at taking the listener's port again, which its last connections can
+/// hold for a moment.
+const REOPEN_TRIES: u32 = 40;
+const REOPEN_GAP: Duration = Duration::from_millis(250);
 const MAX_HEAD: u64 = 8 * 1024;
 const MAX_BODY: usize = 64 * 1024;
 
@@ -124,6 +128,25 @@ impl Drop for Serving<'_> {
 pub struct Listener {
     shared: Arc<Shared>,
     port: u16,
+    /// The socket it began with, for a test to break.
+    #[cfg(test)]
+    socket: Mutex<Option<TcpListener>>,
+}
+
+/// Listen on `port` again, which every URL handed out names. `None` once the
+/// listener is stopped, or if something else has the port.
+fn reopen(port: u16, stopped: &AtomicBool) -> Option<TcpListener> {
+    for _ in 0..REOPEN_TRIES {
+        if stopped.load(Ordering::Acquire) {
+            return None;
+        }
+        match TcpListener::bind(("0.0.0.0", port)) {
+            Ok(listener) => return Some(listener),
+            Err(e) => log::warn!("upnp http: port {port}: {e}"),
+        }
+        thread::sleep(REOPEN_GAP);
+    }
+    None
 }
 
 impl Listener {
@@ -140,15 +163,32 @@ impl Listener {
             open: Mutex::new(Vec::new()),
             next_open: Default::default(),
         });
+        #[cfg(test)]
+        let socket = listener.try_clone()?;
         let accept = shared.clone();
         thread::Builder::new()
             .name("koan-upnp-http".into())
             .spawn(move || {
-                for stream in listener.incoming() {
+                let mut listener = listener;
+                loop {
+                    let accepted = listener.accept();
                     if accept.stopped.load(Ordering::Acquire) {
                         break;
                     }
-                    let Ok(stream) = stream else { continue };
+                    let stream = match accepted {
+                        Ok((stream, _)) => stream,
+                        // iOS takes the sockets of a suspended app, and one
+                        // it took accepts nothing again.
+                        Err(e) => {
+                            log::info!("upnp http: {e}; opening port {port} again");
+                            drop(listener);
+                            let Some(again) = reopen(port, &accept.stopped) else {
+                                break;
+                            };
+                            listener = again;
+                            continue;
+                        }
+                    };
                     notice_departure(&stream);
                     if accept.connections.fetch_add(1, Ordering::AcqRel) >= MAX_CONNECTIONS {
                         accept.connections.fetch_sub(1, Ordering::AcqRel);
@@ -170,7 +210,12 @@ impl Listener {
                 }
             })?;
         log::info!("upnp: serving on port {port}");
-        Ok(Self { shared, port })
+        Ok(Self {
+            shared,
+            port,
+            #[cfg(test)]
+            socket: Mutex::new(Some(socket)),
+        })
     }
 
     pub fn port(&self) -> u16 {
@@ -544,6 +589,43 @@ mod tests {
         ));
         assert!(head.starts_with("HTTP/1.1 404"), "{head}");
         listener.retain(&[]);
+    }
+
+    /// iOS closes a suspended app's sockets: the URLs already handed out
+    /// work again once it runs.
+    #[test]
+    fn a_listener_that_lost_its_socket_serves_the_same_urls_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.flac");
+        std::fs::write(&path, b"0123456789").unwrap();
+        let listener = Listener::start(Box::new(|_, _| {})).unwrap();
+        let token = listener.add(Served::File {
+            path,
+            mime: "audio/flac".into(),
+        });
+        let request = format!("GET /t/{token}.flac HTTP/1.1\r\nHost: x\r\n\r\n");
+
+        // Every accept from here on fails, the one under way excepted.
+        let socket = listener.socket.lock().take().unwrap();
+        socket.set_nonblocking(true).unwrap();
+        drop(socket);
+        let _ = TcpStream::connect(("127.0.0.1", listener.port()));
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let response = loop {
+            assert!(Instant::now() < deadline, "the port never came back");
+            if let Ok(mut stream) = TcpStream::connect(("127.0.0.1", listener.port())) {
+                let mut out = Vec::new();
+                if stream.write_all(request.as_bytes()).is_ok()
+                    && stream.read_to_end(&mut out).is_ok()
+                    && !out.is_empty()
+                {
+                    break out;
+                }
+            }
+            thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(split(&response).1, b"0123456789");
     }
 
     #[test]

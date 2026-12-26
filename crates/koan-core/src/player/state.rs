@@ -975,11 +975,11 @@ impl std::fmt::Debug for SaveGateSlot {
 }
 
 /// A renderer's playhead: `position_ms`, plus the time since `running` if it
-/// is playing.
+/// is playing. It plays on while this device sleeps, so that time counts.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RendererClock {
     pub position_ms: u64,
-    pub running: Option<std::time::Instant>,
+    pub running: Option<crate::clock::Moment>,
 }
 
 impl RendererClock {
@@ -1178,7 +1178,7 @@ impl SharedPlayerState {
     pub fn mirror_playhead(&self, position_ms: u64, moving: bool) {
         self.set_renderer_clock(Some(RendererClock {
             position_ms,
-            running: moving.then(std::time::Instant::now),
+            running: moving.then(crate::clock::Moment::now),
         }));
     }
 

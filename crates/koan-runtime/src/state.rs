@@ -432,16 +432,24 @@ impl StateStream {
         })
     }
 
-    /// A cursor that answers with the `Devices` slice alone, for a reader of
-    /// nothing else: the rest (a whole queue, say) never crosses to it.
-    pub fn devices(state: &Arc<EngineState>) -> Arc<Self> {
-        Self::only(state, &[Slot::Devices])
-    }
-
     /// A cursor that answers with the downloads alone: the transfers, their
     /// figures and whether the server can be reached.
     pub fn transfers(state: &Arc<EngineState>) -> Arc<Self> {
         Self::only(state, &[Slot::Transfers, Slot::Figures, Slot::Connection])
+    }
+
+    /// A cursor that answers with what the phone's Live Activity shows: the
+    /// devices, and what is playing here and on which renderer.
+    pub fn activity(state: &Arc<EngineState>) -> Arc<Self> {
+        Self::only(
+            state,
+            &[
+                Slot::Devices,
+                Slot::Playback,
+                Slot::Playhead,
+                Slot::Renderers,
+            ],
+        )
     }
 
     /// A cursor that never answers with any slot but these, and is never
@@ -535,7 +543,7 @@ mod tests {
     #[tokio::test]
     async fn a_devices_cursor_hears_only_devices() {
         let state = EngineState::new();
-        let stream = StateStream::devices(&state);
+        let stream = StateStream::only(&state, &[Slot::Devices]);
         state.publish(StateSlice::Library { version: 1 });
         state.publish(StateSlice::Devices {
             devices: Vec::new(),
@@ -582,7 +590,7 @@ mod tests {
     #[test]
     fn a_filtered_cursor_sleeps_through_other_slots() {
         let state = EngineState::new();
-        let stream = StateStream::devices(&state);
+        let stream = StateStream::only(&state, &[Slot::Devices]);
         let wakes = Arc::new(Wakes(std::sync::atomic::AtomicUsize::new(0)));
         let waker = std::task::Waker::from(wakes.clone());
         let mut cx = std::task::Context::from_waker(&waker);
