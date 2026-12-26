@@ -601,7 +601,7 @@ impl HistoryPage {
         if !self.selected.is_empty() {
             let (clear, forget) = (view.clone(), view.clone());
             group = group
-                .child(
+                .selection(
                     ToolbarSelection::new(chrome::count(
                         self.selected.len() as u64,
                         "play",

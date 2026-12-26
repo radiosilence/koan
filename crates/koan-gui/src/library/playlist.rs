@@ -872,7 +872,7 @@ impl PlaylistPage {
                     .disabled(empty)
                     .on_click(move |_, _, cx| shuffle.read(cx).play_from(None, true, cx)),
             )
-            .detail(self.summary())
+            .detail(rows::summary(&self.items))
             .when(playlist.is_some_and(|p| p.smart), |h| {
                 h.badge(Badge::new("smart"))
             })
@@ -889,12 +889,6 @@ impl PlaylistPage {
             .when_some(self.note.clone(), |h, note| h.body(note))
     }
 
-    /// How many tracks the playlist holds, and how long they last.
-    fn summary(&self) -> String {
-        let tracks = count(self.items.len() as u64, "track", "tracks");
-        rows::lasting(tracks, &self.items)
-    }
-
     /// The playlist's controls in the window's toolbar, the Mac's: the pick,
     /// how long it lasts and its verbs, or else what the header says once it
     /// has scrolled away; then grouping, undo and redo, and the rest under ⋯.
@@ -905,17 +899,14 @@ impl PlaylistPage {
         let mut controls = ToolbarGroup::new();
         if picked > 0 {
             let (clear, remove) = (view.clone(), view.clone());
-            let summary = rows::lasting(format!("{picked} selected"), self.selected_items());
-            let mut selection = ToolbarSelection::new(summary).action(
-                "playlist-deselect",
-                "clear",
-                move |_, _, cx| {
+            let mut selection = ToolbarSelection::new(format!("{picked} selected"))
+                .lasting(rows::length(self.selected_items()))
+                .action("playlist-deselect", "clear", move |_, _, cx| {
                     clear.update(cx, |this, cx| {
                         this.selected.clear();
                         cx.notify();
                     })
-                },
-            );
+                });
             if fillable {
                 selection = selection.action("playlist-remove", "remove", move |_, window, cx| {
                     remove.update(cx, |this, cx| {
@@ -924,9 +915,11 @@ impl PlaylistPage {
                     });
                 });
             }
-            controls = controls.child(selection).spacer();
+            controls = controls.selection(selection).spacer();
         } else if !self.items.is_empty() && self.header_away {
-            controls = controls.child(ToolbarSummary::new(self.summary())).spacer();
+            controls = controls
+                .child(ToolbarSummary::new(rows::summary(&self.items)))
+                .spacer();
         }
         let id = self.id;
         let regroup = view.clone();

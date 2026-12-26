@@ -43,12 +43,19 @@ pub fn longest(items: &[QueueItem]) -> usize {
         .map_or(4, |ms| crate::time::clock(ms).len())
 }
 
-/// `count` with how long `items` last together: "3 selected · 12:34". The
-/// count alone where none of them states a length.
-pub fn lasting<'a>(count: String, items: impl IntoIterator<Item = &'a QueueItem>) -> String {
-    match items.into_iter().filter_map(|item| item.duration_ms).sum() {
-        0 => count,
-        total => format!("{count} · {}", crate::time::clock(total)),
+/// How long `items` last together, as a clock; nothing where none of them
+/// states a length.
+pub fn length<'a>(items: impl IntoIterator<Item = &'a QueueItem>) -> Option<String> {
+    let total: u64 = items.into_iter().filter_map(|item| item.duration_ms).sum();
+    (total > 0).then(|| crate::time::clock(total))
+}
+
+/// How many `items` there are and how long they last: "42 tracks · 2:51:07".
+pub fn summary(items: &[QueueItem]) -> String {
+    let count = crate::library::chrome::count(items.len() as u64, "track", "tracks");
+    match length(items) {
+        Some(length) => format!("{count} · {length}"),
+        None => count,
     }
 }
 
@@ -222,17 +229,14 @@ mod tests {
     }
 
     #[test]
-    fn a_count_says_how_long_its_items_last() {
+    fn a_length_is_said_where_any_item_states_one() {
         let mut items = queue();
-        assert_eq!(lasting("6 tracks".into(), &items), "6 tracks");
+        assert_eq!(length(&items), None);
+        assert_eq!(summary(&items), "6 tracks");
         items[0].duration_ms = Some(3_600_000);
         items[2].duration_ms = Some(65_000);
-        assert_eq!(lasting("6 tracks".into(), &items), "6 tracks · 1:01:05");
-        assert_eq!(
-            lasting("1 selected".into(), &items[2..3]),
-            "1 selected · 1:05"
-        );
-        assert_eq!(lasting("0 selected".into(), &items[..0]), "0 selected");
+        assert_eq!(length(&items[2..3]).as_deref(), Some("1:05"));
+        assert_eq!(summary(&items), "6 tracks · 1:01:05");
     }
 
     #[test]

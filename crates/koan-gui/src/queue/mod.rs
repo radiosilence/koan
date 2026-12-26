@@ -2135,14 +2135,7 @@ impl QueueView {
             Some(QueueLock::Album { album }) => format!("playing {}", album.title),
             None => "queue".into(),
         };
-        PageHeader::data(title).detail(self.summary(cx))
-    }
-
-    /// How many tracks the queue holds, and how long they last.
-    fn summary(&self, cx: &App) -> String {
-        let items = &self.queue.read(cx).items;
-        let count = crate::library::chrome::count(items.len() as u64, "track", "tracks");
-        rows::lasting(count, items)
+        PageHeader::data(title).detail(rows::summary(&self.queue.read(cx).items))
     }
 
     /// A phone's bar while picking, along the page's foot as the iOS app's:
@@ -2250,8 +2243,9 @@ impl QueueView {
                 .iter()
                 .filter_map(|id| queue.items.get(*queue.at.get(id)?));
             controls = controls
-                .child(
-                    ToolbarSelection::new(rows::lasting(format!("{picked} selected"), items))
+                .selection(
+                    ToolbarSelection::new(format!("{picked} selected"))
+                        .lasting(rows::length(items))
                         .action("queue-deselect", "clear", move |_, _, cx| {
                             clear.update(cx, |this, cx| {
                                 this.selected.clear();
@@ -2268,7 +2262,7 @@ impl QueueView {
                 .spacer();
         } else if count > 0 && self.heading_away {
             controls = controls
-                .child(ToolbarSummary::new(self.summary(cx)))
+                .child(ToolbarSummary::new(rows::summary(&queue.items)))
                 .spacer();
         }
         let (jump, regroup) = (view.clone(), view.clone());
