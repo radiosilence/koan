@@ -40,7 +40,8 @@ pub fn install(engine: &Arc<KoanEngine>, cx: &mut App) {
     crate::tv_wake::install(cx);
     Covers::install(cx);
     crate::levels::install(cx);
-    crate::platform::dock::follow(engine, cx);
+    #[cfg(target_os = "macos")]
+    crate::platform::quick_menu::follow(cx);
     settings::install(engine.clone(), cx);
     crate::dsp::init(cx);
     // Reads the mirror set up above.

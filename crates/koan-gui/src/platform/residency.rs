@@ -17,6 +17,8 @@ use koan_kit::app::*;
 #[derive(Default)]
 pub struct Residency {
     pub keep_running: bool,
+    /// The playing track is named beside the menu bar icon.
+    pub menu_bar_title: bool,
     /// Why the system last refused to change the login item, for Settings.
     pub login_error: Option<String>,
     /// Whether the system opens kōan at login, as last read: asking is an
@@ -62,8 +64,11 @@ pub fn init(engine: &std::sync::Arc<koan_runtime::KoanEngine>, cx: &mut App) {
     cx.on_window_closed(|cx, _| settle_dock(cx)).detach();
     let engine = engine.clone();
     cx.spawn(async move |cx| {
-        let keep = engine.settings().await.devices_keep_running;
-        cx.update(|cx| set(keep, cx));
+        let settings = engine.settings().await;
+        cx.update(|cx| {
+            set(settings.devices_keep_running, cx);
+            set_menu_bar_title(settings.devices_menu_bar_title, cx);
+        });
     })
     .detach();
 }
@@ -103,6 +108,16 @@ fn set(keep: bool, cx: &mut App) {
             cx.global_mut::<Residency>().status = None;
         }
     }
+}
+
+/// Names the playing track beside the menu bar icon, or not.
+pub fn set_menu_bar_title(on: bool, cx: &mut App) {
+    if !cx.has_global::<Residency>() || cx.global::<Residency>().menu_bar_title == on {
+        return;
+    }
+    cx.global_mut::<Residency>().menu_bar_title = on;
+    #[cfg(target_os = "macos")]
+    super::status_item::draw(cx);
 }
 
 /// What launching read of `devices.keep_running`, applied at once: the

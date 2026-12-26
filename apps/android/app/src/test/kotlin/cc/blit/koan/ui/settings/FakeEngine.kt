@@ -67,6 +67,7 @@ fun settings(signedIn: Boolean = true, url: String = "https://music.example.com"
     devicesRefused = emptyList(),
     devicesNearbyControl = "full",
     devicesKeepRunning = false,
+    devicesMenuBarTitle = false,
     updatesAuto = true,
     updatesMain = null,
     shareEnabled = false,

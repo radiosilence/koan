@@ -8582,6 +8582,7 @@ fn read_settings(db: Option<&koan_core::db::connection::Database>) -> Settings {
             config::NearbyControl::Playback => "playback".into(),
         },
         devices_keep_running: cfg.devices.keep_running,
+        devices_menu_bar_title: cfg.devices.menu_bar_title,
         updates_auto: cfg.updates.auto,
         updates_main: cfg
             .updates
@@ -8669,6 +8670,9 @@ fn write_settings(read: Option<&Settings>, s: &Settings) -> Result<(), KoanError
         }
         if edited!(devices_keep_running) {
             cfg.devices.keep_running = s.devices_keep_running;
+        }
+        if edited!(devices_menu_bar_title) {
+            cfg.devices.menu_bar_title = s.devices_menu_bar_title;
         }
         if edited!(updates_auto) {
             cfg.updates.auto = s.updates_auto;

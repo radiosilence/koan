@@ -84,14 +84,26 @@ mimalloc = "3.7"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", features = ["exception"] }
 objc2-app-kit = { version = "0.3.2", features = [
+  "NSAccessibilityProtocols",
   "NSApplication",
+  "NSButton",
+  "NSCell",
+  "NSControl",
+  "NSFont",
+  "NSFontDescriptor",
   "NSImage",
+  "NSImageView",
   "NSMenu",
   "NSMenuItem",
   "NSResponder",
   "NSRunningApplication",
+  "NSSlider",
   "NSStatusBar",
+  "NSStatusBarButton",
   "NSStatusItem",
+  "NSText",
+  "NSTextField",
+  "NSView",
 ] }
 objc2-foundation = { version = "0.3.2", features = ["NSData", "NSError", "NSGeometry", "NSString", "NSURL"] }
 

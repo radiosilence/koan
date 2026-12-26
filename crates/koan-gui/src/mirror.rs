@@ -481,7 +481,7 @@ impl From<StateSlice> for Prepared {
     }
 }
 
-fn idle() -> NowPlaying {
+pub(crate) fn idle() -> NowPlaying {
     NowPlaying {
         state: koan_runtime::PlayState::Stopped,
         waiting: false,

@@ -5,7 +5,6 @@
 
 pub mod about;
 pub mod actions;
-pub mod dock;
 pub mod drop;
 #[cfg(any(target_os = "ios", test))]
 mod inbox;
@@ -17,6 +16,8 @@ pub mod ios;
 pub mod logging;
 pub mod media;
 pub mod menus;
+#[cfg(target_os = "macos")]
+pub mod quick_menu;
 pub mod residency;
 pub mod runtime_files;
 pub mod shortcuts_sheet;

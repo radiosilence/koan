@@ -46,6 +46,121 @@ pub fn enso_svg() -> String {
     )
 }
 
+/// What a dial holds in its middle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EnsoCentre {
+    Empty,
+    /// Three bars of unequal height.
+    Playing,
+    /// Two equal bars.
+    Paused,
+    /// A tick: something asked for is done.
+    Done,
+    /// An exclamation mark: it failed.
+    Failed,
+}
+
+/// The dial's stroke, in the trace's units: about a point and three quarters
+/// at a menu bar's size, as its neighbours are drawn.
+const DIAL_STROKE: f32 = 36.0;
+/// The part of the stroke not yet reached.
+const DIAL_REST: f32 = 0.35;
+
+/// The mark as a status icon, black on nothing, for a template image: it
+/// fills its square, as icons in a menu bar do, at full strength for the
+/// first `share` (0 to 1) of the brush stroke and faint for the rest, with
+/// `centre` in the middle. The stroke runs clockwise from the foot.
+pub fn enso_dial_svg(share: f32, centre: EnsoCentre) -> String {
+    let points: Vec<(f32, f32)> = TRACE
+        .split(['M', 'L'])
+        .filter_map(|pair| {
+            let (x, y) = pair.trim().split_once(' ')?;
+            Some((x.parse().ok()?, y.parse().ok()?))
+        })
+        .collect();
+    let (mut from, mut to) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+    for (x, y) in &points {
+        from = (from.0.min(*x), from.1.min(*y));
+        to = (to.0.max(*x), to.1.max(*y));
+    }
+    let (cx, cy) = ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+    let side = (to.0 - from.0).max(to.1 - from.1) + DIAL_STROKE;
+    let line = |points: &[(f32, f32)], opacity: f32| {
+        let path: Vec<String> = points
+            .iter()
+            .map(|(x, y)| format!("{x:.1} {y:.1}"))
+            .collect();
+        format!(
+            r#"<path d="M{}" stroke-opacity="{opacity}"/>"#,
+            path.join(" L")
+        )
+    };
+    let bar = |x: f32, height: f32, width: f32| {
+        format!(
+            r#"<path d="M{0:.1} {1:.1} L{0:.1} {2:.1}" stroke-width="{width}"/>"#,
+            cx + x,
+            cy - height / 2.0,
+            cy + height / 2.0
+        )
+    };
+    let share = share.clamp(0.0, 1.0);
+    let mut drawn = String::new();
+    if share < 1.0 {
+        drawn += &line(&points, DIAL_REST);
+    }
+    if share > 0.0 {
+        drawn += &line(&stroke_to(&points, share), 1.0);
+    }
+    drawn += &match centre {
+        EnsoCentre::Empty => String::new(),
+        EnsoCentre::Playing => {
+            bar(-52.0, 40.0, 30.0) + &bar(0.0, 110.0, 30.0) + &bar(52.0, 65.0, 30.0)
+        }
+        EnsoCentre::Paused => bar(-32.0, 84.0, 36.0) + &bar(32.0, 84.0, 36.0),
+        EnsoCentre::Done => format!(
+            r#"<path d="M{:.1} {:.1} L{:.1} {:.1} L{:.1} {:.1}"/>"#,
+            cx - 62.0,
+            cy + 4.0,
+            cx - 16.0,
+            cy + 50.0,
+            cx + 64.0,
+            cy - 48.0
+        ),
+        EnsoCentre::Failed => format!(
+            r#"<path d="M{cx:.1} {:.1} L{cx:.1} {:.1} M{cx:.1} {:.1} L{cx:.1} {:.1}"/>"#,
+            cy - 72.0,
+            cy + 14.0,
+            cy + 72.0,
+            cy + 73.0
+        ),
+    };
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{:.1} {:.1} {side:.1} {side:.1}"><g fill="none" stroke="black" stroke-width="{DIAL_STROKE}" stroke-linecap="round" stroke-linejoin="round">{drawn}</g></svg>"#,
+        cx - side / 2.0,
+        cy - side / 2.0
+    )
+}
+
+/// The first `share` of the line through `points`, by its length.
+fn stroke_to(points: &[(f32, f32)], share: f32) -> Vec<(f32, f32)> {
+    let step = |a: (f32, f32), b: (f32, f32)| (b.0 - a.0).hypot(b.1 - a.1);
+    let whole: f32 = points.windows(2).map(|w| step(w[0], w[1])).sum();
+    let mut left = whole * share;
+    let mut out: Vec<(f32, f32)> = points.first().copied().into_iter().collect();
+    for w in points.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let length = step(a, b);
+        if length >= left {
+            let k = left / length;
+            out.push((a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k));
+            break;
+        }
+        out.push(b);
+        left -= length;
+    }
+    out
+}
+
 /// The share of the square the mark takes, centred.
 const MARK: f32 = 0.48;
 
@@ -113,5 +228,24 @@ mod tests {
         assert!(svg.starts_with("<svg"));
         assert_eq!(svg.matches('M').count(), 1);
         assert!(!svg.contains('Z'));
+    }
+
+    #[test]
+    fn a_dial_draws_its_share_of_the_stroke() {
+        let line = [(0.0, 0.0), (10.0, 0.0), (10.0, 30.0)];
+        assert_eq!(
+            stroke_to(&line, 0.5),
+            [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]
+        );
+        assert_eq!(stroke_to(&line, 1.0), line);
+        // Whole, there is no faint remainder to draw.
+        let whole = enso_dial_svg(1.0, EnsoCentre::Empty);
+        assert_eq!(whole.matches("<path").count(), 1);
+        assert_eq!(
+            enso_dial_svg(0.5, EnsoCentre::Empty)
+                .matches("<path")
+                .count(),
+            2
+        );
     }
 }

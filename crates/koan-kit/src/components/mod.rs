@@ -211,7 +211,7 @@ pub use panel::TOOLTIPS_DRAWN;
 pub use panel::{MenuPanel, MenuRow, MenuSeparator, Tooltip, anchored_panel, popover_panel};
 pub use picker::Picker;
 pub use pill::Pill;
-pub use placeholder::{Placeholder, enso_svg};
+pub use placeholder::{EnsoCentre, Placeholder, enso_dial_svg, enso_svg};
 pub use prism::{Burst, FlashGate, Prism, PrismFill, Prisms, Sheen};
 pub use progress::{ProgressBar, ProgressRow};
 pub use progress_glides::{ProgressGlides, ProgressReport};

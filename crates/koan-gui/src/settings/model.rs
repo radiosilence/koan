@@ -307,7 +307,9 @@ impl SettingsModel {
                 // Kept running as the file says now, edited here or by
                 // the terminal UI or by hand.
                 if let Some(shown) = model.draft.as_ref().map(Draft::drawn) {
-                    crate::platform::residency::follow_file(shown.devices_keep_running, cx);
+                    use crate::platform::residency;
+                    residency::follow_file(shown.devices_keep_running, cx);
+                    residency::set_menu_bar_title(shown.devices_menu_bar_title, cx);
                     crate::platform::update::follow(&shown, cx);
                 }
                 model.redraw(cx);
@@ -953,6 +955,7 @@ mod tests {
             devices_refused: Vec::new(),
             devices_nearby_control: "full".into(),
             devices_keep_running: false,
+            devices_menu_bar_title: false,
             updates_auto: true,
             updates_main: None,
             share_enabled: false,

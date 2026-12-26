@@ -815,6 +815,8 @@ pub struct DevicesConfig {
     /// other devices can still see and control this one. Quitting it then
     /// means this Mac is out of reach until it is opened again.
     pub keep_running: bool,
+    /// Name the playing track beside the Mac app's menu bar icon.
+    pub menu_bar_title: bool,
 }
 
 /// What devices on the local network may do with this one.
@@ -840,6 +842,7 @@ impl Default for DevicesConfig {
             nearby_control: NearbyControl::Full,
             refused: Vec::new(),
             keep_running: false,
+            menu_bar_title: false,
         }
     }
 }
@@ -1671,6 +1674,7 @@ pub fn layer_of(path: &str) -> Layer {
         | "devices.nearby_control"
         | "devices.refused"
         | "devices.keep_running"
+        | "devices.menu_bar_title"
         // How this machine's copy of the app is kept up to date.
         | "updates.auto"
         | "updates.channel"

@@ -66,6 +66,24 @@ fn background(
                 .into_any_element(),
         );
     }
+    if cfg!(target_os = "macos") && settings.devices_keep_running {
+        let model = model.clone();
+        rows.push(
+            Toggle::new(
+                "menu-bar-title",
+                "Name the playing track in the menu bar",
+                settings.devices_menu_bar_title,
+            )
+            .on_change(move |on, _, cx| {
+                let on = *on;
+                model.update(cx, |m, cx| {
+                    m.edit(cx, move |s| s.devices_menu_bar_title = on);
+                    m.when_written(cx, move |_, cx| residency::set_menu_bar_title(on, cx));
+                });
+            })
+            .into_any_element(),
+        );
+    }
     let login = residency::login(cx);
     if login != Login::Unavailable {
         rows.push(

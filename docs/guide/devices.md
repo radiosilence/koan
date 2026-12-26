@@ -201,9 +201,10 @@ A Mac can be controlled from your other devices only while kōan is running on
 it. With **Keep running in the menu bar** (Settings ▸ General ▸ In the
 background), closing the window leaves kōan running: it stays signed in to the
 server and listening on the network, leaves the Dock and ⌘-Tab, and keeps its
-ensō in the menu bar, with what is playing, play and pause, next, **Open kōan**
-and **Quit kōan**. Opening the window puts it back in the Dock. Quitting it
-from the menu bar takes the Mac out of reach. **Open at login** has macOS open
+ensō in the menu bar, with
+[the everyday controls](desktop.md#the-menu-bar-and-the-dock), **Open kōan** and
+**Quit kōan**. Opening the window puts it back in the Dock. Quitting it from the
+menu bar takes the Mac out of reach. **Open at login** has macOS open
 kōan when you log in, so the Mac is reachable again after a restart; it is
 listed, and can be turned off, in System Settings ▸ General ▸ Login Items. The
 setting is off by default, and with it off, closing the window quits kōan.

@@ -2715,6 +2715,8 @@ pub struct Settings {
     pub devices_nearby_control: String,
     /// The Mac app stays in the menu bar with its window closed.
     pub devices_keep_running: bool,
+    /// The Mac app names the playing track beside its menu bar icon.
+    pub devices_menu_bar_title: bool,
     /// The desktop app fetches each new release and installs it on quit.
     pub updates_auto: bool,
     /// The desktop app follows builds from main as well as the releases;

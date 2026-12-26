@@ -74,7 +74,7 @@ impl ControlView {
         matches!(self.reach, Some(DeviceReach::OutOfReach { .. }))
     }
 
-    fn can_move(&self, to: Option<&DeviceInfo>) -> bool {
+    pub fn can_move(&self, to: Option<&DeviceInfo>) -> bool {
         koan_runtime::can_move_music(
             to.cloned(),
             self.target.clone(),
@@ -237,13 +237,13 @@ pub fn control_menu(menu: Menu, view: &ControlView) -> Menu {
     menu
 }
 
-fn control(id: Option<String>, cx: &mut App) {
+pub fn control(id: Option<String>, cx: &mut App) {
     reported(cx, "control device", move |e| e.control_device(id));
 }
 
 /// Moves the music, then says what became of it where the device's state
 /// cannot: refused, waiting for a device asleep, or tracks left behind.
-fn move_music(to: Option<String>, cx: &mut App) {
+pub fn move_music(to: Option<String>, cx: &mut App) {
     let view = ControlView::read(cx);
     let name = to
         .as_ref()
@@ -330,7 +330,7 @@ fn moved_notice(
 
 /// What a device row says under its name: why it cannot be reached, how
 /// waking it is going, or what it is playing.
-fn detail(device: &DeviceInfo, now: i64) -> String {
+pub fn detail(device: &DeviceInfo, now: i64) -> String {
     if let Some(problem) = &device.problem {
         return problem.clone();
     }

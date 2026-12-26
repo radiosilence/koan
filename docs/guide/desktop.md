@@ -45,9 +45,18 @@ Invite links and `koan.rocks/pair/` links opened with the app go to Settings: an
 
 The app shows what is playing in the system's controls, cover included, and takes their commands: Now Playing and the media keys on a Mac, MPRIS on Linux, so `playerctl` and the desktop's own media controls work. While it controls another device, the media keys control that device.
 
-## The Dock
+## The menu bar and the Dock
 
-On macOS the desktop app's Dock menu shows what is playing, with its heart, and has repeat, shuffle, play and pause, next and previous, the sleep timer and Play On, which lists the devices you can control from here.
+On macOS the everyday controls are in two menus outside the window, with the same things in both: the item kōan keeps in the menu bar while Settings → General → Keep running in the menu bar is on, and the menu of its Dock icon.
+
+- **What is playing**, with its heart and links to share the track or the album. A link needs a server with a public address; without one the menu bar says what is missing.
+- **Play and pause, next, previous, shuffle, repeat and the sleep timer.**
+- **Output** lists what the music can play through, as the window's output menu does: the system default, this Mac's devices and the UPnP renderers on the network, with the volume under a renderer in use, and its EQ presets once there are any. While kōan controls another device these are that device's outputs.
+- **Remotes** lists this Mac and your other devices. Choosing one controls it from here, and Move Music To takes the queue there.
+
+The Dock's menu is drawn by macOS from names and ticks alone, so the details under each name are only in the menu bar, and the volume there is a slider where the Dock has steps of ten.
+
+The menu bar icon is the ensō, filled as far round as the track has played, with bars in it while music plays and a pause sign while it is paused. It shows a tick or an exclamation mark for a few seconds when something chosen from the menu is done or fails with no kōan window in front, and the menu says what. The pointer over it gives the track and where it is playing. **Name the playing track in the menu bar** puts the title beside the icon; it is off at first, since macOS hides an item the menu bar has no room for.
 
 ## Keys
 
@@ -59,7 +68,7 @@ If the library cannot be opened (a database a newer kōan has upgraded, or anoth
 
 The app reads the configuration every kōan front end does, `~/.config/koan/` (or `KOAN_CONFIG_DIR`), and writes its log to `koan.log` there, and to stderr when started from a terminal. `KOAN_LOG=debug` adds kōan's debug lines, such as how many covers are being fetched at once.
 
-Settings → General → In the background keeps kōan running with its window closed, so your other devices can still see and control this computer: on macOS it moves from the Dock to the menu bar, whose item shows what is playing and opens the window again; on Linux, opening kōan again brings the window back. Open at login asks the system to start kōan when you log in (Login Items on macOS, which may ask for approval in System Settings; an autostart entry on Linux). A computer cannot be woken from another device, so a kōan that has quit is out of reach until it is opened again.
+Settings → General → In the background keeps kōan running with its window closed, so your other devices can still see and control this computer: on macOS it moves from the Dock to the menu bar, whose item [has the everyday controls](#the-menu-bar-and-the-dock) and opens the window again; on Linux, opening kōan again brings the window back. Open at login asks the system to start kōan when you log in (Login Items on macOS, which may ask for approval in System Settings; an autostart entry on Linux). A computer cannot be woken from another device, so a kōan that has quit is out of reach until it is opened again.
 
 What the app writes as it runs stays out of the configuration directory, which may be kept in a dotfiles repository: the window's place, the browsers' sorts go to the platform's state directory (`~/Library/Application Support/koan/` on macOS, `$XDG_STATE_HOME/koan/` on Linux), its locks to `$XDG_RUNTIME_DIR/koan/` on Linux, and the artwork and Now Playing's covers to the platform's cache. Each sits under a folder named for the configuration directory (`default` for your own), so a throwaway `KOAN_CONFIG_DIR` keeps them apart. `KOAN_PLACES_DIR` puts all of them in one directory instead (`state/`, `runtime/` and `cache/` inside it), which `mise run gui:run` and the examples point inside their throwaway configuration, so deleting it deletes them. Files an earlier version left in the configuration directory are moved there on the first launch.
 
