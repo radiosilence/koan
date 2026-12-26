@@ -1,7 +1,12 @@
 {#- A panel along the page's trailing edge: a popover, so the platform opens it over everything, closes it at a press
     outside or Escape, and gives the focus back to the button that opened it. Opening focuses what closes it, or else its
     title. -#}
-<div class="drawer{{ attrs.classes() }}" popover role="dialog" aria-labelledby="{{ attrs.id() }}-title"{{ attrs.with([("on:click", PRESSED), ("on:beforetoggle", HIDING), ("on:toggle", TOGGLED)]) }}>
+<div
+  class="drawer{{ attrs.classes() }}"
+  popover
+  role="dialog"
+  aria-labelledby="{{ attrs.id() }}-title"{{ attrs.with([("on:click", PRESSED), ("on:beforetoggle", HIDING), ("on:toggle", TOGGLED)]) }}
+>
   <header class="frost">
     <h2 id="{{ attrs.id() }}-title"{% if close.is_empty() %} tabindex="-1" autofocus{% endif %}>{{ title }}</h2>
     {%- if !close.is_empty() || !actions.is_empty() %}
