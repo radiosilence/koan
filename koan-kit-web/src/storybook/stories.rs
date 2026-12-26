@@ -1103,6 +1103,13 @@ fn frame() -> Vec<Component> {
                         .count(31)
                         .italic()
                 ),
+                entry!(
+                    kit::Tab::new(
+                        "Godspeed You! Black Emperor Lift Your Skinny Fists Like Antennas to Heaven",
+                        "/stub/place?godspeed"
+                    )
+                    .truncates()
+                ),
             ],
         },
         Component {
