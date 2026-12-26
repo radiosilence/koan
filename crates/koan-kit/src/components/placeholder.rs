@@ -237,6 +237,12 @@ mod tests {
         // Whole, there is no faint remainder to draw.
         let whole = enso_dial_svg(1.0, EnsoCentre::Empty);
         assert_eq!(whole.matches("<path").count(), 1);
+        // An inherited stroke loses its opacity on macOS.
+        let playing = enso_dial_svg(0.5, EnsoCentre::Playing);
+        assert_eq!(
+            playing.matches("<path").count(),
+            playing.matches(r#"stroke="black""#).count()
+        );
         assert_eq!(
             enso_dial_svg(0.5, EnsoCentre::Empty)
                 .matches("<path")
