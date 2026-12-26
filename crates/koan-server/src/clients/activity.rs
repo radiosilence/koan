@@ -142,7 +142,7 @@ impl Registry {
     /// Send `state` to each of `due` with `send`, trying one that fails again
     /// after each of `waits` unless it has been sent something newer. One that
     /// never got it is sent what the device's next report says, changed or not.
-    fn deliver(
+    fn update_each(
         &self,
         mut due: Vec<Due>,
         state: &ActivityState,
@@ -239,7 +239,7 @@ impl Registry {
             return;
         }
         std::thread::spawn(move || {
-            registry().deliver(due, &state, &RETRY_AFTER, |handle| {
+            registry().update_each(due, &state, &RETRY_AFTER, |handle| {
                 pusher.send(handle, &Push::Activity(state.clone()))
             });
         });
@@ -353,7 +353,7 @@ mod tests {
                 watcher: "j-phone".into(),
                 username: "j".into(),
             }];
-            registry.deliver(due, &state("first"), &[Duration::ZERO; 2], |_| {
+            registry.update_each(due, &state("first"), &[Duration::ZERO; 2], |_| {
                 *tried.borrow_mut() += 1;
                 if let Some(title) = meanwhile {
                     show(title);
