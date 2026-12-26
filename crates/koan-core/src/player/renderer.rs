@@ -585,6 +585,7 @@ impl Player {
                 name: session.renderer().name.clone(),
                 volume: session.volume(),
                 problem: None,
+                kept_off: session.kept_off(),
             }));
             self.renderer = Some(RendererLink {
                 session,
@@ -1266,6 +1267,11 @@ impl Player {
             session::Event::Gone => {
                 if self.renderer.as_ref().is_some_and(|l| l.session.is_lost()) {
                     self.renderer_gone();
+                }
+            }
+            session::Event::KeptOff => {
+                if let Some(off) = self.renderer.as_ref().map(|l| l.session.kept_off()) {
+                    self.shared_state.update_renderer(|o| o.kept_off = off);
                 }
             }
             session::Event::Moved => {
@@ -4192,6 +4198,37 @@ mod tests {
         r.pump_until(|p| p.renderer.is_none());
         assert_eq!(r.state(), PlaybackState::Paused);
         assert!(r.player.shared_state.position_ms() >= 5_000, "in its place");
+    }
+
+    /// macOS keeping the app off the network says nothing about the renderer:
+    /// it stays the output past the wait one out of reach is given, saying
+    /// why, and does what it was not told once it can be reached.
+    #[test]
+    fn a_renderer_macos_keeps_us_from_stays_the_output() {
+        let mut r = rig(WAV, false, &["a.wav"]);
+        r.player.process_command(PlayerCommand::Play(r.ids[0]));
+        r.at(5_000);
+
+        r.link().session.keep_off(true);
+        r.player.process_command(PlayerCommand::Pause);
+        r.pump_until(|p| p.shared_state.renderer().is_some_and(|o| o.kept_off));
+        let trouble = r.player.shared_state.renderer().unwrap().trouble();
+        assert!(trouble.is_some_and(|t| t.contains("local network")));
+
+        // Past `PATIENCE`, which is two seconds here.
+        let until = Instant::now() + Duration::from_secs(4);
+        while Instant::now() < until {
+            r.settle();
+        }
+        assert!(r.player.renderer.is_some(), "still the output");
+        assert_eq!(r.state(), PlaybackState::Paused, "as asked");
+
+        r.link().session.keep_off(false);
+        r.link().session.check();
+        r.await_count("SetAVTransportURI", 2);
+        r.pump_until(|p| p.shared_state.renderer().is_some_and(|o| !o.kept_off));
+        assert_eq!(r.state(), PlaybackState::Paused);
+        assert!(r.player.shared_state.position_ms() >= 5_000);
     }
 
     #[test]

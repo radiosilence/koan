@@ -12576,6 +12576,11 @@ administrator, and a Mac app run from the disk image or from where it was
 downloaded is asked to be moved to Applications first: those are only
 told a version is out. A build from source never checks.
 
+A Mac app's bundle can also be replaced under it, by a package manager or
+a copy dragged in. macOS then keeps the running process off the local
+network until it is restarted, so the bundle is watched and a restart
+offered (`State::Replaced`).
+
 What does not draw is in koan-update, so that the helper links no GPUI.
 
 ### koan_update::finish
@@ -12831,6 +12836,9 @@ pub enum State {
     /// A newer version this install cannot take itself, and its page.
     Available { version: String, page: String },
     Failed(String),
+    /// Something else replaced this copy while it runs: nothing is checked
+    /// or installed over what it put there, and a restart opens it.
+    Replaced,
 }
 ```
 
@@ -12886,6 +12894,24 @@ person's choices to `follow`.
 
 ```rust
 pub fn init(app: Updater, cx: &mut App)
+```
+
+#### `replaced`
+
+*function* · Whether this copy was replaced on disk while it runs.
+
+```rust
+pub fn replaced(cx: &App) -> bool
+```
+
+#### `offer_reopen`
+
+*function* · Asks, in the main window, whether to restart into the copy that replaced
+this one. Asked rather than done, since it interrupts what the app is
+doing.
+
+```rust
+pub fn offer_reopen(cx: &mut App)
 ```
 
 #### `follow`

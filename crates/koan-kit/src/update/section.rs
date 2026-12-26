@@ -67,6 +67,12 @@ pub fn section(
         )),
         State::Available { version, .. } => Some((format!("{name} {version} is out"), Tone::Ink)),
         State::Failed(e) => Some((e.clone(), Tone::Bad)),
+        State::Replaced => Some((
+            format!(
+                "Another copy was installed over this one. Until {name} restarts, macOS may keep it from devices on the local network."
+            ),
+            Tone::Ink,
+        )),
     };
     // One button, following the state: look, take what was found, or read
     // about what this install cannot take itself.
@@ -79,6 +85,9 @@ pub fn section(
         }
         State::Ready(_) => Button::new("updates-restart", ButtonKind::Prominent)
             .label("Update now")
+            .on_click(|_, _, cx| super::restart(cx)),
+        State::Replaced => Button::new("updates-reopen", ButtonKind::Prominent)
+            .label(format!("Restart {name}"))
             .on_click(|_, _, cx| super::restart(cx)),
         State::Available { page, .. } | State::Ahead { page, .. } => {
             let page = page.clone();
