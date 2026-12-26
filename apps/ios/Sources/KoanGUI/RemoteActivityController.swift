@@ -54,7 +54,7 @@ final class RemoteActivityController {
 
     init(engine: KoanEngine) {
         self.engine = engine
-        Task {
+        Task { [weak self] in
             await RemoteActivityCommands.shared.set(.init(
                 device: { device, command in
                     try await engine.commandDevice(id: device, command: command)
