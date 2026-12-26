@@ -233,10 +233,17 @@ impl LibraryStage {
             Page::Artist(id) => {
                 use super::artist_page::ArtistPage;
                 let page = cx.new(|cx| ArtistPage::new(lib, id, window, cx));
+                let browse = lib_browse.clone();
                 let shown = page.clone();
                 controls = Some(Rc::new(move |slot, cx| {
                     slot.update(cx, |s, cx| {
-                        s.show_keyed(&shown, ArtistPage::controls, ArtistPage::picking, None, cx)
+                        s.show_keyed(
+                            &shown,
+                            ArtistPage::controls,
+                            ArtistPage::controls_show,
+                            Some(&browse),
+                            cx,
+                        )
                     })
                 }));
                 held(page, cx)

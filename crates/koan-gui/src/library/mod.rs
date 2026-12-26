@@ -4,6 +4,7 @@
 pub mod actions;
 pub mod activity;
 pub mod album_page;
+pub mod album_row;
 pub mod albums;
 pub mod artist_page;
 pub mod artists;
