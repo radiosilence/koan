@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.88.1
+
+### Changed
+
+- **The MCP instructions call séanced by its name.** They, the GraphQL descriptions and the server guide called it slsk, which no longer matches the server an assistant sees connected.
+
+### Fixed
+
+- **The lock screen keeps up with a device after the server restarts.** While an iPhone controls another device, the server updates its Live Activity once iOS has suspended the app. A restart forgot which phones to update, so the lock screen stayed on the last track until the app was next opened. The server now keeps that in its database for as long as the phone is signed in, tries an update again when one fails, and no longer stops updating an activity when iOS renews its token. A phone that is signed out or forgotten gets no more updates.
+
+### Internal
+
+- **askamastar 0.10.0, askama_datastar 0.3.4, sando 0.14.0.** From 0.9.0, 0.3.3, 0.12.0.
+
 ## 0.88.0
 
 ### Added
