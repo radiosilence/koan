@@ -639,11 +639,12 @@ impl ArtistPage {
             at,
             offset: top.offset_in_item,
             item_ix: top.item_ix,
+            as_list: self.as_list,
         })
     }
 
     /// The item that shows `anchor` in the items as now cut.
-    fn find(&self, p: &Paint, record: &Record, anchor: Anchor) -> ListOffset {
+    fn find(&self, record: &Record, anchor: Anchor) -> ListOffset {
         let item_ix = self.items.iter().position(|item| match (item, anchor.at) {
             (Item::Header, Anchored::Header) => true,
             (Item::Heading(_, heading), Anchored::Heading(h)) => *heading == h,
@@ -669,13 +670,8 @@ impl ArtistPage {
         match item_ix {
             Some(item_ix) => ListOffset {
                 item_ix,
-                // A place left partway down a tile is past a list row's end.
                 offset_in_item: match self.items[item_ix] {
-                    Item::Records { .. }
-                        if self.as_list && anchor.offset >= album_row::height(p) =>
-                    {
-                        Pixels::ZERO
-                    }
+                    Item::Records { .. } if self.as_list != anchor.as_list => Pixels::ZERO,
                     _ => anchor.offset,
                 },
             },
@@ -1613,7 +1609,7 @@ impl Render for ArtistPage {
                 self.items = Rc::new(Self::cut(&record, self.across_row(grid)));
                 self.list.reset(self.items.len());
                 if let Some(anchor) = self.restore.take() {
-                    let top = self.find(p, &record, anchor);
+                    let top = self.find(&record, anchor);
                     self.list.scroll_to(top);
                 }
             }

@@ -339,11 +339,11 @@ impl<V: TileHost> Render for TileView<V> {
         if self.hovered.is_some() {
             self.hovered = self.part_at(window.mouse_position(), window, cx);
         }
-        // The whole title, where the tile cuts it. Made while the pointer is
-        // anywhere on the tile, so it is there before the pointer rests on
-        // the title.
-        let whole_title = (self.hovered.is_some() && !p.look.touch && self.title_cut(window, cx))
-            .then(|| self.record.title.clone());
+        // The whole title, where the tile cuts it. There before the pointer
+        // is: GPUI times a tooltip from a move over it, and the move onto the
+        // title may be the last.
+        let whole_title =
+            (!p.look.touch && self.title_cut(window, cx)).then(|| self.record.title.clone());
         let (record, state) = (&self.record, &self.state);
         let id = record.id;
         let side = state.side;
@@ -715,15 +715,13 @@ mod tests {
             (title.start + title.end) / 2.0
         });
         let before = TOOLTIPS_DRAWN.load(Ordering::Relaxed);
-        // Down the tile onto its title, and still.
-        for y in [f32::from(side) / 2.0, line] {
-            let at = Point {
-                x: Pixels::from(40.0),
-                y: Pixels::from(y),
-            };
-            cx.simulate_mouse_move(at, None, Modifiers::default());
-            cx.run_until_parked_with_frame();
-        }
+        // Straight onto the title in one move, and still.
+        let at = Point {
+            x: Pixels::from(40.0),
+            y: Pixels::from(line),
+        };
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.run_until_parked_with_frame();
         cx.advance_clock(std::time::Duration::from_millis(700));
         cx.run_until_parked_with_frame();
         TOOLTIPS_DRAWN.load(Ordering::Relaxed) > before

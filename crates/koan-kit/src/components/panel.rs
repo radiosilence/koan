@@ -826,6 +826,9 @@ pub struct Tooltip {
 /// foot) past the arrow's length, and along a little.
 const POINTER_CLEARANCE: (Pixels, Pixels) = (px(4.), px(22.));
 
+/// The widest a tooltip's panel runs, in points at 100 %: longer text wraps.
+const TOOLTIP_WIDTH: f32 = 360.;
+
 impl Tooltip {
     /// A tooltip saying `text`.
     pub fn new(text: impl Into<SharedString>) -> Self {
@@ -857,7 +860,13 @@ impl Render for Tooltip {
         #[cfg(debug_assertions)]
         TOOLTIPS_DRAWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let look = Look::of(window, cx);
+        // GPUI keeps a tooltip inside the window by moving it, which leaves
+        // the end of one wider than the window cut off.
+        let widest = look
+            .sized(TOOLTIP_WIDTH)
+            .min(window.viewport_size().width - POINTER_CLEARANCE.0 * 2.);
         let panel = div()
+            .max_w(widest)
             .px(look.space(Space::S))
             .py(look.space(Space::Xs))
             .bg(look.palette.bg.hsla())
@@ -926,5 +935,50 @@ mod action_column_tests {
         assert_eq!(both.kinds, [Glyph, Glyph, Words]);
         assert_eq!(both.place(&[Glyph, Glyph]), [0, 1]);
         assert_eq!(both.place(&[Glyph, Words]), [1, 2]);
+    }
+}
+
+#[cfg(test)]
+mod tooltip_tests {
+    use super::*;
+    use gpui::{AvailableSpace, TestAppContext, point, size};
+
+    struct Blank;
+
+    impl Render for Blank {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    /// The size of a tooltip saying `text`, laid out as GPUI lays one out.
+    fn measured(text: String, cx: &mut gpui::VisualTestContext) -> gpui::Size<Pixels> {
+        let mut found = gpui::Size::default();
+        cx.draw(
+            point(px(0.), px(0.)),
+            size(px(800.), px(600.)),
+            |window, cx| {
+                let view = Tooltip::view(text.into(), window, cx);
+                found =
+                    view.into_any_element()
+                        .layout_as_root(AvailableSpace::min_size(), window, cx);
+                div()
+            },
+        );
+        found
+    }
+
+    #[gpui::test]
+    fn long_text_wraps_and_short_text_is_one_line(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            crate::theme::init(cx);
+        });
+        let (_, ref mut cx) = cx.add_window_view(|_, _| Blank);
+        let short = measured("As Heard on Radio".into(), cx);
+        let long = measured("Symphony No. 9 in D minor, Op. 125 ".repeat(6), cx);
+        let widest = cx.update(|window, cx| Look::of(window, cx).sized(TOOLTIP_WIDTH));
+        assert!(short.width < widest);
+        assert!(long.width <= widest + POINTER_CLEARANCE.0 * 2.);
+        assert!(long.height > short.height);
     }
 }
