@@ -6949,6 +6949,36 @@ rather than a brush mark.
 pub fn enso_svg() -> String
 ```
 
+#### `EnsoCentre`
+
+*enum* · What a dial holds in its middle.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EnsoCentre {
+    Empty,
+    /// Three bars of unequal height.
+    Playing,
+    /// Two equal bars.
+    Paused,
+    /// A tick: something asked for is done.
+    Done,
+    /// An exclamation mark: it failed.
+    Failed,
+}
+```
+
+#### `enso_dial_svg`
+
+*function* · The mark as a status icon, black on nothing, for a template image: it
+fills its square, as icons in a menu bar do, at full strength for the
+first `share` (0 to 1) of the brush stroke and faint for the rest, with
+`centre` in the middle. The stroke runs clockwise from the foot.
+
+```rust
+pub fn enso_dial_svg(share: f32, centre: EnsoCentre) -> String
+```
+
 #### `Placeholder`
 
 *struct* · What a cover shows while it has no picture: the ensō, faded back, or
