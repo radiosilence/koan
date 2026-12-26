@@ -204,6 +204,19 @@ impl ToolbarGroup {
         }
         self
     }
+
+    /// What is picked and what can be done to it, each part an item of the
+    /// row a spacer apart.
+    pub fn selection(mut self, selection: ToolbarSelection) -> Self {
+        self = self.child(PickedFigure::Count(selection.count));
+        if let Some(length) = selection.length {
+            self = self.child(PickedFigure::Length(length));
+        }
+        for action in selection.actions {
+            self = self.spacer().child(div().flex_none().child(action));
+        }
+        self
+    }
 }
 
 impl ParentElement for ToolbarGroup {
@@ -389,12 +402,42 @@ impl RenderOnce for TextTrigger {
     }
 }
 
+/// What a page holds, said in the toolbar while the header that says it is
+/// scrolled away (`RowListState::lead_shown`): "42 tracks · 2:51:07", in
+/// `muted`, cut short where the toolbar is narrow.
+#[derive(IntoElement)]
+pub struct ToolbarSummary {
+    summary: SharedString,
+}
+
+impl ToolbarSummary {
+    /// `summary` is a figure or two, kept as given.
+    pub fn new(summary: impl Into<SharedString>) -> Self {
+        Self {
+            summary: summary.into(),
+        }
+    }
+}
+
+impl RenderOnce for ToolbarSummary {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let look = Look::of(window, cx);
+        div()
+            .min_w_0()
+            .truncate()
+            .text_role(crate::theme::TypeRole::Meta, &look)
+            .text_color(look.palette.muted.hsla())
+            .child(self.summary)
+    }
+}
+
 /// What a toolbar says while things are picked, the Mac's selection bar: how
 /// many, in `ink`, then what can be done to them as text buttons in the
-/// accent, the toolbar's group spacing between each.
-#[derive(IntoElement)]
+/// accent, the toolbar's group spacing between each. A page's group takes it
+/// (`ToolbarGroup::selection`).
 pub struct ToolbarSelection {
     count: SharedString,
+    length: Option<SharedString>,
     actions: Vec<AnyElement>,
 }
 
@@ -403,8 +446,16 @@ impl ToolbarSelection {
     pub fn new(count: impl Into<SharedString>) -> Self {
         Self {
             count: count.into(),
+            length: None,
             actions: Vec::new(),
         }
+    }
+
+    /// How long they last together, after the count: "12:34". Where the
+    /// toolbar is narrow this is cut short, never the count or a button.
+    pub fn lasting(mut self, length: Option<String>) -> Self {
+        self.length = length.map(|length| format!(" · {length}").into());
+        self
     }
 
     /// `label` is lowercased with the theme's other labels.
@@ -425,21 +476,110 @@ impl ToolbarSelection {
     }
 }
 
-impl RenderOnce for ToolbarSelection {
+/// What a selection says of what is picked.
+#[derive(IntoElement)]
+enum PickedFigure {
+    /// How many, always whole.
+    Count(SharedString),
+    /// How long they last, cut short where there is no room for it.
+    Length(SharedString),
+}
+
+impl RenderOnce for PickedFigure {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = Look::of(window, cx);
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(ToolbarMetrics::SPACER)
-            .child(
-                div()
-                    .text_role(crate::theme::TypeRole::Meta, &look)
-                    .text_color(look.palette.ink.hsla())
-                    .whitespace_nowrap()
-                    .child(self.count),
+        let figure = div()
+            .text_role(crate::theme::TypeRole::Meta, &look)
+            .text_color(look.palette.ink.hsla());
+        match self {
+            Self::Count(count) => {
+                #[cfg(test)]
+                let figure = figure.debug_selector(|| "picked-count".into());
+                figure.flex_none().whitespace_nowrap().child(count)
+            }
+            Self::Length(length) => {
+                #[cfg(test)]
+                let figure = figure.debug_selector(|| "picked-length".into());
+                // One line of text with the count: the row's gap is taken back.
+                figure
+                    .ml(-ToolbarMetrics::GROUP_GAP)
+                    .min_w_0()
+                    .truncate()
+                    .child(length)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{TestAppContext, VisualTestContext};
+
+    use super::*;
+    use core::prelude::v1::test;
+
+    struct Bar {
+        width: Pixels,
+    }
+
+    impl Render for Bar {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(self.width).child(
+                Toolbar::new()
+                    .leading(ToolbarButton::new("back", Icon::Back, "back"))
+                    .principal(div().id("drag").size_full())
+                    .trailing(
+                        ToolbarGroup::new()
+                            .selection(
+                                ToolbarSelection::new("3 selected")
+                                    .lasting(Some("1:02:34".into()))
+                                    .action("remove", "remove", |_, _, _| {}),
+                            )
+                            .spacer()
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .debug_selector(|| "sort".into())
+                                    .child(ToolbarButton::new("sort", Icon::Sort, "sort")),
+                            ),
+                    ),
             )
-            .children(self.actions)
+        }
+    }
+
+    /// In a narrow toolbar a selection's length gives way, and its count and
+    /// buttons stay whole and clear of what is after them.
+    #[gpui::test]
+    fn a_selections_length_gives_way_before_its_buttons(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let (bar, ref mut cx) = cx.add_window_view(|_, _| Bar { width: px(600.) });
+        let at = |width: f32, cx: &mut VisualTestContext| {
+            bar.update(cx, |bar, cx| {
+                bar.width = px(width);
+                cx.notify();
+            });
+            cx.run_until_parked_with_frame();
+            ["picked-count", "picked-length", "sort"].map(|name| cx.debug_bounds(name).expect(name))
+        };
+        let whole = at(600., cx);
+        // The back button and the gaps before what trails are 60 points;
+        // half the length short of holding the rest whole.
+        let spare = whole[0].left() - px(60.);
+        let width = 600. - f32::from(spare + whole[1].size.width / 2.);
+        let narrow = at(width, cx);
+        assert_eq!(whole[0].size.width, narrow[0].size.width, "the count");
+        assert!(
+            narrow[1].size.width > px(0.) && narrow[1].size.width < whole[1].size.width,
+            "the length kept its measure or went altogether: {:?}",
+            narrow[1]
+        );
+        // What stands between the length and the button after it is the
+        // selection's own button.
+        assert_eq!(
+            whole[2].left() - whole[1].right(),
+            narrow[2].left() - narrow[1].right(),
+            "the selection's button gave up width"
+        );
+        assert!(narrow[2].right() <= px(width), "cut off: {:?}", narrow[2]);
     }
 }

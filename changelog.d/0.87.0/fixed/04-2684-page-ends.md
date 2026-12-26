@@ -1,0 +1,1 @@
+- **Pages hold still at their ends on a Mac.** A short or empty page could be pulled or flicked up by a trackpad, its heading passing behind the window's buttons. It now gives only when pulled down, to refresh. A page pulled down, pushed back and scrolled on no longer jumps as the fingers lift, nor for a frame as it settles open.

@@ -795,6 +795,40 @@ fn messages() -> Vec<Component> {
                 ],
             },
             Component {
+                name: "Toast",
+                needs: vec![need(Piece::Datastar, &[])],
+                asks: vec![],
+                entries: vec![
+                    placed(
+                        "// from any handler\nevents([kit::Toast::new(id, \"burial-fan\").detail(\"have you got the vinyl rip?\").href(\"/chat\").dismiss(\"dismiss\").show().into()])",
+                    ),
+                    entry!(kit::Button::bordered("a message comes").get("/stub/toast")),
+                    entry!(kit::Button::bordered("a download fails").get("/stub/toast?bad")),
+                ],
+            },
+            Component {
+                name: "Toasts",
+                needs: vec![],
+                asks: vec![],
+                entries: vec![placed(
+                    "// once, in the shell, with the flash region in it\n{% filter kit::wrap(kit::Toasts::new()) %}{{ kit::Flash::region() }}{% endfilter %}",
+                )],
+            },
+            Component {
+                name: "Drawer",
+                needs: vec![need(Piece::Datastar, &[])],
+                asks: vec![],
+                entries: vec![
+                    entry!(kit::Button::quiet("notifications")
+                        .icon_only(kit::icon::BELL)
+                        .count(2)
+                        .opens_drawer("story-drawer")),
+                    entry!(kit::Drawer::new("story-drawer", "notifications")
+                        .close("close")
+                        .body("A panel along the trailing edge. The page beside it can still be read.")),
+                ],
+            },
+            Component {
                 name: "Sheet",
                 needs: vec![need(Piece::Datastar, &[])],
                 asks: vec![

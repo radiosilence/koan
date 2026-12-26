@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.87.0
+
+### Added
+
+- **How long a selection lasts, in the toolbar.** With rows selected in the queue or a playlist on the desktop, the toolbar says how long they last as well as how many. With none selected it says how long the whole list lasts once the heading that says so has scrolled away.
+
+### Changed
+
+- **A list that changes order moves on the page.** Its rows are no longer sent again, so each keeps its focus, what is typed in it and what is open.
+- **⌘L shows the lyrics and ⌘S the sidebar.** In the desktop app these replace ⌥⌘L and ⌃⌘S; on Linux they are Ctrl+L and Ctrl+S.
+
+### Fixed
+
+- **Long notes in the app's forms wrap.** A warning or explanation longer than its form was wide ran past the edge and was cut off.
+- **The Mac download works while a release is being built.** The links lead to the release before until the new one has its app.
+- **Pulling a page no longer freezes the Mac app.** The window could stand still for up to a second at a time, dropping input, while a page was pulled past its end: the two threads that draw it waited on each other. Two fingers rested on a trackpad and lifted again also no longer hold a page partway.
+- **Pages hold still at their ends on a Mac.** A short or empty page could be pulled or flicked up by a trackpad, its heading passing behind the window's buttons. It now gives only when pulled down, to refresh. A page pulled down, pushed back and scrolled on no longer jumps as the fingers lift, nor for a frame as it settles open.
+
+### Internal
+
+- **koan.rocks is on sandō 0.12.0.** The files it is built into are the same.
+- **The website's build asks GitHub for its tools with a token.** It failed whenever others had used up the runner's allowance.
+- **The web kit is 0.32.0.** It gains a drawer, toasts that stack and a count on a button. The server's pages look the same.
+- **Only `main` can publish to crates.io.** The publish job runs in a GitHub environment that no other branch may use.
+
 ## 0.86.3
 
 ### Fixed

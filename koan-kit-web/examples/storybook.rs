@@ -10,6 +10,7 @@
 //! be watched. Serving reads the compiled stylesheet, `storybook/out.css`, which `mise run storybook` makes.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use askama::Template;
@@ -59,6 +60,7 @@ async fn main() -> std::io::Result<()> {
         .route("/datastar.js", get(script::serve))
         .route("/stub/flash", get(flash))
         .route("/stub/failed", get(failed))
+        .route("/stub/toast", get(toast))
         .route("/stub/moved", get(moved))
         .route("/stub/place", get(place))
         .route("/stub/preview", get(preview))
@@ -91,6 +93,20 @@ async fn slow() -> Response {
 
 async fn flash() -> Response {
     events([kit::Flash::ok("Saved.").patch().into()])
+}
+
+/// News of what somebody else did, each a toast of its own.
+async fn toast(OriginalUri(uri): OriginalUri) -> Response {
+    static SHOWN: AtomicU64 = AtomicU64::new(0);
+    let id = format!("story-toast-{}", SHOWN.fetch_add(1, Ordering::Relaxed));
+    let toast = if uri.query().is_some_and(|query| query.starts_with("bad")) {
+        kit::Toast::new(id, "Untrue could not be downloaded")
+            .detail("No other copies were found.")
+            .tone(kit::Tone::Bad)
+    } else {
+        kit::Toast::new(id, "burial-fan").detail("Have you got the vinyl rip?")
+    };
+    events([toast.href("#Toast").dismiss("dismiss").show().into()])
 }
 
 async fn moved() -> Response {

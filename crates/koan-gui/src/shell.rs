@@ -343,7 +343,7 @@ impl Shell {
         .detach();
     }
 
-    /// ⌥⌘L, `L` and the toolbar's button: the lyrics beside the page, or not.
+    /// ⌘L, `L` and the toolbar's button: the lyrics beside the page, or not.
     fn toggle_lyrics(&mut self, _: &ToggleLyrics, _: &mut Window, cx: &mut Context<Self>) {
         self.show_lyrics(!self.lyrics_shown, cx);
     }
@@ -499,7 +499,7 @@ impl Shell {
         cx.notify();
     }
 
-    /// Hides or shows the sidebar, as the Mac's toolbar button and ⌃⌘S do,
+    /// Hides or shows the sidebar, as the Mac's toolbar button and ⌘S do,
     /// and keeps the choice with the window's bounds.
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_shown = !self.sidebar_shown;

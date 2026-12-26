@@ -1,0 +1,12 @@
+{#- News of something that happened elsewhere: what it is, leading to it, a line about it, and a button to dismiss it. It
+    fades by itself, later than a flash, since nobody was waiting for it. A page drawn around one that has gone leaves it
+    so. -#}
+<div class="toast news{% if let Some(tone) = tone %} {{ tone }}{% endif %}{{ attrs.classes() }}" data-preserve-attr="hidden"{{ attrs.with([("on:click", PRESSED), ("on:animationend", GONE)]) }}>
+  <p class="title">{% if let Some(href) = href.present() %}<a href="{{ href }}">{{ title }}</a>{% else %}{{ title }}{% endif %}</p>
+  {%- if let Some(detail) = detail.present() %}
+    <p class="about">{{ detail }}</p>
+  {%- endif %}
+  {%- if let Some(label) = dismiss.present() %}
+    <button type="button" class="icon-button compact" aria-label="{{ label }}">{{ crate::icon::CLOSE.svg(14.0) }}</button>
+  {%- endif %}
+</div>

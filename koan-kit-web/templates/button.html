@@ -7,4 +7,5 @@
   {{ crate::icon::Swap::new(glyph, pressed, self.px()) }}
 {%- else if let Some(glyph) = icon %}{{ glyph.svg(self.px()) }}{% endif -%}
 {%- if !icon_only %}{{ label }}{% endif -%}
+{%- if let Some(count) = count.present() %}<small class="count">{{ count }}</small>{% endif -%}
 </{% if link %}a{% else %}button{% endif %}>

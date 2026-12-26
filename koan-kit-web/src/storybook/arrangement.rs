@@ -228,19 +228,26 @@ pub const PAGES: &[Arranged] = &[
     Arranged {
         group: "feedback",
         slug: "flash",
-        title: "flash messages",
-        intro: "What floats over the page after an action, from a handler or from the page's own script.",
-        choices: &[],
-        components: &["Flash"],
+        title: "flash messages and toasts",
+        intro: "What floats over the page: what an action did, and news of what happened elsewhere.",
+        choices: &[
+            ("What the reader just did worked, or did not", "[`Flash`]."),
+            (
+                "Something happened that they did not do",
+                "[`Toast`], in the page's [`Toasts`].",
+            ),
+        ],
+        components: &["Flash", "Toast", "Toasts"],
         guide: Cow::Borrowed(""),
     },
     Arranged {
         group: "feedback",
         slug: "dialogs",
         title: "dialogs",
-        intro: "What opens over the page: a sheet for a task, the one question asked before a change, and a menu of actions.",
+        intro: "What opens over the page: a sheet for a task, a drawer beside the page, the one question asked before a change, and a menu of actions.",
         choices: &[
             ("A form or a detail over the page", "[`Sheet`]."),
+            ("What is waiting, looked at beside the page", "[`Drawer`]."),
             ("More actions than a row has room for", "[`Menu`]."),
             (
                 "Asking before a change",
@@ -251,7 +258,7 @@ pub const PAGES: &[Arranged] = &[
                 "`preview` on a [`Button`], whose answer fills the same sheet.",
             ),
         ],
-        components: &["Sheet", "Confirm", "Menu"],
+        components: &["Sheet", "Drawer", "Confirm", "Menu"],
         guide: Cow::Borrowed(""),
     },
     Arranged {

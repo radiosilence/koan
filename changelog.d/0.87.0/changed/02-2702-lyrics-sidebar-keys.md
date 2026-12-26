@@ -1,0 +1,1 @@
+- **⌘L shows the lyrics and ⌘S the sidebar.** In the desktop app these replace ⌥⌘L and ⌃⌘S; on Linux they are Ctrl+L and Ctrl+S.
