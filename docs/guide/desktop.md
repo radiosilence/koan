@@ -49,7 +49,7 @@ The app shows what is playing in the system's controls, cover included, and take
 
 On macOS the everyday controls are in two menus outside the window, with the same things in both: the item kōan keeps in the menu bar while Settings → General → Keep running in the menu bar is on, and the menu of its Dock icon.
 
-- **What is playing**, with its heart and links to share the track or the album. A link needs a server with a public address; without one the menu bar says what is missing.
+- **What is playing**, with its heart and links to share the track or the album. A link needs a server with a public address; without one they are greyed out, and the menu bar says why when the pointer rests on them.
 - **Play and pause, next, previous, shuffle, repeat and the sleep timer.**
 - **Output** lists what the music can play through, as the window's output menu does: the system default, this Mac's devices and the UPnP renderers on the network, with the volume under a renderer in use, and its EQ presets once there are any. While kōan controls another device these are that device's outputs.
 - **Remotes** lists this Mac and your other devices. Choosing one controls it from here, and Move Music To takes the queue there.

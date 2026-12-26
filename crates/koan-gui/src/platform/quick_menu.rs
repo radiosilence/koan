@@ -79,6 +79,9 @@ pub struct Item {
     pub name: String,
     /// Under the name, where there is something to say.
     pub detail: Option<String>,
+    /// Why it cannot be chosen, under the pointer: a sentence, where a detail
+    /// as long would widen the whole menu.
+    pub why: Option<String>,
     /// An SF Symbol's name.
     pub symbol: Option<&'static str>,
     pub checked: bool,
@@ -91,6 +94,7 @@ impl Item {
         Self {
             name: name.into(),
             detail: None,
+            why: None,
             symbol: None,
             checked: false,
             enabled: true,
@@ -157,11 +161,11 @@ fn lines(v: &View) -> Vec<Line> {
                 from: from.join(" — "),
                 album: e.album_id,
             });
-            let link = |name, act| {
-                Item::new(name, act)
+            let link = |name, act| Item {
+                why: v.unshareable.map(str::to_owned),
+                ..Item::new(name, act)
                     .symbol("link")
                     .enabled(v.unshareable.is_none())
-                    .detail(v.unshareable.map(str::to_owned))
             };
             if let Some(track) = e.track_id {
                 lines.push(

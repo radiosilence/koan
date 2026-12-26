@@ -85,23 +85,23 @@ pub fn enso_dial_svg(share: f32, centre: EnsoCentre) -> String {
     }
     let (cx, cy) = ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
     let side = (to.0 - from.0).max(to.1 - from.1) + DIAL_STROKE;
+    // Every path carries its own paint: macOS draws a stroke at full strength
+    // whatever its `stroke-opacity` when the stroke is inherited.
+    let draw = |path: String, width: f32, opacity: f32| {
+        format!(
+            r#"<path d="{path}" fill="none" stroke="black" stroke-opacity="{opacity}" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"/>"#
+        )
+    };
     let line = |points: &[(f32, f32)], opacity: f32| {
         let path: Vec<String> = points
             .iter()
             .map(|(x, y)| format!("{x:.1} {y:.1}"))
             .collect();
-        format!(
-            r#"<path d="M{}" stroke-opacity="{opacity}"/>"#,
-            path.join(" L")
-        )
+        draw(format!("M{}", path.join(" L")), DIAL_STROKE, opacity)
     };
     let bar = |x: f32, height: f32, width: f32| {
-        format!(
-            r#"<path d="M{0:.1} {1:.1} L{0:.1} {2:.1}" stroke-width="{width}"/>"#,
-            cx + x,
-            cy - height / 2.0,
-            cy + height / 2.0
-        )
+        let (x, from, to) = (cx + x, cy - height / 2.0, cy + height / 2.0);
+        draw(format!("M{x:.1} {from:.1} L{x:.1} {to:.1}"), width, 1.0)
     };
     let share = share.clamp(0.0, 1.0);
     let mut drawn = String::new();
@@ -117,25 +117,21 @@ pub fn enso_dial_svg(share: f32, centre: EnsoCentre) -> String {
             bar(-52.0, 40.0, 30.0) + &bar(0.0, 110.0, 30.0) + &bar(52.0, 65.0, 30.0)
         }
         EnsoCentre::Paused => bar(-32.0, 84.0, 36.0) + &bar(32.0, 84.0, 36.0),
-        EnsoCentre::Done => format!(
-            r#"<path d="M{:.1} {:.1} L{:.1} {:.1} L{:.1} {:.1}"/>"#,
-            cx - 62.0,
-            cy + 4.0,
-            cx - 16.0,
-            cy + 50.0,
-            cx + 64.0,
-            cy - 48.0
+        EnsoCentre::Done => line(
+            &[
+                (cx - 62.0, cy + 4.0),
+                (cx - 16.0, cy + 50.0),
+                (cx + 64.0, cy - 48.0),
+            ],
+            1.0,
         ),
-        EnsoCentre::Failed => format!(
-            r#"<path d="M{cx:.1} {:.1} L{cx:.1} {:.1} M{cx:.1} {:.1} L{cx:.1} {:.1}"/>"#,
-            cy - 72.0,
-            cy + 14.0,
-            cy + 72.0,
-            cy + 73.0
-        ),
+        EnsoCentre::Failed => {
+            line(&[(cx, cy - 72.0), (cx, cy + 14.0)], 1.0)
+                + &line(&[(cx, cy + 72.0), (cx, cy + 73.0)], 1.0)
+        }
     };
     format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{:.1} {:.1} {side:.1} {side:.1}"><g fill="none" stroke="black" stroke-width="{DIAL_STROKE}" stroke-linecap="round" stroke-linejoin="round">{drawn}</g></svg>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{:.1} {:.1} {side:.1} {side:.1}">{drawn}</svg>"#,
         cx - side / 2.0,
         cy - side / 2.0
     )

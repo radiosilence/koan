@@ -260,6 +260,7 @@ impl Target {
             Line::Item(Item {
                 name,
                 detail,
+                why,
                 symbol: glyph,
                 checked,
                 enabled,
@@ -269,6 +270,9 @@ impl Target {
                 item.setEnabled(*enabled);
                 if let Some(detail) = detail {
                     item.setSubtitle(Some(&NSString::from_str(detail)));
+                }
+                if let Some(why) = why {
+                    item.setToolTip(Some(&NSString::from_str(why)));
                 }
                 if let Some(glyph) = glyph {
                     item.setImage(symbol(glyph).as_deref());
