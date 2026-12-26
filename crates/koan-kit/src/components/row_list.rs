@@ -563,14 +563,15 @@ mod tests {
 
     impl Render for Page {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div()
-                .size_full()
-                .child(RowList::new(&self.list, |ix, _, _| {
+            div().size_full().child(
+                RowList::new(&self.list, |ix, _, _| {
                     div()
                         .h(px(20.))
                         .child(format!("row {ix}"))
                         .into_any_element()
-                }))
+                })
+                .lead(|_, _| div().h(px(40.)).child("header").into_any_element()),
+            )
         }
     }
 
@@ -607,19 +608,20 @@ mod tests {
     fn the_header_shows_until_it_scrolls_away(cx: &mut TestAppContext) {
         let (page, _, ref mut cx) = page(cx);
         page.read_with(cx, |p, _| assert!(p.list.lead_shown(), "at the top"));
-        let mut to = |item_ix, cx: &mut VisualTestContext| {
+        let mut to = |item_ix, offset_in_item, cx: &mut VisualTestContext| {
             page.update(cx, |p, cx| {
                 p.list.scroll_to(RowOffset {
                     item_ix,
-                    offset_in_item: px(0.),
+                    offset_in_item,
                 });
                 cx.notify();
             });
             cx.run_until_parked_with_frame();
             page.read_with(cx, |p, _| p.list.lead_shown())
         };
-        assert!(!to(30, cx), "scrolled away");
-        assert!(to(0, cx), "back at the top");
+        assert!(!to(30, px(0.), cx), "scrolled away");
+        assert!(to(0, px(0.), cx), "back at the top");
+        assert!(!to(0, px(1.), cx), "just past it");
     }
 
     /// A move by anything but the wheel is told too: a place restored, a
