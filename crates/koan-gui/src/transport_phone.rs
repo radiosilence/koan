@@ -54,8 +54,7 @@ impl Transport {
         self.scale = window.scale_factor();
         let sleeve = crate::components::AccessoryBar::picture(&p.look);
         self.cover = covers::art(entry.and_then(|e| e.album_id), sleeve, self.scale, cx);
-        let playing =
-            now.state == PlayState::Playing || (now.state == PlayState::Stopped && now.waiting);
+        let playing = crate::mirror::playing(&now);
         // The playhead's line glides on the GPU from the engine's last anchor,
         // as the seek bar does: no frame is drawn between the anchors.
         let anchor = *cx.global::<Mirror>().playhead.read(cx);
@@ -172,8 +171,7 @@ impl Transport {
         // about half its height, so the controls stay on screen.
         let side = (viewport.width - margin * 2.).min(viewport.height * 0.45);
         self.cover = covers::art(entry.and_then(|e| e.album_id), side, self.scale, cx);
-        let playing =
-            now.state == PlayState::Playing || (now.state == PlayState::Stopped && now.waiting);
+        let playing = crate::mirror::playing(&now);
         if !self.lyrics_shown {
             self.lyrics = None;
         }
