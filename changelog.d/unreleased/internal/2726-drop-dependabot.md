@@ -1,0 +1,1 @@
+- **Renovate alone updates dependencies.** Dependabot opened the same updates beside it.
