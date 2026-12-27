@@ -705,7 +705,7 @@ dependencies = [
 
 [[package]]
 name = "koan-kit-web"
-version = "0.32.1"
+version = "0.33.0"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -972,9 +972,9 @@ dependencies = [
 
 [[package]]
 name = "sando"
-version = "0.14.0"
+version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a2effe814b74dc99e139484ceadf3c574c706da618a52f24f365f98c9c3033d"
+checksum = "1bfe7d14502035fef3585462e1c47cead8b3a8ed56db9da384a409bfbbbfe4bc"
 dependencies = [
  "bytes",
  "http",
