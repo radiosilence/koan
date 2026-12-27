@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.88.2
+
+### Changed
+
+- **Music goes on in the browser when the server is updated.** A page that was open before the update is loaded again at the next link followed, which would stop what is playing. It now waits until the music is paused.
+
+### Fixed
+
+- **Replacing the Mac app while it is open no longer strands a network speaker.** When something other than kōan's updater replaces the app (`mise`, or a copy dragged in), macOS stops letting the running one onto the local network, and a UPnP renderer played on with no way to pause it. kōan now notices the replacement and offers a restart, which goes back to the renderer. When macOS keeps kōan off the network for any reason, the renderer stays the output, the output menu says what is wrong with renderers listed too, and none is called in use by something else.
+- **The share page lines up.** Track numbers start at the cover's edge and durations end at the download button's, both level with the track's title, and the previous button starts where the title above it does.
+
+### Internal
+
+- **Fewer macOS runners per push.** The macOS checks run only for changes the Linux jobs cannot see, pushes to main wait for a release's macOS builds, macOS jobs run from main alone, and the build cache is kept for them.
+- **The web kit is 0.33.0.** A tab can cut long words short. The server's pages look the same.
+- **askamastar 0.11.0.** From 0.10.0.
+
 ## 0.88.1
 
 ### Changed
