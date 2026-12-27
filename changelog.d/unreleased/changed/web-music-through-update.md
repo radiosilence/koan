@@ -1,0 +1,1 @@
+- **Music goes on in the browser when the server is updated.** A page that was open before the update is loaded again at the next link followed, which would stop what is playing. It now waits until the music is paused.

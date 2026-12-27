@@ -275,8 +275,12 @@ function shown() {
   render(player);
 }
 document.addEventListener("datastar-fetch", (e) => {
+  if (!(e instanceof CustomEvent)) return;
   // Datastar hears the event too, and has changed the page once it has gone round.
-  if (e instanceof CustomEvent && e.detail.type === "datastar-patch-elements") queueMicrotask(shown);
+  if (e.detail.type === "datastar-patch-elements") queueMicrotask(shown);
+  // A visit to a page of a newer release loads it whole, which would stop the
+  // music: it is loaded in place while something plays, and asks again next time.
+  if (e.detail.type === "datastar-outdated" && player.playing) e.preventDefault();
 });
 
 const dragging = dragged("input[data-ctl=seek]");
