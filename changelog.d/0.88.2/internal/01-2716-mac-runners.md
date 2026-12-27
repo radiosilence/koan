@@ -1,0 +1,1 @@
+- **Fewer macOS runners per push.** The macOS checks run only for changes the Linux jobs cannot see, pushes to main wait for a release's macOS builds, macOS jobs run from main alone, and the build cache is kept for them.

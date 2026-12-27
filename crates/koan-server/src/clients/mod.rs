@@ -191,7 +191,13 @@ pub use koan_core::db::queries::link::Grant;
 pub struct Registry {
     entries: Mutex<Vec<Entry>>,
     orders: Mutex<Vec<Order>>,
+    /// The Live Activities phones show of other devices, kept in
+    /// `link_activities` too.
     activities: Mutex<Vec<Activity>>,
+    /// Held to change both, so they agree on which activity came last. Apart
+    /// from `activities`, which every device's report takes: a write to the
+    /// database can wait behind a scan.
+    saving_activities: Mutex<()>,
     grants: Mutex<Vec<Grant>>,
     /// Which devices have another's playing bars on screen. Held in memory
     /// only, and forgotten with the watcher's link.
@@ -222,6 +228,11 @@ pub fn registry() -> &'static Registry {
     static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
         let registry = Registry::default();
         *registry.orders.lock() = outbox::load_orders();
+        *registry.activities.lock() = outbox::activities()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|shown| Activity::unsent(shown, true))
+            .collect();
         *registry.grants.lock() = outbox::load_grants();
         *registry.addresses.lock() = outbox::load_addresses();
         registry

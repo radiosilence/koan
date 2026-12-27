@@ -8,10 +8,14 @@ mod finish;
 pub mod helper;
 mod install;
 mod release;
+#[cfg(target_os = "macos")]
+mod replaced;
 
 pub use finish::{Data, Entered, Leave, enter, keep_failure, leave, take_failure};
 pub use install::{Install, Staged, attached, detect, stage};
 pub use release::{Asset, Choice, Release, UpdateError, is_main, is_newer, look};
+#[cfg(target_os = "macos")]
+pub use replaced::replaced;
 
 /// What the app is and the files its releases carry, shared by the app and
 /// its helper.

@@ -1,5 +1,75 @@
 # Changelog
 
+## 0.88.2
+
+### Changed
+
+- **Music goes on in the browser when the server is updated.** A page that was open before the update is loaded again at the next link followed, which would stop what is playing. It now waits until the music is paused.
+
+### Fixed
+
+- **Replacing the Mac app while it is open no longer strands a network speaker.** When something other than kōan's updater replaces the app (`mise`, or a copy dragged in), macOS stops letting the running one onto the local network, and a UPnP renderer played on with no way to pause it. kōan now notices the replacement and offers a restart, which goes back to the renderer. When macOS keeps kōan off the network for any reason, the renderer stays the output, the output menu says what is wrong with renderers listed too, and none is called in use by something else.
+- **The share page lines up.** Track numbers start at the cover's edge and durations end at the download button's, both level with the track's title, and the previous button starts where the title above it does.
+
+### Internal
+
+- **Fewer macOS runners per push.** The macOS checks run only for changes the Linux jobs cannot see, pushes to main wait for a release's macOS builds, macOS jobs run from main alone, and the build cache is kept for them.
+- **The web kit is 0.33.0.** A tab can cut long words short. The server's pages look the same.
+- **askamastar 0.11.0.** From 0.10.0.
+
+## 0.88.1
+
+### Changed
+
+- **The MCP instructions call séanced by its name.** They, the GraphQL descriptions and the server guide called it slsk, which no longer matches the server an assistant sees connected.
+
+### Fixed
+
+- **The lock screen keeps up with a device after the server restarts.** While an iPhone controls another device, the server updates its Live Activity once iOS has suspended the app. A restart forgot which phones to update, so the lock screen stayed on the last track until the app was next opened. The server now keeps that in its database for as long as the phone is signed in, tries an update again when one fails, and no longer stops updating an activity when iOS renews its token. A phone that is signed out or forgotten gets no more updates.
+
+### Internal
+
+- **askamastar 0.10.0, askama_datastar 0.3.4, sando 0.14.0.** From 0.9.0, 0.3.3, 0.12.0.
+
+## 0.88.0
+
+### Added
+
+- **A Live Activity while an iPhone plays to an amplifier.** The lock screen and the Dynamic Island show what is playing and on what, with previous, play or pause, next, and the amplifier's volume in steps of five where it can be set.
+- **An artist's records as a list, and cut titles in full.** The desktop app's artist page has the album browser's button for tiles or a list, with its headings kept in either view. Resting the pointer on an album title too long for its tile shows the whole title, which tells apart records whose names start alike.
+- **The Android app is level with the iPhone's again.** It has what the iPhone app gained since October:
+  - An artist's page opens with a picture of them across the top, a dark one in dark mode and a light one in light mode where they have both, with their name and the controls on it.
+  - It ends with their biography, their other pictures in a row, and any controversies. A tapped picture opens whole, with whose it is and a link to its source, and a swipe goes to the next.
+  - A record's page ends with what is written about it, its reviews with their stars or score, and any controversies.
+  - "Look again" on either page looks its text up afresh, and a page with nothing says so. Pages fill in by themselves while the server is still gathering.
+  - A record on an artist's page names who else it is by.
+  - Artists can be sorted, by name under a heading for each initial, by most records or tracks, or by most recently added.
+  - A tap on a track in search plays it with those found after it, where it used to open the record.
+  - Lists play the tracks they show even where a sync has replaced them since the page was read.
+  - Downloads lists every track waiting its turn, in the order they will be fetched, between those arriving and those that finished or failed.
+  - Its head says how many are queued, roughly how much is to come, how long that takes, and whether it is more than the cache keeps.
+  - Each download has its own button to cancel, retry or remove it.
+  - Removing cached files, cancelling a download and clearing the finished ones each say what will happen and ask first.
+  - A banner over every page says when the server is out of reach, has refused the sign-in or is signed out, with a button for what can be done about it.
+  - Another says when an output is still being waited for, with buttons to retry or cancel.
+  - Settings → Integrations connects a metamuse service, on the server where it keeps one for its devices and otherwise on the phone.
+  - Settings → Appearance sets how fast the background drifts and how far it turns.
+  - Settings → Storage sets how far ahead to download with a slider, from the playing track alone to the whole queue.
+  - The sign-in page offers the demo server.
+  - Lyrics are found for a queued track that is no longer in the library.
+- **The Mac's menu bar item and Dock menu have the everyday controls.** Both now have the playing track with its heart and share links, the transport, the outputs with their volume and EQ, and the devices to control, so none of it needs the window. The menu bar icon is as tall as its neighbours, fills as the track plays and shows when it is paused, and can name the track beside it.
+
+### Fixed
+
+- **A renderer that cannot be reached for a moment is no longer dropped.** One unanswered command, as in the seconds before a waking phone has Wi-Fi, brought the music back to this device, paused. It is now tried for fifteen seconds, and commands given meanwhile, stopping included, are carried out when it answers. Music that ran out meanwhile goes on from where it stopped, and a phone that changed address serves the track again from the new one. Time a device spent asleep is counted too, so a track that finished meanwhile is no longer taken for one stopped on the renderer.
+- **An iPhone goes on playing to an amplifier with its screen locked.** iOS suspended the app soon after the lock, and the music stopped with it, since the app serves the files and hands over each track. The app now keeps running while a UPnP renderer plays, through calls and other apps' sound, and is suspended as before once paused or on another output.
+- **The Android app carries only its own libraries.** The build copied every dependency's shared library into the APK, a build tool's included, which added 1.5 MB, and on a Mac it failed on the build tool's.
+- **No EQ turns the EQ off.** Chosen from the output list on Android or an Apple TV, it took away the correction and left the tuning filters playing. It now plays the output untouched, as the desktop app's EQ menu does.
+
+### Internal
+
+- **The web kit is 0.32.1.** Its drawer and toast templates are formatted; what they draw is unchanged.
+
 ## 0.87.0
 
 ### Added

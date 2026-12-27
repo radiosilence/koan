@@ -21,8 +21,8 @@
   href="../" class="wordmark"
 >kōan kit for web</a><a
   class="release"
-  href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.32.1"
->0.32.1</a></div>
+  href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.33.0"
+>0.33.0</a></div>
     
   
   <a
@@ -833,6 +833,34 @@
     </figcaption>
   </figure>
 
+      
+  <figure
+    class="m-0 grid grid-cols-1 items-start gap-x-8 gap-y-4 border-t border-rule py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+  >
+      <div
+        class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
+      ><span
+    class="tab truncates"
+  ><a
+  href="#Tab"
+>Godspeed You! Black Emperor Lift Your Skinny Fists Like Antennas to Heaven</a></span></div>
+    <figcaption class="min-w-0">
+      <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Tab</span>::new(
+        <span class="text-brand">&#34;Godspeed You! Black Emperor Lift Your Skinny Fists Like Antennas to Heaven&#34;</span>,
+        <span class="text-brand">&#34;/stub/place?godspeed&#34;</span>,
+    )
+    .truncates()</pre>
+        <details class="disclosure mt-2 text-fine text-muted">
+  <summary>markup</summary>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;span
+    class=&#34;tab truncates&#34;
+  &#62;&#60;a
+  href=&#34;/stub/place?godspeed&#34;
+&#62;Godspeed You! Black Emperor Lift Your Skinny Fists Like Antennas to Heaven&#60;/a&#62;&#60;/span&#62;</pre></div>
+</details>
+    </figcaption>
+  </figure>
+
       <div id="Tab-contract" class="scroll-mt-24 border-t border-rule pt-8">
         <h2 class="m-0">the <span class="normal-case">Tab</span> contract</h2>
         
@@ -921,6 +949,15 @@
         <dt class="wrap-anywhere text-strong">tone(tone: Option&#60;Tone&#62;)</dt>
         <dd class="m-0 grid gap-2 text-ink">
             <span>Its words in a tone, as a <a href="../status/#Status">Status</a> of that tone draws its own: <code class="text-strong">Bad</code> for a search that failed, <code class="text-strong">Warn</code> for one that needs attention, <code class="text-strong">Ok</code> for one that is done, <code class="text-strong">Wait</code> for one queued. <code class="text-strong">None</code>, or a tone never given, leaves its words as a tab&#39;s are, so a view passes the <code class="text-strong">Option</code> it worked out as it is.</span>
+        </dd>
+      </div>
+      <div
+        id="Tab.truncates"
+        class="grid scroll-mt-24 grid-cols-1 gap-x-8 gap-y-1 border-t border-rule py-2.5 target:bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <dt class="wrap-anywhere text-strong">truncates()</dt>
+        <dd class="m-0 grid gap-2 text-ink">
+            <span>Its words cut short with an ellipsis past 18em, for words somebody typed, such as a search: one long tab does not take the row from the rest. The whole of them stays in the page for a screen reader; give the tab a <code class="text-strong">title</code> for a pointer.</span>
         </dd>
       </div>
       <div

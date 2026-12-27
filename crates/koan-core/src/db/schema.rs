@@ -2,7 +2,7 @@ use rusqlite::Connection;
 
 /// Bumped whenever the schema changes. Stored in `PRAGMA user_version` so an
 /// older build refuses a database it does not understand rather than writing to it.
-pub const SCHEMA_VERSION: i64 = 38;
+pub const SCHEMA_VERSION: i64 = 39;
 
 /// Create all tables. Idempotent — safe to call on every startup.
 pub fn create_tables(conn: &Connection) -> rusqlite::Result<()> {
@@ -237,6 +237,21 @@ fn upgrade(conn: &Connection, found: i64) -> rusqlite::Result<()> {
             updated_at  INTEGER NOT NULL,
             PRIMARY KEY (device, username)
         );
+
+        -- The push relay's handle for the Live Activity in which `device`, a
+        -- phone, shows `target`. Kept because a phone iOS has suspended cannot
+        -- link to give it again after a restart, and only for as long as the
+        -- API key the phone signed in with: a phone signed out is told
+        -- nothing more of the account.
+        CREATE TABLE IF NOT EXISTS link_activities (
+            device      TEXT NOT NULL,
+            username    TEXT NOT NULL,
+            target      TEXT NOT NULL,
+            handle      TEXT NOT NULL,
+            key_id      INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+            PRIMARY KEY (device, username)
+        );
+        CREATE INDEX IF NOT EXISTS idx_link_activities_key ON link_activities(key_id);
 
         -- An Apple TV's Companion pairing, made once by a device of the
         -- account on the TV's network and handed to the account's devices,

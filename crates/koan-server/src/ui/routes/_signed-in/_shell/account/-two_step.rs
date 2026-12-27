@@ -182,7 +182,11 @@ async fn answer(cx: &Cx, section: TwoStep, ended: bool) -> Response {
 pub async fn added(cx: &Cx, section: TwoStep) -> Response {
     let is_first = section.codes.is_some();
     if is_first {
-        crate::clients::registry().disconnect(&cx.user.username);
+        let username = cx.user.username.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            crate::clients::registry().disconnect(&username);
+        })
+        .await;
     }
     answer(cx, section, is_first).await
 }

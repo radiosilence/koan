@@ -71,6 +71,30 @@ pub fn init(engine: &Arc<KoanEngine>, entered: Entered, cx: &mut App) {
     .detach();
 }
 
+/// Says so when macOS begins keeping kōan from the renderer it plays to:
+/// with a restart offered again where the bundle was replaced, which is what
+/// puts that right, and otherwise in passing, with the rest in the output
+/// menu.
+#[cfg(target_os = "macos")]
+pub fn follow_network(cx: &mut App) {
+    let mut was = false;
+    let renderers = cx.global::<crate::mirror::Mirror>().renderers.clone();
+    cx.observe(&renderers, move |renderers, cx| {
+        let now = &renderers.read(cx).0;
+        let cut = now.blocked && now.output.is_some();
+        if std::mem::replace(&mut was, cut) || !cut {
+            return;
+        }
+        if update::replaced(cx) {
+            update::offer_reopen(cx);
+        } else {
+            let text = "Speaker cut off by macOS: see the output menu";
+            crate::notice::show(text.to_owned(), Tone::Bad, cx);
+        }
+    })
+    .detach();
+}
+
 /// The settings as the file says now, edited in Settings, by the terminal UI
 /// or by hand.
 pub fn follow(settings: &Settings, cx: &mut App) {

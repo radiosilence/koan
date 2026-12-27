@@ -1,10 +1,10 @@
 {#- A public share: what was shared, shown the way the app shows it, and the player. Each row carries what the player needs in data attributes; without script, each row is a link. -#}
 {%- macro tracks(rows) %}
-  <ol class="grid">
+  <ol class="-mx-2 grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3">
     {%- for r in rows %}
       {#- share.js marks the row playing. #}
       <li
-        class="group flex cursor-pointer items-center gap-3 px-2 py-2 hover:bg-hover/30 focus-visible:bg-hover/30 focus-visible:outline-none max-wide:px-0"
+        class="group col-span-full grid cursor-pointer grid-cols-subgrid items-baseline px-2 py-2 hover:bg-hover/30 focus-visible:bg-hover/30 focus-visible:outline-none"
         tabindex="0"
         data-src="share/{{ id }}/{{ r.pos }}"
         data-dur="{{ r.secs }}"
@@ -12,12 +12,12 @@
         data-artist="{{ r.artist }}"
         data-album="{{ r.track.album_title }}"
       >
-        <span class="w-[1.5em] text-right text-muted tabular-nums group-[.playing]:text-brand">{{ r.n }}</span>
-        <span class="min-w-0 flex-1 truncate group-[.playing]:text-brand">
+        <span class="text-right text-muted tabular-nums group-[.playing]:text-brand">{{ r.n }}</span>
+        <span class="min-w-0 truncate group-[.playing]:text-brand">
           {{ r.track.title }}
           {% if r.credited %}<small class="block truncate text-meta text-muted">{{ r.artist }}</small>{% endif %}
         </span>
-        <span class="text-meta text-muted tabular-nums">{{ r.dur }}</span></li>
+        <span class="text-right text-meta text-muted tabular-nums">{{ r.dur }}</span></li>
     {%- endfor %}
   </ol>
 {%- endmacro -%}
@@ -37,11 +37,12 @@
             {#- A loose list is titled by its note; a slice keeps the note beside it. #}
             <p class="-mt-1.5 mb-3.5 text-ink italic wrap-anywhere">{{ note }}</p>
           {%- endif %}
+          {#- Previous is drawn out by its button's margin, so its glyph starts where the words above do. #}
           <div class="flex items-center gap-2">{{
               kit::Button::quiet("Previous")
                   .icon_only(kit::icon::PREVIOUS)
                   .id("prev")
-                  .class("size-11")
+                  .class("-ml-4 size-11")
           }}
             {{ kit::Button::primary("Play").id("play").class("min-w-24") }}
             {{ kit::Button::quiet("Next").icon_only(kit::icon::NEXT).id("next").class("size-11") }}

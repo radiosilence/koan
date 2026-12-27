@@ -112,12 +112,14 @@ impl Registry {
             let live = self.live();
             let pruned;
             (waiting, pruned) = outbox::take_and_remember(username, device, name, platform, &live);
-            // Devices forgotten for age take their addresses with them.
+            // Devices forgotten for age take their addresses and activities
+            // with them.
             if pruned {
                 let kept = outbox::load_addresses();
                 self.addresses
                     .lock()
                     .retain(|device, _| kept.contains_key(device));
+                self.drop_unkept_activities();
             }
         }
         // Always, empty or not: an app signed in elsewhere before holds that
@@ -228,10 +230,13 @@ impl Registry {
         Ok(())
     }
 
-    /// Close every link `username` has open. Dropping an entry's sender ends
-    /// its session, and the client must then sign in again to reconnect.
+    /// Close every link `username` has open, and stop pushing to its phones'
+    /// Live Activities. Dropping an entry's sender ends its session, and the
+    /// client must then sign in again to reconnect. Writes to the database, so
+    /// never call it from async code.
     pub fn disconnect(&self, username: &str) {
         self.entries.lock().retain(|e| e.info.username != username);
+        self.end_activities(username, None);
     }
 
     pub fn unregister(&self, id: &str) {
@@ -663,6 +668,7 @@ impl Registry {
         if self.list(Some(username)).iter().any(|c| c.device == device) {
             return Err(format!("{device} is linked; it would be back at once"));
         }
+        self.end_activities(username, Some(device));
         outbox::forget_device(device, username);
         log::info!("devices: {username} forgot {device}");
         self.broadcast(

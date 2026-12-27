@@ -375,7 +375,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
- "zbus 6.8.0",
+ "zbus 6.9.0",
 ]
 
 [[package]]
@@ -457,9 +457,9 @@ dependencies = [
 
 [[package]]
 name = "askamastar"
-version = "0.9.0"
+version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4e7cabf6391ff915c58f425a826c99ccdeef54b8ec08c5bda629a4c0dbfd6749"
+checksum = "3d14801ef0357d68cec69645ca2707a9dc064069c0a50fd85ea2be6492112b65"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -485,9 +485,9 @@ dependencies = [
 
 [[package]]
 name = "askamastar-macros"
-version = "0.9.0"
+version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "49c26535261016812d798619e7365b3e950746889254c70eb72cd105bdfe32ff"
+checksum = "b975668ea4c7200830f9c16da2ca836ff6ec172ae19672022668a401d5c52dcc"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2675,7 +2675,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3696,7 +3696,7 @@ dependencies = [
  "windows 0.62.2",
  "windows-core 0.62.2",
  "windows-numerics",
- "windows-registry 0.6.1",
+ "windows-registry",
 ]
 
 [[package]]
@@ -4079,7 +4079,7 @@ dependencies = [
  "tokio",
  "tower-service",
  "tracing",
- "windows-registry 0.101.0",
+ "windows-registry",
 ]
 
 [[package]]
@@ -4697,7 +4697,7 @@ dependencies = [
 
 [[package]]
 name = "koan-auth"
-version = "0.87.0"
+version = "0.88.2"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -4722,7 +4722,7 @@ dependencies = [
 
 [[package]]
 name = "koan-cli"
-version = "0.87.0"
+version = "0.88.2"
 dependencies = [
  "chrono",
  "clap",
@@ -4749,7 +4749,7 @@ dependencies = [
 
 [[package]]
 name = "koan-core"
-version = "0.87.0"
+version = "0.88.2"
 dependencies = [
  "base64 0.23.1",
  "biquad",
@@ -4815,7 +4815,7 @@ dependencies = [
 
 [[package]]
 name = "koan-ffi"
-version = "0.87.0"
+version = "0.88.2"
 dependencies = [
  "jni",
  "koan-runtime",
@@ -4826,7 +4826,7 @@ dependencies = [
 
 [[package]]
 name = "koan-gui"
-version = "0.87.0"
+version = "0.88.2"
 dependencies = [
  "block2 0.6.2",
  "chrono",
@@ -4864,7 +4864,7 @@ dependencies = [
 
 [[package]]
 name = "koan-kit"
-version = "0.87.0"
+version = "0.88.2"
 dependencies = [
  "ashpd",
  "block2 0.6.2",
@@ -4887,7 +4887,7 @@ dependencies = [
 
 [[package]]
 name = "koan-kit-web"
-version = "0.32.1"
+version = "0.33.0"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -4904,9 +4904,9 @@ dependencies = [
 
 [[package]]
 name = "koan-relay-client"
-version = "0.1.7"
+version = "0.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d60b9b5772d7a8603038bbd4a08ad0deec4d96940db87f300ab20c56e749064"
+checksum = "7263dca305cb2f72ec687212f3ba6287589f1b204e398646b453b141b3367cc0"
 dependencies = [
  "base64 0.23.1",
  "hex",
@@ -4918,7 +4918,7 @@ dependencies = [
 
 [[package]]
 name = "koan-runtime"
-version = "0.87.0"
+version = "0.88.2"
 dependencies = [
  "chrono",
  "crossbeam-channel",
@@ -4942,7 +4942,7 @@ dependencies = [
 
 [[package]]
 name = "koan-server"
-version = "0.87.0"
+version = "0.88.2"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -4995,7 +4995,7 @@ dependencies = [
 
 [[package]]
 name = "koan-tui"
-version = "0.87.0"
+version = "0.88.2"
 dependencies = [
  "chrono",
  "core-foundation",
@@ -5018,7 +5018,7 @@ dependencies = [
 
 [[package]]
 name = "koan-update"
-version = "0.87.0"
+version = "0.88.2"
 dependencies = [
  "block2 0.6.2",
  "libc",
@@ -5732,7 +5732,7 @@ dependencies = [
  "mac-notification-sys",
  "serde",
  "tauri-winrt-notification",
- "zbus 6.8.0",
+ "zbus 6.9.0",
 ]
 
 [[package]]
@@ -6443,7 +6443,7 @@ dependencies = [
  "serde_bytes",
  "sha2 0.11.3",
  "subtle",
- "zbus 6.8.0",
+ "zbus 6.9.0",
  "zeroize",
  "zgvariant",
 ]
@@ -7738,7 +7738,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -8506,7 +8506,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.4.15",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -8519,7 +8519,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.101.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -8576,7 +8576,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -9637,7 +9637,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.7",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -10403,7 +10403,7 @@ dependencies = [
  "serde",
  "tempfile",
  "textwrap",
- "toml 1.2.3+spec-1.1.0",
+ "toml 0.9.12+spec-1.1.0",
  "uniffi_internal_macros",
  "uniffi_meta",
  "uniffi_parse_rs",
@@ -10450,7 +10450,7 @@ dependencies = [
  "quote",
  "serde",
  "syn 2.0.119",
- "toml 1.2.3+spec-1.1.0",
+ "toml 0.9.12+spec-1.1.0",
  "uniffi_meta",
 ]
 
@@ -10481,7 +10481,7 @@ dependencies = [
  "syn 2.0.119",
  "target-lexicon",
  "thiserror 2.0.24",
- "toml 1.2.3+spec-1.1.0",
+ "toml 0.9.12+spec-1.1.0",
  "uniffi_meta",
 ]
 
@@ -11295,7 +11295,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -11465,17 +11465,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "windows-registry"
-version = "0.101.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12fbe4d85e19fcacc2735a3585205c4fb144b6a434db14d4c17919f2caca2ae7"
-dependencies = [
- "windows-link 0.101.0",
- "windows-result 0.101.0",
- "windows-strings 0.101.0",
-]
-
-[[package]]
 name = "windows-result"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11491,15 +11480,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5"
 dependencies = [
  "windows-link 0.2.1",
-]
-
-[[package]]
-name = "windows-result"
-version = "0.101.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a02baed928b12dbc90e3a37d1504af179d275e13427510f6bcded0607c9251a7"
-dependencies = [
- "windows-link 0.101.0",
 ]
 
 [[package]]
@@ -11522,28 +11502,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "windows-strings"
-version = "0.101.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3301e29c2a308301e0e84fe4242684b1310864f3e15aba65b4ae41f1a44f7f95"
-dependencies = [
- "windows-link 0.101.0",
-]
-
-[[package]]
 name = "windows-sys"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
-dependencies = [
- "windows-targets",
-]
-
-[[package]]
-name = "windows-sys"
-version = "0.59.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
 dependencies = [
  "windows-targets",
 ]
@@ -11882,9 +11844,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "6.8.0"
+version = "6.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9aefdaeb64fd23280fd64bb0a13426ee68489806517c05b2702156b0c7199882"
+checksum = "e4adc72f1c326825fe21d3f56b348c70f0c300910f33154204b9b661f0803142"
 dependencies = [
  "async-trait",
  "bitflags 2.13.2",
@@ -11901,7 +11863,7 @@ dependencies = [
  "uuid",
  "windows-sys 0.101.0",
  "winnow 1.0.5",
- "zbus_macros 6.8.0",
+ "zbus_macros 6.9.0",
  "zbus_utils",
  "zcheapstr",
  "zocket",
@@ -11950,9 +11912,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "6.8.0"
+version = "6.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1dfa059ddc1df07102fa4990cce0fa04b784ed11da0633e4ef77b0fdf088b9e8"
+checksum = "20a1d9475002d1c9c4384c132dc115c530a26780472885d271202e1c7366e375"
 dependencies = [
  "proc-macro2",
  "quote",

@@ -334,6 +334,7 @@ impl Transport {
         let devices = &self.devices.read(cx).0;
         OutputView {
             blocked: self.renderers.read(cx).0.blocked,
+            replaced: koan_kit::update::replaced(cx),
             outputs: self.outputs.read(cx).0.clone(),
             problem: self
                 .renderers
@@ -580,6 +581,8 @@ struct OutputView {
     controlled: Option<String>,
     /// macOS refused the last search for renderers the local network.
     blocked: bool,
+    /// kōan's bundle was replaced while it runs, which is why it would.
+    replaced: bool,
 }
 
 /// Where the device in view plays, as the Mac's output picker lists it: the
@@ -693,8 +696,13 @@ fn output_menu(menu: ThemeMenu, view: &OutputView) -> ThemeMenu {
             playing = Some(renderer.name.clone());
         }
     }
-    if here && view.blocked && outputs.renderers.is_empty() {
-        menu = menu.note(blocked_note());
+    if here && view.blocked {
+        menu = menu.note(blocked_note(view.replaced));
+        if view.replaced {
+            menu = menu.item(
+                MenuEntry::new("restart kōan").on_click(|_, _, cx| koan_kit::update::restart(cx)),
+            );
+        }
     }
     let Some(name) = playing else {
         return menu;
@@ -731,16 +739,21 @@ fn output_menu(menu: ThemeMenu, view: &OutputView) -> ThemeMenu {
     menu
 }
 
-/// Why no network speaker shows while macOS keeps the app off the local
-/// network: whom to allow, which for a binary started from a terminal is the
-/// terminal, since the permission is the app's that started it.
-fn blocked_note() -> String {
+/// Why network speakers cannot be found or controlled while macOS keeps the
+/// app off the local network: a restart puts it right where the bundle was
+/// replaced, and otherwise whom to allow, which for a binary started from a
+/// terminal is the terminal, since the permission is the app's that started
+/// it.
+fn blocked_note(replaced: bool) -> String {
+    if replaced {
+        return "Another copy of kōan was installed over this one while it was open, so macOS keeps it off the local network. Network speakers can't be controlled until kōan restarts.".to_owned();
+    }
     let bundled = std::env::current_exe()
         .is_ok_and(|exe| exe.to_string_lossy().contains(".app/Contents/MacOS/"));
     if bundled {
-        "macOS isn't letting kōan on the local network, so no network speaker can be found. Allow it in System Settings › Privacy & Security › Local Network.".to_owned()
+        "macOS isn't letting kōan on the local network, so network speakers can't be found or controlled. Allow it in System Settings › Privacy & Security › Local Network.".to_owned()
     } else {
-        "macOS isn't letting kōan on the local network, so no network speaker can be found. Started outside its app, it has the permission of the app that started it: allow that app in System Settings › Privacy & Security › Local Network, or run kōan from its bundle.".to_owned()
+        "macOS isn't letting kōan on the local network, so network speakers can't be found or controlled. Started outside its app, it has the permission of the app that started it: allow that app in System Settings › Privacy & Security › Local Network, or run kōan from its bundle.".to_owned()
     }
 }
 

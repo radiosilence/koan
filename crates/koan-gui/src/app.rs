@@ -42,6 +42,8 @@ pub fn install(engine: &Arc<KoanEngine>, cx: &mut App) {
     crate::levels::install(cx);
     #[cfg(target_os = "macos")]
     crate::platform::quick_menu::follow(cx);
+    #[cfg(target_os = "macos")]
+    crate::platform::update::follow_network(cx);
     settings::install(engine.clone(), cx);
     crate::dsp::init(cx);
     // Reads the mirror set up above.

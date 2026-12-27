@@ -31,6 +31,11 @@
 //! downloaded is asked to be moved to Applications first: those are only
 //! told a version is out. A build from source never checks.
 //!
+//! A Mac app's bundle can also be replaced under it, by a package manager or
+//! a copy dragged in. macOS then keeps the running process off the local
+//! network until it is restarted, so the bundle is watched and a restart
+//! offered (`State::Replaced`).
+//!
 //! What does not draw is in koan-update, so that the helper links no GPUI.
 
 mod section;
@@ -144,6 +149,9 @@ pub enum State {
         page: String,
     },
     Failed(String),
+    /// Something else replaced this copy while it runs: nothing is checked
+    /// or installed over what it put there, and a restart opens it.
+    Replaced,
 }
 
 /// The release's file as it arrives, while it does.
@@ -258,6 +266,8 @@ pub fn init(app: Updater, cx: &mut App) {
         if source {
             return;
         }
+        #[cfg(target_os = "macos")]
+        cx.update(watch_bundle);
         cx.update(announce_updated);
         if let Some(why) = failure {
             log::warn!("updates: {why}");
@@ -283,6 +293,75 @@ pub fn init(app: Updater, cx: &mut App) {
         async {}
     })
     .detach();
+}
+
+/// Waits, on a thread of its own, for the bundle to be replaced under the
+/// app. What this copy was fetching or had staged is then dropped, as it may
+/// be older than what replaced it, and a restart offered.
+#[cfg(target_os = "macos")]
+fn watch_bundle(cx: &mut App) {
+    let waiting = off_thread(koan_update::replaced);
+    cx.spawn(async move |cx| match waiting.await {
+        Some(Ok(())) => cx.update(|cx| {
+            log::info!("updates: the app was replaced while it runs");
+            drop_update(cx);
+            set_state(State::Replaced, cx);
+            offer_reopen(cx);
+        }),
+        Some(Err(e)) => log::warn!("updates: not watching the app's bundle: {e}"),
+        None => {}
+    })
+    .detach();
+}
+
+/// Whether this copy was replaced on disk while it runs.
+pub fn replaced(cx: &App) -> bool {
+    cx.try_global::<Updates>()
+        .is_some_and(|u| u.state == State::Replaced)
+}
+
+/// Asks, in the main window, whether to restart into the copy that replaced
+/// this one. Asked rather than done, since it interrupts what the app is
+/// doing.
+pub fn offer_reopen(cx: &mut App) {
+    let Some(updates) = cx.try_global::<Updates>() else {
+        return;
+    };
+    let app = updates.app.clone();
+    let name = app.product.name;
+    let Some(main) = (app.window)(cx) else {
+        (app.notice)(
+            format!("Restart {name}: another copy was installed over this one"),
+            cx,
+        );
+        return;
+    };
+    let confirm = ask::Confirm {
+        title: format!("Restart {name}?").into(),
+        verb: "restart now".into(),
+        destructive: false,
+        lines: vec![
+            "Another copy was installed over this one while it was open.".into(),
+            format!("Until {name} restarts, macOS may keep it from devices on the local network.")
+                .into(),
+        ],
+        note: None,
+    };
+    main.update(cx, |_, window, cx| ask::offer(confirm, window, cx, restart))
+        .ok();
+}
+
+/// Stops a check or a fetch running and forgets a version staged. Whether one
+/// was.
+fn drop_update(cx: &mut App) -> bool {
+    let updates = cx.global_mut::<Updates>();
+    if let Some(wanted) = updates.wanted.take() {
+        wanted.store(false, Ordering::Relaxed);
+    }
+    updates.check = None;
+    updates.told = None;
+    updates.back = false;
+    updates.staged.take().is_some()
 }
 
 /// Starts what is left to do once this process has exited. Moving from a
@@ -354,17 +433,14 @@ pub fn follow(prefs: Prefs, cx: &mut App) {
         }
         return;
     };
+    if updates.state == State::Replaced {
+        return;
+    }
     let version = updates.app.product.version;
     let moved = was.channel_for(version) != prefs.channel_for(version);
     if moved || (was.auto && !prefs.auto && !updates.back) {
-        if let Some(wanted) = updates.wanted.take() {
-            wanted.store(false, Ordering::Relaxed);
-        }
-        updates.check = None;
-        updates.told = None;
-        updates.back = false;
-        let dropped = updates.staged.take().is_some();
-        if dropped || moved || matches!(updates.state, State::Checking | State::Fetching(_)) {
+        let dropped = drop_update(cx);
+        if dropped || moved || matches!(state(cx), State::Checking | State::Fetching(_)) {
             set_state(State::Idle, cx);
         }
     }
@@ -418,7 +494,7 @@ fn look(back: bool, cx: &mut App) {
     if matches!(install, Install::Unknown | Install::Source)
         || matches!(
             updates.state,
-            State::Checking | State::Fetching(_) | State::Ready(_)
+            State::Checking | State::Fetching(_) | State::Ready(_) | State::Replaced
         )
     {
         return;
@@ -698,6 +774,7 @@ fn asked(cx: &mut App) {
             let version = version.clone();
             offer_restart(&version, cx);
         }
+        (_, State::Replaced) => offer_reopen(cx),
         (_, State::Checking) => (app.notice)("Already checking for updates".into(), cx),
         (_, State::Fetching(version)) => (app.notice)(format!("Downloading {name} {version}"), cx),
         _ => {
@@ -737,10 +814,8 @@ fn offer_restart(version: &str, cx: &mut App) {
         lines: vec![format!("{name} quits and opens again as {version}.").into()],
         note: Some(format!("Otherwise it is installed when {name} next quits.").into()),
     };
-    main.update(cx, |_, window, cx| {
-        ask::confirm(confirm, window, cx, restart)
-    })
-    .ok();
+    main.update(cx, |_, window, cx| ask::offer(confirm, window, cx, restart))
+        .ok();
 }
 
 /// A version this install cannot take itself, said once: how it is updated,

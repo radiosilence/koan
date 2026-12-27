@@ -330,7 +330,7 @@ mutation { queueOnClientWhenAdded(artist: "Rilo Kiley", album: "Under the Blackl
 | `syncClient` | Pull what the server has added since the app last synced |
 | `syncClients(full)` | Have every device of the account sync, now if linked, else when it next links |
 | `evictOnClients(trackIds)` | Have every linked app delete its downloaded copies of those tracks, after a damaged file on the server is replaced |
-| `queueOnClientWhenAdded(artist, album, playNext)` | Queue an album once it is in the library, e.g. one slsk is downloading. Checked after every library scan; lapses after a day. `clientOrders` lists them, `cancelClientOrder` withdraws one |
+| `queueOnClientWhenAdded(artist, album, playNext)` | Queue an album once it is in the library, e.g. one séanced is downloading. Checked after every library scan; lapses after a day. `clientOrders` lists them, `cancelClientOrder` withdraws one |
 
 Every mutation that addresses one app, apart from `handOffClient` with its `from` and `to`, takes an optional `client`, an id or name from `clients`. Without it the server picks the app that is playing, else the one that played in the last six hours, else the only one linked, and otherwise answers with the choices so the caller can ask.
 

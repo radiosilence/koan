@@ -6428,10 +6428,10 @@ impl KoanEngine {
                             })
                             .collect(),
                         output: engine.state.renderer().map(|o| RendererOutput {
+                            problem: o.trouble(),
                             udn: o.udn,
                             name: o.name,
                             volume: o.volume,
-                            problem: o.problem,
                         }),
                     });
 

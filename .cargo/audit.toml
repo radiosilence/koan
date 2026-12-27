@@ -19,4 +19,9 @@ ignore = [
     # 1.x and so carries 1.0.10's roots. tungstenite 0.30, its own latest
     # release, requires ^0.26. Drop this when tungstenite moves to 1.x.
     "RUSTSEC-2026-0381",
+    # zbus, a message with an unknown header field ends the connection to D-Bus.
+    # Local denial of service, and only in the Linux app. Fixed in 6.9.0, which
+    # the lockfile holds; the version flagged is 5.19.0, the last 5.x, held by
+    # accesskit_unix and atspi. Drop this when they move to zbus 6.9.
+    "RUSTSEC-2026-0724",
 ]

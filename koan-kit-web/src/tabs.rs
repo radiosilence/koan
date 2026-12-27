@@ -162,6 +162,14 @@ impl<'a> Tab<'a> {
         self
     }
 
+    /// Its words cut short with an ellipsis past 18em, for words somebody typed, such as a search: one long tab does not
+    /// take the row from the rest. The whole of them stays in the page for a screen reader; give the tab a `title` for a
+    /// pointer.
+    pub fn truncates(mut self) -> Self {
+        self.attrs.add_class("truncates");
+        self
+    }
+
     fn tone_class(&self) -> String {
         self.tone
             .map_or_default(|tone| format!(" {}", tone.class()))
@@ -220,6 +228,14 @@ mod tests {
         assert!(html.contains("@get(el.getAttribute('href')"), "{html}");
         assert!(html.contains("<small>12</small>"), "{html}");
         assert!(html.contains("data-url=\"/search/2/close\""), "{html}");
+    }
+
+    #[test]
+    fn a_tab_of_long_words_is_cut_short() {
+        let html = Tab::new("Burial", "/search/1").truncates().flat();
+        assert!(html.starts_with("<span class=\"tab truncates\">"), "{html}");
+        let css = include_str!("../kit.css");
+        assert!(css.contains(".tab.truncates > a {"), "it has a rule");
     }
 
     #[test]

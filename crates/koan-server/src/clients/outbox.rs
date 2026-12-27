@@ -6,7 +6,7 @@ use koan_core::db::queries::link;
 use koan_core::remote::acks::Envelope;
 use koan_core::remote::link::LinkCommand;
 
-pub use link::{Absent, PushTarget, TvPairing};
+pub use link::{Absent, PushTarget, ShownActivity, TvPairing};
 
 /// Dropped undelivered after this long: a device away a month re-syncs
 /// on its own when opened. A device unseen this long is forgotten with
@@ -198,6 +198,30 @@ pub fn drop_grant(g: &super::Grant) {
 pub fn save_push(username: &str, device: &str, handle: &str) {
     with("keep a push handle", |c| {
         link::save_push(c, username, device, handle, now())
+    });
+}
+
+/// The Live Activities kept for phones, or `None` when they cannot be read.
+pub fn activities() -> Option<Vec<ShownActivity>> {
+    with("read Live Activities", link::activities)
+}
+
+/// Whether `shown` was kept.
+pub fn save_activity(shown: &ShownActivity) -> bool {
+    with("keep a Live Activity", |c| link::save_activity(c, shown)).unwrap_or(false)
+}
+
+/// Forget the activity `device` shows, or only the one reached by `handle`.
+pub fn forget_activity(username: &str, device: &str, handle: Option<&str>) {
+    with("forget a Live Activity", |c| {
+        link::forget_activity(c, username, device, handle)
+    });
+}
+
+/// Forget the activities of every device of `username`'s.
+pub fn forget_activities(username: &str) {
+    with("forget an account's Live Activities", |c| {
+        link::forget_activities(c, username)
     });
 }
 

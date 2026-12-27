@@ -496,7 +496,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         && let Some(picker) = app.device_selector.as_mut()
     {
         app.layout.selector_area = picker.rect(area);
-        let problem = app.state.renderer().and_then(|r| r.problem);
+        let problem = app.state.renderer().and_then(|r| r.trouble());
         picker.render(area, frame.buffer_mut(), &app.theme, problem.as_deref());
     }
 
