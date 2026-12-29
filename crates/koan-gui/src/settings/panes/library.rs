@@ -309,6 +309,7 @@ pub(crate) fn choose_folders(
         files: false,
         directories: true,
         multiple: true,
+        starting_directory: None,
         prompt: Some("Add".into()),
     });
     cx.spawn(async move |cx| {
