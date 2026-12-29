@@ -710,11 +710,11 @@ impl Render for Sidebar {
             .flex_col()
             .children(self.search.as_ref().map(|(field, _)| field.clone()))
             .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .child(ScrollArea::new("sidebar-rows", body).follow(&self.spot)),
+                div().relative().flex_1().min_h_0().child(
+                    ScrollArea::new("sidebar-rows", body)
+                        .follow(&self.spot)
+                        .scrolls_under_drag(),
+                ),
             )
             // A touch window has no menu bar to find Settings in.
             .when(p.look.touch, |d| {

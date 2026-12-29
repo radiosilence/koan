@@ -76,7 +76,6 @@ impl RenderOnce for Cover {
             .flex_none()
             .overflow_hidden()
             .bg(look.palette.surface.hsla());
-        let side = self.size.width.min(self.size.height);
         // Whether this cover showed loading, and when its picture came: the
         // picture fades in over the spinner once, and stands still after.
         let arrived = self
@@ -113,7 +112,7 @@ impl RenderOnce for Cover {
                                 div()
                                     .absolute()
                                     .inset_0()
-                                    .child(Placeholder::new(side).loading(true)),
+                                    .child(Placeholder::sized(self.size).loading(true)),
                             )
                             .child(div().absolute().inset_0().child(arriving(image, &arrival)))
                     }
@@ -132,9 +131,9 @@ impl RenderOnce for Cover {
                         landing.arrival = None;
                     });
                 }
-                ground.child(Placeholder::new(side).loading(true))
+                ground.child(Placeholder::sized(self.size).loading(true))
             }
-            CoverArt::Missing => ground.child(Placeholder::new(side)),
+            CoverArt::Missing => ground.child(Placeholder::sized(self.size)),
         }
     }
 }

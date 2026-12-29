@@ -1,0 +1,1 @@
+- **A page flung back to its top that still counted as scrolled.** Tapping the status bar or the current tab then played the arrival animation on a page that did not move. A list whose page was pulled down and pushed back hears the finger lift again, so the covers it loads are those where it will stop. (#2692)

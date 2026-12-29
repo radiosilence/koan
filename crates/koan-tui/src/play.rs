@@ -343,20 +343,29 @@ fn import_dropped(app: &mut app::App, text: String, callbacks: &TuiCallbacks) {
         .ok();
 }
 
+/// Whose player the TUI drives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drives {
+    /// This device's, keeping the saved session (`session()`) unless another
+    /// terminal does.
+    ThisDevice { session: Option<&'static str> },
+    /// A server's, through `remote_bridge`: it plays there, from its own
+    /// files, so no session or download is kept here.
+    Server,
+}
+
 /// Run the Ratatui TUI event loop.
 ///
 /// Called by koan-cli after spawning the player and setting up initial
 /// playback. "loading" shows until `loading` disconnects: its sender is held
-/// by the thread reading what is to play into the queue. `session` is the
-/// saved session this player keeps (`session()`), `None` for one that keeps
-/// none, such as a remote control's.
+/// by the thread reading what is to play into the queue.
 pub fn run_tui(
     state: Arc<SharedPlayerState>,
     viz_snapshot: Arc<koan_core::audio::viz::VizSnapshot>,
     tx: crossbeam_channel::Sender<PlayerCommand>,
     start_in_library: bool,
     loading: Option<crossbeam_channel::Receiver<()>>,
-    session: Option<&'static str>,
+    drives: Drives,
     callbacks: TuiCallbacks,
 ) -> std::io::Result<()> {
     use crossterm::{
@@ -426,6 +435,7 @@ pub fn run_tui(
     }
     let _unhook = Unhook;
     let mut app = app::App::new(state, viz_snapshot, tx, target_fps);
+    app.drives = drives;
     // Before anything reads the keyboard: the terminal answers on stdin.
     app.art.gfx = crate::cover_art::Gfx::detect(cfg.playback.art_graphics);
     drop(cfg);
@@ -445,6 +455,10 @@ pub fn run_tui(
     );
     let mut now_playing = NowPlaying::default();
     // This player's session, whichever device the pages show.
+    let session = match drives {
+        Drives::ThisDevice { session } => session,
+        Drives::Server => None,
+    };
     let mut autosave = Autosave::start(app.view.local.clone(), session);
 
     let flush_deletes = |app: &mut app::App| {

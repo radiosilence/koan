@@ -1,0 +1,1 @@
+- **Playlists out of sight in the sidebar can be dropped on.** Tracks, albums or a playlist held at the top or foot of the sidebar scroll it. (#2569)
