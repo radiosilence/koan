@@ -15,4 +15,4 @@ jobs:
       actions: read
       contents: read
       issues: write
-    uses: radiosilence/blit-workflows/.github/workflows/main-red.yml@d0891dfcdc398f192e2679f781f1ded6497bfbec
+    uses: radiosilence/blit-workflows/.github/workflows/main-red.yml@7d40496f2c81fec95b8ed714b50e75dc0737ded9 # main
