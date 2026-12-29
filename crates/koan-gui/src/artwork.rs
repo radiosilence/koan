@@ -147,6 +147,14 @@ fn open(what: What, title: SharedString, window: &mut Window, cx: &mut App) {
 }
 
 fn hide(window: &mut Window, cx: &mut App) {
+    if let Some(before) = close(cx) {
+        window.focus(&before, cx);
+    }
+}
+
+/// Closes the viewer, and lets go of what it showed. Returns what held the
+/// keyboard before it.
+pub fn close(cx: &mut App) -> Option<FocusHandle> {
     let before = artwork(cx).update(cx, |a, cx| {
         a.showing.take()?;
         a.swipe = None;
@@ -155,10 +163,8 @@ fn hide(window: &mut Window, cx: &mut App) {
         cx.notify();
         a.before.take()
     });
-    if let Some(before) = before {
-        window.focus(&before, cx);
-    }
     let_go(cx);
+    before
 }
 
 /// What the viewer showed is no longer kept for it.
@@ -574,6 +580,19 @@ mod tests {
         land(cx);
         assert_eq!(at(cx), Some(0), "to the right is back");
         assert!(cx.update(|_, cx| !artwork(cx).read(cx).moves()), "at rest");
+    }
+
+    #[koan_kit::app::test::test]
+    fn a_viewer_closed_with_its_window_keeps_no_pictures(cx: &mut TestAppContext) {
+        let cx = &mut opened(cx);
+        let shows = |cx: &mut App| {
+            let viewer = artwork(cx).entity_id();
+            pictures::shown_by(viewer, cx)
+        };
+        assert!(cx.update(|_, cx| shows(cx)));
+        cx.update(|_, cx| close(cx));
+        assert!(!cx.update(|_, cx| shows(cx)));
+        assert_eq!(at(cx), None);
     }
 
     /// A second swipe before the first has landed goes on from where that was

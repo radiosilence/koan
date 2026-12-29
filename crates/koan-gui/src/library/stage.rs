@@ -68,7 +68,11 @@ impl LibraryStage {
         ));
         // Gone with its window (closed, the app kept running): no record's
         // page shows, and the windows left follow the playing record.
-        subscriptions.push(cx.on_release(|_, cx| crate::root::ShownRecord::show(None, cx)));
+        // The viewer over it goes too, with what it held.
+        subscriptions.push(cx.on_release(|_, cx| {
+            crate::root::ShownRecord::show(None, cx);
+            crate::artwork::close(cx);
+        }));
         show_record(lib.nav.read(cx).current(cx), cx);
         Self {
             lib,
@@ -164,6 +168,7 @@ impl LibraryStage {
     /// The swipe let go short of going back: the page under it goes.
     pub fn drop_under(&mut self) {
         self.under = None;
+        self.letting_go = None;
     }
 
     fn page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyView> {
@@ -173,6 +178,7 @@ impl LibraryStage {
         {
             return Some(made.view.clone());
         }
+        self.letting_go = None;
         let made = match self.under.take() {
             Some(made) if made.page == current => made,
             _ => self.make(current, window, cx)?,

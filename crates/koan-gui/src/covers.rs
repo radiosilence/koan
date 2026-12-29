@@ -4,19 +4,20 @@
 //! Keyed by album rather than track: every row of a record shares one image.
 //! A view that draws sleeves observes `Covers` and is redrawn as they land.
 //! Each is decoded to the renderer's pixel format on the background executor,
-//! so drawing one is a texture upload and never a decode on the main thread.
+//! so drawing one is a texture upload and never a decode on the main thread. It
+//! is a still, no larger than was asked for, whatever a server sends.
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use koan_kit::app::image::{Image, ImageFormat, RenderImage};
+use koan_kit::app::image::RenderImage;
 use koan_kit::app::*;
 
 use crate::components::CoverArt;
 use crate::engine::engine;
-use crate::pictures::bytes;
+use crate::pictures::{bytes, decode};
 
 enum Held {
     /// Asked for and waiting its turn, or being fetched.
@@ -53,14 +54,12 @@ pub struct Covers {
     /// Newest first: what is on screen now goes before what scrolled past.
     waiting: VecDeque<(i64, u32)>,
     running: usize,
-    /// What the decoded sleeves hold.
-    bytes: usize,
-    /// The sleeve the viewer shows.
+    /// The sleeve the viewer shows. As large as the window, it would push out
+    /// every row's, so it does not count against `KEPT_BYTES`.
     viewed: Option<(i64, u32)>,
-    /// That one and any it showed a moment ago. As large as the window, one
-    /// would push out every row's, so they are counted apart and go when the
-    /// viewer is done with them.
-    apart: HashSet<(i64, u32)>,
+    /// Those it showed a moment ago, which do not count either, each with what
+    /// lets it go once no frame can be drawing it.
+    leaving: HashMap<(i64, u32), Task<()>>,
     tick: Cell<u64>,
     /// Moves when every sleeve is dropped, so a fetch begun before lands
     /// nowhere.
@@ -121,7 +120,7 @@ impl Covers {
         covers.update(cx, |covers, cx| {
             covers.generation += 1;
             covers.waiting.clear();
-            covers.bytes = 0;
+            covers.leaving.clear();
             for (_, held) in covers.held.drain() {
                 if let Held::Ready(image, _) = held {
                     cx.drop_image(image, None);
@@ -149,6 +148,7 @@ impl Covers {
                 *covers.forgotten.entry(*album).or_default() += 1;
             }
             covers.waiting.retain(|key| !albums.contains(&key.0));
+            covers.leaving.retain(|key, _| !albums.contains(&key.0));
             for key in keys {
                 // Every state goes, a fetch's `Loading` included, so the next
                 // draw asks again under the new epoch.
@@ -161,14 +161,12 @@ impl Covers {
     /// Forgets `key`, its texture with it.
     fn drop_held(&mut self, key: (i64, u32), cx: &mut Context<Self>) {
         if let Some(Held::Ready(image, _)) = self.held.remove(&key) {
-            self.bytes -= bytes(&image);
             cx.drop_image(image, None);
         }
     }
 
     /// Keeps a sleeve that has been decoded.
     fn land(&mut self, key: (i64, u32), image: Arc<RenderImage>, cx: &mut Context<Self>) {
-        self.bytes += bytes(&image);
         let tick = self.tick.get() + 1;
         self.tick.set(tick);
         self.held.insert(key, Held::Ready(image, Cell::new(tick)));
@@ -176,34 +174,33 @@ impl Covers {
     }
 
     /// Drops the sleeves drawn longest ago while they hold more than
-    /// `KEPT_BYTES`.
+    /// `KEPT_BYTES`. Neither counted nor dropped are the viewer's, and one held
+    /// elsewhere too: by a view showing it, which may not draw again for a
+    /// while.
     fn evict(&mut self, cx: &mut Context<Self>) {
-        let apart: usize = self
-            .apart
+        let mut loose: Vec<(u64, (i64, u32), usize)> = self
+            .held
             .iter()
-            .map(|key| match self.held.get(key) {
-                Some(Held::Ready(image, _)) => bytes(image),
-                _ => 0,
+            .filter(|(key, _)| self.viewed != Some(**key) && !self.leaving.contains_key(*key))
+            .filter_map(|(key, held)| match held {
+                Held::Ready(image, drawn) if Arc::strong_count(image) == 1 => {
+                    Some((drawn.get(), *key, bytes(image)))
+                }
+                _ => None,
             })
-            .sum();
-        while self.bytes - apart > KEPT_BYTES {
-            let oldest = self
-                .held
-                .iter()
-                .filter(|(key, _)| !self.apart.contains(*key))
-                .filter_map(|(key, held)| match held {
-                    // Held elsewhere too: a cached view showing it, which may
-                    // not draw again for a while. Kept until it lets go.
-                    Held::Ready(image, _) if Arc::strong_count(image) > 1 => None,
-                    Held::Ready(_, drawn) => Some((drawn.get(), *key)),
-                    _ => None,
-                })
-                .min();
+            .collect();
+        let mut kept: usize = loose.iter().map(|(_, _, size)| size).sum();
+        if kept <= KEPT_BYTES {
+            return;
+        }
+        loose.sort_unstable();
+        for (drawn, key, size) in loose {
             // The newest is what was just asked for.
-            let Some((_, key)) = oldest.filter(|(drawn, _)| *drawn != self.tick.get()) else {
+            if kept <= KEPT_BYTES || drawn == self.tick.get() {
                 return;
-            };
+            }
             self.drop_held(key, cx);
+            kept -= size;
         }
     }
 
@@ -213,29 +210,31 @@ impl Covers {
         if self.viewed == key {
             return;
         }
-        self.apart.extend(key);
+        if let Some(key) = &key {
+            self.leaving.remove(key);
+        }
         let Some(before) = std::mem::replace(&mut self.viewed, key) else {
             return;
         };
-        cx.spawn(async move |this, cx| {
+        let goes = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(LET_GO_AFTER).await;
-            this.update(cx, |covers, cx| {
-                if covers.viewed == Some(before) || !covers.apart.remove(&before) {
-                    return;
-                }
-                let shared = matches!(
-                    covers.held.get(&before),
-                    Some(Held::Ready(image, _)) if Arc::strong_count(image) > 1
-                );
-                // One still on its way lands nowhere.
-                if !shared {
-                    covers.waiting.retain(|key| *key != before);
-                    covers.drop_held(before, cx);
-                }
-            })
-            .ok();
-        })
-        .detach();
+            this.update(cx, |covers, cx| covers.let_go(before, cx)).ok();
+        });
+        self.leaving.insert(before, goes);
+    }
+
+    /// The viewer is done with `key`. One still on its way lands nowhere.
+    fn let_go(&mut self, key: (i64, u32), cx: &mut Context<Self>) {
+        self.leaving.remove(&key);
+        match self.held.get(&key) {
+            // Whoever else shows it keeps it. After them it is the first to go,
+            // before any row's.
+            Some(Held::Ready(image, drawn)) if Arc::strong_count(image) > 1 => drawn.set(0),
+            _ => {
+                self.waiting.retain(|waiting| *waiting != key);
+                self.drop_held(key, cx);
+            }
+        }
     }
 
     /// Starts the newest waiting fetches while there is room.
@@ -246,7 +245,6 @@ impl Covers {
             };
             self.running += 1;
             let fetch = engine(cx).album_cover_art(album_id, Some(size));
-            let renderer = cx.svg_renderer();
             let background = cx.background_executor().clone();
             let generation = self.generation;
             let forgotten = self.forgotten.get(&album_id).copied();
@@ -261,11 +259,10 @@ impl Covers {
                                 return Held::Failed(Instant::now());
                             }
                         };
-                        match Image::from_bytes(format(&art.mime), art.data).to_image_data(renderer)
-                        {
-                            Ok(image) => Held::Ready(image, Cell::new(0)),
-                            Err(e) => {
-                                log::debug!("cover for album {album_id}: {e}");
+                        match decode(&art.data, size) {
+                            Some(image) => Held::Ready(Arc::new(image), Cell::new(0)),
+                            None => {
+                                log::debug!("cover for album {album_id} would not decode");
                                 Held::Missing
                             }
                         }
@@ -308,16 +305,6 @@ impl Covers {
             })
             .detach();
         }
-    }
-}
-
-fn format(mime: &str) -> ImageFormat {
-    match mime {
-        "image/png" => ImageFormat::PNG,
-        "image/gif" => ImageFormat::GIF,
-        "image/webp" => ImageFormat::WEBP,
-        "image/bmp" => ImageFormat::BMP,
-        _ => ImageFormat::JPEG,
     }
 }
 
@@ -389,6 +376,16 @@ mod tests {
         });
     }
 
+    fn view(covers: &Entity<Covers>, key: Option<(i64, u32)>, cx: &mut TestAppContext) {
+        covers.update(cx, |covers, cx| covers.view(key, cx));
+        cx.run_until_parked();
+    }
+
+    fn wait(by: Duration, cx: &mut TestAppContext) {
+        cx.advance_clock(by);
+        cx.run_until_parked();
+    }
+
     fn albums(covers: &Entity<Covers>, cx: &mut TestAppContext) -> Vec<i64> {
         let mut held: Vec<i64> =
             covers.read_with(cx, |covers, _| covers.held.keys().map(|k| k.0).collect());
@@ -408,7 +405,6 @@ mod tests {
         cx.update(|cx| Covers::get(&covers, 1, 1024, cx));
         land(&covers, 9, 1024, cx);
         assert_eq!(albums(&covers, cx), [1, 3, 4, 5, 6, 7, 8, 9]);
-        assert_eq!(covers.read_with(cx, |c, _| c.bytes), KEPT_BYTES);
     }
 
     #[koan_kit::app::test::test]
@@ -418,27 +414,74 @@ mod tests {
             land(&covers, album, 1024, cx);
         }
         // Larger than all that is kept.
-        covers.update(cx, |covers, cx| covers.view(Some((9, 3072)), cx));
+        view(&covers, Some((9, 3072)), cx);
         land(&covers, 9, 3072, cx);
         assert_eq!(albums(&covers, cx).len(), 9);
         cx.update(viewer_closed);
         cx.run_until_parked();
         land(&covers, 10, 16, cx);
         assert_eq!(albums(&covers, cx), [2, 3, 4, 5, 6, 7, 8, 9, 10]);
-        cx.advance_clock(LET_GO_AFTER);
-        cx.run_until_parked();
+        wait(LET_GO_AFTER, cx);
         assert_eq!(albums(&covers, cx), [2, 3, 4, 5, 6, 7, 8, 10]);
     }
 
     #[koan_kit::app::test::test]
     fn a_cover_opened_again_at_once_stays(cx: &mut TestAppContext) {
         let covers = installed(cx);
-        covers.update(cx, |covers, cx| covers.view(Some((9, 1024)), cx));
+        view(&covers, Some((9, 1024)), cx);
         land(&covers, 9, 1024, cx);
-        cx.update(viewer_closed);
-        covers.update(cx, |covers, cx| covers.view(Some((9, 1024)), cx));
-        cx.advance_clock(LET_GO_AFTER);
-        cx.run_until_parked();
+        view(&covers, None, cx);
+        view(&covers, Some((9, 1024)), cx);
+        wait(LET_GO_AFTER, cx);
         assert_eq!(albums(&covers, cx), [9]);
+    }
+
+    /// Each close has the whole of its time, however soon it follows another.
+    #[koan_kit::app::test::test]
+    fn a_cover_opened_and_closed_again_goes_after_the_last(cx: &mut TestAppContext) {
+        let covers = installed(cx);
+        view(&covers, Some((9, 1024)), cx);
+        land(&covers, 9, 1024, cx);
+        view(&covers, None, cx);
+        wait(LET_GO_AFTER / 2, cx);
+        view(&covers, Some((9, 1024)), cx);
+        wait(LET_GO_AFTER / 4, cx);
+        view(&covers, None, cx);
+        wait(LET_GO_AFTER / 2, cx);
+        assert_eq!(albums(&covers, cx), [9], "the first close is past");
+        wait(LET_GO_AFTER / 2, cx);
+        assert!(albums(&covers, cx).is_empty());
+    }
+
+    #[koan_kit::app::test::test]
+    fn a_purge_leaves_nothing_to_drop_what_lands_after(cx: &mut TestAppContext) {
+        let covers = installed(cx);
+        view(&covers, Some((9, 1024)), cx);
+        land(&covers, 9, 1024, cx);
+        view(&covers, None, cx);
+        cx.update(Covers::purge);
+        land(&covers, 9, 1024, cx);
+        wait(LET_GO_AFTER, cx);
+        assert_eq!(albums(&covers, cx), [9]);
+    }
+
+    /// What the viewer showed and another view still does.
+    #[koan_kit::app::test::test]
+    fn a_cover_shown_elsewhere_too_costs_the_rows_nothing(cx: &mut TestAppContext) {
+        let covers = installed(cx);
+        for album in 1..=7 {
+            land(&covers, album, 1024, cx);
+        }
+        view(&covers, Some((9, 3072)), cx);
+        land(&covers, 9, 3072, cx);
+        let elsewhere = cx.update(|cx| Covers::get(&covers, 9, 3072, cx));
+        view(&covers, None, cx);
+        wait(LET_GO_AFTER, cx);
+        land(&covers, 10, 16, cx);
+        assert_eq!(albums(&covers, cx), [1, 2, 3, 4, 5, 6, 7, 9, 10]);
+        // Let go of there, it is the first to go.
+        drop(elsewhere);
+        land(&covers, 11, 16, cx);
+        assert_eq!(albums(&covers, cx), [1, 2, 3, 4, 5, 6, 7, 10, 11]);
     }
 }

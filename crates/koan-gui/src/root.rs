@@ -145,6 +145,17 @@ impl ShownRecord {
         Self::photo_found(artist, cx);
     }
 
+    /// A page of `artist` is gone. The picture across it is held for its colours
+    /// no longer, unless another page of theirs is the one showing.
+    pub fn artist_left(artist: i64, cx: &mut App) {
+        let held = cx
+            .try_global::<Self>()
+            .is_some_and(|s| s.page != Some(Shown::Artist(artist)) && s.across(artist).is_some());
+        if held {
+            cx.default_global::<Self>().banner = None;
+        }
+    }
+
     fn across(&self, artist: i64) -> Option<Arc<RenderImage>> {
         let (of, picture) = self.banner.as_ref()?;
         (*of == artist).then(|| picture.clone())
@@ -586,6 +597,23 @@ mod tests {
             now_playing,
             ..Default::default()
         }
+    }
+
+    #[koan_kit::app::test::test]
+    fn a_page_gone_holds_its_picture_no_longer(cx: &mut koan_kit::app::test::TestAppContext) {
+        let pixels = ::image::Frame::new(::image::RgbaImage::new(1, 1));
+        let picture = Arc::new(RenderImage::new(smallvec::smallvec![pixels]));
+        cx.update(|cx| {
+            ShownRecord::show(Some(Shown::Artist(1)), cx);
+            ShownRecord::banner(1, Some(picture.clone()), cx);
+            ShownRecord::artist_left(1, cx);
+            assert_eq!(Arc::strong_count(&picture), 2, "their page still shows");
+            ShownRecord::show(None, cx);
+            ShownRecord::artist_left(2, cx);
+            assert_eq!(Arc::strong_count(&picture), 2, "another artist's went");
+            ShownRecord::artist_left(1, cx);
+            assert_eq!(Arc::strong_count(&picture), 1);
+        });
     }
 
     #[test]

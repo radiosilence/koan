@@ -208,6 +208,7 @@ impl ArtistPage {
                         .update(cx, |nav, _| nav.remember_anchor(page, anchor));
                 }
                 this.lib.covers.update(cx, |c, cx| c.release(id, cx));
+                crate::root::ShownRecord::artist_left(this.artist_id, cx);
                 crate::pictures::release(id, cx);
             }),
         ];

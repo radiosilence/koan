@@ -21,7 +21,8 @@ use crate::theme::Motion;
 
 /// Fetches at once: they are other people's servers.
 const IN_FLIGHT: usize = 4;
-/// What decoded pictures may hold. Past it the one drawn longest ago goes.
+/// What decoded pictures may hold, beside the whole ones on show. Past it the
+/// one drawn longest ago goes.
 const KEPT_BYTES: usize = 160 << 20;
 /// What stays beside the pictures shown, for a page gone back to.
 const RETAIN: usize = 32 << 20;
@@ -29,8 +30,7 @@ const RETAIN: usize = 32 << 20;
 /// last frame that drew them.
 const LET_GO_AFTER: Duration = Duration::from_millis(600);
 /// The longest side a picture is decoded at, whole and in a page's row. One
-/// size each, whatever the window's, so resizing it fetches nothing again;
-/// three whole ones, the most the viewer wants at once, fit `KEPT_BYTES`.
+/// size each, whatever the window's, so resizing it fetches nothing again.
 const WHOLE: u32 = 3072;
 const SMALL: u32 = 1024;
 /// How long until a fetch that failed is tried again.
@@ -59,7 +59,6 @@ pub struct Pictures {
     held: HashMap<Key, Held>,
     waiting: VecDeque<Key>,
     running: usize,
-    bytes: usize,
     tick: Cell<u64>,
     /// What each page, and the viewer, shows.
     shown: HashMap<EntityId, HashSet<Key>>,
@@ -77,6 +76,12 @@ pub fn pictures(cx: &mut App) -> Entity<Pictures> {
     let entity = cx.new(|_| Pictures::default());
     cx.set_global(PicturesHandle(entity.clone()));
     entity
+}
+
+/// Whether `owner` shows any pictures.
+#[cfg(test)]
+pub fn shown_by(owner: EntityId, cx: &mut App) -> bool {
+    pictures(cx).read(cx).shown.contains_key(&owner)
 }
 
 /// Has it that there is nothing at `ids`, so that nothing is fetched.
@@ -129,20 +134,14 @@ pub fn show(
     let small = small.into_iter().map(|id| Key { id, whole: false });
     let whole = whole.into_iter().map(|id| Key { id, whole: true });
     let keys: HashSet<Key> = small.chain(whole).collect();
-    pictures(cx).update(cx, |pictures, cx| {
-        if pictures.shown.get(&owner) != Some(&keys) {
-            pictures.shown.insert(owner, keys);
-            pictures.trim_later(cx);
-        }
-    });
+    pictures(cx).update(cx, |pictures, cx| pictures.shows(owner, keys, cx));
 }
 
 /// `owner` shows no pictures now.
 pub fn release(owner: EntityId, cx: &mut App) {
     pictures(cx).update(cx, |pictures, cx| {
-        if pictures.shown.remove(&owner).is_some() {
-            pictures.trim_later(cx);
-        }
+        pictures.shows(owner, HashSet::new(), cx);
+        pictures.shown.remove(&owner);
     });
 }
 
@@ -228,9 +227,11 @@ impl Pictures {
                     .await;
                 this.update(cx, |this, cx| {
                     this.running -= 1;
-                    let held = match image {
-                        Ok(Some(image)) => this.ready(image, cx),
-                        Ok(None) => Held::Missing,
+                    match image {
+                        Ok(Some(image)) => this.land(key, image, cx),
+                        Ok(None) => {
+                            this.held.insert(key, Held::Missing);
+                        }
                         Err(e) => {
                             log::info!("picture {}: {e}", key.id);
                             // Drawn again once the wait is up, to ask again.
@@ -239,12 +240,9 @@ impl Pictures {
                                 this.update(cx, |_, cx| cx.notify()).ok();
                             })
                             .detach();
-                            Held::Failed(Instant::now())
+                            this.held.insert(key, Held::Failed(Instant::now()));
                         }
-                    };
-                    this.held.insert(key, held);
-                    this.evict(KEPT_BYTES, cx);
-                    this.trim_later(cx);
+                    }
                     this.pump(cx);
                     cx.notify();
                 })
@@ -254,81 +252,123 @@ impl Pictures {
         }
     }
 
-    /// A picture that has landed, counted.
-    fn ready(&mut self, image: RenderImage, cx: &App) -> Held {
-        self.bytes += bytes(&image);
+    /// `owner` shows `keys` now. What it showed and nobody does any more is
+    /// not fetched, if it was still waiting its turn.
+    fn shows(&mut self, owner: EntityId, keys: HashSet<Key>, cx: &mut Context<Self>) {
+        if self.shown.get(&owner) == Some(&keys) {
+            return;
+        }
+        let before = self.shown.insert(owner, keys).unwrap_or_default();
+        let gone: HashSet<Key> = before
+            .into_iter()
+            .filter(|key| !self.is_shown(key))
+            .collect();
+        self.waiting.retain(|key| {
+            !gone.contains(key) || {
+                self.held.remove(key);
+                false
+            }
+        });
+        self.trim_later(cx);
+    }
+
+    /// Keeps a picture that has been decoded.
+    fn land(&mut self, key: Key, image: RenderImage, cx: &mut Context<Self>) {
         self.tick.set(self.tick.get() + 1);
         let tick = Cell::new(self.tick.get());
-        Held::Ready(Arc::new(image), cx.background_executor().now(), tick)
+        let now = cx.background_executor().now();
+        self.held
+            .insert(key, Held::Ready(Arc::new(image), now, tick));
+        self.evict(KEPT_BYTES, cx);
+        // One already coming is not put off by each that lands.
+        if self.trimming.is_none() {
+            self.trim_later(cx);
+        }
     }
 
     fn is_shown(&self, key: &Key) -> bool {
         self.shown.values().any(|keys| keys.contains(key))
     }
 
-    /// What the pictures shown hold, and `RETAIN` beyond it.
-    fn budget(&self) -> usize {
-        let shown = self.held.iter().filter(|(key, _)| self.is_shown(key));
-        let shown: usize = shown
-            .map(|(_, held)| match held {
-                Held::Ready(image, ..) => bytes(image),
-                _ => 0,
+    /// The pictures that count against what may be kept, and can go. A whole
+    /// one on show is neither: dropped, it would be fetched again at once and
+    /// push out the next. Nor is one held elsewhere too, which is on screen.
+    fn loose(&self) -> Vec<Loose> {
+        self.held
+            .iter()
+            .filter_map(|(key, held)| {
+                let Held::Ready(image, _, drawn) = held else {
+                    return None;
+                };
+                let shown = self.is_shown(key);
+                let loose = !(shown && key.whole) && Arc::strong_count(image) == 1;
+                loose.then(|| Loose {
+                    key: *key,
+                    shown,
+                    drawn: drawn.get(),
+                    bytes: bytes(image),
+                })
             })
-            .sum();
-        (shown + RETAIN).min(KEPT_BYTES)
+            .collect()
     }
 
-    /// Lets go of what is over the budget, once nothing can be drawing it.
+    /// Lets go of all but what is shown and `RETAIN` beyond it, once nothing
+    /// can be drawing what goes.
     fn trim_later(&mut self, cx: &mut Context<Self>) {
-        if self.bytes <= self.budget() {
+        if self.loose().iter().all(|one| one.shown) {
             return;
         }
         self.trimming = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(LET_GO_AFTER).await;
-            this.update(cx, |this, cx| this.evict(this.budget(), cx))
-                .ok();
+            this.update(cx, |this, cx| {
+                this.trimming = None;
+                let loose = this.loose();
+                let shown = loose.iter().filter(|one| one.shown);
+                let shown: usize = shown.map(|one| one.bytes).sum();
+                this.evict((shown + RETAIN).min(KEPT_BYTES), cx);
+            })
+            .ok();
         }));
     }
 
     /// Drops the pictures drawn longest ago while they hold more than `most`,
     /// those shown last.
     fn evict(&mut self, most: usize, cx: &mut Context<Self>) {
-        while self.bytes > most {
-            let oldest = self
-                .held
-                .iter()
-                .filter_map(|(key, held)| match held {
-                    // Held elsewhere too is on screen.
-                    Held::Ready(image, _, drawn) if Arc::strong_count(image) == 1 => {
-                        Some((self.is_shown(key), drawn.get(), *key))
-                    }
-                    _ => None,
-                })
-                .min_by_key(|(shown, drawn, _)| (*shown, *drawn));
+        let mut loose = self.loose();
+        let mut kept: usize = loose.iter().map(|one| one.bytes).sum();
+        loose.sort_unstable_by_key(|one| (one.shown, one.drawn));
+        for one in loose {
             // The newest shown is what was just asked for.
-            let Some((shown, drawn, key)) = oldest else {
-                return;
-            };
-            if shown && drawn == self.tick.get() {
+            if kept <= most || (one.shown && one.drawn == self.tick.get()) {
                 return;
             }
-            if let Some(Held::Ready(image, ..)) = self.held.remove(&key) {
-                self.bytes -= bytes(&image);
+            if let Some(Held::Ready(image, ..)) = self.held.remove(&one.key) {
                 cx.drop_image(image, None);
             }
+            kept -= one.bytes;
         }
     }
 }
 
-/// What a decoded image holds in memory.
+/// A picture that may go.
+struct Loose {
+    key: Key,
+    shown: bool,
+    drawn: u64,
+    bytes: usize,
+}
+
+/// What a decoded image holds in memory, every frame of it.
 pub fn bytes(image: &RenderImage) -> usize {
-    let size = image.size(0);
-    size.width.0.max(0) as usize * size.height.0.max(0) as usize * 4
+    (0..image.frame_count())
+        .map(|frame| image.size(frame))
+        .map(|size| size.width.0.max(0) as usize * size.height.0.max(0) as usize * 4)
+        .sum()
 }
 
 /// The whole picture as BGRA, upright, no longer than `longest` a side and
-/// never enlarged.
-fn decode(data: &[u8], longest: u32) -> Option<RenderImage> {
+/// never enlarged. The first frame of one that moves.
+pub fn decode(data: &[u8], longest: u32) -> Option<RenderImage> {
     let mut decoder = ::image::ImageReader::new(Cursor::new(data))
         .with_guessed_format()
         .ok()?
@@ -379,10 +419,9 @@ mod tests {
         pictures(cx).update(cx, |held, cx| {
             for id in ids {
                 let pixels = ::image::Frame::new(::image::RgbaImage::new(width, height));
-                let ready = held.ready(RenderImage::new(smallvec![pixels]), cx);
-                held.held.insert(Key { id, whole }, ready);
+                let image = RenderImage::new(smallvec![pixels]);
+                held.land(Key { id, whole }, image, cx);
             }
-            held.trim_later(cx);
         });
     }
 
@@ -405,7 +444,6 @@ mod tests {
         assert_eq!(held(false, cx), 20, "all of a page's while it shows");
         cx.update(|cx| release(page, cx));
         assert_eq!(held(false, cx), RETAIN / (1024 * 768 * 4));
-        assert!(cx.update(|cx| pictures(cx).read(cx).bytes) <= RETAIN);
     }
 
     #[koan_kit::app::test::test]
@@ -427,6 +465,56 @@ mod tests {
         cx.update(|cx| release(viewer, cx));
         assert_eq!(held(true, cx), 1);
         assert_eq!(held(false, cx), 8, "the page's stay");
+    }
+
+    /// Dropped, one would be fetched again, and landing push out the next.
+    #[koan_kit::app::test::test]
+    fn whole_pictures_on_show_stay_however_many(cx: &mut TestAppContext) {
+        let page = cx.update(|cx| cx.new(|_| ()).entity_id());
+        let most = (KEPT_BYTES / (3072 * 2048 * 4)) as i64;
+        cx.update(|cx| {
+            show(page, 0..4, 0..most + 2, cx);
+            land(0..most + 2, true, cx);
+            land(0..4, false, cx);
+        });
+        assert_eq!(held(true, cx), most as usize + 2);
+        assert_eq!(held(false, cx), 4);
+    }
+
+    #[koan_kit::app::test::test]
+    fn what_is_no_longer_shown_is_not_fetched(cx: &mut TestAppContext) {
+        let (page, viewer) =
+            cx.update(|cx| (cx.new(|_| ()).entity_id(), cx.new(|_| ()).entity_id()));
+        let waiting = |cx: &mut App| {
+            let waiting = pictures(cx).read(cx).waiting.iter();
+            waiting.map(|key| (key.id, key.whole)).collect::<Vec<_>>()
+        };
+        cx.update(|cx| {
+            // Every lane is taken, so what is asked for waits.
+            pictures(cx).update(cx, |held, _| held.running = IN_FLIGHT);
+            show(page, [1, 2], [], cx);
+            show(viewer, [1], [1], cx);
+            for (id, whole) in [(1, false), (2, false), (1, true)] {
+                assert!(matches!(art(id, whole, cx), CoverArt::Loading));
+            }
+            show(viewer, [2], [2], cx);
+            art(2, true, cx);
+            assert_eq!(waiting(cx), [(1, false), (2, false), (2, true)]);
+            release(viewer, cx);
+            assert_eq!(waiting(cx), [(1, false), (2, false)]);
+            // Shown again, it is asked for again.
+            show(viewer, [2], [2], cx);
+            art(2, true, cx);
+            assert_eq!(waiting(cx), [(1, false), (2, false), (2, true)]);
+        });
+    }
+
+    #[test]
+    fn every_frame_of_an_image_counts() {
+        let frame = || ::image::Frame::new(::image::RgbaImage::new(8, 4));
+        assert_eq!(bytes(&RenderImage::new(smallvec![frame()])), 128);
+        let moving = RenderImage::new(smallvec![frame(), frame(), frame()]);
+        assert_eq!(bytes(&moving), 384);
     }
 
     #[test]
