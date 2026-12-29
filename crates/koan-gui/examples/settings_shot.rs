@@ -110,7 +110,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let share = |cx: &mut TestAppContext, on: bool| {
         cx.update(|cx| {
             let model = cx.global::<settings::Settings>().model.clone();
-            model.update(cx, |m, cx| m.edit(cx, |s| s.share_enabled = on));
+            model.update(cx, |m, cx| m.edit(cx, move |s| s.share_enabled = on));
         });
         settle(cx);
     };
