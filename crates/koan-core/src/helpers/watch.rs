@@ -1,13 +1,17 @@
 //! The library watch and auto-sync threads, and the lock that lets one process at a time run them.
 
+use std::collections::HashSet;
+use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
-use notify::{ErrorKind, RecursiveMode, Watcher};
+use notify::{ErrorKind, EventKind, RecursiveMode, Watcher};
+use parking_lot::Mutex;
 
 use crate::config::Config;
 use crate::index::scanner::ScanResult;
-use crate::index::watch::{WatchedRoot, nearest_existing};
+use crate::index::watch::{WatchedRoot, identity, nearest_existing};
 
 use super::*;
 
@@ -67,11 +71,76 @@ pub enum WatchScan<'a> {
 
 /// What wakes the library watch.
 enum Heard {
-    Fs(notify::Result<notify::Event>),
+    /// There is something in [`Unread`], where there was nothing.
+    Fs,
     /// The config was written, and the folder list with it may have changed.
     Settings,
     /// A filesystem was mounted or unmounted somewhere on the machine.
     Mounts,
+}
+
+/// What the watcher has told of since the watch last looked. Nobody looks while
+/// a scan runs or while the app is in the background, so a change is kept once
+/// however often it is told: a file being copied is written thousands of times.
+#[derive(Default)]
+struct Unread {
+    changes: HashSet<(EventKind, PathBuf)>,
+    /// Some were dropped, by the system or here for being too many.
+    lost: bool,
+    /// The first directory there was no room to watch. One is enough, since
+    /// every folder is watched again on account of it.
+    full: Option<notify::Error>,
+}
+
+impl Unread {
+    /// Past this many, scanning the library finds what changed as well.
+    const MOST: usize = 20_000;
+
+    /// Take in what the watcher says. True when there was nothing to look at
+    /// before and there is now.
+    fn hear(&mut self, told: notify::Result<notify::Event>) -> bool {
+        let empty = self.is_empty();
+        match told {
+            Ok(event) => {
+                self.lost |= event.need_rescan();
+                let kind = event.kind;
+                self.changes
+                    .extend(event.paths.into_iter().map(|path| (kind, path)));
+                self.lost |= self.changes.len() > Self::MOST;
+                if self.lost {
+                    self.changes.clear();
+                }
+            }
+            Err(e) if matches!(e.kind, ErrorKind::MaxFilesWatch) => {
+                self.full.get_or_insert(e);
+            }
+            Err(e) => log::warn!("library watch: {e}"),
+        }
+        empty && !self.is_empty()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.changes.is_empty() && !self.lost && self.full.is_none()
+    }
+}
+
+/// In place of a watcher that the system would not make. It refuses each
+/// folder, which is then scanned on a timer.
+struct Unmade;
+
+impl Watcher for Unmade {
+    fn new<F: notify::EventHandler>(_: F, _: notify::Config) -> notify::Result<Self> {
+        Ok(Self)
+    }
+    fn watch(&mut self, _: &Path, _: RecursiveMode) -> notify::Result<()> {
+        Err(notify::Error::generic("there is no watcher"))
+    }
+    fn unwatch(&mut self, _: &Path) -> notify::Result<()> {
+        Ok(())
+    }
+    fn kind() -> notify::WatcherKind {
+        notify::WatcherKind::NullWatcher
+    }
 }
 
 /// The library's filesystem watches and target paths.
@@ -81,11 +150,13 @@ struct Watches {
     roots: Vec<WatchedRoot>,
     /// Existing folders the system cannot watch, usually because they
     /// contain too many directories. Skip retries while the root stays
-    /// in `wanted` to avoid walking the tree on every recheck.
+    /// in `wanted` to avoid walking the tree on every recheck. One on a share
+    /// that has yet to answer is among them, and is another root once it does.
     refused: Vec<WatchedRoot>,
     /// One-level watches on the nearest existing ancestor of each missing
-    /// library folder.
-    followed: Vec<PathBuf>,
+    /// library folder, and which directory that was: a volume may be mounted
+    /// over it, and the watch stays on what is underneath.
+    followed: Vec<(PathBuf, Option<(u64, u64)>)>,
     /// Missing library folders as the kernel spells them. An event on one or
     /// on any of its ancestors triggers a recheck.
     awaited: Vec<PathBuf>,
@@ -104,9 +175,24 @@ impl Watches {
         &mut self,
         watcher: &mut dyn Watcher,
         configured: &[PathBuf],
-        resolve: fn(&Path) -> Option<WatchedRoot>,
+        resolve: fn(&Path) -> io::Result<WatchedRoot>,
     ) -> Vec<PathBuf> {
-        let wanted: Vec<WatchedRoot> = configured.iter().filter_map(|f| resolve(f)).collect();
+        use io::ErrorKind::{NotADirectory, NotFound, PermissionDenied};
+        let current = |folder: &PathBuf| match resolve(folder) {
+            Ok(root) => Some(root),
+            Err(e) if matches!(e.kind(), NotFound | NotADirectory | PermissionDenied) => None,
+            // A share whose server is restarting, say. Nothing tells when it
+            // answers again, so what is known of it stands until then.
+            Err(e) => {
+                let mut known = self.roots.iter().chain(&self.refused);
+                let known = known.find(|root| root.path == *folder).cloned();
+                Some(known.unwrap_or_else(|| {
+                    log::warn!("{} does not answer: {e}", folder.display());
+                    WatchedRoot::unanswered(folder)
+                }))
+            }
+        };
+        let wanted: Vec<WatchedRoot> = configured.iter().filter_map(current).collect();
         self.roots.retain(|root| {
             let keep = wanted.contains(root);
             if !keep {
@@ -118,6 +204,10 @@ impl Watches {
         let mut fresh = Vec::new();
         for root in wanted {
             if self.roots.contains(&root) || self.refused.contains(&root) {
+                continue;
+            }
+            if root.identity.is_none() {
+                self.refused.push(root);
                 continue;
             }
             fresh.push(root.path.clone());
@@ -146,24 +236,26 @@ impl Watches {
                 .roots
                 .iter()
                 .any(|r| existing.starts_with(&r.real) || existing.starts_with(&r.path));
+            let which = identity(&existing).ok();
+            let existing = (existing, which);
             if !inside && !follow.contains(&existing) {
                 follow.push(existing);
             }
         }
-        self.followed.retain(|p| {
-            let keep = follow.contains(p);
+        self.followed.retain(|followed| {
+            let keep = follow.contains(followed);
             if !keep {
-                let_go(watcher, p);
+                let_go(watcher, &followed.0);
             }
             keep
         });
-        for path in follow {
-            if self.followed.contains(&path) {
+        for directory in follow {
+            if self.followed.contains(&directory) {
                 continue;
             }
-            match watcher.watch(&path, RecursiveMode::NonRecursive) {
-                Ok(()) => self.followed.push(path),
-                Err(e) => log::debug!("could not follow {}: {e}", path.display()),
+            match watcher.watch(&directory.0, RecursiveMode::NonRecursive) {
+                Ok(()) => self.followed.push(directory),
+                Err(e) => log::debug!("could not follow {}: {e}", directory.0.display()),
             }
         }
         fresh
@@ -191,20 +283,27 @@ impl Watches {
             }
         }
         // On this error notify also drops the new directories it had yet to
-        // watch, in any folder. Watch the other local folders again to pick
-        // those up, even if the one that failed has been removed since.
+        // watch, in any folder, even if the one that failed has been removed
+        // since.
+        missed |= self.roots.iter().any(|root| root.local);
+        self.renew(watcher);
+        missed
+    }
+
+    /// Watch the local folders again, for the directories in them that notify
+    /// never heard were made. It keeps the watches it has. A folder on a share
+    /// is scanned on a timer in any case.
+    fn renew(&mut self, watcher: &mut dyn Watcher) {
         for root in std::mem::take(&mut self.roots) {
             if !root.local {
                 self.roots.push(root);
                 continue;
             }
-            missed = true;
             match watcher.watch(&root.path, RecursiveMode::Recursive) {
                 Ok(()) => self.roots.push(root),
                 Err(e) => self.refuse(watcher, root, &e),
             }
         }
-        missed
     }
 
     /// Scan `root` on a timer instead of watching it.
@@ -266,8 +365,8 @@ fn let_go(watcher: &mut dyn Watcher, path: &Path) {
 /// rescanned. A folder on a network share is rescanned every quarter of an hour
 /// as well, since a file another machine writes there raises no event on this
 /// one; the list is read before that too, so that a share removed elsewhere is
-/// not indexed again. Only network shares and folders the system cannot
-/// watch need periodic scans.
+/// not indexed again. A share that does not answer keeps the watch it has. Only
+/// network shares and folders the system cannot watch need periodic scans.
 ///
 /// `on_scan` is told when each scan starts, how far it has got and how it
 /// ended, so a UI can show it.
@@ -289,7 +388,7 @@ pub fn spawn_library_watch_with(
     db_path: PathBuf,
     on_scan: impl Fn(WatchScan) + Send + Sync + 'static,
     rescan: Duration,
-    resolve: fn(&Path) -> Option<WatchedRoot>,
+    resolve: fn(&Path) -> io::Result<WatchedRoot>,
 ) -> Option<std::thread::JoinHandle<()>> {
     use std::cell::{Cell, RefCell};
     use std::collections::BTreeSet;
@@ -399,28 +498,39 @@ pub fn spawn_library_watch_with(
                 let tx = tx.clone();
                 on_mount_change(move || tx.send(Heard::Mounts).is_ok());
             }
-            let Ok(mut watcher) = watcher(move |event| {
-                let _ = tx.send(Heard::Fs(event));
-            }) else {
-                log::warn!("could not watch the library folders");
-                return;
+            let unread = Arc::new(Mutex::new(Unread::default()));
+            let telling = unread.clone();
+            let mut watcher: Box<dyn Watcher> = match watcher(move |told| {
+                if telling.lock().hear(told) {
+                    let _ = tx.send(Heard::Fs);
+                }
+            }) {
+                Ok(watcher) => Box::new(watcher),
+                Err(e) => {
+                    log::warn!(
+                        "could not make a watcher for the library folders: {e}. On Linux, \
+                         fs.inotify.max_user_instances limits how many this user may have"
+                    );
+                    Box::new(Unmade)
+                }
             };
+            let watcher = &mut *watcher;
 
             let mut watches = Watches::default();
             // After the first frame and the first track, not competing with them.
             std::thread::sleep(Duration::from_secs(3));
-            let mut listed = folders();
-            watches.rewatch(&mut watcher, &listed, resolve);
+            watches.rewatch(watcher, &folders(), resolve);
             scan("start-up", None, None);
 
             let mut dirs = BTreeSet::new();
             let mut everything = false;
+            let mut lost = false;
             let mut recheck = false;
             let mut settle_at: Option<Instant> = None;
             let mut rescan_at = Instant::now() + rescan;
             loop {
-                // Changes heard meanwhile wait in the channel; a rescan that
-                // fell due runs as soon as this returns.
+                // Changes heard meanwhile wait in `unread`; a rescan that fell
+                // due runs as soon as this returns.
                 crate::quiet::wait_until_awake();
                 // Leave the rescan timer idle until a folder needs it,
                 // then give that folder a full interval.
@@ -437,13 +547,11 @@ pub fn spawn_library_watch_with(
                 };
                 match heard {
                     Ok(Heard::Settings | Heard::Mounts) => recheck = true,
-                    Ok(Heard::Fs(Ok(event))) if event.need_rescan() => {
-                        everything = true;
-                        settle_at = Some(Instant::now() + SETTLE);
-                    }
-                    Ok(Heard::Fs(Ok(event))) => {
-                        let mut changed = false;
-                        for path in &event.paths {
+                    Ok(Heard::Fs) => {
+                        let read = std::mem::take(&mut *unread.lock());
+                        let mut changed = read.lost;
+                        lost |= read.lost;
+                        for (kind, path) in &read.changes {
                             // The folder itself coming or going: unmounted, or
                             // renamed away. Its identity says which. Or a
                             // path awaited, or a directory on the way to one,
@@ -455,37 +563,35 @@ pub fn spawn_library_watch_with(
                                 || watches.awaited.iter().any(|a| a.starts_with(path))
                             {
                                 recheck = true;
-                            } else if let Some(dir) = scan_target(&event.kind, path, &watches.roots)
-                            {
+                            } else if let Some(dir) = scan_target(kind, path, &watches.roots) {
                                 dirs.insert(dir);
                                 changed = true;
                             }
+                        }
+                        if let Some(e) = &read.full
+                            && watches.give_up(watcher, e)
+                        {
+                            everything = true;
+                            changed = true;
                         }
                         if changed {
                             settle_at = Some(Instant::now() + SETTLE);
                         }
                     }
-                    Ok(Heard::Fs(Err(e))) if matches!(e.kind, ErrorKind::MaxFilesWatch) => {
-                        if watches.give_up(&mut watcher, &e) {
-                            everything = true;
-                            settle_at = Some(Instant::now() + SETTLE);
-                        }
-                    }
-                    Ok(Heard::Fs(Err(e))) => log::warn!("library watch: {e}"),
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
                 }
 
                 let now = Instant::now();
                 let mut periodic = rescan_due.is_some_and(|at| now >= at);
-                // Nothing tells of a list that another process changed. While it
-                // is the same, the folders are not looked at: a share that does
-                // not answer just now would be given up.
-                recheck |= periodic && folders() != listed;
+                let settled = settle_at.is_some_and(|at| now >= at);
+                // Nothing tells of a list that another process changed, nor of
+                // a share that answers again. What was lost may have been a
+                // folder's coming or going.
+                recheck |= periodic || (settled && lost);
                 let mut fresh = Vec::new();
                 if std::mem::take(&mut recheck) {
-                    listed = folders();
-                    fresh = watches.rewatch(&mut watcher, &listed, resolve);
+                    fresh = watches.rewatch(watcher, &folders(), resolve);
                     if !fresh.is_empty() {
                         scan("new folder", Some(&fresh), None);
                     }
@@ -498,7 +604,16 @@ pub fn spawn_library_watch_with(
                 // Run it now, because kōan can still skip the folders it has
                 // just read.
                 periodic |= rescan_due.is_some_and(|at| Instant::now() >= at);
-                if settle_at.is_some_and(|at| now >= at) {
+                if settled {
+                    // inotify watches each directory by itself, so one whose
+                    // making was lost is not watched. The scan after finds what
+                    // it held before.
+                    if std::mem::take(&mut lost) {
+                        everything = true;
+                        if cfg!(any(target_os = "linux", target_os = "android")) {
+                            watches.renew(watcher);
+                        }
+                    }
                     let changed =
                         scanner::minimal_dirs(std::mem::take(&mut dirs).into_iter().collect());
                     if everything || changed.len() > MAX_DIRS {
@@ -710,6 +825,64 @@ mod watch_lock_tests {
 }
 
 #[cfg(test)]
+mod unread_tests {
+    use super::*;
+    use notify::Event;
+    use notify::event::{CreateKind, DataChange, Flag, ModifyKind};
+
+    const WRITTEN: EventKind = EventKind::Modify(ModifyKind::Data(DataChange::Any));
+
+    fn told(kind: EventKind, path: &str) -> notify::Result<Event> {
+        Ok(Event::new(kind).add_path(path.into()))
+    }
+
+    #[test]
+    fn a_file_written_many_times_is_one_change() {
+        let mut unread = Unread::default();
+        assert!(unread.hear(told(WRITTEN, "/music/01.flac")));
+        for _ in 0..1000 {
+            assert!(!unread.hear(told(WRITTEN, "/music/01.flac")), "told once");
+        }
+        unread.hear(told(EventKind::Create(CreateKind::File), "/music/01.flac"));
+        assert_eq!(unread.changes.len(), 2);
+
+        std::mem::take(&mut unread);
+        assert!(unread.hear(told(WRITTEN, "/music/01.flac")), "news again");
+    }
+
+    #[test]
+    fn more_changes_than_are_worth_telling_apart_are_a_scan_of_everything() {
+        let mut unread = Unread::default();
+        for i in 0..Unread::MOST {
+            unread.hear(told(WRITTEN, &format!("/music/{i}.flac")));
+        }
+        assert!(!unread.lost);
+        assert!(!unread.hear(told(WRITTEN, "/music/one more.flac")));
+        assert!(unread.lost && unread.changes.is_empty());
+        unread.hear(told(WRITTEN, "/music/another.flac"));
+        assert!(unread.changes.is_empty(), "nothing more is kept");
+    }
+
+    #[test]
+    fn what_the_system_dropped_is_a_scan_of_everything() {
+        let mut unread = Unread::default();
+        assert!(unread.hear(Ok(Event::new(EventKind::Other).set_flag(Flag::Rescan))));
+        assert!(unread.lost);
+    }
+
+    #[test]
+    fn the_first_directory_there_was_no_room_for_is_kept() {
+        let full =
+            |path: &str| Err(notify::Error::new(ErrorKind::MaxFilesWatch).add_path(path.into()));
+        let mut unread = Unread::default();
+        assert!(unread.hear(full("/music/a")));
+        assert!(!unread.hear(full("/music/b")));
+        assert_eq!(unread.full.unwrap().paths, [Path::new("/music/a")]);
+        assert!(!Unread::default().hear(Err(notify::Error::generic("no such directory"))));
+    }
+}
+
+#[cfg(test)]
 mod watches_tests {
     use super::*;
 
@@ -828,6 +1001,7 @@ mod watches_tests {
         );
         assert_eq!(system.tries, 3, "not tried again");
     }
+
     /// Settings can remove a folder before its error is read.
     #[test]
     fn an_error_from_a_removed_folder_still_renews_the_others() {
@@ -875,5 +1049,91 @@ mod watches_tests {
         let unheard: Vec<_> = watches.unheard().map(|r| &r.path).collect();
         assert_eq!(unheard, [&music, &other]);
         assert!(system.watched.is_empty(), "nothing left half watched");
+    }
+
+    #[test]
+    fn every_folder_is_scanned_on_a_timer_without_a_watcher() {
+        let dir = tempfile::tempdir().unwrap();
+        let folders = [dir.path().to_owned()];
+        let mut watches = Watches::default();
+        let fresh = watches.rewatch(&mut Unmade, &folders, WatchedRoot::resolve);
+        assert_eq!(fresh, folders);
+        let unheard: Vec<_> = watches.unheard().map(|r| &r.path).collect();
+        assert_eq!(unheard, [dir.path()]);
+    }
+
+    /// Nothing tells when a share answers again, so its watch and the timer
+    /// that it is scanned on have to outlast the silence.
+    #[test]
+    fn a_share_that_does_not_answer_keeps_what_it_has() {
+        fn silent(_: &Path) -> io::Result<WatchedRoot> {
+            Err(io::ErrorKind::TimedOut.into())
+        }
+        fn answering(path: &Path) -> io::Result<WatchedRoot> {
+            Ok(WatchedRoot {
+                local: false,
+                ..WatchedRoot::resolve(path)?
+            })
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let folders = [dir.path().to_owned()];
+        let mut system = Limited {
+            room: 1,
+            watched: Vec::new(),
+            tries: 0,
+        };
+
+        // Silent from the start: scanned on the timer, and new once it answers.
+        let mut watches = Watches::default();
+        let fresh = watches.rewatch(&mut system, &folders, silent);
+        assert!(fresh.is_empty() && system.watched.is_empty());
+        assert_eq!(watches.unheard().count(), 1);
+        let fresh = watches.rewatch(&mut system, &folders, answering);
+        assert_eq!(fresh, folders);
+        assert_eq!(system.watched, folders);
+        assert!(watches.refused.is_empty());
+
+        // Silent after that.
+        let fresh = watches.rewatch(&mut system, &folders, silent);
+        assert!(fresh.is_empty());
+        assert_eq!(system.watched, folders);
+        assert_eq!(watches.unheard().count(), 1);
+        let fresh = watches.rewatch(&mut system, &folders, answering);
+        assert!(fresh.is_empty(), "the same folder");
+
+        // Gone, rather than silent.
+        std::fs::remove_dir(dir.path()).unwrap();
+        watches.rewatch(&mut system, &folders, answering);
+        assert!(system.watched.is_empty());
+        assert_eq!(watches.unheard().count(), 0);
+    }
+
+    /// As when a volume is mounted over an empty mount point: the path is the
+    /// same, and the watch is on what is underneath.
+    #[test]
+    fn a_directory_that_replaces_the_one_followed_is_followed_afresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let mount = dir.path().canonicalize().unwrap().join("usb");
+        let volume = mount.with_file_name("volume");
+        std::fs::create_dir(&mount).unwrap();
+        std::fs::create_dir(&volume).unwrap();
+        let folders = [mount.join("music")];
+        let mut watches = Watches::default();
+        let mut system = Limited {
+            room: 1,
+            watched: Vec::new(),
+            tries: 0,
+        };
+        watches.rewatch(&mut system, &folders, WatchedRoot::resolve);
+        let before = watches.followed.clone();
+        assert_eq!(before[0].0, mount);
+        watches.rewatch(&mut system, &folders, WatchedRoot::resolve);
+        assert_eq!(watches.followed, before, "the same directory");
+
+        std::fs::rename(&mount, dir.path().join("underneath")).unwrap();
+        std::fs::rename(&volume, &mount).unwrap();
+        watches.rewatch(&mut system, &folders, WatchedRoot::resolve);
+        assert_eq!(watches.followed[0].0, mount);
+        assert_ne!(watches.followed, before);
     }
 }
