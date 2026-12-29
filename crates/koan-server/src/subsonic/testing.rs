@@ -14,6 +14,7 @@ pub(super) fn test_state() -> (Arc<AppState>, tempfile::TempDir) {
     let db_path = dir.path().join("test.db");
     let db = Database::open(&db_path).unwrap();
     koan_core::db::schema::create_tables(&db.conn).unwrap();
+    crate::auth::own_user_ids(&db.conn);
 
     koan_core::db::queries::auth::create_user(&db.conn, "mate", "hunter22", Role::Readonly)
         .unwrap();

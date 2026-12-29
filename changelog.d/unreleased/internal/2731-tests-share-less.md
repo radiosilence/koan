@@ -1,0 +1,1 @@
+- **Tests that failed depending on what ran beside them.** Test databases number their accounts apart, since a change to one account ends its sockets across the whole process, and koan-core's shared pool opens a file of the test process's own. (#2717, #2592)

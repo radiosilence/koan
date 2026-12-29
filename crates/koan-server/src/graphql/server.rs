@@ -1522,6 +1522,7 @@ mod tests {
         let db_path = dir.path().join("koan.db");
         let db = Database::open(&db_path).unwrap();
         koan_core::db::schema::create_tables(&db.conn).unwrap();
+        crate::auth::own_user_ids(&db.conn);
         koan_core::db::queries::auth::create_user(&db.conn, "sharer", "hunter22", Role::Admin)
             .unwrap();
 
