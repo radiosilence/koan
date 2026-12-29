@@ -318,7 +318,7 @@ mod page_tests {
         let page = get("/library").body(Body::empty()).unwrap();
         let page = send(&f.app, by_admin(page)).await;
         assert!(page.body.contains("in 1 covers"), "{}", page.body);
-        let followed = by_admin(following(&f.state, "/library", &page));
+        let followed = following("/library", &page);
         let followed = f.app.clone().oneshot(followed).await.unwrap();
         let mut events = followed.into_body().into_data_stream();
         let mut said = async |what: &str| {

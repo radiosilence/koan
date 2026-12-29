@@ -128,7 +128,7 @@ async fn what_is_gathered_while_a_page_is_open_reaches_it_alone() {
     let opened = authed(&f.state, &url).body(Body::empty()).unwrap();
     let opened = send(&f.app, opened).await;
     assert_eq!(opened.attribute("data-live"), Some("parts"));
-    let followed = following(&f.state, &url, &opened);
+    let followed = following(&url, &opened);
     let followed = f.app.clone().oneshot(followed).await.unwrap();
     let mut events = followed.into_body().into_data_stream();
     let mut said = async |within| {
@@ -177,7 +177,7 @@ async fn a_page_follows_nothing_once_every_source_has_answered() {
     // The page that is open is told, and has nothing to come back for once its
     // stream has ended.
     let follow = async |within| {
-        let request = following(&f.state, &url, &opened);
+        let request = following(&url, &opened);
         let (_, said) = askama_datastar::escaping::send(&f.app, request, within).await;
         said
     };

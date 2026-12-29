@@ -7,7 +7,7 @@ async fn what_an_open_page_is_sent_is_compressed_as_scripts_are() {
     let page = authed(&f.state, &album).body(Body::empty()).unwrap();
     let page = send(&f.app, page).await;
     let script = get("/ui/assets/ui.js").body(Body::empty()).unwrap();
-    for mut request in [script, following(&f.state, &album, &page)] {
+    for mut request in [script, following(&album, &page)] {
         let accepted = "gzip, deflate, br, zstd".parse().unwrap();
         request
             .headers_mut()

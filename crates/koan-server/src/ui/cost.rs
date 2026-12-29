@@ -62,7 +62,7 @@ async fn open(f: &Fixture, asked: &Asked, at: &str) -> [usize; 2] {
     assert_eq!(page.status, StatusCode::OK, "{at}");
     let loaded = std::mem::take(&mut *asked.lock());
     if page.attribute("data-live").is_some() {
-        escaping::send(&f.app, following(&f.state, at, &page), WAIT).await;
+        escaping::send(&f.app, following(at, &page), WAIT).await;
     }
     let followed = asked.lock();
     println!("{at}\n  loaded: {loaded:#?}\n  followed: {followed:#?}");
