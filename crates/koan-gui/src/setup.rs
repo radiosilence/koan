@@ -861,9 +861,7 @@ impl SetupWindow {
                 invites,
             )
             .detail(match invite_to {
-                Some(InviteTo::Custom) => {
-                    "Until then, an invite carries the address set in Settings → Server."
-                }
+                Some(InviteTo::Custom) => "Until then, invites go where Settings → Server says.",
                 _ => "Until then, an invite carries this computer's address on your home network.",
             })
             .action(
