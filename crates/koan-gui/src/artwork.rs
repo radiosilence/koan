@@ -132,6 +132,7 @@ fn open(what: What, title: SharedString, window: &mut Window, cx: &mut App) {
     let focus = cx.focus_handle();
     window.focus(&focus, cx);
     let from = Look::of(window, cx).touch.then(|| window.mouse_position());
+    let_go(cx);
     artwork(cx).update(cx, |a, cx| {
         a.showing = Some(Showing { what, title, from });
         a.focus = Some(focus);
@@ -146,6 +147,14 @@ fn open(what: What, title: SharedString, window: &mut Window, cx: &mut App) {
 }
 
 fn hide(window: &mut Window, cx: &mut App) {
+    if let Some(before) = close(cx) {
+        window.focus(&before, cx);
+    }
+}
+
+/// Closes the viewer, and lets go of what it showed. Returns what held the
+/// keyboard before it.
+pub fn close(cx: &mut App) -> Option<FocusHandle> {
     let before = artwork(cx).update(cx, |a, cx| {
         a.showing.take()?;
         a.swipe = None;
@@ -154,9 +163,15 @@ fn hide(window: &mut Window, cx: &mut App) {
         cx.notify();
         a.before.take()
     });
-    if let Some(before) = before {
-        window.focus(&before, cx);
-    }
+    let_go(cx);
+    before
+}
+
+/// What the viewer showed is no longer kept for it.
+fn let_go(cx: &mut App) {
+    covers::viewer_closed(cx);
+    let viewer = artwork(cx).entity_id();
+    pictures::release(viewer, cx);
 }
 
 impl Artwork {
@@ -357,7 +372,7 @@ pub fn overlay(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
             // scales it.
             let side = Viewer::side(window.viewport_size(), &look);
             let decoded = Pixels::from((f32::from(side) / 256.0).ceil() * 256.0);
-            let art = covers::art(Some(album), decoded, window.scale_factor(), cx);
+            let art = covers::viewed(album, decoded, window.scale_factor(), cx);
             let viewer = Viewer::new("artwork-viewer", art, title);
             match detail {
                 Some(detail) => viewer.detail(detail),
@@ -403,6 +418,10 @@ fn pictured(
     // Either side is fetched ahead, so turning shows it at once. Before the
     // one shown, which the cache then lets go last.
     let turns: &[isize] = if all.len() > 1 { &[-1, 1] } else { &[] };
+    let near = turns.iter().map(|by| beside(at, *by, all.len()));
+    let near: Vec<i64> = near.chain([at]).map(|at| all[at].id).collect();
+    let viewer = artwork(cx).entity_id();
+    pictures::show(viewer, near.iter().copied(), near.iter().copied(), cx);
     for by in turns {
         if let Some(next) = all.get(beside(at, *by, all.len())) {
             pictures::art(next.id, true, cx);
@@ -561,6 +580,19 @@ mod tests {
         land(cx);
         assert_eq!(at(cx), Some(0), "to the right is back");
         assert!(cx.update(|_, cx| !artwork(cx).read(cx).moves()), "at rest");
+    }
+
+    #[koan_kit::app::test::test]
+    fn a_viewer_closed_with_its_window_keeps_no_pictures(cx: &mut TestAppContext) {
+        let cx = &mut opened(cx);
+        let shows = |cx: &mut App| {
+            let viewer = artwork(cx).entity_id();
+            pictures::shown_by(viewer, cx)
+        };
+        assert!(cx.update(|_, cx| shows(cx)));
+        cx.update(|_, cx| close(cx));
+        assert!(!cx.update(|_, cx| shows(cx)));
+        assert_eq!(at(cx), None);
     }
 
     /// A second swipe before the first has landed goes on from where that was

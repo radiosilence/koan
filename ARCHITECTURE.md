@@ -191,6 +191,8 @@ The desktop app's library pages draw thousands of sleeves, and a sleeve that is 
 
 The grid's tiles are cached views, but a cached view is reused only at the bounds it had, and a scrolling list moves every row, so while it scrolls every tile on screen is laid out and painted each frame. What that costs is the tile's elements and hitboxes: each tile has one interactive element, which tells its parts apart by position, and makes its hover overlays only while hovered. Caching pays off at rest, where a hover, a heart or an arriving sleeve redraws one tile.
 
+The rows' small sleeves and the viewer's cover are in `koan-gui/src/covers.rs`, and artists' further pictures in `koan-gui/src/pictures.rs`. Each is bounded by the bytes it holds, and what is as large as the window is counted apart while it shows: the viewer's cover goes when it closes, and a page or the viewer names the pictures it shows, so that those nobody shows are let go down to the last few. On macOS mimalloc is set to return memory as it is freed (`main.rs`): by default it does so only as later allocations come round to it, and an app gone idle makes none.
+
 Row ids are reused, so a record deleted and another added can share an id. The cache sweeps `art_evictions` at launch and on every library change, bumping a generation per record that every fetch and decode must still match to be kept, and trusts nothing on disk until a sweep has landed.
 
 ## Android
