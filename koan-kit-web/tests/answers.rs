@@ -55,7 +55,7 @@ fn then_pressed(button: &str, then: &[(&str, &str)]) -> Option<Value> {
         let answer = then[0][1];
         window.fetch = async () => new Response(answer, {headers: {'content-type': 'text/event-stream'}});
         document.getElementById(BUTTON).click();
-        await wait(() => document.querySelector(then[0][0])?.disabled === false);
+        await wait(() => able(document.querySelector(then[0][0])));
         const sheet = document.querySelector('dialog[open]');
         for (const [inside, event] of then) {
             answer = event;
@@ -75,8 +75,9 @@ fn then_pressed(button: &str, then: &[(&str, &str)]) -> Option<Value> {
 fn run(scenario: &str) -> Option<Value> {
     let scenario = r"async kit => {
         const wait = async until => { for (let i = 0; i < 200 && !until(); i++) await kit.settle(); };
+        const able = button => !!button && !button.disabled && button.ariaDisabled != 'true';
         // The question's yes waits to be asked.
-        await wait(() => document.querySelector('#kit-confirm > header button:last-child').disabled);
+        await wait(() => !able(document.querySelector('#kit-confirm > header button:last-child')));
         return (SCENARIO)(kit, wait);
     }"
     .replace("SCENARIO", scenario);
@@ -312,13 +313,13 @@ fn what_a_control_asks_for_is_sent_once_and_its_failure_said() {
         for (const [id, inside] of [['save'], ['rename'], ['tidy'], ['ban', yes], ['clear', yes], ['add', yes], ['add', '#look']]) {
             flash.replaceChildren();
             document.getElementById(id).click();
-            await wait(() => !inside || document.querySelector(inside)?.disabled === false);
+            await wait(() => !inside || able(document.querySelector(inside)));
             const button = document.querySelector(inside ?? '#' + id), sheet = button.closest('dialog');
             if (inside) button.click();
             const why = () => sheet ? sheet.querySelector(':scope > .notice') : flash;
             await wait(() => why().textContent.trim() && why().checkVisibility());
             await wait(() => false);
-            seen.push([why().checkVisibility() && why().textContent.trim(), button.disabled || button.classList.contains('busy')]);
+            seen.push([why().checkVisibility() && why().textContent.trim(), !able(button) || button.classList.contains('busy')]);
             sheet?.close();
         }
         return [seen, thrown];

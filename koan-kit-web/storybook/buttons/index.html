@@ -1331,7 +1331,7 @@
       >
         <dt class="wrap-anywhere text-strong">sends(form: Text)</dt>
         <dd class="m-0 grid gap-2 text-ink">
-            <span>Sends the fields of the form whose id is <code class="text-strong">form</code> with its request, as that form&#39;s submit: a form with several actions gives each its own button, <code class="text-strong">kit::Button::bordered(&#34;enrich&#34;).post(enrich).sends(&#34;library&#34;)</code>, each posting to its own URL and busy by itself. The button is a submit of that form, inside it or not, so Enter in a field presses the form&#39;s first one, and the form&#39;s <code class="text-strong">required</code> and other constraints are checked before anything goes. With <code class="text-strong">confirm</code> the question is asked once the form is valid, and its yes sends the fields.</span>
+            <span>Sends the fields of the form whose id is <code class="text-strong">form</code> with its request, as that form&#39;s submit: a form with several actions gives each its own button, <code class="text-strong">kit::Button::bordered(&#34;enrich&#34;).post(enrich).sends(&#34;library&#34;)</code>, each posting to its own URL and busy by itself. The button is a submit of that form, inside it or not, so Enter in a field presses the form&#39;s first one, and the form&#39;s <code class="text-strong">required</code> and other constraints are checked before anything goes. With <code class="text-strong">confirm</code> the question is asked once the form is valid, and its yes sends the fields. Once that is done the form is reset to what the page was drawn with, so the handler of one that edits something, and is still on the page, draws it again with what was saved.</span>
         </dd>
       </div>
       <div

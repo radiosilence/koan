@@ -167,7 +167,8 @@ impl About {
         let (kind, id) = subject.key();
         let held = gathered::held(&ui.pool, kind, id).logged();
         let mut found = held.unwrap_or_default();
-        found.complete |= !(ui.gathers)();
+        found.complete =
+            found.complete || !(ui.may_come)(&ui.pool, kind, id).logged().unwrap_or(false);
         Self::new(subject, subject.text(conn), found)
     }
 

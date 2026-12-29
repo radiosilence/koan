@@ -322,7 +322,9 @@ impl<'a> Button<'a> {
     /// actions gives each its own button, `kit::Button::bordered("enrich").post(enrich).sends("library")`, each posting
     /// to its own URL and busy by itself. The button is a submit of that form, inside it or not, so Enter in a field
     /// presses the form's first one, and the form's `required` and other constraints are checked before anything goes.
-    /// With [`confirm`](Self::confirm) the question is asked once the form is valid, and its yes sends the fields.
+    /// With [`confirm`](Self::confirm) the question is asked once the form is valid, and its yes sends the fields. Once
+    /// that is done the form is reset to what the page was drawn with, so the handler of one that edits something, and
+    /// is still on the page, draws it again with what was saved.
     pub fn sends(mut self, form: impl Into<Text<'a>>) -> Self {
         self.form = form.into();
         self
@@ -761,19 +763,35 @@ impl fmt::Display for Wiring<'_, '_> {
                 if button.yes_bad {
                     f.write_str(" data-yes-bad")?;
                 }
+                // It asks nothing while its group is busy, and is never the one that makes it so: the sheet is over
+                // the rest of the page until its yes is answered.
+                let group = button
+                    .busy_key
+                    .present()
+                    .map(|key| button.while_busy(Busy::keyed(key)));
+                if let Some(busy) = &group {
+                    write!(f, " data-attr:aria-disabled=\"({busy}) &amp;&amp; 'true'\"")?;
+                }
                 if sends {
                     // A submit cannot also be a command, so it opens the sheet itself, once the form is valid: the
                     // browser's own messages say what is missing, and Enter in a field asks as a press does.
+                    let unless = group.map_or_else(String::new, |busy| format!("{busy} || "));
                     write!(
                         f,
-                        " data-on:click=\"evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; ({OPEN_CONFIRM}, \
+                        " data-on:click=\"evt.preventDefault(), {unless}(el.form.noValidate || el.form.reportValidity()) &amp;&amp; ({OPEN_CONFIRM}, \
                          document.getElementById('{CONFIRM_ID}').showModal())\""
                     )?;
                 } else {
                     write!(
                         f,
-                        " commandfor=\"{CONFIRM_ID}\" command=\"show-modal\" data-on:click=\"{OPEN_CONFIRM}\""
+                        " commandfor=\"{CONFIRM_ID}\" command=\"show-modal\" data-on:click=\""
                     )?;
+                    match group {
+                        Some(busy) => {
+                            write!(f, "({busy}) ? evt.preventDefault() : ({OPEN_CONFIRM})\"")
+                        }
+                        None => write!(f, "{OPEN_CONFIRM}\""),
+                    }?;
                 }
             }
         }

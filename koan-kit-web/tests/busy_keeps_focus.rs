@@ -15,6 +15,9 @@ use serde_json::json;
 <form {{ form.attrs() }}>{{ form.submit(kit::Button::primary("save").id("save")) }}</form>
 <form id="ban"><input name="user" id="user"></form>
 {{ kit::Button::primary("ban").post("/ban").sends("ban").confirm("Ban them?", "Ban").id("ask") }}
+{{ kit::Button::bordered("retry").post("/retry").busy_key("job").id("retry") }}
+{{ kit::Button::bordered("remove").post("/remove").busy_key("job").confirm("Remove it?", "Remove").id("remove") }}
+{{ kit::Button::bordered("note").post("/note").sends("ban").busy_key("job").confirm("Note it?", "Note").id("note") }}
 {{ kit::Confirm::new("cancel") }}
 <script>
   const done = 'event: datastar-patch-signals\ndata: signals {"_kitconfirm":{"open":false,"done":true}}\n\n';
@@ -98,7 +101,7 @@ fn a_question_that_was_answered_empties_the_form_it_sent() {
         const during = [document.activeElement === yes, yes.ariaDisabled, at('user').value];
         answer();
         await turn();
-        return [during, at('kit-confirm').open, at('user').value, asked];",
+        return [during, at('kit-confirm').open, at('user').value, asked.map(url => new URL(url, 'file:///').pathname)];",
     ) else {
         return;
     };
@@ -106,4 +109,30 @@ fn a_question_that_was_answered_empties_the_form_it_sent() {
         seen,
         json!([[true, "true", "somebody"], false, "", ["/ban"]])
     );
+}
+
+/// Whichever way it opens its question.
+#[test]
+fn a_button_that_asks_waits_for_its_group() {
+    for id in ["remove", "note"] {
+        let Some(seen) = run(&format!(
+            r"const button = at('{id}'), seen = [];
+            const press = async () => {{
+                button.click();
+                await turn();
+                seen.push([button.ariaDisabled, at('kit-confirm').open]);
+                at('kit-confirm').close();
+            }};
+            at('retry').click();
+            await turn();
+            await press();
+            answer();
+            await turn();
+            await press();
+            return seen;"
+        )) else {
+            return;
+        };
+        assert_eq!(seen, json!([["true", false], [null, true]]), "{id}");
+    }
 }

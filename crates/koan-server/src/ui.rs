@@ -51,6 +51,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use koan_core::auth::{self, Role};
 use koan_core::db::pool::{Handle, Pool};
+use koan_core::db::queries::gathered::GatheredKind;
+use koan_core::gathered::GatheredError;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
 
@@ -65,6 +67,10 @@ use crate::share::not_found;
 /// Where a browser that opens `/mcp` is sent.
 pub(crate) const ASSISTANTS: &str =
     <routes::_signed_in::_shell::assistants::Assistants as askamastar::Route>::PATH;
+
+/// Whether anything can still be gathered about an artist or album:
+/// `koan_core::gathered::may_come`.
+pub(crate) type MayCome = fn(&Pool, GatheredKind, i64) -> Result<bool, GatheredError>;
 
 #[derive(Clone)]
 pub struct UiState {
@@ -90,8 +96,7 @@ pub struct UiState {
     jobs: crate::graphql::jobs::JobRegistry,
     /// What changes on its own, for the parts of open pages that show it.
     topics: Topics<live::Topic>,
-    /// Whether anything can still be gathered about an artist or album.
-    gathers: fn() -> bool,
+    may_come: MayCome,
     assets: Arc<assets::Assets>,
 }
 
@@ -114,7 +119,7 @@ pub(crate) fn router(
     redirect_hosts: Vec<String>,
     proxy_auth: Option<ProxyAuth>,
     jobs: crate::graphql::jobs::JobRegistry,
-    gathers: fn() -> bool,
+    may_come: MayCome,
 ) -> axum::Router {
     let path = crate::base::path_of(server_url.as_deref());
     let ui = UiState {
@@ -130,7 +135,7 @@ pub(crate) fn router(
         proxy_auth,
         jobs,
         topics: Topics::default(),
-        gathers,
+        may_come,
         assets: Arc::new(assets::Assets::under(&path)),
     };
     tokio::spawn(live::tell(&ui));

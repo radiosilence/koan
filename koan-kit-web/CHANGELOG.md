@@ -8,7 +8,8 @@
 
 ### Fixed
 
-- **A `Confirm` resets the form it sent once what it asked for is done**, as a `Sheet` does. The last answer was still there the next time it was asked. An app that emptied the form itself on `kit-confirmed` no longer has to.
+- **A `Confirm` resets the form it sent once what it asked for is done**, as a `Sheet` does. The last answer was still there the next time it was asked. An app that emptied the form itself on `kit-confirmed` no longer has to. A form that edits something and stays on the page goes back to what it was drawn with, so its handler has to draw it again with what was saved. A `Selection` counts again when its form is reset.
+- **A button that asks first waits for its group.** One with a `busy_key` took a press, and was drawn as if it could, while another control of the group was busy.
 - **`Form` says when to use an askamastar action's own form in its place.** On a page served by askamastar, what somebody was typing in a kit `Form` was lost when another window changed the page.
 
 ## 0.33.0
