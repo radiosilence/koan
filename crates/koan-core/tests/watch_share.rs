@@ -1,11 +1,11 @@
 //! The library watch beside another process that changes the folders, in a
 //! process of its own: the config is the process's, and other tests write it.
 
-use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
+use std::{fs, io};
 
 use koan_core::config::set_config_dir;
 use koan_core::db::connection::Database;
@@ -35,11 +35,13 @@ fn write_config(dir: &Path, text: &str) {
 static ANSWERS: AtomicBool = AtomicBool::new(true);
 
 /// A folder on a share, which now and then does not answer.
-fn share(path: &Path) -> Option<WatchedRoot> {
-    let root = WatchedRoot::resolve(path).filter(|_| ANSWERS.load(Ordering::SeqCst))?;
-    Some(WatchedRoot {
+fn share(path: &Path) -> io::Result<WatchedRoot> {
+    if !ANSWERS.load(Ordering::SeqCst) {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    Ok(WatchedRoot {
         local: false,
-        ..root
+        ..WatchedRoot::resolve(path)?
     })
 }
 

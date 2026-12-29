@@ -218,7 +218,8 @@ second.
 
 The server also scans the library by itself: at start-up, when the library folders change, when a
 folder is added or a volume holding one is mounted again, and every fifteen minutes for a folder on a
-network share, where another machine's writes raise no event. Each of those scans is a job of kind `watch`, listed by
+network share, where another machine's writes raise no event, or one kōan cannot watch, such as a
+folder that exceeds the watch limit. Each of those scans is a job of kind `watch`, listed by
 `jobs`, with `reason` saying which it was (`start-up`, `folder change`, `periodic` or `new folder`).
 While a scan runs, `done` counts the files whose tags it has read and `total` the files it has found
 to need reading so far; with the scan cache, that is only the files that changed.
