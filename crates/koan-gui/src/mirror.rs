@@ -49,8 +49,9 @@ pub struct Playhead {
     pub seekable_ms: u64,
     pub playing: bool,
     pub at: Instant,
-    /// The seeks the engine had answered when it said this (`KoanEngine::seeks`).
-    pub seek: u64,
+    /// The seeks the player in view had answered when it said this
+    /// (`KoanEngine::seeks`). `None` from a device that does not say.
+    pub seek: Option<u64>,
 }
 
 impl Playhead {
@@ -281,7 +282,7 @@ impl Mirror {
                 seekable_ms: 0,
                 playing: false,
                 at: Instant::now(),
-                seek: 0,
+                seek: Some(0),
             }),
             queue: cx.new(|_| Queue::default()),
             library: cx.new(|_| Library {

@@ -1,5 +1,6 @@
 package cc.blit.koan.ui.nowplaying
 
+import cc.blit.koan.engine.Playhead
 import cc.blit.koan.ffi.DspInfo
 import cc.blit.koan.ffi.LyricLine
 import cc.blit.koan.ffi.RepeatMode
@@ -8,6 +9,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NowPlayingTest {
+    private fun playhead(positionMs: Long, seek: Long?) = Playhead(positionMs, 240_000, true, 0, seek)
+
+    /** A playhead from before the seek leaves the thumb standing, wherever it is; the first past the count takes it. */
+    @Test
+    fun aSeekIsAnsweredByTheCountAndNotThePosition() {
+        assertEquals(false, playhead(60_000, 4).answers(4))
+        assertEquals(true, playhead(12_000, 5).answers(4))
+        assertEquals("a device that does not count", false, playhead(60_000, null).answers(4))
+        assertEquals("nothing is waited for", false, playhead(60_000, 5).answers(null))
+    }
+
+    @Test
+    fun aSecondReleaseWaitsPastTheFirstsAnswer() {
+        assertEquals(4L, answerAfter(null, 4))
+        assertEquals(5L, answerAfter(4, 4))
+        assertEquals("the first already answered", 5L, answerAfter(4, 5))
+        assertEquals(null, answerAfter(null, null))
+    }
+
     private fun format(rate: UInt, depth: UShort?, out: UInt? = null, dsp: DspInfo? = null, codec: String = "flac", mixed: Boolean? = null) =
         StreamFormat(codec, rate, depth, null, 2u, out, mixed, dsp)
 

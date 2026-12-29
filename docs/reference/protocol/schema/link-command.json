@@ -418,6 +418,14 @@
         "repeat": {
           "$ref": "#/$defs/Repeat"
         },
+        "seeks": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "shuffle": {
           "type": "boolean"
         },

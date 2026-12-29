@@ -3,7 +3,7 @@
 //! Left, the record and track playing; centre, the controls over the seek
 //! slider; right, the format, the sleep and output menus, and EQ.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use koan_kit::app::*;
 use koan_runtime::{DspOverview, NowPlaying, OutputChoice, RepeatMode, SleepTimer, StreamFormat};
@@ -1463,20 +1463,31 @@ fn shown_position(
     }
 }
 
-/// The thumb while the person has it. Held, it follows the pointer. Let go
-/// on this device, it stands where it was let go until the engine answers
-/// the seek: the first playhead whose `seek` count is past `after`. Let go
-/// while another device is controlled, whose reports answer no seek, it
-/// stands, marked pending, only until the command is sent (`sent`, the
-/// release it belongs to), and the slider then shows what that device
-/// reports. What the slider shows otherwise is the engine's playhead, and
-/// nothing else: no position is predicted.
+/// The thumb while the person has it. Held, it follows the pointer. Let go,
+/// it stands where it was let go until the player answers the seek: the first
+/// playhead whose `seek` count is past `after`. While another device is
+/// controlled it is marked pending until then, and it stands no longer than
+/// `UNANSWERED` once the command is sent (`sent`, the release it belongs to),
+/// or only until that for a device that does not count its seeks. What the
+/// slider shows otherwise is the engine's playhead, and nothing else: no
+/// position is predicted.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Thumb {
     Held(f32),
-    LetGo { share: f32, after: u64 },
-    Sending { share: f32, sent: u64 },
+    LetGo {
+        share: f32,
+        after: u64,
+    },
+    Sending {
+        share: f32,
+        after: Option<u64>,
+        sent: u64,
+    },
 }
+
+/// How long the thumb waits for another device to say where a seek put it. The
+/// device may have gone, or be asleep and keep the command until it wakes.
+const UNANSWERED: Duration = Duration::from_secs(5);
 
 impl Thumb {
     fn share(self) -> f32 {
@@ -1491,7 +1502,12 @@ impl Thumb {
 /// no playhead from before.
 fn thumb_after(thumb: Option<Thumb>, playhead: &Playhead) -> Option<Thumb> {
     match thumb {
-        Some(Thumb::LetGo { after, .. }) if playhead.seek > after => None,
+        Some(
+            Thumb::LetGo { after, .. }
+            | Thumb::Sending {
+                after: Some(after), ..
+            },
+        ) if playhead.seek > Some(after) => None,
         thumb => thumb,
     }
 }
@@ -1560,7 +1576,7 @@ impl Seek {
             cx.observe(&mirror.playhead, |this, playhead, cx| {
                 let playhead = playhead.read(cx);
                 this.thumb = thumb_after(this.thumb, playhead);
-                this.waiting = this.waiting.filter(|after| playhead.seek <= *after);
+                this.waiting = this.waiting.filter(|after| playhead.seek <= Some(*after));
                 this.moved(cx);
             }),
             // Another device taken control of, or given back: a thumb let go
@@ -1677,25 +1693,37 @@ impl Seek {
         // download, or declined) is its to say; the thumb waits for that.
         let target = (share as f64 * duration as f64) as u64;
         let engine = engine(cx);
-        if self.target.is_none() {
-            let after = answer_after(self.waiting, engine.seeks());
-            self.waiting = Some(after);
+        let after = engine
+            .seeks()
+            .map(|count| answer_after(self.waiting, count));
+        self.waiting = after;
+        if let (None, Some(after)) = (&self.target, after) {
             self.thumb = Some(Thumb::LetGo { share, after });
             command(cx, "seek", move |_| engine.seek(target));
         } else {
             self.sends += 1;
-            let sent = self.sends;
-            self.thumb = Some(Thumb::Sending { share, sent });
+            let sending = Thumb::Sending {
+                share,
+                after,
+                sent: self.sends,
+            };
+            self.thumb = Some(sending);
             let seek = engine.seek(target);
             cx.spawn(async move |this, cx| {
-                if let Err(e) = seek.await {
-                    log::warn!("seek: {e}");
+                match seek.await {
+                    Ok(()) if after.is_some() => {
+                        cx.background_executor().timer(UNANSWERED).await;
+                    }
+                    Ok(()) => {}
+                    Err(e) => log::warn!("seek: {e}"),
                 }
                 this.update(cx, |this, cx| {
-                    if this
-                        .thumb
-                        .is_some_and(|t| t == Thumb::Sending { share, sent })
-                    {
+                    // Even with the thumb taken again, or the next seek would
+                    // wait past an answer that is not coming.
+                    if this.waiting == after {
+                        this.waiting = None;
+                    }
+                    if this.thumb == Some(sending) {
                         this.thumb = None;
                         this.moved(cx);
                     }
@@ -1835,7 +1863,7 @@ mod tests {
             seekable_ms: TRACK,
             playing: true,
             at: Instant::now(),
-            seek,
+            seek: Some(seek),
         }
     }
 
@@ -1862,6 +1890,30 @@ mod tests {
             after: 4,
         });
         assert_eq!(thumb_after(let_go, &playhead(30_000, 5)), None);
+    }
+
+    /// Another device answers a seek as this one does, by its own count. One
+    /// that does not count leaves the thumb to the command being sent.
+    #[test]
+    fn a_controlled_device_answers_a_seek_with_its_count() {
+        let sending = |after| {
+            Some(Thumb::Sending {
+                share: 0.25,
+                after,
+                sent: 1,
+            })
+        };
+        assert_eq!(
+            thumb_after(sending(Some(4)), &playhead(12_000, 4)),
+            sending(Some(4))
+        );
+        assert_eq!(thumb_after(sending(Some(4)), &playhead(60_000, 5)), None);
+        let uncounted = Playhead {
+            seek: None,
+            ..playhead(60_000, 0)
+        };
+        assert_eq!(thumb_after(sending(None), &uncounted), sending(None));
+        assert_eq!(thumb_after(sending(Some(4)), &uncounted), sending(Some(4)));
     }
 
     /// Let go twice before the first seek is answered: the second waits past

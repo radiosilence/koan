@@ -7,7 +7,9 @@
 
 use std::path::{Path, PathBuf};
 
-use notify::event::{CreateKind, EventKind, EventKindMask, ModifyKind, RemoveKind};
+use notify::event::{
+    AccessKind, AccessMode, CreateKind, EventKind, EventKindMask, ModifyKind, RemoveKind,
+};
 use notify::{EventHandler, RecommendedWatcher, Watcher as _};
 
 use super::folder_art::is_cover_file;
@@ -23,7 +25,8 @@ pub struct WatchedRoot {
     /// configured through a symlink hears its events under another prefix.
     pub real: PathBuf,
     /// Device and inode of the folder, so a volume unmounted and mounted again
-    /// at the same path reads as a different folder.
+    /// at the same path reads as a different folder. `None` for one that has
+    /// not answered yet.
     pub identity: Option<(u64, u64)>,
     /// Whether the folder is on a filesystem whose every change passes through
     /// this machine's kernel. A network share is not: another machine writing
@@ -32,23 +35,37 @@ pub struct WatchedRoot {
 }
 
 impl WatchedRoot {
-    /// The folder as it is now, or `None` when there is nothing there to watch.
-    pub fn resolve(path: &Path) -> Option<Self> {
+    /// The folder as it is now, or why there is none to watch.
+    pub fn resolve(path: &Path) -> std::io::Result<Self> {
         let identity = identity(path)?;
-        Some(Self {
+        Ok(Self {
             path: path.to_path_buf(),
-            real: path.canonicalize().unwrap_or_else(|_| path.to_path_buf()),
+            real: path.canonicalize()?,
             identity: Some(identity),
-            local: is_local(path),
+            local: is_local(path)?,
         })
+    }
+
+    /// A folder that is there and says nothing, as on a share whose server is
+    /// restarting.
+    pub(crate) fn unanswered(path: &Path) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            real: path.to_path_buf(),
+            identity: None,
+            local: false,
+        }
     }
 }
 
 /// A watcher that tells `heard` of files that change, and not of files that are
-/// opened, read or closed. inotify tells of those too unless asked not to, for
-/// every file that is played or scanned.
+/// opened or read. inotify tells of those too unless asked not to, for every
+/// file that is played or scanned. It says nothing of a file that is written
+/// through `mmap` until that is closed, so closing one opened to be written
+/// counts as a change.
 pub fn watcher(heard: impl EventHandler) -> notify::Result<RecommendedWatcher> {
-    let changes = notify::Config::default().with_event_kinds(EventKindMask::CORE);
+    let changes = notify::Config::default()
+        .with_event_kinds(EventKindMask::CORE | EventKindMask::ACCESS_CLOSE);
     RecommendedWatcher::new(heard, changes)
 }
 
@@ -77,21 +94,19 @@ pub fn nearest_existing(path: &Path) -> Option<(PathBuf, PathBuf)> {
 /// (NFS, SMB, AFP, 9P, Ceph) is not, and neither is a FUSE mount, which may
 /// be one: a file another machine adds to it is found only by looking.
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-pub fn is_local(path: &Path) -> bool {
+pub fn is_local(path: &Path) -> std::io::Result<bool> {
     use std::os::unix::ffi::OsStrExt;
-    let Ok(c) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
-        return true;
-    };
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes())?;
     // SAFETY: `c` is a NUL-terminated path; `fs` is written by statfs.
     let mut fs: libc::statfs = unsafe { std::mem::zeroed() };
     if unsafe { libc::statfs(c.as_ptr(), &mut fs) } != 0 {
-        return true;
+        return Err(std::io::Error::last_os_error());
     }
-    fs.f_flags & libc::MNT_LOCAL as u32 != 0
+    Ok(fs.f_flags & libc::MNT_LOCAL as u32 != 0)
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
-pub fn is_local(path: &Path) -> bool {
+pub fn is_local(path: &Path) -> std::io::Result<bool> {
     use std::os::unix::ffi::OsStrExt;
     const REMOTE: [u32; 10] = [
         0x6969,     // NFS
@@ -105,17 +120,15 @@ pub fn is_local(path: &Path) -> bool {
         0x564C,     // NCP
         0x73757245, // Coda
     ];
-    let Ok(c) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
-        return true;
-    };
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes())?;
     // SAFETY: `c` is a NUL-terminated path; `fs` is written by statfs.
     let mut fs: libc::statfs = unsafe { std::mem::zeroed() };
     if unsafe { libc::statfs(c.as_ptr(), &mut fs) } != 0 {
-        return true;
+        return Err(std::io::Error::last_os_error());
     }
     // Compared as the kernel's 32 bits: `f_type` is signed on some targets,
     // where widening would sign-extend the magic numbers with the top bit set.
-    !REMOTE.contains(&(fs.f_type as u32))
+    Ok(!REMOTE.contains(&(fs.f_type as u32)))
 }
 
 #[cfg(not(any(
@@ -125,8 +138,8 @@ pub fn is_local(path: &Path) -> bool {
     target_os = "linux",
     target_os = "android"
 )))]
-pub fn is_local(_path: &Path) -> bool {
-    true
+pub fn is_local(_path: &Path) -> std::io::Result<bool> {
+    Ok(true)
 }
 
 /// Call `changed` whenever a filesystem is mounted or unmounted anywhere on
@@ -228,16 +241,20 @@ fn wait_for_mounts(_changed: impl Fn() -> bool) -> std::io::Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
-fn identity(path: &Path) -> Option<(u64, u64)> {
-    use std::os::unix::fs::MetadataExt;
-    let meta = std::fs::metadata(path).ok()?;
-    meta.is_dir().then(|| (meta.dev(), meta.ino()))
-}
-
-#[cfg(not(unix))]
-fn identity(path: &Path) -> Option<(u64, u64)> {
-    std::fs::metadata(path).ok()?.is_dir().then_some((0, 0))
+/// Device and inode of the directory at `path`.
+pub(crate) fn identity(path: &Path) -> std::io::Result<(u64, u64)> {
+    let meta = std::fs::metadata(path)?;
+    if !meta.is_dir() {
+        return Err(std::io::ErrorKind::NotADirectory.into());
+    }
+    #[cfg(unix)]
+    let id = {
+        use std::os::unix::fs::MetadataExt;
+        (meta.dev(), meta.ino())
+    };
+    #[cfg(not(unix))]
+    let id = (0, 0);
+    Ok(id)
 }
 
 /// The directory a scan must cover for this event path, if the event can
@@ -276,13 +293,15 @@ pub fn scan_target(kind: &EventKind, path: &Path, roots: &[WatchedRoot]) -> Opti
     }
 }
 
-/// Access and metadata-only events: reading a file, touching its permissions,
-/// its xattrs, its Finder info. None of it changes what a scan would read.
-fn can_change_index(kind: &EventKind) -> bool {
-    !matches!(
-        kind,
-        EventKind::Access(_) | EventKind::Modify(ModifyKind::Metadata(_)) | EventKind::Other
-    )
+/// Not access and metadata-only events: reading a file, touching its
+/// permissions, its xattrs, its Finder info. None of it changes what a scan
+/// would read. Closing a file that was open to be written may have.
+pub(crate) fn can_change_index(kind: &EventKind) -> bool {
+    match kind {
+        EventKind::Access(access) => *access == AccessKind::Close(AccessMode::Write),
+        EventKind::Modify(ModifyKind::Metadata(_)) | EventKind::Other => false,
+        _ => true,
+    }
 }
 
 /// Events that say the path was a file, which a non-audio file being is no
@@ -293,6 +312,7 @@ fn is_file_event(kind: &EventKind) -> bool {
         EventKind::Create(CreateKind::File)
             | EventKind::Remove(RemoveKind::File)
             | EventKind::Modify(ModifyKind::Data(_))
+            | EventKind::Access(_)
     )
 }
 
@@ -331,7 +351,7 @@ pub(crate) fn is_ignored(name: &std::ffi::OsStr) -> bool {
 mod tests {
     use super::*;
     use notify::RecursiveMode;
-    use notify::event::{AccessKind, DataChange, MetadataKind, RenameMode};
+    use notify::event::{DataChange, MetadataKind, RenameMode};
     use std::time::Duration;
 
     #[test]
@@ -375,10 +395,28 @@ mod tests {
         assert_eq!(first.paths, [file]);
     }
 
+    /// inotify has no event for a write through `mmap` but the one as the file
+    /// is closed, which comes however it was written.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_is_heard_of_as_it_is_closed_after_being_open_to_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().canonicalize().unwrap().join("01.flac");
+        std::fs::write(&file, "fLaC").unwrap();
+        let (tx, heard) = std::sync::mpsc::channel();
+        let mut watcher = watcher(tx).unwrap();
+        watcher.watch(&file, RecursiveMode::NonRecursive).unwrap();
+
+        drop(std::fs::File::options().write(true).open(&file).unwrap());
+
+        let closed = heard.recv_timeout(Duration::from_secs(30)).unwrap();
+        assert!(can_change_index(&closed.unwrap().kind));
+    }
+
     #[test]
     fn a_temporary_directory_is_local() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(is_local(dir.path()));
+        assert!(is_local(dir.path()).unwrap());
         assert!(WatchedRoot::resolve(dir.path()).unwrap().local);
     }
 
@@ -400,6 +438,7 @@ mod tests {
             EventKind::Modify(ModifyKind::Data(DataChange::Content)),
             EventKind::Modify(ModifyKind::Name(RenameMode::Any)),
             EventKind::Remove(RemoveKind::File),
+            EventKind::Access(AccessKind::Close(AccessMode::Write)),
         ] {
             assert_eq!(scan_target(&kind, &track, &roots), Some(album.clone()));
         }
@@ -422,6 +461,7 @@ mod tests {
         let roots = root(tmp.path());
         for kind in [
             EventKind::Access(AccessKind::Any),
+            EventKind::Access(AccessKind::Close(AccessMode::Read)),
             EventKind::Modify(ModifyKind::Metadata(MetadataKind::Any)),
             EventKind::Modify(ModifyKind::Metadata(MetadataKind::Extended)),
             EventKind::Other,
@@ -475,15 +515,13 @@ mod tests {
 
         let any = EventKind::Modify(ModifyKind::Any);
         assert_eq!(scan_target(&any, &album.join("back.jpg"), &roots), None);
-        // Removed, and the event says it was a file.
-        assert_eq!(
-            scan_target(
-                &EventKind::Remove(RemoveKind::File),
-                &album.join("notes.txt"),
-                &roots
-            ),
-            None
-        );
+        // Gone, and the event says it was a file.
+        for kind in [
+            EventKind::Remove(RemoveKind::File),
+            EventKind::Access(AccessKind::Close(AccessMode::Write)),
+        ] {
+            assert_eq!(scan_target(&kind, &album.join("notes.txt"), &roots), None);
+        }
     }
 
     #[test]

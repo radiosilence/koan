@@ -1480,12 +1480,15 @@ impl KoanEngine {
         })
     }
 
-    /// How many seeks this device's player has answered: a Playhead slice
-    /// whose `seek` is past this answers a seek asked for after it was read.
-    /// Only this device's: another device's reports carry no answer to a
-    /// seek, so while one is controlled the count does not move.
-    pub fn seeks(&self) -> u64 {
-        self.state.seeks()
+    /// How many seeks the player in view has answered: a Playhead slice whose
+    /// `seek` is past this answers a seek asked for after it was read. While
+    /// another device is controlled it is that one's, as last reported, and
+    /// `None` when its koan is too old to say.
+    pub fn seeks(&self) -> Option<u64> {
+        match koan_core::remote::devices::target() {
+            None => Some(self.state.seeks()),
+            Some(id) => koan_core::remote::devices::last_report(&id)?.seeks,
+        }
     }
 
     // --- Observable state --------------------------------------------------
@@ -6524,7 +6527,7 @@ impl KoanEngine {
                                 position_ms: snapshot.position_ms,
                                 seekable_ms: seekable,
                                 playing,
-                                seek: seeks,
+                                seek: Some(seeks),
                             });
                         }
                     }
@@ -6930,12 +6933,11 @@ impl KoanEngine {
                 output_wait: None,
             },
         });
-        let seek = self.state.seeks();
         out.publish(StateSlice::Playhead {
             position_ms: device.map_or(0, |d| d.position_ms()),
             seekable_ms: st.duration_ms,
             playing: st.playing,
-            seek,
+            seek: st.seeks,
         });
         out.publish(StateSlice::Queue { version, items });
         out.publish(StateSlice::Lock { lock: None });
@@ -7467,6 +7469,8 @@ impl KoanEngine {
                 if held.as_ref().is_none_or(|(v, _)| *v != version) {
                     *held = Some((version, koan_core::remote::control::link_queue(&state)));
                 }
+                // Before the playhead, which a seek counted has already moved.
+                let seeks = state.seeks();
                 koan_core::remote::link::LinkState {
                     playing: state.playback_state() == PlaybackState::Playing,
                     title: item.as_ref().map(|i| i.title.clone()),
@@ -7481,6 +7485,7 @@ impl KoanEngine {
                     repeat: state.play_mode().repeat,
                     sleep: state.sleep(),
                     sleep_fading: state.sleep_fading(),
+                    seeks: Some(seeks),
                 }
             }),
         });
@@ -9350,7 +9355,7 @@ mod clock_stream_tests {
             position_ms,
             seekable_ms: 0,
             playing,
-            seek: 0,
+            seek: Some(0),
         });
     }
 
@@ -9441,7 +9446,7 @@ mod clock_end_tests {
             position_ms,
             seekable_ms: 0,
             playing,
-            seek: 0,
+            seek: Some(0),
         });
     }
 

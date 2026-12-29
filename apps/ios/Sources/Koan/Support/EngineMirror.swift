@@ -683,8 +683,9 @@ struct Playhead: Equatable {
     let playing: Bool
     /// When this arrived. Local, because it is compared only with `Date.now`.
     let at: Date
-    /// The seeks the engine had answered when it said this (`KoanEngine.seeks`).
-    let seek: UInt64
+    /// The seeks the player in view had answered when it said this
+    /// (`KoanEngine.seeks`). Nil from a device that does not say.
+    let seek: UInt64?
 
     /// Where the playhead is at `date`, by this anchor's reckoning.
     func at(_ date: Date = .now) -> UInt64 {
