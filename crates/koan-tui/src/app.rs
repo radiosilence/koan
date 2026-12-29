@@ -251,6 +251,7 @@ pub struct App {
     lane: super::control::Lane,
     /// This player's own channel, whatever is controlled.
     pub local_tx: Sender<PlayerCommand>,
+    pub drives: super::play::Drives,
     pub quit: bool,
     /// When a skip key last acted, to swallow the terminal's key repeat.
     last_skip: Option<std::time::Instant>,
@@ -464,6 +465,7 @@ impl App {
             tx: routed,
             lane,
             local_tx: tx,
+            drives: super::play::Drives::ThisDevice { session: None },
             quit: false,
             last_skip: None,
             queue: QueueState {
@@ -1968,6 +1970,11 @@ impl App {
                     .collect();
                 self.open_actions_menu(title, items);
             }
+            browse::Action::Download(_) | browse::Action::Unpin(_)
+                if self.drives == super::play::Drives::Server =>
+            {
+                self.say("the server plays from its own files: pins are for this device's player");
+            }
             browse::Action::Download(ids) => {
                 // Every track from a server is pinned; those already
                 // downloaded to play are pinned where they are.
@@ -2802,7 +2809,7 @@ impl App {
         self.push_mode(Mode::ContextMenu);
     }
 
-    fn execute_context_action(&mut self, action: ContextAction) {
+    pub(super) fn execute_context_action(&mut self, action: ContextAction) {
         self.pop_mode();
         match action {
             ContextAction::Separator => {}
@@ -2850,7 +2857,7 @@ impl App {
             }
             ContextAction::Download => {
                 let ids = self.queue_choice();
-                if ids.is_empty() {
+                if ids.is_empty() && self.drives != super::play::Drives::Server {
                     self.say("that track is not in the library");
                     return;
                 }
@@ -2858,7 +2865,7 @@ impl App {
             }
             ContextAction::Unpin => {
                 let ids = self.queue_choice();
-                if ids.is_empty() {
+                if ids.is_empty() && self.drives != super::play::Drives::Server {
                     self.say("that track is not in the library");
                     return;
                 }

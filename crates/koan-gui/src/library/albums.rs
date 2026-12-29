@@ -408,7 +408,20 @@ impl AlbumGrid {
                         this.aimed = None;
                         this.loaded = Some(wanted);
                         this.failed = None;
-                        this.restore_scroll();
+                        // No grid is laid out for an empty listing, so nothing
+                        // else would bring back the last one's scroll, which
+                        // the header rides on.
+                        if this.records.is_empty() {
+                            this.scroll
+                                .0
+                                .borrow()
+                                .base_handle
+                                .set_offset(Point::default());
+                            this.restore = None;
+                            this.restore_place = None;
+                        } else {
+                            this.restore_scroll();
+                        }
                     }
                     Err(e) => {
                         log::warn!("albums: {e}");
@@ -1273,10 +1286,12 @@ impl Render for AlbumGrid {
                 .when(!self.as_list, |d| {
                     d.child(crate::components::keep_clear(&self.spot, &self.scroll))
                         // GPUI's scrollbar over a virtualised list, which koan-kit's ScrollArea cannot wrap.
-                        .child(
-                            crate::components::Scrollbar::vertical(&self.scroll)
-                                .when(away, crate::components::Scrollbar::under_bar),
-                        )
+                        .when(count > 0, |d| {
+                            d.child(
+                                crate::components::Scrollbar::vertical(&self.scroll)
+                                    .when(away, crate::components::Scrollbar::under_bar),
+                            )
+                        })
                 }),
         )
         .when(self.selection.is_active(), |d| {

@@ -1,0 +1,1 @@
+- **The terminal app no longer says it pinned tracks on a server.** Started with `--server` it plays from the files of the server, so there is nothing to pin, and it says so. (#2483)

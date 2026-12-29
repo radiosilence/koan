@@ -164,15 +164,20 @@ const MARK: f32 = 0.48;
 /// drawing itself while one is on its way.
 #[derive(IntoElement)]
 pub struct Placeholder {
-    side: Pixels,
+    size: Size<Pixels>,
     loading: bool,
 }
 
 impl Placeholder {
     /// `side` is the square it fills.
     pub fn new(side: Pixels) -> Self {
+        Self::sized(size(side, side))
+    }
+
+    /// Fills `size`, the mark in its middle: a picture that is not square.
+    pub fn sized(size: Size<Pixels>) -> Self {
         Self {
-            side,
+            size,
             loading: false,
         }
     }
@@ -189,10 +194,11 @@ impl RenderOnce for Placeholder {
         let look = Look::of(window, cx);
         let p = look.palette;
         let ink = p.muted.hsla().opacity(0.5);
-        let mark = self.side * MARK;
+        let mark = self.size.width.min(self.size.height) * MARK;
         let ground = div()
             .relative()
-            .size(self.side)
+            .w(self.size.width)
+            .h(self.size.height)
             .flex_none()
             .flex()
             .items_center()
@@ -202,13 +208,14 @@ impl RenderOnce for Placeholder {
             return ground.child(svg().path(ENSO).size(mark).text_color(ink));
         }
         let (side, offset) = super::spinner::on_mark(mark);
-        let half = self.side / 2.0;
+        let middle = self.size.center();
         ground.child(
             div()
                 .absolute()
-                .left(half + offset.x - side / 2.0)
-                .top(half + offset.y - side / 2.0)
-                .child(super::Spinner::new(side).color(ink)),
+                .left(middle.x + offset.x - side / 2.0)
+                .top(middle.y + offset.y - side / 2.0)
+                .child(super::Spinner::new(side).color(ink))
+                .debug_selector(|| "placeholder-loading".into()),
         )
     }
 }
@@ -224,6 +231,33 @@ mod tests {
         assert!(svg.starts_with("<svg"));
         assert_eq!(svg.matches('M').count(), 1);
         assert!(!svg.contains('Z'));
+    }
+
+    /// A picture that is not square loads as any other: the ground is all of
+    /// it, and the mark in the middle.
+    #[gpui::test]
+    fn the_mark_is_in_the_middle_whatever_the_shape(cx: &mut TestAppContext) {
+        struct Loading(Size<Pixels>);
+        impl Render for Loading {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .size_full()
+                    .flex()
+                    .items_start()
+                    .justify_start()
+                    .child(Placeholder::sized(self.0).loading(true))
+            }
+        }
+        cx.update(crate::theme::init);
+        let mut middle = |size: Size<Pixels>| {
+            let (_, mut cx) = cx.add_window_view(|_, _| Loading(size));
+            cx.run_until_parked_with_frame();
+            let mark = cx.debug_bounds("placeholder-loading").expect("drawn");
+            (mark.center() - size.center(), mark.size)
+        };
+        let square = middle(size(px(100.), px(100.)));
+        assert_eq!(middle(size(px(240.), px(100.))), square);
+        assert_eq!(middle(size(px(100.), px(240.))), square);
     }
 
     #[test]

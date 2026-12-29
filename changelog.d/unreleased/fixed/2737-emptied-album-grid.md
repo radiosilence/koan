@@ -1,0 +1,1 @@
+- **An album grid with no albums that kept the last scroll position.** Its header stayed out of sight, and pulling down did not refresh it. (#2688)
