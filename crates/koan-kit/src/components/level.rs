@@ -231,10 +231,10 @@ mod tests {
         let window: AnyWindowHandle = handle.into();
         let send = |cx: &mut TestAppContext, events: Vec<PlatformInput>| {
             cx.update_window(window, |_, window, cx| {
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 for event in events {
                     window.dispatch_event(event, cx);
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                 }
             })
             .unwrap();

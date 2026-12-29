@@ -61,7 +61,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(2) {
             cx.run_until_parked_with_frame();
-            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))?;
+            cx.update_window(window.into(), |_, window, cx| window.draw(cx))?;
             std::thread::sleep(Duration::from_millis(20));
         }
         Ok(cx.update(|cx| grid.read(cx).listed()))

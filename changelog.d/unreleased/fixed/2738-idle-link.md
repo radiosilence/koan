@@ -1,0 +1,1 @@
+- **An idle Mac window that kept the display busy.** One small change could leave a window waking at the display's full rate with nothing to show. (#2691)

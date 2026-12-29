@@ -146,7 +146,7 @@ fn drag(
     let input = |cx: &mut TestAppContext, event: PlatformInput| {
         cx.update_window(window, |_, window, cx| {
             window.dispatch_event(event, cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })
     };
     input(

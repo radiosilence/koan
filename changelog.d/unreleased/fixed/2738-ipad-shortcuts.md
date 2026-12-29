@@ -1,0 +1,1 @@
+- **Keyboard shortcuts that stopped on an iPad.** Hiding the keyboard with its own key left the text field focused with nowhere to type, and a hardware keyboard's shortcuts did nothing until something else was tapped. (#2142)

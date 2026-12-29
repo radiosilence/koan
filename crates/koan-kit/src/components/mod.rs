@@ -887,7 +887,7 @@ pub(crate) mod testing {
     pub fn frame(after: std::time::Duration, cx: &mut VisualTestContext) -> bool {
         cx.advance_clock(after);
         let asked = cx.update(|window, cx| window.run_next_frame_callbacks(cx)) > 0;
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         cx.run_until_parked();
         asked
     }

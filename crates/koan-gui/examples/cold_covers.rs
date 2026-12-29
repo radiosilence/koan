@@ -68,7 +68,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut frames = 0u32;
     let listed = loop {
         cx.run_until_parked_with_frame();
-        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))?;
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx))?;
         frames += 1;
         let (ready, shown) = cx.update(|cx| {
             let grid = grid.read(cx);

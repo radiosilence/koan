@@ -325,7 +325,7 @@ fn wheel(
             cx,
         );
         let start = Instant::now();
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         start.elapsed()
     })?;
     cx.run_until_parked_with_frame();
