@@ -95,7 +95,6 @@ mise run ios:typecheck    # the iOS app's Swift (tv:typecheck for tvOS)
 ```
 
 - Zero warnings: fix every compiler, clippy and lint warning. Run fmt after every change.
-- A hook formats the tree on `git push` and blocks the push if that changed anything; commit the formatting and push again.
 - `mise run setup:signing-cert`, once per Mac, keeps the dev bundle's permissions across rebuilds.
 
 ## Supervising
