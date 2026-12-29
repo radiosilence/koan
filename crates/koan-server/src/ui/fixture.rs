@@ -236,7 +236,7 @@ pub(in crate::ui) fn authed(state: &AuthRouteState, uri: &str) -> axum::http::re
 
 /// What a browser just given `page`, at `uri`, asks its changes with. Its
 /// cookies are the page's own: a page is kept for those it was loaded for, and
-/// a token minted a second later is another, for which it is loaded again.
+/// a token minted in another second differs, and has it loaded again.
 pub(in crate::ui) fn following(uri: &str, page: &Reply) -> Request<Body> {
     let said = |name| page.attribute(name).unwrap_or_default();
     let mut request = get(uri)
