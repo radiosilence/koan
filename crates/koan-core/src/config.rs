@@ -164,8 +164,8 @@ pub struct ShareConfig {
     /// Serve whenever the app is open.
     pub enabled: bool,
     pub port: u16,
-    /// Where invites send phones. `None` until somebody chooses: its
-    /// Tailscale name, or its NetBird name where only NetBird runs.
+    /// Where invites send phones. `None` goes by what runs: its Tailscale
+    /// name, else its NetBird name, else its address on the local network.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invite_to: Option<InviteTo>,
     /// Where versions before 0.71 kept the shared library's address from
@@ -181,14 +181,13 @@ pub struct ShareConfig {
 }
 
 /// Where a sharing machine's invites send phones.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum InviteTo {
     /// Its address on the local network.
     Network,
     /// Its Tailscale name: phones with Tailscale reach it from anywhere,
     /// encrypted. The local address while Tailscale is not running.
-    #[default]
     Tailnet,
     /// Its NetBird name, for phones with NetBird, the same way.
     Netbird,

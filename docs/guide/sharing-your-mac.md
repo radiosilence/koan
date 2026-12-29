@@ -29,7 +29,8 @@ With [Tailscale](https://tailscale.com/download) running on the Mac, **Away from
 
 **Invite phones to** decides the address invites and QR codes carry:
 
-- **Your tailnet** (the default with Tailscale): `http://<mac>.<tailnet>.ts.net:4000`. A phone with Tailscale reaches the Mac from anywhere, encrypted by Tailscale, with nothing published to the internet. This is the simplest way to listen away from home: install Tailscale on the phone too.
+- **Automatic** (the default): the tailnet's address where Tailscale is running, else NetBird's where that is connected, else the local one. Any other choice stays the choice when what it goes through is stopped.
+- **Your tailnet**: `http://<mac>.<tailnet>.ts.net:4000`. A phone with Tailscale reaches the Mac from anywhere, encrypted by Tailscale, with nothing published to the internet. This is the simplest way to listen away from home: install Tailscale on the phone too.
 - **Tailscale Funnel**: publishes the Mac on the internet at `https://<mac>.<tailnet>.ts.net`, with a certificate Tailscale provides, for phones without Tailscale. kōan asks first, publishes it again whenever the Mac starts sharing, and takes it down when sharing stops or another choice is made.
 - **This network**: the Mac's address on the local network.
 
@@ -42,7 +43,7 @@ Funnel publishes at the Mac's own name on the tailnet; to change the address, re
 
 With [NetBird](https://netbird.io) connected on the Mac, to NetBird's cloud or your own server, Settings shows the Mac's name on its network, and **Invite phones to** offers **NetBird**: `http://<mac>.netbird.cloud:4000`. A phone with NetBird on the same network reaches the Mac from anywhere, encrypted, as with a tailnet. It needs NetBird's DNS, which gives the Mac its name, and an access policy that lets the phone reach the port.
 
-Until you choose, invites go through whichever is running, and through Tailscale with both. Once chosen, **Your tailnet** stays the choice while Tailscale is stopped, even with NetBird connected.
+**Automatic** goes through NetBird only while Tailscale is not running. With both running, choose **NetBird** to send invites through it.
 
 ### Without either
 

@@ -83,7 +83,10 @@ impl From<InviteTo> for Target {
 /// them out, read together so the page never mixes two moments.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShareStatus {
-    /// The choice made, else the tailnet, or NetBird where only NetBird runs.
+    /// The choice made. `None` goes by what runs.
+    pub choice: Option<InviteTo>,
+    /// Where they go: the choice, or with none made the tailnet, else
+    /// NetBird, else the network, by which of them runs.
     pub to: InviteTo,
     /// Tailscale on this device, while it is running and signed in.
     pub tailscale: Option<TailscaleStatus>,
@@ -174,12 +177,13 @@ fn private_networks() -> (Option<koan_core::tailscale::Tailscale>, Option<String
     })
 }
 
-/// Where invites go: the choice made, whatever runs, or with none made the
-/// private network that does.
+/// Where invites go: the choice made, whatever runs, or with none made by
+/// what does.
 fn towards(choice: Option<Target>, tailscale: bool, netbird: bool) -> Target {
-    choice.unwrap_or(match !tailscale && netbird {
-        true => Target::Netbird,
-        false => Target::Tailnet,
+    choice.unwrap_or(match (tailscale, netbird) {
+        (true, _) => Target::Tailnet,
+        (false, true) => Target::Netbird,
+        (false, false) => Target::Network,
     })
 }
 
@@ -187,9 +191,11 @@ fn towards(choice: Option<Target>, tailscale: bool, netbird: bool) -> Target {
 fn status(port: Option<u16>) -> ShareStatus {
     let cfg = Config::cached();
     let (tailscale, netbird) = private_networks();
+    let choice = cfg.share.invite_to.map(Into::into);
     let to = towards(cfg.share.invite_to, tailscale.is_some(), netbird.is_some());
     let Some(port) = port else {
         return ShareStatus {
+            choice,
             to: to.into(),
             tailscale: tailscale.map(Into::into),
             netbird,
@@ -220,6 +226,7 @@ fn status(port: Option<u16>) -> ShareStatus {
     }
     .or_else(|| sharing(port).lan_url);
     ShareStatus {
+        choice,
         to: to.into(),
         tailscale: tailscale.map(Into::into),
         netbird,
@@ -494,15 +501,16 @@ impl KoanEngine {
         }
     }
 
-    /// Where invites send phones (`share.invite_to`). `Funnel` publishes the
-    /// library on the internet through Tailscale Funnel, now and whenever it
-    /// is served; any other choice stops publishing. `Custom` sends them to
+    /// Where invites send phones (`share.invite_to`); `None` goes by what
+    /// runs. `Funnel` publishes the library on the internet through
+    /// Tailscale Funnel, now and whenever it is served; any other choice
+    /// stops publishing. `Custom` sends them to
     /// `address` (`server.url`), kept as it was when `None`; any other choice
     /// clears it, since the server tells phones it is the address it is known
     /// by.
     pub async fn set_invite_to(
         self: Arc<Self>,
-        to: InviteTo,
+        to: Option<InviteTo>,
         address: Option<String>,
     ) -> Result<(), KoanError> {
         offload::offload(move || {
@@ -518,7 +526,7 @@ impl KoanEngine {
                 })
                 .transpose()?;
             let was_funnel = Config::cached().share.invite_to == Some(Target::Funnel);
-            if to == InviteTo::Funnel {
+            if to == Some(InviteTo::Funnel) {
                 let port = serving_port().ok_or_else(|| KoanError::Refused {
                     message: "start sharing first".into(),
                 })?;
@@ -530,13 +538,15 @@ impl KoanEngine {
                 take_down_quietly();
             }
             Config::persist(move |cfg| {
-                cfg.share.invite_to = Some(to.into());
+                cfg.share.invite_to = to.map(Into::into);
                 match (to, address) {
-                    (InviteTo::Custom, Some(a)) => cfg.server.url = (!a.is_empty()).then_some(a),
+                    (Some(InviteTo::Custom), Some(a)) => {
+                        cfg.server.url = (!a.is_empty()).then_some(a)
+                    }
                     // Funnel's address is not a custom one to keep.
-                    (InviteTo::Custom, None) if was_funnel => cfg.server.url = None,
+                    (Some(InviteTo::Custom), None) if was_funnel => cfg.server.url = None,
                     // Funnel's was written by `publish`; a custom one kept.
-                    (InviteTo::Custom | InviteTo::Funnel, None) => {}
+                    (Some(InviteTo::Custom | InviteTo::Funnel), None) => {}
                     _ => cfg.server.url = None,
                 }
             })
@@ -595,10 +605,11 @@ mod tests {
     use super::{Target, host_of, towards};
 
     #[test]
-    fn invites_follow_the_network_that_runs_until_a_choice_is_made() {
+    fn invites_go_by_what_runs_until_a_choice_is_made() {
         assert_eq!(towards(None, false, true), Target::Netbird);
         assert_eq!(towards(None, true, true), Target::Tailnet);
-        assert_eq!(towards(None, false, false), Target::Tailnet);
+        assert_eq!(towards(None, true, false), Target::Tailnet);
+        assert_eq!(towards(None, false, false), Target::Network);
         for choice in [
             Target::Network,
             Target::Tailnet,

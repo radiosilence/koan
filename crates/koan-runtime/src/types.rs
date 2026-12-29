@@ -2733,9 +2733,10 @@ pub struct Settings {
     /// This device serves its library whenever the app is open.
     pub share_enabled: bool,
     pub share_port: u16,
-    /// Where invites send phones. Read only here, as `server_url` is:
-    /// `set_invite_to` changes both, and Funnel with them.
-    pub share_invite_to: crate::serve::InviteTo,
+    /// Where invites send phones, `None` going by what runs. Read only
+    /// here, as `server_url` is: `set_invite_to` changes both, and Funnel
+    /// with them.
+    pub share_invite_to: Option<crate::serve::InviteTo>,
     /// `server.url`, this device's public address, which invites and share
     /// links are built on: Funnel's or a custom one while sharing. Empty
     /// when there is none.

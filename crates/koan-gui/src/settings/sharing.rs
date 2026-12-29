@@ -21,7 +21,7 @@ pub type Landed = Box<dyn FnOnce(bool, &mut App)>;
 enum Op {
     Start(u16, Option<Landed>),
     Stop,
-    InviteTo(InviteTo, Option<String>, Option<Landed>),
+    InviteTo(Option<InviteTo>, Option<String>, Option<Landed>),
     /// The addresses read again.
     Refresh,
 }
@@ -93,13 +93,13 @@ impl Sharing {
         self.push(Op::Stop, cx);
     }
 
-    /// Where invites send phones. `Funnel` publishes through Tailscale
-    /// Funnel; `Custom` takes `address`, or keeps the one set. The engine
-    /// writes `share.invite_to` and `server.url` itself; `landed` hears
-    /// whether it failed.
+    /// Where invites send phones, `None` going by what runs. `Funnel`
+    /// publishes through Tailscale Funnel; `Custom` takes `address`, or keeps
+    /// the one set. The engine writes `share.invite_to` and `server.url`
+    /// itself; `landed` hears whether it failed.
     pub fn set_invite_to(
         &mut self,
-        to: InviteTo,
+        to: Option<InviteTo>,
         address: Option<String>,
         landed: Option<Landed>,
         cx: &mut Context<Self>,
