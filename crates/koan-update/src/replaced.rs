@@ -60,10 +60,12 @@ fn wait(
         // Watched afresh each time, since what was there may have gone, and
         // before looking, so that nothing changes unseen in between.
         let paths = there(app, exe);
-        let watch = Watch::new(paths.iter().map(|(path, _)| path.as_path()))?;
+        let watch = Watch::new(paths.iter().map(|(path, _)| path.as_path()));
         if there(app, exe) != paths {
             continue;
         }
+        // An error only now: with what was there gone, none of it opens.
+        let watch = watch?;
         let now = identity(exe);
         let other = now.is_some() && now != was;
         if watch.changed((other && looks < LOOKS).then_some(quiet))? {

@@ -1,0 +1,1 @@
+- **A replaced Mac app that sometimes went unnoticed.** When the folder around kōan was removed together with it and then made again, kōan could stop looking for the new copy and never offer the restart it needs to reach the local network again.
