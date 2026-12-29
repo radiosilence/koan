@@ -13,6 +13,7 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use futures::executor::block_on;
 use koan_gui::settings::{self, SettingsWindow, Tab};
 use koan_gui::{app, theme};
 use koan_kit::app::AppContext;
@@ -40,7 +41,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         std::env::set_var("KOAN_DEVICES__NEARBY", "false");
         std::env::set_var("KOAN_DEVICES__DISCOVERABLE", "false");
     }
-    let engine = futures::executor::block_on(KoanEngine::open(None))?;
+    let engine = block_on(KoanEngine::open(None))?;
 
     // geometry and colours computed at runtime, not chosen from the theme.
     let mut cx = TestAppContext::builder()
@@ -106,16 +107,29 @@ fn main() -> Result<(), Box<dyn Error>> {
         shoot(&mut cx, tab, name)?;
     }
     // The other side of the Server pane: the setting chooses which opens.
-    cx.update(|cx| {
-        let model = cx.global::<settings::Settings>().model.clone();
-        model.update(cx, |m, cx| m.edit(cx, |s| s.share_enabled = true));
-    });
-    settle(&mut cx);
+    let share = |cx: &mut TestAppContext, on: bool| {
+        cx.update(|cx| {
+            let model = cx.global::<settings::Settings>().model.clone();
+            model.update(cx, |m, cx| m.edit(cx, |s| s.share_enabled = on));
+        });
+        settle(cx);
+    };
+    share(&mut cx, true);
     shoot(&mut cx, Tab::Server, "server-share")?;
-    cx.update(|cx| {
-        let model = cx.global::<settings::Settings>().model.clone();
-        model.update(cx, |m, cx| m.edit(cx, |s| s.share_enabled = false));
-    });
+    share(&mut cx, false);
+    // With an account, it says where invites go. The app reads the account as
+    // it opens; here it is read with sharing off, so that no server starts.
+    if block_on(engine.clone().server_admin())?.is_none() {
+        block_on(
+            engine
+                .clone()
+                .create_first_server_account("sam".into(), "invented password".into()),
+        )?;
+    }
+    cx.update(settings::resume);
     settle(&mut cx);
+    share(&mut cx, true);
+    shoot(&mut cx, Tab::Server, "server-shared")?;
+    share(&mut cx, false);
     Ok(())
 }
