@@ -132,6 +132,7 @@ fn open(what: What, title: SharedString, window: &mut Window, cx: &mut App) {
     let focus = cx.focus_handle();
     window.focus(&focus, cx);
     let from = Look::of(window, cx).touch.then(|| window.mouse_position());
+    let_go(cx);
     artwork(cx).update(cx, |a, cx| {
         a.showing = Some(Showing { what, title, from });
         a.focus = Some(focus);
@@ -157,6 +158,14 @@ fn hide(window: &mut Window, cx: &mut App) {
     if let Some(before) = before {
         window.focus(&before, cx);
     }
+    let_go(cx);
+}
+
+/// What the viewer showed is no longer kept for it.
+fn let_go(cx: &mut App) {
+    covers::viewer_closed(cx);
+    let viewer = artwork(cx).entity_id();
+    pictures::release(viewer, cx);
 }
 
 impl Artwork {
@@ -357,7 +366,7 @@ pub fn overlay(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
             // scales it.
             let side = Viewer::side(window.viewport_size(), &look);
             let decoded = Pixels::from((f32::from(side) / 256.0).ceil() * 256.0);
-            let art = covers::art(Some(album), decoded, window.scale_factor(), cx);
+            let art = covers::viewed(album, decoded, window.scale_factor(), cx);
             let viewer = Viewer::new("artwork-viewer", art, title);
             match detail {
                 Some(detail) => viewer.detail(detail),
@@ -403,6 +412,10 @@ fn pictured(
     // Either side is fetched ahead, so turning shows it at once. Before the
     // one shown, which the cache then lets go last.
     let turns: &[isize] = if all.len() > 1 { &[-1, 1] } else { &[] };
+    let near = turns.iter().map(|by| beside(at, *by, all.len()));
+    let near: Vec<i64> = near.chain([at]).map(|at| all[at].id).collect();
+    let viewer = artwork(cx).entity_id();
+    pictures::show(viewer, near.iter().copied(), near.iter().copied(), cx);
     for by in turns {
         if let Some(next) = all.get(beside(at, *by, all.len())) {
             pictures::art(next.id, true, cx);

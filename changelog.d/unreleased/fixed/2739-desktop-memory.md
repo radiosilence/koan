@@ -1,0 +1,1 @@
+- **The desktop app gives memory back.** Memory freed by a scroll through the album grid returns to the system as it is freed, where an app left alone afterwards could keep it. An artist's pictures go once their page and the viewer close, all but the last few, and so does the cover the viewer showed. A page left for the queue is let go after ten seconds, with its covers.

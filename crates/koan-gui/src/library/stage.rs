@@ -3,10 +3,15 @@
 
 use koan_kit::app::*;
 use std::rc::Rc;
+use std::time::Duration;
 
 use super::Lib;
 use super::albums::AlbumGrid;
 use super::nav::Page;
+
+/// How long the page left stays made, for going straight back to it. Longer,
+/// and a window left on the queue would hold a whole grid and its sleeves.
+const LEFT_STAYS: Duration = Duration::from_secs(10);
 
 pub struct LibraryStage {
     lib: Lib,
@@ -16,6 +21,8 @@ pub struct LibraryStage {
     /// The page a swipe back is uncovering, made as the swipe starts and
     /// taken as the page once the swipe goes back, so it never draws blank.
     under: Option<Made>,
+    /// Lets go of the page left, once it has stood under for `LEFT_STAYS`.
+    letting_go: Option<Task<()>>,
     info: Option<(i64, Entity<super::info::TrackInfo>)>,
     /// The page's controls, for the window's toolbar.
     controls: Entity<super::controls::ControlsSlot>,
@@ -41,7 +48,9 @@ impl LibraryStage {
             show_record(nav.read(cx).current(cx), cx);
             if !Self::draws(nav.read(cx).current(cx)) {
                 // Kept for the shell's move to its own page to slide over.
-                this.under = this.page.take();
+                if let Some(left) = this.page.take() {
+                    this.left(left, cx);
+                }
                 this.focus_on_arrival = false;
                 this.controls.update(cx, |c, cx| c.clear(cx));
             }
@@ -65,6 +74,7 @@ impl LibraryStage {
             lib,
             page: None,
             under: None,
+            letting_go: None,
             info: None,
             controls: cx.new(|_| super::controls::ControlsSlot::default()),
             page_focus: None,
@@ -146,6 +156,8 @@ impl LibraryStage {
         if self.under.as_ref().is_none_or(|made| made.page != page) {
             self.under = self.make(page, window, cx);
         }
+        // Drawn from here on, until the swipe ends.
+        self.letting_go = None;
         self.under.as_ref().map(|made| made.view.clone())
     }
 
@@ -176,8 +188,19 @@ impl LibraryStage {
         let view = made.view.clone();
         // The page left stays made a moment, for a move to slide over it and
         // a swipe back to find it.
-        self.under = self.page.replace(made);
+        if let Some(left) = self.page.replace(made) {
+            self.left(left, cx);
+        }
         Some(view)
+    }
+
+    /// `page` is the one under, for `LEFT_STAYS`.
+    fn left(&mut self, page: Made, cx: &mut Context<Self>) {
+        self.under = Some(page);
+        self.letting_go = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LEFT_STAYS).await;
+            this.update(cx, |this, _| this.under = None).ok();
+        }));
     }
 
     /// `current`'s page, with where it takes the keyboard and how its

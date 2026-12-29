@@ -208,6 +208,7 @@ impl ArtistPage {
                         .update(cx, |nav, _| nav.remember_anchor(page, anchor));
                 }
                 this.lib.covers.update(cx, |c, cx| c.release(id, cx));
+                crate::pictures::release(id, cx);
             }),
         ];
         let restore = lib.nav.read(cx).anchor(Page::Artist(artist_id));
@@ -444,6 +445,12 @@ impl ArtistPage {
             });
         }
         self.across = across;
+        crate::pictures::show(
+            cx.entity_id(),
+            self.pictures.iter().map(|p| p.id),
+            across.map(|across| self.pictures[across.at].id),
+            cx,
+        );
         let chosen = across.filter(|across| across.chosen);
         if let Some(Across { at, .. }) = chosen {
             self.chosen = Some(self.pictures[at].id);
