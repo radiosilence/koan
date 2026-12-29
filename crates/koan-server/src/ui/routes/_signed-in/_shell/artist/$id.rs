@@ -69,7 +69,7 @@ impl Page for Artist {
             let tiles = |of| Tiles::of(of, &versions, &credits, hearts.as_ref());
             let (albums, features) = (tiles(albums), tiles(features));
             let heart = Hearts::read(db, &cx.user, heart::Kind::Artist).map(|h| h.of(id));
-            let about = About::opened(db, &cx.ui.pool, Subject::Artist(id));
+            let about = About::opened(db, &cx.ui, Subject::Artist(id));
             Ok(Some((artist, heart, albums, features, about)))
         });
         let found = read.await?;

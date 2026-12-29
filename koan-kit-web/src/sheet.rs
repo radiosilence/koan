@@ -462,7 +462,9 @@ mod tests {
     fn confirm_cannot_be_answered_before_its_own_preview_arrives() {
         let sheet = Confirm::new("cancel").to_string();
         assert!(
-            sheet.contains("data-attr:disabled=\"!$_kitconfirm.ready || $_kitconfirmbusy\""),
+            sheet.contains(
+                "data-attr:aria-disabled=\"(!$_kitconfirm.ready || $_kitconfirmbusy) &amp;&amp; 'true'\""
+            ) && sheet.contains("data-on:click=\"!$_kitconfirm.ready || $_kitconfirmbusy || ("),
             "yes must wait for the sheet to be ready: {sheet}"
         );
         assert!(

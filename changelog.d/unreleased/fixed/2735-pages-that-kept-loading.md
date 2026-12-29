@@ -1,0 +1,1 @@
+- **Pages that kept loading on a server without a metamuse.** An album or artist open in the web player asked for its details again every minute, for as long as it was open, on a server with nowhere to look them up. (#2635)

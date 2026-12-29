@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.34.0
+
+### Changed
+
+- **A control is `aria-disabled` and not `disabled` while its request runs.** A browser takes the focus from a disabled button and does not give it back, so somebody using a keyboard was at the top of the page after each press. The button, everything that shares its `busy_key`, a `Form`'s submit and a `Confirm`'s yes now keep the focus and ignore a press until the request is done. The stylesheet draws `[aria-disabled="true"]` as it does `:disabled`; an app that styles or looks for `:disabled` on a busy button has to look for both.
+
+### Fixed
+
+- **A `Confirm` resets the form it sent once what it asked for is done**, as a `Sheet` does. The last answer was still there the next time it was asked. An app that emptied the form itself on `kit-confirmed` no longer has to.
+- **`Form` says when to use an askamastar action's own form in its place.** On a page served by askamastar, what somebody was typing in a kit `Form` was lost when another window changed the page.
+
 ## 0.33.0
 
 ### Added

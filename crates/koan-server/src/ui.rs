@@ -90,6 +90,8 @@ pub struct UiState {
     jobs: crate::graphql::jobs::JobRegistry,
     /// What changes on its own, for the parts of open pages that show it.
     topics: Topics<live::Topic>,
+    /// Whether anything can still be gathered about an artist or album.
+    gathers: fn() -> bool,
     assets: Arc<assets::Assets>,
 }
 
@@ -112,6 +114,7 @@ pub(crate) fn router(
     redirect_hosts: Vec<String>,
     proxy_auth: Option<ProxyAuth>,
     jobs: crate::graphql::jobs::JobRegistry,
+    gathers: fn() -> bool,
 ) -> axum::Router {
     let path = crate::base::path_of(server_url.as_deref());
     let ui = UiState {
@@ -127,6 +130,7 @@ pub(crate) fn router(
         proxy_auth,
         jobs,
         topics: Topics::default(),
+        gathers,
         assets: Arc::new(assets::Assets::under(&path)),
     };
     tokio::spawn(live::tell(&ui));

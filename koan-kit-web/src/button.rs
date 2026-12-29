@@ -310,8 +310,8 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// Joins the group `key` names: while any of its controls' requests runs, every one of them is disabled, and the
-    /// one pressed alone shows the spinner, as a card's actions do. A link in the group ignores a press while one runs.
+    /// Joins the group `key` names: while any of its controls' requests runs, every one of them ignores a press and is
+    /// drawn as disabled, and the one pressed alone shows the spinner, as a card's actions do.
     /// A key per row keeps rows posting one URL apart.
     pub fn busy_key(mut self, key: impl Into<Text<'a>>) -> Self {
         self.busy_key = key.into();
@@ -558,13 +558,6 @@ impl Button<'_> {
         ])
     }
 
-    /// Busy and disabled while `signal`'s request runs. What the server set (`.busy(true)`, `.disabled(true)`) is
-    /// folded into the expressions, since Datastar's class and attr plugins own the attribute once they bind and would
-    /// strip a static one as the signal starts false.
-    fn busy_attributes(&self, f: &mut fmt::Formatter<'_>, signal: Busy) -> fmt::Result {
-        self.busy_by(f, signal, signal)
-    }
-
     /// Whether a signal of its own request makes it busy.
     fn has_signal(&self) -> bool {
         matches!(
@@ -573,17 +566,22 @@ impl Button<'_> {
         )
     }
 
-    /// Spinning while `busy` is set, disabled while `disabled` is.
-    fn busy_by(&self, f: &mut fmt::Formatter<'_>, busy: Busy, disabled: Busy) -> fmt::Result {
-        let spinning = if self.busy { "true || " } else { "" };
-        let off = if self.disabled || self.busy {
-            "true || "
-        } else {
-            ""
-        };
+    /// Whether `signal`'s request runs, as an expression. What the server set (`.busy(true)`) is folded into it, since
+    /// Datastar's class and attr plugins own what they bind and would strip a static one as the signal starts false.
+    fn while_busy(&self, signal: Busy) -> String {
+        let always = if self.busy { "true || " } else { "" };
+        format!("{always}${signal}")
+    }
+
+    /// Spinning while `own` is set, and drawn and said to be unavailable while `group` is. It is `aria-disabled` and
+    /// not `disabled`, which would take the focus from the button and leave it on the page, so a press while it is set
+    /// is for the button's or the form's expression to ignore.
+    fn busy_by(&self, f: &mut fmt::Formatter<'_>, own: Busy, group: Busy) -> fmt::Result {
         write!(
             f,
-            " data-class:busy=\"{spinning}${busy}\" data-attr:disabled=\"{off}${disabled}\""
+            " data-class:busy=\"{}\" data-attr:aria-disabled=\"({}) &amp;&amp; 'true'\"",
+            self.while_busy(own),
+            self.while_busy(group)
         )
     }
 }
@@ -703,7 +701,7 @@ impl fmt::Display for Wiring<'_, '_> {
             Act::Nothing | Act::Link(_) => {}
             Act::Submit(signal) => {
                 if let Some(busy) = signal {
-                    button.busy_attributes(f, *busy)?;
+                    button.busy_by(f, *busy, *busy)?;
                 }
             }
             Act::Command {
@@ -731,14 +729,18 @@ impl fmt::Display for Wiring<'_, '_> {
                 button.busy_by(f, own, group)?;
                 // A form left invalid would start a request Datastar abandons unsettled, keeping the button busy for
                 // good, so the form is checked here first, its messages shown, as a Form's submit does.
-                let prevent = if sends {
-                    "evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; "
+                let (prevent, valid) = if sends {
+                    (
+                        "evt.preventDefault(), ",
+                        "(el.form.noValidate || el.form.reportValidity()) &amp;&amp; ",
+                    )
                 } else {
-                    ""
+                    ("", "")
                 };
                 write!(
                     f,
-                    " data-on:click=\"{prevent}{}\"",
+                    " data-on:click=\"{prevent}{} || {valid}{}\"",
+                    button.while_busy(group),
                     method.ask("el.dataset.url", if sends { FIELDS } else { "" }, group)
                 )?;
             }
@@ -801,15 +803,10 @@ impl fmt::Display for Wiring<'_, '_> {
                 " disabled"
             })?;
         }
-        if !button.has_signal() {
+        if button.busy && !button.has_signal() {
             // Said to Datastar as well. Where a morph makes this of a button whose request it answers, that one's signal
-            // is let go last, and would take both off again.
-            if button.busy {
-                f.write_str(" data-class:busy=\"true\"")?;
-            }
-            if button.disabled && !link {
-                f.write_str(" data-attr:disabled=\"true\"")?;
-            }
+            // is let go last, and would take the class off again.
+            f.write_str(" data-class:busy=\"true\"")?;
         }
         if button.autofocus {
             f.write_str(" autofocus")?;
@@ -819,7 +816,7 @@ impl fmt::Display for Wiring<'_, '_> {
 }
 
 /// Declares the signals a request is busy by, as the indicators of the element that sends it: its own, which spins
-/// it, and its group's, which disables every control in the group, or its own again when it has none.
+/// it, and its group's, while which every control in the group ignores a press, or its own again when it has none.
 fn indicators(
     f: &mut fmt::Formatter<'_>,
     own: Busy,
@@ -869,9 +866,10 @@ mod tests {
             "{button}"
         );
         assert!(
-            button.contains(
-                "data-on:click=\"@post(el.dataset.url, {retryMaxCount: 0}).catch(() =&gt; {})\""
-            ),
+            button.contains(&format!(
+                "data-on:click=\"${} || @post(el.dataset.url, {{retryMaxCount: 0}}).catch(() =&gt; {{}})\"",
+                signal(&button)
+            )),
             "{button}"
         );
         assert!(button.contains("class=\"quiet bad\""), "{button}");
@@ -894,8 +892,14 @@ mod tests {
             "{button}"
         );
         assert!(
-            button.contains(&format!("data-attr:disabled=\"${busy}\"")),
+            button.contains(&format!(
+                "data-attr:aria-disabled=\"(${busy}) &amp;&amp; 'true'\""
+            )),
             "{button}"
+        );
+        assert!(
+            button.contains(&format!("data-on:click=\"${busy} || @post(")),
+            "a press while it runs is ignored: {button}"
         );
         let other = Button::bordered("retry").post("/scan?again").to_string();
         assert_ne!(
@@ -993,7 +997,13 @@ mod tests {
                 "{button}"
             );
             assert!(
-                button.contains(&format!("data-attr:disabled=\"${group}\"")),
+                button.contains(&format!(
+                    "data-attr:aria-disabled=\"(${group}) &amp;&amp; 'true'\""
+                )),
+                "{button}"
+            );
+            assert!(
+                button.contains(&format!("data-on:click=\"${group} || @post(")),
                 "{button}"
             );
             let own = signal(button);
@@ -1026,9 +1036,10 @@ mod tests {
             "{button}"
         );
         assert!(
-            button.contains(
-                "data-on:click=\"evt.preventDefault(), (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {contentType: 'form', selector: '#' + CSS.escape(el.form.id), retryMaxCount: 0}).catch(() =&gt; {})\""
-            ),
+            button.contains(&format!(
+                "data-on:click=\"evt.preventDefault(), ${} || (el.form.noValidate || el.form.reportValidity()) &amp;&amp; @post(el.dataset.url, {{contentType: 'form', selector: '#' + CSS.escape(el.form.id), retryMaxCount: 0}}).catch(() =&gt; {{}})\"",
+                signal(&button)
+            )),
             "{button}"
         );
     }
@@ -1165,11 +1176,15 @@ mod tests {
             button.contains(&format!("data-class:busy=\"true || ${busy}\"")),
             "{button}"
         );
+        assert!(
+            button.contains(&format!("data-on:click=\"true || ${busy} || @post(")),
+            "{button}"
+        );
         let off = Button::bordered("delete")
             .post("/x")
             .disabled(true)
             .to_string();
-        assert!(off.contains("data-attr:disabled=\"true || $"), "{off}");
+        assert!(off.contains(" disabled>"), "{off}");
     }
 
     #[test]

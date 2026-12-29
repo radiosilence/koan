@@ -81,6 +81,20 @@ pub(in crate::ui) fn setup_full(
     server_url: Option<&str>,
     proxy_auth: Option<crate::ui::ProxyAuth>,
 ) -> Fixture {
+    setup_gathering(auth_enabled, server_url, proxy_auth, || true)
+}
+
+/// `setup` where nobody can be asked about an artist or album.
+pub(in crate::ui) fn setup_alone() -> Fixture {
+    setup_gathering(true, None, None, || false)
+}
+
+fn setup_gathering(
+    auth_enabled: bool,
+    server_url: Option<&str>,
+    proxy_auth: Option<crate::ui::ProxyAuth>,
+    gathers: fn() -> bool,
+) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let db_path = dir.path().join("koan.db");
     let db = Database::open(&db_path).unwrap();
@@ -114,6 +128,7 @@ pub(in crate::ui) fn setup_full(
         Vec::new(),
         proxy_auth,
         jobs.clone(),
+        gathers,
     );
     Fixture {
         app: served(ui, server_url),
@@ -304,6 +319,7 @@ pub(in crate::ui) fn unset(
         Vec::new(),
         None,
         Default::default(),
+        || true,
     );
     (dir, app, code)
 }

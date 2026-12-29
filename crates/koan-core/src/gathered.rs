@@ -224,6 +224,13 @@ fn server() -> Server {
     }
 }
 
+/// Whether this machine can be told any more than it holds: it asks a metamuse,
+/// or is signed in to a server that passes on what it gathers, or that has yet
+/// to say whether it does.
+pub fn may_come() -> bool {
+    fill::asks() || !matches!(server(), Server::None)
+}
+
 /// What this copy, or else the server it is of, holds. `None` for music that is
 /// not from a server keeping it, and where this machine is not that server.
 fn kept(pool: &Pool, kind: GatheredKind, id: i64) -> Result<Option<Gathered>, GatheredError> {

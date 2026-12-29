@@ -50,8 +50,8 @@
 //! The components write Datastar's attributes in the syntax of the release [`askama_datastar`] serves, which is why
 //! this crate re-exports it: an app takes both together. Every expression is the kit's own constant. A URL or a
 //! question travels in a `data-*` attribute, escaped, and the expression reads it with `el.dataset`, so nothing a
-//! person typed reaches script (§8). A control that sends a request is busy, disabled and spinning, for exactly as long
-//! as its own request runs. A question before a change goes through the page's one [`Confirm`].
+//! person typed reaches script (§8). A control that sends a request is busy, spinning and ignoring a press, for exactly
+//! as long as its own request runs. A question before a change goes through the page's one [`Confirm`].
 //!
 //! # The stylesheet
 //!
