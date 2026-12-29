@@ -3179,6 +3179,8 @@ mod serve {
         Network,
         /// Its Tailscale name, for phones with Tailscale, anywhere.
         Tailnet,
+        /// Its NetBird name, for phones with NetBird, anywhere.
+        Netbird,
         /// Its address on the internet through Tailscale Funnel, published
         /// whenever it serves.
         Funnel,
@@ -3190,14 +3192,18 @@ mod serve {
     /// them out, read together so the page never mixes two moments.
     #[uniffi::remote(Record)]
     pub struct ShareStatus {
+        /// NetBird where the tailnet is the choice and only NetBird runs.
         pub to: InviteTo,
         /// Tailscale on this device, while it is running and signed in.
         pub tailscale: Option<TailscaleStatus>,
+        /// The device's name on its NetBird network, `mac.netbird.cloud`, while
+        /// it is connected.
+        pub netbird: Option<String>,
         /// Where invites send phones now. The addresses are `None` while not
         /// serving.
         pub current: Option<String>,
-        /// Where they go with no custom address typed: the tailnet's, else the
-        /// network's.
+        /// Where they go with no custom address typed: the tailnet's, else
+        /// NetBird's, else the network's.
         pub fallback: Option<String>,
         /// Where Funnel publishes the library, while it does.
         pub funnel: Option<String>,
@@ -3230,7 +3236,7 @@ mod serve {
             self.0.clone().server_sharing().await
         }
 
-        /// Where invites go, Tailscale, and the addresses Settings shows.
+        /// Where invites go, Tailscale, NetBird, and the addresses Settings shows.
         pub async fn share_status(self: Arc<Self>) -> ShareStatus {
             self.0.clone().share_status().await
         }

@@ -3,17 +3,13 @@
 //! the internet at that name with a certificate Tailscale provides. What a
 //! device sharing its library uses to be reached away from home.
 
-use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+
+use crate::vpn_cli;
 
 /// The ports Funnel publishes on, the one a URL needs no port for first.
 const FUNNEL_PORTS: [u16; 3] = [443, 8443, 10000];
-
-/// How long a Funnel change may take. One the tailnet has not allowed asks
-/// for approval in a browser and waits; this stops waiting.
-const COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Where the tailnet's admin turns Funnel on.
 const FUNNEL_ADMIN: &str = "https://login.tailscale.com/admin/acls/file";
@@ -48,31 +44,13 @@ pub enum FunnelError {
     Failed(String),
 }
 
-/// The CLI: inside the Mac app, where the App Store and standalone builds
-/// both keep it, else on `PATH`.
+/// The CLI: the Mac app itself, for the App Store and standalone builds alike,
+/// else one installed on its own.
 fn cli() -> Option<PathBuf> {
-    let bundled = PathBuf::from("/Applications/Tailscale.app/Contents/MacOS/Tailscale");
-    if cfg!(target_os = "macos") && bundled.exists() {
-        return Some(bundled);
-    }
-    // `PATH` last: an app opened from the Dock or a desktop entry is given
-    // a short one, which can leave out where Homebrew, a snap or NixOS put it.
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    [
-        "/usr/local/bin/tailscale",
-        "/opt/homebrew/bin/tailscale",
-        "/usr/bin/tailscale",
-        "/snap/bin/tailscale",
-        "/run/current-system/sw/bin/tailscale",
-    ]
-    .into_iter()
-    .map(PathBuf::from)
-    .chain(
-        std::env::split_paths(&path)
-            .filter(|dir| dir.is_absolute())
-            .map(|dir| dir.join("tailscale")),
+    vpn_cli::find(
+        "tailscale",
+        "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
     )
-    .find(|p| p.is_file())
 }
 
 /// Whether Tailscale is installed here, running or not.
@@ -80,56 +58,28 @@ pub fn installed() -> bool {
     cli().is_some()
 }
 
-/// Run the CLI with `args`, giving up after `COMMAND_TIMEOUT`. Its output,
-/// stdout then stderr, or why it failed.
+/// The CLI with `args`, if there is one. The Mac app's executable is its CLI
+/// as well, and opens the app unless it finds a shell's variables or is told:
+/// an app opened from the Dock has none to pass on.
+fn command(args: &[&str]) -> Option<Command> {
+    let mut command = Command::new(cli()?);
+    command.args(args).env("TAILSCALE_BE_CLI", "1");
+    Some(command)
+}
+
 fn run(args: &[&str]) -> Result<String, FunnelError> {
-    let cli = cli().ok_or(FunnelError::NotRunning)?;
-    let mut child = Command::new(cli)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| FunnelError::Failed(e.to_string()))?;
-    // Read as it is written: output past what a pipe holds would otherwise
-    // block the CLI until the timeout.
-    let read = |pipe: Option<Box<dyn Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut out = String::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_string(&mut out);
-            }
-            out
-        })
-    };
-    let stdout = read(child.stdout.take().map(|p| Box::new(p) as _));
-    let stderr = read(child.stderr.take().map(|p| Box::new(p) as _));
-    let deadline = Instant::now() + COMMAND_TIMEOUT;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
-            Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(FunnelError::Failed("it did not answer in time".into()));
-            }
-            Err(e) => return Err(FunnelError::Failed(e.to_string())),
-        }
-    };
-    let mut out = stdout.join().unwrap_or_default();
-    out.push_str(&stderr.join().unwrap_or_default());
-    if status.success() {
-        Ok(out)
-    } else {
-        Err(FunnelError::Failed(out.trim().to_owned()))
-    }
+    let mut command = command(args).ok_or(FunnelError::NotRunning)?;
+    vpn_cli::run(&mut command).map_err(FunnelError::Failed)
 }
 
 /// Tailscale on this machine, while it is running and signed in.
 pub fn status() -> Option<Tailscale> {
-    let out = run(&["status", "--json", "--peers=false"]).ok()?;
-    let json: serde_json::Value = serde_json::from_str(&out).ok()?;
+    let out = vpn_cli::run(&mut command(&["status", "--json", "--peers=false"])?)
+        .inspect_err(|e| log::info!("tailscale: no status: {e}"))
+        .ok()?;
+    let json: serde_json::Value = serde_json::from_str(&out)
+        .inspect_err(|e| log::info!("tailscale: unreadable status: {e}"))
+        .ok()?;
     if json["BackendState"] != "Running" {
         return None;
     }
@@ -280,9 +230,8 @@ pub fn funnel_off(funnel_port: u16, port: u16) -> Result<(), FunnelError> {
 /// Start taking down the Funnel on `funnel_port` without waiting: for an app
 /// quitting, which a hung Tailscale must not hold up.
 pub fn funnel_off_detached(funnel_port: u16) {
-    if let Some(cli) = cli() {
-        let _ = Command::new(cli)
-            .args(["funnel", &format!("--https={funnel_port}"), "off"])
+    if let Some(mut command) = command(&["funnel", &format!("--https={funnel_port}"), "off"]) {
+        let _ = command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

@@ -46,6 +46,8 @@ pub enum InviteTo {
     Network,
     /// Its Tailscale name, for phones with Tailscale, anywhere.
     Tailnet,
+    /// Its NetBird name, for phones with NetBird, anywhere.
+    Netbird,
     /// Its address on the internet through Tailscale Funnel, published
     /// whenever it serves.
     Funnel,
@@ -58,6 +60,7 @@ impl From<Target> for InviteTo {
         match t {
             Target::Network => Self::Network,
             Target::Tailnet => Self::Tailnet,
+            Target::Netbird => Self::Netbird,
             Target::Funnel => Self::Funnel,
             Target::Custom => Self::Custom,
         }
@@ -69,6 +72,7 @@ impl From<InviteTo> for Target {
         match t {
             InviteTo::Network => Self::Network,
             InviteTo::Tailnet => Self::Tailnet,
+            InviteTo::Netbird => Self::Netbird,
             InviteTo::Funnel => Self::Funnel,
             InviteTo::Custom => Self::Custom,
         }
@@ -79,14 +83,18 @@ impl From<InviteTo> for Target {
 /// them out, read together so the page never mixes two moments.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShareStatus {
+    /// NetBird where the tailnet is the choice and only NetBird runs.
     pub to: InviteTo,
     /// Tailscale on this device, while it is running and signed in.
     pub tailscale: Option<TailscaleStatus>,
+    /// The device's name on its NetBird network, `mac.netbird.cloud`, while
+    /// it is connected.
+    pub netbird: Option<String>,
     /// Where invites send phones now. The addresses are `None` while not
     /// serving.
     pub current: Option<String>,
-    /// Where they go with no custom address typed: the tailnet's, else the
-    /// network's.
+    /// Where they go with no custom address typed: the tailnet's, else
+    /// NetBird's, else the network's.
     pub fallback: Option<String>,
     /// Where Funnel publishes the library, while it does.
     pub funnel: Option<String>,
@@ -156,39 +164,65 @@ pub(crate) fn refuse_while_sharing() -> Result<(), KoanError> {
     }
 }
 
+/// Tailscale and NetBird on this device, asked at once: each is a process
+/// that can take a while to answer.
+fn private_networks() -> (Option<koan_core::tailscale::Tailscale>, Option<String>) {
+    std::thread::scope(|scope| {
+        let netbird = scope.spawn(koan_core::netbird::status);
+        let tailscale = koan_core::tailscale::status();
+        (tailscale, netbird.join().ok().flatten())
+    })
+}
+
+/// Where invites go for the choice made. The tailnet is the choice until
+/// another is made, so with NetBird alone running it means NetBird.
+fn towards(choice: Target, tailscale: bool, netbird: bool) -> Target {
+    match choice {
+        Target::Tailnet if !tailscale && netbird => Target::Netbird,
+        choice => choice,
+    }
+}
+
 /// Where invites go, and the addresses for `port` while serving.
 fn status(port: Option<u16>) -> ShareStatus {
     let cfg = Config::cached();
-    let tailscale = koan_core::tailscale::status();
+    let (tailscale, netbird) = private_networks();
+    let to = towards(cfg.share.invite_to, tailscale.is_some(), netbird.is_some());
     let Some(port) = port else {
         return ShareStatus {
-            to: cfg.share.invite_to.into(),
+            to: to.into(),
             tailscale: tailscale.map(Into::into),
+            netbird,
             current: None,
             fallback: None,
             funnel: None,
         };
     };
-    let tailnet = tailscale
-        .as_ref()
-        .map(|t| format!("http://{}:{port}", t.name));
-    let fallback = tailnet.clone().or_else(|| sharing(port).lan_url);
-    let funnel = (cfg.share.invite_to == Target::Funnel)
+    let at = |name: &str| format!("http://{name}:{port}");
+    let tailnet = tailscale.as_ref().map(|t| at(&t.name));
+    let on_netbird = netbird.as_deref().map(at);
+    let fallback = tailnet
+        .clone()
+        .or_else(|| on_netbird.clone())
+        .or_else(|| sharing(port).lan_url);
+    let funnel = (to == Target::Funnel)
         .then(|| {
             let t = tailscale.as_ref()?;
             koan_core::tailscale::funnel_port(port).map(|on| t.url_on(on))
         })
         .flatten();
-    let current = match cfg.share.invite_to {
+    let current = match to {
         Target::Network => None,
         Target::Tailnet => tailnet,
+        Target::Netbird => on_netbird,
         Target::Funnel => funnel.clone().or_else(|| fallback.clone()),
         Target::Custom => cfg.server_url().or_else(|| fallback.clone()),
     }
     .or_else(|| sharing(port).lan_url);
     ShareStatus {
-        to: cfg.share.invite_to.into(),
+        to: to.into(),
         tailscale: tailscale.map(Into::into),
+        netbird,
         current,
         fallback,
         funnel,
@@ -320,13 +354,15 @@ pub(crate) fn is_shared_admin(conn: &rusqlite::Connection, username: &str) -> bo
 }
 
 /// The names a shared library answers to that move while it is served:
-/// this device's Tailscale name while Tailscale runs, and the host of the
-/// address invites send phones to (Funnel's or a tunnel's). Blocking: it asks
-/// the Tailscale CLI.
+/// this device's Tailscale and NetBird names while those run, and the host of
+/// the address invites send phones to (Funnel's or a tunnel's). Blocking: it
+/// asks their CLIs.
 fn moving_names() -> Vec<String> {
-    let mut names: Vec<String> = koan_core::tailscale::status()
+    let (tailscale, netbird) = private_networks();
+    let mut names: Vec<String> = tailscale
         .map(|t| t.name)
         .into_iter()
+        .chain(netbird)
         .collect();
     names.extend(Config::cached().server_url().as_deref().and_then(host_of));
     names
@@ -378,11 +414,11 @@ impl KoanEngine {
                 koan_core::remote::devices::touch();
                 KoanError::Refused { message }
             })?;
-            // Phones on the tailnet reach this device by its name there, and
-            // a tunnel's or Funnel's by its address. Both move while the
-            // server runs: Tailscale comes up or goes down, Funnel is
-            // published on another port. Asked again when a request names a
-            // host the server does not know.
+            // Phones on the tailnet or a NetBird network reach this device by
+            // its name there, and a tunnel's or Funnel's by its address. Both
+            // move while the server runs: Tailscale comes up or goes down,
+            // Funnel is published on another port. Asked again when a request
+            // names a host the server does not know.
             started.follow_hosts(moving_names);
             let port = started.addr().port();
             let key = started
@@ -434,7 +470,7 @@ impl KoanEngine {
         offload::offload(move || Some(sharing(serving_port()?))).await
     }
 
-    /// Where invites go, Tailscale, and the addresses Settings shows.
+    /// Where invites go, Tailscale, NetBird, and the addresses Settings shows.
     pub async fn share_status(self: Arc<Self>) -> ShareStatus {
         offload::offload(move || status(serving_port())).await
     }
@@ -556,7 +592,18 @@ impl KoanEngine {
 
 #[cfg(test)]
 mod tests {
-    use super::host_of;
+    use super::{Target, host_of, towards};
+
+    /// The choice nobody made follows whichever private network runs; one
+    /// that was made stands.
+    #[test]
+    fn invites_go_through_netbird_where_it_runs_alone() {
+        assert_eq!(towards(Target::Tailnet, false, true), Target::Netbird);
+        assert_eq!(towards(Target::Tailnet, true, true), Target::Tailnet);
+        assert_eq!(towards(Target::Tailnet, false, false), Target::Tailnet);
+        assert_eq!(towards(Target::Netbird, true, false), Target::Netbird);
+        assert_eq!(towards(Target::Network, false, true), Target::Network);
+    }
 
     #[test]
     fn a_custom_address_names_its_host() {

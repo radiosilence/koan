@@ -19,7 +19,7 @@ The Mac serves while kōan is open and the Mac is awake. **Keep running in the m
 
 Phones on the same Wi-Fi reach the Mac at the address Settings shows, such as `http://192.168.1.20:4000`, or by its Bonjour name, such as `http://mac.local:4000`. The port is set under **Port**.
 
-The connection is plain HTTP: sign-ins and music cross your network unencrypted, as with any `http://` server. That is the usual trade-off on a home network. On a network you share with people you don't trust, reach the Mac through Tailscale instead (below).
+The connection is plain HTTP: sign-ins and music cross your network unencrypted, as with any `http://` server. That is the usual trade-off on a home network. On a network you share with people you don't trust, reach the Mac through Tailscale or NetBird instead (below).
 
 ## Away from home
 
@@ -38,7 +38,13 @@ Share links made from a context menu while the Mac shares use the same address a
 
 Funnel publishes at the Mac's own name on the tailnet; to change the address, rename the Mac in Tailscale. It uses port 443 unless something else on the Mac is already published there, then 8443 or 10000, and leaves what else Tailscale serves alone. Funnel has to be turned on for the tailnet first, in its access controls; until it is, **Tailscale Funnel** is not offered. Quitting kōan takes its Funnel down, and starting to share again puts it back; a Funnel set up by hand is never touched.
 
-### Without Tailscale
+### With NetBird
+
+With [NetBird](https://netbird.io) connected on the Mac, to NetBird's cloud or your own server, Settings shows the Mac's name on its network, and **Invite phones to** offers **NetBird**: `http://<mac>.netbird.cloud:4000`. A phone with NetBird on the same network reaches the Mac from anywhere, encrypted, as with a tailnet. It needs NetBird's DNS, which gives the Mac its name, and an access policy that lets the phone reach the port.
+
+With both running, **Your tailnet** is the default and NetBird is a choice. With NetBird alone, invites go through it without being told to.
+
+### Without either
 
 A tunnel gives the Mac an HTTPS address of its own; choose **Custom address** and put it there. Run the tunnel on the Mac itself, pointed at `http://127.0.0.1:4000`: the Mac takes the client address a tunnel passes on only from a tunnel running on it, and one elsewhere on the network would make every visitor look like a device at home.
 

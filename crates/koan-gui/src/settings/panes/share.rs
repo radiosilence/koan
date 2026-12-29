@@ -431,8 +431,8 @@ impl ShareForm {
     }
 }
 
-/// Where invites send phones: this network, the tailnet, the internet
-/// through Tailscale Funnel, or a tunnel's address.
+/// Where invites send phones: this network, the tailnet, a NetBird network,
+/// the internet through Tailscale Funnel, or a tunnel's address.
 fn away_from_home(
     ctx: &Ctx,
     settings: &Settings,
@@ -450,9 +450,11 @@ fn away_from_home(
         .unwrap_or(settings.share_invite_to);
     let serving = sharing.serving.is_some();
     let tailscale = sharing.status.as_ref().and_then(|s| s.tailscale.clone());
+    let netbird = sharing.status.as_ref().and_then(|s| s.netbird.clone());
     let checked = sharing.status.is_some();
     let options = invite_options(
         tailscale.as_ref().map(|t| t.funnel_allowed),
+        netbird.is_some(),
         checked,
         choice,
         serving,
@@ -467,6 +469,13 @@ fn away_from_home(
         }
         .into_any_element(),
     ];
+    if let Some(name) = &netbird {
+        rows.push(
+            Row::new("NetBird")
+                .control(CopyText::new("copy-netbird-name", name.clone()).help("Copy the name"))
+                .into_any_element(),
+        );
+    }
     let values: Vec<InviteTo> = options.iter().map(|(_, v)| *v).collect();
     let picker_ctx = ctx.clone();
     let funnel_host = tailscale
@@ -509,7 +518,7 @@ fn away_from_home(
             )
             .into_any_element(),
     );
-    if let Some(warning) = tailscale_warning(choice, tailscale.as_ref(), checked) {
+    if let Some(warning) = away_warning(choice, tailscale.as_ref(), netbird.is_some(), checked) {
         rows.push(note(warning, Icon::Warning, Tone::Bad, look));
     }
     if serving && let Some(addresses) = &sharing.status {
@@ -548,11 +557,12 @@ fn away_from_home(
 }
 
 /// What stands between phones and the address chosen, from the engine's
-/// last reading of Tailscale: it is stopped, or the tailnet does not allow
-/// Funnel. Nothing until it has been read.
-fn tailscale_warning(
+/// last reading of Tailscale and NetBird: the one it goes through is stopped,
+/// or the tailnet does not allow Funnel. Nothing until they have been read.
+fn away_warning(
     choice: InviteTo,
     tailscale: Option<&koan_runtime::TailscaleStatus>,
+    netbird: bool,
     checked: bool,
 ) -> Option<&'static str> {
     match (choice, tailscale) {
@@ -563,12 +573,16 @@ fn tailscale_warning(
         (InviteTo::Funnel, Some(t)) if !t.funnel_allowed => Some(
             "Funnel is not available: this tailnet does not allow it, or HTTPS certificates are off. Turn both on in Tailscale's admin console.",
         ),
+        (InviteTo::Netbird, _) if !netbird => Some(
+            "NetBird is not connected on this device, so phones away from home cannot reach it. Connect NetBird.",
+        ),
         _ => None,
     }
 }
 
 fn invite_options(
     funnel_allowed: Option<bool>,
+    netbird: bool,
     checked: bool,
     choice: InviteTo,
     serving: bool,
@@ -587,6 +601,17 @@ fn invite_options(
             InviteTo::Tailnet,
         ));
     }
+    if netbird || choice == InviteTo::Netbird {
+        options.push((
+            if !netbird && checked {
+                "NetBird (not connected)"
+            } else {
+                "NetBird"
+            }
+            .to_owned(),
+            InviteTo::Netbird,
+        ));
+    }
     // Publishing needs a server to publish.
     if (funnel_allowed == Some(true) && serving) || choice == InviteTo::Funnel {
         options.push(("Tailscale Funnel".to_owned(), InviteTo::Funnel));
@@ -600,6 +625,9 @@ fn invite_note(choice: InviteTo) -> &'static str {
         InviteTo::Network => "Phones reach this device on your network only.",
         InviteTo::Tailnet => {
             "Phones with Tailscale reach this device from anywhere, encrypted, and nothing is on the internet."
+        }
+        InviteTo::Netbird => {
+            "Phones with NetBird reach this device from anywhere, encrypted, and nothing is on the internet."
         }
         InviteTo::Funnel => {
             "On the internet over HTTPS, for phones without Tailscale. Taken down when this device stops sharing, and put back when it starts."
@@ -627,26 +655,34 @@ fn after_start(model: Entity<SettingsModel>) -> Landed {
 
 #[cfg(test)]
 mod tests {
-    use super::{InviteTo, invite_options, tailscale_warning};
+    use super::{InviteTo, away_warning, invite_options};
 
     #[test]
-    fn says_when_tailscale_cannot_carry_the_invite() {
+    fn says_when_the_invite_cannot_be_carried() {
         use InviteTo::*;
         let up = |funnel_allowed| koan_runtime::TailscaleStatus {
             name: "mac.tailnet.ts.net".into(),
             funnel_allowed,
         };
-        assert!(tailscale_warning(Tailnet, None, true).is_some(), "stopped");
-        assert!(tailscale_warning(Funnel, None, true).is_some(), "stopped");
         assert!(
-            tailscale_warning(Funnel, Some(&up(false)), true).is_some(),
+            away_warning(Tailnet, None, false, true).is_some(),
+            "stopped"
+        );
+        assert!(away_warning(Funnel, None, true, true).is_some(), "stopped");
+        assert!(
+            away_warning(Funnel, Some(&up(false)), false, true).is_some(),
             "no Funnel"
         );
-        assert_eq!(tailscale_warning(Funnel, Some(&up(true)), true), None);
-        assert_eq!(tailscale_warning(Tailnet, Some(&up(false)), true), None);
-        assert_eq!(tailscale_warning(Network, None, true), None);
+        assert!(
+            away_warning(Netbird, Some(&up(true)), false, true).is_some(),
+            "Tailscale does not stand in for NetBird"
+        );
+        assert_eq!(away_warning(Funnel, Some(&up(true)), false, true), None);
+        assert_eq!(away_warning(Tailnet, Some(&up(false)), false, true), None);
+        assert_eq!(away_warning(Netbird, None, true, true), None);
+        assert_eq!(away_warning(Network, None, false, true), None);
         assert_eq!(
-            tailscale_warning(Tailnet, None, false),
+            away_warning(Tailnet, None, false, false),
             None,
             "not read yet"
         );
@@ -657,29 +693,41 @@ mod tests {
     }
 
     #[test]
-    fn offers_what_tailscale_allows() {
+    fn offers_what_runs_here() {
         use InviteTo::*;
         assert_eq!(
-            values(invite_options(None, true, Network, true)),
+            values(invite_options(None, false, true, Network, true)),
             [Network, Custom]
         );
         assert_eq!(
-            values(invite_options(Some(true), true, Network, true)),
+            values(invite_options(Some(true), false, true, Network, true)),
             [Network, Tailnet, Funnel, Custom]
+        );
+        assert_eq!(
+            values(invite_options(None, true, true, Netbird, true)),
+            [Network, Netbird, Custom]
+        );
+        assert_eq!(
+            values(invite_options(Some(false), true, true, Network, true)),
+            [Network, Tailnet, Netbird, Custom]
         );
         // Funnel needs a server running to publish.
         assert_eq!(
-            values(invite_options(Some(true), true, Network, false)),
+            values(invite_options(Some(true), false, true, Network, false)),
             [Network, Tailnet, Custom]
         );
-        // A choice already made stays offered, Tailscale gone or not.
+        // A choice already made stays offered, whatever has stopped.
         assert_eq!(
-            values(invite_options(None, true, Funnel, false)),
+            values(invite_options(None, false, true, Funnel, false)),
             [Network, Funnel, Custom]
         );
         assert_eq!(
-            invite_options(None, true, Tailnet, true)[1].0,
+            invite_options(None, false, true, Tailnet, true)[1].0,
             "Your tailnet (Tailscale not running)"
+        );
+        assert_eq!(
+            invite_options(None, false, true, Netbird, true)[1].0,
+            "NetBird (not connected)"
         );
     }
 }
