@@ -137,6 +137,8 @@ pub fn serve(
             if held.as_ref().is_none_or(|(v, _)| *v != version) {
                 *held = Some((version, link_queue(&state)));
             }
+            // Before the playhead, which a seek counted has already moved.
+            let seeks = state.seeks();
             LinkState {
                 playing: state.playback_state() == PlaybackState::Playing,
                 title: item.as_ref().map(|i| i.title.clone()),
@@ -151,6 +153,7 @@ pub fn serve(
                 repeat: state.play_mode().repeat,
                 sleep: state.sleep(),
                 sleep_fading: state.sleep_fading(),
+                seeks: Some(seeks),
             }
         }),
     });

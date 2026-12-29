@@ -49,8 +49,12 @@ data class Playhead(
     val seekableMs: Long,
     val playing: Boolean,
     val atMs: Long,
-    /** The seeks the engine had answered when it said this: the first playhead past a count read before a seek answers it. */
-    val seek: Long = 0,
+    /**
+     * The seeks the player in view had answered when it said this: the first
+     * playhead past a count read before a seek answers it. Null from a
+     * controlled device that does not say.
+     */
+    val seek: Long? = 0,
 ) {
     /**
      * Where it is at `nowMs`, kept within `durationMs` when that is known: the
@@ -290,7 +294,7 @@ class EngineMirror(deviceName: String) {
                 slice.seekableMs.toLong(),
                 slice.playing,
                 SystemClock.elapsedRealtime(),
-                slice.seek.toLong(),
+                slice.seek?.toLong(),
             )
             is StateSlice.Queue -> {
                 base = QueueState(slice.items, slice.version.toLong())

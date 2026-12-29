@@ -600,6 +600,11 @@ pub struct LinkState {
     /// The sleep timer is fading playback out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sleep_fading: bool,
+    /// How many seeks its player has answered since it started. A report whose
+    /// count is past the one before a seek was sent says where that seek put
+    /// the playhead. `None` from a device that predates this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seeks: Option<u64>,
 }
 
 #[cfg_attr(test, derive(schemars::JsonSchema))]
@@ -643,8 +648,8 @@ pub enum LinkDownloadState {
 
 impl LinkState {
     /// Whether `self` says something `sent`, reported `elapsed` ago, did not.
-    /// A playhead moving at one second per second is not news; a seek, a
-    /// pause, another track or an edited queue is.
+    /// A playhead moving at one second per second is not news; a seek, however
+    /// short, a pause, another track or an edited queue is.
     pub fn differs(&self, sent: &LinkState, elapsed: Duration) -> bool {
         let LinkState {
             playing,
@@ -660,6 +665,7 @@ impl LinkState {
             repeat,
             sleep,
             sleep_fading,
+            seeks,
         } = self;
         if *playing != sent.playing
             || *title != sent.title
@@ -671,6 +677,7 @@ impl LinkState {
             || *repeat != sent.repeat
             || *sleep != sent.sleep
             || *sleep_fading != sent.sleep_fading
+            || *seeks != sent.seeks
             || *queue != sent.queue
             || *downloads != sent.downloads
         {
@@ -2060,6 +2067,11 @@ mod tests {
         let five = Duration::from_secs(5);
         assert!(!later(15_000).differs(&sent, five));
         assert!(later(60_000).differs(&sent, five), "a seek");
+        let nudged = LinkState {
+            seeks: Some(1),
+            ..later(16_000)
+        };
+        assert!(nudged.differs(&sent, five), "a seek of a second");
         let paused = LinkState {
             playing: false,
             ..later(15_000)

@@ -1,0 +1,1 @@
+- **A seek bar that jumped back while another device was controlled.** The thumb went back to the old position until the other device reported the new one. A device now says which seeks it has answered, and the thumb waits for that, on the desktop, Android and Apple TV. Both devices, and the server between them, need this version. (#2666)

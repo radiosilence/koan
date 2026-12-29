@@ -138,7 +138,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 published += 1;
                 if std::env::var_os("SEEK_TRACE").is_some() {
                     println!(
-                        "    +{:.3} ms: {position_ms} seek {seek} (before {before})",
+                        "    +{:.3} ms: {position_ms} seek {seek:?} (before {before:?})",
                         ms(at - start)
                     );
                 }

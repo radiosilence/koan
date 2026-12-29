@@ -103,7 +103,9 @@ A field marked `?` may be absent, and senders leave most of them out when they h
 
 `LinkReport` has one more variant, `hello`, which only a [nearby](nearby-protocol.md#handshake) listener sends.
 
-`state` requires `playing`, and may carry `title`, `artist`, `album`, `positionMs` (as of sending), `durationMs`, `queue`, `outputs`, `shuffle`, `repeat`, `sleep` and `sleepFading`. `queue` is the queue, or the part around the current track when it is long; each entry requires `title`, `artist` and `current`, and may carry `id` (its queue entry id on that device), `trackId` (absent for a file only that device has), `album` and `durationMs`. A device sends `state` when something changes beyond the playhead moving at one second per second: a seek, a pause, another track, an edited queue.
+`state` requires `playing`, and may carry `title`, `artist`, `album`, `positionMs` (as of sending), `durationMs`, `queue`, `outputs`, `shuffle`, `repeat`, `sleep`, `sleepFading` and `seeks`. `queue` is the queue, or the part around the current track when it is long; each entry requires `title`, `artist` and `current`, and may carry `id` (its queue entry id on that device), `trackId` (absent for a file only that device has), `album` and `durationMs`. A device sends `state` when something changes beyond the playhead moving at one second per second: a seek, a pause, another track, an edited queue.
+
+`seeks` is how many seeks the device's player has answered since it started. A device that sent a `seek` knows its answer by it: the first `state` whose `seeks` is past the one before says where the playhead went, which may not be where it was asked to go. It is absent where the device's kōan, or the server that passes its reports on, predates it, and nothing then says which `state` answers a seek.
 
 `sleep` is the sleep timer as set: `{"kind":"at","unix_ms":n}` (when it ends, ms since the epoch), `{"kind":"endOfTrack"}` or `{"kind":"endOfRecord"}`.
 

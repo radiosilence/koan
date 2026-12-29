@@ -93,12 +93,14 @@ class PlayerModel(private val mirror: EngineMirror) {
 
     fun previous() = mirror.launch { previous() }
 
-    /** `sent` runs once the command has been sent, or has failed to be. */
-    fun seek(positionMs: Long, sent: () -> Unit = {}) = mirror.launch {
+    /** `done` runs once the command has been sent, with true, or has failed to be. */
+    fun seek(positionMs: Long, done: (sent: Boolean) -> Unit = {}) = mirror.launch {
+        var sent = false
         try {
             seek(positionMs.coerceAtLeast(0).toULong())
+            sent = true
         } finally {
-            sent()
+            done(sent)
         }
     }
 

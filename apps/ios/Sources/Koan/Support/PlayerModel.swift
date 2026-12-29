@@ -219,16 +219,20 @@ final class PlayerModel {
 
     func play(itemId: String) { attempt { try await self.engine.play(queueItemId: itemId) } }
 
-    /// Let go on this device, the engine's seek count the thumb waits past:
-    /// it stands where it was let go until a playhead past it arrives, the
-    /// engine's answer wherever it put the playhead. Nothing is predicted.
+    /// Let go, the player's seek count the thumb waits past: it stands where
+    /// it was let go until a playhead past it arrives, the player's answer
+    /// wherever it put the playhead. Nothing is predicted.
     @ObservationIgnored private var letGoAfter: UInt64?
     /// The count the latest seek let go here waits past, kept through a new
     /// drag, so a second release does not take the first one's answer.
     @ObservationIgnored private var waitingAfter: UInt64?
-    /// Let go while another device is controlled, whose reports answer no
-    /// seek: the release the thumb stands for until its command is sent.
+    /// Let go while another device is controlled: the release the thumb stands
+    /// for, no longer than `unanswered` once its command is sent, or only
+    /// until that for a device that does not count its seeks.
     @ObservationIgnored private var sendingRelease: Int?
+    /// How long the thumb waits for another device's answer. It may have
+    /// gone, or be asleep and keep the command until it wakes.
+    private static let unanswered: Duration = .seconds(5)
     @ObservationIgnored private var releases = 0
     /// The device controlled as of the last look: a thumb let go for one is
     /// not held on another.
@@ -240,7 +244,7 @@ final class PlayerModel {
     private func settleScrub() {
         let seek = mirror.playhead.seek
         let target = mirror.target
-        if let waiting = waitingAfter, seek > waiting { waitingAfter = nil }
+        if let seek, let waiting = waitingAfter, seek > waiting { waitingAfter = nil }
         if target != scrubTarget {
             scrubTarget = target
             waitingAfter = nil
@@ -250,8 +254,9 @@ final class PlayerModel {
                 scrubbing = nil
             }
         }
-        guard let after = letGoAfter, seek > after else { return }
+        guard let seek, let after = letGoAfter, seek > after else { return }
         letGoAfter = nil
+        sendingRelease = nil
         scrubbing = nil
     }
 
@@ -260,20 +265,21 @@ final class PlayerModel {
         seek(toMs: UInt64(clamp(fraction) * Double(durationMs)))
     }
 
-    /// Let go of the thumb. On this device it stands where it was let go
-    /// until the engine answers the seek; while another device is
-    /// controlled, until the command has been sent, and then shows what that
-    /// device reports.
+    /// Let go of the thumb. It stands where it was let go until the player,
+    /// here or on the device being controlled, answers the seek.
     func endScrub(fraction: Double) {
         guard canSeek else { return explainUnseekable() }
         let share = clamp(fraction)
         let ms = UInt64(share * Double(durationMs))
         scrubbing = share
-        if mirror.target == nil {
-            let count = engine.seeks()
-            let after = waitingAfter.map { max(count, $0 + 1) } ?? count
-            waitingAfter = after
-            letGoAfter = after
+        let after = engine.seeks().map { count in
+            waitingAfter.map { max(count, $0 + 1) } ?? count
+        }
+        waitingAfter = after
+        letGoAfter = after
+        // The mirror hears of a new target after the engine has it, and only
+        // another device gives no count.
+        if mirror.target == nil, after != nil {
             attempt { try await self.engine.seek(positionMs: ms) }
         } else {
             releases += 1
@@ -281,12 +287,17 @@ final class PlayerModel {
             sendingRelease = release
             attempt {
                 defer {
+                    // Even with the thumb taken again, or the next seek would
+                    // wait past an answer that is not coming.
+                    if self.waitingAfter == after { self.waitingAfter = nil }
                     if self.sendingRelease == release {
                         self.sendingRelease = nil
+                        self.letGoAfter = nil
                         self.scrubbing = nil
                     }
                 }
                 try await self.engine.seek(positionMs: ms)
+                if after != nil { try? await Task.sleep(for: Self.unanswered) }
             }
         }
     }
