@@ -1685,15 +1685,18 @@ mod tests {
         assert_eq!(give(&page, cx).0, 0.0);
         touch(TouchPhase::Ended, 60., at + FRAME, cx);
         assert_eq!(lifts.get(), 1);
-        // One let go while pulled is the page's own.
-        cx.advance_clock(Duration::from_secs(2));
-        cx.run_until_parked_with_frame();
-        page.read_with(cx, |page, _| page.list.set_offset(Point::default()));
-        // The end of the list's coasting is told of as a lift is.
-        lifts.set(0);
+    }
+
+    /// A page let go while it is pulled springs back by itself, and its list
+    /// hears nothing of the lift.
+    #[gpui::test]
+    fn a_list_does_not_hear_the_lift_of_a_pulled_page(cx: &mut TestAppContext) {
+        let (page, ref mut cx) = opened(3000., cx);
+        let lifts = page.read_with(cx, |page, _| page.lifts.clone());
         let at = Instant::now();
         touch(TouchPhase::Started, 200., at, cx);
         let at = drag(200., 320., 10, at, cx);
+        assert!(give(&page, cx).0 > 50.);
         touch(TouchPhase::Ended, 320., at + FRAME, cx);
         assert_eq!(lifts.get(), 0);
     }
