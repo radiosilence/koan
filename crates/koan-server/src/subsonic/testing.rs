@@ -222,12 +222,19 @@ pub(super) async fn post_form(app: axum::Router, uri: &str, form: &str) -> Strin
     String::from_utf8_lossy(&body).into_owned()
 }
 
-pub(super) fn api_key(state: &AppState, username: &str) -> String {
+/// The id of `username`'s account, which differs from one test to the next.
+pub(super) fn user_id(state: &AppState, username: &str) -> i64 {
     let db = Database::open(state.pool.path()).unwrap();
-    let user = koan_core::db::queries::auth::get_user_by_username(&db.conn, username)
+    queries::auth::get_user_by_username(&db.conn, username)
         .unwrap()
-        .unwrap();
-    queries::api_keys::create_api_key(&db.conn, user.id, "test")
+        .unwrap()
+        .id
+}
+
+pub(super) fn api_key(state: &AppState, username: &str) -> String {
+    let id = user_id(state, username);
+    let db = Database::open(state.pool.path()).unwrap();
+    queries::api_keys::create_api_key(&db.conn, id, "test")
         .unwrap()
         .1
 }
