@@ -242,7 +242,7 @@ impl Ui {
     fn frame(&mut self) -> Result {
         self.cx.run_until_parked_with_frame();
         self.cx
-            .update_window(self.window, |_, window, cx| window.draw(cx).clear(cx))?;
+            .update_window(self.window, |_, window, cx| window.draw(cx))?;
         self.cx.run_until_parked_with_frame();
         Ok(())
     }

@@ -295,6 +295,7 @@ impl EqBody {
             files: true,
             directories: true,
             multiple: true,
+            starting_directory: None,
             prompt: None,
         });
         cx.spawn(async move |cx| {

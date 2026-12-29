@@ -44,13 +44,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     cx.executor().allow_parking();
     cx.run_until_parked_with_frame();
     for _ in 0..60 {
-        cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))?;
+        cx.update_window(window, |_, window, cx| window.draw(cx))?;
     }
     let mut times: Vec<Duration> = Vec::with_capacity(FRAMES);
     for _ in 0..FRAMES {
         let elapsed = cx.update_window(window, |_, window, cx| {
             let start = Instant::now();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             start.elapsed()
         })?;
         times.push(elapsed);

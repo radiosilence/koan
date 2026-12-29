@@ -195,7 +195,7 @@ fn time_typing(
         let start = Instant::now();
         keys.push(cx.update_window(window, |_, window, cx| {
             window.dispatch_keystroke(keystroke, cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             start.elapsed()
         })?);
         let mut last = Instant::now();
@@ -213,7 +213,7 @@ fn time_typing(
             last = now;
         }
         answers.push(cx.update_window(window, |_, window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             start.elapsed()
         })?);
         cx.run_until_parked_with_frame();
