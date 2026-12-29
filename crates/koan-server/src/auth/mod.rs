@@ -100,6 +100,22 @@ pub(crate) async fn key_user(pool: &Arc<Pool>, key: String) -> Option<AuthUser> 
 /// `koan_auth::changes::Lease`.
 pub(crate) use koan_auth::changes::Lease;
 
+/// Numbers the accounts made in this database from here on apart from every
+/// other test's. A `Lease` goes by the account's row id, and changes are
+/// announced to the whole process, so where each test's own database starts
+/// its ids at 1, one test's change to an account ends another's sockets.
+#[cfg(test)]
+pub(crate) fn own_user_ids(conn: &rusqlite::Connection) {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static DATABASES: AtomicI64 = AtomicI64::new(1);
+    let from = DATABASES.fetch_add(1, Ordering::Relaxed) * 1000;
+    conn.execute(
+        "INSERT INTO sqlite_sequence (name, seq) VALUES ('users', ?1)",
+        [from],
+    )
+    .unwrap();
+}
+
 impl AuthUser {
     /// Anonymous admin user for when auth is disabled.
     pub fn anonymous_admin() -> Self {

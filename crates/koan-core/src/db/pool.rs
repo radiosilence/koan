@@ -49,7 +49,21 @@ const KEEP_IDLE: usize = 32;
 /// tests, mostly — build their own.
 pub fn shared() -> &'static Pool {
     static POOL: std::sync::OnceLock<Pool> = std::sync::OnceLock::new();
-    POOL.get_or_init(|| Pool::new(crate::config::db_path()))
+    POOL.get_or_init(|| Pool::new(shared_path()))
+}
+
+#[cfg(not(test))]
+fn shared_path() -> PathBuf {
+    crate::config::db_path()
+}
+
+/// A file of the test process's own. The configuration directory is whichever
+/// test's is set as the pool is first used, and is deleted with that test.
+#[cfg(test)]
+fn shared_path() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("koan-test-shared-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join("koan.db")
 }
 
 /// Run when a connection finds the database migrated past this build. A
