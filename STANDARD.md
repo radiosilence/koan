@@ -82,7 +82,6 @@ CLAUDE.md  README.md  LICENSE                   always (§19)
 CHANGELOG.md  changelog.d/                      always (§20)
 Cargo.toml  Cargo.lock                          one package at the root, or crates/<name>/ when there are several
 mise-tasks/  mise.toml  hk.pkl                  always (§15)
-.claude/settings.json                           always: the agents' push guard (§15)
 .cargo/audit.toml  or deny.toml                 always (§16)
 .github/workflows/ci-cd.yml                     always (§16)
 .github/workflows/cancel-closed-pr.yml          always (§16)
@@ -279,7 +278,6 @@ The look is specified in koan's [docs/design/koan-theme.md](https://github.com/r
 - **Tasks every repository needs are shared, not copied:** `changelog`, `unreleased`, `release`, `fmt`, `audit` and `setup:hooks` live in radiosilence/repo-tools' `tasks/`, which each `mise.toml` includes from `main` ahead of `mise-tasks` (`[task_config] includes`, with `experimental = true`, since mise counts a git include as experimental). A repository's own task of the same name wins, so one that needs something different keeps its own; anything that would be the same in two repositories goes into repo-tools instead. repo-tools' CI tests and shellchecks the tasks before they reach every repository at once.
 - **Names are the same across repositories.** Every repository has `check` (everything CI checks short of the audit and release builds, as `depends` on `test` and `lint`, which run in parallel), `fast` (the checks that take seconds: `Cargo.lock` clean, `fmt --check`), `fmt`, `setup:hooks` (installs the git hooks) and `changelog`; and `release` (completing `patch`, `minor` and `major`), `web:css`, `versions` and `dev` where it releases, has CSS, has more than one version file, or has something to serve. Groups are named for what they build (`gui:`, `ios:`, `web:`), `setup:` holds what runs once per machine, and the same verb means the same job in every group (`build`, `run`, `lib`, `sim`, `device`, `walk`, `typecheck`).
 - **The git hooks are shared too:** `hk.pkl` amends `hk/rust.pkl` in repo-tools, from `main`, and holds only what is the repository's own. Before a commit it formats the staged files alone and restages them (`rustfmt --edition 2024` on stdin: given a path, as hk's builtins do, it also rewrites the modules that file declares, and on stdin it cannot read the edition from `Cargo.toml`), and runs actionlint and shellcheck on staged workflows and scripts; before a push it checks formatting and `Cargo.lock`. Clippy and tests are CI's, so a push never waits on a build.
-- **Agents get the same guard:** a `PreToolUse` hook on Bash in `.claude/settings.json` reads the command from its JSON input on stdin; on `git push` it runs the formatter and blocks the call (exit 2, the reason on stderr) if anything changed, rather than amending, since an agent's checkout may lack the git hooks.
 - **A repository script needs nothing the repository does not already install:** Python 3's standard library, bash with `set -euo pipefail`, or, in a TypeScript repository, TypeScript run by `node` (§5). It opens with a comment saying what it does and how to call it.
 
 ## 16. CI/CD
@@ -397,7 +395,7 @@ One line per section that can be checked. Run what can be run, read the rest, an
 - [ ] **§12** Budgets with the commands that check them; nothing running at rest without a stated reason.
 - [ ] **§13** A timeout on every network call; backoff on retries; an outbox for what others must receive; atomic writes.
 - [ ] **§14** Tests named as sentences; every documented invariant tested; tests hermetic; every `#[ignore]` with a reason.
-- [ ] **§15** `mise.toml` pinning every tool but Rust; the tasks in `mise-tasks/`, with `mise run check` passing; `hk.pkl` amending the shared hooks; the agents' push guard.
+- [ ] **§15** `mise.toml` pinning every tool but Rust; the tasks in `mise-tasks/`, with `mise run check` passing; `hk.pkl` amending the shared hooks.
 - [ ] **§16** One `ci-cd.yml` ending in `Checks`, with every source directory in a `changes` allowlist; least privilege; actions pinned by SHA and images by digest; `timeout-minutes` everywhere; cargo `--locked`; a blocking audit, every ignore with its reason; `cancel-closed-pr.yml`; the repository in Renovate's `config.js`; PRs running the basic checks alone and every build on `main`.
 - [ ] **§17** The image as §17 describes it, its bases digest-pinned (§16); the Pulumi package's layout; the pod baseline; no CPU limit; network policy denying by default; data volumes retained.
 - [ ] **§18** One version per release, checked on PRs; the release task bumping every version; publishing in order, each step idempotent; a main channel for every app and image a release ships.
