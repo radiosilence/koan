@@ -557,7 +557,7 @@ mod tests {
             queries::app_passwords::create_app_password(
                 &db.conn,
                 state.app_key.as_ref().unwrap(),
-                1,
+                user_id(&state, "mate"),
                 "arpeggi",
             )
             .unwrap()
@@ -869,9 +869,10 @@ mod tests {
         use koan_core::remote::dsp_sync::MAX_PROFILES;
         let (state, _dir) = test_state();
         {
+            let mate = user_id(&state, "mate");
             let db = Database::open(state.pool.path()).unwrap();
             for i in 0..MAX_PROFILES {
-                queries::dsp::save(&db.conn, 1, &format!("uid-{i}"), 1, None).unwrap();
+                queries::dsp::save(&db.conn, mate, &format!("uid-{i}"), 1, None).unwrap();
             }
         }
         let app = build_test_router(state);
