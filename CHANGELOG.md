@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.89.0
+
+### Added
+
+- **Sharing through NetBird.** Where NetBird is connected, Settings → Server shows this computer's name on its network, invites can send phones there, and the setup guide has a checklist for it. **Invite phones to** starts on Automatic, which goes through Tailscale where it runs, else through NetBird. (#2549)
+
+### Security
+
+- **zbus 6.9.0 on Linux.** Another program of the same user could cut the app off from the desktop's D-Bus with one malformed message (RUSTSEC-2026-0724). The accessibility layer still uses zbus 5, which has no fixed release, and is acknowledged in `.cargo/audit.toml`.
+
+### Fixed
+
+- **Tailscale is found when kōan is opened from the Dock.** Tailscale's Mac app answers as a command line only when told to, and kōan relied on variables that a terminal sets, so Settings and the setup guide said it was not running. (#2729)
+- **New music that was not found until kōan was started again.** A folder that the system will not watch, as when it has more directories than the Linux watch limit allows, is scanned every fifteen minutes, and the log says which limit to raise. kōan also keeps up with a network share that does not answer for a while, a volume mounted where it was waiting for a folder to appear, a burst of changes too large for the system to report, and tags written by a program that maps the file into memory. (#2621)
+- **Keyboard focus lost on a busy button in the web player.** Pressing a button or a heart with the keyboard moved the focus to the top of the page while the server answered. (#2617)
+- **Pages that kept loading on a server without a metamuse.** An album or artist open in the web player asked for its details again every minute, for as long as it was open, on a server with nowhere to look them up. (#2635)
+- **A seek bar that jumped back while another device was controlled.** The thumb went back to the old position until the other device reported the new one. A device now says which seeks it has answered, and the thumb waits for that, on the desktop, Android and Apple TV. Both devices, and the server between them, need this version. (#2666)
+- **A page flung back to its top that still counted as scrolled.** Tapping the status bar or the current tab then played the arrival animation on a page that did not move. A list whose page was pulled down and pushed back hears the finger lift again, so the covers it loads are those where it will stop. (#2692)
+- **Playlists out of sight in the sidebar can be dropped on.** Tracks, albums or a playlist held at the top or foot of the sidebar scroll it. (#2569)
+- **An album grid with no albums that kept the last scroll position.** Its header stayed out of sight, and pulling down did not refresh it. (#2688)
+- **The terminal app no longer says it pinned tracks on a server.** Started with `--server` it plays from the files of the server, so there is nothing to pin, and it says so. (#2483)
+- **The loading ring is in the middle of a picture that is not square.** It was at the left, over a square of its own. (#2625)
+- **An idle Mac window that kept the display busy.** One small change could leave a window waking at the display's full rate with nothing to show. (#2691)
+- **Keyboard shortcuts that stopped on an iPad.** Hiding the keyboard with its own key left the text field focused with nowhere to type, and a hardware keyboard's shortcuts did nothing until something else was tapped. (#2142)
+- **Synced lyrics missing on Linux with subpixel font smoothing.** The panel showed its header and credit with no lyrics between them, and other text could vanish while it was animated. Reported and first fixed by Vincent Vanackere. (#2645)
+- **Motion that stopped short or slowed down on the Mac.** An animation ending as its window was resized or activated could rest just before its end, a change could go unshown until something else moved, and one slow animation could hold the others in its window to its rate. (#2689, #2690, #2696)
+- **The desktop app gives memory back.** On a Mac, memory freed by a scroll through the album grid returns to the system as it is freed, where an app left alone afterwards could keep it. An artist's pictures go once their page and the viewer close, all but the last few, and so does the cover the viewer showed. A page left for the queue is let go after ten seconds, with its covers. A cover that is an animated image shows as a still everywhere, as it did in the album grid.
+
+### Internal
+
+- **An issue is open while `main` is failing.** `main-red.yml` opens it when CI/CD fails there and closes it when it passes.
+- **Renovate alone updates dependencies.** Dependabot opened the same updates beside it.
+- **Tests that failed depending on what ran beside them.** Test databases number their accounts apart, since a change to one account ends its sockets across the whole process, and koan-core's shared pool opens a file of the test process's own. (#2717, #2592)
+- **Two DSP profile tests that assumed the first account is number 1.** Test databases have numbered their accounts apart since #2731, so they ask for the account by name. The test counting what a page reads leaves out a reader that other tests wake.
+- **The web kit is 0.34.0.** A busy button is `aria-disabled` and ignores presses, so that it keeps the focus, and a form whose question was answered with yes is emptied once it is sent. (#2617, #2622, #2630)
+- **The Low Power Mode release test does not depend on how busy the machine is.** (#2699)
+- **One formatting check before a push.** The Claude Code hook that ran before a push is gone, because hk's pre-push hook checks the formatting whoever pushes.
+- **A test of what a page reads that failed now and then.** A page's stream is asked for in tests with the cookies the page was loaded with, where a token minted in another second had it loaded again in whole.
+- **Cargo dependencies updated.** `sando`.
+- **Cargo dependencies updated.** `askamastar`, `koan-relay-client`, `sando`.
+
 ## 0.88.2
 
 ### Changed
