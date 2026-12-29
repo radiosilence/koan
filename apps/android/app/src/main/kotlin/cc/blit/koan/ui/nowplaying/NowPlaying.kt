@@ -312,20 +312,31 @@ private fun Modifier.link(enabled: Boolean, label: String? = null, onClick: () -
     if (enabled) clickable(interactionSource = null, indication = null, onClickLabel = label, role = Role.Button, onClick = onClick) else this
 
 /**
- * A thumb let go. On this device `after` is the seek count it waits past;
- * while another device is controlled, whose reports answer no seek, `after`
- * is null and it stands only until the command is sent. `release` tells a
- * late send from a later release.
+ * A thumb let go. `after` is the seek count it waits past, or null for a
+ * controlled device that does not count its seeks: it then stands only until
+ * the command is sent. `release` tells a late send from a later release.
  */
 private data class LetGo(val share: Float, val after: Long?, val release: Int)
 
+/** How long the thumb waits for another device's answer. It may have gone, or be asleep and keep the command until it wakes. */
+private const val UNANSWERED_MS = 5_000L
+
+/** Whether this playhead answers a seek that waits past `after`. */
+internal fun Playhead.answers(after: Long?) = seek != null && after != null && seek > after
+
+/**
+ * The count a seek let go now waits past: the player's, or, while an earlier
+ * one is still unanswered (`waiting`), one more than that one waits past.
+ */
+internal fun answerAfter(waiting: Long?, count: Long?) = count?.let { maxOf(it, (waiting ?: -1) + 1) }
+
 /**
  * The seek bar. Counts on from the engine's playhead anchor and predicts
- * nothing. A thumb let go on this device stands where it was let go until the
- * engine answers the seek: the first playhead whose `seek` count is past the
- * one it waits for, wherever that put the playhead. A playhead from before
- * the seek leaves it standing. A second release before the first is answered
- * waits past the first's answer.
+ * nothing. A thumb let go stands where it was let go until the player, here or
+ * on the device being controlled, answers the seek: the first playhead whose
+ * `seek` count is past the one it waits for, wherever that put the playhead. A
+ * playhead from before the seek leaves it standing. A second release before the
+ * first is answered waits past the first's answer.
  */
 @Composable
 private fun SeekBar(now: NowPlaying?) {
@@ -338,9 +349,10 @@ private fun SeekBar(now: NowPlaying?) {
     var letGo by remember { mutableStateOf<LetGo?>(null) }
     var waiting by remember { mutableStateOf<Long?>(null) }
     var releases by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(playhead) {
-        if (waiting?.let { playhead.seek > it } == true) waiting = null
-        if (letGo?.after?.let { playhead.seek > it } == true) letGo = null
+        if (playhead.answers(waiting)) waiting = null
+        if (playhead.answers(letGo?.after)) letGo = null
     }
     // A thumb let go for one device is not held on another.
     LaunchedEffect(target) {
@@ -357,15 +369,20 @@ private fun SeekBar(now: NowPlaying?) {
             dragging?.let { share ->
                 val ms = (share * duration).toLong()
                 releases += 1
-                val release = releases
-                if (target == null) {
-                    val after = waiting?.let { maxOf(playhead.seek, it + 1) } ?: playhead.seek
-                    waiting = after
-                    letGo = LetGo(share, after, release)
-                    app.player.seek(ms)
-                } else {
-                    letGo = LetGo(share, null, release)
-                    app.player.seek(ms) { if (letGo?.release == release) letGo = null }
+                val after = answerAfter(waiting, playhead.seek)
+                val released = LetGo(share, after, releases)
+                waiting = after
+                letGo = released
+                app.player.seek(ms) { sent ->
+                    scope.launch {
+                        if (sent && after != null) {
+                            // This device always answers.
+                            if (target == null) return@launch
+                            delay(UNANSWERED_MS)
+                        }
+                        if (letGo == released) letGo = null
+                        if (waiting == after) waiting = null
+                    }
                 }
             }
             dragging = null
