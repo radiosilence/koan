@@ -188,6 +188,22 @@ async fn a_page_follows_nothing_once_every_source_has_answered() {
     assert_eq!(open().await.attribute("data-live"), None);
 }
 
+/// Without a metamuse no source ever answers, so waiting for one would load the
+/// page again each minute for as long as it is open.
+#[tokio::test]
+async fn a_page_follows_nothing_where_nobody_can_be_asked() {
+    let f = setup_alone();
+    for url in [
+        format!("/album/{}", f.album_id),
+        format!("/artist/{}", artist(&f)),
+    ] {
+        let page = authed(&f.state, &url).body(Body::empty()).unwrap();
+        let opened = send(&f.app, page).await;
+        assert_eq!(opened.status, StatusCode::OK, "{url}");
+        assert_eq!(opened.attribute("data-live"), None, "{url}");
+    }
+}
+
 /// The rest of the page is worth having without it.
 #[tokio::test]
 async fn a_page_opens_when_what_is_written_cannot_be_read() {

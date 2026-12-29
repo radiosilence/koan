@@ -52,6 +52,10 @@ impl<'a> Form<'a> {
     }
 
     /// Posts its fields to `action` through Datastar, its submit busy while the request runs.
+    ///
+    /// On a page served by askamastar, write the action's own form instead, `<form{{ Save::at().form() }}>`, with the
+    /// kit's fields in it and its button a [`Button::submit`](crate::Button::submit). askamastar keeps what somebody is
+    /// typing when another window changes the page only in a form it knows for an action's, and this one sends itself.
     pub fn post(action: impl fmt::Display) -> Self {
         Self::of(Method::Post, address(action), true)
     }
@@ -74,7 +78,7 @@ impl<'a> Form<'a> {
     }
 
     /// Joins the busy group `key` names, as [`Button::busy_key`](crate::Button::busy_key) does: while any request of
-    /// the group runs, its submit is disabled. Without one, its busy signal is named by its method, action and id: the
+    /// the group runs, its submit is ignored. Without one, its busy signal is named by its method, action and id: the
     /// fields it sends are not known as its tag is drawn, so forms posting one action row by row, told apart only by a
     /// hidden field, need an [`id`](Self::id) each (which [`field`](Self::field) builds on too) or a key each.
     pub fn busy_key(mut self, key: impl Into<Text<'a>>) -> Self {
@@ -169,9 +173,10 @@ impl fmt::Display for FormAttrs<'_, '_> {
                     form.busy()
                 )
             );
+            // Enter in a field submits as the form's first button does, so both are ignored while that is busy.
             write!(
                 f,
-                " data-indicator=\"{}\" data-on:submit=\"{request}\"",
+                " data-indicator=\"{}\" data-on:submit=\"evt.submitter?.matches('[aria-disabled=true]') || {request}\"",
                 form.busy()
             )?;
             if form.live {
@@ -198,7 +203,7 @@ mod tests {
         );
         assert!(
             attrs.contains(
-                "data-on:submit=\"(el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})\""
+                "data-on:submit=\"evt.submitter?.matches('[aria-disabled=true]') || (el.noValidate || el.checkValidity()) && @post(el.getAttribute('action'), {contentType: 'form', retryMaxCount: 0}).catch(() =&gt; {})\""
             ),
             "{attrs}"
         );

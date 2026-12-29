@@ -1,0 +1,1 @@
+- **Keyboard focus lost on a busy button in the web player.** Pressing a button or a heart with the keyboard moved the focus to the top of the page while the server answered. (#2617)

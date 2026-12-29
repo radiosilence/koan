@@ -21,8 +21,8 @@
   href="../" class="wordmark"
 >kōan kit for web</a><a
   class="release"
-  href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.33.0"
->0.33.0</a></div>
+  href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.34.0"
+>0.34.0</a></div>
     
   
   <a
@@ -1066,9 +1066,9 @@
 >
   <ul class="rows">
     <li><button type="button"
-  class="link" data-url="/stub/place?music" data-indicator="_busye543a3d09be0" data-indicator:_busy41230052f3fe data-class:busy="$_busye543a3d09be0" data-attr:disabled="$_busy41230052f3fe" data-on:click="@get(el.dataset.url, {requestCancellation: 'disabled'})">music</button></li>
+  class="link" data-url="/stub/place?music" data-indicator="_busye543a3d09be0" data-indicator:_busy41230052f3fe data-class:busy="$_busye543a3d09be0" data-attr:aria-disabled="($_busy41230052f3fe) &amp;&amp; 'true'" data-on:click="$_busy41230052f3fe || @get(el.dataset.url, {requestCancellation: 'disabled'})">music</button></li>
     <li><button type="button"
-  class="link" data-url="/stub/place?podcasts" data-indicator="_busyc0592c03a2f8" data-indicator:_busy41230052f3fe data-class:busy="$_busyc0592c03a2f8" data-attr:disabled="$_busy41230052f3fe" data-on:click="@get(el.dataset.url, {requestCancellation: 'disabled'})">podcasts</button></li>
+  class="link" data-url="/stub/place?podcasts" data-indicator="_busyc0592c03a2f8" data-indicator:_busy41230052f3fe data-class:busy="$_busyc0592c03a2f8" data-attr:aria-disabled="($_busy41230052f3fe) &amp;&amp; 'true'" data-on:click="$_busy41230052f3fe || @get(el.dataset.url, {requestCancellation: 'disabled'})">podcasts</button></li>
   </ul>
 <span class="spinner large over" aria-hidden="true"></span></div></div>
     <figcaption class="min-w-0">
@@ -1087,9 +1087,9 @@
 &#62;
   &#60;ul class=&#34;rows&#34;&#62;
     &#60;li&#62;&#60;button type=&#34;button&#34;
-  class=&#34;link&#34; data-url=&#34;/stub/place?music&#34; data-indicator=&#34;_busye543a3d09be0&#34; data-indicator:_busy41230052f3fe data-class:busy=&#34;$_busye543a3d09be0&#34; data-attr:disabled=&#34;$_busy41230052f3fe&#34; data-on:click=&#34;@get(el.dataset.url, {requestCancellation: &#39;disabled&#39;})&#34;&#62;music&#60;/button&#62;&#60;/li&#62;
+  class=&#34;link&#34; data-url=&#34;/stub/place?music&#34; data-indicator=&#34;_busye543a3d09be0&#34; data-indicator:_busy41230052f3fe data-class:busy=&#34;$_busye543a3d09be0&#34; data-attr:aria-disabled=&#34;($_busy41230052f3fe) &#38;amp;&#38;amp; &#39;true&#39;&#34; data-on:click=&#34;$_busy41230052f3fe || @get(el.dataset.url, {requestCancellation: &#39;disabled&#39;})&#34;&#62;music&#60;/button&#62;&#60;/li&#62;
     &#60;li&#62;&#60;button type=&#34;button&#34;
-  class=&#34;link&#34; data-url=&#34;/stub/place?podcasts&#34; data-indicator=&#34;_busyc0592c03a2f8&#34; data-indicator:_busy41230052f3fe data-class:busy=&#34;$_busyc0592c03a2f8&#34; data-attr:disabled=&#34;$_busy41230052f3fe&#34; data-on:click=&#34;@get(el.dataset.url, {requestCancellation: &#39;disabled&#39;})&#34;&#62;podcasts&#60;/button&#62;&#60;/li&#62;
+  class=&#34;link&#34; data-url=&#34;/stub/place?podcasts&#34; data-indicator=&#34;_busyc0592c03a2f8&#34; data-indicator:_busy41230052f3fe data-class:busy=&#34;$_busyc0592c03a2f8&#34; data-attr:aria-disabled=&#34;($_busy41230052f3fe) &#38;amp;&#38;amp; &#39;true&#39;&#34; data-on:click=&#34;$_busy41230052f3fe || @get(el.dataset.url, {requestCancellation: &#39;disabled&#39;})&#34;&#62;podcasts&#60;/button&#62;&#60;/li&#62;
   &#60;/ul&#62;
 &#60;span class=&#34;spinner large over&#34; aria-hidden=&#34;true&#34;&#62;&#60;/span&#62;&#60;/div&#62;</pre></div>
 </details>
@@ -1194,7 +1194,7 @@
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
   <header
     class="frost"
-    data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))"
+    data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})), $_kitconfirm.done &amp;&amp; $_kitconfirm.form &amp;&amp; document.getElementById($_kitconfirm.form)?.reset())"
   >
     <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
     <div class="actions">
@@ -1206,8 +1206,8 @@
         autofocus
       >cancel</button>
       <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad"
-        data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
-        data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {})"></button>
+        data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:aria-disabled="(!$_kitconfirm.ready || $_kitconfirmbusy) &amp;&amp; 'true'"
+        data-text="$_kitconfirm.yes" data-on:click="!$_kitconfirm.ready || $_kitconfirmbusy || ($_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {}))"></button>
     </div>
   </header>
   <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>

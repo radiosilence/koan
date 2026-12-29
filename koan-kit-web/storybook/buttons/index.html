@@ -21,8 +21,8 @@
   href="../" class="wordmark"
 >kōan kit for web</a><a
   class="release"
-  href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.33.0"
->0.33.0</a></div>
+  href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.34.0"
+>0.34.0</a></div>
     
   
   <a
@@ -879,12 +879,12 @@
   >
       <div
         class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
-      ><button type="button" disabled data-attr:disabled="true">disabled</button></div>
+      ><button type="button" disabled>disabled</button></div>
     <figcaption class="min-w-0">
       <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;disabled&#34;</span>).disabled(true)</pre>
         <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; disabled data-attr:disabled=&#34;true&#34;&#62;disabled&#60;/button&#62;</pre></div>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; disabled&#62;disabled&#60;/button&#62;</pre></div>
 </details>
     </figcaption>
   </figure>
@@ -932,13 +932,13 @@
       <div
         class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
       ><button type="button"
-  class="primary" data-url="/stub/slow" data-indicator="_busyfc1e434ea2e6" data-class:busy="$_busyfc1e434ea2e6" data-attr:disabled="$_busyfc1e434ea2e6" data-on:click="@post(el.dataset.url, {retryMaxCount: 0}).catch(() =&gt; {})">rescan</button></div>
+  class="primary" data-url="/stub/slow" data-indicator="_busyfc1e434ea2e6" data-class:busy="$_busyfc1e434ea2e6" data-attr:aria-disabled="($_busyfc1e434ea2e6) &amp;&amp; 'true'" data-on:click="$_busyfc1e434ea2e6 || @post(el.dataset.url, {retryMaxCount: 0}).catch(() =&gt; {})">rescan</button></div>
     <figcaption class="min-w-0">
       <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::primary(<span class="text-brand">&#34;rescan&#34;</span>).post(<span class="text-brand">&#34;/stub/slow&#34;</span>)</pre>
         <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34;
-  class=&#34;primary&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busyfc1e434ea2e6&#34; data-class:busy=&#34;$_busyfc1e434ea2e6&#34; data-attr:disabled=&#34;$_busyfc1e434ea2e6&#34; data-on:click=&#34;@post(el.dataset.url, {retryMaxCount: 0}).catch(() =&#38;gt; {})&#34;&#62;rescan&#60;/button&#62;</pre></div>
+  class=&#34;primary&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busyfc1e434ea2e6&#34; data-class:busy=&#34;$_busyfc1e434ea2e6&#34; data-attr:aria-disabled=&#34;($_busyfc1e434ea2e6) &#38;amp;&#38;amp; &#39;true&#39;&#34; data-on:click=&#34;$_busyfc1e434ea2e6 || @post(el.dataset.url, {retryMaxCount: 0}).catch(() =&#38;gt; {})&#34;&#62;rescan&#60;/button&#62;</pre></div>
 </details>
     </figcaption>
   </figure>
@@ -949,12 +949,12 @@
   >
       <div
         class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
-      ><button type="button" data-url="/stub/slow" data-indicator="_busyc39ddf476a3e" data-indicator:_busyfb539b5f8e0c data-class:busy="$_busyc39ddf476a3e" data-attr:disabled="$_busyfb539b5f8e0c" data-on:click="@post(el.dataset.url, {requestCancellation: 'disabled', retryMaxCount: 0}).catch(() =&gt; {})">retry</button></div>
+      ><button type="button" data-url="/stub/slow" data-indicator="_busyc39ddf476a3e" data-indicator:_busyfb539b5f8e0c data-class:busy="$_busyc39ddf476a3e" data-attr:aria-disabled="($_busyfb539b5f8e0c) &amp;&amp; 'true'" data-on:click="$_busyfb539b5f8e0c || @post(el.dataset.url, {requestCancellation: 'disabled', retryMaxCount: 0}).catch(() =&gt; {})">retry</button></div>
     <figcaption class="min-w-0">
       <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;retry&#34;</span>).post(<span class="text-brand">&#34;/stub/slow&#34;</span>).busy_key(<span class="text-brand">&#34;card-1&#34;</span>)</pre>
         <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busyc39ddf476a3e&#34; data-indicator:_busyfb539b5f8e0c data-class:busy=&#34;$_busyc39ddf476a3e&#34; data-attr:disabled=&#34;$_busyfb539b5f8e0c&#34; data-on:click=&#34;@post(el.dataset.url, {requestCancellation: &#39;disabled&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34;&#62;retry&#60;/button&#62;</pre></div>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busyc39ddf476a3e&#34; data-indicator:_busyfb539b5f8e0c data-class:busy=&#34;$_busyc39ddf476a3e&#34; data-attr:aria-disabled=&#34;($_busyfb539b5f8e0c) &#38;amp;&#38;amp; &#39;true&#39;&#34; data-on:click=&#34;$_busyfb539b5f8e0c || @post(el.dataset.url, {requestCancellation: &#39;disabled&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34;&#62;retry&#60;/button&#62;</pre></div>
 </details>
     </figcaption>
   </figure>
@@ -965,12 +965,12 @@
   >
       <div
         class="isolate min-w-0 [&_.topbar]:static [&_form:not(.controls)]:grid [&_form:not(.controls)]:max-w-form [&_form:not(.controls)]:gap-4"
-      ><button type="button" data-url="/stub/slow?next" data-indicator="_busyb4dd3c109e4a" data-indicator:_busyfb539b5f8e0c data-class:busy="$_busyb4dd3c109e4a" data-attr:disabled="$_busyfb539b5f8e0c" data-on:click="@post(el.dataset.url, {requestCancellation: 'disabled', retryMaxCount: 0}).catch(() =&gt; {})">next copy</button></div>
+      ><button type="button" data-url="/stub/slow?next" data-indicator="_busyb4dd3c109e4a" data-indicator:_busyfb539b5f8e0c data-class:busy="$_busyb4dd3c109e4a" data-attr:aria-disabled="($_busyfb539b5f8e0c) &amp;&amp; 'true'" data-on:click="$_busyfb539b5f8e0c || @post(el.dataset.url, {requestCancellation: 'disabled', retryMaxCount: 0}).catch(() =&gt; {})">next copy</button></div>
     <figcaption class="min-w-0">
       <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;next copy&#34;</span>).post(<span class="text-brand">&#34;/stub/slow?next&#34;</span>).busy_key(<span class="text-brand">&#34;card-1&#34;</span>)</pre>
         <details class="disclosure mt-2 text-fine text-muted">
   <summary>markup</summary>
-  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; data-url=&#34;/stub/slow?next&#34; data-indicator=&#34;_busyb4dd3c109e4a&#34; data-indicator:_busyfb539b5f8e0c data-class:busy=&#34;$_busyb4dd3c109e4a&#34; data-attr:disabled=&#34;$_busyfb539b5f8e0c&#34; data-on:click=&#34;@post(el.dataset.url, {requestCancellation: &#39;disabled&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34;&#62;next copy&#60;/button&#62;</pre></div>
+  <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;button type=&#34;button&#34; data-url=&#34;/stub/slow?next&#34; data-indicator=&#34;_busyb4dd3c109e4a&#34; data-indicator:_busyfb539b5f8e0c data-class:busy=&#34;$_busyb4dd3c109e4a&#34; data-attr:aria-disabled=&#34;($_busyfb539b5f8e0c) &#38;amp;&#38;amp; &#39;true&#39;&#34; data-on:click=&#34;$_busyfb539b5f8e0c || @post(el.dataset.url, {requestCancellation: &#39;disabled&#39;, retryMaxCount: 0}).catch(() =&#38;gt; {})&#34;&#62;next copy&#60;/button&#62;</pre></div>
 </details>
     </figcaption>
   </figure>
@@ -1322,7 +1322,7 @@
       >
         <dt class="wrap-anywhere text-strong">busy_key(key: Text)</dt>
         <dd class="m-0 grid gap-2 text-ink">
-            <span>Joins the group <code class="text-strong">key</code> names: while any of its controls&#39; requests runs, every one of them is disabled, and the one pressed alone shows the spinner, as a card&#39;s actions do. A link in the group ignores a press while one runs. A key per row keeps rows posting one URL apart.</span>
+            <span>Joins the group <code class="text-strong">key</code> names: while any of its controls&#39; requests runs, every one of them ignores a press and is drawn as disabled, and the one pressed alone shows the spinner, as a card&#39;s actions do. A key per row keeps rows posting one URL apart.</span>
         </dd>
       </div>
       <div
@@ -1331,7 +1331,7 @@
       >
         <dt class="wrap-anywhere text-strong">sends(form: Text)</dt>
         <dd class="m-0 grid gap-2 text-ink">
-            <span>Sends the fields of the form whose id is <code class="text-strong">form</code> with its request, as that form&#39;s submit: a form with several actions gives each its own button, <code class="text-strong">kit::Button::bordered(&#34;enrich&#34;).post(enrich).sends(&#34;library&#34;)</code>, each posting to its own URL and busy by itself. The button is a submit of that form, inside it or not, so Enter in a field presses the form&#39;s first one, and the form&#39;s <code class="text-strong">required</code> and other constraints are checked before anything goes. With <code class="text-strong">confirm</code> the question is asked once the form is valid, and its yes sends the fields.</span>
+            <span>Sends the fields of the form whose id is <code class="text-strong">form</code> with its request, as that form&#39;s submit: a form with several actions gives each its own button, <code class="text-strong">kit::Button::bordered(&#34;enrich&#34;).post(enrich).sends(&#34;library&#34;)</code>, each posting to its own URL and busy by itself. The button is a submit of that form, inside it or not, so Enter in a field presses the form&#39;s first one, and the form&#39;s <code class="text-strong">required</code> and other constraints are checked before anything goes. With <code class="text-strong">confirm</code> the question is asked once the form is valid, and its yes sends the fields. Once that is done the form is reset to what the page was drawn with, so the handler of one that edits something, and is still on the page, draws it again with what was saved.</span>
         </dd>
       </div>
       <div
@@ -1659,7 +1659,7 @@
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
   <header
     class="frost"
-    data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))"
+    data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})), $_kitconfirm.done &amp;&amp; $_kitconfirm.form &amp;&amp; document.getElementById($_kitconfirm.form)?.reset())"
   >
     <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
     <div class="actions">
@@ -1671,8 +1671,8 @@
         autofocus
       >cancel</button>
       <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad"
-        data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
-        data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {})"></button>
+        data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:aria-disabled="(!$_kitconfirm.ready || $_kitconfirmbusy) &amp;&amp; 'true'"
+        data-text="$_kitconfirm.yes" data-on:click="!$_kitconfirm.ready || $_kitconfirmbusy || ($_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {}))"></button>
     </div>
   </header>
   <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>

@@ -8,7 +8,6 @@ use std::hash::{DefaultHasher, Hash, Hasher as _};
 use askamastar::{Changes, Part, view};
 use axum::http::StatusCode;
 use axum::response::Result;
-use koan_core::db::pool::Pool;
 use koan_core::db::queries::gathered::GatheredKind;
 use koan_core::gathered::{self, Found, Picture, quotation, review_url, stars};
 use koan_core::remote::metamuse::Review;
@@ -120,12 +119,12 @@ pub struct About {
     quoted: Few<Review>,
     scored: Few<Review>,
     controversies: Vec<Account>,
-    /// Whether every source has answered.
+    /// Whether every source has answered, or there is none to.
     complete: bool,
 }
 
 impl Part for About {
-    /// Whose page it is, and whether every source had answered.
+    /// Whose page it is, and whether it was all there would be.
     type Key = (Subject, bool);
     type Cx = UiState;
 
@@ -134,12 +133,12 @@ impl Part for About {
     }
 
     async fn load((subject, _): (Subject, bool), ui: &UiState) -> Result<Self> {
-        let pool = ui.pool.clone();
-        let read = blocking(move || Some(Self::read(&open(&pool)?.conn, &pool, subject)));
+        let ui = ui.clone();
+        let read = blocking(move || Some(Self::read(&open(&ui.pool)?.conn, &ui, subject)));
         Ok(read.await.ok_or(StatusCode::SERVICE_UNAVAILABLE)?)
     }
 
-    /// Nothing once every source has answered, or each page left open would be
+    /// Nothing once there is no more to come, or each page left open would be
     /// loaded again every minute as its stream connects. What a source says
     /// later is on the page when it is next opened.
     fn changes((subject, complete): (Subject, bool), ui: &UiState) -> Changes {
@@ -153,20 +152,23 @@ impl Part for About {
 impl About {
     /// For a page being opened: what it lacks is asked for ahead of the rest
     /// of the library.
-    pub(in crate::ui) fn opened(conn: &Connection, pool: &Pool, subject: Subject) -> Self {
-        let about = Self::read(conn, pool, subject);
+    pub(in crate::ui) fn opened(conn: &Connection, ui: &UiState, subject: Subject) -> Self {
+        let about = Self::read(conn, ui, subject);
         if !about.complete {
             let (kind, id) = subject.key();
-            gathered::want(pool, kind, id).logged();
+            gathered::want(&ui.pool, kind, id).logged();
         }
         about
     }
 
     /// As it stands. Empty where it cannot be read, since the records and
     /// tracks of the page are worth showing without it.
-    fn read(conn: &Connection, pool: &Pool, subject: Subject) -> Self {
+    fn read(conn: &Connection, ui: &UiState, subject: Subject) -> Self {
         let (kind, id) = subject.key();
-        let found = gathered::held(pool, kind, id).logged().unwrap_or_default();
+        let held = gathered::held(&ui.pool, kind, id).logged();
+        let mut found = held.unwrap_or_default();
+        found.complete =
+            found.complete || !(ui.may_come)(&ui.pool, kind, id).logged().unwrap_or(false);
         Self::new(subject, subject.text(conn), found)
     }
 

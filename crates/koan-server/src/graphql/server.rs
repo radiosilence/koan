@@ -569,6 +569,7 @@ impl ApiServer {
                         cfg.mcp.redirect_hosts.clone(),
                         proxy_auth,
                         jobs,
+                        koan_core::gathered::may_come,
                     )
                     .open_until(stop.clone().cancelled_owned())
                     // A template that fails to render panics; this makes it a 500.

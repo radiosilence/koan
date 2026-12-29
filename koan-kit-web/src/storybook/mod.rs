@@ -1000,12 +1000,8 @@ mod tests {
                 .filter(|component| code.contains(&format!("kit::{}::", component.name)))
                 .collect();
             checked.extend(built.iter().map(|component| component.name));
-            // A button is what these say without Datastar too: they keep it so.
-            let html = entry
-                .html
-                .as_str()
-                .replace(" data-class:busy=\"true\"", "")
-                .replace(" data-attr:disabled=\"true\"", "");
+            // A button is what this says without Datastar too: it keeps it so.
+            let html = entry.html.as_str().replace(" data-class:busy=\"true\"", "");
             for piece in Piece::ALL {
                 let relies = piece.marks().iter().any(|mark| html.contains(mark));
                 let states = built
