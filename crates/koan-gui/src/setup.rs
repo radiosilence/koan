@@ -748,14 +748,18 @@ impl SetupWindow {
     }
 
     /// Reaching this computer away from home: through NetBird where it is
-    /// connected here and Tailscale is not running or not the choice, else a
-    /// checklist for Tailscale.
+    /// connected here and invites go through it, or go through neither while
+    /// Tailscale is not running, else a checklist for Tailscale.
     fn away(&self, look: &Look, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let sharing = self.ctx.sharing.read(cx);
         let status = sharing.status.as_ref();
         let tailscale = status.and_then(|s| s.tailscale.clone());
         let netbird = status
-            .filter(|s| s.tailscale.is_none() || s.to == InviteTo::Netbird)
+            .filter(|s| match s.to {
+                InviteTo::Netbird => true,
+                InviteTo::Tailnet | InviteTo::Funnel => false,
+                InviteTo::Network | InviteTo::Custom => s.tailscale.is_none(),
+            })
             .and_then(|s| s.netbird.clone());
         let installed = self.tailscale_installed;
         let mac_app = self.tailscale_app && cx.platform_info().os == platform::OperatingSystem::Mac;

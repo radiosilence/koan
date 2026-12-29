@@ -83,7 +83,7 @@ impl From<InviteTo> for Target {
 /// them out, read together so the page never mixes two moments.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShareStatus {
-    /// NetBird where the tailnet is the choice and only NetBird runs.
+    /// The choice made, else the tailnet, or NetBird where only NetBird runs.
     pub to: InviteTo,
     /// Tailscale on this device, while it is running and signed in.
     pub tailscale: Option<TailscaleStatus>,
@@ -174,13 +174,13 @@ fn private_networks() -> (Option<koan_core::tailscale::Tailscale>, Option<String
     })
 }
 
-/// Where invites go for the choice made. The tailnet is the choice until
-/// another is made, so with NetBird alone running it means NetBird.
-fn towards(choice: Target, tailscale: bool, netbird: bool) -> Target {
-    match choice {
-        Target::Tailnet if !tailscale && netbird => Target::Netbird,
-        choice => choice,
-    }
+/// Where invites go: the choice made, whatever runs, or with none made the
+/// private network that does.
+fn towards(choice: Option<Target>, tailscale: bool, netbird: bool) -> Target {
+    choice.unwrap_or(match !tailscale && netbird {
+        true => Target::Netbird,
+        false => Target::Tailnet,
+    })
 }
 
 /// Where invites go, and the addresses for `port` while serving.
@@ -289,7 +289,7 @@ fn publish(port: u16) -> Result<(), KoanError> {
 fn recorded() -> Option<[u16; 2]> {
     let cfg = Config::cached();
     cfg.share.funnel.or_else(|| {
-        (cfg.share.invite_to == Target::Funnel)
+        (cfg.share.invite_to == Some(Target::Funnel))
             .then(|| koan_core::tailscale::funnel_port(cfg.share.port))
             .flatten()
             .map(|funnel_port| [funnel_port, cfg.share.port])
@@ -436,7 +436,7 @@ impl KoanEngine {
             koan_core::remote::devices::touch();
             // A Funnel does not survive Tailscale restarting, and the port
             // may have moved: published again wherever it was chosen.
-            if Config::cached().share.invite_to == Target::Funnel
+            if Config::cached().share.invite_to == Some(Target::Funnel)
                 && let Err(e) = publish(port)
             {
                 log::warn!("share: Funnel not published: {e}");
@@ -517,7 +517,7 @@ impl KoanEngine {
                     }
                 })
                 .transpose()?;
-            let was_funnel = Config::cached().share.invite_to == Target::Funnel;
+            let was_funnel = Config::cached().share.invite_to == Some(Target::Funnel);
             if to == InviteTo::Funnel {
                 let port = serving_port().ok_or_else(|| KoanError::Refused {
                     message: "start sharing first".into(),
@@ -530,7 +530,7 @@ impl KoanEngine {
                 take_down_quietly();
             }
             Config::persist(move |cfg| {
-                cfg.share.invite_to = to.into();
+                cfg.share.invite_to = Some(to.into());
                 match (to, address) {
                     (InviteTo::Custom, Some(a)) => cfg.server.url = (!a.is_empty()).then_some(a),
                     // Funnel's address is not a custom one to keep.
@@ -594,15 +594,21 @@ impl KoanEngine {
 mod tests {
     use super::{Target, host_of, towards};
 
-    /// The choice nobody made follows whichever private network runs; one
-    /// that was made stands.
     #[test]
-    fn invites_go_through_netbird_where_it_runs_alone() {
-        assert_eq!(towards(Target::Tailnet, false, true), Target::Netbird);
-        assert_eq!(towards(Target::Tailnet, true, true), Target::Tailnet);
-        assert_eq!(towards(Target::Tailnet, false, false), Target::Tailnet);
-        assert_eq!(towards(Target::Netbird, true, false), Target::Netbird);
-        assert_eq!(towards(Target::Network, false, true), Target::Network);
+    fn invites_follow_the_network_that_runs_until_a_choice_is_made() {
+        assert_eq!(towards(None, false, true), Target::Netbird);
+        assert_eq!(towards(None, true, true), Target::Tailnet);
+        assert_eq!(towards(None, false, false), Target::Tailnet);
+        for choice in [
+            Target::Network,
+            Target::Tailnet,
+            Target::Netbird,
+            Target::Funnel,
+            Target::Custom,
+        ] {
+            assert_eq!(towards(Some(choice), false, true), choice);
+            assert_eq!(towards(Some(choice), true, false), choice);
+        }
     }
 
     #[test]

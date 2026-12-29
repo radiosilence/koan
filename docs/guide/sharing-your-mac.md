@@ -42,7 +42,7 @@ Funnel publishes at the Mac's own name on the tailnet; to change the address, re
 
 With [NetBird](https://netbird.io) connected on the Mac, to NetBird's cloud or your own server, Settings shows the Mac's name on its network, and **Invite phones to** offers **NetBird**: `http://<mac>.netbird.cloud:4000`. A phone with NetBird on the same network reaches the Mac from anywhere, encrypted, as with a tailnet. It needs NetBird's DNS, which gives the Mac its name, and an access policy that lets the phone reach the port.
 
-With both running, **Your tailnet** is the default and NetBird is a choice. With NetBird alone, invites go through it without being told to.
+Until you choose, invites go through whichever is running, and through Tailscale with both. Once chosen, **Your tailnet** stays the choice while Tailscale is stopped, even with NetBird connected.
 
 ### Without either
 

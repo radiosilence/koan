@@ -164,8 +164,10 @@ pub struct ShareConfig {
     /// Serve whenever the app is open.
     pub enabled: bool,
     pub port: u16,
-    /// Where invites send phones.
-    pub invite_to: InviteTo,
+    /// Where invites send phones. `None` until somebody chooses: its
+    /// Tailscale name, or its NetBird name where only NetBird runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invite_to: Option<InviteTo>,
     /// Where versions before 0.71 kept the shared library's address from
     /// outside. Read only to move it into `server.url`, the one public
     /// address (`Config::adopt_share_url`), and never written.
@@ -184,9 +186,8 @@ pub struct ShareConfig {
 pub enum InviteTo {
     /// Its address on the local network.
     Network,
-    /// Its Tailscale name, where Tailscale runs: phones with Tailscale reach
-    /// it from anywhere, encrypted. Where it does not, its NetBird name, else
-    /// the local address.
+    /// Its Tailscale name: phones with Tailscale reach it from anywhere,
+    /// encrypted. The local address while Tailscale is not running.
     #[default]
     Tailnet,
     /// Its NetBird name, for phones with NetBird, the same way.
@@ -203,7 +204,7 @@ impl Default for ShareConfig {
         Self {
             enabled: false,
             port: 4000,
-            invite_to: InviteTo::default(),
+            invite_to: None,
             url: None,
             funnel: None,
         }
