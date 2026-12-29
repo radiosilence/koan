@@ -40,9 +40,9 @@ impl WatchedRoot {
         let identity = identity(path)?;
         Ok(Self {
             path: path.to_path_buf(),
-            real: path.canonicalize().unwrap_or_else(|_| path.to_path_buf()),
+            real: path.canonicalize()?,
             identity: Some(identity),
-            local: is_local(path),
+            local: is_local(path)?,
         })
     }
 
@@ -94,21 +94,19 @@ pub fn nearest_existing(path: &Path) -> Option<(PathBuf, PathBuf)> {
 /// (NFS, SMB, AFP, 9P, Ceph) is not, and neither is a FUSE mount, which may
 /// be one: a file another machine adds to it is found only by looking.
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-pub fn is_local(path: &Path) -> bool {
+pub fn is_local(path: &Path) -> std::io::Result<bool> {
     use std::os::unix::ffi::OsStrExt;
-    let Ok(c) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
-        return true;
-    };
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes())?;
     // SAFETY: `c` is a NUL-terminated path; `fs` is written by statfs.
     let mut fs: libc::statfs = unsafe { std::mem::zeroed() };
     if unsafe { libc::statfs(c.as_ptr(), &mut fs) } != 0 {
-        return true;
+        return Err(std::io::Error::last_os_error());
     }
-    fs.f_flags & libc::MNT_LOCAL as u32 != 0
+    Ok(fs.f_flags & libc::MNT_LOCAL as u32 != 0)
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
-pub fn is_local(path: &Path) -> bool {
+pub fn is_local(path: &Path) -> std::io::Result<bool> {
     use std::os::unix::ffi::OsStrExt;
     const REMOTE: [u32; 10] = [
         0x6969,     // NFS
@@ -122,17 +120,15 @@ pub fn is_local(path: &Path) -> bool {
         0x564C,     // NCP
         0x73757245, // Coda
     ];
-    let Ok(c) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
-        return true;
-    };
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes())?;
     // SAFETY: `c` is a NUL-terminated path; `fs` is written by statfs.
     let mut fs: libc::statfs = unsafe { std::mem::zeroed() };
     if unsafe { libc::statfs(c.as_ptr(), &mut fs) } != 0 {
-        return true;
+        return Err(std::io::Error::last_os_error());
     }
     // Compared as the kernel's 32 bits: `f_type` is signed on some targets,
     // where widening would sign-extend the magic numbers with the top bit set.
-    !REMOTE.contains(&(fs.f_type as u32))
+    Ok(!REMOTE.contains(&(fs.f_type as u32)))
 }
 
 #[cfg(not(any(
@@ -142,8 +138,8 @@ pub fn is_local(path: &Path) -> bool {
     target_os = "linux",
     target_os = "android"
 )))]
-pub fn is_local(_path: &Path) -> bool {
-    true
+pub fn is_local(_path: &Path) -> std::io::Result<bool> {
+    Ok(true)
 }
 
 /// Call `changed` whenever a filesystem is mounted or unmounted anywhere on
@@ -300,7 +296,7 @@ pub fn scan_target(kind: &EventKind, path: &Path, roots: &[WatchedRoot]) -> Opti
 /// Not access and metadata-only events: reading a file, touching its
 /// permissions, its xattrs, its Finder info. None of it changes what a scan
 /// would read. Closing a file that was open to be written may have.
-fn can_change_index(kind: &EventKind) -> bool {
+pub(crate) fn can_change_index(kind: &EventKind) -> bool {
     match kind {
         EventKind::Access(access) => *access == AccessKind::Close(AccessMode::Write),
         EventKind::Modify(ModifyKind::Metadata(_)) | EventKind::Other => false,
@@ -420,7 +416,7 @@ mod tests {
     #[test]
     fn a_temporary_directory_is_local() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(is_local(dir.path()));
+        assert!(is_local(dir.path()).unwrap());
         assert!(WatchedRoot::resolve(dir.path()).unwrap().local);
     }
 

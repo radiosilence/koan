@@ -11,7 +11,7 @@ use parking_lot::Mutex;
 
 use crate::config::Config;
 use crate::index::scanner::ScanResult;
-use crate::index::watch::{WatchedRoot, identity, nearest_existing};
+use crate::index::watch::{WatchedRoot, can_change_index, identity, nearest_existing};
 
 use super::*;
 
@@ -85,10 +85,13 @@ enum Heard {
 #[derive(Default)]
 struct Unread {
     changes: HashSet<(EventKind, PathBuf)>,
-    /// Some were dropped, by the system or here for being too many.
+    /// What had only its permissions or the like changed. The files in it are
+    /// as they were, though a folder may have become one that can be read.
+    touched: HashSet<PathBuf>,
+    /// Some changes were dropped, by the system or here for being too many.
     lost: bool,
-    /// The first directory there was no room to watch. One is enough, since
-    /// every folder is watched again on account of it.
+    /// The directories there was no room to watch, in one error. It names none
+    /// where they may have been anywhere.
     full: Option<notify::Error>,
 }
 
@@ -104,23 +107,34 @@ impl Unread {
             Ok(event) => {
                 self.lost |= event.need_rescan();
                 let kind = event.kind;
-                self.changes
-                    .extend(event.paths.into_iter().map(|path| (kind, path)));
+                if can_change_index(&kind) {
+                    self.changes
+                        .extend(event.paths.into_iter().map(|path| (kind, path)));
+                } else if self.touched.len() < Self::MOST {
+                    self.touched.extend(event.paths);
+                }
                 self.lost |= self.changes.len() > Self::MOST;
                 if self.lost {
                     self.changes.clear();
                 }
             }
-            Err(e) if matches!(e.kind, ErrorKind::MaxFilesWatch) => {
-                self.full.get_or_insert(e);
-            }
+            Err(e) if matches!(e.kind, ErrorKind::MaxFilesWatch) => match &mut self.full {
+                None => self.full = Some(e),
+                Some(full) => {
+                    let anywhere = full.paths.is_empty() || e.paths.is_empty();
+                    full.paths.extend(e.paths);
+                    if anywhere || full.paths.len() > Self::MOST {
+                        full.paths.clear();
+                    }
+                }
+            },
             Err(e) => log::warn!("library watch: {e}"),
         }
         empty && !self.is_empty()
     }
 
     fn is_empty(&self) -> bool {
-        self.changes.is_empty() && !self.lost && self.full.is_none()
+        self.changes.is_empty() && self.touched.is_empty() && !self.lost && self.full.is_none()
     }
 }
 
@@ -160,9 +174,17 @@ struct Watches {
     /// Missing library folders as the kernel spells them. An event on one or
     /// on any of its ancestors triggers a recheck.
     awaited: Vec<PathBuf>,
+    /// One of those may come without anything telling of it: it would be on a
+    /// share, or the directory to follow could not be watched.
+    unannounced: bool,
 }
 
 impl Watches {
+    /// Whether there is anything to look at on a timer.
+    fn on_a_timer(&self) -> bool {
+        self.unannounced || self.unheard().next().is_some()
+    }
+
     /// Folders to rescan periodically for missed changes.
     fn unheard(&self) -> impl Iterator<Item = &WatchedRoot> {
         self.roots.iter().filter(|r| !r.local).chain(&self.refused)
@@ -201,6 +223,17 @@ impl Watches {
             keep
         });
         self.refused.retain(|root| wanted.contains(root));
+        // A directory is watched once, so one followed on the way to a missing
+        // folder is let go before it is watched as a folder of its own.
+        self.followed.retain(|(path, which)| {
+            let folder = wanted
+                .iter()
+                .any(|root| root.identity.is_some() && root.identity == *which);
+            if folder {
+                let_go(watcher, path);
+            }
+            !folder
+        });
         let mut fresh = Vec::new();
         for root in wanted {
             if self.roots.contains(&root) || self.refused.contains(&root) {
@@ -218,6 +251,7 @@ impl Watches {
         }
 
         self.awaited.clear();
+        self.unannounced = false;
         let mut follow = Vec::new();
         let missing = configured.iter().filter(|f| {
             !self
@@ -236,9 +270,13 @@ impl Watches {
                 .roots
                 .iter()
                 .any(|r| existing.starts_with(&r.real) || existing.starts_with(&r.path));
+            if inside {
+                continue;
+            }
+            self.unannounced |= !resolve(&existing).is_ok_and(|root| root.local);
             let which = identity(&existing).ok();
             let existing = (existing, which);
-            if !inside && !follow.contains(&existing) {
+            if !follow.contains(&existing) {
                 follow.push(existing);
             }
         }
@@ -255,7 +293,10 @@ impl Watches {
             }
             match watcher.watch(&directory.0, RecursiveMode::NonRecursive) {
                 Ok(()) => self.followed.push(directory),
-                Err(e) => log::debug!("could not follow {}: {e}", directory.0.display()),
+                Err(e) => {
+                    log::debug!("could not follow {}: {e}", directory.0.display());
+                    self.unannounced = true;
+                }
             }
         }
         fresh
@@ -270,7 +311,7 @@ impl Watches {
             e.paths.iter().any(inside)
         };
         // This error dates from before kōan stopped watching the folder.
-        if self.refused.iter().any(hit) {
+        if self.refused.iter().any(hit) && !self.roots.iter().any(hit) {
             return false;
         }
         let mut missed = false;
@@ -288,6 +329,18 @@ impl Watches {
         missed |= self.roots.iter().any(|root| root.local);
         self.renew(watcher);
         missed
+    }
+
+    /// The system says that `path` was removed. If it was a folder, its watch
+    /// has gone with it, and one made there since may have its inode.
+    fn removed(&mut self, watcher: &mut dyn Watcher, path: &Path) {
+        self.roots.retain(|root| {
+            let gone = *path == root.path || *path == root.real;
+            if gone {
+                let_go(watcher, &root.path);
+            }
+            !gone
+        });
     }
 
     /// Watch the local folders again, for the directories in them that notify
@@ -365,8 +418,9 @@ fn let_go(watcher: &mut dyn Watcher, path: &Path) {
 /// rescanned. A folder on a network share is rescanned every quarter of an hour
 /// as well, since a file another machine writes there raises no event on this
 /// one; the list is read before that too, so that a share removed elsewhere is
-/// not indexed again. A share that does not answer keeps the watch it has. Only
-/// network shares and folders the system cannot watch need periodic scans.
+/// not indexed again. A share that does not answer keeps the watch it has, and
+/// a folder missing from one is looked for as often. Only network shares and
+/// folders the system cannot watch need periodic scans.
 ///
 /// `on_scan` is told when each scan starts, how far it has got and how it
 /// ended, so a UI can show it.
@@ -534,11 +588,11 @@ pub fn spawn_library_watch_with(
                 crate::quiet::wait_until_awake();
                 // Leave the rescan timer idle until a folder needs it,
                 // then give that folder a full interval.
-                let any_shared = watches.unheard().next().is_some();
-                if !any_shared {
+                let timed = watches.on_a_timer();
+                if !timed {
                     rescan_at = Instant::now() + rescan;
                 }
-                let rescan_due = any_shared.then_some(rescan_at);
+                let rescan_due = timed.then_some(rescan_at);
                 let heard = match settle_at.into_iter().chain(rescan_due).min() {
                     Some(wake) => rx.recv_timeout(wake.saturating_duration_since(Instant::now())),
                     None => rx
@@ -551,28 +605,36 @@ pub fn spawn_library_watch_with(
                         let read = std::mem::take(&mut *unread.lock());
                         let mut changed = read.lost;
                         lost |= read.lost;
-                        for (kind, path) in &read.changes {
-                            // The folder itself coming or going: unmounted, or
-                            // renamed away. Its identity says which. Or a
-                            // path awaited, or a directory on the way to one,
-                            // appearing.
-                            if watches
-                                .roots
-                                .iter()
-                                .any(|r| *path == r.path || *path == r.real)
+                        // The folder itself coming or going: unmounted, or
+                        // renamed away. Its identity says which. Or a path
+                        // awaited, or a directory on the way to one, appearing.
+                        let concerns_a_folder = |watches: &Watches, path: &PathBuf| {
+                            let mut roots = watches.roots.iter();
+                            roots.any(|r| *path == r.path || *path == r.real)
                                 || watches.awaited.iter().any(|a| a.starts_with(path))
-                            {
+                        };
+                        recheck |= read
+                            .touched
+                            .iter()
+                            .any(|path| concerns_a_folder(&watches, path));
+                        for (kind, path) in &read.changes {
+                            if concerns_a_folder(&watches, path) {
                                 recheck = true;
+                                if kind.is_remove() {
+                                    watches.removed(watcher, path);
+                                }
                             } else if let Some(dir) = scan_target(kind, path, &watches.roots) {
                                 dirs.insert(dir);
                                 changed = true;
                             }
                         }
-                        if let Some(e) = &read.full
-                            && watches.give_up(watcher, e)
-                        {
-                            everything = true;
-                            changed = true;
+                        if let Some(e) = &read.full {
+                            if watches.give_up(watcher, e) {
+                                everything = true;
+                                changed = true;
+                            }
+                            // One that was removed cannot be watched either.
+                            recheck = true;
                         }
                         if changed {
                             settle_at = Some(Instant::now() + SETTLE);
@@ -597,7 +659,7 @@ pub fn spawn_library_watch_with(
                     }
                 }
                 // The idle wait may have outlasted the rescan interval.
-                if !any_shared {
+                if !timed {
                     rescan_at = Instant::now() + rescan;
                 }
                 // The periodic scan became due while kōan read the new folders.
@@ -828,7 +890,7 @@ mod watch_lock_tests {
 mod unread_tests {
     use super::*;
     use notify::Event;
-    use notify::event::{CreateKind, DataChange, Flag, ModifyKind};
+    use notify::event::{CreateKind, DataChange, Flag, MetadataKind, ModifyKind};
 
     const WRITTEN: EventKind = EventKind::Modify(ModifyKind::Data(DataChange::Any));
 
@@ -863,6 +925,20 @@ mod unread_tests {
         assert!(unread.changes.is_empty(), "nothing more is kept");
     }
 
+    /// `chmod -R` over the library changes nothing that a scan would read.
+    #[test]
+    fn permissions_changed_however_often_are_no_reason_to_scan() {
+        let touched = EventKind::Modify(ModifyKind::Metadata(MetadataKind::Permissions));
+        let mut unread = Unread::default();
+        for i in 0..Unread::MOST + 10 {
+            unread.hear(told(touched, &format!("/music/{i}.flac")));
+        }
+        unread.hear(told(WRITTEN, "/music/written.flac"));
+        assert!(!unread.lost);
+        assert_eq!(unread.touched.len(), Unread::MOST);
+        assert_eq!(unread.changes.len(), 1);
+    }
+
     #[test]
     fn what_the_system_dropped_is_a_scan_of_everything() {
         let mut unread = Unread::default();
@@ -871,13 +947,21 @@ mod unread_tests {
     }
 
     #[test]
-    fn the_first_directory_there_was_no_room_for_is_kept() {
+    fn every_directory_there_was_no_room_for_is_kept() {
         let full =
             |path: &str| Err(notify::Error::new(ErrorKind::MaxFilesWatch).add_path(path.into()));
         let mut unread = Unread::default();
         assert!(unread.hear(full("/music/a")));
-        assert!(!unread.hear(full("/music/b")));
-        assert_eq!(unread.full.unwrap().paths, [Path::new("/music/a")]);
+        assert!(!unread.hear(full("/other/b")));
+        let paths = |unread: &Unread| unread.full.as_ref().unwrap().paths.clone();
+        assert_eq!(
+            paths(&unread),
+            [Path::new("/music/a"), Path::new("/other/b")]
+        );
+        // One that says no more than that there was no room.
+        unread.hear(Err(notify::Error::new(ErrorKind::MaxFilesWatch)));
+        unread.hear(full("/music/c"));
+        assert!(paths(&unread).is_empty());
         assert!(!Unread::default().hear(Err(notify::Error::generic("no such directory"))));
     }
 }
@@ -1106,6 +1190,67 @@ mod watches_tests {
         watches.rewatch(&mut system, &folders, answering);
         assert!(system.watched.is_empty());
         assert_eq!(watches.unheard().count(), 0);
+        assert!(
+            watches.on_a_timer(),
+            "nothing would tell of it coming back to the share"
+        );
+        watches.rewatch(&mut system, &folders, WatchedRoot::resolve);
+        assert!(!watches.on_a_timer(), "but on this machine it is awaited");
+    }
+
+    /// Nor does anything tell where the directory to follow is not watched.
+    #[test]
+    fn a_missing_folder_is_looked_for_on_a_timer_without_a_watcher() {
+        let dir = tempfile::tempdir().unwrap();
+        let folders = [dir.path().join("music")];
+        let mut watches = Watches::default();
+        watches.rewatch(&mut Unmade, &folders, WatchedRoot::resolve);
+        assert!(watches.on_a_timer());
+        std::fs::create_dir(&folders[0]).unwrap();
+        assert_eq!(
+            watches.rewatch(&mut Unmade, &folders, WatchedRoot::resolve),
+            folders
+        );
+    }
+
+    /// inotify has one watch for a directory, whatever it was asked for.
+    #[test]
+    fn a_directory_followed_to_a_missing_folder_can_be_a_folder_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().canonicalize().unwrap();
+        let mut system = Limited {
+            room: 1,
+            watched: Vec::new(),
+            tries: 0,
+        };
+        let mut watches = Watches::default();
+        watches.rewatch(&mut system, &[music.join("new")], WatchedRoot::resolve);
+        assert_eq!(watches.followed[0].0, music);
+        let folders = [music.join("new"), music.clone()];
+        watches.rewatch(&mut system, &folders, WatchedRoot::resolve);
+        assert!(watches.followed.is_empty());
+        assert_eq!(system.watched, [music]);
+    }
+
+    /// ext4 gives the inode of a directory just removed to the next one made.
+    #[test]
+    fn a_folder_removed_and_made_again_is_watched_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let folders = [dir.path().to_owned()];
+        let mut system = Limited {
+            room: 1,
+            watched: Vec::new(),
+            tries: 0,
+        };
+        let mut watches = Watches::default();
+        watches.rewatch(&mut system, &folders, WatchedRoot::resolve);
+        watches.removed(&mut system, &dir.path().join("Album"));
+        assert_eq!(system.watched, folders);
+        watches.removed(&mut system, dir.path());
+        assert!(system.watched.is_empty());
+        let fresh = watches.rewatch(&mut system, &folders, WatchedRoot::resolve);
+        assert_eq!(fresh, folders);
+        assert_eq!(system.watched, folders);
     }
 
     /// As when a volume is mounted over an empty mount point: the path is the
