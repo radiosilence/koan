@@ -41,7 +41,8 @@ koan --no-api                     # TUI without the API, whatever the config say
 koan play --server http://host:4000          # remote control for a koan server
 ```
 
-The server plays the audio. To listen on this machine, sign in to the server as a
+The server plays the audio, from its own files, so nothing can be pinned to this
+device. To listen on this machine, sign in to the server as a
 remote library (`koan remote login`) and play through the local engine. `--jukebox`
 is still accepted and changes nothing.
 

@@ -1084,6 +1084,35 @@ mod tests {
         }
     }
 
+    /// A server's player takes no pins, so choosing one says so and claims
+    /// nothing was pinned.
+    #[test]
+    fn pinning_on_a_server_says_it_does_nothing_there() {
+        use crate::app::ContextAction;
+        use crate::browse::Action;
+        let mut app = app_with_queue(1);
+        for (action, here) in [
+            (Action::Download(vec![1]), "nothing to pin"),
+            (Action::Unpin(vec![1]), "nothing to unpin"),
+        ] {
+            app.drives = crate::play::Drives::ThisDevice { session: None };
+            app.apply_browse(action.clone());
+            let said = app.status_message.take().expect("says something").0;
+            assert!(said.starts_with(here), "{said}");
+
+            app.drives = crate::play::Drives::Server;
+            app.apply_browse(action);
+            let said = app.status_message.take().expect("says something").0;
+            assert!(said.starts_with("the server plays from its own"), "{said}");
+        }
+        // The queue's menu too, whose entries a server's queue gives no row.
+        for action in [ContextAction::Download, ContextAction::Unpin] {
+            app.execute_context_action(action);
+            let said = app.status_message.take().expect("says something").0;
+            assert!(said.starts_with("the server plays from its own"), "{said}");
+        }
+    }
+
     #[test]
     fn a_status_change_keeps_the_queue_facts() {
         use koan_core::player::state::{ItemState, PlaylistItem};

@@ -38,9 +38,9 @@ pub struct RowListState(
 const EDGE: Pixels = px(72.);
 const FASTEST: f32 = 1000.;
 
-/// The drag held over a list, and the list's scroll under it.
+/// The drag held over a list or a `ScrollArea`, and its scroll under it.
 #[derive(Default)]
-struct Held {
+pub(super) struct Held {
     /// Where the drag stands, and the page it scrolls the list from.
     at: Point<Pixels>,
     page: Bounds<Pixels>,
@@ -49,20 +49,40 @@ struct Held {
     heard: bool,
     lifted: Option<Pixels>,
     /// A step of the scroll is waiting on the next frame.
-    stepping: bool,
+    pub(super) stepping: bool,
     /// The list has been drawn since the last step.
-    drawn: bool,
+    pub(super) drawn: bool,
     /// What the bar and the foot cover of the list, and the view it is in,
     /// as last drawn.
     covered: (Pixels, Pixels),
-    view: Option<EntityId>,
+    pub(super) view: Option<EntityId>,
+}
+
+/// How far a step takes the rows at `speed`, a frame after `last`. A frame
+/// that took long moves them no further than a few would, so they never jump
+/// past the finger.
+pub(super) fn step(speed: f32, last: std::time::Instant, now: std::time::Instant) -> Pixels {
+    let length = (now - last).min(std::time::Duration::from_millis(50));
+    px(speed * length.as_secs_f32())
 }
 
 impl Held {
+    /// Drawn in `view`, with `covered` of it under the bar and the foot.
+    pub(super) fn draws(&mut self, covered: (Pixels, Pixels), view: EntityId, cx: &App) {
+        (self.covered, self.view, self.drawn) = (covered, Some(view), true);
+        if !cx.has_active_drag() {
+            (self.heard, self.lifted) = (false, None);
+        }
+    }
+
+    pub(super) fn at(&self) -> Point<Pixels> {
+        self.at
+    }
+
     /// How fast the list `area` scrolls under the drag, in points a second
     /// down the rows; zero away from its edges, and outside the page. What
     /// stands above or below the list on its page is past its edge.
-    fn speed(&self, area: Bounds<Pixels>) -> f32 {
+    pub(super) fn speed(&self, area: Bounds<Pixels>) -> f32 {
         if !self.page.contains(&self.at) {
             return 0.0;
         }
@@ -89,7 +109,7 @@ impl Held {
     }
 
     /// The drag moved to `at`, over or outside `page`.
-    fn moved(&mut self, at: Point<Pixels>, page: Bounds<Pixels>, area: Bounds<Pixels>) {
+    pub(super) fn moved(&mut self, at: Point<Pixels>, page: Bounds<Pixels>, area: Bounds<Pixels>) {
         (self.at, self.page) = (at, page);
         if !std::mem::replace(&mut self.heard, true) {
             self.lifted = page.contains(&at).then_some(at.y);
@@ -356,10 +376,7 @@ impl RowListState {
                 return;
             }
             let now = cx.background_executor().now();
-            // A frame that took long moves the list no further than a few
-            // would, so the rows never jump past the finger.
-            let length = (now - last).min(std::time::Duration::from_millis(50));
-            this.0.scroll_by(px(speed * length.as_secs_f32()));
+            this.0.scroll_by(step(speed, last, now));
             let view = {
                 let mut held = this.5.borrow_mut();
                 (held.stepping, held.drawn) = (true, false);
@@ -490,15 +507,10 @@ impl RenderOnce for RowList {
             Pixels::ZERO
         };
         self.state.apply_centre(under_bar, under_foot);
-        {
-            let mut held = self.state.5.borrow_mut();
-            held.covered = (under_bar, under_foot);
-            held.view = Some(window.current_view());
-            held.drawn = true;
-            if !cx.has_active_drag() {
-                (held.heard, held.lifted) = (false, None);
-            }
-        }
+        self.state
+            .5
+            .borrow_mut()
+            .draws((under_bar, under_foot), window.current_view(), cx);
         super::accessible(div().id("row-list"), gpui::Role::List, self.name)
             .relative()
             .size_full()

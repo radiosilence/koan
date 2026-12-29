@@ -226,7 +226,7 @@ fn sweep(
                     }),
                     cx,
                 );
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             })?;
             cx.run_until_parked_with_frame();
             frames += 1;
@@ -255,7 +255,7 @@ fn scroll(
                     }),
                     cx,
                 );
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             })?;
             cx.run_until_parked_with_frame();
         }

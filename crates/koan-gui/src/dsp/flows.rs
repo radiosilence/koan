@@ -550,6 +550,7 @@ impl MeasurementFlow {
             files: true,
             directories: false,
             multiple: true,
+            starting_directory: None,
             prompt: None,
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -1189,6 +1190,7 @@ impl SplitFlow {
             files: true,
             directories: false,
             multiple: false,
+            starting_directory: None,
             prompt: None,
         });
         cx.spawn_in(window, async move |this, cx| {

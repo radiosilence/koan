@@ -86,7 +86,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let took = cx.update_window(window, |_, window, cx| {
                 view.update(cx, |view, cx| view.choose(tab, window, cx));
                 let start = Instant::now();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 start.elapsed()
             })?;
             switches.push(took);
@@ -97,7 +97,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Scrolling the longest pane, a wheel event a frame.
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.choose(Tab::Server, window, cx));
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })?;
     let mut scrolls = Vec::new();
     for step in 0..240 {
@@ -114,7 +114,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 cx,
             );
             let start = Instant::now();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             start.elapsed()
         })?;
         scrolls.push(took);

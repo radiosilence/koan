@@ -655,6 +655,7 @@ impl ProfileBody {
             files: true,
             directories: false,
             multiple: false,
+            starting_directory: None,
             prompt: None,
         });
         let dsp = self.dsp.clone();

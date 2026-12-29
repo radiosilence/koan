@@ -99,7 +99,12 @@
   button,
   .button,
   input:is([type="submit"], [type="button"], [type="reset"]) {
-    @apply inline-flex min-h-(--control-height) cursor-pointer items-center justify-center gap-1.5 border border-muted bg-transparent px-3 py-0 align-middle text-meta text-ink select-none hover:bg-hover/30 hover:no-underline active:bg-hover disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent;
+    @apply inline-flex min-h-(--control-height) cursor-pointer items-center justify-center gap-1.5 border border-muted bg-transparent px-3 py-0 align-middle text-meta text-ink select-none hover:bg-hover/30 hover:no-underline active:bg-hover;
+
+    /* Busy, a button is `aria-disabled`, which leaves it the focus. */
+    &:is(:disabled, [aria-disabled="true"]) {
+      @apply cursor-default opacity-40 hover:bg-transparent;
+    }
   }
 
   input:not([type="submit"], [type="button"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
@@ -260,7 +265,7 @@
       transition-timing-function: var(--ease-in-out);
     }
 
-    :is(a, button, .button, input, select, textarea):is(:hover, :active, :focus, :disabled),
+    :is(a, button, .button, input, select, textarea):is(:hover, :active, :focus, :disabled, [aria-disabled="true"]),
     input:checked,
     input:checked::before {
       transition-duration: 0s;
@@ -341,7 +346,11 @@
    * alone takes a 48px target, since a picture gives no edge to aim by. After the glyph button, whose ground it
    * replaces. */
   .over {
-    @apply border-transparent bg-bg/60 text-ink hover:bg-bg/80 active:bg-bg/90 disabled:hover:bg-bg/60;
+    @apply border-transparent bg-bg/60 text-ink hover:bg-bg/80 active:bg-bg/90;
+
+    &:is(:disabled, [aria-disabled="true"]) {
+      @apply hover:bg-bg/60;
+    }
   }
 
   .over.icon-button {
@@ -1131,7 +1140,11 @@
   }
 
   .choices > li > :is(button, .button, a, .check) {
-    @apply flex min-h-(--control-height) w-full items-center justify-start gap-2 border-0 bg-transparent px-3 py-2 text-left text-control wrap-anywhere text-ink normal-case hover:bg-hover/30 hover:text-ink hover:no-underline active:bg-hover/50 disabled:hover:bg-transparent aria-[current]:text-brand;
+    @apply flex min-h-(--control-height) w-full items-center justify-start gap-2 border-0 bg-transparent px-3 py-2 text-left text-control wrap-anywhere text-ink normal-case hover:bg-hover/30 hover:text-ink hover:no-underline active:bg-hover/50 aria-[current]:text-brand;
+
+    &:is(:disabled, [aria-disabled="true"]) {
+      @apply hover:bg-transparent;
+    }
 
     @media (pointer: coarse) {
       @apply min-h-11;

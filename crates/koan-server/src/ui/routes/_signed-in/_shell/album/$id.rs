@@ -107,7 +107,7 @@ impl Page for Album {
             let tracks = queries::tracks_for_album(db, id)?;
             let rows = Rows::read(db, &cx.user, &tracks);
             let hearts = Hearts::read(db, &cx.user, heart::Kind::Album);
-            let about = About::opened(db, &cx.ui.pool, Subject::Album(id));
+            let about = About::opened(db, &cx.ui, Subject::Album(id));
             Ok(Some((album, tracks, rows, hearts, about)))
         });
         let found = read.await?;

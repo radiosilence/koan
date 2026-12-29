@@ -20,8 +20,8 @@ use crate::slot::Wrap;
 /// and a row that arrives while it is ticked is ticked too, as one a morph resets is again. A count writes `data-one` or `data-many`, `{}`
 /// replaced by the count, as text. A conditional action (`data-kit-when`) shows while a ticked box's row carries its
 /// tag in `data-kit-tags`, or while "all" is ticked and that element's `data-all-tags` hold it. While none is ticked, the bars are
-/// hidden and the first box says `data-none`, which a request sending the form reports instead of sending. Patches and
-/// new rows recount at most once a frame.
+/// hidden and the first box says `data-none`, which a request sending the form reports instead of sending. Patches,
+/// new rows and a reset of the form recount at most once a frame.
 const COUNT: &str = concat!(
     "(el._kitsel = () => ((e, all) => (b => (a => (t => (n => (has => (",
     "el.querySelectorAll('[data-kit-count], [data-kit-selected], [data-kit-when]').forEach(c => c.closest('[data-kit-selection]') == el",

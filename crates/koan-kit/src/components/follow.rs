@@ -419,6 +419,23 @@ pub(crate) fn scroll_ends(offset: Pixels, max: Pixels) {
     });
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The time a test's gesture arrives at.
+    static ARRIVES: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// When a scroll step arrived. A step says nothing of its own time, and the
+/// speed is read from these, so a test's gesture carries its own rather than
+/// be thrown harder by a busy machine.
+fn arrived() -> std::time::Instant {
+    #[cfg(test)]
+    if let Some(at) = ARRIVES.with(|at| at.get()) {
+        return at;
+    }
+    std::time::Instant::now()
+}
+
 #[derive(Default)]
 struct ElasticState {
     /// Finger travel past the end, in points; zero while none.
@@ -728,10 +745,8 @@ impl Elastic {
         let dy = f32::from(event.delta.pixel_delta(px(16.), window.viewport_size()).y);
         let pointer = event.source == ScrollSource::Pointer;
         if phase == DispatchPhase::Capture {
-            if pointer {
-                ENDS.with(|ends| ends.set(None));
-            }
-            let now = std::time::Instant::now();
+            ENDS.with(|ends| ends.set(None));
+            let now = arrived();
             let mut state = self.state.borrow_mut();
             if let Some(last) = state.last.replace(now) {
                 let dt = now.duration_since(last).as_secs_f32();
@@ -787,8 +802,11 @@ impl Elastic {
                     state.lifted = pointer;
                     if state.layered && state.settling.is_none() {
                         // Pushed back to its place, the page let the finger
-                        // go on to the list, whose speed it then is.
+                        // go on to the list, whose speed and lift it then is.
                         let home = state.pulled == 0.0;
+                        if home {
+                            state.travelled += dy;
+                        }
                         state.spent = !home;
                         let shown = rubber(state.pulled, dimension);
                         // The finger's speed as the page moved under it,
@@ -844,7 +862,9 @@ impl Elastic {
                             })
                             .detach();
                         }
-                        cx.stop_propagation();
+                        if !home {
+                            cx.stop_propagation();
+                        }
                     } else {
                         state.travelled += dy;
                     }
@@ -862,12 +882,21 @@ impl Elastic {
         // Bubbling: nothing under the finger could take this step. A
         // trackpad's scroll bubbles whether or not a list took it, so it
         // gives only where the list under it stood at the end it goes past.
-        let ends = ENDS.with(|ends| ends.get()).filter(|_| pointer);
+        let stood = ENDS.with(|ends| ends.get());
+        // At its top before this step, and still there: anything counted is
+        // of a step that it had room for only part of.
+        let topped = dy >= 0.0 && stood.is_some_and(|ends| ends.top);
+        if topped {
+            self.state.borrow_mut().travelled = 0.0;
+        }
+        let ends = stood.filter(|_| pointer);
         if ends.is_some_and(|ends| !(dy > 0.0 && ends.top || dy < 0.0 && ends.foot)) {
             return;
         }
         let mut state = self.state.borrow_mut();
-        state.travelled -= dy;
+        if !topped {
+            state.travelled -= dy;
+        }
         if pointer && dy < 0.0 && !ends.is_some_and(|ends| ends.scrolls) {
             return;
         }
@@ -1471,6 +1500,8 @@ mod tests {
         tall: f32,
         /// Whether its list has a `Scrollbar`; an empty page has neither.
         barred: bool,
+        /// The lifts its list heard.
+        lifts: Rc<Cell<u32>>,
         refreshes: bool,
         key: u64,
         busy: bool,
@@ -1487,6 +1518,7 @@ mod tests {
                 start: Rc::new(move |_, _| asked.set(asked.get() + 1)),
             });
             self.elastic.refresh(self.key, refresh, window, cx);
+            let lifts = self.lifts.clone();
             let list = div()
                 .relative()
                 .size_full()
@@ -1496,6 +1528,11 @@ mod tests {
                         .size_full()
                         .overflow_y_scroll()
                         .track_scroll(&self.list)
+                        .on_scroll(move |event, _, _| {
+                            if event.touch_phase == TouchPhase::Ended {
+                                lifts.set(lifts.get() + 1);
+                            }
+                        })
                         .child(div().w_full().flex_none().h(px(self.tall))),
                 )
                 .children(self.barred.then(|| Scrollbar::vertical(&self.list)));
@@ -1515,6 +1552,7 @@ mod tests {
             list: ScrollHandle::new(),
             tall: f32::from(window.viewport_size().height) + tall_over_window,
             barred: true,
+            lifts: Rc::default(),
             refreshes: true,
             key: 0,
             busy: false,
@@ -1527,6 +1565,7 @@ mod tests {
     /// A touch sampled at `at`: its speed is read from these times, so a
     /// busy machine delivering it late changes nothing.
     fn touch(phase: TouchPhase, y: f32, at: Instant, cx: &mut VisualTestContext) {
+        super::ARRIVES.with(|arrives| arrives.set(Some(at)));
         cx.simulate_event(TouchEvent {
             id: TouchId(1),
             position: point(px(100.), px(y)),
@@ -1534,6 +1573,7 @@ mod tests {
             timestamp: Some(at),
             ..Default::default()
         });
+        super::ARRIVES.with(|arrives| arrives.set(None));
     }
 
     /// A finger from `from` to `to` over `steps` frames from `at`, and still
@@ -1603,6 +1643,64 @@ mod tests {
         assert!(offset(&page, cx).y < px(-20.), "{:?}", offset(&page, cx));
     }
 
+    /// The last step back to the top is more than the list has room for. What
+    /// it did not use is not travel, or a page at its top would be taken for
+    /// one scrolled away from it.
+    #[gpui::test]
+    fn a_page_brought_back_to_its_top_has_not_been_scrolled(cx: &mut TestAppContext) {
+        let (page, ref mut cx) = opened(3000., cx);
+        let at = Instant::now();
+        touch(TouchPhase::Started, 500., at, cx);
+        let at = drag(500., 200., 12, at, cx);
+        let scrolled = |cx: &mut VisualTestContext| page.read_with(cx, |p, _| p.elastic.scrolled());
+        assert!(scrolled(cx));
+        let at = drag(200., 670., 10, at, cx);
+        assert_eq!(offset(&page, cx).y, px(0.));
+        assert!(!scrolled(cx));
+        touch(TouchPhase::Ended, 670., at + FRAME * 12, cx);
+
+        // The same where the finger goes no further, and lifts.
+        let at = at + FRAME * 24;
+        touch(TouchPhase::Started, 500., at, cx);
+        let at = drag(500., 200., 12, at, cx);
+        let back = 200. - f32::from(offset(&page, cx).y) + 10.;
+        let at = drag(200., back, 10, at, cx);
+        assert_eq!(offset(&page, cx).y, px(0.));
+        assert!(scrolled(cx), "the last step was counted whole");
+        touch(TouchPhase::Ended, back, at + FRAME * 12, cx);
+        assert!(!scrolled(cx));
+    }
+
+    /// A page pulled and pushed back to its place leaves the gesture to the
+    /// list, which is told of the lift: it aims its covers by the coasting
+    /// that follows.
+    #[gpui::test]
+    fn a_list_hears_the_lift_after_its_page_is_pushed_back(cx: &mut TestAppContext) {
+        let (page, ref mut cx) = opened(3000., cx);
+        let lifts = page.read_with(cx, |page, _| page.lifts.clone());
+        let at = Instant::now();
+        touch(TouchPhase::Started, 200., at, cx);
+        let at = drag(200., 320., 10, at, cx);
+        let at = drag(320., 60., 16, at, cx);
+        assert_eq!(give(&page, cx).0, 0.0);
+        touch(TouchPhase::Ended, 60., at + FRAME, cx);
+        assert_eq!(lifts.get(), 1);
+    }
+
+    /// A page let go while it is pulled springs back by itself, and its list
+    /// hears nothing of the lift.
+    #[gpui::test]
+    fn a_list_does_not_hear_the_lift_of_a_pulled_page(cx: &mut TestAppContext) {
+        let (page, ref mut cx) = opened(3000., cx);
+        let lifts = page.read_with(cx, |page, _| page.lifts.clone());
+        let at = Instant::now();
+        touch(TouchPhase::Started, 200., at, cx);
+        let at = drag(200., 320., 10, at, cx);
+        assert!(give(&page, cx).0 > 50.);
+        touch(TouchPhase::Ended, 320., at + FRAME, cx);
+        assert_eq!(lifts.get(), 0);
+    }
+
     /// Low Power Mode stills decoration, not the way back of a page let go.
     #[gpui::test]
     fn a_page_let_go_in_low_power_mode_springs_back(cx: &mut TestAppContext) {
@@ -1614,7 +1712,8 @@ mod tests {
         let pulled = page.read_with(cx, |page, _| page.elastic.follow.at().y);
         assert!(pulled > 10., "{pulled}");
         let lifted = Animated::now();
-        touch(TouchPhase::Ended, 260., at + FRAME * 10, cx);
+        // The finger stands still before it lifts, so nothing is thrown.
+        touch(TouchPhase::Ended, 260., at + FRAME * 12, cx);
         let stands = |after: u64, cx: &mut VisualTestContext| {
             page.read_with(cx, |page, _| {
                 let at = lifted + Duration::from_millis(after);

@@ -10,7 +10,7 @@ use owo_colors::OwoColorize;
 
 use koan_tui::app::PickerAction;
 use koan_tui::enqueue::enqueue_playlist;
-use koan_tui::play::TuiCallbacks;
+use koan_tui::play::{Drives, TuiCallbacks};
 
 use super::{install_terminal_panic_hook, open_db, parse_dropped_paths, playlist_items_from_paths};
 use crate::Logger;
@@ -252,7 +252,9 @@ pub fn cmd_play(
         tx,
         start_in_library,
         loading,
-        koan_tui::play::session(),
+        Drives::ThisDevice {
+            session: koan_tui::play::session(),
+        },
         callbacks,
     ) {
         eprintln!("{} {}", "tui error:".red().bold(), e);
@@ -326,11 +328,16 @@ pub fn cmd_play_remote(server_url: &str) {
         playlist_items_from_paths,
     };
 
-    // The server's queue is not this terminal's session, and a remote control
-    // takes no terminal device's lock.
-    if let Err(e) =
-        koan_tui::play::run_tui(state, viz_snapshot, cmd_tx, true, None, None, callbacks)
-    {
+    // A remote control takes no terminal device's lock.
+    if let Err(e) = koan_tui::play::run_tui(
+        state,
+        viz_snapshot,
+        cmd_tx,
+        true,
+        None,
+        Drives::Server,
+        callbacks,
+    ) {
         eprintln!("{} {}", "tui error:".red().bold(), e);
     }
 

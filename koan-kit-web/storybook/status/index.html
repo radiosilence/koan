@@ -21,8 +21,8 @@
   href="../" class="wordmark"
 >kōan kit for web</a><a
   class="release"
-  href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.33.0"
->0.33.0</a></div>
+  href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.34.0"
+>0.34.0</a></div>
     
   
   <a
@@ -860,7 +860,7 @@
       ><div
   class="notice bad"
   role="alert"
->The server refused the token: 401. <button type="button" data-url="/stub/slow" data-indicator="_busyfc1e434ea2e6" data-class:busy="$_busyfc1e434ea2e6" data-attr:disabled="$_busyfc1e434ea2e6" data-on:click="@post(el.dataset.url, {retryMaxCount: 0}).catch(() =&gt; {})">retry</button></div></div>
+>The server refused the token: 401. <button type="button" data-url="/stub/slow" data-indicator="_busyfc1e434ea2e6" data-class:busy="$_busyfc1e434ea2e6" data-attr:aria-disabled="($_busyfc1e434ea2e6) &amp;&amp; 'true'" data-on:click="$_busyfc1e434ea2e6 || @post(el.dataset.url, {retryMaxCount: 0}).catch(() =&gt; {})">retry</button></div></div>
     <figcaption class="min-w-0">
       <pre class="m-0 text-fine wrap-anywhere whitespace-pre-wrap">kit::<span class="text-strong">Notice</span>::bad(<span class="text-brand">&#34;The server refused the token: 401.&#34;</span>)
     .action(kit::<span class="text-strong">Button</span>::bordered(<span class="text-brand">&#34;retry&#34;</span>).post(<span class="text-brand">&#34;/stub/slow&#34;</span>))</pre>
@@ -869,7 +869,7 @@
   <div><pre class="m-0 max-h-80 overflow-y-auto wrap-anywhere whitespace-pre-wrap">&#60;div
   class=&#34;notice bad&#34;
   role=&#34;alert&#34;
-&#62;The server refused the token: 401. &#60;button type=&#34;button&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busyfc1e434ea2e6&#34; data-class:busy=&#34;$_busyfc1e434ea2e6&#34; data-attr:disabled=&#34;$_busyfc1e434ea2e6&#34; data-on:click=&#34;@post(el.dataset.url, {retryMaxCount: 0}).catch(() =&#38;gt; {})&#34;&#62;retry&#60;/button&#62;&#60;/div&#62;</pre></div>
+&#62;The server refused the token: 401. &#60;button type=&#34;button&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busyfc1e434ea2e6&#34; data-class:busy=&#34;$_busyfc1e434ea2e6&#34; data-attr:aria-disabled=&#34;($_busyfc1e434ea2e6) &#38;amp;&#38;amp; &#39;true&#39;&#34; data-on:click=&#34;$_busyfc1e434ea2e6 || @post(el.dataset.url, {retryMaxCount: 0}).catch(() =&#38;gt; {})&#34;&#62;retry&#60;/button&#62;&#60;/div&#62;</pre></div>
 </details>
     </figcaption>
   </figure>
@@ -1115,7 +1115,7 @@
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
   <header
     class="frost"
-    data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))"
+    data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})), $_kitconfirm.done &amp;&amp; $_kitconfirm.form &amp;&amp; document.getElementById($_kitconfirm.form)?.reset())"
   >
     <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
     <div class="actions">
@@ -1127,8 +1127,8 @@
         autofocus
       >cancel</button>
       <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad"
-        data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
-        data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {})"></button>
+        data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:aria-disabled="(!$_kitconfirm.ready || $_kitconfirmbusy) &amp;&amp; 'true'"
+        data-text="$_kitconfirm.yes" data-on:click="!$_kitconfirm.ready || $_kitconfirmbusy || ($_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {}))"></button>
     </div>
   </header>
   <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>

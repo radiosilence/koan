@@ -1,0 +1,1 @@
+- **The Low Power Mode release test does not depend on how busy the machine is.** (#2699)

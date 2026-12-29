@@ -1,0 +1,1 @@
+- **Motion that stopped short or slowed down on the Mac.** An animation ending as its window was resized or activated could rest just before its end, a change could go unshown until something else moved, and one slow animation could hold the others in its window to its rate. (#2689, #2690, #2696)

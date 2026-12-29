@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
@@ -222,6 +223,29 @@ fn server() -> Server {
     } else {
         Server::None
     }
+}
+
+/// Whether this machine can be told any more about this one than it holds: it
+/// asks a metamuse, or this one is of a server that passes on what it gathers,
+/// or has yet to say whether it does, and has not said all there is.
+pub fn may_come(pool: &Pool, kind: GatheredKind, id: i64) -> Result<bool, GatheredError> {
+    if fill::asks() {
+        return Ok(true);
+    }
+    if matches!(server(), Server::None) {
+        return Ok(false);
+    }
+    awaited(&pool.get()?.conn, kind, id)
+}
+
+/// Whether the server this one is a copy of has more to say of it. Not where
+/// it is this machine's alone.
+fn awaited(conn: &Connection, kind: GatheredKind, id: i64) -> Result<bool, GatheredError> {
+    let Some(uid) = store::gathered_uid(conn, kind, id, true)? else {
+        return Ok(false);
+    };
+    let held = store::gathered_of(conn, kind, &uid)?;
+    Ok(!held.is_some_and(|held| held.complete))
 }
 
 /// What this copy, or else the server it is of, holds. `None` for music that is
@@ -891,6 +915,25 @@ mod tests {
             ["low"]
         );
         assert!(store::store_gathered(&db.conn, kind, "low", &answer, now).unwrap());
+    }
+
+    #[test]
+    fn a_server_is_waited_for_until_it_has_said_all_of_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::connection::Database::open(&dir.path().join("koan.db")).unwrap();
+        crate::db::schema::create_tables(&db.conn).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO artists (id, name, uid, remote_id)
+                 VALUES (1, 'Low', 'here', 'there'), (2, 'Duster', 'mine', NULL)",
+                [],
+            )
+            .unwrap();
+        let kind = GatheredKind::Artist;
+        assert!(awaited(&db.conn, kind, 1).unwrap());
+        assert!(!awaited(&db.conn, kind, 2).unwrap());
+        store::store_gathered(&db.conn, kind, "there", &Gathered::finished(), 1).unwrap();
+        assert!(!awaited(&db.conn, kind, 1).unwrap());
     }
 
     #[test]

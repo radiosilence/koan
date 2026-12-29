@@ -6791,6 +6791,10 @@ pub struct Placeholder { /* private fields */ }
 
   `side` is the square it fills.
 
+- `pub fn sized(size: Size<Pixels>) -> Self`
+
+  Fills `size`, the mark in its middle: a picture that is not square.
+
 - `pub fn loading(self, loading: bool) -> Self`
 
   Still loading: the mark draws itself.
@@ -7714,6 +7718,12 @@ pub struct ScrollArea { /* private fields */ }
 
   Its ends give under a finger or a trackpad (`Giving`): for a sheet, a
   menu or a panel. A page's give with the whole page (`Elastic`).
+
+- `pub fn scrolls_under_drag(self) -> Self`
+
+  While anything dragged is held near its top or foot, or past them, it
+  scrolls a step a frame, faster the nearer the edge, until the drag moves
+  away or ends: for a column of places to drop on, some off screen.
 
 - `pub fn handle(self, handle: &ScrollHandle) -> Self`
 

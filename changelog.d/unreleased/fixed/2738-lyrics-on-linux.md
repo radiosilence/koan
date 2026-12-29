@@ -1,0 +1,1 @@
+- **Synced lyrics missing on Linux with subpixel font smoothing.** The panel showed its header and credit with no lyrics between them, and other text could vanish while it was animated. Reported and first fixed by Vincent Vanackere. (#2645)

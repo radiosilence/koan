@@ -93,3 +93,25 @@ fn a_press_unticks_every_row_and_changes_nothing_else() {
         json!(["9 albums", "0 albums", false, [false, false], "typed"])
     );
 }
+
+/// As a question does with the form it sent.
+#[test]
+fn a_form_that_is_reset_is_counted_again() {
+    let scenario = r"async kit => {
+        const form = document.getElementById('albums');
+        kit.init(form, 'data-init');
+        const boxes = [...form.elements].filter(field => field.name == 'path');
+        const count = form.querySelector('[data-kit-count]');
+        boxes[1].checked = true;
+        form._kitsel();
+        const before = count.textContent;
+        form.addEventListener('reset', () => Function('el', form.getAttribute('data-on:reset'))(form));
+        form.reset();
+        await kit.frames(20);
+        return [before, count.textContent];
+    }";
+    let Some(seen) = page::run(&Albums.render().unwrap(), scenario) else {
+        return;
+    };
+    assert_eq!(seen, json!(["1 album", "0 albums"]));
+}

@@ -1,0 +1,1 @@
+- **The loading ring is in the middle of a picture that is not square.** It was at the left, over a square of its own. (#2625)

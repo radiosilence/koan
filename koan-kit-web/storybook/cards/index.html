@@ -21,8 +21,8 @@
   href="../" class="wordmark"
 >kōan kit for web</a><a
   class="release"
-  href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.33.0"
->0.33.0</a></div>
+  href="https://github.com/radiosilence/koan/blob/main/koan-kit-web/CHANGELOG.md" aria-label="koan-kit-web 0.34.0"
+>0.34.0</a></div>
     
   
   <a
@@ -588,7 +588,7 @@
       <span data-kit-left></span></span>
   </p>
 </div>
-  <div class="actions"><button type="button" data-url="/stub/slow" data-indicator="_busye593604237d6" data-class:busy="$_busye593604237d6" data-attr:disabled="$_busye593604237d6" data-on:click="@get(el.dataset.url)">Cancel</button></div>
+  <div class="actions"><button type="button" data-url="/stub/slow" data-indicator="_busye593604237d6" data-class:busy="$_busye593604237d6" data-attr:aria-disabled="($_busye593604237d6) &amp;&amp; 'true'" data-on:click="$_busye593604237d6 || @get(el.dataset.url)">Cancel</button></div>
 
 </article></div>
     <figcaption class="min-w-0">
@@ -618,7 +618,7 @@
       &#60;span data-kit-left&#62;&#60;/span&#62;&#60;/span&#62;
   &#60;/p&#62;
 &#60;/div&#62;
-  &#60;div class=&#34;actions&#34;&#62;&#60;button type=&#34;button&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busye593604237d6&#34; data-class:busy=&#34;$_busye593604237d6&#34; data-attr:disabled=&#34;$_busye593604237d6&#34; data-on:click=&#34;@get(el.dataset.url)&#34;&#62;Cancel&#60;/button&#62;&#60;/div&#62;
+  &#60;div class=&#34;actions&#34;&#62;&#60;button type=&#34;button&#34; data-url=&#34;/stub/slow&#34; data-indicator=&#34;_busye593604237d6&#34; data-class:busy=&#34;$_busye593604237d6&#34; data-attr:aria-disabled=&#34;($_busye593604237d6) &#38;amp;&#38;amp; &#39;true&#39;&#34; data-on:click=&#34;$_busye593604237d6 || @get(el.dataset.url)&#34;&#62;Cancel&#60;/button&#62;&#60;/div&#62;
 
 &#60;/article&#62;</pre></div>
 </details>
@@ -2567,7 +2567,7 @@
   data-signals__ifmissing="{_kitconfirm: {ask: '', detail: '', yes: '', url: '', preview: '', form: '', bad: false, ready: false, open: false, done: false, n: 0}}">
   <header
     class="frost"
-    data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})))"
+    data-effect="!$_kitconfirm.open &amp;&amp; el.closest('dialog').open &amp;&amp; (el.closest('dialog').close(), $_kitconfirm.done &amp;&amp; (el.closest('dialog')._kitopener?.isConnected ? el.closest('dialog')._kitopener : document).dispatchEvent(new CustomEvent('kit-confirmed', {bubbles: true, detail: {url: $_kitconfirm.url}})), $_kitconfirm.done &amp;&amp; $_kitconfirm.form &amp;&amp; document.getElementById($_kitconfirm.form)?.reset())"
   >
     <h2 id="kit-confirm-question" data-text="$_kitconfirm.ask"></h2>
     <div class="actions">
@@ -2579,8 +2579,8 @@
         autofocus
       >cancel</button>
       <button type="button" data-class:primary="!$_kitconfirm.bad" data-class:bad="$_kitconfirm.bad"
-        data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:disabled="!$_kitconfirm.ready || $_kitconfirmbusy"
-        data-text="$_kitconfirm.yes" data-on:click="$_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {})"></button>
+        data-indicator="_kitconfirmbusy" data-class:busy="$_kitconfirmbusy" data-attr:aria-disabled="(!$_kitconfirm.ready || $_kitconfirmbusy) &amp;&amp; 'true'"
+        data-text="$_kitconfirm.yes" data-on:click="!$_kitconfirm.ready || $_kitconfirmbusy || ($_kitconfirm.form ? @post($_kitconfirm.url, {contentType: 'form', selector: '#' + CSS.escape($_kitconfirm.form), retryMaxCount: 0}).catch(() =&gt; {}) : @post($_kitconfirm.url, {retryMaxCount: 0}).catch(() =&gt; {}))"></button>
     </div>
   </header>
   <p id="kit-confirm-error" class="notice bad" role="alert" hidden></p>

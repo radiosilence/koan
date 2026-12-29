@@ -188,14 +188,15 @@ document.addEventListener(
     event.preventDefault();
     event.stopImmediatePropagation();
     const button = form.querySelector("button");
-    if (button) button.disabled = true;
+    if (button?.ariaDisabled === "true") return;
+    if (button) button.ariaDisabled = "true";
     say(form, "");
     run(form)
       .catch((e) => {
         if (!aborted(e)) say(form, failure(e));
       })
       .finally(() => {
-        if (button) button.disabled = false;
+        if (button) button.ariaDisabled = null;
       });
   },
   true,

@@ -64,7 +64,7 @@ impl Render for Root {
 }
 
 fn draw(window: AnyWindowHandle, cx: &mut TestAppContext) {
-    cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+    cx.update_window(window, |_, window, cx| window.draw(cx))
         .expect("draw window");
 }
 

@@ -1058,7 +1058,7 @@ mod tests {
         cx.update_window(window, |_, window, cx| {
             for event in events {
                 window.dispatch_event(event, cx);
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             }
         })
         .unwrap();
@@ -1087,7 +1087,7 @@ mod tests {
         let window: AnyWindowHandle = handle.into();
         let owner = made.take().unwrap();
         let value = |cx: &mut TestAppContext| cx.update(|cx| owner.read(cx).value);
-        cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+        cx.update_window(window, |_, window, cx| window.draw(cx))
             .unwrap();
         send(
             cx,
@@ -1204,7 +1204,7 @@ mod tests {
                 (o.value, o.commits)
             })
         };
-        cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+        cx.update_window(window, |_, window, cx| window.draw(cx))
             .unwrap();
 
         send(
@@ -1326,7 +1326,7 @@ mod tests {
                     window.dispatch_event(touch(Moved, to, 30.), cx);
                 }
                 window.dispatch_event(touch(Ended, to, 30.), cx);
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             })
             .unwrap();
             let (after, now) = read(cx);

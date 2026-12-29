@@ -490,7 +490,7 @@ fn drag(cx: &mut TestAppContext, dsp: koan_kit::app::Entity<Dsp>) -> Result<(), 
     let graph = graph.expect("the profile page has a graph");
     cx.executor().allow_parking();
     settle(cx, window.into())?;
-    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))?;
+    cx.update_window(window.into(), |_, window, cx| window.draw(cx))?;
     let start = cx
         .update(|cx| graph.read(cx).handle_position(2))
         .ok_or("Warm's third band has no handle")?;
@@ -525,7 +525,7 @@ fn drag(cx: &mut TestAppContext, dsp: koan_kit::app::Entity<Dsp>) -> Result<(), 
                 }),
                 cx,
             );
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         })?;
         let took = began.elapsed();
         times.push(took);

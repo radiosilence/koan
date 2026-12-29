@@ -128,7 +128,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let right = WIDTH - 60.0;
     let mut times = Vec::with_capacity(MOVES);
     cx.update_window(window, |_, window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         window.dispatch_event(
             PlatformInput::MouseMove(MouseMoveEvent {
                 position: point(px(left), y),
@@ -137,7 +137,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }),
             cx,
         );
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         window.dispatch_event(
             PlatformInput::MouseDown(MouseDownEvent {
                 button: MouseButton::Left,
@@ -148,7 +148,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }),
             cx,
         );
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     })?;
     renders.set(0);
     for step in 0..MOVES {
@@ -163,7 +163,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 cx,
             );
             let start = Instant::now();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             start.elapsed()
         })?;
         times.push(elapsed);
