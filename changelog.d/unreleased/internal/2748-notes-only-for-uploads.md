@@ -1,0 +1,1 @@
+- **TestFlight notes wait only for what was uploaded.** With no upload, their job waited a quarter of an hour for a build that would never come, and a release's failed jobs could not be re-run until it gave up. (#2747)
