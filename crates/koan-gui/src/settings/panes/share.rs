@@ -190,7 +190,7 @@ impl ShareForm {
             }
         });
         ctx.sharing.update(cx, |sharing, cx| {
-            sharing.set_invite_to(InviteTo::Custom, Some(typed), Some(landed), cx)
+            sharing.set_invite_to(Some(InviteTo::Custom), Some(typed), Some(landed), cx)
         });
     }
 
@@ -446,8 +446,7 @@ fn away_from_home(
     let choice = sharing
         .status
         .as_ref()
-        .map(|s| s.to)
-        .unwrap_or(settings.share_invite_to);
+        .map_or(settings.share_invite_to, |s| s.choice);
     let serving = sharing.serving.is_some();
     let tailscale = sharing.status.as_ref().and_then(|s| s.tailscale.clone());
     let netbird = sharing.status.as_ref().and_then(|s| s.netbird.clone());
@@ -476,7 +475,7 @@ fn away_from_home(
                 .into_any_element(),
         );
     }
-    let values: Vec<InviteTo> = options.iter().map(|(_, v)| *v).collect();
+    let values: Vec<Option<InviteTo>> = options.iter().map(|(_, v)| *v).collect();
     let picker_ctx = ctx.clone();
     let funnel_host = tailscale
         .as_ref()
@@ -494,7 +493,7 @@ fn away_from_home(
                 .disabled(sharing.busy())
                 .on_change(move |index, window, cx| {
                     let to = values[*index];
-                    if to == InviteTo::Funnel {
+                    if to == Some(InviteTo::Funnel) {
                         let sharing = picker_ctx.sharing.clone();
                         let model = picker_ctx.model.clone();
                         let sheet = Sheet::new("Publish kōan on the internet?")
@@ -504,7 +503,7 @@ fn away_from_home(
                             .action(Action::new("Publish", move |_, _, cx| {
                                 let model = model.clone();
                                 let reload: Landed = Box::new(move |_, cx| model.update(cx, |m, cx| m.reload(cx)));
-                                sharing.update(cx, |s, cx| s.set_invite_to(InviteTo::Funnel, None, Some(reload), cx));
+                                sharing.update(cx, |s, cx| s.set_invite_to(to, None, Some(reload), cx));
                             }));
                         picker_ctx.sheets.update(cx, |s, cx| s.show(sheet, window, cx));
                     } else {
@@ -522,7 +521,7 @@ fn away_from_home(
         rows.push(note(warning, Icon::Warning, Tone::Bad, look));
     }
     if serving && let Some(addresses) = &sharing.status {
-        if choice == InviteTo::Custom {
+        if choice == Some(InviteTo::Custom) {
             rows.push(
                 Row::new("Address")
                     .stacked()
@@ -536,7 +535,7 @@ fn away_from_home(
                     .into_any_element(),
             );
         }
-        if choice == InviteTo::Funnel && addresses.funnel.is_none() {
+        if choice == Some(InviteTo::Funnel) && addresses.funnel.is_none() {
             rows.push(note(
                 "Not published on the internet yet: invites use the address above.",
                 Icon::Warning,
@@ -560,20 +559,20 @@ fn away_from_home(
 /// last reading of Tailscale and NetBird: the one it goes through is stopped,
 /// or the tailnet does not allow Funnel. Nothing until they have been read.
 fn away_warning(
-    choice: InviteTo,
+    choice: Option<InviteTo>,
     tailscale: Option<&koan_runtime::TailscaleStatus>,
     netbird: bool,
     checked: bool,
 ) -> Option<&'static str> {
     match (choice, tailscale) {
         _ if !checked => None,
-        (InviteTo::Tailnet | InviteTo::Funnel, None) => Some(
-            "Tailscale is not running on this device, so invites point at an address nothing answers. Start Tailscale.",
+        (Some(InviteTo::Tailnet | InviteTo::Funnel), None) => Some(
+            "Tailscale is not running on this device, so phones away from home cannot reach it. Start Tailscale.",
         ),
-        (InviteTo::Funnel, Some(t)) if !t.funnel_allowed => Some(
+        (Some(InviteTo::Funnel), Some(t)) if !t.funnel_allowed => Some(
             "Funnel is not available: this tailnet does not allow it, or HTTPS certificates are off. Turn both on in Tailscale's admin console.",
         ),
-        (InviteTo::Netbird, _) if !netbird => Some(
+        (Some(InviteTo::Netbird), _) if !netbird => Some(
             "NetBird is not connected on this device, so phones away from home cannot reach it. Connect NetBird.",
         ),
         _ => None,
@@ -584,12 +583,15 @@ fn invite_options(
     funnel_allowed: Option<bool>,
     netbird: bool,
     checked: bool,
-    choice: InviteTo,
+    choice: Option<InviteTo>,
     serving: bool,
-) -> Vec<(String, InviteTo)> {
-    let mut options = vec![("This network".to_owned(), InviteTo::Network)];
+) -> Vec<(String, Option<InviteTo>)> {
+    let mut options = vec![
+        ("Automatic".to_owned(), None),
+        ("This network".to_owned(), Some(InviteTo::Network)),
+    ];
     let running = funnel_allowed.is_some();
-    if running || choice == InviteTo::Tailnet {
+    if running || choice == Some(InviteTo::Tailnet) {
         let missing = !running && checked;
         options.push((
             if missing {
@@ -598,10 +600,10 @@ fn invite_options(
                 "Your tailnet"
             }
             .to_owned(),
-            InviteTo::Tailnet,
+            Some(InviteTo::Tailnet),
         ));
     }
-    if netbird || choice == InviteTo::Netbird {
+    if netbird || choice == Some(InviteTo::Netbird) {
         options.push((
             if !netbird && checked {
                 "NetBird (not connected)"
@@ -609,18 +611,21 @@ fn invite_options(
                 "NetBird"
             }
             .to_owned(),
-            InviteTo::Netbird,
+            Some(InviteTo::Netbird),
         ));
     }
     // Publishing needs a server to publish.
-    if (funnel_allowed == Some(true) && serving) || choice == InviteTo::Funnel {
-        options.push(("Tailscale Funnel".to_owned(), InviteTo::Funnel));
+    if (funnel_allowed == Some(true) && serving) || choice == Some(InviteTo::Funnel) {
+        options.push(("Tailscale Funnel".to_owned(), Some(InviteTo::Funnel)));
     }
-    options.push(("Custom address".to_owned(), InviteTo::Custom));
+    options.push(("Custom address".to_owned(), Some(InviteTo::Custom)));
     options
 }
 
-fn invite_note(choice: InviteTo) -> &'static str {
+fn invite_note(choice: Option<InviteTo>) -> &'static str {
+    let Some(choice) = choice else {
+        return "Through Tailscale where it runs, else NetBird where it is connected, for phones with the same, from anywhere and encrypted. With neither, phones reach this device on your network only.";
+    };
     match choice {
         InviteTo::Network => "Phones reach this device on your network only.",
         InviteTo::Tailnet => {
@@ -665,68 +670,89 @@ mod tests {
             funnel_allowed,
         };
         assert!(
-            away_warning(Tailnet, None, false, true).is_some(),
+            away_warning(Some(Tailnet), None, false, true).is_some(),
             "stopped"
         );
-        assert!(away_warning(Funnel, None, true, true).is_some(), "stopped");
         assert!(
-            away_warning(Funnel, Some(&up(false)), false, true).is_some(),
+            away_warning(Some(Funnel), None, true, true).is_some(),
+            "stopped"
+        );
+        assert!(
+            away_warning(Some(Funnel), Some(&up(false)), false, true).is_some(),
             "no Funnel"
         );
         assert!(
-            away_warning(Netbird, Some(&up(true)), false, true).is_some(),
+            away_warning(Some(Netbird), Some(&up(true)), false, true).is_some(),
             "Tailscale does not stand in for NetBird"
         );
-        assert_eq!(away_warning(Funnel, Some(&up(true)), false, true), None);
-        assert_eq!(away_warning(Tailnet, Some(&up(false)), false, true), None);
-        assert_eq!(away_warning(Netbird, None, true, true), None);
-        assert_eq!(away_warning(Network, None, false, true), None);
         assert_eq!(
-            away_warning(Tailnet, None, false, false),
+            away_warning(Some(Funnel), Some(&up(true)), false, true),
+            None
+        );
+        assert_eq!(
+            away_warning(Some(Tailnet), Some(&up(false)), false, true),
+            None
+        );
+        assert_eq!(away_warning(Some(Netbird), None, true, true), None);
+        assert_eq!(away_warning(Some(Network), None, false, true), None);
+        assert_eq!(away_warning(None, None, false, true), None);
+        assert_eq!(
+            away_warning(Some(Tailnet), None, false, false),
             None,
             "not read yet"
         );
     }
 
-    fn values(options: Vec<(String, InviteTo)>) -> Vec<InviteTo> {
-        options.into_iter().map(|(_, v)| v).collect()
+    /// What is offered between Automatic and a custom address, which always are.
+    fn between(options: Vec<(String, Option<InviteTo>)>) -> Vec<InviteTo> {
+        let values: Vec<_> = options.into_iter().map(|(_, v)| v).collect();
+        let [None, offered @ .., Some(InviteTo::Custom)] = &values[..] else {
+            panic!("{values:?}");
+        };
+        offered.iter().map(|v| v.expect("one Automatic")).collect()
     }
 
     #[test]
     fn offers_what_runs_here() {
         use InviteTo::*;
         assert_eq!(
-            values(invite_options(None, false, true, Network, true)),
-            [Network, Custom]
+            between(invite_options(None, false, true, Some(Network), true)),
+            [Network]
         );
         assert_eq!(
-            values(invite_options(Some(true), false, true, Network, true)),
-            [Network, Tailnet, Funnel, Custom]
+            between(invite_options(Some(true), false, true, Some(Network), true)),
+            [Network, Tailnet, Funnel]
         );
         assert_eq!(
-            values(invite_options(None, true, true, Netbird, true)),
-            [Network, Netbird, Custom]
+            between(invite_options(None, true, true, Some(Netbird), true)),
+            [Network, Netbird]
         );
         assert_eq!(
-            values(invite_options(Some(false), true, true, Network, true)),
-            [Network, Tailnet, Netbird, Custom]
+            between(invite_options(Some(false), true, true, Some(Network), true)),
+            [Network, Tailnet, Netbird]
         );
         // Funnel needs a server running to publish.
         assert_eq!(
-            values(invite_options(Some(true), false, true, Network, false)),
-            [Network, Tailnet, Custom]
+            between(invite_options(
+                Some(true),
+                false,
+                true,
+                Some(Network),
+                false
+            )),
+            [Network, Tailnet]
         );
         // A choice already made stays offered, whatever has stopped.
         assert_eq!(
-            values(invite_options(None, false, true, Funnel, false)),
-            [Network, Funnel, Custom]
+            between(invite_options(None, false, true, Some(Funnel), false)),
+            [Network, Funnel]
         );
         assert_eq!(
-            invite_options(None, false, true, Tailnet, true)[1].0,
+            invite_options(None, false, true, Some(Tailnet), true)[2].0,
             "Your tailnet (Tailscale not running)"
         );
         assert_eq!(
-            invite_options(None, false, true, Netbird, true)[1].0,
+            invite_options(None, false, true, Some(Netbird), true)[2].0,
             "NetBird (not connected)"
         );
     }

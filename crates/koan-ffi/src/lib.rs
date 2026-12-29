@@ -3193,7 +3193,10 @@ mod serve {
     /// them out, read together so the page never mixes two moments.
     #[uniffi::remote(Record)]
     pub struct ShareStatus {
-        /// NetBird where the tailnet is the choice and only NetBird runs.
+        /// The choice made. `None` goes by what runs.
+        pub choice: Option<InviteTo>,
+        /// Where they go: the choice, or with none made the tailnet, else
+        /// NetBird, else the network, by which of them runs.
         pub to: InviteTo,
         /// Tailscale on this device, while it is running and signed in.
         pub tailscale: Option<TailscaleStatus>,
@@ -3249,15 +3252,16 @@ mod serve {
             self.0.release_funnel()
         }
 
-        /// Where invites send phones (`share.invite_to`). `Funnel` publishes the
-        /// library on the internet through Tailscale Funnel, now and whenever it
-        /// is served; any other choice stops publishing. `Custom` sends them to
+        /// Where invites send phones (`share.invite_to`); `None` goes by what
+        /// runs. `Funnel` publishes the library on the internet through
+        /// Tailscale Funnel, now and whenever it is served; any other choice
+        /// stops publishing. `Custom` sends them to
         /// `address` (`server.url`), kept as it was when `None`; any other choice
         /// clears it, since the server tells phones it is the address it is known
         /// by.
         pub async fn set_invite_to(
             self: Arc<Self>,
-            to: InviteTo,
+            to: Option<InviteTo>,
             address: Option<String>,
         ) -> Result<(), KoanError> {
             self.0.clone().set_invite_to(to, address).await
@@ -5075,9 +5079,10 @@ mod types {
         /// This device serves its library whenever the app is open.
         pub share_enabled: bool,
         pub share_port: u16,
-        /// Where invites send phones. Read only here, as `server_url` is:
-        /// `set_invite_to` changes both, and Funnel with them.
-        pub share_invite_to: koan_runtime::InviteTo,
+        /// Where invites send phones, `None` going by what runs. Read only
+        /// here, as `server_url` is: `set_invite_to` changes both, and Funnel
+        /// with them.
+        pub share_invite_to: Option<koan_runtime::InviteTo>,
         /// `server.url`, this device's public address, which invites and share
         /// links are built on: Funnel's or a custom one while sharing. Empty
         /// when there is none.

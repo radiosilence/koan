@@ -8639,7 +8639,7 @@ fn read_settings(db: Option<&koan_core::db::connection::Database>) -> Settings {
             .map(|c| c == config::UpdateChannel::Main),
         share_enabled: cfg.share.enabled,
         share_port: cfg.share.port,
-        share_invite_to: cfg.share.invite_to.into(),
+        share_invite_to: cfg.share.invite_to.map(Into::into),
         server_url: cfg.server_url().unwrap_or_default(),
     }
 }

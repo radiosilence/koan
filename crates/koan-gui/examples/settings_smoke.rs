@@ -113,7 +113,7 @@ fn main() -> Result {
     ui.until("still serving after the change", |cx| serving(cx).is_some())?;
     ui.choose("invite phones to", "This network")?;
     ui.until("invites go to this network", |cx| {
-        settings(cx).is_some_and(|s| s.share_invite_to == koan_runtime::InviteTo::Network)
+        settings(cx).is_some_and(|s| s.share_invite_to == Some(koan_runtime::InviteTo::Network))
     })?;
     println!("invites changed");
 

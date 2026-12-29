@@ -960,7 +960,7 @@ mod tests {
             updates_main: None,
             share_enabled: false,
             share_port: port,
-            share_invite_to: koan_runtime::InviteTo::Network,
+            share_invite_to: Some(koan_runtime::InviteTo::Network),
             server_url: String::new(),
         }
     }

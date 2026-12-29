@@ -748,15 +748,20 @@ impl SetupWindow {
     }
 
     /// Reaching this computer away from home: through NetBird where it is
-    /// connected here and Tailscale is not running or not the choice, else a
-    /// checklist for Tailscale.
+    /// connected here and invites go through it, or go through neither while
+    /// Tailscale is not running, else a checklist for Tailscale.
     fn away(&self, look: &Look, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let sharing = self.ctx.sharing.read(cx);
         let status = sharing.status.as_ref();
         let tailscale = status.and_then(|s| s.tailscale.clone());
         let netbird = status
-            .filter(|s| s.tailscale.is_none() || s.to == InviteTo::Netbird)
+            .filter(|s| match s.to {
+                InviteTo::Netbird => true,
+                InviteTo::Tailnet | InviteTo::Funnel => false,
+                InviteTo::Network | InviteTo::Custom => s.tailscale.is_none(),
+            })
             .and_then(|s| s.netbird.clone());
+        let netbird_too = status.is_some_and(|s| s.netbird.is_some());
         let installed = self.tailscale_installed;
         let mac_app = self.tailscale_app && cx.platform_info().os == platform::OperatingSystem::Mac;
         let busy = sharing.busy();
@@ -855,7 +860,10 @@ impl SetupWindow {
                 },
                 invites,
             )
-            .detail("Until then, an invite carries this computer's address on your home network.")
+            .detail(match invite_to {
+                Some(InviteTo::Custom) => "Until then, invites go where Settings → Server says.",
+                _ => "Until then, an invite carries this computer's address on your home network.",
+            })
             .action(
                 Button::new("setup-ts-use", ButtonKind::Bordered)
                     .label(format!("Use {network}"))
@@ -865,7 +873,7 @@ impl SetupWindow {
                         let reload: Landed =
                             Box::new(move |_, cx| model.update(cx, |m, cx| m.reload(cx)));
                         ctx.sharing.update(cx, |sharing, cx| {
-                            sharing.set_invite_to(to, None, Some(reload), cx)
+                            sharing.set_invite_to(Some(to), None, Some(reload), cx)
                         });
                     }),
             )
@@ -901,6 +909,8 @@ impl SetupWindow {
             Some(
                 if to == InviteTo::Netbird {
                     "Install NetBird on your phone too, and add it to the same network."
+                } else if netbird_too {
+                    "NetBird is connected on this computer as well: Settings → Server can send invites through it. For phones with neither, it can publish this computer on the internet through Tailscale Funnel."
                 } else {
                     "NetBird works as well, once it is connected on this computer. For phones with neither, Settings → Server can publish this computer on the internet through Tailscale Funnel."
                 }
