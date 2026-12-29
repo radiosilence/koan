@@ -78,6 +78,10 @@ jobs:
     concurrency:
       group: testflight-${{ matrix.platform }}
       cancel-in-progress: false
+    # Which platforms were uploaded, each set by its own job.
+    outputs:
+      ios: ${{ steps.uploaded.outputs.ios }}
+      tvos: ${{ steps.uploaded.outputs.tvos }}
     env:
       TARGET: ${{ matrix.platform == 'ios' && 'ios' || 'tv' }}
       KOAN_BUILD: ${{ needs.signable.outputs.build }}
@@ -147,6 +151,8 @@ jobs:
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      - id: uploaded
+        run: echo "${{ matrix.platform }}=true" >> "$GITHUB_OUTPUT"
       - if: always()
         run: rm -f "$RUNNER_TEMP/AuthKey.p8"
 
@@ -155,11 +161,13 @@ jobs:
   # be written once App Store Connect has finished processing the upload,
   # which takes anywhere from minutes to an hour, so the wait happens here on
   # a Linux runner rather than holding the macOS one.
-  # Notes that fail to land are not a failed upload.
+  # Notes that fail to land are not a failed upload. Only for what was
+  # uploaded: a wait for a build that never comes keeps the run going, and
+  # its failed jobs cannot be re-run until it is over.
   whats-new:
     name: What to Test (${{ matrix.platform }})
     needs: [signable, testflight]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.signable.outputs.ready == 'true' }}
+    if: ${{ !cancelled() && (needs.testflight.outputs.ios || needs.testflight.outputs.tvos) }}
     runs-on: ubuntu-latest
     # Processing and then the public group's wait, each up to 45 minutes,
     # with room for the calls between and the setup.
@@ -168,7 +176,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(inputs.platform == 'both' && '["ios","tvos"]' || format('["{0}"]', inputs.platform)) }}
+        platform: ${{ fromJSON(needs.testflight.outputs.ios && needs.testflight.outputs.tvos && '["ios","tvos"]' || needs.testflight.outputs.ios && '["ios"]' || '["tvos"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
