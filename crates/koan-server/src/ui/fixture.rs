@@ -8,7 +8,7 @@ pub(in crate::ui) use std::sync::Arc;
 
 use askamastar::RouterExt as _;
 pub(in crate::ui) use axum::body::Body;
-pub(in crate::ui) use axum::http::{HeaderMap, Request, StatusCode, header};
+pub(in crate::ui) use axum::http::{HeaderMap, HeaderValue, Request, StatusCode, header};
 pub(in crate::ui) use koan_core::auth::{self, Role};
 pub(in crate::ui) use koan_core::db::connection::Database;
 pub(in crate::ui) use koan_core::db::queries::{self, TrackMeta};
@@ -153,6 +153,8 @@ fn served(ui: axum::Router, server_url: Option<&str>) -> axum::Router {
 pub(in crate::ui) struct Reply {
     pub(in crate::ui) status: StatusCode,
     pub(in crate::ui) headers: HeaderMap,
+    /// The cookies it was asked for with.
+    asked_with: Option<HeaderValue>,
     /// A page has each run of whitespace as one space, and none before the end of a tag, so that a
     /// test does not depend on where a template's lines break.
     pub(in crate::ui) body: String,
@@ -190,6 +192,7 @@ impl Reply {
 }
 
 pub(in crate::ui) async fn send(app: &axum::Router, req: Request<Body>) -> Reply {
+    let asked_with = req.headers().get(header::COOKIE).cloned();
     let resp = app.clone().oneshot(req).await.unwrap();
     let (parts, body) = resp.into_parts();
     let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
@@ -202,6 +205,7 @@ pub(in crate::ui) async fn send(app: &axum::Router, req: Request<Body>) -> Reply
     Reply {
         status: parts.status,
         headers: parts.headers,
+        asked_with,
         body,
     }
 }
@@ -230,15 +234,19 @@ pub(in crate::ui) fn authed(state: &AuthRouteState, uri: &str) -> axum::http::re
     )
 }
 
-/// What a browser just given `page`, at `uri`, asks its changes with.
-pub(in crate::ui) fn following(state: &AuthRouteState, uri: &str, page: &Reply) -> Request<Body> {
+/// What a browser just given `page`, at `uri`, asks its changes with. Its
+/// cookies are the page's own: a page is kept for those it was loaded for, and
+/// a token minted a second later is another, for which it is loaded again.
+pub(in crate::ui) fn following(uri: &str, page: &Reply) -> Request<Body> {
     let said = |name| page.attribute(name).unwrap_or_default();
-    authed(state, uri)
+    let mut request = get(uri)
         .header("datastar-request", "true")
         .header("last-event-id", said("data-seen"))
-        .header("askamastar-ticket", said("data-ticket"))
-        .body(Body::empty())
-        .unwrap()
+        .header("askamastar-ticket", said("data-ticket"));
+    if let Some(cookies) = &page.asked_with {
+        request = request.header(header::COOKIE, cookies);
+    }
+    request.body(Body::empty()).unwrap()
 }
 
 /// The `data-id`s of the track rows on a page, in order.

@@ -264,7 +264,7 @@ mod page_tests {
         assert_eq!(earlier.attribute("data-live"), None, "it stays as it is");
 
         let opened = send(&f.app, page("/history")).await;
-        let followed = following(&f.state, "/history", &opened);
+        let followed = following("/history", &opened);
         let followed = f.app.clone().oneshot(followed).await.unwrap();
         let mut events = followed.into_body().into_data_stream();
         let mut said = async |within| {
