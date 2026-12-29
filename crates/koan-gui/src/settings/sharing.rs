@@ -35,8 +35,8 @@ pub struct Sharing {
     /// The account the library is shared under, its first admin. `None`
     /// until one is made; sharing cannot start before.
     pub account: Option<String>,
-    /// Where invites go, Tailscale, and the addresses Settings shows, as the
-    /// engine last worked them out. `None` until first asked.
+    /// Where invites go, Tailscale, NetBird, and the addresses Settings shows,
+    /// as the engine last worked them out. `None` until first asked.
     pub status: Option<ShareStatus>,
     /// Why the last change to where invites go failed.
     pub funnel_error: Option<SharedString>,

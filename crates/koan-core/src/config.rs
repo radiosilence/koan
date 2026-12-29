@@ -185,9 +185,12 @@ pub enum InviteTo {
     /// Its address on the local network.
     Network,
     /// Its Tailscale name, where Tailscale runs: phones with Tailscale reach
-    /// it from anywhere, encrypted. The local address where it does not.
+    /// it from anywhere, encrypted. Where it does not, its NetBird name, else
+    /// the local address.
     #[default]
     Tailnet,
+    /// Its NetBird name, for phones with NetBird, the same way.
+    Netbird,
     /// Its address on the internet through Tailscale Funnel, which is
     /// published whenever it serves.
     Funnel,

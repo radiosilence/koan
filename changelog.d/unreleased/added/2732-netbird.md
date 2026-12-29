@@ -1,0 +1,1 @@
+- **Sharing through NetBird.** Where NetBird is connected, Settings → Server shows this computer's name on its network, invites can send phones there, and the setup guide has a checklist for it. With NetBird and no Tailscale, invites go through it by default. (#2549)

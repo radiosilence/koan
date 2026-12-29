@@ -1,0 +1,1 @@
+- **Tailscale is found when kōan is opened from the Dock.** Tailscale's Mac app answers as a command line only when told to, and kōan relied on variables that a terminal sets, so Settings and the setup guide said it was not running. (#2729)

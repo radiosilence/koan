@@ -747,17 +747,30 @@ impl SetupWindow {
         )
     }
 
+    /// Reaching this computer away from home: through NetBird where it is
+    /// connected here and Tailscale is not running or not the choice, else a
+    /// checklist for Tailscale.
     fn away(&self, look: &Look, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let sharing = self.ctx.sharing.read(cx);
         let status = sharing.status.as_ref();
         let tailscale = status.and_then(|s| s.tailscale.clone());
+        let netbird = status
+            .filter(|s| s.tailscale.is_none() || s.to == InviteTo::Netbird)
+            .and_then(|s| s.netbird.clone());
         let installed = self.tailscale_installed;
         let mac_app = self.tailscale_app && cx.platform_info().os == platform::OperatingSystem::Mac;
         let busy = sharing.busy();
         let invite_to = status.map(|s| s.to);
         let serving = sharing.serving.is_some();
 
-        let installed_item = match installed {
+        let mut rows = if let Some(name) = &netbird {
+            vec![
+                CheckItem::new("setup-nb-running", Check::Done, "NetBird is connected")
+                    .detail(format!("This computer is {name} on your NetBird network."))
+                    .into_any_element(),
+            ]
+        } else {
+            let installed_item = match installed {
             None => CheckItem::new(
                 "setup-ts-installed",
                 Check::Looking,
@@ -779,20 +792,20 @@ impl SetupWindow {
                     )
             }
         };
-        let running_item = match (&tailscale, status, installed) {
-            (Some(t), _, _) => CheckItem::new(
-                "setup-ts-running",
-                Check::Done,
-                "Tailscale is running and signed in",
-            )
-            .detail(format!("This computer is {} on your tailnet.", t.name)),
-            (None, None, _) | (None, _, None) => CheckItem::new(
-                "setup-ts-running",
-                Check::Looking,
-                "Tailscale is running and signed in",
-            ),
-            (None, Some(_), Some(installed)) => {
-                let item = CheckItem::new(
+            let running_item = match (&tailscale, status, installed) {
+                (Some(t), _, _) => CheckItem::new(
+                    "setup-ts-running",
+                    Check::Done,
+                    "Tailscale is running and signed in",
+                )
+                .detail(format!("This computer is {} on your tailnet.", t.name)),
+                (None, None, _) | (None, _, None) => CheckItem::new(
+                    "setup-ts-running",
+                    Check::Looking,
+                    "Tailscale is running and signed in",
+                ),
+                (None, Some(_), Some(installed)) => {
+                    let item = CheckItem::new(
                     "setup-ts-running",
                     Check::ToDo,
                     "Tailscale is running and signed in",
@@ -802,27 +815,35 @@ impl SetupWindow {
                     (true, true) => "Open Tailscale and sign in. kōan looks again when you come back to this window.",
                     (false, true) => "Run \"sudo tailscale up\" in a terminal and sign in. kōan looks again when you come back to this window.",
                 });
-                if installed && mac_app {
-                    item.action(
-                        Button::new("setup-ts-open", ButtonKind::Bordered)
-                            .label("Open Tailscale")
-                            .on_click(|_, _, cx| cx.open_url(&format!("file://{TAILSCALE_APP}"))),
-                    )
-                } else {
-                    item
+                    if installed && mac_app {
+                        item.action(
+                            Button::new("setup-ts-open", ButtonKind::Bordered)
+                                .label("Open Tailscale")
+                                .on_click(|_, _, cx| {
+                                    cx.open_url(&format!("file://{TAILSCALE_APP}"))
+                                }),
+                        )
+                    } else {
+                        item
+                    }
                 }
-            }
+            };
+            vec![
+                installed_item.into_any_element(),
+                running_item.into_any_element(),
+            ]
         };
-        let through = matches!(invite_to, Some(InviteTo::Tailnet | InviteTo::Funnel));
+        let (network, to) = match netbird {
+            Some(_) => ("NetBird", InviteTo::Netbird),
+            None => ("Tailscale", InviteTo::Tailnet),
+        };
+        let through =
+            invite_to == Some(to) || to == InviteTo::Tailnet && invite_to == Some(InviteTo::Funnel);
+        let invites = format!("Invites send phones through {network}");
         let invites_item = if through {
-            CheckItem::new(
-                "setup-ts-invites",
-                Check::Done,
-                "Invites send phones through Tailscale",
-            )
-            .detail(
-                "A phone you invite reaches this computer at its tailnet address, wherever it is.",
-            )
+            CheckItem::new("setup-ts-invites", Check::Done, invites).detail(format!(
+                "A phone with {network} that you invite reaches this computer wherever it is.",
+            ))
         } else {
             let ctx = self.ctx.clone();
             CheckItem::new(
@@ -832,27 +853,25 @@ impl SetupWindow {
                 } else {
                     Check::ToDo
                 },
-                "Invites send phones through Tailscale",
+                invites,
             )
             .detail("Until then, an invite carries this computer's address on your home network.")
             .action(
                 Button::new("setup-ts-use", ButtonKind::Bordered)
-                    .label("Use Tailscale")
-                    .disabled(tailscale.is_none() || busy)
+                    .label(format!("Use {network}"))
+                    .disabled(tailscale.is_none() && netbird.is_none() || busy)
                     .on_click(move |_, _, cx| {
                         let model = ctx.model.clone();
                         let reload: Landed =
                             Box::new(move |_, cx| model.update(cx, |m, cx| m.reload(cx)));
                         ctx.sharing.update(cx, |sharing, cx| {
-                            sharing.set_invite_to(InviteTo::Tailnet, None, Some(reload), cx)
+                            sharing.set_invite_to(to, None, Some(reload), cx)
                         });
                     }),
             )
         };
         let entity = cx.entity();
-        let mut rows = vec![
-            installed_item.into_any_element(),
-            running_item.into_any_element(),
+        rows.extend([
             invites_item.into_any_element(),
             buttons(
                 vec![
@@ -867,7 +886,7 @@ impl SetupWindow {
                 ],
                 look,
             ),
-        ];
+        ]);
         if !serving {
             rows.push(crate::settings::form::note(
                 "Sharing is off, so there is nothing for a phone to reach yet. Go back to turn it on.",
@@ -877,9 +896,16 @@ impl SetupWindow {
             ));
         }
         vec![section(
-            Some("Tailscale"),
+            Some(network),
             rows,
-            Some("For phones without Tailscale, Settings → Server can publish this computer on the internet through Tailscale Funnel instead.".into()),
+            Some(
+                if to == InviteTo::Netbird {
+                    "Install NetBird on your phone too, and add it to the same network."
+                } else {
+                    "NetBird works as well, once it is connected on this computer. For phones with neither, Settings → Server can publish this computer on the internet through Tailscale Funnel."
+                }
+                .into(),
+            ),
             look,
         )]
     }
