@@ -1060,8 +1060,12 @@ impl FieldState {
         }
         // iOS's text interaction has the taps on a field being edited: it
         // moves the caret, selects and shows the edit menu, which it puts away
-        // when told that the selection moved some other way.
-        if window.platform_draws_text_selection() && self.focus.is_focused(window) {
+        // when told that the selection moved some other way. A read-only field
+        // takes no input, so the interaction is never over it.
+        if window.platform_draws_text_selection()
+            && !self.read_only
+            && self.focus.is_focused(window)
+        {
             return;
         }
         window.focus(&self.focus, cx);
