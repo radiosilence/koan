@@ -1,0 +1,1 @@
+- **zbus 5.19.2.** Fixes RUSTSEC-2026-0740.
