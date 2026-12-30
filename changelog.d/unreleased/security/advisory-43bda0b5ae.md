@@ -1,0 +1,1 @@
+- **zvariant 5.15.2.** Fixes RUSTSEC-2026-0741.
