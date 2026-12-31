@@ -20,9 +20,12 @@ const LARGE: u32 = 2048;
 const QUALITY: f32 = 85.0;
 const QUALITY_LARGE: f32 = 80.0;
 /// The most pixels that are decoded, and the most bytes they may come to: a PNG
-/// may have eight to the pixel. A larger picture is kept as it came.
+/// may have six to the pixel. A larger picture is kept as it came.
 const MOST_PIXELS: u64 = 25_000_000;
 const MOST_BYTES: u64 = 100_000_000;
+/// The same where some of it shows through, which takes libwebp some 24 bytes to
+/// the pixel to encode.
+const MOST_PIXELS_THROUGH: u64 = 8_000_000;
 /// The most memory a PNG may take for all but its pixels. What it says of its
 /// colours is compressed, and could come to anything.
 const MOST_ASIDE: u64 = 8 << 20;
@@ -77,6 +80,16 @@ fn stand_back() {
 fn too_long(decoder: &impl ImageDecoder) -> bool {
     let (width, height) = decoder.dimensions();
     width.max(height) > LONGEST
+}
+
+fn too_large(decoder: &impl ImageDecoder) -> bool {
+    let (width, height) = decoder.dimensions();
+    let most = if decoder.color_type().has_alpha() {
+        MOST_PIXELS_THROUGH
+    } else {
+        MOST_PIXELS
+    };
+    u64::from(width) * u64::from(height) > most || decoder.total_bytes() > MOST_BYTES
 }
 
 fn shrunk(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -152,8 +165,7 @@ fn adds_up(file: &[u8], (width, height): (u32, u32)) -> bool {
 }
 
 fn encoded(mut decoder: impl ImageDecoder, came: usize) -> Option<Vec<u8>> {
-    let (width, height) = decoder.dimensions();
-    if u64::from(width) * u64::from(height) > MOST_PIXELS || decoder.total_bytes() > MOST_BYTES {
+    if too_large(&decoder) {
         return None;
     }
     let reduced = too_long(&decoder);
@@ -506,22 +518,32 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn one_of_sixteen_bits_is_held_to_the_same_memory() {
+    fn a_picture_may_take_only_so_much_memory() {
         // The header alone: nothing of the picture is read.
-        let of = |width: u32, height: u32| {
+        let refused = |colours: ExtendedColorType, width: u32, height: u32| {
             let mut bytes = Vec::new();
+            let pixel = vec![0; usize::from(colours.bits_per_pixel()) / 8];
             PngEncoder::new(&mut bytes)
-                .write_image(&[0; 8], 1, 1, ExtendedColorType::Rgba16)
+                .write_image(&pixel, 1, 1, colours)
                 .unwrap();
             bytes[16..20].copy_from_slice(&width.to_be_bytes());
             bytes[20..24].copy_from_slice(&height.to_be_bytes());
             let crc = crc(&bytes[12..29]);
             bytes[29..33].copy_from_slice(&crc.to_be_bytes());
-            png(&bytes).unwrap().total_bytes()
+            too_large(&png(&bytes).unwrap())
         };
-        assert!(of(4000, 3000) < MOST_BYTES);
-        assert!(of(5000, 4000) > MOST_BYTES);
+        assert!(!refused(ExtendedColorType::Rgb8, 5000, 5000));
+        assert!(refused(ExtendedColorType::Rgb8, 5001, 5000));
+        assert!(!refused(ExtendedColorType::Rgb16, 4000, 4000));
+        assert!(refused(ExtendedColorType::Rgb16, 5000, 4000));
+        for through in [ExtendedColorType::Rgba8, ExtendedColorType::Rgba16] {
+            assert!(!refused(through, 4000, 2000));
+            assert!(refused(through, 4000, 2001));
+        }
+    }
 
+    #[test]
+    fn sixteen_bits_become_the_same_eight() {
         let eight = DynamicImage::ImageRgb8(scene(60, 40)).into_rgba8();
         let wide = DynamicImage::ImageRgba8(eight.clone()).into_rgba16();
         let narrow = in_eight_bits(DynamicImage::ImageRgba16(wide)).unwrap();
