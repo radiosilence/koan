@@ -357,7 +357,7 @@ Before updating, back up the database and the whole `auth` directory together. B
 - **Apps, scripts and browsers stay signed in.** Passwords, API keys, app passwords, authenticator apps and passkeys are unaffected, and a browser or the terminal swaps its refresh token for a new access token.
 - **MCP clients have to be connected again**, once each. Their registration was a token of the old kind. Remove the connection in the client and add it back.
 - **Invite links and QR codes made before stop working.** Send new ones.
-- **Devices are strangers to each other on the local network** until the server and both apps are updated past 0.90.0, and the setting for [devices on the network](devices.md#what-another-device-may-do) then decides what they may do. They still control each other through the server. Update the server first: an app gives itself a new key the first time it starts, and a server from before does not take it.
+- **Your devices do not recognise each other on the local network** until the server and both apps are updated past 0.90.0. They still control each other through the server, and not at all where it is out of reach. Update the server first: an app gives itself a new key the first time it starts, and a server up to 0.89.1 does not take it.
 
 Going back to an older version works while `ed25519.pem` is there. MCP clients are connected once more, and invites sent from the newer version stop working. A passkey made with ML-DSA cannot sign in on a version that does not know it. A server first set up on a newer version, or given new keys on one, has no such file, and an older one makes it: app passwords and authenticator apps do not work there, and do again on the newer version.
 

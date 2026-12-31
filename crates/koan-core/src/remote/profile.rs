@@ -170,6 +170,18 @@ impl ServerProfile {
     pub fn links(&self) -> bool {
         self.offers(LINK) || self.kind.as_deref() == Some("koan")
     }
+
+    /// Whether the server can keep an ML-DSA device key. A kōan server from
+    /// before 0.90 keeps Ed25519 ones alone, and offers `koanDeviceKeys` in the
+    /// same words, so only its version tells. One that does not say is taken to.
+    pub fn keeps_device_keys(&self) -> bool {
+        let minor = || {
+            let mut parts = self.version.as_deref()?.split('.');
+            let major: u64 = parts.next()?.parse().ok()?;
+            Some((major, parts.next()?.parse::<u64>().ok()?))
+        };
+        self.kind.as_deref() != Some("koan") || minor().is_none_or(|at| at >= (0, 90))
+    }
 }
 
 /// The last profile probed, whose credentials it was for, and whether it is
@@ -375,6 +387,26 @@ pub(crate) mod tests {
         };
         assert!(hub.links() && hub.offers(DEVICES));
         assert!(!ServerProfile::default().links());
+    }
+
+    #[test]
+    fn a_koan_server_before_0_90_keeps_no_ml_dsa_keys() {
+        let keeps = |kind: &str, version: Option<&str>| {
+            ServerProfile {
+                kind: Some(kind.into()),
+                version: version.map(Into::into),
+                ..Default::default()
+            }
+            .keeps_device_keys()
+        };
+        for older in ["0.89.1", "0.89.2-main.4", "0.9.0"] {
+            assert!(!keeps("koan", Some(older)), "{older}");
+        }
+        for newer in ["0.90.0", "0.90.0-main.1", "0.100.2", "1.0.0"] {
+            assert!(keeps("koan", Some(newer)), "{newer}");
+        }
+        assert!(keeps("koan", None) && keeps("koan", Some("dev")));
+        assert!(keeps("navidrome", Some("0.53.3")));
     }
 
     #[test]

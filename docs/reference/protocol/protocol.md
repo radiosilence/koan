@@ -38,6 +38,6 @@ These hold today, and a change to the protocol keeps them.
 
 **A device key's algorithm is not negotiated.** Only ML-DSA-65 is accepted, and the key itself says that is what it is for. A device or server that has another, as versions before ML-DSA do with Ed25519, is not fallen back for, since a peer able to ask for the weaker algorithm would. The next algorithm would replace this one in the same way.
 
-**An older app on the network is a stranger.** A device on the local network that speaks no TLS is still served, as an unknown one: nothing it sends can prove otherwise. Two devices of one account, one of them older, control each other through the server until both are updated. See [Nearby](nearby-protocol.md#older-apps).
+**An older app on the network is a stranger.** A device on the local network that speaks no TLS is still served, as an unknown one: nothing it sends can prove otherwise. It is dialled only if it is not listed as one of the account's devices or shared with it. Two devices of one account, one of them older, control each other through the server until both are updated, and not at all where it is out of reach. See [Nearby](nearby-protocol.md#older-apps).
 
 **Old meets new.** An older client of a newer server sees the extensions it knows and ignores the rest; messages it was not built for are dropped. A newer client of an older server finds extensions missing from the list and leaves those features off, and commands for devices are carried with the fields the older server knows.

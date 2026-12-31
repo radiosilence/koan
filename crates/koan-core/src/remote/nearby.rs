@@ -23,10 +23,10 @@
 //! again at each command and report, so a key revoked, or a list of keys grown
 //! too old, ends what a connection already open may do.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::os::fd::AsRawFd;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
@@ -36,7 +36,7 @@ use crate::config::{Config, DEVICES_PORT};
 use crate::remote::acks::{AckOutcome, Envelope};
 use crate::remote::devices;
 use crate::remote::link::{CommandSource, LinkCommand, LinkHello, LinkReport, LinkState, Local};
-use crate::remote::nearby_tls::{self, Identity, Opened, Unreached};
+use crate::remote::nearby_tls::{self, Identity, MAX_MESSAGE, Opened, STRANGER_MESSAGE, Unreached};
 use crate::remote::proof::{self, Peer};
 use crate::remote::wire::{self, Waker};
 
@@ -248,7 +248,7 @@ struct Listed(u64);
 
 impl Listed {
     fn new(addr: &std::net::SocketAddr, waker: &Arc<Waker>) -> (Self, Arc<AtomicBool>) {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        static NEXT: AtomicU64 = AtomicU64::new(1);
         let key = NEXT.fetch_add(1, Ordering::Relaxed);
         let ended = Arc::new(AtomicBool::new(false));
         INBOUND.lock().push(Inbound {
@@ -937,16 +937,22 @@ impl Stop {
 
 /// The listener is open to the whole network, so what any device on it can
 /// make this one hold is bounded: a thread per connection, up to
-/// `MAX_CONNECTIONS`, at most `MAX_PER_HOST` of them from one address, and at
-/// most `MAX_STRANGERS` that are nobody's this device knows. The rest are only
-/// ever held for a handshake, and by a device that proved it holds a listed
-/// key and has yet to say which it is, each under its own deadline.
+/// `MAX_CONNECTIONS`, at most `MAX_PER_HOST` of them from one address. At most
+/// `MAX_STRANGERS` have finished their handshakes and are nobody's this device
+/// knows, and `MAX_UNFINISHED` have yet to finish them, which leaves the rest
+/// for the devices it does know. Many addresses, which IPv6 gives one machine,
+/// can still fill both, and connecting without pause can push a device's own
+/// handshake out before it is done.
 ///
-/// Each holds at most one message being read (`nearby_tls::MAX_MESSAGE`) and,
-/// for a peer that has stopped reading, one in the WebSocket's buffer and one
-/// in rustls's: some 25 MB, and so 800 MB for all of them at their worst.
+/// A stranger's messages stop at `nearby_tls::STRANGER_MESSAGE`. One being read
+/// and what waits to be sent come to some 3 MB, and so 50 MB for all of them.
+/// Parsing one takes up to ninety times its length, 22 MB, for one stranger at
+/// a time (`parse`). A device that has proved it is the account's or shared
+/// with it is trusted with more: at `nearby_tls::MAX_MESSAGE`, 32 MB, and up to
+/// 650 MB while a message made to cost the most is parsed.
 const MAX_CONNECTIONS: usize = 32;
 const MAX_STRANGERS: usize = 16;
+const MAX_UNFINISHED: usize = 8;
 const MAX_PER_HOST: usize = 4;
 
 /// How long a connection has to complete its handshakes, TLS and WebSocket
@@ -1013,6 +1019,38 @@ impl Drop for HostSlot {
     }
 }
 
+/// The connections still in their handshakes, oldest first.
+static UNFINISHED: Mutex<VecDeque<(u64, TcpStream)>> = Mutex::new(VecDeque::new());
+
+/// A connection's place among `UNFINISHED`, given up when dropped.
+struct Unfinished(u64);
+
+impl Unfinished {
+    /// Begin a handshake over `stream`. Past `MAX_UNFINISHED`, the one that has
+    /// been at it longest is hung up on: to refuse the new one instead would
+    /// let a few connections that say nothing keep every device out.
+    fn begin(stream: &TcpStream) -> std::io::Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let stream = stream.try_clone()?;
+        let key = NEXT.fetch_add(1, Ordering::Relaxed);
+        let mut all = UNFINISHED.lock();
+        all.push_back((key, stream));
+        if all.len() > MAX_UNFINISHED
+            && let Some((_, oldest)) = all.pop_front()
+        {
+            log::info!("nearby: {MAX_UNFINISHED} handshakes unfinished; hung up on the oldest");
+            let _ = oldest.shutdown(std::net::Shutdown::Both);
+        }
+        Ok(Self(key))
+    }
+}
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        UNFINISHED.lock().retain(|(key, _)| *key != self.0);
+    }
+}
+
 /// Serve one device that connected to this one.
 fn serve(
     stream: TcpStream,
@@ -1021,11 +1059,13 @@ fn serve(
     stop: &Arc<Stop>,
 ) -> Result<(), String> {
     let me = proof::identity();
+    let unfinished = Unfinished::begin(&stream).map_err(|e| e.to_string())?;
     let Opened {
         mut socket,
         fd,
         key,
     } = nearby_tls::accept(stream, me.as_deref(), HANDSHAKE)?;
+    drop(unfinished);
     let waker = Waker::new().map_err(|e| e.to_string())?;
     wire::wake_on_engine_change(&waker);
     stop.also_wake(&waker);
@@ -1034,6 +1074,14 @@ fn serve(
     let mut session = Serving::new(local, stop, waker.clone(), key, mine);
     session.listed = Some(listed);
     wire::drive(&mut socket, fd, &waker, &mut session)
+}
+
+/// Read what a peer sent, by `read`. A few bytes of JSON can take hundreds once
+/// parsed, so only one peer that is not `known` has that done at a time.
+fn parse<T>(known: bool, read: impl FnOnce() -> T) -> T {
+    static STRANGER: Mutex<()> = Mutex::new(());
+    let _turn = (!known).then(|| STRANGER.lock());
+    read()
 }
 
 /// What a dialler is.
@@ -1190,7 +1238,10 @@ impl<'a> Serving<'a> {
             .sent
             .next(|| for_the_network((self.local.state)(), full_control()))
         {
-            out.push(LinkReport::State(now));
+            out.push(LinkReport::State(match self.class {
+                Class::Proven(_) => now,
+                _ => fit(now, STRANGER_MESSAGE),
+            }));
         }
         if let Some(f) = self.levels.as_mut().and_then(|w| w.take()) {
             out.push(LinkReport::Levels { f });
@@ -1205,16 +1256,7 @@ impl<'a> Serving<'a> {
                     pending.finish(AckOutcome::Done);
                 }
             }
-            Admitted::Command(mut cmd, source, pending) => {
-                if !self.flood.take() || (!cmd.track_ids_mut().is_empty() && !self.budget.take()) {
-                    log::warn!("nearby: commands arriving too fast; refused");
-                    if let Some(pending) = pending {
-                        pending.finish(AckOutcome::Failed {
-                            error: "too many commands at once".into(),
-                        });
-                    }
-                    return;
-                }
+            Admitted::Command(cmd, source, pending) => {
                 (self.local.on_command)(cmd, source, pending)
             }
             Admitted::Neither => {}
@@ -1267,6 +1309,10 @@ impl Budget {
 }
 
 impl wire::Session for Serving<'_> {
+    fn max_message(&self) -> Option<usize> {
+        Some(longest(matches!(self.class, Class::Proven(_))))
+    }
+
     fn deadline(&self) -> Option<Instant> {
         (self.class == Class::Unsaid).then(|| self.since + SAY_WINDOW)
     }
@@ -1302,7 +1348,7 @@ impl wire::Session for Serving<'_> {
 
     fn incoming(&mut self, text: &str) {
         if !std::mem::replace(&mut self.spoke, true) {
-            if let Ok(DiallerFrame::Hello { id }) = serde_json::from_str(text) {
+            if let Ok(DiallerFrame::Hello { id }) = parse(false, || serde_json::from_str(text)) {
                 return self.said(id);
             }
             if self.class == Class::Unsaid {
@@ -1314,7 +1360,8 @@ impl wire::Session for Serving<'_> {
         if self.crowded || self.outdated() {
             return;
         }
-        let envelope = match Envelope::parse(text) {
+        let known = matches!(self.class, Class::Proven(_));
+        let envelope = match parse(known, || Envelope::parse(text)) {
             Ok(envelope) => envelope,
             Err(e) => {
                 log::warn!(
@@ -1326,6 +1373,7 @@ impl wire::Session for Serving<'_> {
             }
         };
         let full = full_control();
+        let answer = self.answer();
         // One of the account's devices may ask what one device may have
         // another do, with the account's powers; a shared one the playback
         // set, as that account's request.
@@ -1336,7 +1384,12 @@ impl wire::Session for Serving<'_> {
             }
             Class::Unsaid | Class::Stranger => cmd.from_the_network(full),
         };
-        let admitted = admit(envelope, source_of, self.answer());
+        let in_budget = |cmd: &mut LinkCommand| {
+            self.flood.take()
+                && (cmd.track_ids_mut().is_empty() || self.budget.take())
+                && (known || !crate::remote::acks::crowded())
+        };
+        let admitted = admit(envelope, source_of, in_budget, answer);
         self.dispatch(admitted);
     }
 
@@ -1364,13 +1417,15 @@ enum Admitted {
 }
 
 /// Admit a command from the network: checked against what this device lets
-/// the network do (`full` control or a stranger's set) before its id is
-/// taken, so a refused command answers `refused` and leaves the id free. A
-/// stranger who has seen one of this person's ids then cannot spend it ahead
-/// of the real command.
+/// the network do (`full` control or a stranger's set), and against how many it
+/// takes at once (`in_budget`), before its id is taken, so a refused command is
+/// answered and leaves the id free. A stranger who has seen one of this
+/// person's ids then cannot spend it ahead of the real command, and one sending
+/// without pause cannot have ids remembered without end.
 fn admit(
-    envelope: Envelope,
+    mut envelope: Envelope,
     source_of: impl FnOnce(&LinkCommand) -> Option<crate::remote::link::CommandSource>,
+    in_budget: impl FnOnce(&mut LinkCommand) -> bool,
     answer: impl FnOnce(u64, AckOutcome) + Send + 'static,
 ) -> Admitted {
     let source = match &envelope.command {
@@ -1391,6 +1446,18 @@ fn admit(
             }
         },
     };
+    if !in_budget(&mut envelope.command) {
+        log::warn!("nearby: commands arriving too fast; refused");
+        if let Some(ack) = envelope.ack {
+            answer(
+                ack,
+                AckOutcome::Failed {
+                    error: "too many commands at once".into(),
+                },
+            );
+        }
+        return Admitted::Neither;
+    }
     let Some((command, pending)) = crate::remote::acks::take(envelope, answer) else {
         return Admitted::Neither;
     };
@@ -1420,6 +1487,32 @@ fn for_the_network(state: LinkState, full: bool) -> LinkState {
         downloads: Vec::new(),
         ..state
     }
+}
+
+/// The longest message a nearby connection carries: a peer that has not proved
+/// it is one this device knows gets much less.
+fn longest(proven: bool) -> usize {
+    if proven {
+        MAX_MESSAGE
+    } else {
+        STRANGER_MESSAGE
+    }
+}
+
+/// `state` cut to be sent in a message of `max` bytes: its downloads go first,
+/// then as much of the queue's far end as it takes.
+fn fit(mut state: LinkState, max: usize) -> LinkState {
+    let long = |state: &LinkState| {
+        // The report's tag, and room to spare.
+        serde_json::to_string(state).is_ok_and(|text| text.len() + 64 > max)
+    };
+    if long(&state) {
+        state.downloads.clear();
+    }
+    while !state.queue.is_empty() && long(&state) {
+        state.queue.truncate(state.queue.len() / 2);
+    }
+    state
 }
 
 // --- The connecting end -----------------------------------------------------
@@ -1523,6 +1616,7 @@ fn dial(key: String, at: Arc<Mutex<String>>, stop: Arc<Stop>, redial: Arc<Atomic
                 if session.outdated() {
                     // Dialled again at once, for what each end is now.
                     redial.store(true, Ordering::Relaxed);
+                    stop.waker.wake();
                 }
                 served = session
                     .id
@@ -1671,6 +1765,10 @@ struct Controlling<'a> {
 }
 
 impl wire::Session for Controlling<'_> {
+    fn max_message(&self) -> Option<usize> {
+        Some(longest(self.proven.is_some()))
+    }
+
     fn outgoing(&mut self) -> Vec<String> {
         let mut out = std::mem::take(&mut self.pending);
         let Some(id) = &self.id else {
@@ -1683,11 +1781,22 @@ impl wire::Session for Controlling<'_> {
             };
             std::mem::take(&mut conn.outbox)
         };
-        out.extend(
-            commands
-                .iter()
-                .filter_map(|c| serde_json::to_string(c).ok()),
-        );
+        let longest = longest(self.proven.is_some());
+        for envelope in commands {
+            let Ok(text) = serde_json::to_string(&envelope) else {
+                continue;
+            };
+            if text.len() <= longest {
+                out.push(text);
+                continue;
+            }
+            // Sent, it would only end the connection.
+            log::warn!("nearby: a command too long for {id}; not sent");
+            if let Some(ack) = envelope.ack {
+                let error = "more tracks than that device takes from here at once".into();
+                crate::remote::acks::resolve(ack, id, AckOutcome::Failed { error });
+            }
+        }
         out
     }
 
@@ -1728,7 +1837,8 @@ impl Controlling<'_> {
     }
 
     fn report(&mut self, text: &str) {
-        match serde_json::from_str::<LinkReport>(text) {
+        let known = self.proven.is_some();
+        match parse(known, || serde_json::from_str::<LinkReport>(text)) {
             Ok(LinkReport::Hello(hello)) => {
                 // Said once. A listener that changes its mind is nobody's.
                 if self.id.is_some() {
@@ -1833,6 +1943,7 @@ fn stands_for(id: &str, key: Option<&str>) -> bool {
     proven_as_listed(
         devices::listed_owner(id),
         proof::lists_id(id),
+        proof::own_id(id),
         proven.as_ref(),
     )
 }
@@ -1840,9 +1951,17 @@ fn stands_for(id: &str, key: Option<&str>) -> bool {
 /// One of the account's devices (`listed` is `Some(None)`) or one shared with
 /// it (`Some(Some(owner))`) must have proved it is that device, under that
 /// account; so must one the server lists no device for but has a key of
-/// (`keyed`). A stranger's word is all there is of a stranger.
-fn proven_as_listed(listed: Option<Option<String>>, keyed: bool, proven: Option<&Peer>) -> bool {
+/// (`keyed`). An id with a key of the account's own (`own`) is that device's,
+/// whatever the list of devices says: another account can share a device under
+/// the same id. A stranger's word is all there is of a stranger.
+fn proven_as_listed(
+    listed: Option<Option<String>>,
+    keyed: bool,
+    own: bool,
+    proven: Option<&Peer>,
+) -> bool {
     match listed {
+        _ if own => proven == Some(&Peer::Own),
         None => proven.is_some() || !keyed,
         Some(None) => proven == Some(&Peer::Own),
         Some(Some(owner)) => matches!(proven, Some(Peer::Shared(o)) if *o == owner),
@@ -3017,10 +3136,13 @@ mod tests {
     }
 
     /// Keep `keys` as the server's list: an id, a public key, and the account
-    /// it belongs to when that is another's.
+    /// it belongs to when that is another's. This device's own is always
+    /// there, or it would present another.
     fn list(keys: &[(&str, &str, Option<&str>)]) {
+        let mine = proof::public_key().unwrap_or_default();
         proof::keep(
             keys.iter()
+                .chain(&[("this-device", &*mine, None)])
                 .map(|(id, key, owner)| LinkDeviceKey {
                     id: (*id).into(),
                     key: (*key).into(),
@@ -3386,6 +3508,286 @@ mod tests {
         served.join().unwrap();
     }
 
+    /// A command that takes `bytes` to say.
+    fn long_command(bytes: usize) -> LinkCommand {
+        LinkCommand::Play {
+            track_ids: vec!["x".repeat(35); bytes / 38],
+            start_at: 0,
+            position_ms: 0,
+            paused: false,
+            handoff: false,
+            mode: Default::default(),
+        }
+    }
+
+    /// Say each of `texts` on a connection of `key`'s, and whether it is still
+    /// open once `r` has run `runs` commands or hung up.
+    fn stays(r: &Rig, key: &Identity, texts: &[String], runs: usize) -> bool {
+        r.ran.lock().clear();
+        let (addr, served) = listener(r, 1);
+        let mut opened = connect(&addr, Some(key)).unwrap();
+        // Its own limits would stop it sending.
+        opened
+            .socket
+            .set_config(|c| wire::limit(c, 2 * MAX_MESSAGE));
+        for text in texts {
+            let mut sent = opened.socket.write(Message::text(text.clone()));
+            while let Err(tungstenite::Error::Io(e)) = &sent
+                && e.kind() == std::io::ErrorKind::WouldBlock
+            {
+                std::thread::sleep(Duration::from_millis(1));
+                sent = opened.socket.flush();
+            }
+        }
+        until("run or hung up on", || {
+            while opened.socket.read().is_ok() {}
+            let _ = opened.socket.flush();
+            r.ran.lock().len() == runs || served.is_finished()
+        });
+        let open = !served.is_finished();
+        drop(opened);
+        served.join().unwrap();
+        open
+    }
+
+    /// Before its first message has been read there is no knowing whose a
+    /// connection is, so the small limit holds from the start.
+    #[test]
+    fn only_a_proven_device_may_send_a_long_message() {
+        let _guard = lock();
+        let r = rig("mac");
+        let (phone, theirs, stranger) = (device(), device(), device());
+        list(&[
+            ("phone", &phone.public, None),
+            ("their-phone", &theirs.public, Some("kim")),
+        ]);
+        let short = text(&long_command(STRANGER_MESSAGE - 1024));
+        let long = text(&long_command(STRANGER_MESSAGE + 1024));
+        let longest = text(&long_command(MAX_MESSAGE - 1024));
+        let too_long = text(&long_command(MAX_MESSAGE + 1024));
+
+        assert!(stays(&r, &stranger, &[short], 1));
+        assert!(!stays(&r, &stranger, std::slice::from_ref(&long), 1));
+        assert!(!stays(&r, &stranger, &[says("phone"), long.clone()], 1));
+        assert!(
+            !stays(&r, &phone, std::slice::from_ref(&long), 1),
+            "not said yet"
+        );
+        assert!(r.ran.lock().is_empty());
+        for (key, id) in [(&phone, "phone"), (&theirs, "their-phone")] {
+            assert!(stays(&r, key, &[says(id), long.clone()], 1), "{id}");
+            assert!(stays(&r, key, &[says(id), longest.clone()], 1), "{id}");
+            assert!(!stays(&r, key, &[says(id), too_long.clone()], 1), "{id}");
+        }
+    }
+
+    /// What a stranger is sent, it can take: this device's state is cut to
+    /// fit, and a proven device's is not.
+    #[test]
+    fn a_state_is_cut_to_what_a_stranger_takes() {
+        use crate::remote::link::{LinkDownload, LinkDownloadState, LinkQueueEntry};
+        let _guard = lock();
+        let mut r = rig("mac");
+        let phone = device();
+        list(&[("phone", &phone.public, None)]);
+        Config::persist(|c| {
+            c.devices.nearby_control = crate::config::NearbyControl::Full;
+        })
+        .unwrap();
+        let state = |title: usize| LinkState {
+            queue: (0..300)
+                .map(|n| LinkQueueEntry {
+                    title: "t".repeat(title),
+                    current: n == 20,
+                    ..Default::default()
+                })
+                .collect(),
+            downloads: (0..5000)
+                .map(|n| LinkDownload {
+                    track_id: format!("{n:036}"),
+                    state: LinkDownloadState::Queued,
+                    written: 0,
+                    total: 0,
+                    rate: 0,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        for (title, queue) in [(100, 300), (2000, 75)] {
+            r.local.state = Arc::new(move || state(title));
+            let told = |s: &mut Serving| {
+                let sent = s.outgoing().pop().unwrap();
+                let Ok(LinkReport::State(told)) = serde_json::from_str(&sent) else {
+                    panic!("no state");
+                };
+                (sent.len(), told)
+            };
+            let mut s = serving(&r, None);
+            let (len, cut) = told(&mut s);
+            assert!(len <= STRANGER_MESSAGE);
+            assert_eq!((cut.queue.len(), cut.downloads.len()), (queue, 0));
+            assert!(cut.queue[20].current);
+
+            let mut s = serving(&r, Some(&phone.public));
+            s.incoming(&says("phone"));
+            let (_, whole) = told(&mut s);
+            assert_eq!((whole.queue.len(), whole.downloads.len()), (300, 5000));
+        }
+    }
+
+    /// A peer that never pauses is answered that it is too fast, and has no
+    /// more ids remembered than it may send commands.
+    #[test]
+    fn a_command_over_the_budget_takes_no_id() {
+        let _guard = lock();
+        let r = rig("mac");
+        for command in [LinkCommand::Pause, LinkCommand::WatchLevels { on: false }] {
+            let mut s = serving(&r, None);
+            let ids: Vec<u64> = (0..1000).map(|_| crate::remote::acks::next_id()).collect();
+            for id in &ids {
+                s.incoming(&text(&Envelope {
+                    command: command.clone(),
+                    ack: Some(*id),
+                }));
+            }
+            let answers = std::mem::take(&mut *s.answers.lock());
+            let fast = |a: &&LinkReport| {
+                matches!(
+                    a,
+                    LinkReport::Ack { outcome: AckOutcome::Failed { error }, .. }
+                        if error.contains("too many")
+                )
+            };
+            assert!(answers.iter().filter(fast).count() > 500);
+            let free = |id: &u64| crate::remote::acks::accept(*id, |_| {}).is_some();
+            assert!(!free(&ids[0]) && free(&ids[999]), "{command:?}");
+        }
+    }
+
+    /// As much as one message can take to parse, sixteen strangers' at once
+    /// would take a phone's memory.
+    #[test]
+    fn strangers_messages_are_parsed_one_at_a_time() {
+        let most = |known| {
+            let (now, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+            std::thread::scope(|s| {
+                for _ in 0..4 {
+                    s.spawn(|| {
+                        parse(known, || {
+                            most.fetch_max(
+                                now.fetch_add(1, Ordering::SeqCst) + 1,
+                                Ordering::SeqCst,
+                            );
+                            std::thread::sleep(Duration::from_millis(50));
+                            now.fetch_sub(1, Ordering::SeqCst);
+                        });
+                    });
+                }
+            });
+            most.into_inner()
+        };
+        assert_eq!(most(false), 1);
+        assert!(most(true) > 1);
+    }
+
+    /// Strangers have come and gone, and left thousands of ids remembered.
+    /// Another's is turned away, and the person's own phone's is not.
+    #[test]
+    fn a_strangers_id_is_turned_away_once_too_many_are_remembered() {
+        use crate::remote::acks;
+        let _guard = lock();
+        let r = rig("mac");
+        let phone = device();
+        list(&[("phone", &phone.public, None)]);
+        let ids = acks::tests::crowd();
+        assert!(acks::crowded());
+        let pause = || {
+            text(&Envelope {
+                command: LinkCommand::Pause,
+                ack: Some(acks::next_id()),
+            })
+        };
+        let mut s = serving(&r, None);
+        s.incoming(&pause());
+        assert!(r.ran.lock().is_empty());
+        assert_eq!(s.answers.lock().len(), 1);
+        let mut s = serving(&r, Some(&phone.public));
+        s.incoming(&says("phone"));
+        s.incoming(&pause());
+        assert_eq!(r.ran.lock().len(), 1);
+        acks::tests::disperse(&ids);
+        assert!(!acks::crowded());
+    }
+
+    /// More connections than may be in their handshakes, each saying nothing.
+    /// The one that has said nothing longest makes way, and a phone gets in.
+    #[test]
+    fn handshakes_never_finished_do_not_keep_a_device_out() {
+        let _guard = lock();
+        let r = rig("mac");
+        let phone = device();
+        list(&[("phone", &phone.public, None)]);
+        let at = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = at.local_addr().unwrap();
+        std::thread::scope(|s| {
+            let mut idle = Vec::new();
+            for n in 1..=MAX_UNFINISHED {
+                idle.push(TcpStream::connect(addr).unwrap());
+                let (stream, from) = at.accept().unwrap();
+                let r = &r;
+                s.spawn(move || serve(stream, from, &r.local, &r.stop));
+                until("its handshake begins", || UNFINISHED.lock().len() == n);
+            }
+            let hung_up = |stream: &TcpStream| {
+                stream
+                    .set_read_timeout(Some(Duration::from_millis(100)))
+                    .unwrap();
+                matches!(std::io::Read::read(&mut &*stream, &mut [0]), Ok(0))
+            };
+            assert!(!hung_up(&idle[0]));
+
+            let r = &r;
+            let at = &at;
+            s.spawn(move || {
+                let (stream, from) = at.accept().unwrap();
+                let _ = serve(stream, from, &r.local, &r.stop);
+            });
+            let mut opened = connect(&addr.to_string(), Some(&phone)).unwrap();
+            opened.socket.send(Message::text(says("phone"))).unwrap();
+            assert!(hear(&mut opened.socket, "state").is_some());
+            assert!(hung_up(&idle[0]), "the oldest");
+            assert!(!hung_up(&idle[1]), "and no other");
+            // One finished, which no longer counts.
+            assert_eq!(UNFINISHED.lock().len(), MAX_UNFINISHED - 1);
+            drop(idle);
+            r.stop.stop();
+        });
+        assert!(UNFINISHED.lock().is_empty());
+    }
+
+    /// Whoever saw the key before the server had it could register it first.
+    #[test]
+    fn a_new_key_is_shown_to_nobody_before_the_server_lists_it() {
+        let _guard = lock();
+        let r = rig("mac");
+        let mine = proof::public_key().unwrap();
+        let unlisted = || proof::keep(Vec::new(), proof::account_of(&Config::cached()));
+        unlisted();
+        let phone = device();
+        let (addr, served) = listener(&r, 2);
+        let mut opened = connect(&addr, Some(&phone)).unwrap();
+        assert!(opened.key.is_some() && opened.key.as_ref() != Some(&mine));
+        assert!(hear(&mut opened.socket, "state").is_some());
+        // Listed, it is this device's to show, and the connection it was not
+        // shown on ends.
+        list(&[]);
+        assert!(hear(&mut opened.socket, "nothing more").is_none());
+        let opened = connect(&addr, Some(&phone)).unwrap();
+        assert_eq!(opened.key, Some(mine));
+        drop(opened);
+        served.join().unwrap();
+    }
+
     // --- The dialling end --------------------------------------------------
 
     fn controlling<'a>(stop: &'a Arc<Stop>, peer_key: Option<&str>) -> Controlling<'a> {
@@ -3545,6 +3947,139 @@ mod tests {
             hung_up(c);
         }
         devices::set_account(Vec::new(), None);
+    }
+
+    /// A listener of `me`'s that says it is `id`, for one connection.
+    fn claims(me: &Arc<Identity>, id: &str) -> (String, std::thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let (me, hello) = (me.clone(), hello(id));
+        let serving = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut opened = nearby_tls::accept(stream, Some(&me), HANDSHAKE).unwrap();
+            opened.socket.send(Message::text(hello)).unwrap();
+            hear(&mut opened.socket, "nothing more");
+        });
+        (addr, serving)
+    }
+
+    /// kim gives a client the id of this account's Mac and shares it with this
+    /// account. Whatever the server's list of devices makes of that, the id is
+    /// the Mac's: kim's client is not taken for it, dialled or dialling.
+    #[test]
+    fn an_id_two_accounts_have_is_the_accounts_own_device() {
+        let _locks = (lock_store(), lock());
+        let r = rig("phone");
+        let (mac, kims) = (device(), device());
+        list(&[
+            ("two-macs", &kims.public, Some("kim")),
+            ("two-macs", &mac.public, None),
+        ]);
+        let owned_by = |owner: Option<&str>| crate::remote::link::LinkDevice {
+            owner: owner.map(Into::into),
+            ..listed_device("two-macs")
+        };
+        for devices in [
+            vec![],
+            vec![owned_by(Some("kim"))],
+            vec![owned_by(Some("kim")), owned_by(None)],
+        ] {
+            devices::set_account(devices.clone(), None);
+            for (key, own) in [(&kims, false), (&mac, true)] {
+                let (addr, claimed) = claims(key, "two-macs");
+                let mut opened = connect(&addr, proof::identity().as_deref()).unwrap();
+                assert_eq!(opened.key.as_ref(), Some(&key.public));
+                let mut c = controlling(&r.stop, opened.key.as_deref());
+                c.incoming(&hear(&mut opened.socket, "hello").unwrap());
+                assert_eq!(has_a_place("two-macs"), own, "{devices:?}");
+                assert_eq!(send("two-macs", LinkCommand::Pause), own);
+                assert_eq!(c.done(), !own);
+                assert_eq!(c.proven, own.then_some(Peer::Own));
+                hung_up(c);
+                drop(opened);
+                claimed.join().unwrap();
+
+                let (addr, served) = listener(&r, 1);
+                let mut opened = connect(&addr, Some(key)).unwrap();
+                opened.socket.send(Message::text(says("two-macs"))).unwrap();
+                opened
+                    .socket
+                    .send(Message::text(text(&LinkCommand::Next)))
+                    .unwrap();
+                until("the command runs", || !r.ran.lock().is_empty());
+                let (_, source) = r.ran.lock().pop().unwrap();
+                assert_eq!(source == CommandSource::Account, own);
+                assert!(own || source == CommandSource::Stranger, "nor as kim's");
+                drop(opened);
+                served.join().unwrap();
+            }
+        }
+        devices::set_account(Vec::new(), None);
+    }
+
+    /// The Mac was connected to as a stranger, and its key reaches the list:
+    /// it is dialled for what it is now, not once the wait has run out.
+    #[test]
+    fn a_device_that_is_no_longer_what_it_was_is_dialled_again_at_once() {
+        let _locks = (lock_store(), lock());
+        let _r = rig("phone");
+        let mac = device();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let dialler = Dialer {
+            stop: Stop::new().unwrap(),
+            addr: Arc::new(Mutex::new(addr)),
+            redial: Default::default(),
+        };
+        let (stop, at, redial) = (
+            dialler.stop.clone(),
+            dialler.addr.clone(),
+            dialler.redial.clone(),
+        );
+        let dialling = std::thread::spawn(move || dial("again".into(), at, stop, redial));
+        let accept = || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut opened = nearby_tls::accept(stream, Some(&mac), HANDSHAKE).unwrap();
+            let hello = Message::text(hello("again-mac"));
+            opened.socket.send(hello).unwrap();
+            until("it has a place", || has_a_place("again-mac"));
+            opened
+        };
+        let mut first = accept();
+        list(&[("again-mac", &mac.public, None)]);
+        assert!(hear(&mut first.socket, "nothing more").is_none());
+        let ended = Instant::now();
+        let second = accept();
+        assert!(ended.elapsed() < RETRY_MIN / 2, "{:?}", ended.elapsed());
+        dialler.stop.stop();
+        dialling.join().unwrap();
+        drop(second);
+    }
+
+    /// A stranger takes no more than a stranger's message. What is longer is
+    /// not sent, which would end the connection, and its sender is told.
+    #[test]
+    fn a_command_too_long_for_a_stranger_fails_and_is_not_sent() {
+        let _locks = (lock_store(), lock());
+        let r = rig("phone");
+        let mac = device();
+        for own in [false, true] {
+            let listed = [("long-mac", &*mac.public, None)];
+            list(if own { &listed } else { &[] });
+            let mut c = controlling(&r.stop, Some(&mac.public));
+            c.incoming(&hello("long-mac"));
+            c.outgoing();
+            let longest = c.max_message().unwrap();
+            assert_eq!(longest, if own { MAX_MESSAGE } else { STRANGER_MESSAGE });
+            let id = crate::remote::acks::next_id();
+            let answer = crate::remote::acks::expect(id, "long-mac");
+            let command = long_command(STRANGER_MESSAGE + 1024);
+            assert!(send_acked("long-mac", command, id));
+            assert_eq!(c.outgoing().len(), usize::from(own));
+            assert_eq!(answer.try_recv().is_ok(), !own);
+            assert!(!c.done());
+            hung_up(c);
+        }
     }
 
     fn listed_device(id: &str) -> crate::remote::link::LinkDevice {
@@ -3730,6 +4265,7 @@ mod admit_tests {
             admit(
                 forged,
                 |cmd| cmd.from_the_network(false),
+                |_| true,
                 move |_, o| *got.lock() = Some(o)
             ),
             Admitted::Neither
@@ -3742,7 +4278,7 @@ mod admit_tests {
             ack: Some(id),
         };
         assert!(matches!(
-            admit(real, |cmd| cmd.from_the_network(false), |_, _| {}),
+            admit(real, |cmd| cmd.from_the_network(false), |_| true, |_, _| {}),
             Admitted::Command(LinkCommand::Pause, _, Some(_))
         ));
     }
@@ -3754,13 +4290,14 @@ mod place_tests {
 
     #[test]
     fn a_listed_devices_name_needs_its_proof() {
-        let proven_as_listed =
-            |listed, proven: Option<Peer>| super::proven_as_listed(listed, true, proven.as_ref());
+        let proven_as_listed = |listed, proven: Option<Peer>| {
+            super::proven_as_listed(listed, true, false, proven.as_ref())
+        };
         // A stranger is taken at its word: there is nothing else.
-        assert!(super::proven_as_listed(None, false, None));
+        assert!(super::proven_as_listed(None, false, false, None));
         // Not in the server's list of devices, and a key says otherwise.
         assert!(!proven_as_listed(None, None));
-        assert!(proven_as_listed(None, Some(Peer::Own)));
+        assert!(proven_as_listed(None, Some(Peer::Shared("b".into()))));
         // The account's own phone, proven, and an impostor using its id.
         assert!(proven_as_listed(Some(None), Some(Peer::Own)));
         assert!(!proven_as_listed(Some(None), None));
@@ -3772,7 +4309,20 @@ mod place_tests {
         let shared = || Some(Some("b".to_string()));
         assert!(proven_as_listed(shared(), Some(Peer::Shared("b".into()))));
         assert!(!proven_as_listed(shared(), Some(Peer::Shared("c".into()))));
-        assert!(!proven_as_listed(shared(), Some(Peer::Own)));
         assert!(!proven_as_listed(shared(), None));
+    }
+
+    /// The account has a key of its own listed for the id: only its device will
+    /// do, though the list of devices has none under it, or has kim's.
+    #[test]
+    fn an_id_with_an_own_key_is_the_own_devices_alone() {
+        for listed in [None, Some(None), Some(Some("kim".to_string()))] {
+            let own = |proven: Option<Peer>| {
+                super::proven_as_listed(listed.clone(), true, true, proven.as_ref())
+            };
+            assert!(own(Some(Peer::Own)), "{listed:?}");
+            assert!(!own(Some(Peer::Shared("kim".into()))), "{listed:?}");
+            assert!(!own(None), "{listed:?}");
+        }
     }
 }

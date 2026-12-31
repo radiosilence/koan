@@ -21,10 +21,13 @@
 //! together (`listed`). A key alone would not do, since another account can
 //! register one of this account's public keys, which are no secret, under an
 //! id of its own: RFC 9846, appendix F.9, calls it misbinding. The server
-//! refuses that too (`api_keys::set_device_key`).
+//! refuses that as a key is registered (`api_keys::set_device_key`), and can
+//! hold two registered before it did.
 //!
 //! A device with no keypair presents one made for this run of the app, which
-//! no list has, and is a stranger.
+//! no list has, and is a stranger. So does one whose key the server has not
+//! listed as its own yet: whoever saw the key on the network before then could
+//! register it first, for another account.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
@@ -102,12 +105,27 @@ fn device_key() -> Option<Arc<Identity>> {
 /// A device key was made and could not be kept.
 static UNKEPT: AtomicBool = AtomicBool::new(false);
 
-/// What this device presents on the local network: its own keypair, or with
-/// none, one made for this run, which proves nothing to anybody. `None` only
-/// if the system cannot give random bytes.
+/// What this device presents on the local network: its own keypair once the
+/// server lists it as this device's, and until then one made for this run,
+/// which proves nothing to anybody. `None` only if the system cannot give
+/// random bytes.
 pub(crate) fn identity() -> Option<Arc<Identity>> {
     static THROWAWAY: LazyLock<Option<Arc<Identity>>> = LazyLock::new(made_now);
-    device_key().or_else(|| THROWAWAY.clone())
+    device_key()
+        .filter(|me| {
+            let id = crate::remote::devices::this_id();
+            // However old the list: the key was registered by then, and is no
+            // less this device's for the server having been away.
+            with_account(|kept| registered(&kept.keys, id.as_deref(), &me.public))
+        })
+        .or_else(|| THROWAWAY.clone())
+}
+
+/// Whether the server lists `key` as the key of the account's device `id`, or
+/// of any of its devices while this one has no id.
+fn registered(keys: &[LinkDeviceKey], id: Option<&str>, key: &str) -> bool {
+    keys.iter()
+        .any(|k| k.owner.is_none() && k.key == key && id.is_none_or(|id| k.id == id))
 }
 
 /// A keypair nobody has seen, kept nowhere.
@@ -142,11 +160,10 @@ pub fn public_key() -> Option<String> {
 /// Give this device a new keypair in place of the one with the public half
 /// `refused`, which the server was sent and does not list: another account
 /// has it registered, as when this device was moved to this account by an API
-/// key written into its config or environment, or somebody who saw it on the
-/// network registered it first. Whether it did, for the caller to link again.
+/// key written into its config or environment. Whether it did, for the caller
+/// to link again.
 ///
-/// Once a run: a server that keeps no key at all, one older than ML-DSA among
-/// them, looks the same from here.
+/// Once a run: a server that keeps no key at all looks the same from here.
 pub(crate) fn renew(refused: &str) -> bool {
     static RENEWED: AtomicBool = AtomicBool::new(false);
     if public_key().as_deref() != Some(refused) || RENEWED.swap(true, Ordering::Relaxed) {
@@ -195,7 +212,9 @@ pub enum Peer {
 /// Who the peer is that states it is `id` and has proved it holds `key`: the
 /// two must be listed together. A device id is the client's own choice, so
 /// another account can list one of this account's ids as its own, and one with
-/// an owner is a shared device, never this account's.
+/// an owner is a shared device, never this account's. Where the account has a
+/// device of its own under the id, the id is that device's, and another
+/// account's under it is nobody.
 ///
 /// Asked each time it matters and not only as a connection opens, so that a
 /// key revoked, and a list grown too old, end what an open one may do.
@@ -204,9 +223,10 @@ pub(crate) fn listed(id: &str, key: &str) -> Option<Peer> {
 }
 
 fn listed_in(keys: &[LinkDeviceKey], id: &str, key: &str) -> Option<Peer> {
+    let own = own_id_in(keys, id);
     let owners: Vec<_> = keys
         .iter()
-        .filter(|k| k.id == id && k.key == key)
+        .filter(|k| k.id == id && k.key == key && k.owner.is_none() == own)
         .map(|k| k.owner.as_deref())
         .collect();
     if owners.contains(&None) {
@@ -228,6 +248,15 @@ pub(crate) fn lists_key(key: &str) -> bool {
 /// Whether the list has a key for the device `id`.
 pub(crate) fn lists_id(id: &str) -> bool {
     with_kept(|keys| keys.iter().any(|k| k.id == id))
+}
+
+/// Whether the list has a key for a device `id` of this account's own.
+pub(crate) fn own_id(id: &str) -> bool {
+    with_kept(|keys| own_id_in(keys, id))
+}
+
+fn own_id_in(keys: &[LinkDeviceKey], id: &str) -> bool {
+    keys.iter().any(|k| k.id == id && k.owner.is_none())
 }
 
 // --- The kept key list ------------------------------------------------------
@@ -279,6 +308,12 @@ pub fn keep(keys: Vec<LinkDeviceKey>, account: Option<String>) {
 /// Ask `f` of the keys to check a peer against: the last list kept for the
 /// server this device is signed in to, while it is recent enough to trust.
 fn with_kept<T>(f: impl FnOnce(&[LinkDeviceKey]) -> T) -> T {
+    with_account(|kept| f(trusted(kept, crate::clock::unix_secs())))
+}
+
+/// Ask `f` of the last list kept for the account this device is signed in to,
+/// however old: empty without one.
+fn with_account<T>(f: impl FnOnce(&Kept) -> T) -> T {
     let account = account_of(&Config::cached());
     let mut held = KEPT.lock();
     let kept = held.get_or_insert_with(|| {
@@ -287,11 +322,20 @@ fn with_kept<T>(f: impl FnOnce(&[LinkDeviceKey]) -> T) -> T {
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default()
     });
-    f(trusted(kept, account.as_deref(), crate::clock::unix_secs()))
+    match kept.is_for(account.as_deref()) {
+        true => f(kept),
+        false => f(&Kept::default()),
+    }
 }
 
-fn trusted<'k>(kept: &'k Kept, account: Option<&str>, now: i64) -> &'k [LinkDeviceKey] {
-    if account.is_none() || kept.account.as_deref() != account || now - kept.at > KEYS_TRUSTED_FOR {
+impl Kept {
+    fn is_for(&self, account: Option<&str>) -> bool {
+        account.is_some() && self.account.as_deref() == account
+    }
+}
+
+fn trusted(kept: &Kept, now: i64) -> &[LinkDeviceKey] {
+    if now - kept.at > KEYS_TRUSTED_FOR {
         return &[];
     }
     &kept.keys
@@ -470,7 +514,12 @@ mod tests {
         ];
         let who = |id, k| listed_in(&keys, id, k);
         assert_eq!(who("phone", "PHONE"), Some(Peer::Own));
-        assert_eq!(who("phone", "KIM"), Some(Peer::Shared("kim".into())));
+        assert_eq!(who("phone", "KIM"), None);
+        // kim's, where this account has none of its own under the id.
+        assert_eq!(
+            listed_in(&keys[1..], "phone", "KIM"),
+            Some(Peer::Shared("kim".into()))
+        );
         // Each is listed, and not together.
         assert_eq!(who("mac", "PHONE"), None);
         assert_eq!(who("mac", "KIM"), None);
@@ -500,6 +549,17 @@ mod tests {
             key("phone", "PHONE", Some("lee")),
         ];
         assert_eq!(listed_in(&shared, "phone", "PHONE"), None);
+    }
+
+    /// Another of the account's devices can have this one's key, as one set up
+    /// from a copy of its config does.
+    #[test]
+    fn a_key_is_registered_under_this_devices_own_id() {
+        let keys = [key("phone", "KEY", None), key("mac", "KIM", Some("kim"))];
+        assert!(registered(&keys, Some("phone"), "KEY"));
+        assert!(!registered(&keys, Some("mac"), "KEY"));
+        assert!(!registered(&keys, Some("mac"), "KIM"));
+        assert!(registered(&keys, None, "KEY") && !registered(&keys, None, "KIM"));
     }
 
     #[test]
@@ -562,7 +622,27 @@ mod tests {
         assert_ne!(cfg.remote.device_key, old);
         assert_eq!(cfg.remote.api_key, "k");
         assert_eq!(public_key().unwrap(), made[0], "and it is kept");
-        assert_eq!(identity().unwrap().public, made[0], "and presented");
+
+        // Presented once the server lists it as this account's, and until
+        // then the key of a stranger.
+        let account = account_of(&cfg);
+        let list = |keys| keep(keys, account.clone());
+        let presented = || identity().unwrap().public.clone();
+        let throwaway = presented();
+        assert!(read_public_key(&throwaway).is_some() && throwaway != made[0]);
+        list(vec![key("mac", &made[0], Some("kim"))]);
+        assert_eq!(presented(), throwaway, "registered by another account");
+        list(vec![key("mac", "another key", None)]);
+        assert_eq!(presented(), throwaway, "the last key it had");
+        list(vec![key("mac", &made[0], None)]);
+        assert_eq!(presented(), made[0]);
+        age(KEYS_TRUSTED_FOR + 1);
+        assert_eq!(presented(), made[0], "the server long out of reach");
+        keep(
+            vec![key("mac", &made[0], None)],
+            Some("elsewhere/jo".into()),
+        );
+        assert_eq!(presented(), throwaway, "another server's list");
 
         // The server lists another key than the one sent: replaced once, and
         // only while it is still the one in use.
@@ -570,6 +650,7 @@ mod tests {
         assert!(renew(&made[0]));
         let fresh = public_key().unwrap();
         assert_ne!(fresh, made[0]);
+        assert_eq!(presented(), throwaway, "not listed yet");
         assert!(!renew(&fresh), "once a run");
         assert_eq!(public_key().unwrap(), fresh);
 
@@ -629,29 +710,23 @@ mod tests {
             at: 1_000_000,
             keys: vec![key("phone", "K", None)],
         };
-        assert_eq!(trusted(&kept, jo.as_deref(), 1_000_000 + 60).len(), 1);
-        assert_eq!(
-            trusted(&kept, cfg("http://KOAN.test/", "jo").as_deref(), 1_000_000).len(),
-            1,
+        let is_for = |url, user| kept.is_for(cfg(url, user).as_deref());
+        assert!(is_for("http://koan.test", "jo"));
+        assert!(
+            is_for("http://KOAN.test/", "jo"),
             "the same server, spelt differently"
         );
         assert!(
-            trusted(&kept, cfg("http://koan.test", "Jo").as_deref(), 1_000_000).is_empty(),
+            !is_for("http://koan.test", "Jo"),
             "usernames are matched exactly, as the server matches them"
         );
-        let kim = cfg("http://koan.test", "kim");
+        assert!(!is_for("http://koan.test", "kim"), "another account");
+        assert!(!is_for("http://other.test", "jo"), "another server");
+        assert!(!kept.is_for(None), "signed out");
+        assert!(!Kept::default().is_for(None), "and with nothing kept");
+        assert_eq!(trusted(&kept, 1_000_000 + 60).len(), 1);
         assert!(
-            trusted(&kept, kim.as_deref(), 1_000_000).is_empty(),
-            "another account"
-        );
-        let elsewhere = cfg("http://other.test", "jo");
-        assert!(
-            trusted(&kept, elsewhere.as_deref(), 1_000_000).is_empty(),
-            "another server"
-        );
-        assert!(trusted(&kept, None, 1_000_000).is_empty(), "signed out");
-        assert!(
-            trusted(&kept, jo.as_deref(), 1_000_000 + KEYS_TRUSTED_FOR + 1).is_empty(),
+            trusted(&kept, 1_000_000 + KEYS_TRUSTED_FOR + 1).is_empty(),
             "too old"
         );
     }

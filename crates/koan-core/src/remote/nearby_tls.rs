@@ -45,16 +45,23 @@ use rustls::{
 use tungstenite::WebSocket;
 use tungstenite::handshake::{HandshakeError, HandshakeRole};
 
+use crate::remote::wire;
+
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
 /// The one signature a device makes or takes. Never negotiated down.
 const SCHEMES: &[SignatureScheme] = &[SignatureScheme::ML_DSA_65];
 
-/// The largest message either end of a nearby connection may send. The
-/// largest real one is a command naming every track it plays: about 42 bytes a
-/// track, so this is room for some 200,000. A state carries only the part of a
-/// long queue around the current track.
+/// The largest message taken from one of this account's devices, or one
+/// shared with it. The largest real one is a command naming every track it
+/// plays: about 42 bytes a track, so this is room for some 200,000. A state
+/// carries only the part of a long queue around the current track.
 pub(crate) const MAX_MESSAGE: usize = 8 * 1024 * 1024;
+
+/// The largest message taken from any other peer, and from each until it has
+/// proved which device it is: some 6,000 tracks, or a state that `nearby` has
+/// cut to fit.
+pub(crate) const STRANGER_MESSAGE: usize = 256 * 1024;
 
 /// How much rustls holds that the socket has not taken: a whole message, with
 /// what its records and the messages around it add.
@@ -68,7 +75,46 @@ const TLS_HANDSHAKE: u8 = 0x16;
 pub(crate) trait Io: Read + Write + Send {}
 impl<T: Read + Write + Send> Io for T {}
 
-pub(crate) type Socket = WebSocket<Box<dyn Io>>;
+/// A stream that says it was interrupted each time it has read `TURN` bytes,
+/// and carries on when read again. One message can come in any number of empty
+/// parts, all read in one call: without this a peer sending them would keep
+/// `wire::drive` from ever asking whether the connection is over.
+pub(crate) struct Turns {
+    io: Box<dyn Io>,
+    left: usize,
+}
+
+const TURN: usize = 1024 * 1024;
+
+impl Turns {
+    fn new(io: Box<dyn Io>) -> Self {
+        Self { io, left: TURN }
+    }
+}
+
+impl Read for Turns {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.left == 0 {
+            self.left = TURN;
+            return Err(ErrorKind::Interrupted.into());
+        }
+        let read = self.io.read(buf)?;
+        self.left = self.left.saturating_sub(read);
+        Ok(read)
+    }
+}
+
+impl Write for Turns {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.io.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.io.flush()
+    }
+}
+
+pub(crate) type Socket = WebSocket<Turns>;
 
 /// A nearby connection, with its WebSocket open and its descriptor
 /// non-blocking.
@@ -381,14 +427,12 @@ where
     Some(B64.encode(key))
 }
 
-/// Both ends' WebSocket limits. The write buffer holds one message beyond
-/// the usual buffer: a peer that stops reading is hung up on, not queued for.
+/// Both ends' WebSocket limits, from the first byte: a stranger's, until
+/// `wire::Session::max_message` says otherwise.
 fn socket_config() -> tungstenite::protocol::WebSocketConfig {
-    let config = tungstenite::protocol::WebSocketConfig::default()
-        .max_message_size(Some(MAX_MESSAGE))
-        .max_frame_size(Some(MAX_MESSAGE));
-    let cap = config.write_buffer_size + MAX_MESSAGE;
-    config.max_write_buffer_size(cap)
+    let mut config = tungstenite::protocol::WebSocketConfig::default();
+    wire::limit(&mut config, STRANGER_MESSAGE);
+    config
 }
 
 /// Carry a WebSocket handshake on until it is done or it is `until`.
@@ -450,7 +494,7 @@ pub(crate) fn accept(
     } else {
         (Box::new(sock), None)
     };
-    let attempt = tungstenite::accept_with_config(io, Some(socket_config()));
+    let attempt = tungstenite::accept_with_config(Turns::new(io), Some(socket_config()));
     let socket = finish(attempt, fd, until)?;
     Ok(Opened { socket, fd, key })
 }
@@ -500,7 +544,11 @@ pub(crate) fn dial(
         }
     };
     let url = format!("ws://{host}/");
-    let attempt = tungstenite::client::client_with_config(url.as_str(), io, Some(socket_config()));
+    let attempt = tungstenite::client::client_with_config(
+        url.as_str(),
+        Turns::new(io),
+        Some(socket_config()),
+    );
     let (socket, _) = finish(attempt, fd, until).map_err(Unreached::After)?;
     Ok(Opened { socket, fd, key })
 }
@@ -515,7 +563,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::remote::proof;
-    use crate::remote::wire::{self, Waker};
+    use crate::remote::wire::Waker;
 
     const LONG: Duration = Duration::from_secs(20);
 
@@ -865,6 +913,9 @@ pub(crate) mod tests {
         fn done(&self) -> bool {
             self.full.load(Ordering::SeqCst) == 2 || self.over.load(Ordering::SeqCst)
         }
+        fn max_message(&self) -> Option<usize> {
+            Some(MAX_MESSAGE)
+        }
     }
 
     /// Send `sizes` each way at once, to a listener that starts reading late.
@@ -922,6 +973,48 @@ pub(crate) mod tests {
         }
     }
 
+    /// One message, begun and never finished, in parts with nothing in them.
+    #[test]
+    fn a_message_that_never_ends_does_not_hold_the_connection_open() {
+        struct Parts(usize);
+        impl Read for Parts {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                // Text, not final, then continuations, not final; all empty.
+                let frame: [u8; 2] = [u8::from(self.0 == 0), 0];
+                buf[..2].copy_from_slice(&frame);
+                self.0 += 2;
+                assert!(self.0 <= 4 * TURN, "read without end");
+                Ok(2)
+            }
+        }
+        impl Write for Parts {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        struct Ends(std::cell::Cell<usize>);
+        impl wire::Session for Ends {
+            fn outgoing(&mut self) -> Vec<String> {
+                Vec::new()
+            }
+            fn incoming(&mut self, _: &str) {}
+            fn done(&self) -> bool {
+                self.0.replace(self.0.get() + 1) == 2
+            }
+        }
+        let waker = Waker::new().unwrap();
+        let mut socket = WebSocket::from_raw_socket(
+            Turns::new(Box::new(Parts(0))),
+            tungstenite::protocol::Role::Client,
+            Some(socket_config()),
+        );
+        let mut session = Ends(Default::default());
+        wire::drive(&mut socket, waker.read_fd(), &waker, &mut session).unwrap();
+    }
+
     #[test]
     fn a_message_over_the_limit_is_refused() {
         let (mut listener, mut dialler) = met(&device(), &device());
@@ -935,12 +1028,12 @@ pub(crate) mod tests {
                 }
             }
         });
-        // In two halves: this end's own limit would stop it whole.
+        // In two halves, each within the limit.
         use tungstenite::protocol::frame::{
             Frame,
             coding::{Data, OpCode},
         };
-        let half = vec![b'x'; MAX_MESSAGE / 2 + 1];
+        let half = vec![b'x'; STRANGER_MESSAGE / 2 + 1];
         for (op, last) in [(Data::Text, false), (Data::Continue, true)] {
             let part = Frame::message(half.clone(), OpCode::Data(op), last);
             let _ = dialler.socket.write(Message::Frame(part));

@@ -1157,8 +1157,8 @@ fn run(local: Local) {
             rest(RETRY_MAX);
             continue;
         };
-        match profile::for_auth(&auth) {
-            Some(p) if p.links() => {}
+        let keeps_keys = match profile::for_auth(&auth) {
+            Some(p) if p.links() => p.keeps_device_keys(),
             // Not a server that links; asked again when the sign-in changes.
             Some(_) => {
                 rest(RETRY_MAX);
@@ -1169,7 +1169,7 @@ fn run(local: Local) {
                 wait = (wait * 2).min(RETRY_MAX);
                 continue;
             }
-        }
+        };
         // After the probe, which may have just adopted the server's own address.
         let library = library_fingerprint(&Config::cached());
 
@@ -1190,6 +1190,7 @@ fn run(local: Local) {
                     generation: signed_in,
                     account,
                     device_key,
+                    keeps_keys,
                 };
                 if let Err(e) = serve(&mut socket, fd, &local, as_whom, library) {
                     log::info!("link: closed: {e}");
@@ -1367,6 +1368,20 @@ struct SignedIn {
     account: Option<String>,
     /// The public key it registered; empty for a device with none.
     device_key: String,
+    /// The server can keep such a key: `ServerProfile::keeps_device_keys`.
+    keeps_keys: bool,
+}
+
+impl SignedIn {
+    /// Whether `keys`, which the server lists, show that it would not have this
+    /// device's: a new one is worth trying, but not on a server that takes none.
+    fn refused(&self, keys: &[LinkDeviceKey]) -> bool {
+        self.keeps_keys
+            && !self.device_key.is_empty()
+            && !keys
+                .iter()
+                .any(|k| k.owner.is_none() && k.key == self.device_key)
+    }
 }
 
 struct LinkSession<'a> {
@@ -1516,14 +1531,12 @@ impl wire::Session for LinkSession<'_> {
                 crate::remote::devices::set_account(devices, self.library.clone());
             }
             LinkCommand::DeviceKeys { keys } => {
-                let sent = &self.signed_in.device_key;
-                let refused =
-                    !sent.is_empty() && !keys.iter().any(|k| k.owner.is_none() && k.key == *sent);
+                let refused = self.signed_in.refused(&keys);
                 crate::remote::proof::keep(keys, self.signed_in.account.clone());
                 if refused {
                     // `done` closes the link once there is another key, and
                     // the next one registers it.
-                    crate::remote::proof::renew(sent);
+                    crate::remote::proof::renew(&self.signed_in.device_key);
                 }
             }
             LinkCommand::Shares {
@@ -2253,6 +2266,30 @@ mod tests {
 #[cfg(test)]
 mod device_key_tests {
     use super::*;
+
+    /// A server that lists the account's keys without this device's has it
+    /// registered to another account, unless it can keep no such key.
+    #[test]
+    fn a_key_left_out_is_refused_only_by_a_server_that_keeps_them() {
+        let refused = |keeps_keys, sent: &str, listed: &str, owner: Option<&str>| {
+            let signed_in = SignedIn {
+                generation: 0,
+                account: None,
+                device_key: sent.into(),
+                keeps_keys,
+            };
+            signed_in.refused(&[LinkDeviceKey {
+                id: "mac".into(),
+                key: listed.into(),
+                owner: owner.map(Into::into),
+            }])
+        };
+        assert!(refused(true, "KEY", "OTHER", None));
+        assert!(refused(true, "KEY", "KEY", Some("kim")));
+        assert!(!refused(true, "KEY", "KEY", None));
+        assert!(!refused(true, "", "OTHER", None), "it has none");
+        assert!(!refused(false, "KEY", "OTHER", None));
+    }
 
     /// The keys are what a network peer's claims are checked against, so no
     /// peer may send them: not a stranger, not under Full control, not a
