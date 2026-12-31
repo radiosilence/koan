@@ -2,13 +2,21 @@
 
 ## 0.90.0
 
+**Read this before updating a server you run.** Tokens are made with a new key, and those made with the old one are refused. Nobody is signed out, and passwords, API keys, app passwords, authenticator apps and passkeys carry on.
+
+- **Back up the database and the whole `auth` directory first**, and again once the new server has started, since that is when it makes `auth/server.key`. With sign-in on, a server does not start on a `server.key` that is not its database's.
+- **Update the server before the apps.** Until the server and both apps are updated, a person's devices are strangers to each other on the local network, though not through the server.
+- **Connect each MCP client again, once.** Remove the connection in the client and add it back.
+- **Send open invites again.** Links and QR codes already sent stop working.
+- **Going back to 0.89.1 works while `auth/ed25519.pem` is there, so keep it.** MCP clients are then connected and invites sent once more, and a passkey made with ML-DSA does not sign in. Without that file, app passwords and authenticator apps do not work on the older version, and those set up there stop working after updating again.
+
+The [upgrade guide](https://koan.rocks/docs/authentication/#upgrading-from-ed25519) has the details.
+
+On a Mac, ⌘W now closes the window in front, and ⌘Q works in every window.
+
 ### Security
 
 - **Authentication no longer rests on cryptography a quantum computer breaks.** Access tokens, invites and MCP registrations are HMAC-SHA-256 rather than Ed25519 signatures, under a secret in the new `auth/server.key`; devices prove themselves to each other on the local network with ML-DSA-65; and the server asks for an ML-DSA passkey before the classical kinds, which still work. The [authentication guide](https://koan.rocks/docs/authentication/#post-quantum-cryptography) lists each use, and what is Apple's, a browser's or a proxy's to change.
-
-### Changed
-
-- **After this update, connect MCP clients again and send any open invites again.** Both hold tokens made with the server's old key, which are refused. Nobody is signed out, and API keys, app passwords, authenticator apps and passkeys carry on. Update the server before the apps: until both are, a person's devices are strangers to each other on the local network, though not through the server. Back up `auth/server.key`, which the server makes when it starts, with the database.
 
 ### Fixed
 
