@@ -25,6 +25,7 @@ use url::{Url, form_urlencoded};
 use crate::config::Config;
 use crate::helpers::SignInError;
 use crate::remote::client::SubsonicError;
+use crate::remote::dial::{self, DialError, Socket};
 
 pub const PAIR_PAGE: &str = "https://koan.rocks/pair/";
 
@@ -107,8 +108,6 @@ pub enum PairError {
     SignIn(#[from] SignInError),
 }
 
-type Socket = tungstenite::WebSocket<MaybeTlsStream<TcpStream>>;
-
 /// A pairing the server is holding open for this device.
 pub struct Pending {
     pub id: String,
@@ -136,16 +135,7 @@ pub fn start(url: &str, device: &str) -> Result<Pending, PairError> {
     let server = url.trim().trim_end_matches('/').to_owned();
     let id = crate::remote::link::LinkIdentity::current().device_id;
     let socket_url = pair_url(&server, device, &id)?;
-    let (mut socket, _) = tungstenite::connect(socket_url.as_str()).map_err(|e| match e {
-        // Any answer but an upgrade is a server without pairing, except a
-        // koan turning away a busy address and a proxy whose server is down.
-        tungstenite::Error::Http(ref response) => match response.status().as_u16() {
-            429 => PairError::TooMany,
-            502..=504 => PairError::Connect(e.to_string()),
-            _ => PairError::Unsupported,
-        },
-        e => PairError::Connect(e.to_string()),
-    })?;
+    let mut socket = open(&socket_url, dial::LIMIT)?;
     if let Some(tcp) = tcp(&socket) {
         let _ = tcp.set_read_timeout(Some(SILENCE));
     }
@@ -159,6 +149,22 @@ pub fn start(url: &str, device: &str) -> Result<Pending, PairError> {
         }),
         _ => Err(PairError::BadResponse),
     }
+}
+
+fn open(url: &Url, limit: Duration) -> Result<Socket, PairError> {
+    dial::open(&Default::default(), url.as_str(), limit).map_err(|e| match e {
+        // Any answer but an upgrade is a server without pairing, except a
+        // koan turning away a busy address and a proxy whose server is down.
+        DialError::Failed(_, ref failed) => match &**failed {
+            tungstenite::Error::Http(response) => match response.status().as_u16() {
+                429 => PairError::TooMany,
+                300..=399 | 502..=504 => PairError::Connect(e.to_string()),
+                _ => PairError::Unsupported,
+            },
+            _ => PairError::Connect(e.to_string()),
+        },
+        e => PairError::Connect(e.to_string()),
+    })
 }
 
 impl Pending {
@@ -336,6 +342,14 @@ fn refused(e: SubsonicError) -> PairError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_that_never_answers_is_given_up() {
+        let (addr, _taken) = dial::tests::silent();
+        let url = pair_url(&format!("http://{addr}"), "Phone", "abc").unwrap();
+        let e = dial::tests::answered(move || open(&url, Duration::from_millis(400)).err());
+        assert!(matches!(e, Some(PairError::Connect(_))), "{e:?}");
+    }
 
     #[test]
     fn a_code_is_formatted_as_it_is_typed() {

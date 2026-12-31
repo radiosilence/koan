@@ -5,6 +5,7 @@ pub mod connections;
 pub mod control;
 pub mod covers;
 pub mod devices;
+mod dial;
 pub mod download;
 pub mod downloads;
 pub mod dsp_sync;

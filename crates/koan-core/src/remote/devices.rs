@@ -2142,7 +2142,7 @@ pub fn set_target(id: Option<String>) {
 /// when a dead socket finally times out.
 pub fn resume() {
     check_tvs();
-    link::nudge();
+    link::redial();
     crate::remote::wire::probe_all();
     crate::remote::nearby::refresh();
 }
