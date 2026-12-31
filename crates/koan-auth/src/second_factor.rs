@@ -78,10 +78,13 @@ pub enum SecondFactorError {
     Auth(#[from] AuthError),
 }
 
+/// What the key authenticator app secrets are sealed under is derived for.
+pub(crate) const SEALING: &[u8] = b"totp secrets v1";
+
 /// The key authenticator app secrets are sealed under, derived from the
 /// server's secret: a copy of the database alone does not open them.
 pub fn totp_key(keys: &ServerKeys) -> [u8; 32] {
-    keys.sealing(b"totp secrets v1")
+    keys.sealing(SEALING)
 }
 
 /// A security key or passkey, without its key.
@@ -267,8 +270,8 @@ fn check_totp(
     };
     let Some(secret) = crate::app_passwords::open(key, user_id, &sealed) else {
         log::warn!(
-            "account {user_id}: its authenticator app's secret does not open under this server's key; \
-             new keys retire them (second_factor::forget_totp)"
+            "account {user_id}: its authenticator app's secret does not open under this server's \
+             key; turn its two-step sign-in off to set one up again"
         );
         return Ok(false);
     };
@@ -650,10 +653,10 @@ pub fn turn_off(conn: &Connection, user_id: i64) -> rusqlite::Result<bool> {
     Ok(had)
 }
 
-/// Drop every authenticator app's secret, for a server that has made new keys
-/// in place of those they were sealed under. Accounts left with no second factor have it turned off, as
-/// [`turn_off`] does; those with keys keep them. Returns the accounts that
-/// had an authenticator app.
+/// Drop every authenticator app's secret, for a server making new keys in
+/// place of those they were sealed under. Accounts left with no second factor
+/// have it turned off, as [`turn_off`] does; those with keys keep them.
+/// Returns the accounts that had an authenticator app.
 pub fn forget_totp(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
     let users = crate::sql::atomically(conn, || {
         let users: Vec<i64> = conn

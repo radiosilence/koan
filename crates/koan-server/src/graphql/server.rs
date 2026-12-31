@@ -290,22 +290,25 @@ impl ApiServer {
         // setup` in before it starts. One set up when tokens were signed with
         // Ed25519 is moved here too. Accounts are still created deliberately;
         // until one exists, nothing signs in.
-        let keys = Arc::new(match auth::load_or_generate_keys() {
-            Ok(keys) => keys,
+        let (keys, sealing) = match auth::serve_keys(&pool).map(Arc::new) {
+            Ok(keys) => (keys.clone(), Some(keys)),
             Err(e) if auth_enabled => {
                 return Err(format!(
-                    "auth_enabled = true but the server's keys could not be loaded or made: {e}"
+                    "auth_enabled = true but the server's keys could not be used: {e}. \
+                     `koan auth regenerate-keys` makes new keys; see \
+                     https://koan.rocks/docs/authentication/#the-servers-keys"
                 )
                 .into());
             }
             // With sign-in off no token is asked for, but the routes that
             // take one are still there: keys nobody has, then, for as long as
-            // this process runs.
+            // this process runs, and nothing sealed under them.
             Err(e) => {
-                log::warn!("The server's keys could not be loaded or made: {e}");
-                auth::ServerKeys::generate().map_err(|e| e.to_string())?
+                log::warn!("The server's keys could not be used: {e}");
+                let keys = auth::ServerKeys::generate().map_err(|e| e.to_string())?;
+                (Arc::new(keys), None)
             }
-        });
+        };
 
         let access_ttl = parse_duration_secs(&cfg.graphql.access_token_ttl).unwrap_or(900);
         let refresh_ttl = parse_duration_secs(&cfg.graphql.refresh_token_ttl).unwrap_or(2_592_000);
@@ -633,6 +636,7 @@ impl ApiServer {
                         .then(|| {
                             crate::subsonic::subsonic_router(
                                 pool,
+                                sealing,
                                 covers,
                                 users,
                                 profile,
@@ -1591,6 +1595,101 @@ mod tests {
         let again = start();
         ping(again.addr());
         again.stop();
+    }
+
+    /// Keys that would leave what the database holds sealed shut stop the
+    /// server, new ones let it start, and one that is running takes them.
+    #[test]
+    fn a_server_starts_only_on_its_databases_keys_and_takes_new_ones() {
+        use koan_core::auth::{self, Role};
+        use koan_core::db::connection::Database;
+        use koan_core::player::commands::CommandChannel;
+
+        let _own = koan_core::config::SWITCHING
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        koan_core::config::set_config_dir(dir.path());
+        let db_path = dir.path().join("koan.db");
+        let db = Database::open(&db_path).unwrap();
+        crate::auth::own_user_ids(&db.conn);
+        koan_core::db::queries::auth::create_user(&db.conn, "sharer", "hunter22", Role::Admin)
+            .unwrap();
+        let start = || {
+            ApiServer::start(ApiServerOpts {
+                state: SharedPlayerState::new(),
+                cmd_tx: CommandChannel::new().tx,
+                pool: Arc::new(Pool::new(db_path.clone())),
+                port: Some(0),
+                bind: Some(std::net::Ipv4Addr::LOCALHOST.into()),
+                subsonic_port: None,
+                playground: false,
+                viz: None,
+                profile: Profile::Embedded,
+                hosts: Vec::new(),
+                session: None,
+            })
+        };
+        let ask = |server: &ApiServer, path: &str, form: &str| -> serde_json::Value {
+            let body = reqwest::blocking::Client::new()
+                .post(format!("http://{}/rest/{path}", server.addr()))
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(format!("u=sharer&v=1.16.1&c=test&f=json&{form}"))
+                .send()
+                .unwrap()
+                .text()
+                .unwrap();
+            serde_json::from_str::<serde_json::Value>(&body).unwrap()["subsonic-response"].clone()
+        };
+        let make = |server: &ApiServer| {
+            let made = ask(server, "koanCreateAppPassword", "p=hunter22&name=phone");
+            made["appPassword"]["password"].as_str().unwrap().to_owned()
+        };
+        // An app password is taken only as a token, `md5(password + salt)`.
+        let signs_in = |server: &ApiServer, password: &str| {
+            let token = md5::compute(format!("{password}salt"));
+            ask(server, "ping", &format!("t={token:x}&s=salt"))["status"] == "ok"
+        };
+
+        let server = start().unwrap();
+        let first = make(&server);
+        assert!(signs_in(&server, &first));
+        auth::regenerate_keys(&db.conn).unwrap();
+        assert!(!signs_in(&server, &first));
+        // Sealed by the server that was running all along, and opened by the
+        // next.
+        let second = make(&server);
+        assert!(signs_in(&server, &second));
+        server.stop();
+        let server = start().unwrap();
+        assert!(signs_in(&server, &second));
+        server.stop();
+
+        let refused = || match start() {
+            Ok(_) => panic!("started without the database's keys"),
+            Err(why) => why,
+        };
+        let key = auth::keys_dir().join("server.key");
+        let own = std::fs::read(&key).unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let other = Database::open(&elsewhere.path().join("koan.db")).unwrap();
+        koan_auth::keys::open(elsewhere.path(), &other.conn).unwrap();
+        std::fs::copy(elsewhere.path().join("server.key"), &key).unwrap();
+        let why = refused();
+        assert!(why.contains("not the one this database's"), "{why}");
+        assert!(why.contains("koan auth regenerate-keys"), "{why}");
+        std::fs::remove_file(&key).unwrap();
+        assert!(refused().contains("server.key is missing"));
+
+        std::fs::write(&key, own).unwrap();
+        let server = start().unwrap();
+        assert!(signs_in(&server, &second));
+        server.stop();
+        std::fs::remove_file(&key).unwrap();
+        auth::regenerate_keys(&db.conn).unwrap();
+        let server = start().unwrap();
+        assert!(!signs_in(&server, &second));
+        server.stop();
     }
 
     /// A port another process holds on loopback is taken, though the system

@@ -104,7 +104,7 @@ pub(super) async fn get_open_subsonic_extensions(
     } else {
         &[]
     };
-    let app_passwords: &[(&str, &[i64])] = if state.app_key.is_some() {
+    let app_passwords: &[(&str, &[i64])] = if state.keys.is_some() {
         &[(koan_core::remote::profile::APP_PASSWORDS, &[1])]
     } else {
         &[]
@@ -224,7 +224,7 @@ mod tests {
     async fn app_passwords_are_offered_only_with_a_sealing_key() {
         let (state, _dir) = test_state();
         let mut inner = Arc::try_unwrap(state).ok().unwrap();
-        inner.app_key = None;
+        inner.keys = None;
         let state = Arc::new(inner);
         let body = get_response(
             build_test_router(state.clone()),

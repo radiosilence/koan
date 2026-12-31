@@ -52,9 +52,10 @@ pub(in crate::subsonic) fn username_param(params: &RawParams) -> Result<&str, Su
 }
 
 /// The server's keys: what invite tokens are made and checked with.
-pub(in crate::subsonic) fn server_keys() -> Result<Arc<koan_core::auth::ServerKeys>, SubsonicError>
-{
-    crate::auth::server_keys().map_err(|e| SubsonicError::internal(e.to_string()))
+pub(in crate::subsonic) fn server_keys(
+    conn: &rusqlite::Connection,
+) -> Result<Arc<koan_core::auth::ServerKeys>, SubsonicError> {
+    crate::auth::server_keys(conn).map_err(|e| SubsonicError::internal(e.to_string()))
 }
 
 /// An invite's node. `ttl` is the link's lifetime: a week for an admin's
@@ -67,7 +68,7 @@ pub(in crate::subsonic) fn invite_node(
     password: Option<&str>,
     ttl: u64,
 ) -> Result<XmlNode, SubsonicError> {
-    let keys = server_keys()?;
+    let keys = server_keys(conn)?;
     let token = koan_core::invite::mint_token(conn, &keys, user_id, ttl).map_err(account_error)?;
     let qr_token =
         koan_core::invite::mint_token(conn, &keys, user_id, koan_core::invite::QR_TOKEN_TTL_SECS)
@@ -378,12 +379,11 @@ pub(in crate::subsonic) async fn koan_revoke_api_key(
     .await
 }
 
-/// The key app passwords are sealed under, which a server without a signing
-/// key does not have; it then offers none.
-pub(in crate::subsonic) fn app_password_key(state: &AppState) -> Result<&[u8; 32], SubsonicError> {
+/// The key app passwords are sealed under. A server that could not read its
+/// keys has none, and offers no app passwords.
+pub(in crate::subsonic) fn app_password_key(state: &AppState) -> Result<[u8; 32], SubsonicError> {
     state
-        .app_key
-        .as_ref()
+        .app_key()
         .ok_or_else(|| SubsonicError::not_found("App passwords"))
 }
 
@@ -436,13 +436,13 @@ pub(in crate::subsonic) async fn koan_create_app_password(
                 .ok_or_else(|| SubsonicError::bad_param("name"))?;
             use queries::app_passwords::CreateAppPasswordError;
             let (id, password) =
-                queries::app_passwords::create_app_password(&db.conn, key, caller.user_id, &name)
+                queries::app_passwords::create_app_password(&db.conn, &key, caller.user_id, &name)
                     .map_err(|e| match e {
-                    CreateAppPasswordError::TooMany => {
-                        SubsonicError::new(SubsonicErrorCode::Generic, e.to_string())
-                    }
-                    CreateAppPasswordError::Db(e) => SubsonicError::internal(e.to_string()),
-                })?;
+                        CreateAppPasswordError::TooMany => {
+                            SubsonicError::new(SubsonicErrorCode::Generic, e.to_string())
+                        }
+                        CreateAppPasswordError::Db(e) => SubsonicError::internal(e.to_string()),
+                    })?;
             Ok(b.child(
                 XmlNode::new(Tag::AppPassword)
                     .attr_int("id", id)
@@ -556,8 +556,8 @@ pub(in crate::subsonic) async fn koan_join(
             .get("invite")
             .ok_or_else(|| SubsonicError::missing_param("invite"))
             .and_then(|token| {
-                let keys = server_keys()?;
                 let db = state.open_db()?;
+                let keys = server_keys(&db.conn)?;
                 koan_core::invite::redeem(
                     &db.conn,
                     &keys,
@@ -689,7 +689,7 @@ mod tests {
         assert!(body.contains("code=\"50\""), "{body}");
         let app_password = queries::app_passwords::create_app_password(
             &db.conn,
-            state.app_key.as_ref().unwrap(),
+            &state.app_key().unwrap(),
             mate.id,
             "arpeggi",
         )
@@ -733,7 +733,7 @@ mod tests {
                 .unwrap();
             queries::app_passwords::create_app_password(
                 &db.conn,
-                state.app_key.as_ref().unwrap(),
+                &state.app_key().unwrap(),
                 user.id,
                 "arpeggi",
             )
@@ -940,7 +940,7 @@ mod tests {
             .unwrap();
         let app_password = queries::app_passwords::create_app_password(
             &db.conn,
-            state.app_key.as_ref().unwrap(),
+            &state.app_key().unwrap(),
             mate.id,
             "arpeggi",
         )
@@ -1169,7 +1169,7 @@ mod tests {
             .unwrap();
         let (theirs, _) = queries::app_passwords::create_app_password(
             &db.conn,
-            state.app_key.as_ref().unwrap(),
+            &state.app_key().unwrap(),
             owner.id,
             "theirs",
         )
@@ -1243,7 +1243,7 @@ mod tests {
         let (phone, _) = queries::api_keys::replace_api_key(&db.conn, mate.id, "phone").unwrap();
         let app_password = queries::app_passwords::create_app_password(
             &db.conn,
-            state.app_key.as_ref().unwrap(),
+            &state.app_key().unwrap(),
             mate.id,
             "arpeggi",
         )

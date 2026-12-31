@@ -76,6 +76,8 @@ pub enum AuthError {
     InvalidPassword,
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("database error: {0}")]
+    Db(#[from] rusqlite::Error),
     #[error("the server has no keys yet")]
     NoKeys,
     #[error("{0}")]

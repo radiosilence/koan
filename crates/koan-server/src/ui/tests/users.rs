@@ -80,7 +80,7 @@ async fn admins_create_invite_and_remove_accounts() {
     // The link's token is one this server made, and redeems for a key.
     let joined = koan_core::invite::redeem(
         &db.conn,
-        &crate::auth::server_keys().unwrap(),
+        &crate::auth::server_keys(&db.conn).unwrap(),
         invite.token.as_deref().unwrap(),
         "phone",
     )

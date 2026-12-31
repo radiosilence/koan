@@ -25,19 +25,20 @@ use koan_core::db::queries::auth as auth_queries;
 static KEYS: RwLock<Option<Arc<ServerKeys>>> = RwLock::new(None);
 
 /// Set at each start to the keys sessions are made with, so invite tokens are
-/// made and checked with the same ones on every path, whatever happens to the
-/// files on disk while the server runs.
+/// made and checked with the same ones on every path.
 pub(crate) fn set_server_keys(keys: Arc<ServerKeys>) {
     *KEYS.write() = Some(keys);
 }
 
 /// The keys `set_server_keys` was given; read from disk, once, where nothing
-/// set them, as in tests.
-pub(crate) fn server_keys() -> Result<Arc<ServerKeys>, koan_core::auth::AuthError> {
+/// set them, as in tests and in `koan mcp`, which starts no server.
+pub(crate) fn server_keys(
+    conn: &rusqlite::Connection,
+) -> Result<Arc<ServerKeys>, koan_core::auth::AuthError> {
     if let Some(keys) = KEYS.read().clone() {
         return Ok(keys);
     }
-    let keys = Arc::new(koan_core::auth::load_or_generate_keys()?);
+    let keys = Arc::new(koan_core::auth::open_keys(conn)?);
     Ok(KEYS.write().get_or_insert(keys).clone())
 }
 

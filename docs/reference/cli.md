@@ -255,7 +255,7 @@ koan auth set-role alice admin        # change role
 koan auth api-key create --username alice --name phone  # Subsonic API key, printed once
 koan auth api-key list [--username alice]               # keys with created / last used
 koan auth api-key revoke 3            # revoke a key by id
-koan auth regenerate-keys             # make new keys (invalidates all tokens and app passwords)
+koan auth regenerate-keys             # make new keys (deletes app passwords, turns off authenticator apps)
 koan auth reset                       # delete all keys, users, tokens
 ```
 

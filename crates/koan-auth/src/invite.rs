@@ -138,8 +138,8 @@ mod tests {
                     .unwrap()
                     .password_hash,
             ),
-            iat: now - 1200,
-            exp: now - 600,
+            iat: now - 600,
+            exp: now,
         };
         let expired = crate::token::mint(&keys, Token::Invite, &lapsed).unwrap();
         assert!(matches!(

@@ -40,7 +40,7 @@ impl Invited {
         username: &str,
         password: Option<&str>,
     ) -> Result<Self, Failed> {
-        let keys = crate::auth::server_keys().map_err(|e| Failed::broken(&e))?;
+        let keys = crate::auth::server_keys(conn).map_err(|e| Failed::broken(&e))?;
         let token = invite::mint_token(conn, &keys, id, invite::TOKEN_TTL_SECS)?;
         let qr_token = invite::mint_token(conn, &keys, id, invite::QR_TOKEN_TTL_SECS)?;
         let invite =

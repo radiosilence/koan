@@ -25,19 +25,25 @@ pub(crate) fn mint(
     kind: Token,
     claims: &impl Serialize,
 ) -> Result<String, jsonwebtoken::errors::Error> {
-    jsonwebtoken::encode(
-        &Header::new(ALGORITHM),
-        claims,
-        &EncodingKey::from_secret(&keys.token(kind))?,
-    )
+    let key = EncodingKey::from_secret(&keys.token(kind))?;
+    jsonwebtoken::encode(&Header::new(ALGORITHM), claims, &key)
 }
 
 /// The claims of a JWT of `kind` that this server made. `leeway` is the
-/// seconds past its `exp` it is still good for; `None` is for a kind that does
-/// not expire.
+/// seconds from its `exp` it is still good for, and with none it is refused
+/// from that second on (RFC 7519 §4.1.4); `None` is for a kind that does not
+/// expire.
 pub(crate) fn read<T: DeserializeOwned>(
     keys: &ServerKeys,
     kind: Token,
+    token: &str,
+    leeway: Option<u64>,
+) -> Result<T, jsonwebtoken::errors::Error> {
+    read_under(&keys.token(kind), token, leeway)
+}
+
+fn read_under<T: DeserializeOwned>(
+    key: &[u8],
     token: &str,
     leeway: Option<u64>,
 ) -> Result<T, jsonwebtoken::errors::Error> {
@@ -46,13 +52,15 @@ pub(crate) fn read<T: DeserializeOwned>(
         Some(leeway) => {
             validation.set_required_spec_claims(&["exp"]);
             validation.leeway = leeway;
+            // The library alone takes a token during the second it expires.
+            validation.reject_tokens_expiring_in_less_than = 1;
         }
         None => {
             validation.set_required_spec_claims::<&str>(&[]);
             validation.validate_exp = false;
         }
     }
-    let key = DecodingKey::from_secret(&keys.token(kind))?;
+    let key = DecodingKey::from_secret(key)?;
     Ok(jsonwebtoken::decode::<T>(token, &key, &validation)?.claims)
 }
 
@@ -269,7 +277,8 @@ mod tests {
         let der = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
         let private = pem::encode(&pem::Pem::new("PRIVATE KEY", der.as_ref()));
         std::fs::write(dir.path().join("ed25519.pem"), &private).unwrap();
-        let keys = crate::keys::load_or_generate(dir.path()).unwrap();
+        let conn = crate::schema::test_db();
+        let keys = crate::keys::open(dir.path(), &conn).unwrap();
 
         let signed = jsonwebtoken::encode(
             &Header::new(Algorithm::EdDSA),
@@ -289,6 +298,57 @@ mod tests {
             .unwrap();
             assert!(validate_access_token(&keys, &forged).is_err());
         }
+    }
+
+    /// RFC 7515 Appendix A.1.
+    #[test]
+    fn rfc_7515_hs256_example() {
+        let key = URL_SAFE_NO_PAD
+            .decode(
+                "AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75\
+                 aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow",
+            )
+            .unwrap();
+        let token = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.\
+                     eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFt\
+                     cGxlLmNvbS9pc19yb290Ijp0cnVlfQ.\
+                     dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        let read = |key: &[u8], token: &str, leeway| {
+            read_under::<serde_json::Value>(key, token, leeway).map_err(|e| e.into_kind())
+        };
+        assert_eq!(
+            read(&key, token, None).unwrap(),
+            serde_json::json!({
+                "iss": "joe",
+                "exp": 1300819380,
+                "http://example.com/is_root": true,
+            })
+        );
+        use jsonwebtoken::errors::ErrorKind;
+        assert_eq!(read(&key, token, Some(0)), Err(ErrorKind::ExpiredSignature));
+        let refused = Err(ErrorKind::InvalidSignature);
+        assert_eq!(read(&key[1..], token, None), refused);
+        assert_eq!(read(&key, &token.replace("dBjf", "dBjg"), None), refused);
+    }
+
+    #[test]
+    fn a_token_is_refused_from_the_second_it_expires() {
+        let key = [7; 32];
+        let now = crate::clock::unix_secs() as u64;
+        let expiring = |exp: u64| {
+            let claims = serde_json::json!({ "exp": exp });
+            let key = EncodingKey::from_secret(&key).unwrap();
+            jsonwebtoken::encode(&Header::new(ALGORITHM), &claims, &key).unwrap()
+        };
+        let good = |exp, leeway| {
+            read_under::<serde_json::Value>(&key, &expiring(exp), Some(leeway)).is_ok()
+        };
+        // Whatever the clock does between the two readings, it is `now` or
+        // after.
+        assert!(!good(now, 0));
+        assert!(good(now + 30, 0));
+        assert!(!good(now - 60, 60));
+        assert!(good(now - 30, 60));
     }
 
     /// Claims that would read as an access token's, made as another kind.

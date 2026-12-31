@@ -1680,7 +1680,7 @@ fn invite_token(
     db: &koan_core::db::connection::Database,
     user_id: i64,
 ) -> async_graphql::Result<String> {
-    let keys = crate::auth::server_keys()?;
+    let keys = crate::auth::server_keys(&db.conn)?;
     Ok(koan_core::invite::mint_token(
         &db.conn,
         &keys,

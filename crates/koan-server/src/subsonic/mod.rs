@@ -131,11 +131,9 @@ struct AppState {
     /// The `[subsonic]` shared secret; without one, only accounts sign in.
     password: Option<String>,
     users: Arc<PasswordVerifier>,
-    /// What app passwords are sealed under; `None` until the server has
-    /// keys, and then there are no app passwords.
-    app_key: Option<[u8; 32]>,
-    /// What authenticator app secrets are sealed under, likewise.
-    totp_key: Option<[u8; 32]>,
+    /// What app passwords and authenticator app secrets are sealed under;
+    /// `None` on a server that could not read its keys, which then has neither.
+    keys: Option<Arc<koan_core::auth::ServerKeys>>,
     /// Upstream Navidrome/Subsonic, used to build signed stream URLs for tracks
     /// with no local file. Resolved once at startup rather than per request,
     /// which would re-read two TOML files. Credentials rather than a
@@ -182,6 +180,14 @@ struct LibraryModified {
 impl AppState {
     fn server_url(&self) -> Option<String> {
         self.server_url.get()
+    }
+
+    fn app_key(&self) -> Option<[u8; 32]> {
+        self.keys.as_deref().map(koan_core::auth::app_password_key)
+    }
+
+    fn totp_key(&self) -> Option<[u8; 32]> {
+        self.keys.as_deref().map(koan_auth::second_factor::totp_key)
     }
 
     fn open_db(&self) -> Result<Handle<'_>, SubsonicError> {
@@ -630,9 +636,12 @@ fn subsonic_app(state: Arc<AppState>) -> axum::Router {
 /// Returns `None` unless `[subsonic]` is enabled. Without a shared secret only
 /// koan accounts sign in. `/rest/*` carries no JWT layer, so these credentials
 /// alone guard every byte of the library — the secret must never be the
-/// upstream `[remote]` password.
+/// upstream `[remote]` password. `keys` are the server's, unless it could not
+/// read them.
+#[allow(clippy::too_many_arguments)]
 pub fn subsonic_router(
     pool: Arc<Pool>,
+    keys: Option<Arc<koan_core::auth::ServerKeys>>,
     covers: Arc<crate::covers::Covers>,
     users: Arc<PasswordVerifier>,
     profile: crate::graphql::Profile,
@@ -666,14 +675,12 @@ pub fn subsonic_router(
         })
         .flatten();
 
-    let keys = koan_core::auth::load_keys().ok();
     let state = Arc::new(AppState {
         users,
         pool,
         username: cfg.subsonic.username.clone(),
         password,
-        app_key: keys.as_ref().map(koan_core::auth::app_password_key),
-        totp_key: keys.as_ref().map(koan_auth::second_factor::totp_key),
+        keys,
         upstream: koan_core::helpers::subsonic_auth(&cfg),
         http: reqwest::Client::builder()
             // A whole-request deadline would cut off long proxied streams.

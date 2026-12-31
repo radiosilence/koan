@@ -19,11 +19,14 @@ use crate::users::{UserRow, get_user_by_username};
 /// paging through a library is not a database write per request.
 const TOUCH_INTERVAL_SECS: i64 = 60;
 
+/// What the key app passwords are sealed under is derived for.
+pub(crate) const SEALING: &[u8] = b"subsonic app passwords v1";
+
 /// The key Subsonic app passwords are sealed under, derived from the server's
 /// secret. A copy of the database alone does not open them, and making new
-/// keys retires every app password along with every session.
+/// keys removes them all ([`crate::keys::regenerate`]).
 pub fn app_password_key(keys: &ServerKeys) -> [u8; 32] {
-    keys.sealing(b"subsonic app passwords v1")
+    keys.sealing(SEALING)
 }
 
 /// Seal an app password for `user_id`: a random nonce, then the ciphertext and
@@ -198,6 +201,20 @@ pub fn revoke_user_app_passwords(
         account_changed(user_id);
     }
     Ok(n)
+}
+
+/// Remove every account's app passwords, for a server making new keys in place
+/// of those they were sealed under. Returns how many went.
+pub fn forget_app_passwords(conn: &Connection) -> rusqlite::Result<usize> {
+    let users: Vec<i64> = conn
+        .prepare("SELECT DISTINCT user_id FROM app_passwords")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let removed = conn.execute("DELETE FROM app_passwords", [])?;
+    for user_id in users {
+        account_changed(user_id);
+    }
+    Ok(removed)
 }
 
 /// How a sign-in against `username`'s app passwords went.

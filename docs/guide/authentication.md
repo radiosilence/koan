@@ -262,7 +262,7 @@ Any app that implements TOTP (RFC 6238), such as 1Password, Google Authenticator
 
 ### Passkeys and security keys
 
-WebAuthn (W3C Level 2): a passkey kept by a phone, a computer or a password manager, or a hardware key such as a YubiKey. The authenticator chooses the key's algorithm from those the server lists: ML-DSA-65, ML-DSA-87 and ML-DSA-44 first, which are post-quantum, then ES256, EdDSA and RS256, which nearly every authenticator still uses. A key keeps the algorithm it was made with, so one registered before its authenticator learned ML-DSA is replaced by removing it and adding it again; until then the account is no stronger than the older key. Attestation is not asked for, since the account's owner chooses the authenticator. Browsers allow WebAuthn only on HTTPS and `localhost`, and scope a key to the server's host, so the server offers keys only when `server.url` is such an address, and they work only on pages served from it.
+WebAuthn (W3C Level 3): a passkey kept by a phone, a computer or a password manager, or a hardware key such as a YubiKey. The authenticator chooses the key's algorithm from those the server lists: ML-DSA-65, ML-DSA-87 and ML-DSA-44 first, which are post-quantum, then ES256, EdDSA and RS256, which nearly every authenticator still uses. A key keeps the algorithm it was made with, so one registered before its authenticator learned ML-DSA is replaced by removing it and adding it again; until then the account is no stronger than the older key. Attestation is not asked for, since the account's owner chooses the authenticator, and a key that comes with its maker's is refused. Browsers allow WebAuthn only on HTTPS and `localhost`, and scope a key to the server's host, so the server offers keys only when `server.url` is such an address, and they work only on pages served from it.
 
 A passkey signs in on its own. The sign-in page asks the browser for one as it loads, and the browser offers the account's passkeys among the username field's suggestions where it can, or behind **Sign in with a passkey**. That sign-in requires the authenticator to verify the person, by biometrics or PIN, so the passkey stands for both factors: the device, and whoever unlocked it. A key that cannot verify the person is the second step after the password instead. A key's signature counter that goes backwards, as a cloned key's would, is refused.
 
@@ -357,7 +357,7 @@ Servers up to 0.89.1 signed tokens with an Ed25519 key, and devices proved thems
 - **Invite links and QR codes made before stop working.** Send new ones.
 - **Devices are strangers to each other on the local network** until the server and both apps are updated, and the setting for [devices on the network](devices.md#what-another-device-may-do) then decides what they may do. They still control each other through the server. Update the server first: an app gives itself a new key the first time it starts, and a server from before does not take it.
 
-Going back to an older version works while `ed25519.pem` is there, and MCP clients are connected once more. A passkey made with ML-DSA cannot sign in on a version that does not know it. A server first set up on a newer version has no such file, and an older one makes it: app passwords and authenticator apps do not work there, and do again on the newer version.
+Going back to an older version works while `ed25519.pem` is there, and MCP clients are connected once more. A passkey made with ML-DSA cannot sign in on a version that does not know it. A server first set up on a newer version, or given new keys on one, has no such file, and an older one makes it: app passwords and authenticator apps do not work there, and do again on the newer version.
 
 ## GraphQL
 
@@ -412,13 +412,37 @@ With the `op` CLI installed, creating a user or resetting a password at a termin
 
 The server's secrets are made when it first starts, or by `koan auth setup`:
 ```
-~/.config/koan/auth/server.key   # two secrets, one a line (0600 perms)
+~/.config/koan/auth/server.key   # two secrets and a checksum (0600 perms)
 ~/.config/koan/auth/.gitignore   # wildcard * — prevents commits
 ```
 
-Whoever has the file can sign in as anyone. Tokens are made and checked with keys derived from the first secret, and the app passwords and authenticator app secrets in the database are sealed under keys derived from the second. Back it up with the database: without it, every app password and authenticator app has to be set up again. A server that finds the file damaged says so and does not start, rather than making another in its place.
+Whoever has the file can sign in as anyone. Tokens are made and checked with keys derived from the first secret, and the app passwords and authenticator app secrets in the database are sealed under keys derived from the second.
 
-A server set up on 0.89.1 or earlier has `ed25519.pem` there too. Its app passwords and authenticator app secrets were sealed under that file, so the server copies it into `server.key` as the second secret the first time it starts on a newer version. After that it is read only by an older version, and can be deleted once there is no going back to one.
+**Back it up with the database, and never delete it.** It may be the only copy of what the app passwords and authenticator apps were sealed under. A server with sign-in on does not start, and says why, when:
+
+| What it says | What to do |
+|---|---|
+| `server.key` is damaged | Restore it from a backup. |
+| `server.key` is missing, and the database holds app passwords or authenticator apps | Restore it from the backup the database came from. When nothing is sealed, the server makes new keys and carries on. |
+| `server.key` is not the one this database was sealed under | Put back the one that was. The two were restored from different backups, or one was copied from another server. |
+
+Without a backup, [make new keys](#a-server-key-that-is-lost-or-in-other-hands): the accounts stay, and the app passwords and authenticator apps are set up again.
+
+### What is in it
+
+Three lines of text, each ended by a line feed, with nothing before, between or after them:
+
+```
+tokens <64 hex digits: 32 random bytes>
+sealing <64 hex digits: 32 random bytes; more on a server set up on 0.89.1 or earlier, whose secret is every byte of its ed25519.pem>
+sha256 <64 hex digits: the SHA-256 of the two lines above, line feeds included>
+```
+
+The hex is lowercase. The checksum finds accidental damage; it does not stop someone who can write the file. The database keeps a check on the second secret, in the one row of `koan_auth_sealing`: 32 bytes of HKDF-SHA256 (RFC 5869) with the secret as the input key, `koan` as the salt and `sealing key check v1` as the info, in lowercase hex. It does not reveal the secret, and a backup tool can work it out to see that a key and a database belong together. A database has no such row until a server of this version has started on it, or while new keys are being made.
+
+### Coming from 0.89.1 or earlier
+
+Such a server has `ed25519.pem` in the same directory. Its app passwords and authenticator app secrets were sealed under that file, so the server copies it into `server.key` as the second secret the first time it starts on a newer version. After that it serves an older version, or to make `server.key` again if that is lost, and it can be deleted once there is no going back and `server.key` is in a backup.
 
 ## Recovery / lockout
 
@@ -443,18 +467,27 @@ kubectl -n koan exec deploy/koan -- env KOAN_PASSWORD='…' koan auth reset-pass
 
 An admin who has also lost their [two-step sign-in](#two-step-sign-in) adds `--remove-second-factor`, which turns it off so the new password alone signs in.
 
-**Make new keys**, if someone else may have had the server's:
+### A server key that is lost, or in other hands
+
 ```bash
 koan auth regenerate-keys
-# Replaces server.key, and removes ed25519.pem where there is one. Restart the
-# server afterwards. All existing access tokens and invites are invalidated,
-# and MCP clients have to be connected again. App passwords stop working and
-# are made again. Authenticator apps are turned off and named: those accounts
-# set one up again. Passwords, API keys, passkeys and security keys are
-# unaffected.
 ```
 
-**Disable auth entirely:**
+This replaces `server.key` and removes `ed25519.pem` where there is one, naming it if it cannot. A running server has the new keys from its next request. If it is interrupted, run it again; until then the server starts on the keys it had, if they were sound, or on the new ones.
+
+- **Deleted:** every app password.
+- **Turned off:** every authenticator app. The command names the accounts; one with no passkey or security key besides is signed out, and signs in with its password alone until it sets up two-step sign-in again.
+- **Refused:** invites already sent, and MCP clients, which are connected again.
+- **Unaffected:** passwords, passkeys, security keys, API keys and other sessions. Someone who had the key may have signed in with it, so look over each account's sessions and API keys, and reset passwords where in doubt.
+
+A container whose server does not start has nothing to run the command in, so give it one of its own on the same volume (on Kubernetes, a pod that mounts the state volume):
+
+```bash
+docker compose run --rm --entrypoint koan koan auth regenerate-keys
+```
+
+### Turning sign-in off
+
 ```toml
 # config.toml
 [graphql]
@@ -467,7 +500,8 @@ auth_enabled = false
 > the network still gets in. Only disable auth on a host you control, bound to `127.0.0.1`, and never
 > with the port forwarded.
 
-**Start fresh:**
+### Starting again
+
 ```bash
 koan auth reset
 # Deletes all keys, users, and tokens. Prompts for confirmation.
