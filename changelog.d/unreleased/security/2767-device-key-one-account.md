@@ -1,0 +1,1 @@
+- **A server keeps a device's public key for one account only.** Another account that registers the same key is refused, so it cannot have your device listed as its own. A device that moves to another account makes itself a new key.

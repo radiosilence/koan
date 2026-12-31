@@ -1,0 +1,1 @@
+- **A long queue no longer drops the connection to the server.** Over HTTPS, a large message being sent while another arrived could be taken for a lost connection. The app then linked again and could lose what it was sending.
