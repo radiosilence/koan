@@ -1,0 +1,1 @@
+- **A web UI page left open while the server restarts keeps its menu.** With its session due for renewal at that moment, the page reloaded into the proxy's error and stayed there. It now says that the server could not be reached, and goes on once it is back.

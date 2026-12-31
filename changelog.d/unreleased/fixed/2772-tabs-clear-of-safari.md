@@ -1,0 +1,1 @@
+- **Pressing a tab of the web UI twice on an iPhone no longer reaches Safari's buttons.** Safari's bar shrinks as a page is scrolled and grows back as another opens. The tabs followed it down, so a second press in the same place reloaded the page or opened the tab overview. They now stay above the bar at its full height.

@@ -1,0 +1,1 @@
+- **The web UI opens from a Home Screen icon as one app.** On an iPhone, every page but the one the icon was made from had Safari's bars around it. An icon already there picks this up when it is next opened.
