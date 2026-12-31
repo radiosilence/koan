@@ -41,5 +41,6 @@ pub fn model(cx: &mut App) -> Entity<Dsp> {
 /// Answers Playback → EQ…. Call once the engine and the mirror are
 /// installed.
 pub fn init(cx: &mut App) {
-    cx.on_action(|_: &ShowEq, cx| crate::settings::open_eq(None, cx));
+    // Once GPUI has handed back the window in front, which may be Settings.
+    cx.on_action(|_: &ShowEq, cx| cx.defer(|cx| crate::settings::open_eq(None, cx)));
 }

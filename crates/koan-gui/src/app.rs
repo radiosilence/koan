@@ -46,6 +46,11 @@ pub fn install(engine: &Arc<KoanEngine>, cx: &mut App) {
     crate::platform::update::follow_network(cx);
     settings::install(engine.clone(), cx);
     crate::dsp::init(cx);
+    // Global handlers run while GPUI holds the window in front. Where that is
+    // the window asked for, it cannot be reached until it is handed back, and
+    // would be taken for closed and opened a second time.
+    cx.on_action(|_: &crate::platform::actions::Settings, cx| cx.defer(settings::open));
+    cx.on_action(|_: &crate::platform::actions::SetUp, cx| cx.defer(crate::setup::open));
     // Reads the mirror set up above.
     crate::library::activity::init(cx);
     // Invites and pairing links opened from outside: Settings answers them.
@@ -125,8 +130,6 @@ pub fn start(
     crate::library::bind_keys(cx);
     install(&engine, cx);
     settings::resume(cx);
-    cx.on_action(|_: &crate::platform::actions::Settings, cx| settings::open(cx));
-    cx.on_action(|_: &crate::platform::actions::SetUp, cx| crate::setup::open(cx));
     let queue = cx.global::<Mirror>().queue.clone();
 
     let (shown, showing) = futures::channel::oneshot::channel::<()>();

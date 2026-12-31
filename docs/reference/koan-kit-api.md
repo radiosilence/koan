@@ -11144,6 +11144,16 @@ pub struct MenuBar { /* private fields */ }
   bound first, as the menu bar takes each item's key from the keymap
   as it is set.
 
+#### `answer_close`
+
+*function* · Answers `A`, an app's own close command, by closing the window in front
+as its close button would, so its `on_window_should_close` is asked first.
+`MenuBar` does it for `CloseWindow`. macOS only.
+
+```rust
+pub fn answer_close<A: gpui::Action>(cx: &mut App)
+```
+
 ## `koan_kit::theme`
 
 The kōan theme for GPUI: tokens, Geist Mono, the icon set, the record

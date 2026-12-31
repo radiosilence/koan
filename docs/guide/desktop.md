@@ -64,6 +64,12 @@ The menu bar icon is the ensō, filled as far round as the track has played, wit
 
 The same shortcuts on both, with `Ctrl` for `⌘` on Linux. Linux has no global menu bar, so the menus a Mac shows along the top of the screen open from the ⋯ button at the left of the toolbar instead, each item with its keys. See [Keybindings](../reference/keybindings.md#desktop-app), or press `?` in the app.
 
+## Closing the window
+
+On a Mac `⌘W` closes the window in front, as its close button does. Closing the last window quits kōan and stops the music, and the next launch brings the queue back where it was. With Settings → General → Keep running in the menu bar on, the music plays on instead: kōan leaves the Dock, and Open kōan in its menu bar item, or opening kōan again from the Dock or Finder, brings the window back.
+
+Closing the main window while another, such as Settings, is still open never quits. Window ▸ Open kōan brings it back.
+
 ## Configuration and the log
 
 If the library cannot be opened (a database a newer kōan has upgraded, or another desktop app already running on the same configuration), the app says so in a window, with what to do about it, in the words every front end uses, and quits when it is closed.

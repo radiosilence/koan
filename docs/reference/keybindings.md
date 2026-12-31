@@ -406,6 +406,13 @@ Single keys never fire while a text field has focus, so typing an `f` into the s
 | `⌘X` `⌘C` `⌘V` `⌫` `⌘A` | Queue editing, or the ordinary thing while typing |
 | `⇧⌘R` | Rescan local folders |
 | `⌘/` | Keyboard shortcuts |
+| `⌘,` | Settings |
+| `⌘Q` | Quit |
+| `⌘W` | Close the window in front (Mac only) |
+| `⌘M` | Minimise the window in front (Mac only) |
+| `⌘H` / `⌥⌘H` | Hide kōan / hide the other apps (Mac only) |
+
+The last five work in every kōan window, Settings and About included; the others are the main window's. `⌘W` does what the window's close button does, so closing the main window [quits kōan or leaves it running](../guide/desktop.md#closing-the-window), as Settings has it.
 
 Keys the TUI spends on its own panels — the visualizer, the help overlay — have no counterpart: there is no visualizer here.
 
