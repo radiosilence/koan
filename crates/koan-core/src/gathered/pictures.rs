@@ -4,14 +4,30 @@
 //! The database knows what is kept, how large it is and when it was last seen.
 //! Past the limit, what was seen longest ago goes. The bytes are in a `Store`:
 //! a folder, or what a server puts in its place.
+//!
+//! They are kept smaller than their sites send them (`shrink`). Whoever looks at
+//! one first is not made to wait for that, and has it as it came.
 
 mod ahead;
+#[cfg(not(any(target_os = "ios", target_os = "tvos", target_os = "android")))]
+mod shrink;
+/// A phone or a television has them small from its server, or keeps them as they
+/// came.
+#[cfg(any(target_os = "ios", target_os = "tvos", target_os = "android"))]
+mod shrink {
+    pub(super) fn may(_: &[u8]) -> bool {
+        false
+    }
+    pub(super) fn shrink(_: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+}
 
 use std::collections::{HashMap, HashSet};
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -229,7 +245,8 @@ fn picture_in(
         .clone();
     // Not keeping one costs a fetch the next time, and nothing now.
     if missing && let Ok(Some(bytes)) = &outcome {
-        if store.quick() {
+        let quick = store.quick();
+        if quick {
             if let Err(e) = keep(
                 pool,
                 &**store,
@@ -240,13 +257,15 @@ fn picture_in(
             ) {
                 log::warn!("keeping a picture: {e}");
             }
-        } else {
+        }
+        if !quick || shrink::may(bytes) {
             keep_later(Later {
                 database: pool.path().to_owned(),
                 store: store.clone(),
                 limit,
                 key: key.clone(),
                 bytes: bytes.clone(),
+                kept: quick,
             });
         }
     }
@@ -257,21 +276,27 @@ fn picture_in(
     outcome
 }
 
-/// One to write to a store that is slow, which nobody waits for.
+/// One to make small and write, which nobody waits for.
 struct Later {
     database: PathBuf,
     store: Arc<dyn Store>,
     limit: u64,
     key: String,
     bytes: Vec<u8>,
+    /// As it came, it is there already.
+    kept: bool,
 }
 
-/// The most that wait to be written. Past it they are not kept this time.
-const MOST_LATER: usize = 16;
+/// The most bytes that wait to be written. What would go past it is not kept
+/// this time, or stays as it came.
+const MOST_LATER: usize = 64 << 20;
+
+/// The size of each one waiting, by its key.
+static WAITING: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(Mutex::default);
 
 fn keep_later(later: Later) {
-    static WRITER: LazyLock<Option<SyncSender<Later>>> = LazyLock::new(|| {
-        let (tx, rx) = sync_channel::<Later>(MOST_LATER);
+    static WRITER: LazyLock<Option<Sender<Later>>> = LazyLock::new(|| {
+        let (tx, rx) = channel::<Later>();
         std::thread::Builder::new()
             .name("koan-keep".into())
             .spawn(move || {
@@ -279,30 +304,54 @@ fn keep_later(later: Later) {
                 for later in rx {
                     let pool = match pool.take().filter(|p| p.path() == later.database) {
                         Some(open) => pool.insert(open),
-                        None => pool.insert(Pool::new(later.database)),
+                        None => pool.insert(Pool::new(later.database.clone())),
                     };
-                    let store = &*later.store;
-                    if let Err(e) = keep(
-                        pool,
-                        store,
-                        later.limit,
-                        &later.key,
-                        crate::clock::unix_secs(),
-                        &later.bytes,
-                    ) {
+                    if let Err(e) = keep_small(pool, &later) {
                         log::warn!("keeping a picture: {e}");
                     }
+                    waiting().remove(&later.key);
                 }
             })
             .inspect_err(|e| log::warn!("could not start keeping pictures: {e}"))
             .ok()
             .map(|_| tx)
     });
-    if let Some(writer) = &*WRITER
-        && writer.try_send(later).is_err()
+    let Some(writer) = &*WRITER else { return };
     {
-        log::debug!("too many pictures to keep at once");
+        let mut waiting = waiting();
+        if waiting.contains_key(&later.key) {
+            return;
+        }
+        if waiting.values().sum::<usize>() + later.bytes.len() > MOST_LATER {
+            log::debug!("too many pictures to keep at once");
+            return;
+        }
+        waiting.insert(later.key.clone(), later.bytes.len());
     }
+    // The writer never ends.
+    let _ = writer.send(later);
+}
+
+fn waiting() -> MutexGuard<'static, HashMap<String, usize>> {
+    WAITING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn keep_small(pool: &Pool, later: &Later) -> Result<(), KeepError> {
+    let small = shrink::shrink(&later.bytes);
+    match &small {
+        // Whoever asks from now on has the small one.
+        Some(small) => later.store.hold(&later.key, small),
+        None if later.kept => return Ok(()),
+        None => {}
+    }
+    keep(
+        pool,
+        &*later.store,
+        later.limit,
+        &later.key,
+        crate::clock::unix_secs(),
+        small.as_ref().unwrap_or(&later.bytes),
+    )
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -454,8 +503,8 @@ fn is_key(name: &str) -> bool {
     name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Keep the picture at `url` as one nobody has seen, and wait until it is
-/// written. False where there is no picture there; the outer error is the
+/// Keep the picture at `url` as one nobody has seen, made small, and wait until
+/// it is written. False where there is no picture there; the outer error is the
 /// store's or the database's.
 fn keep_ahead(
     pool: &Pool,
@@ -473,6 +522,7 @@ fn keep_ahead(
         Ok(None) => return Ok(Ok(false)),
         Err(e) => return Ok(Err(e)),
     };
+    let bytes = shrink::shrink(&bytes).unwrap_or(bytes);
     keep(pool, store, limit, &key, 0, &bytes)?;
     Ok(Ok(true))
 }
@@ -710,6 +760,54 @@ mod tests {
         open.send(()).unwrap();
         let wait = std::time::Duration::from_secs(20);
         assert_eq!(writes.recv_timeout(wait).unwrap(), key(&url));
+    }
+
+    /// Whoever looks first has it as it came, and it is kept small.
+    #[test]
+    fn a_photograph_is_shown_as_it_came_and_kept_small() {
+        struct Watched(Folder, std::sync::mpsc::Sender<usize>, bool);
+        impl Store for Watched {
+            fn quick(&self) -> bool {
+                self.2
+            }
+            fn read(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
+                self.0.read(key)
+            }
+            fn write(&self, key: &str, bytes: &[u8]) -> io::Result<()> {
+                self.0.write(key, bytes)?;
+                self.1.send(bytes.len()).unwrap();
+                Ok(())
+            }
+            fn remove(&self, key: &str) -> io::Result<()> {
+                self.0.remove(key)
+            }
+            fn list(&self) -> io::Result<Vec<String>> {
+                self.0.list()
+            }
+        }
+        let came = shrink::tests::photograph();
+        for quick in [false, true] {
+            let kept = Kept::new();
+            let (written, writes) = std::sync::mpsc::channel();
+            let folder = Folder(kept.dir.path().join("pictures"));
+            let store: Arc<dyn Store> = Arc::new(Watched(folder, written, quick));
+            let url = kept.url("a");
+            let shown = picture_in(&kept.pool, &store, 1 << 20, &url, || Ok(Some(came.clone())));
+            assert_eq!(shown, Ok(Some(came.clone())));
+            let wait = std::time::Duration::from_secs(20);
+            if quick {
+                assert_eq!(writes.recv_timeout(wait).unwrap(), came.len());
+            }
+            let small = writes.recv_timeout(wait).unwrap();
+            assert!(small < came.len());
+            // Until the writer is done with it.
+            while waiting().contains_key(&key(&url)) {
+                std::thread::yield_now();
+            }
+            let again = picture_in(&kept.pool, &store, 1 << 20, &url, || Err(down()));
+            assert_eq!(again.unwrap().unwrap().len(), small);
+            assert_eq!(total(&kept.pool).unwrap(), (1, small as u64));
+        }
     }
 
     /// What may have been written in part stays counted, and goes first.
