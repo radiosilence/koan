@@ -393,7 +393,7 @@ pub(crate) mod tests {
         assert_eq!(tcp.read(&mut [0; 16]).unwrap(), 0);
     }
 
-    /// A timeout on each read would let this go on for as long as it liked.
+    /// Something arrives well within any timeout there could be on a read.
     #[test]
     fn an_answer_that_only_trickles_is_given_up() {
         let (addr, taken) = silent();
