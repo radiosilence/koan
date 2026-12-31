@@ -25,7 +25,7 @@ const MOST_PIXELS: u64 = 25_000_000;
 const MOST_BYTES: u64 = 100_000_000;
 /// The same where some of it shows through, which takes libwebp some 24 bytes to
 /// the pixel to encode.
-const MOST_PIXELS_THROUGH: u64 = 8_000_000;
+const MOST_PIXELS_THROUGH: u64 = 6_000_000;
 /// The most memory a PNG may take for all but its pixels. What it says of its
 /// colours is compressed, and could come to anything.
 const MOST_ASIDE: u64 = 8 << 20;
@@ -270,6 +270,8 @@ impl Picture {
         let mut config = webp::WebPConfig::new().ok()?;
         let large = self.0.width.max(self.0.height) > i32::try_from(LARGE).ok()?;
         config.quality = if large { QUALITY_LARGE } else { QUALITY };
+        // Without it what is noise all over takes twice the memory.
+        config.low_memory = 1;
         // SAFETY: the writer outlives the call that writes to it, and its memory
         // is copied before it is cleared.
         unsafe {
@@ -537,8 +539,8 @@ pub(super) mod tests {
         assert!(!refused(ExtendedColorType::Rgb16, 4000, 4000));
         assert!(refused(ExtendedColorType::Rgb16, 5000, 4000));
         for through in [ExtendedColorType::Rgba8, ExtendedColorType::Rgba16] {
-            assert!(!refused(through, 4000, 2000));
-            assert!(refused(through, 4000, 2001));
+            assert!(!refused(through, 3000, 2000));
+            assert!(refused(through, 3000, 2001));
         }
     }
 
