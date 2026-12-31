@@ -1047,7 +1047,8 @@ impl FieldState {
 
     /// A press: one click places the caret (Shift extends to it), two
     /// select the word, three the line; a drag from there extends by the
-    /// same unit.
+    /// same unit. Where the platform selects text by itself, a press only
+    /// starts the editing.
     pub(super) fn mouse_down(
         &mut self,
         event: &MouseDownEvent,
@@ -1055,6 +1056,18 @@ impl FieldState {
         cx: &mut Context<Self>,
     ) {
         if event.button != MouseButton::Left {
+            return;
+        }
+        // iOS's text interaction has the taps on a field being edited: it
+        // moves the caret, selects and shows the edit menu, which it puts away
+        // when told that the selection moved some other way. A read-only field
+        // takes no input, so the interaction is never over it. A keyboard that
+        // was swiped away leaves the focus here, and comes back when asked for.
+        if window.platform_draws_text_selection()
+            && !self.read_only
+            && self.focus.is_focused(window)
+        {
+            window.request_virtual_keyboard();
             return;
         }
         window.focus(&self.focus, cx);

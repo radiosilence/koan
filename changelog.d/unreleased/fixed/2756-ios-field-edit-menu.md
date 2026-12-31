@@ -1,0 +1,1 @@
+- **Cut, copy and paste stay on screen in the iOS app's text fields.** A tap in a field being edited opened the menu and closed it again at once. A tap also brings the keyboard back after it is swiped away, where the field used to stay without one until another was tapped.
