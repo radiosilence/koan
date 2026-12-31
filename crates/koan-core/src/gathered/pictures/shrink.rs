@@ -20,9 +20,9 @@ const LONGEST: u32 = 3840;
 const LARGE: u32 = 2048;
 const QUALITY: f32 = 85.0;
 const QUALITY_LARGE: f32 = 80.0;
-/// The most pixels that are decoded, at up to nine bytes each. A larger picture
-/// is kept as it came.
-const MOST_PIXELS: u64 = 40_000_000;
+/// The most pixels that are decoded, at up to a dozen bytes each. A larger
+/// picture is kept as it came.
+const MOST_PIXELS: u64 = 25_000_000;
 
 /// Whether `shrink` could make this one smaller, by its kind alone.
 pub(super) fn may(bytes: &[u8]) -> bool {
