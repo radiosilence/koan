@@ -1,0 +1,1 @@
+- **The issue for a failing main names the jobs that found no runner.** GitHub marks such a job as cancelled, and the list held only jobs that failed or timed out, so it left out the cause. Each job now has its result beside it, and Renovate can keep the shared workflow up to date.
