@@ -201,6 +201,9 @@ pub struct Registry {
     /// database can wait behind a scan.
     saving_activities: Mutex<()>,
     grants: Mutex<Vec<Grant>>,
+    /// Held to change both `grants` and `link_grants`, so that a share being
+    /// made is not taken for one the database has dropped.
+    saving_grants: Mutex<()>,
     /// Which devices have another's playing bars on screen. Held in memory
     /// only, and forgotten with the watcher's link.
     level_watches: Mutex<Vec<LevelWatch>>,

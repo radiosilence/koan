@@ -130,13 +130,21 @@ pub fn set_password(
     password: Option<&str>,
 ) -> Result<String, AccountError> {
     account(conn, username)?;
+    let (password, hash) = new_password(password)?;
+    users::update_password_hash(conn, username, &hash).map_err(other)?;
+    Ok(password)
+}
+
+/// A password to give an account, `password` or a generated one when `None`,
+/// and its hash, for [`users::update_password_hash`].
+pub fn new_password(password: Option<&str>) -> Result<(String, String), AccountError> {
     let password = match password {
         Some(p) => valid_password(p)?.to_owned(),
         None => crate::secret::generate_password().map_err(other)?,
     };
-    users::update_password(conn, username, &password)
+    let hash = crate::password::hash_password(&password)
         .map_err(|e| AccountError::Other(e.to_string().into()))?;
-    Ok(password)
+    Ok((password, hash))
 }
 
 /// Change an account's role, refusing to demote the last admin.

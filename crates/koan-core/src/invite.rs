@@ -308,11 +308,11 @@ pub fn create_account(
     })
 }
 
-/// Delete an account, with the devices its API keys signed in, refusing to
-/// delete the last admin.
+/// Delete an account, with all that is kept of its devices, refusing to delete
+/// the last admin.
 pub fn delete_account(conn: &Connection, username: &str) -> Result<(), AccountError> {
     let user = account(conn, username)?;
-    api_keys::signing_out(conn, user.id, None, None, || {
+    users::deleting(conn, &user, || {
         koan_auth::accounts::delete_account(conn, username)
     })
 }
@@ -337,9 +337,12 @@ pub fn set_password_from(
     staying: Option<&str>,
 ) -> Result<String, AccountError> {
     let user = account(conn, username)?;
+    // Hashed before the transaction, which keeps every other writer waiting.
+    let (password, hash) = koan_auth::accounts::new_password(password)?;
     api_keys::signing_out(conn, user.id, None, staying, || {
-        koan_auth::accounts::set_password(conn, username, password)
-    })
+        koan_auth::users::update_password_hash(conn, username, &hash)
+    })?;
+    Ok(password)
 }
 
 /// Make the first admin of a server that has no accounts, with the password

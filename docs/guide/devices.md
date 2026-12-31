@@ -113,7 +113,13 @@ shares the key of the app on the same computer. If that account's devices list
 it, asleep, **Forget** it there (in the Control menu on the Mac or the device
 picker on iOS). Otherwise, with kōan updated on the device, sign it in to that
 account once more by password, invite or pairing, and sign it out again. Left
-alone, the server forgets it 30 days after it last connected.
+alone, the server forgets it 30 days after it last connected, unless it is an
+Apple TV [set up to be woken](apple-tv.md#playing-to-it-while-it-sleeps), which
+is kept however long it is away.
+
+A share lasts while the device is signed in to the account that made it. Signing
+out, or revoking the device's API key, ends it, so share the device again once it
+is signed back in. Deleting either account ends it too.
 
 Your own devices are not limited by any of this. On the network, two devices
 signed in to the same kōan server with an API key (an invite, pairing, or a
@@ -136,9 +142,10 @@ the device was given when it signed in, if the server can be reached; a key you
 typed in yourself is left for you to revoke. Changing the account's
 password revokes every key but the new one of the device it was changed on, and
 so does turning on two-step sign-in, for every device. A device with no key left
-is forgotten by the server as **Forget** would, so an Apple TV is
-[paired](#waking-a-device) again once it is signed back in. **Forget** revokes no key: it takes a device off the
-list, and leaves its key standing. Your other devices learn of it from the
+is forgotten by the server as **Forget** would. An Apple TV can then no longer be
+[switched on](#waking-a-device) from your other devices until somebody signs it
+back in and sets it up again, with the code it shows on its screen. **Forget**
+revokes no key: it takes a device off the list, and leaves its key standing. Your other devices learn of it from the
 server. One that is connected to the server hangs up on the device at once, and
 one that is not goes on recognising it until it next connects, or for thirty
 days, after which it trusts no list it was sent before.

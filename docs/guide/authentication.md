@@ -297,8 +297,10 @@ the playback set for it (play, the queue, the output, the preset, the volume,
 hand-off) as the other account's request, never with the owner's powers, so
 nothing of the owner's library, settings, favourites, playlists or history is
 reachable. Any signed-in account sees the server's usernames when sharing.
-Deleting either account leaves the grant unused; stopping the share removes
-it.
+Stopping the share removes the grant, and so does revoking the device's last API
+key in the owner's account. Deleting an account removes every grant it made or was
+made, with all else the server keeps of its devices, so a later account of the same
+name has none of it.
 
 ## Token lifecycle
 
@@ -473,7 +475,7 @@ It asks for the new password, or offers to generate one and prints it once. With
 kubectl -n koan exec deploy/koan -- env KOAN_PASSWORD='…' koan auth reset-password admin
 ```
 
-`koan auth list-users`, run the same way, shows the usernames and roles when the admin's name is forgotten too. A reset signs the account out everywhere: it ends its sessions and revokes its API keys and app passwords, so its apps and scripts need signing in again.
+`koan auth list-users`, run the same way, shows the usernames and roles when the admin's name is forgotten too. A reset signs the account out everywhere: it ends its sessions and revokes its API keys and app passwords, so its apps and scripts need signing in again. Its devices are no longer shared with other accounts, and an Apple TV of its that was [set up to be woken](apple-tv.md#playing-to-it-while-it-sleeps) has to be set up again by somebody at the TV, with the code it shows.
 
 An admin who has also lost their [two-step sign-in](#two-step-sign-in) adds `--remove-second-factor`, which turns it off so the new password alone signs in.
 

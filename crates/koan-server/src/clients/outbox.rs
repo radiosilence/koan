@@ -217,8 +217,13 @@ pub fn save_address(device: &str, username: &str, addr: std::net::IpAddr) {
     });
 }
 
+/// Every share kept, or `None` when they cannot be read.
+pub fn grants() -> Option<Vec<super::Grant>> {
+    with("read shared devices", link::grants)
+}
+
 pub fn load_grants() -> Vec<super::Grant> {
-    with("read shared devices", link::grants).unwrap_or_default()
+    grants().unwrap_or_default()
 }
 
 pub fn save_grant(g: &super::Grant) {

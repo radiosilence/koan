@@ -74,7 +74,7 @@ pub fn sign_out_then() -> Result<impl FnOnce() + Send + 'static, crate::config::
         cfg.remote.forget_owed = true;
     })
     .inspect_err(|_| crate::remote::sync::restore_left(left))?;
-    give_up_key(&cfg);
+    give_up_key(&cfg, true);
     let forgetting = Forgetting::start();
     crate::playlists::forget_unsent_order();
     let hook = ON_LEAVE.read().clone();
@@ -238,14 +238,14 @@ static GIVING_UP: parking_lot::Mutex<Vec<std::thread::JoinHandle<()>>> =
     parking_lot::Mutex::new(Vec::new());
 
 /// Revoke the API key this device was given for the account `left` signs in
-/// to, which it has just left, and have the server forget the device there.
-/// Either left standing would keep the device that account's own, which could
-/// then not have it shared with it.
+/// to, which it has just left, and if it is `leaving` for good, have the server
+/// forget the device there. Either left standing would keep the device that
+/// account's own, which could then not have it shared with it.
 ///
 /// On a thread of its own, and tried once: leaving does not wait for a server
 /// out of reach, whose key then stands until it is revoked by hand. Never a key
 /// a person put in the files or the environment (`RemoteConfig::issued_key`).
-fn give_up_key(left: &Config) {
+fn give_up_key(left: &Config, leaving: bool) {
     let key = &left.remote.api_key;
     if key.is_empty() || *key != left.remote.issued_key {
         return;
@@ -256,11 +256,11 @@ fn give_up_key(left: &Config) {
     }
     let credential = Credential::ApiKey(key.clone());
     let auth = SubsonicAuth::with(&left.remote.url, &left.remote.username, credential);
-    let this = crate::remote::link::LinkIdentity::current().device_id;
+    let this = leaving.then(|| crate::remote::link::LinkIdentity::current().device_id);
     let revoking = std::thread::Builder::new()
         .name("koan-key-revoke".into())
         .spawn(move || {
-            if let Err(e) = SubsonicClient::from_auth(auth).koan_revoke_own_key(Some(&this)) {
+            if let Err(e) = SubsonicClient::from_auth(auth).koan_revoke_own_key(this.as_deref()) {
                 log::warn!("could not revoke the API key of the account left: {e}");
             }
         });
@@ -487,7 +487,16 @@ fn remember_remote(
     } else {
         retire_push(&before);
         leave(&before, Some((url, username)), keep)?;
-        give_up_key(&before);
+        // The same username at another address may be the same account at
+        // another address of its server. Nothing here says so for certain: a
+        // server need not publish an address, and asking with either key would
+        // show it to a server that may not be its own. Forgotten there, the
+        // device would lose its record and an Apple TV its pairing, so it is
+        // not said to be leaving. The cost is on moving to a different server
+        // under the same name: the last one keeps the device as that account's,
+        // unable to be shared with it, for up to thirty days.
+        let same_name = before.remote.username.eq_ignore_ascii_case(username);
+        give_up_key(&before, !same_name);
     }
     // Whatever account was here before, its devices are not this one's, and
     // the link it had open closes, to open again as this one.
@@ -1205,6 +1214,16 @@ mod refusal_tests {
         assert!(!stands("second"), "signed in as another");
         sign_out().unwrap();
         assert!(stands("typed"), "typed in");
+
+        // The same name at another address: the account may be the same one.
+        keys.lock().unwrap().remove(&left);
+        sign_in();
+        set_remote_api_key(&format!("{url}/koan"), "Mate", "typed").unwrap();
+        assert!(!stands("second"), "signed in at another address");
+        assert!(!stands(&left), "it may be staying");
+        set_remote_credentials(&url, "mate", "hunter22", None).unwrap();
+        set_remote_api_key(&url, "other", "typed").unwrap();
+        assert!(!stands("second") && stands(&left), "signed in as another");
 
         sign_in();
         Config::persist(|c| c.remote.api_key = "typed".into()).unwrap();

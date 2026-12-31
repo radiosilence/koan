@@ -535,11 +535,15 @@ impl Registry {
                  more, and out again."
             ));
         }
+        // One left by an account the device has since been signed out of, by
+        // another process, is not in the way.
+        self.drop_unkept_grants();
         let grant = Grant {
             device: device.to_string(),
             owner: owner.to_string(),
             grantee: grantee.to_string(),
         };
+        let saving = self.saving_grants.lock();
         {
             let mut grants = self.grants.lock();
             let taken = |g: &Grant| g.grantee == grantee && g.device == device && g.owner != owner;
@@ -559,6 +563,7 @@ impl Registry {
         } else {
             outbox::drop_grant(&grant);
         }
+        drop(saving);
         log::info!(
             "share: {owner}'s {device} {} {grantee}",
             if allow {
@@ -570,6 +575,30 @@ impl Registry {
         self.send_shares(owner, device, None);
         self.announce_to(grantee);
         Ok(())
+    }
+
+    /// Drop each share whose row has gone from the database, with the account
+    /// that made it or was made it or with the last key its device had there,
+    /// and tell both ends, as for one that is withdrawn.
+    pub fn drop_unkept_grants(&self) {
+        let dropped: Vec<Grant> = {
+            let _saving = self.saving_grants.lock();
+            let Some(kept) = outbox::grants() else {
+                return;
+            };
+            let mut grants = self.grants.lock();
+            grants.extract_if(.., |g| !kept.contains(g)).collect()
+        };
+        for g in dropped {
+            log::info!(
+                "share: {}'s {} no longer shared with {}",
+                g.owner,
+                g.device,
+                g.grantee
+            );
+            self.send_shares(&g.owner, &g.device, None);
+            self.announce_to(&g.grantee);
+        }
     }
 
     /// Tell `owner`'s device `device` whom it is shared with, and why its last

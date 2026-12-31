@@ -533,14 +533,41 @@ pub fn tv_pairings(conn: &Connection, username: &str) -> Result<Vec<TvPairing>, 
         .collect())
 }
 
+/// What is kept of a device, by `device` and `username`.
+const DEVICE_TABLES: [&str; 5] = [
+    "link_handles",
+    "link_activities",
+    "link_tv",
+    "link_outbox",
+    "link_devices",
+];
+
 /// Forget `username`'s `device`: its record, its push handle, its Live
 /// Activity, its pairing and what waits for it. It is recorded afresh if it links again.
 pub fn forget_device(conn: &Connection, device: &str, username: &str) -> Result<(), DbError> {
     drop_device(conn, device, username).map_err(Into::into)
 }
 
+/// Drop all that is kept of `username`'s devices, and every share it made or
+/// was made: its account is deleted.
+pub(super) fn forget_account(conn: &Connection, username: &str) -> rusqlite::Result<()> {
+    for table in DEVICE_TABLES {
+        conn.execute(
+            &format!("DELETE FROM {table} WHERE username = ?1"),
+            [username],
+        )?;
+    }
+    conn.execute(
+        "DELETE FROM link_grants WHERE owner = ?1 OR grantee = ?1",
+        [username],
+    )?;
+    Ok(())
+}
+
 /// Forget those of `devices` recorded as `username`'s, which have been signed
-/// out of the account, and leave word of it for the devices that remain. Word
+/// out of the account, with the shares `username` made of them: left standing,
+/// one would keep the account the device is in now from sharing it with the same
+/// person. Leave word of it for the devices that remain. Word
 /// waits in the outbox even for one linked now: its link closes with the
 /// account change, and what is sent down it could be lost with it.
 pub(super) fn forget_signed_out(
@@ -550,6 +577,10 @@ pub(super) fn forget_signed_out(
 ) -> rusqlite::Result<()> {
     for device in devices {
         drop_device(conn, device, username)?;
+        conn.execute(
+            "DELETE FROM link_grants WHERE device = ?1 AND owner = ?2",
+            [device, username],
+        )?;
     }
     let now = chrono::Utc::now().timestamp();
     for device in devices {
@@ -569,13 +600,7 @@ pub(super) fn forget_signed_out(
 
 fn drop_device(conn: &Connection, device: &str, username: &str) -> rusqlite::Result<()> {
     super::atomically(conn, || {
-        for table in [
-            "link_handles",
-            "link_activities",
-            "link_tv",
-            "link_outbox",
-            "link_devices",
-        ] {
+        for table in DEVICE_TABLES {
             conn.execute(
                 &format!("DELETE FROM {table} WHERE device = ?1 AND username = ?2"),
                 [device, username],

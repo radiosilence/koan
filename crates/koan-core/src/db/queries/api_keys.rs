@@ -46,7 +46,8 @@ fn keyed_devices(conn: &Connection, user_id: i64) -> rusqlite::Result<Vec<String
 /// device it leaves with none, as one unit. Such a device has left the account:
 /// were it still recorded, it would go on being the account's own
 /// (`link::is_own`) and could not be shared with it. Every way of ending a key
-/// goes through here but the ones that replace it on its device.
+/// goes through here but the ones that replace it on its device. The shares the
+/// account made of the device end with it; those made to the account stand.
 ///
 /// `leaving` is a device that says it is leaving, forgotten too whether or not
 /// it ever bound its key. `staying` is one that is given another key, and is
@@ -382,6 +383,85 @@ mod device_key_tests {
         signed_in(&conn);
         replace_api_key_on(&conn, jo, "phone", "dev-other").unwrap();
         assert_eq!(recorded(&conn), ["dev-mac", "dev-tv"]);
+    }
+
+    fn share(conn: &Connection, device: &str, owner: &str, grantee: &str) -> link::Grant {
+        let grant = link::Grant {
+            device: device.into(),
+            owner: owner.into(),
+            grantee: grantee.into(),
+        };
+        link::save_grant(conn, &grant, 1).unwrap();
+        grant
+    }
+
+    /// The phone leaves jo, and what jo let kim do with it ends. What was
+    /// shared with jo under its id stands, as do shares of jo's other devices,
+    /// and all of them while its key is only replaced.
+    #[test]
+    fn the_shares_an_account_made_of_a_device_end_with_its_last_key() {
+        let conn = db();
+        signed_in(&conn);
+        let jo = user(&conn, "jo");
+        let made = share(&conn, "dev-phone", "jo", "kim");
+        let others = [
+            share(&conn, "dev-phone", "kim", "jo"),
+            share(&conn, "dev-mac", "jo", "kim"),
+        ];
+        let all = [&[made], &others[..]].concat();
+        let (_, again) = replace_api_key_on(&conn, jo, "phone", "dev-phone").unwrap();
+        assert!(set_device_key(&conn, &again, "dev-phone", "NEW").unwrap());
+        assert_eq!(link::grants(&conn).unwrap(), all);
+
+        let phone = id_of(&conn, &again).unwrap().unwrap();
+        revoke_api_key(&conn, phone, Some(jo)).unwrap();
+        assert_eq!(link::grants(&conn).unwrap(), others);
+    }
+
+    /// Devices no key names go too, and nothing of another account's.
+    #[test]
+    fn a_later_account_of_a_deleted_ones_name_inherits_nothing() {
+        type Delete = fn(&Connection, i64);
+        let ways: [Delete; 2] = [
+            |conn, jo| assert!(crate::db::queries::auth::delete_user(conn, jo).unwrap()),
+            |conn, _| crate::invite::delete_account(conn, "jo").unwrap(),
+        ];
+        for delete in ways {
+            let conn = db();
+            signed_in(&conn);
+            for (name, device) in [("jo", "dev-old"), ("kim", "dev-kim")] {
+                link::record_device(&conn, device, name, "TV", "tvos", 1).unwrap();
+                link::save_push(&conn, name, device, "handle", 1).unwrap();
+                conn.execute(
+                    "INSERT INTO link_tv (device, username, pairing, updated_at)
+                     VALUES (?1, ?2, '{}', 1)",
+                    [device, name],
+                )
+                .unwrap();
+                conn.execute(
+                    "INSERT INTO link_outbox (device, username, command, created_at)
+                     VALUES (?1, ?2, '{}', 1)",
+                    [device, name],
+                )
+                .unwrap();
+            }
+            share(&conn, "dev-old", "jo", "kim");
+            share(&conn, "dev-kim", "kim", "jo");
+            let stands = share(&conn, "dev-kim", "kim", "lee");
+
+            delete(&conn, user(&conn, "jo"));
+            for table in ["link_devices", "link_handles", "link_tv", "link_outbox"] {
+                let left: Vec<String> = conn
+                    .prepare(&format!("SELECT username FROM {table}"))
+                    .unwrap()
+                    .query_map([], |r| r.get(0))
+                    .unwrap()
+                    .collect::<Result<_, _>>()
+                    .unwrap();
+                assert_eq!(left, ["kim"], "{table}");
+            }
+            assert_eq!(link::grants(&conn).unwrap(), [stands]);
+        }
     }
 
     /// Every other way an account loses its keys.

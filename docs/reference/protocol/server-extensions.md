@@ -46,7 +46,7 @@ Invite links: an admin mints a signed token for an account, or any account for i
 
 These are not listed as extensions of their own and are present wherever `koanInvite` is. The admin endpoints, and `koanInvite` for oneself, need the account's own password or API key. `koanRevokeKey` is how an app gives up a key it has replaced, such as the one a join superseded, or was given by an account it is leaving. Leaving, it sends `device`.
 
-A device is forgotten when the last API key naming it is revoked, whichever way that happens: here with `device`, `koanRevokeApiKey`, a password change or reset, two-step sign-in turned on, the web UI, the command line, or the account deleted. Its record, push handle, Live Activity, Apple TV pairing and waiting commands go, as a `forget` report has them, and the account's other devices are sent `forgotten` when they next link. `koanRevokeKey` without `device` forgets nothing, since the device has another key that it may not have linked with yet.
+A device is forgotten when the last API key naming it is revoked, whichever way that happens: here with `device`, `koanRevokeApiKey`, a password change or reset, two-step sign-in turned on, the web UI, the command line, or the account deleted. Its record, push handle, Live Activity, Apple TV pairing and waiting commands go, as a `forget` report has them, with the shares the account made of it, and the account's other devices are sent `forgotten` when they next link. `koanRevokeKey` without `device` forgets nothing, since the device has another key that it may not have linked with yet. An app also leaves `device` out when it signs in under the same username at another address, which may be the same account.
 
 ### `koanPasswords`
 

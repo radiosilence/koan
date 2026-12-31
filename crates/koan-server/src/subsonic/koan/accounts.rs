@@ -1319,6 +1319,57 @@ mod tests {
         }
     }
 
+    /// `mate`'s phone is shared with `kim`, then signed out of `mate` or lost
+    /// with the account. `kim`'s Mac, linked, stops listing it, and `owner`, who
+    /// has the phone now, can share it with `kim` in turn.
+    #[test]
+    fn a_share_ends_with_the_key_of_its_device() {
+        use koan_core::remote::link::LinkCommand;
+        // Only the request is async: announcing a device may make a client that
+        // blocks.
+        let web = tokio::runtime::Runtime::new().unwrap();
+        const PHONE: &str = "dev-phone";
+        let owner = "u=owner&p=sesame&v=1.16.1&c=test&f=json";
+        for (request, ends) in [
+            ("koanRevokeKey?device=dev-phone&apiKey={key}", true),
+            ("koanDeleteUser?username=mate&{owner}", true),
+            ("koanRevokeKey?apiKey={key}", false),
+        ] {
+            let (state, _dir) = test_state();
+            let mate = user_id(&state, "mate");
+            let db = state.open_db().unwrap();
+            queries::auth::create_user(&db.conn, "kim", "hunter22", Role::User).unwrap();
+            let (_, key) = queries::api_keys::create_api_key(&db.conn, mate, "phone").unwrap();
+            queries::api_keys::set_device_key(&db.conn, &key, PHONE, "PHONE").unwrap();
+            crate::clients::use_test_db_at(state.pool.path().to_owned());
+            let reg = crate::clients::Registry::default();
+            let (tx, mut mac) = crate::clients::LinkTx::channel();
+            reg.register("kim", "Mac", "macos", "dev-mac", tx, true, false);
+            // Linked, so that `kim` is listed it.
+            let (tx, _phone) = crate::clients::LinkTx::channel();
+            reg.register("mate", "Phone", "ios", PHONE, tx, true, false);
+            reg.share("mate", PHONE, "kim", true).unwrap();
+            let mut listed = || {
+                let sent = std::iter::from_fn(|| mac.try_recv().ok().map(|e| e.command));
+                let lists = sent.filter_map(|c| match c {
+                    LinkCommand::Devices { devices } => Some(devices),
+                    _ => None,
+                });
+                lists.last().map(|l| l.iter().any(|d| d.id == PHONE))
+            };
+            assert_eq!(listed(), Some(true));
+
+            let request = request.replace("{key}", &key).replace("{owner}", owner);
+            let app = build_test_router(state.clone());
+            let (_, body) = web.block_on(get_response(app, &format!("/rest/{request}&f=json")));
+            assert!(body.contains("\"status\":\"ok\""), "{request}: {body}");
+            crate::subsonic::koan::accounts_changed(&reg, &state.pool);
+            assert_eq!(listed(), ends.then_some(false), "{request}");
+            let shared = reg.share("owner", PHONE, "kim", true);
+            assert_eq!(shared.is_ok(), ends, "{request}: {shared:?}");
+        }
+    }
+
     /// An app password must not mint keys that outlive it, nor revoke the
     /// account's devices; the shared secret is no account's.
     #[tokio::test]

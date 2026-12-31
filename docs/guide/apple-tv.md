@@ -113,6 +113,12 @@ The TV lists the pairing under Settings › Remotes and Devices. **Stop Waking**
 in the TV's menu removes it for all your devices; removing it on the TV makes
 the next wake fail with a note to set it up again.
 
+The pairing also ends when the server forgets the TV: when the TV is signed out,
+its API key is revoked, or somebody chooses **Forget** for it, and when the
+account's password is changed or reset from another device, two-step sign-in is
+turned on, or the account is deleted. Once the TV is signed in again, set it up as
+the first time: somebody has to be at the TV to read the code.
+
 The phone or Mac has to be on the TV's network, and asks for the Local Network
 permission it already uses to find kōan apps. Away from home, a TV is woken
 only by your server's push, where the server has push on. Without that, the
