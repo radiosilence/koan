@@ -1278,9 +1278,14 @@ impl SubsonicClient {
             .ok_or(SubsonicError::BadResponse)
     }
 
-    /// Revoke the API key this client signs in with (`koanRevokeKey`).
+    /// Revoke the API key this client signs in with (`koanRevokeKey`). Given up
+    /// on sooner than another call: a sign-in may be waiting for it.
     pub fn koan_revoke_own_key(&self) -> Result<(), SubsonicError> {
-        self.get("koanRevokeKey")?;
+        const PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
+        let url = format!("{}/rest/koanRevokeKey", self.auth.base_url);
+        let ask = self.http().get(&url).query(&self.auth_params()?);
+        let resp: SubsonicResponseWrapper = ask.timeout(PATIENCE).send()?.json()?;
+        resp.subsonic_response.ok()?;
         Ok(())
     }
 

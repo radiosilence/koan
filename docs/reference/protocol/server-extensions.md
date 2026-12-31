@@ -44,7 +44,7 @@ Invite links: an admin mints a signed token for an account, or any account for i
 | `koanDeleteUser` | admin | `username`; not the caller's own | empty; the account's links are disconnected |
 | `koanRevokeKey` | API key | | empty; revokes the key the request is signed with |
 
-These are not listed as extensions of their own and are present wherever `koanInvite` is. The admin endpoints, and `koanInvite` for oneself, need the account's own password or API key. `koanRevokeKey` is how an app gives up a key it has replaced, such as the one a join superseded.
+These are not listed as extensions of their own and are present wherever `koanInvite` is. The admin endpoints, and `koanInvite` for oneself, need the account's own password or API key. `koanRevokeKey` is how an app gives up a key it has replaced, such as the one a join superseded, or was given by an account it is leaving.
 
 ### `koanPasswords`
 
@@ -104,7 +104,7 @@ Sharing a device with other accounts on the server. A device cannot be shared wi
 
 ### `koanDeviceKeys`
 
-Devices proving to each other on the local network that they belong to the same account. A device that links with an API key and `deviceKey` registers its public key, kept on that key's row, so revoking the key or signing out drops it. A key binds to the first device it registers. A key that has registered no device yet, as one made by signing in again, takes the device over, and the account's older keys for that device are revoked. Any link opened with a `deviceKey` parameter is sent `deviceKeys`, when it links and whenever the account's keys change, whether or not its key could be kept.
+Devices proving to each other on the local network that they belong to the same account. A device that links with an API key and `deviceKey` registers its public key, kept on that key's row, so revoking the key drops it. Signing out ends nothing on the server by itself: a kōan app revokes the key it was given by signing in (`koanRevokeKey`) as it signs out or changes account, once and without waiting for the answer, and leaves one a person entered. A key left standing keeps the device the account's own ([Shares](link-protocol.md#shares)). A key binds to the first device it registers. A key that has registered no device yet, as one made by signing in again, takes the device over, and the account's older keys for that device are revoked. Any link opened with a `deviceKey` parameter is sent `deviceKeys`, when it links and whenever the account's keys change, whether or not its key could be kept.
 
 A public key belongs to one account. One that another account's API key has registered is refused, and nothing changes: the link stays open, and the device learns of it only by its key being absent from `deviceKeys`. A device whose key is absent makes itself a new keypair and links again, once each time the app runs. This is what lets a device move between accounts while its old API key still stands. It does not do so for a kōan server whose `version` is below 0.90, which can keep no ML-DSA key and offers this extension in the same words. Revoking the key that registered it frees the public key.
 

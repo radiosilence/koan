@@ -32,6 +32,7 @@ pub fn cmd_remote_login(url: &str, username: &str) {
         std::process::exit(1);
     }
     println!("{} {}", "connected".green(), url);
+    koan_core::helpers::wait_for_keys_given_up();
     let kept = match config::Config::load() {
         Ok(cfg) if !cfg.remote.api_key.is_empty() => "an API key for this device",
         _ => "the password",

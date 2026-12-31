@@ -883,12 +883,7 @@ fn listen_once(local: &Local, port: u16, stop: &Arc<Stop>) -> Result<(), String>
                 log::info!("nearby: {addr} is refused or held off; hung up");
             }
             Ok((stream, addr)) => {
-                let Some(host) = HostSlot::take(addr.ip()) else {
-                    log::warn!("nearby: {addr} has {MAX_PER_HOST} connections already; hung up");
-                    continue;
-                };
-                let Some(slot) = Slot::take(&CONNECTIONS, MAX_CONNECTIONS) else {
-                    log::warn!("nearby: {addr} connected past {MAX_CONNECTIONS} others; hung up");
+                let Some(places) = places(&addr) else {
                     continue;
                 };
                 log::info!("nearby: {addr} connected");
@@ -896,7 +891,7 @@ fn listen_once(local: &Local, port: u16, stop: &Arc<Stop>) -> Result<(), String>
                 let _ = std::thread::Builder::new()
                     .name("koan-nearby-peer".into())
                     .spawn(move || {
-                        let _slots = (host, slot);
+                        let _places = places;
                         if let Err(e) = serve(stream, addr, &local, &stop) {
                             log::info!("nearby: {addr}: {e}");
                         }
@@ -1017,6 +1012,19 @@ impl Drop for HostSlot {
             }
         }
     }
+}
+
+/// The places a connection from `addr` takes, if there are any for it.
+fn places(addr: &std::net::SocketAddr) -> Option<(HostSlot, Slot)> {
+    let Some(host) = HostSlot::take(addr.ip()) else {
+        log::warn!("nearby: {addr} has {MAX_PER_HOST} connections already; hung up");
+        return None;
+    };
+    let Some(slot) = Slot::take(&CONNECTIONS, MAX_CONNECTIONS) else {
+        log::warn!("nearby: {addr} connected past {MAX_CONNECTIONS} others; hung up");
+        return None;
+    };
+    Some((host, slot))
 }
 
 /// The connections still in their handshakes, oldest first.
@@ -1239,7 +1247,7 @@ impl<'a> Serving<'a> {
             .next(|| for_the_network((self.local.state)(), full_control()))
         {
             out.push(LinkReport::State(match self.class {
-                Class::Proven(_) => now,
+                Class::Proven(Peer::Own) => now,
                 _ => fit(now, STRANGER_MESSAGE),
             }));
         }
@@ -1416,9 +1424,9 @@ enum Admitted {
     Neither,
 }
 
-/// Admit a command from the network: checked against what this device lets
-/// the network do (`full` control or a stranger's set), and against how many it
-/// takes at once (`in_budget`), before its id is taken, so a refused command is
+/// Admit a command from the network: checked against how many this device takes
+/// at once (`in_budget`), and then against what it lets the network do (`full`
+/// control or a stranger's set), before its id is taken, so a refused command is
 /// answered and leaves the id free. A stranger who has seen one of this
 /// person's ids then cannot spend it ahead of the real command, and one sending
 /// without pause cannot have ids remembered without end.
@@ -1428,24 +1436,6 @@ fn admit(
     in_budget: impl FnOnce(&mut LinkCommand) -> bool,
     answer: impl FnOnce(u64, AckOutcome) + Send + 'static,
 ) -> Admitted {
-    let source = match &envelope.command {
-        LinkCommand::WatchLevels { .. } => None,
-        cmd => match source_of(cmd) {
-            Some(source) => Some(source),
-            None => {
-                log::warn!("nearby: refused {cmd:?}");
-                if let Some(ack) = envelope.ack {
-                    answer(
-                        ack,
-                        AckOutcome::Refused {
-                            reason: "not allowed from this network".into(),
-                        },
-                    );
-                }
-                return Admitted::Neither;
-            }
-        },
-    };
     if !in_budget(&mut envelope.command) {
         log::warn!("nearby: commands arriving too fast; refused");
         if let Some(ack) = envelope.ack {
@@ -1458,6 +1448,24 @@ fn admit(
         }
         return Admitted::Neither;
     }
+    let source = match &envelope.command {
+        LinkCommand::WatchLevels { .. } => None,
+        cmd => match source_of(cmd) {
+            Some(source) => Some(source),
+            None => {
+                log::warn!("nearby: refused {}", cmd.kind());
+                if let Some(ack) = envelope.ack {
+                    answer(
+                        ack,
+                        AckOutcome::Refused {
+                            reason: "not allowed from this network".into(),
+                        },
+                    );
+                }
+                return Admitted::Neither;
+            }
+        },
+    };
     let Some((command, pending)) = crate::remote::acks::take(envelope, answer) else {
         return Admitted::Neither;
     };
@@ -1489,14 +1497,14 @@ fn for_the_network(state: LinkState, full: bool) -> LinkState {
     }
 }
 
-/// The longest message a nearby connection carries: a peer that has not proved
-/// it is one this device knows gets much less.
-fn longest(proven: bool) -> usize {
-    if proven {
-        MAX_MESSAGE
-    } else {
-        STRANGER_MESSAGE
-    }
+/// The longest message a nearby connection carries: much less for a stranger.
+///
+/// The two ends may see each other differently. A share is listed to the
+/// grantee's devices alone, so the shared device takes them for strangers while
+/// they know it. Anything this device knows may send it a long message, and
+/// only the account's own devices, which know this one too, are sent one.
+fn longest(known: bool) -> usize {
+    if known { MAX_MESSAGE } else { STRANGER_MESSAGE }
 }
 
 /// `state` cut to be sent in a message of `max` bytes: its downloads go first,
@@ -1781,7 +1789,7 @@ impl wire::Session for Controlling<'_> {
             };
             std::mem::take(&mut conn.outbox)
         };
-        let longest = longest(self.proven.is_some());
+        let longest = longest(self.proven == Some(Peer::Own));
         for envelope in commands {
             let Ok(text) = serde_json::to_string(&envelope) else {
                 continue;
@@ -3581,15 +3589,65 @@ mod tests {
         }
     }
 
+    /// Four connections from one address, and thirty-two in all; one that ends
+    /// makes room for another.
+    #[test]
+    fn connections_are_bounded_by_address_and_in_all() {
+        let _guard = lock();
+        let from = |host: u8| std::net::SocketAddr::from(([192, 0, 2, host], 1));
+        let mut held = Vec::new();
+        for host in 0..8 {
+            for _ in 0..4 {
+                held.push(places(&from(host)).expect("within both"));
+            }
+            assert!(places(&from(host)).is_none(), "a fifth from {host}");
+        }
+        assert_eq!(held.len(), 32);
+        assert!(places(&from(8)).is_none(), "a thirty-third");
+        held.pop();
+        let last = places(&from(8)).expect("one has gone");
+        assert!(places(&from(9)).is_none());
+        drop((held, last));
+        assert!(HOSTS.lock().as_ref().unwrap().is_empty());
+        assert_eq!(CONNECTIONS.load(Ordering::SeqCst), 0);
+    }
+
+    /// The seventeenth stranger is hung up on, and the account's own phone is
+    /// not.
+    #[test]
+    fn strangers_are_bounded_and_a_known_device_is_not_among_them() {
+        let _guard = lock();
+        let r = rig("mac");
+        let phone = device();
+        list(&[("phone", &phone.public, None)]);
+        let stranger = || {
+            let mut s = serving(&r, None);
+            s.outgoing();
+            s
+        };
+        let mut held: Vec<_> = (0..16).map(|_| stranger()).collect();
+        assert!(held.iter().all(|s| !s.done()));
+        assert!(stranger().done());
+        let mut s = serving(&r, Some(&phone.public));
+        s.incoming(&says("phone"));
+        assert!(!s.outgoing().is_empty() && !s.done());
+        held.pop();
+        assert!(!stranger().done(), "one has gone");
+    }
+
     /// What a stranger is sent, it can take: this device's state is cut to
-    /// fit, and a proven device's is not.
+    /// fit, and one of the account's own is sent it whole. A device shared
+    /// with this account takes this one for a stranger.
     #[test]
     fn a_state_is_cut_to_what_a_stranger_takes() {
         use crate::remote::link::{LinkDownload, LinkDownloadState, LinkQueueEntry};
         let _guard = lock();
         let mut r = rig("mac");
-        let phone = device();
-        list(&[("phone", &phone.public, None)]);
+        let (phone, theirs) = (device(), device());
+        list(&[
+            ("phone", &phone.public, None),
+            ("their-phone", &theirs.public, Some("kim")),
+        ]);
         Config::persist(|c| {
             c.devices.nearby_control = crate::config::NearbyControl::Full;
         })
@@ -3622,11 +3680,16 @@ mod tests {
                 };
                 (sent.len(), told)
             };
-            let mut s = serving(&r, None);
-            let (len, cut) = told(&mut s);
-            assert!(len <= STRANGER_MESSAGE);
-            assert_eq!((cut.queue.len(), cut.downloads.len()), (queue, 0));
-            assert!(cut.queue[20].current);
+            let stranger = serving(&r, None);
+            let mut shared = serving(&r, Some(&theirs.public));
+            shared.incoming(&says("their-phone"));
+            assert_eq!(shared.class, Class::Proven(Peer::Shared("kim".into())));
+            for mut s in [stranger, shared] {
+                let (len, cut) = told(&mut s);
+                assert!(len <= STRANGER_MESSAGE, "{:?}", s.class);
+                assert_eq!((cut.queue.len(), cut.downloads.len()), (queue, 0));
+                assert!(cut.queue[20].current);
+            }
 
             let mut s = serving(&r, Some(&phone.public));
             s.incoming(&says("phone"));
@@ -4056,21 +4119,25 @@ mod tests {
         drop(second);
     }
 
-    /// A stranger takes no more than a stranger's message. What is longer is
-    /// not sent, which would end the connection, and its sender is told.
+    /// A stranger takes no more than a stranger's message, and nor does a
+    /// device shared with this account, which takes this one for a stranger.
+    /// What is longer is not sent, which would end the connection, and its
+    /// sender is told. The shared device may itself send as long a message as
+    /// before.
     #[test]
     fn a_command_too_long_for_a_stranger_fails_and_is_not_sent() {
         let _locks = (lock_store(), lock());
         let r = rig("phone");
         let mac = device();
-        for own in [false, true] {
-            let listed = [("long-mac", &*mac.public, None)];
-            list(if own { &listed } else { &[] });
+        for (known, own) in [(false, false), (true, false), (true, true)] {
+            let owner = (!own).then_some("kim");
+            let listed = [("long-mac", &*mac.public, owner)];
+            list(if known { &listed } else { &[] });
             let mut c = controlling(&r.stop, Some(&mac.public));
             c.incoming(&hello("long-mac"));
             c.outgoing();
             let longest = c.max_message().unwrap();
-            assert_eq!(longest, if own { MAX_MESSAGE } else { STRANGER_MESSAGE });
+            assert_eq!(longest, if known { MAX_MESSAGE } else { STRANGER_MESSAGE });
             let id = crate::remote::acks::next_id();
             let answer = crate::remote::acks::expect(id, "long-mac");
             let command = long_command(STRANGER_MESSAGE + 1024);
@@ -4280,6 +4347,31 @@ mod admit_tests {
         assert!(matches!(
             admit(real, |cmd| cmd.from_the_network(false), |_| true, |_, _| {}),
             Admitted::Command(LinkCommand::Pause, _, Some(_))
+        ));
+    }
+
+    /// One it may not send counts against how many it may, so that refusing
+    /// them is bounded as running them is.
+    #[test]
+    fn a_refused_command_spends_the_allowance_first() {
+        let sync = || Envelope {
+            command: LinkCommand::Sync { full: true },
+            ack: Some(acks::next_id()),
+        };
+        let mut left = 1;
+        let mut answers = Vec::new();
+        for _ in 0..2 {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let in_budget = |_: &mut LinkCommand| {
+                left -= 1;
+                left >= 0
+            };
+            admit(sync(), |_| None, in_budget, move |_, o| tx.send(o).unwrap());
+            answers.push(rx.try_recv().unwrap());
+        }
+        assert!(matches!(
+            answers[..],
+            [AckOutcome::Refused { .. }, AckOutcome::Failed { .. }]
         ));
     }
 }

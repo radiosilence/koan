@@ -99,8 +99,11 @@ Within that, how much it may do depends on how it reaches this device.
 
 A share is between accounts on one server, recorded by the server. The device
 that is shared is the only one that can share or stop sharing it. It cannot be
-shared with an account that has the same device listed as its own, as one that
-used to be signed in to that account can be: **Forget** it there first.
+shared with an account that already has the same device as its own. One that
+used to be signed in to that account can still count as its own: in that account,
+revoke the API key named after the device, under Settings → Account or on the web
+UI's Account page, and **Forget** the device under Settings → Devices if it is
+still listed. A share made earlier then works again, and a new one is accepted.
 
 Your own devices are not limited by any of this. On the network, two devices
 signed in to the same kōan server with an API key (an invite, pairing, or a
@@ -118,7 +121,9 @@ reach. A device is recognised by its id and its key together, once the server
 has listed the two.
 
 To stop a device being recognised, sign out on it, or revoke its API key under
-Settings → Account or on the web UI's Account page. Changing the account's
+Settings → Account or on the web UI's Account page. Signing out revokes the key
+the device was given when it signed in, if the server can be reached; a key you
+typed in yourself is left for you to revoke. Changing the account's
 password revokes every key. **Forget** does not: it takes a device off the
 list, and leaves its key standing. Your other devices learn of it from the
 server. One that is connected to the server hangs up on the device at once, and
