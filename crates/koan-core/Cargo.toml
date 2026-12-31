@@ -130,6 +130,8 @@ cpal = "0.18"
 
 [dev-dependencies]
 env_logger = "0.11"
+# Throwaway certificates, for the tests of what a server is refused for.
+rcgen = { version = "0.14.12", default-features = false }
 schemars = "1.2"
 serde_json = "1.0.157"
 tempfile = "3"

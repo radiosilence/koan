@@ -215,9 +215,24 @@ pub fn for_auth(auth: &SubsonicAuth) -> Option<ServerProfile> {
     );
     // Kept before the profile is, so that whoever finds the one finds the other.
     adopt_url(auth, profile.url.as_deref());
-    *PROFILE.lock() = Some((auth.clone(), profile.clone(), true));
-    crate::remote::devices::touch();
+    if keep(auth, &profile) {
+        crate::remote::devices::touch();
+    }
     Some(profile)
+}
+
+/// Keep `profile` as the signed-in server's, if `auth` still is what this
+/// device signs in with: an answer can come after somebody else has signed in
+/// and their server's profile has been kept. False if it is not.
+fn keep(auth: &SubsonicAuth, profile: &ServerProfile) -> bool {
+    // Held while the config is read, so that no newer profile comes between.
+    let mut held = PROFILE.lock();
+    let cfg = crate::config::Config::cached();
+    let current = crate::helpers::subsonic_auth(&cfg).as_ref() == Some(auth);
+    if current {
+        *held = Some((auth.clone(), profile.clone(), true));
+    }
+    current
 }
 
 /// [`for_auth`], reading an extension list that could not be read before. Only
@@ -312,6 +327,15 @@ pub(crate) mod tests {
     /// A server of `kind` whose extension list answers with `status` and no
     /// list. Its address, and how many requests it has had.
     pub(crate) fn unread_list(kind: &'static str, status: u16) -> (String, Arc<AtomicUsize>) {
+        serving(kind, status, || {})
+    }
+
+    /// [`unread_list`], doing `first` before each answer.
+    fn serving(
+        kind: &'static str,
+        status: u16,
+        first: impl Fn() + Send + 'static,
+    ) -> (String, Arc<AtomicUsize>) {
         use std::io::{BufRead, BufReader, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -324,6 +348,7 @@ pub(crate) mod tests {
                 let request = head.next().unwrap().unwrap();
                 while head.next().is_some_and(|l| l.is_ok_and(|l| !l.is_empty())) {}
                 counted.fetch_add(1, Ordering::SeqCst);
+                first();
                 let (status, body) = if request.contains("getOpenSubsonicExtensions") {
                     (status, "{}".to_owned())
                 } else {
@@ -350,21 +375,58 @@ pub(crate) mod tests {
             .clone()
     }
 
+    /// Sign this device in to `url`, in the config alone.
+    fn sign_in(url: &str) -> SubsonicAuth {
+        crate::config::Config::persist(|c| {
+            c.remote.enabled = true;
+            c.remote.url = url.into();
+            c.remote.username = "u".into();
+            c.remote.password = "p".into();
+        })
+        .unwrap();
+        crate::helpers::subsonic_auth(&crate::config::Config::cached()).unwrap()
+    }
+
+    #[test]
+    fn a_late_answer_does_not_replace_the_next_sign_ins_profile() {
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
+        let (asked, was_asked) = std::sync::mpsc::channel();
+        let (answer, may_answer) = std::sync::mpsc::channel::<()>();
+        let (slow, _) = serving("navidrome", 503, move || {
+            let _ = asked.send(());
+            let _ = may_answer.recv();
+        });
+        let last = sign_in(&slow);
+        let asking = std::thread::spawn(move || for_auth(&last));
+        was_asked.recv().unwrap();
+
+        let next = sign_in(&unread_list("koan", 503).0);
+        assert!(for_auth(&next).is_some());
+        drop(answer);
+        let late = asking.join().unwrap().unwrap();
+        assert_eq!(late.kind.as_deref(), Some("navidrome"));
+        assert_eq!(current().unwrap().kind.as_deref(), Some("koan"));
+    }
+
     #[test]
     fn a_koan_server_whose_list_failed_still_links() {
         let (url, _) = unread_list("koan", 503);
         assert!(for_auth(&auth(&url)).unwrap().links());
     }
 
-    /// The profile is process-wide, and another test may take its place
-    /// between two asks, so what is counted is the asks of this one server.
     #[test]
     fn a_list_that_keeps_failing_is_not_asked_for_on_every_call() {
         let _guard = crate::config::tests::PERSIST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
         let (url, asked) = unread_list("navidrome", 503);
-        let auth = auth(&url);
+        let auth = sign_in(&url);
         for _ in 0..20 {
             assert!(for_auth(&auth).is_some());
         }

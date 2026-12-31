@@ -1308,10 +1308,20 @@ pub fn nudge() {
 /// The attempt to link that is under way.
 static DIALLING: Mutex<Option<Arc<dial::Attempt>>> = Mutex::new(None);
 
-/// [`nudge`], for when an attempt under way is out of date too: the app was
-/// suspended, the network is another one, or somebody else is signed in. It is
-/// dropped and made again, rather than waited out on a connection that may be
-/// dead.
+/// How long an attempt is too young for [`redial_stale`] to drop. Coming to
+/// the front is told up to three times over, within moments.
+const FRESH: Duration = Duration::from_secs(2);
+
+/// [`redial`], sparing an attempt that has only just begun: for the app
+/// coming back, perhaps from being suspended.
+pub fn redial_stale() {
+    let fresh = matches!(&*DIALLING.lock(), Some(a) if a.younger_than(FRESH));
+    if fresh { nudge() } else { redial() }
+}
+
+/// [`nudge`], for when an attempt under way is out of date too: the network
+/// is another one, or somebody else is signed in. It is dropped and made
+/// again, rather than waited out on a connection that may be dead.
 pub fn redial() {
     // First, so that the attempt ending finds the nudge.
     nudge();
@@ -2284,6 +2294,34 @@ mod tests {
         assert!(!e.contains("u=j"), "{e}");
     }
 
+    /// An attempt under way that began `age` ago.
+    fn dialling(age: Duration) -> Arc<dial::Attempt> {
+        let attempt = Arc::new(dial::Attempt::begun(std::time::SystemTime::now() - age));
+        *DIALLING.lock() = Some(attempt.clone());
+        attempt
+    }
+
+    #[test]
+    fn an_attempt_just_begun_outlasts_coming_back_and_nothing_else() {
+        // What signs in and out does so holding this.
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let stands = |a: &Arc<dial::Attempt>| a.run(dial::LIMIT, || ()).is_ok();
+
+        let attempt = dialling(Duration::ZERO);
+        for _ in 0..3 {
+            crate::remote::devices::resume();
+        }
+        assert!(stands(&attempt), "dropped by the app coming back");
+        crate::helpers::network_changed();
+        assert!(!stands(&attempt), "kept on another network");
+
+        let attempt = dialling(Duration::ZERO);
+        relink();
+        assert!(!stands(&attempt), "kept for another sign-in");
+    }
+
     #[test]
     fn coming_back_drops_a_dial_with_no_answer_and_makes_another() {
         let (addr, taken) = dial::tests::silent();
@@ -2294,8 +2332,10 @@ mod tests {
             files: "",
         };
         let auth = SubsonicAuth::new(&format!("http://{addr}"), "j", "pw");
-        let attempt = Arc::new(dial::Attempt::default());
-        *DIALLING.lock() = Some(attempt.clone());
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let attempt = dialling(FRESH);
         std::thread::spawn(move || {
             let _held = taken.recv();
             crate::remote::devices::resume();

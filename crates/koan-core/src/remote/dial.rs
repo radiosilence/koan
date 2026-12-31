@@ -5,14 +5,16 @@
 //!
 //! The steps block, so they run on a thread of their own while the caller
 //! waits for the answer, for the limit or for `Attempt::give_up`. Giving up
-//! shuts the socket down, which ends the step that was waiting on it. A name
-//! lookup cannot be cut short, and is left to end by itself.
+//! frees the caller at once and shuts down a connection that was made, which
+//! ends a step waiting on it. A name lookup and a connection still being made
+//! cannot be cut short: their thread is left, until the resolver answers or
+//! the address has had its share of the limit.
 
 use std::fmt;
 use std::io::{Error as IoError, ErrorKind};
 use std::net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use parking_lot::{Condvar, Mutex};
 use tungstenite::client::IntoClientRequest;
@@ -68,26 +70,36 @@ impl fmt::Display for DialError {
 }
 
 /// Why `Attempt::run` has no answer.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub(crate) enum Unanswered {
     Late,
     GivenUp,
+    /// There was no thread to run it on.
+    Unstarted(IoError),
 }
 
 impl fmt::Display for Unanswered {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Late => "no answer",
-            Self::GivenUp => "given up",
-        })
+        match self {
+            Self::Late => f.write_str("no answer"),
+            Self::GivenUp => f.write_str("given up"),
+            Self::Unstarted(e) => write!(f, "no thread for it: {e}"),
+        }
     }
 }
 
 /// Blocking work that another thread can give up on.
-#[derive(Default)]
 pub(crate) struct Attempt {
+    /// By the wall clock: `Instant` stands still while a phone sleeps.
+    begun: SystemTime,
     state: Mutex<State>,
     changed: Condvar,
+}
+
+impl Default for Attempt {
+    fn default() -> Self {
+        Self::begun(SystemTime::now())
+    }
 }
 
 #[derive(Default)]
@@ -108,6 +120,19 @@ impl State {
 }
 
 impl Attempt {
+    pub(crate) fn begun(at: SystemTime) -> Self {
+        Self {
+            begun: at,
+            state: Mutex::default(),
+            changed: Condvar::new(),
+        }
+    }
+
+    /// Whether this began less than `limit` ago.
+    pub(crate) fn younger_than(&self, limit: Duration) -> bool {
+        self.begun.elapsed().is_ok_and(|age| age < limit)
+    }
+
     /// Whatever this attempt is running ends unanswered, as does anything it
     /// is asked to run after.
     pub(crate) fn give_up(&self) {
@@ -135,7 +160,7 @@ impl Attempt {
                     *answer.lock() = Some(out);
                     attempt.changed.notify_all();
                 })
-                .expect("failed to spawn a dial thread");
+                .map_err(Unanswered::Unstarted)?;
         }
         loop {
             if state.given_up {
@@ -181,14 +206,17 @@ pub(crate) fn open(
     let system = Net {
         lookup: |host: &str, port: u16| Ok((host, port).to_socket_addrs()?.collect()),
         connect: TcpStream::connect_timeout,
+        tls: tls().map_err(|e| DialError::Failed(Stage::Tls, Box::new(e.into())))?,
     };
     open_on(system, attempt, url, limit)
 }
 
-/// The two steps that ask the system rather than the server.
+/// The two steps that ask the system rather than the server, and what a
+/// certificate is checked against.
 struct Net<L, C> {
     lookup: L,
     connect: C,
+    tls: Arc<rustls::ClientConfig>,
 }
 
 fn open_on<L, C>(
@@ -211,6 +239,9 @@ where
         Ok(Err(e)) => Err(DialError::Failed(attempt.stage(), Box::new(e))),
         Err(Unanswered::Late) => Err(DialError::Stalled(attempt.stage())),
         Err(Unanswered::GivenUp) => Err(DialError::GivenUp(attempt.stage())),
+        Err(Unanswered::Unstarted(e)) => {
+            Err(DialError::Failed(attempt.stage(), Box::new(e.into())))
+        }
     }
 }
 
@@ -247,7 +278,8 @@ where
             attempt.at(Stage::Tls, None)?;
             let name = rustls::pki_types::ServerName::try_from(host)
                 .map_err(|_| TlsError::InvalidDnsName)?;
-            let mut tls = rustls::ClientConnection::new(tls()?, name).map_err(TlsError::from)?;
+            let mut tls =
+                rustls::ClientConnection::new(net.tls.clone(), name).map_err(TlsError::from)?;
             while tls.is_handshaking() {
                 tls.complete_io(&mut tcp)?;
             }
@@ -294,15 +326,19 @@ fn tls() -> Result<Arc<rustls::ClientConfig>, TlsError> {
     if let Some(config) = CONFIG.get() {
         return Ok(config.clone());
     }
-    let roots = rustls::RootCertStore {
+    let config = trusting(rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-    };
+    })?;
+    Ok(CONFIG.get_or_init(|| config).clone())
+}
+
+fn trusting(roots: rustls::RootCertStore) -> Result<Arc<rustls::ClientConfig>, TlsError> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()?
         .with_root_certificates(roots)
         .with_no_client_auth();
-    Ok(CONFIG.get_or_init(|| Arc::new(config)).clone())
+    Ok(Arc::new(config))
 }
 
 #[cfg(test)]
@@ -311,16 +347,21 @@ pub(crate) mod tests {
     use std::net::{IpAddr, Ipv4Addr, TcpListener};
     use std::sync::mpsc;
 
+    use ring::rand::SystemRandom;
+    use ring::signature::{EcdsaKeyPair, KeyPair};
+    use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+
     use super::*;
 
-    const SHORT: Duration = Duration::from_millis(400);
+    /// Room for a slow machine to get to the step that stalls.
+    const SHORT: Duration = Duration::from_secs(2);
 
     /// `f`'s answer, or a failure if it is still waiting long after it should
     /// have stopped.
     pub(crate) fn answered<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || tx.send(f()));
-        rx.recv_timeout(Duration::from_secs(8))
+        rx.recv_timeout(Duration::from_secs(15))
             .expect("still waiting on a server that says nothing")
     }
 
@@ -363,6 +404,7 @@ pub(crate) mod tests {
         let net = Net {
             lookup: |_: &str, _| never(),
             connect: |_: &SocketAddr, _| never(),
+            tls: tls().unwrap(),
         };
         let e = answered(|| open_on(net, &Arc::default(), "ws://music.invalid/", SHORT));
         assert!(matches!(e, Err(DialError::Stalled(Stage::Lookup))));
@@ -373,6 +415,7 @@ pub(crate) mod tests {
         let net = Net {
             lookup: |_: &str, _| Ok(vec![NOWHERE]),
             connect: |_: &SocketAddr, _| never(),
+            tls: tls().unwrap(),
         };
         let e = answered(|| open_on(net, &Arc::default(), "ws://music.invalid/", SHORT));
         assert!(matches!(e, Err(DialError::Stalled(Stage::Connect))));
@@ -401,7 +444,7 @@ pub(crate) mod tests {
             let mut tcp = taken.recv().unwrap();
             let _ = tcp.write_all(b"HTTP/1.1 101 Switching Protocols\r\nX: ");
             while tcp.write_all(b"x").is_ok() {
-                std::thread::sleep(Duration::from_millis(50));
+                std::thread::sleep(Duration::from_millis(100));
             }
         });
         assert_eq!(stalled_at(format!("ws://{addr}/")), Stage::Upgrade);
@@ -425,8 +468,9 @@ pub(crate) mod tests {
                 }
                 TcpStream::connect_timeout(addr, limit)
             },
+            tls: tls().unwrap(),
         };
-        let limit = Duration::from_secs(3);
+        let limit = Duration::from_secs(4);
         let dial = move || open_on(net, &Arc::default(), "ws://music.invalid/", limit);
         let mut socket = answered(dial).unwrap();
         assert_eq!(socket.read().unwrap().into_text().unwrap(), "hello");
@@ -445,9 +489,111 @@ pub(crate) mod tests {
         let (again, url) = (attempt.clone(), format!("ws://{addr}/"));
         let e = answered(move || open(&attempt, &url, LIMIT));
         assert!(matches!(e, Err(DialError::GivenUp(Stage::Upgrade))));
-        assert_eq!(
-            again.run(LIMIT, || panic!("ran for an attempt given up")),
-            Err::<(), _>(Unanswered::GivenUp)
+        let after = again.run(LIMIT, || panic!("ran for an attempt given up"));
+        assert!(matches!(after, Err::<(), _>(Unanswered::GivenUp)));
+    }
+
+    /// A key for a throwaway certificate.
+    struct Key(EcdsaKeyPair);
+
+    impl rcgen::PublicKeyData for Key {
+        fn der_bytes(&self) -> &[u8] {
+            self.0.public_key().as_ref()
+        }
+
+        fn algorithm(&self) -> &'static rcgen::SignatureAlgorithm {
+            &rcgen::PKCS_ECDSA_P256_SHA256
+        }
+    }
+
+    impl rcgen::SigningKey for Key {
+        fn sign(&self, message: &[u8]) -> Result<Vec<u8>, rcgen::Error> {
+            let signed = self.0.sign(&SystemRandom::new(), message).unwrap();
+            Ok(signed.as_ref().to_vec())
+        }
+    }
+
+    fn certificate_for(name: &str) -> (CertificateDer<'static>, PrivatePkcs8KeyDer<'static>) {
+        let (kind, random) = (
+            &ring::signature::ECDSA_P256_SHA256_ASN1_SIGNING,
+            SystemRandom::new(),
         );
+        let der = EcdsaKeyPair::generate_pkcs8(kind, &random).unwrap();
+        let key = Key(EcdsaKeyPair::from_pkcs8(kind, der.as_ref(), &random).unwrap());
+        let mut made = rcgen::CertificateParams::new(vec![name.into()]).unwrap();
+        made.serial_number = Some(1u64.into());
+        let cert = made.self_signed(&key).unwrap().der().clone();
+        (cert, der.as_ref().to_vec().into())
+    }
+
+    /// Dial `host` with a credential in the URL, where a server on loopback
+    /// holds a throwaway certificate for music.invalid, trusted or not. How it
+    /// failed, and what the server read once TLS was up.
+    fn dial_secured(host: &str, trusted: bool) -> (Option<DialError>, String) {
+        let (cert, key) = certificate_for("music.invalid");
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let server = rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert.clone()], key.into())
+            .unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let tcp = listener.accept().unwrap().0;
+            let tls = rustls::ServerConnection::new(Arc::new(server)).unwrap();
+            let mut read = [0; 4096];
+            let n = rustls::StreamOwned::new(tls, tcp).read(&mut read);
+            let _ = tx.send(String::from_utf8_lossy(&read[..n.unwrap_or(0)]).into_owned());
+        });
+        let net = Net {
+            lookup: move |_: &str, _| Ok(vec![addr]),
+            connect: TcpStream::connect_timeout,
+            tls: if trusted {
+                let mut roots = rustls::RootCertStore::empty();
+                roots.add(cert).unwrap();
+                trusting(roots).unwrap()
+            } else {
+                tls().unwrap()
+            },
+        };
+        let url = format!("wss://{host}/rest/koanLink?apiKey=SECRET");
+        let e = answered(move || open_on(net, &Arc::default(), &url, LIMIT).err());
+        (e, rx.recv_timeout(Duration::from_secs(15)).unwrap())
+    }
+
+    fn refusal(e: Option<DialError>) -> rustls::CertificateError {
+        let Some(DialError::Failed(Stage::Tls, e)) = e else {
+            panic!("{e:?}");
+        };
+        let tungstenite::Error::Io(e) = *e else {
+            panic!("{e:?}");
+        };
+        match e.get_ref().and_then(|e| e.downcast_ref()) {
+            Some(rustls::Error::InvalidCertificate(why)) => why.clone(),
+            _ => panic!("{e:?}"),
+        }
+    }
+
+    #[test]
+    fn an_untrusted_certificate_is_refused_before_anything_is_sent() {
+        let (e, sent) = dial_secured("music.invalid", false);
+        assert_eq!(sent, "");
+        assert_eq!(refusal(e), rustls::CertificateError::UnknownIssuer);
+    }
+
+    #[test]
+    fn a_certificate_for_another_host_is_refused_before_anything_is_sent() {
+        let (e, sent) = dial_secured("other.invalid", true);
+        assert_eq!(sent, "");
+        assert!(matches!(
+            refusal(e),
+            rustls::CertificateError::NotValidForNameContext { .. }
+        ));
+        // The same certificate, dialled by the name it is for.
+        let (_, sent) = dial_secured("music.invalid", true);
+        assert!(sent.contains("apiKey=SECRET"), "{sent}");
     }
 }
