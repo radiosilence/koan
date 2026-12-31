@@ -126,7 +126,7 @@ fn published(pair: &PqdsaKeyPair) -> Option<String> {
 
 /// The public key the link registers, base64.
 pub fn public_key() -> Option<String> {
-    published(&keypair()?)
+    keypair().and_then(|pair| published(&pair))
 }
 
 /// A device's public key as [`public_key`] writes it, and nothing else: not
@@ -211,8 +211,9 @@ pub fn sign_dial(
     listen_nonce: &str,
     dial_nonce: &str,
 ) -> Option<String> {
+    let pair = keypair()?;
     sign(
-        &keypair()?,
+        &pair,
         &dial_message(listener, dialer, listen_nonce, dial_nonce),
     )
 }
@@ -225,8 +226,9 @@ pub fn sign_listen(
     listen_nonce: &str,
     verified: bool,
 ) -> Option<String> {
+    let pair = keypair()?;
     sign(
-        &keypair()?,
+        &pair,
         &listen_message(dialer, listener, dial_nonce, listen_nonce, verified),
     )
 }
