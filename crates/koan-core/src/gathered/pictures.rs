@@ -337,12 +337,20 @@ fn waiting() -> MutexGuard<'static, HashMap<String, usize>> {
 }
 
 fn keep_small(pool: &Pool, later: &Later) -> Result<(), KeepError> {
+    // There was no room for it, or it has been let go since.
+    if later.kept && row(pool, &later.key)?.is_none() {
+        return Ok(());
+    }
     let small = shrink::shrink(&later.bytes);
-    match &small {
+    if later.kept {
+        return match small {
+            Some(small) => replace(pool, &*later.store, &later.key, &small),
+            None => Ok(()),
+        };
+    }
+    if let Some(small) = &small {
         // Whoever asks from now on has the small one.
-        Some(small) => later.store.hold(&later.key, small),
-        None if later.kept => return Ok(()),
-        None => {}
+        later.store.hold(&later.key, small);
     }
     keep(
         pool,
@@ -352,6 +360,33 @@ fn keep_small(pool: &Pool, later: &Later) -> Result<(), KeepError> {
         crate::clock::unix_secs(),
         small.as_ref().unwrap_or(&later.bytes),
     )
+}
+
+/// Put `small` in place of a picture that is kept. It is written before its size
+/// is recorded: until then `kept` knows it for whole by what it says itself, and
+/// the picture is to be had throughout.
+fn replace(pool: &Pool, store: &dyn Store, key: &str, small: &[u8]) -> Result<(), KeepError> {
+    let _room = ROOM.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some((size, _)) = row(pool, key)? else {
+        return Ok(());
+    };
+    store.write(key, small)?;
+    resize(pool, key, size, small.len())
+}
+
+/// It was recorded as `was` bytes, and is `now`.
+fn resize(pool: &Pool, key: &str, was: i64, now: usize) -> Result<(), KeepError> {
+    pool.get()?.conn.execute(
+        "UPDATE kept_pictures SET size = ?3 WHERE key = ?1 AND size = ?2",
+        params![key, was, now as i64],
+    )?;
+    Ok(())
+}
+
+/// Whether it is a WebP, as `shrink` makes them, with nothing cut off.
+fn is_whole_webp(bytes: &[u8]) -> bool {
+    crate::index::folder_art::image_mime(bytes) == Some("image/webp")
+        && bytes[4..8] == (bytes.len() as u32 - 8).to_le_bytes()
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -397,9 +432,15 @@ fn kept(pool: &Pool, store: &dyn Store, key: &str) -> Result<Option<Vec<u8>>, Ke
         return Ok(None);
     };
     // With no connection held: a bucket is a round trip away. One cut short, as
-    // by a power cut, is none.
-    let bytes = store.read(key)?.filter(|b| b.len() as i64 == size);
-    if bytes.is_some() {
+    // by a power cut, is none. One made small since its size was recorded is not
+    // cut short.
+    let bytes = store
+        .read(key)?
+        .filter(|b| b.len() as i64 == size || is_whole_webp(b));
+    if let Some(bytes) = &bytes {
+        if bytes.len() as i64 != size {
+            resize(pool, key, size, bytes.len())?;
+        }
         touch(pool, key, seen);
     } else if Writing::is(key) {
         return Err(io::Error::new(ErrorKind::WouldBlock, "it is being written").into());
@@ -808,6 +849,95 @@ mod tests {
             assert_eq!(again.unwrap().unwrap().len(), small);
             assert_eq!(total(&kept.pool).unwrap(), (1, small as u64));
         }
+    }
+
+    /// Asked for at any moment while the small one takes its place, or after the
+    /// process stopped there, it is to be had with its site down.
+    #[test]
+    fn it_is_to_be_had_while_it_is_made_small() {
+        struct Asked<'a>(&'a Kept, std::cell::Cell<u32>);
+        // SAFETY: used by this test's thread alone.
+        unsafe impl Sync for Asked<'_> {}
+        unsafe impl Send for Asked<'_> {}
+        impl Store for Asked<'_> {
+            fn read(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
+                self.0.folder.read(key)
+            }
+            fn write(&self, key: &str, bytes: &[u8]) -> io::Result<()> {
+                assert!(self.0.ask(1 << 20, "a", None).is_ok());
+                self.0.folder.write(key, bytes)?;
+                assert_eq!(self.0.ask(1 << 20, "a", None), Ok(Some(bytes.to_vec())));
+                self.1.set(self.1.get() + 1);
+                Ok(())
+            }
+            fn remove(&self, key: &str) -> io::Result<()> {
+                self.0.folder.remove(key)
+            }
+            fn list(&self) -> io::Result<Vec<String>> {
+                self.0.folder.list()
+            }
+        }
+        let kept = Kept::new();
+        let a = key(&kept.url("a"));
+        let came = shrink::tests::photograph();
+        let small = shrink::shrink(&came).unwrap();
+        keep(&kept.pool, &kept.folder, 1 << 20, &a, 1, &came).unwrap();
+        let store = Asked(&kept, std::cell::Cell::new(0));
+        replace(&kept.pool, &store, &a, &small).unwrap();
+        assert_eq!(store.1.get(), 1);
+        assert_eq!(total(&kept.pool).unwrap(), (1, small.len() as u64));
+
+        // Stopped with the file written and its size not recorded.
+        resize(&kept.pool, &a, small.len() as i64, came.len()).unwrap();
+        assert_eq!(kept.ask(1 << 20, "a", None), Ok(Some(small.clone())));
+        assert_eq!(total(&kept.pool).unwrap(), (1, small.len() as u64));
+
+        // One let go meanwhile is not brought back.
+        forget(&kept.pool, &a).unwrap();
+        kept.folder.remove(&a).unwrap();
+        replace(&kept.pool, &kept.folder, &a, &small).unwrap();
+        assert_eq!(kept.folder.read(&a).unwrap(), None);
+    }
+
+    /// It is kept as it came, and nothing is done with it the next time.
+    #[test]
+    fn one_that_is_refused_is_tried_once() {
+        struct Slow(Folder, std::sync::mpsc::Sender<Vec<u8>>);
+        impl Store for Slow {
+            fn quick(&self) -> bool {
+                false
+            }
+            fn read(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
+                self.0.read(key)
+            }
+            fn write(&self, key: &str, bytes: &[u8]) -> io::Result<()> {
+                self.0.write(key, bytes)?;
+                self.1.send(bytes.to_vec()).unwrap();
+                Ok(())
+            }
+            fn remove(&self, key: &str) -> io::Result<()> {
+                self.0.remove(key)
+            }
+            fn list(&self) -> io::Result<Vec<String>> {
+                self.0.list()
+            }
+        }
+        let came = shrink::tests::swelling();
+        let kept = Kept::new();
+        let url = kept.url("a");
+        let (written, writes) = std::sync::mpsc::channel();
+        let folder = Folder(kept.dir.path().join("pictures"));
+        let store: Arc<dyn Store> = Arc::new(Slow(folder, written));
+        let ask = |site: Outcome| picture_in(&kept.pool, &store, 1 << 20, &url, || site);
+        assert_eq!(ask(Ok(Some(came.clone()))), Ok(Some(came.clone())));
+        let wait = std::time::Duration::from_secs(20);
+        assert_eq!(writes.recv_timeout(wait).unwrap(), came);
+        while waiting().contains_key(&key(&url)) {
+            std::thread::yield_now();
+        }
+        assert_eq!(ask(Err(down())), Ok(Some(came)));
+        assert!(waiting().get(&key(&url)).is_none());
+        assert!(writes.try_recv().is_err());
     }
 
     /// What may have been written in part stays counted, and goes first.
