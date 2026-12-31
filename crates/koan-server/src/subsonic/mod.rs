@@ -131,8 +131,8 @@ struct AppState {
     /// The `[subsonic]` shared secret; without one, only accounts sign in.
     password: Option<String>,
     users: Arc<PasswordVerifier>,
-    /// What app passwords are sealed under; `None` until the server has a
-    /// signing key, and with it no app passwords.
+    /// What app passwords are sealed under; `None` until the server has
+    /// keys, and then there are no app passwords.
     app_key: Option<[u8; 32]>,
     /// What authenticator app secrets are sealed under, likewise.
     totp_key: Option<[u8; 32]>,

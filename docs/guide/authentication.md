@@ -357,7 +357,7 @@ Servers up to 0.89.1 signed tokens with an Ed25519 key, and devices proved thems
 - **Invite links and QR codes made before stop working.** Send new ones.
 - **Devices are strangers to each other on the local network** until the server and both apps are updated, and the setting for [devices on the network](devices.md#what-another-device-may-do) then decides what they may do. They still control each other through the server. Update the server first: an app gives itself a new key the first time it starts, and a server from before does not take it.
 
-Going back to an older version works: the old key is still there, and MCP clients are connected once more. A passkey made with ML-DSA cannot sign in on a version that does not know it.
+Going back to an older version works while `ed25519.pem` is there, and MCP clients are connected once more. A passkey made with ML-DSA cannot sign in on a version that does not know it. A server first set up on a newer version has no such file, and an older one makes it: app passwords and authenticator apps do not work there, and do again on the newer version.
 
 ## GraphQL
 
@@ -410,15 +410,15 @@ With the `op` CLI installed, creating a user or resetting a password at a termin
 
 ## The server's keys
 
-The server's secret is made when it first starts, or by `koan auth setup`:
+The server's secrets are made when it first starts, or by `koan auth setup`:
 ```
-~/.config/koan/auth/server.key   # 32 random bytes in hex (0600 perms)
+~/.config/koan/auth/server.key   # two secrets, one a line (0600 perms)
 ~/.config/koan/auth/.gitignore   # wildcard * — prevents commits
 ```
 
-Whoever has it can sign in as anyone. Each kind of token has a key derived from it, and so do the app passwords and authenticator app secrets the database holds. Back up the whole directory with the database: without it, every app password and authenticator app has to be set up again.
+Whoever has the file can sign in as anyone. Tokens are made and checked with keys derived from the first secret, and the app passwords and authenticator app secrets in the database are sealed under keys derived from the second. Back it up with the database: without it, every app password and authenticator app has to be set up again. A server that finds the file damaged says so and does not start, rather than making another in its place.
 
-A server set up on 0.89.1 or earlier has `ed25519.pem` there too. Nothing is signed or checked with it any more, but the app passwords and authenticator app secrets made until now, and any made on that server later, are sealed under a key derived from it, so it has to stay and be backed up. A server that finds either file damaged says so and does not start, rather than making another in its place.
+A server set up on 0.89.1 or earlier has `ed25519.pem` there too. Its app passwords and authenticator app secrets were sealed under that file, so the server copies it into `server.key` as the second secret the first time it starts on a newer version. After that it is read only by an older version, and can be deleted once there is no going back to one.
 
 ## Recovery / lockout
 

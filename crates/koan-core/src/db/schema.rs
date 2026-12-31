@@ -524,7 +524,7 @@ fn upgrade(conn: &Connection, found: i64) -> rusqlite::Result<()> {
         CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
 
         -- Generated passwords for Subsonic clients that only speak token auth,
-        -- sealed under a key derived from the server's signing key: see
+        -- sealed under a key derived from the server's secret: see
         -- queries/app_passwords.rs.
         CREATE TABLE IF NOT EXISTS app_passwords (
             id           INTEGER PRIMARY KEY,
