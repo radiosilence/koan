@@ -4028,7 +4028,11 @@ pub(crate) mod tests {
     #[test]
     fn the_saved_list_holds_no_state_and_is_written_on_change() {
         let _held = STORE_LOCK.lock();
-        crate::config::isolate_config_for_tests();
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
         with(|s| *s = Store::default());
         let asleep = LinkDevice {
             linked: false,
