@@ -445,9 +445,9 @@ pub fn caption(key: &str, os: OperatingSystem) -> String {
     }
 }
 
-/// The keymap's bindings for every table, on `os`.
-fn bindings(os: OperatingSystem, cx: &App) -> Vec<KeyBinding> {
-    let mac = os == OperatingSystem::Mac;
+/// Every table's bindings, on the system the app runs on.
+fn bindings(cx: &App) -> Vec<KeyBinding> {
+    let mac = cx.platform_info().os == OperatingSystem::Mac;
     let window = Rc::new(KeyBindingContextPredicate::parse(CONTEXT).expect("a valid context"));
     let menus = Rc::new(KeyBindingContextPredicate::parse(MENU_CONTEXT).expect("a valid context"));
     let bare = Rc::new(KeyBindingContextPredicate::parse(BARE_CONTEXT).expect("a valid context"));
@@ -514,7 +514,7 @@ fn bindings(os: OperatingSystem, cx: &App) -> Vec<KeyBinding> {
 
 /// Bind every shortcut and handle the commands that need only the engine.
 pub fn register(engine: &Arc<KoanEngine>, cx: &mut App) {
-    cx.bind_keys(bindings(cx.platform_info().os, cx));
+    cx.bind_keys(bindings(cx));
 
     let toggle = {
         let engine = engine.clone();
@@ -715,18 +715,33 @@ mod tests {
             &["Root", INPUT_CONTEXT],
             &[],
         ];
-        for os in [OperatingSystem::Mac, OperatingSystem::Linux] {
-            let bound = cx.update(|cx| bindings(os, cx));
+        // Closing by key is the Mac's; Linux's desktops have their own.
+        for (os, keys) in [
+            (
+                OperatingSystem::Mac,
+                [
+                    ("cmd-q", "koan::Quit"),
+                    ("cmd-,", "koan::Settings"),
+                    ("cmd-w", "koan::CloseWindow"),
+                ],
+            ),
+            (
+                OperatingSystem::Linux,
+                [
+                    ("ctrl-q", "koan::Quit"),
+                    ("ctrl-,", "koan::Settings"),
+                    ("ctrl-w", ""),
+                ],
+            ),
+        ] {
+            let mut info = cx.read(|cx| cx.platform_info());
+            info.os = os;
+            cx.platform().set_platform_info(info);
+            let bound = cx.read(bindings);
             for stack in stacks {
-                let does = |key| winner(bound.clone(), key, stack);
-                assert_eq!(does("secondary-q"), "koan::Quit", "{stack:?}");
-                assert_eq!(does("secondary-,"), "koan::Settings", "{stack:?}");
-                // Closing by key is the Mac's; Linux's desktops have their own.
-                let close = match os {
-                    OperatingSystem::Mac => "koan::CloseWindow",
-                    _ => "",
-                };
-                assert_eq!(does("cmd-w"), close, "{stack:?}");
+                for (key, action) in keys {
+                    assert_eq!(winner(bound.clone(), key, stack), action, "{key} {stack:?}");
+                }
             }
         }
     }
