@@ -54,7 +54,7 @@ const server = new URL("../../", import.meta.url);
 // Behind an authenticating proxy there is no refresh cookie, so the page asks
 // the proxy's route first. The page names both.
 const rawFetch = window.fetch.bind(window);
-let renewing: Promise<boolean> | null = null;
+let renewing: Promise<number> | null = null;
 let renewedAt = Date.now();
 // Renewed this long after the last renewal, whatever the page is doing, so a
 // queue left playing still has a session to stream with.
@@ -66,25 +66,34 @@ function renewed() {
   renewal = setTimeout(() => renew(), RENEW_EVERY);
 }
 const post = (path: string) =>
-  rawFetch(path, { method: "POST", credentials: "same-origin" }).then((r) => r.ok);
+  rawFetch(path, { method: "POST", credentials: "same-origin" }).then((r) => r.status);
 const first = bar?.dataset["renew"] ?? "";
 const then = bar?.dataset["renewThen"] ?? "";
+// Whether a status says that the server is away, as a proxy does while it
+// restarts, and nothing of the session.
+const away = (status: number) => status >= 500;
+const done = (status: number) => status >= 200 && status < 300;
+// The status the renewal was answered with, 503 where nothing answered.
 function renew() {
   renewing ??= post(first)
-    .then((ok) => ok || post(then))
-    .then((ok) => { if (ok) renewed(); return ok; })
-    .catch(() => false)
+    .then((status) => (done(status) || away(status) ? status : post(then)))
+    .then((status) => { if (done(status)) renewed(); return status; })
+    .catch(() => 503)
     .finally(() => { renewing = null; });
   return renewing;
 }
 const sameOrigin = (input: RequestInfo | URL) =>
   new URL(input instanceof Request ? input.url : input, location.href).origin === location.origin;
 // Every request this page makes, Datastar's included, renews once on a 401
-// and retries; a session that cannot be renewed reloads into the sign-in form.
+// and retries; a session that the server will not renew reloads into the
+// sign-in form. While the server is away the page stays, with its music, and
+// the request fails as any other does then.
 window.fetch = async (input, init) => {
   const r = await rawFetch(input, init);
   if (r.status !== 401 || !sameOrigin(input)) return r;
-  if (await renew()) {
+  const status = await renew();
+  if (away(status)) return new Response(null, { status });
+  if (done(status)) {
     const again = await rawFetch(input, init);
     if (again.status !== 401) return again;
   }
