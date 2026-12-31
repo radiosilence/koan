@@ -12,9 +12,10 @@
 //! `Input`. A binding with no context would rank deepest of all and take
 //! ⌘C and ⌘← from the field. The application's own keys (quit, close, hide,
 //! settings) are bound with none all the same: they belong to every window,
-//! Settings and About among them, and no field has a use for them. A bare key is live only outside text fields,
-//! and is never given to a menu: its menu item, where it has one, takes a
-//! separate action, so the key is never the item's key equivalent.
+//! Settings and About among them, and no field has a use for them. A bare key
+//! is live only outside text fields, and is never given to a menu: its menu
+//! item, where it has one, takes a separate action, so the key is never the
+//! item's key equivalent.
 //!
 //! Engine-only commands are handled here (`register`). The rest are declared
 //! for the shell and the pages to handle with `on_action`; on macOS a menu
