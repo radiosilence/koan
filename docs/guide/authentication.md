@@ -352,12 +352,14 @@ A kōan server does not do TLS itself, so whether a browser's connection has a p
 
 Servers up to 0.89.1 signed tokens with an Ed25519 key, and devices proved themselves with one. A newer server makes itself a new secret when it starts and refuses every token signed before. Nothing accepts both, so there is no window in which the old key is worth stealing.
 
+Before updating, back up the database and the whole `auth` directory together. Back them up again once the new server has started, since that is when it makes [`server.key`](#the-servers-keys), and leave `ed25519.pem` where it is while you may want to go back.
+
 - **Apps, scripts and browsers stay signed in.** Passwords, API keys, app passwords, authenticator apps and passkeys are unaffected, and a browser or the terminal swaps its refresh token for a new access token.
 - **MCP clients have to be connected again**, once each. Their registration was a token of the old kind. Remove the connection in the client and add it back.
 - **Invite links and QR codes made before stop working.** Send new ones.
 - **Devices are strangers to each other on the local network** until the server and both apps are updated, and the setting for [devices on the network](devices.md#what-another-device-may-do) then decides what they may do. They still control each other through the server. Update the server first: an app gives itself a new key the first time it starts, and a server from before does not take it.
 
-Going back to an older version works while `ed25519.pem` is there, and MCP clients are connected once more. A passkey made with ML-DSA cannot sign in on a version that does not know it. A server first set up on a newer version, or given new keys on one, has no such file, and an older one makes it: app passwords and authenticator apps do not work there, and do again on the newer version.
+Going back to an older version works while `ed25519.pem` is there. MCP clients are connected once more, and invites sent from the newer version stop working. A passkey made with ML-DSA cannot sign in on a version that does not know it. A server first set up on a newer version, or given new keys on one, has no such file, and an older one makes it: app passwords and authenticator apps do not work there, and do again on the newer version.
 
 What is made while the older version runs is sealed under its `ed25519.pem`. When that is the file the server had before, it carries on working after upgrading again. When the older version made the file, or `koan auth regenerate-keys` was run there, **app passwords and authenticator apps set up on the older version stop working on the newer one**, which names their accounts in its log each time it starts:
 

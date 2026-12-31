@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.90.0
+
+**Read this before updating a server you run.** Tokens are made with a new key, and those made with the old one are refused. Nobody is signed out, and passwords, API keys, app passwords, authenticator apps and passkeys carry on.
+
+- **Back up the database and the whole `auth` directory first**, and again once the new server has started, since that is when it makes `auth/server.key`. With sign-in on, a server does not start on a `server.key` that is not its database's.
+- **Update the server before the apps.** Until the server and both apps are updated, a person's devices are strangers to each other on the local network, though not through the server.
+- **Connect each MCP client again, once.** Remove the connection in the client and add it back.
+- **Send open invites again.** Links and QR codes already sent stop working.
+- **Going back to 0.89.1 works while `auth/ed25519.pem` is there, so keep it.** MCP clients are then connected and invites sent once more, and a passkey made with ML-DSA does not sign in. Without that file, app passwords and authenticator apps do not work on the older version, and those set up there stop working after updating again.
+
+The [upgrade guide](https://koan.rocks/docs/authentication/#upgrading-from-ed25519) has the details.
+
+On a Mac, ⌘W now closes the window in front, and ⌘Q works in every window.
+
+### Security
+
+- **Authentication no longer rests on cryptography a quantum computer breaks.** Access tokens, invites and MCP registrations are HMAC-SHA-256 rather than Ed25519 signatures, under a secret in the new `auth/server.key`; devices prove themselves to each other on the local network with ML-DSA-65; and the server asks for an ML-DSA passkey before the classical kinds, which still work. The [authentication guide](https://koan.rocks/docs/authentication/#post-quantum-cryptography) lists each use, and what is Apple's, a browser's or a proxy's to change.
+
+### Fixed
+
+- **A server no longer runs on the wrong keys without saying so.** With keys that were lost, or restored from another backup, every app password and authenticator app refused the right answer and nothing said why. The server now checks `auth/server.key` against its database and does not start on one that does not match; the [authentication guide](https://koan.rocks/docs/authentication/#the-servers-keys) says how to put it right. `koan auth regenerate-keys` can be interrupted and run again, and a running server takes the new keys at once. An app password or authenticator app sealed under another key, as one set up on an older version can be, is named in the log at each start.
+- **⌘W closes the window on a Mac, and ⌘Q works with Settings in front.** ⌘W closes the window in front as its close button does, and Window ▸ Close shows it. Closing the last window quits kōan unless *Keep running in the menu bar* is on, as before; a main window closed with Settings open comes back from Window ▸ Open kōan. Quit, Settings, Hide and Minimise answered their keys in the main window alone, and now do in Settings, the setup guide and About too, as do `Ctrl+Q` and `Ctrl+,` on Linux. Settings, EQ… and Set Up kōan, chosen with their own window in front, bring it forward rather than opening another ([#2754](https://github.com/radiosilence/koan/issues/2754)).
+
+### Internal
+
+- **The site's stylesheet names monokōan as the theme is now written.** It is in a comment, so nothing on the site changes.
+
 ## 0.89.1
 
 ### Security
