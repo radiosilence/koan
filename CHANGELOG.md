@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.90.0
+
+### Security
+
+- **Authentication no longer rests on cryptography a quantum computer breaks.** Access tokens, invites and MCP registrations are HMAC-SHA-256 rather than Ed25519 signatures, under a secret in the new `auth/server.key`; devices prove themselves to each other on the local network with ML-DSA-65; and the server asks for an ML-DSA passkey before the classical kinds, which still work. The [authentication guide](https://koan.rocks/docs/authentication/#post-quantum-cryptography) lists each use, and what is Apple's, a browser's or a proxy's to change.
+
+### Changed
+
+- **After this update, connect MCP clients again and send any open invites again.** Both hold tokens made with the server's old key, which are refused. Nobody is signed out, and API keys, app passwords, authenticator apps and passkeys carry on. Update the server before the apps: until both are, a person's devices are strangers to each other on the local network, though not through the server. Back up `auth/server.key`, which the server makes when it starts, with the database.
+
+### Fixed
+
+- **A server no longer runs on the wrong keys without saying so.** With keys that were lost, or restored from another backup, every app password and authenticator app refused the right answer and nothing said why. The server now checks `auth/server.key` against its database and does not start on one that does not match; the [authentication guide](https://koan.rocks/docs/authentication/#the-servers-keys) says how to put it right. `koan auth regenerate-keys` can be interrupted and run again, and a running server takes the new keys at once. An app password or authenticator app sealed under another key, as one set up on an older version can be, is named in the log at each start.
+
+### Internal
+
+- **The site's stylesheet names monokōan as the theme is now written.** It is in a comment, so nothing on the site changes.
+
 ## 0.89.1
 
 ### Security
