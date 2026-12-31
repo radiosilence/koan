@@ -1979,6 +1979,15 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_command_is_named_without_what_it_carries() {
+        let play = LinkCommand::Remove {
+            track_ids: vec!["x".repeat(35); 3],
+        };
+        assert_eq!(play.kind(), "Remove");
+        assert_eq!(LinkCommand::Pause.kind(), "Pause");
+    }
+
     /// Another account, or a device on the network under Full control, gets
     /// the playback set: more than a stranger (outputs, presets, volume,
     /// hand-off), and nothing of the library or the server's news.
@@ -2405,15 +2414,6 @@ mod device_key_tests {
         let before = now.clone();
         now.downloads[0].state = LinkDownloadState::Done;
         assert!(now.differs(&before, Duration::ZERO));
-    }
-
-    #[test]
-    fn a_command_is_named_without_what_it_carries() {
-        let play = LinkCommand::Remove {
-            track_ids: vec!["x".repeat(35); 3],
-        };
-        assert_eq!(play.kind(), "Remove");
-        assert_eq!(LinkCommand::Pause.kind(), "Pause");
     }
 
     /// The first probe after a sign-in is what learns the address the server

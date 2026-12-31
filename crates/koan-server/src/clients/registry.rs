@@ -1349,26 +1349,28 @@ mod tests {
         share("m").unwrap();
     }
 
-    /// Accounts sharing one id with `j` at the same moment: one of them does.
+    /// Accounts sharing one id with `j` at the same moment, over and over: one
+    /// of them does each time.
     #[test]
     fn one_id_shared_twice_at_once_is_shared_once() {
+        const ROUNDS: usize = 1000;
         let owners = ["k", "l", "m", "n"];
-        for _ in 0..500 {
-            let reg = Registry::default();
-            let start = std::sync::Barrier::new(owners.len());
-            let shared: Vec<bool> = std::thread::scope(|s| {
-                let racers = owners.map(|owner| {
-                    let (reg, start) = (&reg, &start);
-                    s.spawn(move || {
+        let reg = Registry::default();
+        let start = std::sync::Barrier::new(owners.len());
+        std::thread::scope(|s| {
+            for owner in owners {
+                let (reg, start) = (&reg, &start);
+                s.spawn(move || {
+                    for round in 0..ROUNDS {
                         start.wait();
-                        reg.share(owner, "dev-mac", "j", true).is_ok()
-                    })
+                        let _ = reg.share(owner, &format!("dev-{round}"), "j", true);
+                    }
                 });
-                racers.map(|r| r.join().unwrap()).to_vec()
-            });
-            assert_eq!(shared.iter().filter(|s| **s).count(), 1);
-            assert_eq!(reg.grants.lock().len(), 1);
-        }
+            }
+        });
+        let grants = reg.grants.lock();
+        let ids: std::collections::HashSet<_> = grants.iter().map(|g| &g.device).collect();
+        assert_eq!((grants.len(), ids.len()), (ROUNDS, ROUNDS));
     }
 
     /// The database cannot say whose the Mac is: it is taken for `j`'s, and
