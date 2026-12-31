@@ -55,7 +55,7 @@ const MIGRATIONS: &[&str] = &[
 
     CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
 
-    -- Sealed under a key derived from the server's signing key: see
+    -- Sealed under a key derived from the server's secret: see
     -- `app_passwords`.
     CREATE TABLE IF NOT EXISTS app_passwords (
         id           INTEGER PRIMARY KEY,

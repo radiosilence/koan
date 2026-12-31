@@ -81,12 +81,25 @@ pub(in crate::ui) fn setup_full(
     server_url: Option<&str>,
     proxy_auth: Option<crate::ui::ProxyAuth>,
 ) -> Fixture {
-    setup_gathering(auth_enabled, server_url, proxy_auth, |_, _, _| Ok(true))
+    let keys = Arc::new(auth::ServerKeys::generate().unwrap());
+    setup_gathering(
+        auth_enabled,
+        server_url,
+        proxy_auth,
+        |_, _, _| Ok(true),
+        keys,
+    )
+}
+
+/// `setup_at`, with auth on, under `keys`.
+pub(in crate::ui) fn setup_under(server_url: &str, keys: Arc<auth::ServerKeys>) -> Fixture {
+    setup_gathering(true, Some(server_url), None, |_, _, _| Ok(true), keys)
 }
 
 /// `setup` where nobody can be asked about an artist or album.
 pub(in crate::ui) fn setup_alone() -> Fixture {
-    setup_gathering(true, None, None, |_, _, _| Ok(false))
+    let keys = Arc::new(auth::ServerKeys::generate().unwrap());
+    setup_gathering(true, None, None, |_, _, _| Ok(false), keys)
 }
 
 fn setup_gathering(
@@ -94,6 +107,7 @@ fn setup_gathering(
     server_url: Option<&str>,
     proxy_auth: Option<crate::ui::ProxyAuth>,
     may_come: crate::ui::MayCome,
+    keys: Arc<auth::ServerKeys>,
 ) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let db_path = dir.path().join("koan.db");
@@ -105,12 +119,10 @@ fn setup_gathering(
         .album_id
         .unwrap();
     queries::auth::create_user(&db.conn, "alice", "hunter2", Role::User).unwrap();
-    let (private_pem, public_pem) = auth::generate_keypair_pem().unwrap();
     let pool = Arc::new(koan_core::db::pool::Pool::new(db_path));
     let state = AuthRouteState {
         pool: pool.clone(),
-        private_pem: Arc::new(private_pem.into_bytes()),
-        public_pem: Arc::new(public_pem.into_bytes()),
+        keys,
         access_ttl_secs: 900,
         refresh_ttl_secs: 3600,
         cookie_secure: true,
@@ -224,7 +236,7 @@ pub(in crate::ui) fn form(uri: &str, body: &str) -> Request<Body> {
 }
 
 pub(in crate::ui) fn access_token(state: &AuthRouteState) -> String {
-    auth::mint_access_token(&state.private_pem, 1, "alice", Role::User, 900).unwrap()
+    auth::mint_access_token(&state.keys, 1, "alice", Role::User, 900).unwrap()
 }
 
 pub(in crate::ui) fn authed(state: &AuthRouteState, uri: &str) -> axum::http::request::Builder {
@@ -300,12 +312,11 @@ pub(in crate::ui) fn unset(
     let dir = tempfile::tempdir().unwrap();
     let db_path = dir.path().join("koan.db");
     Database::open(&db_path).unwrap();
-    let (private_pem, public_pem) = auth::generate_keypair_pem().unwrap();
+    let keys = Arc::new(auth::ServerKeys::generate().unwrap());
     let pool = Arc::new(koan_core::db::pool::Pool::new(db_path));
     let state = AuthRouteState {
         pool: pool.clone(),
-        private_pem: Arc::new(private_pem.into_bytes()),
-        public_pem: Arc::new(public_pem.into_bytes()),
+        keys,
         access_ttl_secs: 900,
         refresh_ttl_secs: 3600,
         cookie_secure: true,

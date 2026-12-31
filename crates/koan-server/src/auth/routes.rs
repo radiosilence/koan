@@ -68,8 +68,7 @@ fn address(extensions: &axum::http::Extensions, headers: &axum::http::HeaderMap)
 #[derive(Clone)]
 pub struct AuthRouteState {
     pub pool: Arc<Pool>,
-    pub private_pem: Arc<Vec<u8>>,
-    pub public_pem: Arc<Vec<u8>>,
+    pub keys: Arc<auth::ServerKeys>,
     pub access_ttl_secs: u64,
     pub refresh_ttl_secs: u64,
     /// Mark cookies `Secure`. Only when clients reach koan over HTTPS —
@@ -537,7 +536,7 @@ fn check_code(
             "too many wrong codes for this account; try again in a minute",
         )));
     }
-    let key = koan_auth::second_factor::totp_key(&state.private_pem);
+    let key = koan_auth::second_factor::totp_key(&state.keys);
     let checked = koan_auth::second_factor::check_code(conn, &key, user.id, code);
     judged(state, user, checked, "wrong code")
 }
@@ -685,7 +684,7 @@ pub(crate) fn open_session(
     user: &auth_queries::UserRow,
 ) -> Result<(String, String), Box<Response>> {
     let access_token = auth::mint_access_token(
-        &state.private_pem,
+        &state.keys,
         user.id,
         &user.username,
         user.role,
@@ -727,7 +726,7 @@ pub(crate) async fn proxied_access(state: &AuthRouteState, username: &str) -> Op
         let db = state.open_db().ok()?;
         let user = auth_queries::get_user_by_username(&db.conn, &username).ok()??;
         auth::mint_access_token(
-            &state.private_pem,
+            &state.keys,
             user.id,
             &user.username,
             user.role,
@@ -869,7 +868,7 @@ pub(crate) fn rotate(
 
     // A grant's tokens stay as narrow as the grant.
     let access_token = match auth::mint_scoped_token(
-        &state.private_pem,
+        &state.keys,
         user.id,
         &user.username,
         user.role,
@@ -1212,8 +1211,7 @@ mod tests {
     fn cookies_are_lax_and_only_secure_when_tls_is_in_play() {
         let state = |cookie_secure| AuthRouteState {
             pool: Arc::new(Pool::new("/nonexistent".into())),
-            private_pem: Arc::new(Vec::new()),
-            public_pem: Arc::new(Vec::new()),
+            keys: Arc::new(auth::ServerKeys::generate().unwrap()),
             access_ttl_secs: 900,
             refresh_ttl_secs: 60,
             cookie_secure,

@@ -8,7 +8,7 @@ async fn admins_create_invite_and_remove_accounts() {
     let db = Database::open(f.state.pool.path()).unwrap();
     let boss = queries::auth::create_user(&db.conn, "boss", "sesame", Role::Admin).unwrap();
     let token = |id: i64, name: &str, role: Role| {
-        auth::mint_access_token(&f.state.private_pem, id, name, role, 900).unwrap()
+        auth::mint_access_token(&f.state.keys, id, name, role, 900).unwrap()
     };
     let admin = token(boss, "boss", Role::Admin);
     let post = |uri: &str, body: &str, access: &str| {
@@ -77,10 +77,10 @@ async fn admins_create_invite_and_remove_accounts() {
     assert_eq!(row.role, Role::Readonly);
     auth::verify_password(&password, &row.password_hash).unwrap();
 
-    // The link's token is signed with this server's key and redeems for a key.
+    // The link's token is one this server made, and redeems for a key.
     let joined = koan_core::invite::redeem(
         &db.conn,
-        &crate::auth::signing_keys().unwrap().1,
+        &crate::auth::server_keys(&db.conn).unwrap(),
         invite.token.as_deref().unwrap(),
         "phone",
     )
@@ -157,7 +157,7 @@ async fn admins_create_invite_and_remove_accounts() {
 
     // An invite holds the only copy of a password, so what is done to another
     // account leaves the panel out of its answer.
-    let key = koan_auth::second_factor::totp_key(&f.state.private_pem);
+    let key = koan_auth::second_factor::totp_key(&f.state.keys);
     koan_auth::second_factor::begin_totp(&db.conn, &key, row.id).unwrap();
     db.conn
         .execute("UPDATE totp SET confirmed = 1 WHERE user_id = ?1", [row.id])
@@ -206,8 +206,7 @@ async fn a_username_reaches_the_delete_confirmation_as_data() {
     let db = Database::open(f.state.pool.path()).unwrap();
     let boss = queries::auth::create_user(&db.conn, "boss", "sesame", Role::Admin).unwrap();
     queries::auth::create_user(&db.conn, "x');alert(1)//", "sesame", Role::User).unwrap();
-    let admin =
-        auth::mint_access_token(&f.state.private_pem, boss, "boss", Role::Admin, 900).unwrap();
+    let admin = auth::mint_access_token(&f.state.keys, boss, "boss", Role::Admin, 900).unwrap();
     let r = send(
         &f.app,
         get("/users")
@@ -238,8 +237,7 @@ async fn an_outcome_is_drawn_whatever_reading_the_list_back_does() {
     let f = setup_at(true, Some(ORIGIN));
     let db = Database::open(f.state.pool.path()).unwrap();
     let boss = queries::auth::create_user(&db.conn, "boss", "sesame", Role::Admin).unwrap();
-    let admin =
-        auth::mint_access_token(&f.state.private_pem, boss, "boss", Role::Admin, 900).unwrap();
+    let admin = auth::mint_access_token(&f.state.keys, boss, "boss", Role::Admin, 900).unwrap();
     let post = |uri: &str, body: &str| {
         Request::post(uri)
             .header(header::HOST, HOST)

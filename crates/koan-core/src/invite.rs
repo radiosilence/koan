@@ -1,12 +1,12 @@
 //! Invite links: an account's server and username, and a token the app trades
 //! for an API key of its own.
 //!
-//! The token is a JWT signed with the server's key, naming the account, a mark
+//! The token is a JWT only the server can make, naming the account, a mark
 //! of its password hash, and when it stops working. Nothing is stored when one
 //! is made, so an admin can make another at any time, and one link signs in as
 //! many devices as the account holder has until it expires, or until the
 //! account's password changes, which changes the mark: a reset is how a link
-//! sent to the wrong place is withdrawn. The server checks its own signature
+//! sent to the wrong place is withdrawn. The server checks its own token
 //! when the app redeems it (`redeem`), and answers with a new API key: from
 //! then on the app signs in the OpenSubsonic way, and every device it was
 //! opened on has a key of its own to revoke.
@@ -31,7 +31,7 @@
 use rusqlite::Connection;
 use url::{Url, form_urlencoded};
 
-use crate::auth::Role;
+use crate::auth::{Role, ServerKeys};
 use crate::db::queries::auth as users;
 use crate::db::queries::{api_keys, atomically};
 
@@ -279,15 +279,15 @@ pub struct Redeemed {
     pub api_key: String,
 }
 
-/// Check `token` against the server's public key and make an API key for the
-/// account it names, called `device`.
+/// Check that this server made `token`, and make an API key for the account it
+/// names, called `device`.
 pub fn redeem(
     conn: &Connection,
-    public_pem: &[u8],
+    keys: &ServerKeys,
     token: &str,
     device: &str,
 ) -> Result<Redeemed, AccountError> {
-    let user = koan_auth::invite::invited(conn, public_pem, token)?;
+    let user = koan_auth::invite::invited(conn, keys, token)?;
     let (_, api_key) = api_keys::create_api_key(conn, user.id, &device_name(device))?;
     Ok(Redeemed {
         username: user.username,
@@ -470,12 +470,12 @@ mod tests {
     fn a_token_is_redeemed_for_a_key_per_device() {
         let (_dir, db) = db();
         let conn = &db.conn;
-        let (private, public) = crate::auth::generate_keypair_pem().unwrap();
+        let server = ServerKeys::generate().unwrap();
         let made = create_account(conn, "sarita", Role::User).unwrap();
-        let token = mint_token(conn, private.as_bytes(), made.id, TOKEN_TTL_SECS).unwrap();
+        let token = mint_token(conn, &server, made.id, TOKEN_TTL_SECS).unwrap();
 
-        let phone = redeem(conn, public.as_bytes(), &token, "Sarita's iPhone").unwrap();
-        let mac = redeem(conn, public.as_bytes(), &token, "").unwrap();
+        let phone = redeem(conn, &server, &token, "Sarita's iPhone").unwrap();
+        let mac = redeem(conn, &server, &token, "").unwrap();
         assert_eq!(phone.username, "sarita");
         assert_ne!(phone.api_key, mac.api_key);
         let keys = api_keys::list_api_keys(conn, Some(made.id)).unwrap();
@@ -489,25 +489,24 @@ mod tests {
 
         // Another server's key, a token for a deleted account, or something
         // that is not a token are all refused alike.
-        let (_, elsewhere) = crate::auth::generate_keypair_pem().unwrap();
+        let elsewhere = ServerKeys::generate().unwrap();
         assert!(matches!(
-            redeem(conn, elsewhere.as_bytes(), &token, "x"),
+            redeem(conn, &elsewhere, &token, "x"),
             Err(AccountError::BadInvite)
         ));
         assert!(matches!(
-            redeem(conn, public.as_bytes(), "nonsense", "x"),
+            redeem(conn, &server, "nonsense", "x"),
             Err(AccountError::BadInvite)
         ));
         let session =
-            crate::auth::mint_access_token(private.as_bytes(), made.id, "sarita", Role::User, 60)
-                .unwrap();
+            crate::auth::mint_access_token(&server, made.id, "sarita", Role::User, 60).unwrap();
         assert!(matches!(
-            redeem(conn, public.as_bytes(), &session, "x"),
+            redeem(conn, &server, &session, "x"),
             Err(AccountError::BadInvite)
         ));
         delete_account(conn, "sarita").unwrap();
         assert!(matches!(
-            redeem(conn, public.as_bytes(), &token, "x"),
+            redeem(conn, &server, &token, "x"),
             Err(AccountError::BadInvite)
         ));
     }

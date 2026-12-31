@@ -339,9 +339,9 @@ pub(super) fn second_factor(
             "Too many wrong codes for this account; try again in a minute",
         ));
     }
-    let key = state.totp_key.as_ref().ok_or_else(refused)?;
+    let key = state.totp_key().ok_or_else(refused)?;
     use koan_auth::second_factor::Checked;
-    match koan_auth::second_factor::check_code(&db.conn, key, account.id, given)
+    match koan_auth::second_factor::check_code(&db.conn, &key, account.id, given)
         .map_err(|e| SubsonicError::internal(e.to_string()))?
     {
         Checked::Right => Ok(()),
@@ -361,11 +361,11 @@ pub(super) fn app_password(
     username: &str,
     matches: impl Fn(&str) -> bool,
 ) -> Result<AppPasswordAuth, SubsonicError> {
-    let Some(key) = state.app_key.as_ref() else {
+    let Some(key) = state.app_key() else {
         return Ok(AppPasswordAuth::NoneMade);
     };
     let db = state.open_db()?;
-    queries::app_passwords::authenticate_app_password(&db.conn, key, username, matches)
+    queries::app_passwords::authenticate_app_password(&db.conn, &key, username, matches)
         .map_err(|e| SubsonicError::internal(e.to_string()))
 }
 
@@ -659,7 +659,7 @@ mod tests {
                 .unwrap();
             queries::app_passwords::create_app_password(
                 &db.conn,
-                state.app_key.as_ref().unwrap(),
+                &state.app_key().unwrap(),
                 mate.id,
                 "arpeggi",
             )
@@ -769,7 +769,7 @@ mod tests {
         let enc = |p: &str| p.bytes().map(|b| format!("{b:02x}")).collect::<String>();
         let code = {
             let db = state.open_db().unwrap();
-            turn_on_totp(&db.conn, state.totp_key.as_ref().unwrap(), "mate")
+            turn_on_totp(&db.conn, &state.totp_key().unwrap(), "mate")
         };
 
         // The password alone signs in nowhere: not as `p`, not at koanSignIn.

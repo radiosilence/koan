@@ -1675,15 +1675,15 @@ fn reach(sent: &[String], queued: &[String]) -> String {
     }
 }
 
-/// A token for an invite, signed with the server's key.
+/// A token for an invite.
 fn invite_token(
     db: &koan_core::db::connection::Database,
     user_id: i64,
 ) -> async_graphql::Result<String> {
-    let keys = crate::auth::signing_keys()?;
+    let keys = crate::auth::server_keys(&db.conn)?;
     Ok(koan_core::invite::mint_token(
         &db.conn,
-        &keys.0,
+        &keys,
         user_id,
         koan_core::invite::TOKEN_TTL_SECS,
     )?)

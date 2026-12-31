@@ -12,6 +12,7 @@ categories = ["multimedia::audio"]
 [dependencies]
 # Acoustic analysis
 # Auth
+aws-lc-rs = "1.20"
 base64 = "0.23"
 koan-auth = { workspace = true }
 koan-relay-client = { workspace = true }

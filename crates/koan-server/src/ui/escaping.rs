@@ -224,7 +224,7 @@ async fn every_answer_escapes_what_people_and_servers_control_exactly_once() {
         let of = |name, role| queries::auth::create_user(&db.conn, name, "sesame", role).unwrap();
         (of("boss", Role::Admin), of(HOSTILE, Role::User))
     };
-    let boss = auth::mint_access_token(&f.state.private_pem, boss, "boss", Role::Admin, 900);
+    let boss = auth::mint_access_token(&f.state.keys, boss, "boss", Role::Admin, 900);
     let boss: header::HeaderValue = format!("koan_access={}", boss.unwrap()).parse().unwrap();
     for (url, body) in [
         ("/users".to_owned(), None),

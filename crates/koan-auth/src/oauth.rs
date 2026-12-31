@@ -8,9 +8,9 @@
 //! service's own access and refresh tokens.
 //!
 //! Registration is open to any client and keeps no state. The client id is a
-//! JWT signed with the server's key and carrying the client's redirect URIs, so
-//! a registration survives a restart without a table of clients, and a key
-//! rotation sends every client back to register. Since anyone may register
+//! JWT only this server can make, carrying the client's redirect URIs, so a
+//! registration survives a restart without a table of clients, and new keys
+//! send every client back to register. Since anyone may register
 //! under any name, a consent page should name a client by the host it returns
 //! to. Codes live in memory for a minute and are spent once.
 //!
@@ -23,13 +23,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use base64::Engine as _;
-use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use url::Url;
 
+use crate::keys::{ServerKeys, Token};
 use crate::sessions::OAuthGrant;
 
 pub const CODE_TTL_SECS: u64 = 60;
@@ -125,7 +125,7 @@ impl Server {
 
     /// Register a client: its id, which is a JWT carrying what it registered,
     /// and the registration response's body (RFC 7591).
-    pub fn register(&self, private_pem: &[u8], r: Registration) -> Result<Value, OAuthError> {
+    pub fn register(&self, keys: &ServerKeys, r: Registration) -> Result<Value, OAuthError> {
         if r.redirect_uris.is_empty()
             || r.redirect_uris.len() > MAX_REDIRECT_URIS
             || !r.redirect_uris.iter().all(|u| self.allowed_redirect(u))
@@ -151,8 +151,7 @@ impl Server {
             client_name,
             iat: crate::clock::unix_secs() as u64,
         };
-        let id = EncodingKey::from_ed_pem(private_pem)
-            .and_then(|k| jsonwebtoken::encode(&Header::new(Algorithm::EdDSA), &c, &k))
+        let id = crate::token::mint(keys, Token::OAuthClient, &c)
             .map_err(|_| OAuthError::new("server_error", "the client id could not be made"))?;
         Ok(json!({
             "client_id": id,
@@ -166,12 +165,8 @@ impl Server {
     }
 
     /// The client `id` names, if this server registered it.
-    pub fn client(&self, public_pem: &[u8], id: &str) -> Option<Client> {
-        let key = DecodingKey::from_ed_pem(public_pem).ok()?;
-        let mut v = Validation::new(Algorithm::EdDSA);
-        v.set_required_spec_claims::<&str>(&[]);
-        v.validate_exp = false;
-        let c = jsonwebtoken::decode::<Client>(id, &key, &v).ok()?.claims;
+    pub fn client(&self, keys: &ServerKeys, id: &str) -> Option<Client> {
+        let c: Client = crate::token::read(keys, Token::OAuthClient, id, None).ok()?;
         (c.typ == CLIENT_TYP).then_some(c)
     }
 
@@ -187,11 +182,11 @@ impl Server {
     /// return anywhere.
     pub fn check(
         &self,
-        public_pem: &[u8],
+        keys: &ServerKeys,
         q: &AuthorizeRequest,
     ) -> Result<Authorizing, &'static str> {
         let client = self
-            .client(public_pem, &q.client_id)
+            .client(keys, &q.client_id)
             .ok_or("This app is not registered here.")?;
         let uri = if q.redirect_uri.is_empty() && client.redirect_uris.len() == 1 {
             client.redirect_uris[0].clone()
@@ -503,10 +498,10 @@ mod tests {
         Server::new("https://music.example/", "/mcp", "kōan", vec![]).unwrap()
     }
 
-    fn registered(private: &str) -> String {
+    fn registered(keys: &ServerKeys) -> String {
         let body = server()
             .register(
-                private.as_bytes(),
+                keys,
                 Registration {
                     redirect_uris: vec!["https://client.example/cb".into()],
                     client_name: Some("  Client\u{1}  ".into()),
@@ -531,13 +526,13 @@ mod tests {
 
     #[test]
     fn a_registered_client_is_answered_at_its_own_address() {
-        let (private, public) = crate::keys::generate_pem().unwrap();
-        let id = registered(&private);
+        let keys = ServerKeys::generate().unwrap();
+        let id = registered(&keys);
         let s = server();
         assert_eq!(s.issuer(), "https://music.example");
         assert_eq!(s.resource(), "https://music.example/mcp");
         let q = request(&id, "verifier");
-        let ok = s.check(public.as_bytes(), &q).unwrap();
+        let ok = s.check(&keys, &q).unwrap();
         assert_eq!(ok.redirect_uri, "https://client.example/cb");
         assert_eq!(s.request_error(&q), None);
         let to = s.answer(&ok.to, &q, &[("code", "c")]);
@@ -550,9 +545,9 @@ mod tests {
             redirect_uri: "https://evil.example/cb".into(),
             ..q.clone()
         };
-        assert!(s.check(public.as_bytes(), &elsewhere).is_err());
-        let (_, other) = crate::keys::generate_pem().unwrap();
-        assert!(s.check(other.as_bytes(), &q).is_err());
+        assert!(s.check(&keys, &elsewhere).is_err());
+        let other = ServerKeys::generate().unwrap();
+        assert!(s.check(&other, &q).is_err());
         let plain = AuthorizeRequest {
             code_challenge_method: "plain".into(),
             ..q
@@ -565,11 +560,11 @@ mod tests {
 
     #[test]
     fn a_code_is_spent_once_with_its_verifier() {
-        let (private, public) = crate::keys::generate_pem().unwrap();
-        let id = registered(&private);
+        let keys = ServerKeys::generate().unwrap();
+        let id = registered(&keys);
         let s = server();
         let q = request(&id, "verifier");
-        let ok = s.check(public.as_bytes(), &q).unwrap();
+        let ok = s.check(&keys, &q).unwrap();
         let codes = Codes::default();
         let code = codes.issue(&q, &ok, 7).unwrap();
         let token = |verifier: &str| TokenRequest {
@@ -592,10 +587,10 @@ mod tests {
 
     #[test]
     fn limiting_the_hosts_reaches_clients_registered_before() {
-        let (private, public) = crate::keys::generate_pem().unwrap();
-        let id = registered(&private);
+        let keys = ServerKeys::generate().unwrap();
+        let id = registered(&keys);
         let q = request(&id, "verifier");
-        assert!(server().check(public.as_bytes(), &q).is_ok());
+        assert!(server().check(&keys, &q).is_ok());
         let limited = Server::new(
             "https://music.example/",
             "/mcp",
@@ -603,21 +598,21 @@ mod tests {
             vec!["claude.ai".into()],
         )
         .unwrap();
-        assert!(limited.check(public.as_bytes(), &q).is_err());
+        assert!(limited.check(&keys, &q).is_err());
     }
 
     #[test]
     fn registrations_must_return_somewhere_safe() {
-        let (private, _) = crate::keys::generate_pem().unwrap();
+        let keys = ServerKeys::generate().unwrap();
         let refused = server().register(
-            private.as_bytes(),
+            &keys,
             Registration {
                 redirect_uris: vec!["http://evil.example/cb".into()],
                 client_name: None,
             },
         );
         assert_eq!(refused.unwrap_err().error, "invalid_redirect_uri");
-        let none = server().register(private.as_bytes(), Registration::default());
+        let none = server().register(&keys, Registration::default());
         assert!(none.is_err());
     }
 }

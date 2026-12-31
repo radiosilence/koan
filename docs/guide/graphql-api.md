@@ -35,10 +35,10 @@ The IDE is for a server on your own machine: its key grants admin without signin
 
 ## Authentication
 
-Auth is enabled by default. Run `koan auth setup` to create a keypair and first admin user before starting the server. See [Authentication](authentication.md) for the full guide.
+Auth is enabled by default. Run `koan auth setup` to make the server's keys and the first admin user before starting the server. See [Authentication](authentication.md) for the full guide.
 
 ```bash
-koan auth setup              # generate keypair + create admin user
+koan auth setup              # make the server's keys + create admin user
 KOAN_SERVER__URL=http://localhost:4000 koan --headless --playground # start server
 ```
 

@@ -578,7 +578,7 @@ struct AuthArgs {
 
 #[derive(Subcommand)]
 enum AuthCommands {
-    /// Initial setup — generate keypair and create first admin user
+    /// Initial setup — make the server's keys and create first admin user
     Setup {
         /// Save the new credentials to 1Password without asking
         #[arg(long)]
@@ -656,7 +656,7 @@ enum AuthCommands {
     /// Manage Subsonic API keys
     #[command(subcommand)]
     ApiKey(ApiKeyCommands),
-    /// Regenerate Ed25519 keypair (invalidates all existing tokens)
+    /// Make the server new keys (invalidates all existing tokens and app passwords)
     RegenerateKeys {
         /// Skip confirmation prompt
         #[arg(long, short = 'y')]

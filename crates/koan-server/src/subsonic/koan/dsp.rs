@@ -556,7 +556,7 @@ mod tests {
             let db = Database::open(state.pool.path()).unwrap();
             queries::app_passwords::create_app_password(
                 &db.conn,
-                state.app_key.as_ref().unwrap(),
+                &state.app_key().unwrap(),
                 user_id(&state, "mate"),
                 "arpeggi",
             )

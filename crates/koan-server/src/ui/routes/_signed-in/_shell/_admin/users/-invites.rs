@@ -40,9 +40,9 @@ impl Invited {
         username: &str,
         password: Option<&str>,
     ) -> Result<Self, Failed> {
-        let keys = crate::auth::signing_keys().map_err(|e| Failed::broken(&e))?;
-        let token = invite::mint_token(conn, &keys.0, id, invite::TOKEN_TTL_SECS)?;
-        let qr_token = invite::mint_token(conn, &keys.0, id, invite::QR_TOKEN_TTL_SECS)?;
+        let keys = crate::auth::server_keys(conn).map_err(|e| Failed::broken(&e))?;
+        let token = invite::mint_token(conn, &keys, id, invite::TOKEN_TTL_SECS)?;
+        let qr_token = invite::mint_token(conn, &keys, id, invite::QR_TOKEN_TTL_SECS)?;
         let invite =
             Invite::with_token(server, username, &token, password).with_qr_token(Some(&qr_token));
         let qr = kit::Qr::new(invite.qr_link());

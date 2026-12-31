@@ -49,7 +49,7 @@ use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, Version
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use koan_core::auth::{self, Role};
+use koan_core::auth::Role;
 use koan_core::db::pool::{Handle, Pool};
 use koan_core::db::queries::gathered::GatheredKind;
 use koan_core::gathered::GatheredError;
@@ -224,17 +224,15 @@ async fn gate(State(s): State<UiState>, mut req: Request, next: Next) -> Respons
         if vouched == proxy::Vouch::Unusable {
             return proxy::unusable_header(&s);
         }
-        let claims = cookie(req.headers(), "koan_access")
-            .and_then(|t| auth::validate_access_token(&s.auth.public_pem, t).ok());
-        match (claims, vouched) {
-            (Some(claims), proxy::Vouch::Absent) => {
-                crate::auth::current_user(&s.pool, claims).await
-            }
-            (Some(claims), proxy::Vouch::Named(name)) if name == claims.username => {
-                crate::auth::current_user(&s.pool, claims).await
-            }
-            _ => None,
-        }
+        let user = match cookie(req.headers(), "koan_access").map(str::to_owned) {
+            Some(token) => crate::auth::token_user(&s.pool, &s.auth.keys, token, None).await,
+            None => None,
+        };
+        user.filter(|user| match &vouched {
+            proxy::Vouch::Absent => true,
+            proxy::Vouch::Named(name) => *name == user.username,
+            proxy::Vouch::Unusable => false,
+        })
     } else {
         Some(AuthUser::anonymous_admin())
     };

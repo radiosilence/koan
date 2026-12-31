@@ -73,25 +73,43 @@ pub fn list_users(conn: &Connection) -> Result<Vec<UserRow>, rusqlite::Error> {
         .collect()
 }
 
-/// Delete an account by id, with its sessions, keys, app passwords and second
-/// factor.
-/// Whether there was one.
+/// Where an account's sessions, keys, app passwords and second factor are.
 ///
-/// They are deleted here rather than left to the tables' `ON DELETE
+/// They are deleted with it rather than left to the tables' `ON DELETE
 /// CASCADE`, which SQLite applies only on a connection with `foreign_keys`
 /// on: a service that leaves it off would otherwise keep a deleted account's
 /// sessions, some of which are read without the account.
+const CREDENTIALS: [&str; 7] = [
+    "refresh_tokens",
+    "api_keys",
+    "app_passwords",
+    "totp",
+    "security_keys",
+    "recovery_codes",
+    "second_factor_misses",
+];
+
+/// Delete every account and all it signs in by.
+pub(crate) fn delete_all_users(conn: &Connection) -> Result<(), rusqlite::Error> {
+    let users = list_users(conn)?;
+    crate::sql::atomically(conn, || {
+        for table in CREDENTIALS.iter().chain(&["users"]) {
+            conn.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+        Ok::<_, rusqlite::Error>(())
+    })?;
+    for user in users {
+        account_changed(user.id);
+    }
+    Ok(())
+}
+
+/// Delete an account by id, with its sessions, keys, app passwords and second
+/// factor.
+/// Whether there was one.
 pub fn delete_user(conn: &Connection, user_id: i64) -> Result<bool, rusqlite::Error> {
     let count = crate::sql::atomically(conn, || {
-        for table in [
-            "refresh_tokens",
-            "api_keys",
-            "app_passwords",
-            "totp",
-            "security_keys",
-            "recovery_codes",
-            "second_factor_misses",
-        ] {
+        for table in CREDENTIALS {
             conn.execute(
                 &format!("DELETE FROM {table} WHERE user_id = ?1"),
                 params![user_id],
@@ -274,7 +292,8 @@ mod tests {
         let future = crate::clock::unix_secs() + 3600;
         crate::sessions::store_refresh_token(&conn, "browser", id, future).unwrap();
         let (_, key) = crate::api_keys::create_api_key(&conn, id, "phone").unwrap();
-        let sealing = crate::app_passwords::app_password_key(b"a signing key");
+        let sealing =
+            crate::app_passwords::app_password_key(&crate::keys::ServerKeys::generate().unwrap());
         crate::app_passwords::create_app_password(&conn, &sealing, id, "app").unwrap();
 
         assert!(delete_user(&conn, id).unwrap());

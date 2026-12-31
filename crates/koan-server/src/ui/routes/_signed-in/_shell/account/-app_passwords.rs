@@ -55,7 +55,7 @@ pub async fn create(
     let name = named(&cx, &name, KIND.what)?;
     let made = cx.act(move |db, cx| {
         let user = cx.user.user_id;
-        let key = koan_core::auth::app_password_key(&cx.ui.auth.private_pem);
+        let key = koan_core::auth::app_password_key(&cx.ui.auth.keys);
         let made = app_passwords::create_app_password(&db.conn, &key, user, &name)?;
         Ok(Credentials::new(list(&db.conn, user)?, Some(made)))
     });
@@ -126,7 +126,7 @@ mod tests {
         .await;
         assert!(r.body.contains("Arpeggi") && !r.body.contains(&password));
 
-        let key = koan_core::auth::app_password_key(&f.state.private_pem);
+        let key = koan_core::auth::app_password_key(&f.state.keys);
         let signed_in = |db: &Database| {
             matches!(
                 queries::app_passwords::authenticate_app_password(&db.conn, &key, "alice", |p| {

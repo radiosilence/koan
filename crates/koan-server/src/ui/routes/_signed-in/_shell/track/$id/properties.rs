@@ -163,8 +163,7 @@ mod tests {
         let f = setup(true);
         let db = Database::open(f.state.pool.path()).unwrap();
         let boss = queries::auth::create_user(&db.conn, "boss", "sesame", Role::Admin).unwrap();
-        let admin =
-            auth::mint_access_token(&f.state.private_pem, boss, "boss", Role::Admin, 900).unwrap();
+        let admin = auth::mint_access_token(&f.state.keys, boss, "boss", Role::Admin, 900).unwrap();
         let uri = format!("/track/{}/properties", f.track_id);
         let path = f.dir.path().join("a.flac").to_string_lossy().into_owned();
 

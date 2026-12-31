@@ -1,10 +1,17 @@
 //! Devices proving on the local network that they are the account's own,
 //! without the server in the room.
 //!
-//! Each device signed in with an API key holds an Ed25519 keypair, kept with
-//! its credentials in `config.local.toml` and made afresh at each sign-in. Its
-//! public key goes up the link (`deviceKey`), and the server sends every
-//! device the account's keys, and those of devices shared with it
+//! Each device signed in with an API key holds an ML-DSA-65 keypair (FIPS
+//! 204), kept with its credentials in `config.local.toml` and made afresh at
+//! each sign-in. A signature is needed here, and not a shared secret, because
+//! devices of different accounts prove themselves to each other. ML-DSA-65 is
+//! the parameter set NIST recommends by default, and stands against a quantum
+//! computer, where Ed25519 does not. Every key says which algorithm it is for,
+//! and any other than this one is not read, so no peer and no older list can
+//! bring a weaker one back.
+//!
+//! A device's public key goes up the link (`deviceKey`), and the server sends
+//! every device the account's keys, and those of devices shared with it
 //! (`LinkCommand::DeviceKeys`), which are kept here so that the check works
 //! with the server out of reach.
 //!
@@ -19,18 +26,24 @@
 //! refused. So are the listening end's reports back (acks, state, levels),
 //! when both ends sign them: each says so by the mark on its nonce, which
 //! both signatures cover, so the mark cannot be stripped to have reports
-//! taken unsigned without the handshake failing.
+//! taken unsigned without the handshake failing. Each signature is 4.4 KB as
+//! it is sent.
 //!
 //! A peer that proves nothing, because it is older, signed out, or on another
 //! server, is classed as it always was.
 
+use std::sync::Arc;
+
+use aws_lc_rs::encoding::AsDer as _;
+use aws_lc_rs::signature::{
+    KeyPair as _, ML_DSA_65, ML_DSA_65_SIGNING, ParsedPublicKey, PqdsaKeyPair,
+};
 use base64::Engine as _;
 use parking_lot::Mutex;
 use ring::rand::SecureRandom as _;
-use ring::signature::{ED25519, Ed25519KeyPair, KeyPair as _, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
 
-use crate::config::Config;
+use crate::config::{Config, ConfigError, RemoteConfig};
 use crate::remote::link::LinkDeviceKey;
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
@@ -51,37 +64,88 @@ const SIGNS_REPORTS: &str = "reports.";
 
 /// A fresh keypair, as kept in `remote.device_key`: base64 of its PKCS#8.
 pub fn new_device_key() -> Option<String> {
-    let rng = ring::rand::SystemRandom::new();
-    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).ok()?;
-    Some(B64.encode(pkcs8.as_ref()))
+    let pair = PqdsaKeyPair::generate(&ML_DSA_65_SIGNING).ok()?;
+    Some(B64.encode(pair.to_pkcs8v1().ok()?.as_ref()))
 }
 
-fn keypair_from(kept: &str) -> Option<Ed25519KeyPair> {
+/// The keypair in `kept`. PKCS#8 names the algorithm, so an Ed25519 key, as
+/// devices had before, is not read as one.
+fn keypair_from(kept: &str) -> Option<PqdsaKeyPair> {
     let pkcs8 = B64.decode(kept).ok()?;
-    Ed25519KeyPair::from_pkcs8(&pkcs8).ok()
+    PqdsaKeyPair::from_pkcs8(&ML_DSA_65_SIGNING, &pkcs8).ok()
 }
 
-/// This device's keypair, while it is signed in with an API key. One signed
-/// in before keys existed is given one here, kept as a sign-in would.
-fn keypair() -> Option<Ed25519KeyPair> {
+/// The keypair last read from the config, and what it was read from: reading
+/// one works out the whole key from its seed, and levels are signed at the
+/// display's rate.
+static READ: Mutex<Option<(String, Arc<PqdsaKeyPair>)>> = Mutex::new(None);
+
+fn read(kept: &str) -> Option<Arc<PqdsaKeyPair>> {
+    let mut held = READ.lock();
+    if let Some((from, pair)) = held.as_ref()
+        && from == kept
+    {
+        return Some(pair.clone());
+    }
+    let pair = Arc::new(keypair_from(kept)?);
+    *held = Some((kept.to_owned(), pair.clone()));
+    Some(pair)
+}
+
+/// This device's keypair, while it is signed in with an API key. One with
+/// none, or with a key for another algorithm, is given one here, kept as a
+/// sign-in would; the link registers it under the API key it already has.
+fn keypair() -> Option<Arc<PqdsaKeyPair>> {
     let cfg = Config::cached();
-    if !cfg.remote.enabled || cfg.remote.api_key.is_empty() {
+    if !signed_in(&cfg.remote) {
         return None;
     }
-    if let Some(pair) = keypair_from(&cfg.remote.device_key) {
+    if let Some(pair) = read(&cfg.remote.device_key) {
         return Some(pair);
     }
-    let made = new_device_key()?;
-    if let Err(e) = Config::persist(|c| c.remote.device_key = made.clone()) {
+    if let Err(e) = keep_key(new_device_key()?) {
         log::warn!("proof: could not keep a device key: {e}");
         return None;
     }
-    keypair_from(&made)
+    read(&Config::cached().remote.device_key)
+}
+
+fn signed_in(remote: &RemoteConfig) -> bool {
+    remote.enabled && !remote.api_key.is_empty()
+}
+
+/// Keep `made` as this device's key, if it is still signed in and has none.
+/// Both are looked at under the config's lock, so that threads which each find
+/// no key end up with the same one, and a sign-out in between leaves none.
+fn keep_key(made: String) -> Result<(), ConfigError> {
+    Config::persist(|files| {
+        // The API key may come from the environment, which the files do not
+        // show.
+        let still = Config::load().is_ok_and(|now| signed_in(&now.remote));
+        if still && keypair_from(&files.remote.device_key).is_none() {
+            files.remote.device_key = made;
+        }
+    })
+}
+
+/// `pair`'s public half as devices are sent it: base64 of its
+/// SubjectPublicKeyInfo (RFC 9881), which names the algorithm.
+fn published(pair: &PqdsaKeyPair) -> Option<String> {
+    Some(B64.encode(pair.public_key().as_der().ok()?.as_ref()))
 }
 
 /// The public key the link registers, base64.
 pub fn public_key() -> Option<String> {
-    keypair().map(|pair| B64.encode(pair.public_key().as_ref()))
+    keypair().and_then(|pair| published(&pair))
+}
+
+/// A device's public key as [`public_key`] writes it, and nothing else: not
+/// another algorithm's, another parameter set's, or the same key encoded
+/// another way.
+pub(crate) fn read_public_key(key: &str) -> Option<ParsedPublicKey> {
+    let der = B64.decode(key).ok()?;
+    let read = ParsedPublicKey::new(&ML_DSA_65, &der).ok()?;
+    (read.as_der().ok()?.as_ref() == der).then_some(read)
 }
 
 /// A fresh nonce: base64 of 32 random bytes, marked as this device's
@@ -144,8 +208,10 @@ fn listen_message(
     )
 }
 
-fn sign(pair: &Ed25519KeyPair, msg: &[u8]) -> String {
-    B64.encode(pair.sign(msg).as_ref())
+fn sign(pair: &PqdsaKeyPair, msg: &[u8]) -> Option<String> {
+    let mut sig = vec![0; ML_DSA_65_SIGNING.signature_len()];
+    let len = pair.sign(msg, &mut sig).ok()?;
+    Some(B64.encode(&sig[..len]))
 }
 
 /// The dialling end's signature, or `None` with no keypair.
@@ -156,10 +222,10 @@ pub fn sign_dial(
     dial_nonce: &str,
 ) -> Option<String> {
     let pair = keypair()?;
-    Some(sign(
+    sign(
         &pair,
         &dial_message(listener, dialer, listen_nonce, dial_nonce),
-    ))
+    )
 }
 
 /// The listening end's signature, or `None` with no keypair.
@@ -171,10 +237,10 @@ pub fn sign_listen(
     verified: bool,
 ) -> Option<String> {
     let pair = keypair()?;
-    Some(sign(
+    sign(
         &pair,
         &listen_message(dialer, listener, dial_nonce, listen_nonce, verified),
-    ))
+    )
 }
 
 /// Who a peer proved to be.
@@ -191,7 +257,7 @@ pub enum Peer {
 #[derive(Debug, Clone)]
 pub struct Proven {
     pub peer: Peer,
-    key: Vec<u8>,
+    key: ParsedPublicKey,
 }
 
 /// The peer claiming `id` that signed `msg` with `sig`, by the keys `keys`
@@ -201,10 +267,8 @@ pub struct Proven {
 fn verify_with(keys: &[LinkDeviceKey], id: &str, msg: &[u8], sig: &str) -> Option<Proven> {
     let sig = B64.decode(sig).ok()?;
     keys.iter().filter(|k| k.id == id).find_map(|k| {
-        let key = B64.decode(&k.key).ok()?;
-        UnparsedPublicKey::new(&ED25519, &key)
-            .verify(msg, &sig)
-            .ok()?;
+        let key = read_public_key(&k.key)?;
+        key.verify_sig(msg, &sig).ok()?;
         Some(Proven {
             peer: match &k.owner {
                 None => Peer::Own,
@@ -313,9 +377,10 @@ impl Session {
         self.sign_with(&pair, text)
     }
 
-    fn sign_with(&mut self, pair: &Ed25519KeyPair, text: &str) -> Option<(u64, String)> {
+    fn sign_with(&mut self, pair: &PqdsaKeyPair, text: &str) -> Option<(u64, String)> {
         self.seq += 1;
-        Some((self.seq, sign(pair, &self.signed_message(self.seq, text))))
+        let sig = sign(pair, &self.signed_message(self.seq, text))?;
+        Some((self.seq, sig))
     }
 
     /// Whether `text` was signed by `by` for this session, later in it than
@@ -327,8 +392,9 @@ impl Session {
         let Ok(sig) = B64.decode(sig) else {
             return false;
         };
-        let ok = UnparsedPublicKey::new(&ED25519, &by.key)
-            .verify(&self.signed_message(seq, text), &sig)
+        let ok = by
+            .key
+            .verify_sig(&self.signed_message(seq, text), &sig)
             .is_ok();
         if ok {
             self.seq = seq;
@@ -406,8 +472,10 @@ fn trusted(kept: &Kept, account: Option<&str>, now: i64) -> Vec<LinkDeviceKey> {
 }
 
 /// Forget the kept keys: at sign-in and sign-out, so another account signed
-/// in here never checks peers against the last one's devices.
+/// in here never checks peers against the last one's devices. This device's
+/// own keypair goes with them.
 pub fn forget() {
+    *READ.lock() = None;
     *KEPT.lock() = Some(Kept::default());
     let _ = std::fs::remove_file(kept_path());
 }
@@ -416,11 +484,25 @@ pub fn forget() {
 mod tests {
     use super::*;
 
-    fn pair() -> (Ed25519KeyPair, String) {
+    fn pair() -> (PqdsaKeyPair, String) {
         let made = new_device_key().unwrap();
         let pair = keypair_from(&made).unwrap();
-        let public = B64.encode(pair.public_key().as_ref());
+        let public = published(&pair).unwrap();
         (pair, public)
+    }
+
+    fn sign(pair: &PqdsaKeyPair, msg: &[u8]) -> String {
+        super::sign(pair, msg).unwrap()
+    }
+
+    /// A keypair as devices had before ML-DSA: what the config kept, the
+    /// public key as it was registered, and the pair to sign with.
+    fn ed25519() -> (String, String, ring::signature::Ed25519KeyPair) {
+        use ring::signature::{Ed25519KeyPair, KeyPair as _};
+        let der = Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
+        let pair = Ed25519KeyPair::from_pkcs8(der.as_ref()).unwrap();
+        let public = B64.encode(pair.public_key().as_ref());
+        (B64.encode(der.as_ref()), public, pair)
     }
 
     fn key(id: &str, public: &str, owner: Option<&str>) -> LinkDeviceKey {
@@ -429,6 +511,121 @@ mod tests {
             key: public.into(),
             owner: owner.map(Into::into),
         }
+    }
+
+    #[test]
+    fn a_key_is_kept_only_while_signed_in_and_without_one() {
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
+        let (made, other) = (new_device_key().unwrap(), new_device_key().unwrap());
+        let kept = |enabled, api_key: &str, device_key: &str| {
+            Config::persist(|c| {
+                c.remote.enabled = enabled;
+                c.remote.api_key = api_key.into();
+                c.remote.device_key = device_key.into();
+            })
+            .unwrap();
+            keep_key(made.clone()).unwrap();
+            Config::cached().remote.device_key.clone()
+        };
+        assert_eq!(kept(true, "key", ""), made);
+        assert_eq!(kept(true, "key", "an older kind"), made);
+        assert_eq!(kept(true, "key", &other), other);
+        // Signed out since the key was made.
+        assert_eq!(kept(false, "key", ""), "");
+        assert_eq!(kept(true, "", ""), "");
+    }
+
+    /// In a process of its own, since the environment is read there: changing
+    /// this one's would race every other test that reads it.
+    #[test]
+    fn a_device_signed_in_from_the_environment_keeps_a_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "remote::proof::tests::signed_in_from_the_environment_child",
+                "--ignored",
+                "--quiet",
+            ])
+            .env("KOAN_CONFIG_DIR", dir.path())
+            .env("KOAN_REMOTE__API_KEY", "from-the-environment")
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    #[test]
+    #[ignore = "run by a_device_signed_in_from_the_environment_keeps_a_key"]
+    fn signed_in_from_the_environment_child() {
+        let enabled = |on| Config::persist(|c| c.remote.enabled = on).unwrap();
+        assert_eq!(public_key(), None);
+        enabled(true);
+        let key = public_key().unwrap();
+        assert_eq!(public_key(), Some(key));
+        // The key is on disk for the next run, and the API key is not.
+        let files = std::fs::read_dir(crate::config::config_dir()).unwrap();
+        let written: String = files
+            .filter_map(|f| std::fs::read_to_string(f.unwrap().path()).ok())
+            .collect();
+        assert!(written.contains(&Config::cached().remote.device_key));
+        assert!(!written.contains("from-the-environment"));
+
+        // Signed out since one was made.
+        let made = new_device_key().unwrap();
+        Config::persist(|c| {
+            c.remote.enabled = false;
+            c.remote.device_key = String::new();
+        })
+        .unwrap();
+        keep_key(made).unwrap();
+        assert_eq!(Config::cached().remote.device_key, "");
+    }
+
+    /// RFC 9881 Appendix C: the public key as devices publish one, a
+    /// certificate it signed, and the private key, which is the seed 00 to 1f,
+    /// as a device keeps one.
+    #[test]
+    fn rfc_9881_examples() {
+        let file = include_str!("testdata/rfc9881-ml-dsa-65.txt");
+        let block = |kind: &str| -> String {
+            let (begin, end) = (
+                format!("-----BEGIN {kind}-----"),
+                format!("-----END {kind}-----"),
+            );
+            let from = file.split_once(&begin).unwrap().1;
+            from.split_once(&end)
+                .unwrap()
+                .0
+                .split_whitespace()
+                .collect()
+        };
+        let public = block("PUBLIC KEY");
+        let key = read_public_key(&public).unwrap();
+
+        // SEQUENCE { the part signed, an algorithm, a bit string }, each long
+        // enough to have a two-byte length.
+        let certificate = B64.decode(block("CERTIFICATE")).unwrap();
+        let length = u16::from_be_bytes([certificate[6], certificate[7]]) as usize;
+        let signed = &certificate[4..8 + length];
+        let signature = &certificate[certificate.len() - ML_DSA_65_SIGNING.signature_len()..];
+        assert!(key.verify_sig(signed, signature).is_ok());
+        assert!(key.verify_sig(&signed[1..], signature).is_err());
+
+        let seed: Vec<u8> = (0..32).collect();
+        let pair = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &seed).unwrap();
+        assert_eq!(published(&pair).unwrap(), public);
+        // C.1.2.1: PKCS#8 with the seed alone, tagged [0].
+        let head = [
+            0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65,
+            0x03, 0x04, 0x03, 0x12, 0x04, 0x22, 0x80, 0x20,
+        ];
+        let kept = B64.encode([&head[..], &seed].concat());
+        assert_eq!(published(&keypair_from(&kept).unwrap()).unwrap(), public);
+        assert_eq!(B64.encode(pair.to_pkcs8v1().unwrap().as_ref()), kept);
     }
 
     #[test]
@@ -500,6 +697,83 @@ mod tests {
                 .peer,
             Peer::Own
         );
+    }
+
+    #[test]
+    fn a_public_key_is_read_only_as_it_is_published() {
+        use aws_lc_rs::signature::{ML_DSA_44_SIGNING, ML_DSA_87_SIGNING};
+
+        let (pair, public) = pair();
+        assert_eq!(
+            read_public_key(&public).unwrap().as_ref(),
+            B64.decode(&public).unwrap()
+        );
+        let der = B64.decode(&public).unwrap();
+        assert_eq!(der.len(), 1974);
+        // The bare key, which says nothing of its algorithm.
+        assert!(read_public_key(&B64.encode(pair.public_key().as_ref())).is_none());
+        // Cut short, and with a byte more.
+        assert!(read_public_key(&B64.encode(&der[..der.len() - 1])).is_none());
+        assert!(read_public_key(&B64.encode([&der[..], &[0]].concat())).is_none());
+        // Another parameter set's key.
+        for set in [&ML_DSA_44_SIGNING, &ML_DSA_87_SIGNING] {
+            let other = PqdsaKeyPair::generate(set).unwrap();
+            assert!(read_public_key(&published(&other).unwrap()).is_none());
+        }
+        // This key under the name of another set: the last byte of the OID.
+        let mut renamed = der.clone();
+        assert_eq!(renamed[16], 18, "id-ml-dsa-65");
+        renamed[16] = 17;
+        assert!(read_public_key(&B64.encode(&renamed)).is_none());
+        for not_a_key in [String::new(), "not base64!".into(), ed25519().1] {
+            assert!(read_public_key(&not_a_key).is_none());
+        }
+    }
+
+    /// A key list from before ML-DSA, kept or still in the server's database,
+    /// lets nobody in, though the signature is that key's.
+    #[test]
+    fn an_ed25519_key_proves_nothing() {
+        let (_, public, old) = ed25519();
+        let msg = dial_message("mac", "phone", "nl", "nd");
+        let sig = B64.encode(old.sign(&msg).as_ref());
+        assert!(verify_with(&[key("phone", &public, None)], "phone", &msg, &sig).is_none());
+        // Nor does its signature pass beside the key the phone has now.
+        let (new, new_public) = pair();
+        let both = [key("phone", &public, None), key("phone", &new_public, None)];
+        assert!(verify_with(&both, "phone", &msg, &sig).is_none());
+        assert!(verify_with(&both, "phone", &msg, &sign(&new, &msg)).is_some());
+    }
+
+    /// A device signed in with an Ed25519 key is given an ML-DSA one the
+    /// first time it is asked for, once, and stays signed in.
+    #[test]
+    fn an_ed25519_keypair_is_replaced_and_the_sign_in_kept() {
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
+        let (old, _, _) = ed25519();
+        Config::persist(|c| {
+            c.remote.enabled = true;
+            c.remote.url = "http://koan.test".into();
+            c.remote.username = "jo".into();
+            c.remote.api_key = "k".into();
+            c.remote.device_key = old.clone();
+        })
+        .unwrap();
+        let made: Vec<_> = std::thread::scope(|s| {
+            let threads: Vec<_> = (0..4).map(|_| s.spawn(|| public_key().unwrap())).collect();
+            threads.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert!(read_public_key(&made[0]).is_some());
+        assert!(made.iter().all(|k| *k == made[0]), "one key between them");
+        let cfg = Config::cached();
+        assert_ne!(cfg.remote.device_key, old);
+        assert_eq!(cfg.remote.api_key, "k");
+        assert_eq!(public_key().unwrap(), made[0], "and it is kept");
+        forget();
     }
 
     /// jo signs out and kim signs in, and a key list reaches the link still

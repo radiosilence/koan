@@ -43,24 +43,15 @@ fn confirmed(tty: Tty, yes: bool, question: &str) -> bool {
     confirm(question)
 }
 
-/// `koan auth setup` — generate keypair and create first admin user.
+/// `koan auth setup` — make the server's keys and create first admin user.
 pub fn cmd_auth_setup(tty: Tty, save_to_1password: bool) {
     let db = open_db();
 
-    // Generate keypair if not present.
-    match auth::load_keypair() {
-        Ok(_) => {
-            println!("{}", "Ed25519 keypair already exists.".dimmed());
-        }
-        Err(_) => match auth::generate_keypair() {
-            Ok(_) => {
-                println!("{} Ed25519 keypair generated.", "✓".green().bold());
-            }
-            Err(e) => {
-                eprintln!("{} Failed to generate keypair: {}", "✗".red().bold(), e);
-                std::process::exit(1);
-            }
-        },
+    let had_keys = auth::keys_exist();
+    match auth::open_keys(&db.conn) {
+        Ok(_) if had_keys => println!("{}", "The server's keys already exist.".dimmed()),
+        Ok(_) => println!("{} The server's keys were made.", "✓".green().bold()),
+        Err(e) => fail(&format!("The server's keys could not be used: {e}")),
     }
 
     // Check if any users exist already.
@@ -698,62 +689,60 @@ pub fn cmd_auth_login(tty: Tty, server_url: &str, username: &str) {
     );
 }
 
-/// `koan auth regenerate-keys` — delete and regenerate Ed25519 keypair.
-/// All existing tokens are invalidated (signed by old key).
+/// `koan auth regenerate-keys` — make the server new keys in place of its own.
+/// Every token, and all that was sealed under the old ones, stops working. Cut
+/// off part way, it is run again.
 pub fn cmd_auth_regenerate_keys(tty: Tty, yes: bool) {
     if !confirmed(
         tty,
         yes,
-        "This will invalidate ALL existing tokens, and turn off every authenticator app \
-         (two-step sign-in), whose secrets are sealed under the key. Continue?",
+        "This deletes every app password and turns off every authenticator app, signing out the \
+         accounts that have no passkey or security key besides. MCP clients have to be connected \
+         again and invites sent again. Passwords, passkeys, security keys, API keys and everyone \
+         else's sessions go on working. Continue?",
     ) {
         println!("Aborted.");
         return;
     }
 
-    let dir = koan_core::auth::keypair_dir();
-    let _ = std::fs::remove_file(dir.join("ed25519.pem"));
-    let _ = std::fs::remove_file(dir.join("ed25519_pub.pem"));
-
-    match koan_core::auth::generate_keypair() {
-        Ok(_) => {
-            println!(
-                "{} New Ed25519 keypair generated. All users must re-login.",
-                "✓".green().bold()
-            );
-        }
-        Err(e) => {
-            eprintln!("{} Failed to generate keypair: {}", "✗".red().bold(), e);
-            std::process::exit(1);
-        }
-    }
-
-    // The new key opens no authenticator app's secret: each would answer
-    // every right code as wrong. Retired here, said aloud.
     let db = open_db();
-    match koan_core::auth::second_factor::forget_totp(&db.conn) {
-        Ok(users) if users.is_empty() => {}
-        Ok(users) => {
-            let names: Vec<String> = users
-                .iter()
-                .filter_map(|&id| auth_queries::get_user_by_id(&db.conn, id).ok().flatten())
-                .map(|u| u.username)
-                .collect();
-            println!(
-                "{} Authenticator apps turned off for: {}. Those accounts set one up again on the \
-                 Account page; any with a passkey or security key keep it.",
-                "!".yellow().bold(),
-                names.join(", ")
-            );
-        }
-        Err(e) => {
-            eprintln!(
-                "{} Authenticator apps could not be turned off: {e}. Their codes no longer work; \
-                 turn two-step sign-in off for those accounts on the Users page.",
-                "✗".red().bold()
-            );
-            std::process::exit(1);
-        }
+    let ended = auth::regenerate_keys(&db.conn).unwrap_or_else(|e| {
+        fail(&format!(
+            "New keys could not be made: {e}. App passwords and authenticator apps may be gone \
+             already; run this again to finish."
+        ))
+    });
+    println!(
+        "{} New keys made. A running server has them from its next request.",
+        "✓".green().bold()
+    );
+    if ended.app_passwords > 0 {
+        println!(
+            "{} App passwords deleted: {}.",
+            "!".yellow().bold(),
+            ended.app_passwords
+        );
+    }
+    if !ended.authenticators.is_empty() {
+        let names: Vec<String> = ended
+            .authenticators
+            .iter()
+            .filter_map(|&id| auth_queries::get_user_by_id(&db.conn, id).ok().flatten())
+            .map(|u| u.username)
+            .collect();
+        println!(
+            "{} Authenticator apps turned off for: {}. Those accounts set one up again on the \
+             Account page; any with a passkey or security key keep it.",
+            "!".yellow().bold(),
+            names.join(", ")
+        );
+    }
+    for (path, e) in &ended.left {
+        eprintln!(
+            "{} {} holds the old key and could not be removed: {e}. Remove it by hand.",
+            "!".yellow().bold(),
+            path.display()
+        );
     }
 }
 
@@ -768,18 +757,19 @@ pub fn cmd_auth_reset(tty: Tty, yes: bool) {
         return;
     }
 
-    // Delete keypair.
-    let dir = koan_core::auth::keypair_dir();
-    let _ = std::fs::remove_dir_all(&dir);
-
-    // Delete users and tokens from DB.
     let db = open_db();
-    let _ = db.conn.execute("DELETE FROM refresh_tokens", []);
-    let _ = db.conn.execute("DELETE FROM users", []);
+    if let Err(e) = auth::reset(&db.conn) {
+        fail(&format!("Auth state could not all be wiped: {e}"));
+    }
 
     println!(
         "{} Auth state wiped. Run `koan auth setup` to start fresh.",
         "✓".green().bold()
+    );
+    println!(
+        "{} If the server is running, restart it before anyone sets up two-step sign-in or an \
+         app password: it has the old keys until then.",
+        "!".yellow().bold()
     );
 }
 
@@ -859,10 +849,10 @@ pub fn cmd_auth_invite(username: &str, server: Option<&str>, reset: bool) {
         } else {
             None
         };
-        let (private, _) = auth::load_or_generate_keypair()?;
+        let keys = auth::open_keys(&db.conn)?;
         let token = koan_core::invite::mint_token(
             &db.conn,
-            &private,
+            &keys,
             user.id,
             koan_core::invite::TOKEN_TTL_SECS,
         )?;
@@ -885,6 +875,36 @@ pub fn cmd_auth_invite(username: &str, server: Option<&str>, reset: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reset_leaves_a_server_that_can_be_set_up_again() {
+        let _own = koan_core::config::SWITCHING
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        koan_core::config::set_config_dir(dir.path());
+
+        let db = open_db();
+        let keys = auth::open_keys(&db.conn).unwrap();
+        let ann = auth_queries::create_user(&db.conn, "ann", "pw", Role::Admin).unwrap();
+        let key = auth::app_password_key(&keys);
+        koan_core::db::queries::app_passwords::create_app_password(&db.conn, &key, ann, "phone")
+            .unwrap();
+        api_keys::create_api_key(&db.conn, ann, "script").unwrap();
+        assert!(auth::keys_exist());
+
+        cmd_auth_reset(Tty(false), true);
+        assert!(!dir.path().join("auth").exists());
+        assert!(!auth_queries::has_users(&db.conn).unwrap());
+        for table in ["koan_auth_sealing", "app_passwords", "api_keys"] {
+            let left: i64 = db
+                .conn
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(left, 0, "{table}");
+        }
+        assert!(auth::open_keys(&db.conn).is_ok());
+    }
 
     #[test]
     fn test_generate_password() {

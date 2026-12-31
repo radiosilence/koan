@@ -61,6 +61,7 @@ askamastar = "0.11.0"
 oxc = { version = "=0.164.0", default-features = false, features = ["codegen", "semantic", "transformer"] }
 
 [dev-dependencies]
+aws-lc-rs = "1.20"
 rusqlite = { workspace = true, features = ["trace"] }
 tempfile = "3"
 tungstenite = "0.30.0"

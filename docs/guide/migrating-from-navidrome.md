@@ -67,7 +67,7 @@ docker compose exec koan koan auth setup
 
 | Navidrome | kōan |
 |-----------|------|
-| `/data` | `/config`: config, database, signing keys and the cover cache. The image runs as uid 1000, so a bind mount must be writable by it |
+| `/data` | `/config`: config, database, the server's keys and the cover cache. The image runs as uid 1000, so a bind mount must be writable by it |
 | `ND_MUSICFOLDER` | `KOAN_LIBRARY__FOLDERS`, a list; several folders form one library |
 | `ND_SCANSCHEDULE`, `ND_SCANNER_WATCHERWAIT` | Nothing to set. The server scans at start and watches the folders for changes |
 | `ND_ENABLESHARING` | Always on; `server.url` sets the address links are built on |

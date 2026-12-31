@@ -99,7 +99,7 @@ async fn an_app_password_does_not_sign_in_to_the_web_ui() {
         let user = queries::auth::get_user_by_username(&db.conn, "alice")
             .unwrap()
             .unwrap();
-        let key = koan_core::auth::app_password_key(&f.state.private_pem);
+        let key = koan_core::auth::app_password_key(&f.state.keys);
         queries::app_passwords::create_app_password(&db.conn, &key, user.id, "arpeggi")
             .unwrap()
             .1

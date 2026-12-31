@@ -18,33 +18,28 @@ use std::sync::Arc;
 
 use parking_lot::RwLock;
 
-use koan_core::auth::{Claims, Role};
+use koan_core::auth::{Claims, Role, ServerKeys};
 use koan_core::db::pool::Pool;
 use koan_core::db::queries::auth as auth_queries;
 
-/// The server's signing keypair as PEM, private then public.
-pub(crate) type Keypair = (Arc<Vec<u8>>, Arc<Vec<u8>>);
+static KEYS: RwLock<Option<Arc<ServerKeys>>> = RwLock::new(None);
 
-static SIGNING: RwLock<Option<Keypair>> = RwLock::new(None);
-
-/// Set at each start to the keys sessions are signed with, so invite tokens
-/// are signed and checked with the same pair on every path, whatever happens
-/// to the files on disk while the server runs.
-pub(crate) fn set_signing_keys(private: Arc<Vec<u8>>, public: Arc<Vec<u8>>) {
-    *SIGNING.write() = Some((private, public));
+/// Set at each start to the keys sessions are made with, so invite tokens are
+/// made and checked with the same ones on every path.
+pub(crate) fn set_server_keys(keys: Arc<ServerKeys>) {
+    *KEYS.write() = Some(keys);
 }
 
-/// The keys `set_signing_keys` was given; read from disk, once, where nothing
-/// set them, as in tests.
-pub(crate) fn signing_keys() -> Result<Keypair, koan_core::auth::AuthError> {
-    if let Some(keys) = SIGNING.read().clone() {
+/// The keys `set_server_keys` was given; read from disk, once, where nothing
+/// set them, as in tests and in `koan mcp`, which starts no server.
+pub(crate) fn server_keys(
+    conn: &rusqlite::Connection,
+) -> Result<Arc<ServerKeys>, koan_core::auth::AuthError> {
+    if let Some(keys) = KEYS.read().clone() {
         return Ok(keys);
     }
-    let (private, public) = koan_core::auth::load_or_generate_keypair()?;
-    Ok(SIGNING
-        .write()
-        .get_or_insert_with(|| (Arc::new(private), Arc::new(public)))
-        .clone())
+    let keys = Arc::new(koan_core::auth::open_keys(conn)?);
+    Ok(KEYS.write().get_or_insert(keys).clone())
 }
 
 /// Authenticated user context injected into request extensions and GraphQL context.
@@ -55,45 +50,72 @@ pub struct AuthUser {
     pub role: Role,
 }
 
-/// The account a token names, as it stands now.
+/// The account an access token of `scope` names, as it stands now.
 ///
-/// A token's claims hold for its whole lifetime, so taken at their word a role
-/// change or a deletion would not reach GraphQL or the web UI until it
-/// expired: time enough for a demoted admin to restore the role. `None` once
-/// the account is gone, or when its id now belongs to another account.
-pub(crate) async fn current_user(pool: &Arc<Pool>, claims: Claims) -> Option<AuthUser> {
-    let pool = pool.clone();
+/// Checked on the blocking pool, as [`credential_user`] is: the server's keys
+/// are looked for on the disk at each use, and the account in the database.
+pub(crate) async fn token_user(
+    pool: &Arc<Pool>,
+    keys: &Arc<ServerKeys>,
+    token: String,
+    scope: Option<&'static str>,
+) -> Option<AuthUser> {
+    let (pool, keys) = (pool.clone(), keys.clone());
     tokio::task::spawn_blocking(move || {
-        let db = pool.get().ok()?;
-        let user = auth_queries::get_user_by_id(&db.conn, claims.sub).ok()??;
-        (user.username == claims.username).then_some(AuthUser {
-            user_id: user.id,
-            username: user.username,
-            role: user.role,
-        })
+        let claims = koan_core::auth::validate_scoped_token(&keys, &token, scope).ok()?;
+        current_user(&pool, &claims)
     })
     .await
     .ok()
     .flatten()
 }
 
-/// The account an API key belongs to, as it stands now. `None` for a key
-/// that is not live.
-pub(crate) async fn key_user(pool: &Arc<Pool>, key: String) -> Option<AuthUser> {
-    let pool = pool.clone();
+/// The account an access token names, or failing that an API key, which a
+/// device or a script was given and acts as its account until it is revoked;
+/// and when the token expires, which a key does not.
+pub(crate) async fn credential_user(
+    pool: &Arc<Pool>,
+    keys: &Arc<ServerKeys>,
+    credential: String,
+) -> Option<(AuthUser, Option<u64>)> {
+    let (pool, keys) = (pool.clone(), keys.clone());
     tokio::task::spawn_blocking(move || {
-        let db = pool.get().ok()?;
-        let user =
-            koan_core::db::queries::api_keys::authenticate_api_key(&db.conn, &key).ok()??;
-        Some(AuthUser {
-            user_id: user.id,
-            username: user.username,
-            role: user.role,
-        })
+        match koan_core::auth::validate_access_token(&keys, &credential) {
+            Ok(claims) => current_user(&pool, &claims).map(|user| (user, Some(claims.exp))),
+            Err(_) => key_user(&pool, &credential).map(|user| (user, None)),
+        }
     })
     .await
     .ok()
     .flatten()
+}
+
+/// The account a token names, as it stands now.
+///
+/// A token's claims hold for its whole lifetime, so taken at their word a role
+/// change or a deletion would not reach GraphQL or the web UI until it
+/// expired: time enough for a demoted admin to restore the role. `None` once
+/// the account is gone, or when its id now belongs to another account.
+fn current_user(pool: &Pool, claims: &Claims) -> Option<AuthUser> {
+    let db = pool.get().ok()?;
+    let user = auth_queries::get_user_by_id(&db.conn, claims.sub).ok()??;
+    (user.username == claims.username).then_some(AuthUser {
+        user_id: user.id,
+        username: user.username,
+        role: user.role,
+    })
+}
+
+/// The account an API key belongs to, as it stands now. `None` for a key
+/// that is not live.
+fn key_user(pool: &Pool, key: &str) -> Option<AuthUser> {
+    let db = pool.get().ok()?;
+    let user = koan_core::db::queries::api_keys::authenticate_api_key(&db.conn, key).ok()??;
+    Some(AuthUser {
+        user_id: user.id,
+        username: user.username,
+        role: user.role,
+    })
 }
 
 /// What a socket opened with a credential is held under: see
@@ -114,6 +136,54 @@ pub(crate) fn own_user_ids(conn: &rusqlite::Connection) {
         [from],
     )
     .unwrap();
+}
+
+/// Keys that note the thread each use of them looks at the disk and the
+/// database on.
+#[cfg(test)]
+pub(crate) struct WatchedKeys {
+    pub keys: Arc<ServerKeys>,
+    used_on: Arc<parking_lot::Mutex<Vec<std::thread::ThreadId>>>,
+    _dir: tempfile::TempDir,
+}
+
+#[cfg(test)]
+impl WatchedKeys {
+    pub fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let db = koan_core::db::connection::Database::open(&dir.path().join("koan.db")).unwrap();
+        let used_on = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let noted = used_on.clone();
+        let keys = koan_auth::keys::open(dir.path(), &db.conn)
+            .unwrap()
+            // A check that cannot be read is asked for again at the next use.
+            .following(dir.path(), move || {
+                noted.lock().push(std::thread::current().id());
+                Err(koan_core::auth::AuthError::Other("not read".into()))
+            });
+        Self {
+            keys: Arc::new(keys),
+            used_on,
+            _dir: dir,
+        }
+    }
+
+    /// Forget the uses so far, such as a test's own.
+    pub fn forget(&self) {
+        self.used_on.lock().clear();
+    }
+
+    /// That the keys were used since, and never on this thread: a
+    /// `#[tokio::test]`'s own, which every request in it is polled on.
+    #[track_caller]
+    pub fn assert_used_off_this_thread(&self, by: &str) {
+        let used_on = std::mem::take(&mut *self.used_on.lock());
+        assert!(!used_on.is_empty(), "{by} used no key");
+        assert!(
+            !used_on.contains(&std::thread::current().id()),
+            "{by} blocked the async thread"
+        );
+    }
 }
 
 impl AuthUser {

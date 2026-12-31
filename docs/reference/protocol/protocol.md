@@ -36,4 +36,6 @@ These hold today, and a change to the protocol keeps them.
 
 **A new capability is announced before it is used.** A new endpoint or behaviour on the server comes with a new extension name. A new message a device must understand is sent only to links that asked for it with a link parameter, or to devices whose `devices` entry or `hello` says they understand it. News an older client can safely miss, such as `historyChanged`, may go to every link, since it is ignored there.
 
+**A device key's algorithm is not negotiated.** Only ML-DSA-65 is accepted, and the key itself says that is what it is for. A device or server that has another, as versions before ML-DSA do with Ed25519, is not fallen back for, since a peer able to ask for the weaker algorithm would: the two are unproven to each other until both are updated. The next algorithm would replace this one in the same way.
+
 **Old meets new.** An older client of a newer server sees the extensions it knows and ignores the rest; messages it was not built for are dropped. A newer client of an older server finds extensions missing from the list and leaves those features off, and commands for devices are carried with the fields the older server knows.

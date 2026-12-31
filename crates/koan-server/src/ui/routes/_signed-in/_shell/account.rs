@@ -85,9 +85,9 @@ impl Page for Account {
 }
 
 fn link_device(conn: &rusqlite::Connection, server: &str, user: &AuthUser) -> Option<LinkDevice> {
-    let keys = crate::auth::signing_keys().logged()?;
+    let keys = crate::auth::server_keys(conn).logged()?;
     let token =
-        invite::mint_token(conn, &keys.0, user.user_id, invite::QR_TOKEN_TTL_SECS).logged()?;
+        invite::mint_token(conn, &keys, user.user_id, invite::QR_TOKEN_TTL_SECS).logged()?;
     let link = Invite::with_token(server, &user.username, &token, None).qr_link();
     Some(LinkDevice {
         qr: kit::Qr::new(&link).map(|q| q.label("Sign-in link as a QR code")),

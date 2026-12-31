@@ -1,6 +1,6 @@
 //! Invite tokens: what a link to join a server carries.
 //!
-//! A token is a JWT signed with the server's key, naming an account, a mark
+//! A token is a JWT only this server can make, naming an account, a mark
 //! of its password hash, and when it stops working. Nothing is stored when one
 //! is made, so another can be made at any time, and one works until it
 //! expires or the account's password changes, which changes the mark. So a
@@ -11,11 +11,11 @@
 //! API key each, a browser might choose the password. How the link looks is
 //! the service's too.
 
-use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::accounts::{AccountError, other};
+use crate::keys::{ServerKeys, Token};
 use crate::users::{self, UserRow};
 
 /// How long an invite sent as a link works for.
@@ -45,11 +45,10 @@ fn password_mark(password_hash: &str) -> String {
     crate::secret::sha256_hex(password_hash)[..16].to_owned()
 }
 
-/// A token for the account `user_id`, signed with the server's private key
-/// and good for `ttl_secs`.
+/// A token for the account `user_id`, good for `ttl_secs`.
 pub fn mint_token(
     conn: &Connection,
-    private_pem: &[u8],
+    keys: &ServerKeys,
     user_id: i64,
     ttl_secs: u64,
 ) -> Result<String, AccountError> {
@@ -65,22 +64,16 @@ pub fn mint_token(
         iat: now,
         exp: now.saturating_add(ttl_secs),
     };
-    let key = EncodingKey::from_ed_pem(private_pem).map_err(other)?;
-    jsonwebtoken::encode(&Header::new(Algorithm::EdDSA), &claims, &key).map_err(other)
+    crate::token::mint(keys, Token::Invite, &claims).map_err(other)
 }
 
-/// The account `token` invites, as it stands: refused unless the token was
-/// signed with this server's key, is unexpired, and names an account that
-/// still exists with the password it had when the token was made.
-pub fn invited(conn: &Connection, public_pem: &[u8], token: &str) -> Result<UserRow, AccountError> {
-    let key = DecodingKey::from_ed_pem(public_pem).map_err(other)?;
-    let mut validation = Validation::new(Algorithm::EdDSA);
-    validation.set_required_spec_claims(&["exp"]);
+/// The account `token` invites, as it stands: refused unless this server made
+/// the token, it is unexpired, and it names an account that still exists with
+/// the password it had when the token was made.
+pub fn invited(conn: &Connection, keys: &ServerKeys, token: &str) -> Result<UserRow, AccountError> {
     // Both clocks are the server's, so no skew to allow for.
-    validation.leeway = 0;
-    let claims = jsonwebtoken::decode::<Claims>(token, &key, &validation)
-        .map_err(|_| AccountError::BadInvite)?
-        .claims;
+    let claims: Claims = crate::token::read(keys, Token::Invite, token, Some(0))
+        .map_err(|_| AccountError::BadInvite)?;
     if claims.typ != TOKEN_TYP {
         return Err(AccountError::BadInvite);
     }
@@ -96,21 +89,16 @@ mod tests {
     use super::*;
     use crate::Role;
     use crate::accounts::{create_account, delete_account, set_password};
-    use crate::keys::generate_pem;
     use crate::schema::test_db;
 
     #[test]
     fn a_token_lasts_as_long_as_it_was_minted_for() {
         let conn = test_db();
-        let (private, public) = generate_pem().unwrap();
+        let keys = ServerKeys::generate().unwrap();
         let made = create_account(&conn, "sarita", Role::User).unwrap();
-        let key = DecodingKey::from_ed_pem(public.as_bytes()).unwrap();
         for ttl in [TOKEN_TTL_SECS, QR_TOKEN_TTL_SECS] {
-            let token = mint_token(&conn, private.as_bytes(), made.id, ttl).unwrap();
-            let claims =
-                jsonwebtoken::decode::<Claims>(&token, &key, &Validation::new(Algorithm::EdDSA))
-                    .unwrap()
-                    .claims;
+            let token = mint_token(&conn, &keys, made.id, ttl).unwrap();
+            let claims: Claims = crate::token::read(&keys, Token::Invite, &token, Some(0)).unwrap();
             assert_eq!(claims.exp - claims.iat, ttl);
         }
     }
@@ -118,29 +106,25 @@ mod tests {
     #[test]
     fn only_this_servers_live_tokens_name_an_account() {
         let conn = test_db();
-        let (private, public) = generate_pem().unwrap();
+        let keys = ServerKeys::generate().unwrap();
         let made = create_account(&conn, "sarita", Role::User).unwrap();
-        let token = mint_token(&conn, private.as_bytes(), made.id, TOKEN_TTL_SECS).unwrap();
-        assert_eq!(
-            invited(&conn, public.as_bytes(), &token).unwrap().username,
-            "sarita"
-        );
+        let token = mint_token(&conn, &keys, made.id, TOKEN_TTL_SECS).unwrap();
+        assert_eq!(invited(&conn, &keys, &token).unwrap().username, "sarita");
         // Another server's key, something that is not a token, an access
         // token, or a token for a deleted account are all refused alike.
-        let (_, elsewhere) = generate_pem().unwrap();
+        let elsewhere = ServerKeys::generate().unwrap();
         assert!(matches!(
-            invited(&conn, elsewhere.as_bytes(), &token),
+            invited(&conn, &elsewhere, &token),
             Err(AccountError::BadInvite)
         ));
         assert!(matches!(
-            invited(&conn, public.as_bytes(), "nonsense"),
+            invited(&conn, &keys, "nonsense"),
             Err(AccountError::BadInvite)
         ));
         let session =
-            crate::token::mint_access_token(private.as_bytes(), made.id, "sarita", Role::User, 60)
-                .unwrap();
+            crate::token::mint_access_token(&keys, made.id, "sarita", Role::User, 60).unwrap();
         assert!(matches!(
-            invited(&conn, public.as_bytes(), &session),
+            invited(&conn, &keys, &session),
             Err(AccountError::BadInvite)
         ));
         let now = crate::clock::unix_secs() as u64;
@@ -154,38 +138,44 @@ mod tests {
                     .unwrap()
                     .password_hash,
             ),
-            iat: now - 1200,
-            exp: now - 600,
+            iat: now - 600,
+            exp: now,
         };
-        let expired = jsonwebtoken::encode(
-            &Header::new(Algorithm::EdDSA),
-            &lapsed,
-            &EncodingKey::from_ed_pem(private.as_bytes()).unwrap(),
-        )
-        .unwrap();
+        let expired = crate::token::mint(&keys, Token::Invite, &lapsed).unwrap();
         assert!(matches!(
-            invited(&conn, public.as_bytes(), &expired),
+            invited(&conn, &keys, &expired),
             Err(AccountError::BadInvite)
         ));
         delete_account(&conn, "sarita").unwrap();
         assert!(matches!(
-            invited(&conn, public.as_bytes(), &token),
+            invited(&conn, &keys, &token),
             Err(AccountError::BadInvite)
         ));
+    }
+
+    /// A QR code holds 2,953 bytes at most (ISO/IEC 18004, version 40-L), and
+    /// one a phone reads off a screen far fewer.
+    #[test]
+    fn a_token_fits_a_qr_code() {
+        let conn = test_db();
+        let keys = ServerKeys::generate().unwrap();
+        let made = create_account(&conn, "sarita", Role::User).unwrap();
+        let token = mint_token(&conn, &keys, made.id, QR_TOKEN_TTL_SECS).unwrap();
+        assert!(token.len() < 300, "{}", token.len());
     }
 
     #[test]
     fn a_new_password_withdraws_links_already_sent() {
         let conn = test_db();
-        let (private, public) = generate_pem().unwrap();
+        let keys = ServerKeys::generate().unwrap();
         let made = create_account(&conn, "sarita", Role::User).unwrap();
-        let sent = mint_token(&conn, private.as_bytes(), made.id, TOKEN_TTL_SECS).unwrap();
+        let sent = mint_token(&conn, &keys, made.id, TOKEN_TTL_SECS).unwrap();
         set_password(&conn, "sarita", None).unwrap();
         assert!(matches!(
-            invited(&conn, public.as_bytes(), &sent),
+            invited(&conn, &keys, &sent),
             Err(AccountError::BadInvite)
         ));
-        let again = mint_token(&conn, private.as_bytes(), made.id, TOKEN_TTL_SECS).unwrap();
-        invited(&conn, public.as_bytes(), &again).unwrap();
+        let again = mint_token(&conn, &keys, made.id, TOKEN_TTL_SECS).unwrap();
+        invited(&conn, &keys, &again).unwrap();
     }
 }
