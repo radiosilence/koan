@@ -302,11 +302,10 @@ where
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         self.send()?;
         let taken = self.0.conn.writer().write(buf)?;
-        match self.send() {
-            // Taken either way, and sent by the next write or flush, which is
-            // also where an error that lasts is found.
-            Ok(()) | Err(_) => Ok(taken),
-        }
+        // Taken whether it goes now or not. The next write or flush sends what
+        // is left, and finds any error that lasts.
+        let _ = self.send();
+        Ok(taken)
     }
 
     fn flush(&mut self) -> std::io::Result<()> {

@@ -443,7 +443,9 @@ fb2k-compatible template engine, re-exported from [sift](https://github.com/radi
 | `levels.rs` | A controlled device's audio levels on its controller. `Feed` reads the analyser for every link session watching (`watchLevels`) and only while one is; `Interp` draws received frames behind the remote playhead as the frames themselves give it, keyed by position; `Remote` is the controller's subscription and its display-rate ticker |
 | `wire.rs` | Runs a WebSocket session event-driven: one `poll` on the socket and a pipe the engine's change signal rings, so a link reports a change at once and sleeps otherwise |
 | `devices.rs` | The devices this one can play on (the account's, from the link; the network's, from `nearby`), which one the app controls, and routing a command to it: LAN connection, then the link, then one `koanCommand` request |
-| `nearby.rs` | LAN discovery and control: a listener on `devices.port`, Bonjour through the system's `dns_sd`, a connection to every device found or listed by address. Commands from the network are limited to playback and the queue |
+| `nearby.rs` | LAN discovery and control: a listener on `devices.port`, Bonjour through the system's `dns_sd`, a connection to every device found or listed by address. What a peer is, by the id it states and the key it proved, and so what it may send |
+| `nearby_tls.rs` | The TLS 1.3 those connections run in: rustls configured for raw public keys, ML-DSA-65 and X25519MLKEM768, and the plain WebSocket of apps from before it |
+| `proof.rs` | This device's key, and the keys of the account's devices as the server sent them: who an id and a key belong to |
 
 ### Other
 

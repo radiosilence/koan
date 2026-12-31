@@ -17,7 +17,7 @@ The Rust types are `LinkCommand` and `LinkReport` in `koan_core::remote::link`, 
 | `acks=1` | This device answers commands sent with an id ([Acks](#acks)) |
 | `library=1` | Tell this link where the library is, with `libraryVersion`, in place of a `sync` each time it moves ([The library](#the-library)) |
 | `gathered=1` | Tell this link how far the server has got in what it gathers about artists and albums, with `gatheredVersion` ([What is gathered](#what-is-gathered)). Only an app that shows it asks |
-| `deviceKey` | The device's ML-DSA-65 public key (`koanDeviceKeys`): base64 of its DER SubjectPublicKeyInfo (RFC 9881), 1,974 bytes, which makes the request line about 3 KB. Anything else, as the bare Ed25519 key an older app sends, is ignored. Kept only when the link signs in with an API key, on that key's row; passing it at all asks for `deviceKeys` |
+| `deviceKey` | The device's ML-DSA-65 public key (`koanDeviceKeys`): base64 of its DER SubjectPublicKeyInfo (RFC 9881), 1,974 bytes, which makes the request line about 3 KB. Anything else, as the bare Ed25519 key an older app sends, is ignored. Kept only when the link signs in with an API key, on that key's row, and not when another account has the same public key registered; passing it at all asks for `deviceKeys` |
 
 A new link from the same `device` replaces the old one. The server closes a link when its account changes in a way that could narrow what it may do: its role, its password, its deletion, or a key or app password revoked. The client reconnects, as after any close, and is authenticated afresh. The server drops a link it has heard nothing from for 100 seconds, so a client pings while idle. It also drops a link that stops reading: one whose frame has not gone out within 10 seconds, or that has 1,024 messages waiting. Levels are dropped rather than queued for a link that far behind.
 
@@ -101,7 +101,7 @@ A field marked `?` may be absent, and senders leave most of them out when they h
 | `levels` | `f` | A frame of this device's audio levels, while watched |
 | `tvPairing` | `device`, `pairing?` | Keep `pairing` for the account's Apple TV `device`, or drop the one kept when it is absent ([Apple TV pairing](#apple-tv-pairing)) |
 
-`LinkReport` has one more variant, `hello`, which only a [nearby](nearby-protocol.md#handshake) listener sends.
+`LinkReport` has one more variant, `hello`, which only a [nearby](nearby-protocol.md#who-the-peer-is) listener sends.
 
 `state` requires `playing`, and may carry `title`, `artist`, `album`, `positionMs` (as of sending), `durationMs`, `queue`, `outputs`, `shuffle`, `repeat`, `sleep`, `sleepFading` and `seeks`. `queue` is the queue, or the part around the current track when it is long; each entry requires `title`, `artist` and `current`, and may carry `id` (its queue entry id on that device), `trackId` (absent for a file only that device has), `album` and `durationMs`. A device sends `state` when something changes beyond the playhead moving at one second per second: a seek, a pause, another track, an edited queue.
 

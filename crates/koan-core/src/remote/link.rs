@@ -2141,7 +2141,7 @@ mod tests {
         };
         // Nothing listens on port 1, so the dial fails at once.
         let auth = SubsonicAuth::new("http://127.0.0.1:1", "j", "pw");
-        let Err(e) = connect(&auth, &identity) else {
+        let Err(e) = connect(&auth, &identity, "KEY") else {
             panic!("connected to a closed port");
         };
         assert!(e.contains("http://127.0.0.1:1"), "{e}");

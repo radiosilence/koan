@@ -3571,11 +3571,8 @@ mod tests {
         let mac = device();
         for nonce in [r#","nonce":"reports.AAAA""#, ""] {
             for own in [true, false] {
-                list(if own {
-                    &[("their-mac", &mac.public, None)]
-                } else {
-                    &[]
-                });
+                let listed = [("their-mac", &*mac.public, None)];
+                list(if own { &listed } else { &[] });
                 let listener = TcpListener::bind("127.0.0.1:0").unwrap();
                 let addr = listener.local_addr().unwrap().to_string();
                 let older = std::thread::spawn(move || {
@@ -3754,24 +3751,25 @@ mod place_tests {
 
     #[test]
     fn a_listed_devices_name_needs_its_proof() {
-        let proven_as_listed = |listed, proven| proven_as_listed(listed, true, proven);
+        let proven_as_listed =
+            |listed, proven: Option<Peer>| super::proven_as_listed(listed, true, proven.as_ref());
         // A stranger is taken at its word: there is nothing else.
         assert!(super::proven_as_listed(None, false, None));
         // Not in the server's list of devices, and a key says otherwise.
         assert!(!proven_as_listed(None, None));
-        assert!(proven_as_listed(None, Some(&Peer::Own)));
+        assert!(proven_as_listed(None, Some(Peer::Own)));
         // The account's own phone, proven, and an impostor using its id.
-        assert!(proven_as_listed(Some(None), Some(&Peer::Own)));
+        assert!(proven_as_listed(Some(None), Some(Peer::Own)));
         assert!(!proven_as_listed(Some(None), None));
         assert!(!proven_as_listed(
             Some(None),
-            Some(&Peer::Shared("b".into()))
+            Some(Peer::Shared("b".into()))
         ));
         // A device shared by account b, proven as b's, and not as another's.
         let shared = || Some(Some("b".to_string()));
-        assert!(proven_as_listed(shared(), Some(&Peer::Shared("b".into()))));
-        assert!(!proven_as_listed(shared(), Some(&Peer::Shared("c".into()))));
-        assert!(!proven_as_listed(shared(), Some(&Peer::Own)));
+        assert!(proven_as_listed(shared(), Some(Peer::Shared("b".into()))));
+        assert!(!proven_as_listed(shared(), Some(Peer::Shared("c".into()))));
+        assert!(!proven_as_listed(shared(), Some(Peer::Own)));
         assert!(!proven_as_listed(shared(), None));
     }
 }

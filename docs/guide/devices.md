@@ -106,23 +106,30 @@ password sign-in on a server that trades it for a key) prove to each other
 that they belong to the same account, and a proven device has the account's
 powers, as if it had come through the server: handing it music it has not
 synced yet syncs it. A device shared with you proves itself the same way and
-gets what a share allows. Each device holds an ML-DSA-65 keypair, which is
-[post-quantum](authentication.md#post-quantum-cryptography), made when it signs in,
-dropped when it signs out, and kept with its credentials in
-`config.local.toml`; the server keeps each public key on the API key that
-signed the device in and sends the account's devices each other's, so the
-proof holds while the server is out of reach. A list not refreshed from the
-server for thirty days is no longer trusted. The two ends sign each other's
-fresh nonces when they connect, and every command after is signed for that
-connection, as is everything the controlled device reports back: what it is
-playing and whether a command arrived. The network is not encrypted, so a
-recorded proof, a replayed command or report, or one slipped into the
-connection is refused. Reports are signed only between devices that both
-know to; an older device's are read unsigned, as before. What is playing can
-still be seen by anyone on the network. A device that proves
-nothing, because it is older (kōan 0.89.1 and before prove themselves with
-Ed25519, which is no longer taken), signed in with a password, or on another
-server, is trusted by the setting above.
+gets what a share allows.
+
+Each device holds an ML-DSA-65 keypair, made when it signs in, dropped when it
+signs out, and kept with its credentials in `config.local.toml`. The server
+keeps each public key on the API key that signed the device in and sends the
+account's devices each other's, so the proof holds while the server is out of
+reach. A list not refreshed from the server for thirty days is no longer
+trusted. A device is recognised by its id and its key together, and a device
+removed from the account stops being recognised at once, on a connection
+already open too.
+
+Devices speak to each other over TLS 1.3, encrypted with
+[post-quantum](authentication.md#post-quantum-cryptography) keys, and each end
+proves its device key as the connection is made. Between your own devices, and
+with one shared with you, nobody on the network can read or change what is
+said. With any other device the connection is encrypted but there is nothing to
+check the other end against: somebody able to place themselves between the two
+could read it, and what is playing is told to whoever asks.
+
+Everything else is trusted by the setting above: a device signed in with a
+password, one on another server, and an older version of kōan. Versions up to
+0.90.0 do not use TLS here. They still work, unencrypted, but two of your own
+devices know each other on the network only once both are updated; until then
+they control each other through the server.
 
 A device that is found but cannot be reached is not listed: there is nothing
 to do with it. On iOS, finding anything on the network needs **Local Network**

@@ -104,7 +104,11 @@ Sharing a device with other accounts on the server. See [Link: Shares](link-prot
 
 ### `koanDeviceKeys`
 
-Devices proving to each other on the local network that they belong to the same account. A device that links with an API key and `deviceKey` registers its public key, kept on that key's row, so revoking the key or signing out drops it. A key binds to the first device it registers. A key that has registered no device yet, as one made by signing in again, takes the device over, and the account's older keys for that device are revoked. Any link opened with a `deviceKey` parameter is sent `deviceKeys`, when it links and whenever the account's keys change, whether or not its key could be kept. How the keys are used is on [Nearby](nearby-protocol.md#handshake).
+Devices proving to each other on the local network that they belong to the same account. A device that links with an API key and `deviceKey` registers its public key, kept on that key's row, so revoking the key or signing out drops it. A key binds to the first device it registers. A key that has registered no device yet, as one made by signing in again, takes the device over, and the account's older keys for that device are revoked. Any link opened with a `deviceKey` parameter is sent `deviceKeys`, when it links and whenever the account's keys change, whether or not its key could be kept.
+
+A public key belongs to one account. One that another account's API key has registered is refused, and nothing changes: the link stays open, and the device learns of it only by its key being absent from `deviceKeys`. A device whose key is absent makes itself a new keypair and links again, once each time the app runs. This is what lets a device move between accounts while its old API key still stands. Revoking the key that registered it frees the public key.
+
+How the keys are used is on [Nearby](nearby-protocol.md#who-the-peer-is).
 
 ### `koanTvPairing`
 

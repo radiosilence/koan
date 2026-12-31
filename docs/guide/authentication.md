@@ -334,13 +334,13 @@ Passwords follow NIST SP 800-63B: at least eight characters, no composition rule
 
 ## Post-quantum cryptography
 
-A large enough quantum computer would break the public-key cryptography in common use: RSA, ECDSA, Ed25519 and X25519. NIST [disallows](https://csrc.nist.gov/projects/crypto-transitions) curves the size of Ed25519 and P-256 after 2027. Ciphers, hashes and MACs with 256-bit keys are not expected to need replacing ([NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final), §2.1.3). Where kōan chooses the cryptography, none of it rests on the first kind:
+A large enough quantum computer would break the public-key cryptography in common use: RSA, ECDSA, Ed25519 and X25519. NIST [disallows](https://csrc.nist.gov/projects/crypto-transitions) curves the size of Ed25519 and P-256 after 2027. Ciphers, hashes and MACs with 256-bit keys are not expected to need replacing ([NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final), §2.1.3). Where kōan chooses the cryptography, none of it rests on the first kind alone:
 
 | What | Cryptography | Post-quantum |
 |---|---|---|
 | Access, invite and OAuth client tokens | HMAC-SHA-256 | Yes |
 | Passwords, sessions, API keys, recovery codes, app passwords, authenticator apps | argon2id, SHA-256, ChaCha20-Poly1305, HMAC | Yes |
-| [Devices proving themselves](devices.md#what-another-device-may-do) on the local network | ML-DSA-65 (FIPS 204) | Yes |
+| [Devices on the local network](devices.md#what-another-device-may-do) | TLS 1.3 with X25519MLKEM768 and ML-DSA-65 device keys. Versions up to 0.90.0 are not encrypted | Yes |
 | Passkeys and security keys | The authenticator's choice; ML-DSA is asked for first | Only those made with ML-DSA |
 | HTTPS to a server | X25519MLKEM768 where the other end has it, else X25519 or P-256 | The key exchange, where both ends have it. Not the certificate: a post-quantum kind for public websites is [still being settled](https://www.chromium.org/Home/chromium-security/post-quantum-auth-roadmap/) between browsers and authorities |
 | Controlling an Apple TV | Apple's Companion protocol: SRP, X25519 and Ed25519 | No: Apple's to change |
@@ -350,14 +350,14 @@ A kōan server does not do TLS itself, so whether a browser's connection has a p
 
 ### Upgrading from Ed25519
 
-Servers up to 0.89.1 signed tokens with an Ed25519 key, and devices proved themselves with one. A newer server makes itself a new secret when it starts and refuses every token signed before. Nothing accepts both, so there is no window in which the old key is worth stealing.
+Servers up to 0.89.1 signed tokens with an Ed25519 key, and devices up to then proved themselves with one. A newer server makes itself a new secret when it starts and refuses every token signed before. Nothing accepts both, so there is no window in which the old key is worth stealing.
 
 Before updating, back up the database and the whole `auth` directory together. Back them up again once the new server has started, since that is when it makes [`server.key`](#the-servers-keys), and leave `ed25519.pem` where it is while you may want to go back.
 
 - **Apps, scripts and browsers stay signed in.** Passwords, API keys, app passwords, authenticator apps and passkeys are unaffected, and a browser or the terminal swaps its refresh token for a new access token.
 - **MCP clients have to be connected again**, once each. Their registration was a token of the old kind. Remove the connection in the client and add it back.
 - **Invite links and QR codes made before stop working.** Send new ones.
-- **Devices are strangers to each other on the local network** until the server and both apps are updated, and the setting for [devices on the network](devices.md#what-another-device-may-do) then decides what they may do. They still control each other through the server. Update the server first: an app gives itself a new key the first time it starts, and a server from before does not take it.
+- **Devices are strangers to each other on the local network** until the server and both apps are updated past 0.90.0, and the setting for [devices on the network](devices.md#what-another-device-may-do) then decides what they may do. They still control each other through the server. Update the server first: an app gives itself a new key the first time it starts, and a server from before does not take it.
 
 Going back to an older version works while `ed25519.pem` is there. MCP clients are connected once more, and invites sent from the newer version stop working. A passkey made with ML-DSA cannot sign in on a version that does not know it. A server first set up on a newer version, or given new keys on one, has no such file, and an older one makes it: app passwords and authenticator apps do not work there, and do again on the newer version.
 

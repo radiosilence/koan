@@ -316,6 +316,8 @@ pub fn forget() {
 
 #[cfg(test)]
 mod tests {
+    use aws_lc_rs::signature::KeyPair as _;
+
     use super::*;
 
     /// `pair`'s public half, as devices are sent it.
