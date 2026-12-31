@@ -297,8 +297,7 @@ impl ApiServer {
                     "auth_enabled = true but the server's keys could not be used: {e}. \
                      `koan auth regenerate-keys` makes new keys; see \
                      https://koan.rocks/docs/authentication/#the-servers-keys"
-                )
-                .into());
+                ));
             }
             // With sign-in off no token is asked for, but the routes that
             // take one are still there: keys nobody has, then, for as long as

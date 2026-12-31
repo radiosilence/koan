@@ -902,13 +902,16 @@ mod tests {
         }
     }
 
+    /// What makes a statement for the bytes one signs.
+    type Attest<'a> = dyn Fn(&[u8]) -> Vec<(Value, Value)> + 'a;
+
     #[test]
     fn only_the_attestation_asked_for_is_taken() {
         let rp = rp();
         let text = |t: &str| Value::Text(t.into());
         for alg in [ES256, ML_DSA_65] {
             let key = Authenticator::making(alg);
-            let with = |fmt: &str, attest: &dyn Fn(&[u8]) -> Vec<(Value, Value)>| {
+            let with = |fmt: &str, attest: &Attest<'_>| {
                 register(
                     &rp,
                     b"c",
