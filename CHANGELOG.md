@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.89.1
+
+### Security
+
+- **zbus 6.10.0.** Fixes RUSTSEC-2026-0740 where the Linux app uses zbus 6, as 5.19.2 does where it uses zbus 5.
+- **zvariant 5.15.2.** Fixes RUSTSEC-2026-0741.
+- **zbus 5.19.2.** Fixes RUSTSEC-2026-0740.
+
+### Fixed
+
+- **A replaced Mac app that sometimes went unnoticed.** When the folder around kōan was removed together with it and then made again, kōan could stop looking for the new copy and never offer the restart it needs to reach the local network again.
+- **Cut, copy and paste stay on screen in the iOS app's text fields.** A tap in a field being edited opened the menu and closed it again at once. A tap also brings the keyboard back after it is swiped away, where the field used to stay without one until another was tapped.
+
+### Internal
+
+- **TestFlight notes wait only for what was uploaded.** With no upload, their job waited a quarter of an hour for a build that would never come, and a release's failed jobs could not be re-run until it gave up. (#2747)
+- **The issue for a failing main names the jobs that found no runner.** GitHub marks such a job as cancelled, and the list held only jobs that failed or timed out, so it left out the cause. Each job now has its result beside it, and Renovate can keep the shared workflow up to date.
+
 ## 0.89.0
 
 ### Added
