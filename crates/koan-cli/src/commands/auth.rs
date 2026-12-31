@@ -43,24 +43,17 @@ fn confirmed(tty: Tty, yes: bool, question: &str) -> bool {
     confirm(question)
 }
 
-/// `koan auth setup` — generate keypair and create first admin user.
+/// `koan auth setup` — make the server's keys and create first admin user.
 pub fn cmd_auth_setup(tty: Tty, save_to_1password: bool) {
     let db = open_db();
 
-    // Generate keypair if not present.
-    match auth::load_keypair() {
-        Ok(_) => {
-            println!("{}", "Ed25519 keypair already exists.".dimmed());
-        }
-        Err(_) => match auth::generate_keypair() {
-            Ok(_) => {
-                println!("{} Ed25519 keypair generated.", "✓".green().bold());
-            }
-            Err(e) => {
-                eprintln!("{} Failed to generate keypair: {}", "✗".red().bold(), e);
-                std::process::exit(1);
-            }
+    match auth::load_keys() {
+        Ok(_) => println!("{}", "The server's keys already exist.".dimmed()),
+        Err(auth::AuthError::NoKeys) => match auth::load_or_generate_keys() {
+            Ok(_) => println!("{} The server's keys were made.", "✓".green().bold()),
+            Err(e) => fail(&format!("The server's keys could not be made: {e}")),
         },
+        Err(e) => fail(&format!("The server's keys could not be read: {e}")),
     }
 
     // Check if any users exist already.
@@ -698,37 +691,28 @@ pub fn cmd_auth_login(tty: Tty, server_url: &str, username: &str) {
     );
 }
 
-/// `koan auth regenerate-keys` — delete and regenerate Ed25519 keypair.
-/// All existing tokens are invalidated (signed by old key).
+/// `koan auth regenerate-keys` — make the server new keys in place of its own.
+/// Every token, and all that was sealed under the old ones, stops working.
 pub fn cmd_auth_regenerate_keys(tty: Tty, yes: bool) {
     if !confirmed(
         tty,
         yes,
-        "This will invalidate ALL existing tokens, and turn off every authenticator app \
-         (two-step sign-in), whose secrets are sealed under the key. Continue?",
+        "This will invalidate ALL existing tokens, and end every app password and turn off every \
+         authenticator app (two-step sign-in), whose secrets are sealed under the keys. Continue?",
     ) {
         println!("Aborted.");
         return;
     }
 
-    let dir = koan_core::auth::keypair_dir();
-    let _ = std::fs::remove_file(dir.join("ed25519.pem"));
-    let _ = std::fs::remove_file(dir.join("ed25519_pub.pem"));
-
-    match koan_core::auth::generate_keypair() {
-        Ok(_) => {
-            println!(
-                "{} New Ed25519 keypair generated. All users must re-login.",
-                "✓".green().bold()
-            );
-        }
-        Err(e) => {
-            eprintln!("{} Failed to generate keypair: {}", "✗".red().bold(), e);
-            std::process::exit(1);
-        }
+    match auth::regenerate_keys() {
+        Ok(_) => println!(
+            "{} New keys made. A running server takes them when it restarts.",
+            "✓".green().bold()
+        ),
+        Err(e) => fail(&format!("New keys could not be made: {e}")),
     }
 
-    // The new key opens no authenticator app's secret: each would answer
+    // The new keys open no authenticator app's secret: each would answer
     // every right code as wrong. Retired here, said aloud.
     let db = open_db();
     match koan_core::auth::second_factor::forget_totp(&db.conn) {
@@ -768,8 +752,7 @@ pub fn cmd_auth_reset(tty: Tty, yes: bool) {
         return;
     }
 
-    // Delete keypair.
-    let dir = koan_core::auth::keypair_dir();
+    let dir = koan_core::auth::keys_dir();
     let _ = std::fs::remove_dir_all(&dir);
 
     // Delete users and tokens from DB.
@@ -859,10 +842,10 @@ pub fn cmd_auth_invite(username: &str, server: Option<&str>, reset: bool) {
         } else {
             None
         };
-        let (private, _) = auth::load_or_generate_keypair()?;
+        let keys = auth::load_or_generate_keys()?;
         let token = koan_core::invite::mint_token(
             &db.conn,
-            &private,
+            &keys,
             user.id,
             koan_core::invite::TOKEN_TTL_SECS,
         )?;

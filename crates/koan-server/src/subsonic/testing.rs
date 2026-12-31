@@ -21,13 +21,14 @@ pub(super) fn test_state() -> (Arc<AppState>, tempfile::TempDir) {
     koan_core::db::queries::auth::create_user(&db.conn, "owner", "sesame", Role::Admin).unwrap();
 
     let pool = Arc::new(Pool::new(db_path));
+    let keys = koan_core::auth::ServerKeys::generate().unwrap();
     let state = Arc::new(AppState {
         users: Arc::new(PasswordVerifier::new(pool.clone())),
         pool,
         username: "testuser".into(),
         password: Some("testpass".into()),
-        app_key: Some(koan_core::auth::app_password_key(b"test signing key")),
-        totp_key: Some(koan_auth::second_factor::totp_key(b"test signing key")),
+        app_key: Some(koan_core::auth::app_password_key(&keys)),
+        totp_key: Some(koan_auth::second_factor::totp_key(&keys)),
         upstream: None,
         http: reqwest::Client::new(),
         covers: Arc::new(crate::covers::Covers::new(dir.path().join("covers"))),

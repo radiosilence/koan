@@ -41,7 +41,9 @@ A peer that proves nothing, because it is older, signed out or on another server
 
 ### Signatures
 
-Ed25519, base64 (standard alphabet). Each signed message is the label followed by the fields, every one of them, the label included, written as its length in bytes (a 32-bit big-endian integer) followed by the bytes. Text fields are UTF-8, and ids and nonces are signed as the strings sent, `reports.` prefix included, not base64-decoded. The transcript (below) is its 32 raw bytes, `seq` 8 bytes big-endian, and `verified` one byte; each is length-prefixed like the rest.
+ML-DSA-65 (FIPS 204), signed directly rather than over a hash, with an empty context string. A signature is 3,309 bytes, sent as base64 (standard alphabet). The keys are those in `deviceKeys`, as `deviceKey` registers them (see [Link](link-protocol.md#connecting)); each names its algorithm, and one for any other proves nothing. Older apps sign with Ed25519, so they and newer ones are unproven to each other.
+
+Each signed message is the label followed by the fields, every one of them, the label included, written as its length in bytes (a 32-bit big-endian integer) followed by the bytes. Text fields are UTF-8, and ids and nonces are signed as the strings sent, `reports.` prefix included, not base64-decoded. The transcript (below) is its 32 raw bytes, `seq` 8 bytes big-endian, and `verified` one byte; each is length-prefixed like the rest.
 
 | Signature | Label | Fields |
 |-----------|-------|--------|

@@ -166,7 +166,7 @@ mod tests {
     async fn two_step_sign_in_asks_for_a_code_after_the_password() {
         let f = setup(true);
         let db = Database::open(f.state.pool.path()).unwrap();
-        let key = koan_auth::second_factor::totp_key(&f.state.private_pem);
+        let key = koan_auth::second_factor::totp_key(&f.state.keys);
         let secret = koan_auth::second_factor::begin_totp(&db.conn, &key, 1).unwrap();
         db.conn
             .execute("UPDATE totp SET confirmed = 1 WHERE user_id = 1", [])

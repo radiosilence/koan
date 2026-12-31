@@ -302,8 +302,7 @@ mod page_tests {
         let f = setup(true);
         let db = Database::open(f.state.pool.path()).unwrap();
         let boss = queries::auth::create_user(&db.conn, "boss", "sesame", Role::Admin).unwrap();
-        let admin =
-            auth::mint_access_token(&f.state.private_pem, boss, "boss", Role::Admin, 900).unwrap();
+        let admin = auth::mint_access_token(&f.state.keys, boss, "boss", Role::Admin, 900).unwrap();
         let by_admin = |mut request: Request<Body>| {
             let cookie = format!("koan_access={admin}").parse().unwrap();
             request.headers_mut().insert(header::COOKIE, cookie);
@@ -351,8 +350,7 @@ mod page_tests {
         let f = setup(true);
         let db = Database::open(f.state.pool.path()).unwrap();
         let boss = queries::auth::create_user(&db.conn, "boss", "sesame", Role::Admin).unwrap();
-        let admin =
-            auth::mint_access_token(&f.state.private_pem, boss, "boss", Role::Admin, 900).unwrap();
+        let admin = auth::mint_access_token(&f.state.keys, boss, "boss", Role::Admin, 900).unwrap();
         let library = |access: &str| {
             get("/library")
                 .header(header::COOKIE, format!("koan_access={access}"))

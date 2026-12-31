@@ -45,7 +45,7 @@ impl TwoStep {
         let pending = if factors.totp {
             None
         } else {
-            let key = factor::totp_key(&cx.ui.auth.private_pem);
+            let key = factor::totp_key(&cx.ui.auth.keys);
             factor::pending_totp(conn, &key, cx.user.user_id)?
         };
         Ok(Self {
@@ -214,7 +214,7 @@ pub struct BeginTotp;
 pub async fn begin_totp(cx: Cx, _: BeginTotp) -> Result<TwoStep, Failed> {
     allowed(&cx)?;
     let begun = cx.act(|db, cx| {
-        let key = factor::totp_key(&cx.ui.auth.private_pem);
+        let key = factor::totp_key(&cx.ui.auth.keys);
         factor::begin_totp(&db.conn, &key, cx.user.user_id)?;
         Ok(TwoStep::read(&db.conn, cx)?)
     });
@@ -234,7 +234,7 @@ pub async fn confirm_totp(cx: Cx, ConfirmTotp { code }: ConfirmTotp) -> Result<R
         return Err(Failed::refused(words));
     }
     let confirmed = cx.act(move |db, cx| {
-        let key = factor::totp_key(&cx.ui.auth.private_pem);
+        let key = factor::totp_key(&cx.ui.auth.keys);
         let added = factor::confirm_totp(&db.conn, &key, cx.user.user_id, &code);
         if matches!(added, Err(SecondFactorError::WrongCode)) {
             cx.ui.auth.users.code_failed(&cx.user.username);

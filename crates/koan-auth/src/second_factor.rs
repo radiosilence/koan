@@ -13,9 +13,9 @@
 //! account's sessions too and drops its recovery codes.
 //!
 //! Authenticator app secrets are sealed as app passwords are, under a key
-//! derived from the server's signing key ([`totp_key`]) and bound to the
-//! account, so a new signing key retires them ([`forget_totp`]). Recovery
-//! codes are random and kept as their SHA-256.
+//! derived from the server's secret ([`totp_key`]) and bound to the account,
+//! so new keys retire them ([`forget_totp`]). Recovery codes are random and
+//! kept as their SHA-256.
 //!
 //! A per-minute budget alone would let someone holding the password guess
 //! codes for ever, a few a minute. So wrong answers in a row are counted per
@@ -32,6 +32,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::AuthError;
 use crate::changes::account_changed;
+use crate::keys::ServerKeys;
 use crate::webauthn::{self, Assertion, NewCredential, RelyingParty, WebAuthnError};
 
 /// How many recovery codes an account is given at a time.
@@ -78,16 +79,9 @@ pub enum SecondFactorError {
 }
 
 /// The key authenticator app secrets are sealed under, derived from the
-/// server's signing key: a copy of the database alone does not open them.
-pub fn totp_key(private_pem: &[u8]) -> [u8; 32] {
-    use ring::hkdf;
-
-    let prk = hkdf::Salt::new(hkdf::HKDF_SHA256, b"koan").extract(private_pem);
-    let mut key = [0u8; 32];
-    prk.expand(&[b"totp secrets v1"], hkdf::HKDF_SHA256)
-        .and_then(|okm| okm.fill(&mut key))
-        .expect("HKDF-SHA256 yields 32 bytes");
-    key
+/// server's secret: a copy of the database alone does not open them.
+pub fn totp_key(keys: &ServerKeys) -> [u8; 32] {
+    keys.sealing(b"totp secrets v1")
 }
 
 /// A security key or passkey, without its key.
@@ -273,8 +267,8 @@ fn check_totp(
     };
     let Some(secret) = crate::app_passwords::open(key, user_id, &sealed) else {
         log::warn!(
-            "account {user_id}: its authenticator app's secret does not open under this signing key; \
-             a regenerated keypair retires them (second_factor::forget_totp)"
+            "account {user_id}: its authenticator app's secret does not open under this server's key; \
+             new keys retire them (second_factor::forget_totp)"
         );
         return Ok(false);
     };
@@ -656,9 +650,8 @@ pub fn turn_off(conn: &Connection, user_id: i64) -> rusqlite::Result<bool> {
     Ok(had)
 }
 
-/// Drop every authenticator app's secret, for a server that has regenerated
-/// its signing key, under which they were sealed and which they no longer
-/// open. Accounts left with no second factor have it turned off, as
+/// Drop every authenticator app's secret, for a server that has made new keys
+/// in place of those they were sealed under. Accounts left with no second factor have it turned off, as
 /// [`turn_off`] does; those with keys keep them. Returns the accounts that
 /// had an authenticator app.
 pub fn forget_totp(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
@@ -820,7 +813,7 @@ mod tests {
     #[test]
     fn an_authenticator_app_is_on_once_confirmed() {
         let conn = &test_db();
-        let key = totp_key(b"a signing key");
+        let key = totp_key(&ServerKeys::generate().unwrap());
         let ann = create_user(conn, "ann", "a password", Role::User).unwrap();
         let secret = begin_totp(conn, &key, ann).unwrap();
         assert!(!enabled(conn, ann).unwrap());
@@ -841,12 +834,12 @@ mod tests {
     #[test]
     fn turning_it_on_ends_what_signed_in_before() {
         let conn = &test_db();
-        let key = totp_key(b"a signing key");
+        let key = totp_key(&ServerKeys::generate().unwrap());
         let ann = create_user(conn, "ann", "a password", Role::User).unwrap();
         let future = crate::clock::unix_secs() + 3600;
         crate::sessions::store_refresh_token(conn, "browser", ann, future).unwrap();
         let (_, api_key) = crate::api_keys::create_api_key(conn, ann, "phone").unwrap();
-        let sealing = crate::app_passwords::app_password_key(b"a signing key");
+        let sealing = crate::app_passwords::app_password_key(&ServerKeys::generate().unwrap());
         crate::app_passwords::create_app_password(conn, &sealing, ann, "app").unwrap();
 
         let secret = begin_totp(conn, &key, ann).unwrap();
@@ -893,7 +886,7 @@ mod tests {
     #[test]
     fn a_code_is_used_once() {
         let conn = &test_db();
-        let key = totp_key(b"a signing key");
+        let key = totp_key(&ServerKeys::generate().unwrap());
         let ann = create_user(conn, "ann", "a password", Role::User).unwrap();
         let secret = begin_totp(conn, &key, ann).unwrap();
         let now = crate::clock::unix_secs();
@@ -907,7 +900,7 @@ mod tests {
         assert_eq!(check_code(conn, &key, ann, &code).unwrap(), Checked::Right);
         assert_eq!(check_code(conn, &key, ann, &code).unwrap(), Checked::Wrong);
         // Another server's key does not open the secret.
-        let other = totp_key(b"another key");
+        let other = totp_key(&ServerKeys::generate().unwrap());
         assert_eq!(
             check_code(conn, &other, ann, &code).unwrap(),
             Checked::Wrong
@@ -918,7 +911,7 @@ mod tests {
     fn a_recovery_code_is_spent_once_however_it_is_typed() {
         let conn = &test_db();
         let ann = create_user(conn, "ann", "a password", Role::User).unwrap();
-        let key = totp_key(b"a signing key");
+        let key = totp_key(&ServerKeys::generate().unwrap());
         let codes = replace_recovery_codes(conn, ann).unwrap();
         assert_eq!(codes[0].len(), 17);
         let typed = codes[0].replace('-', " ").to_uppercase();
@@ -937,7 +930,7 @@ mod tests {
     #[test]
     fn removing_the_last_factor_turns_it_off_and_ends_sessions() {
         let conn = &test_db();
-        let key = totp_key(b"a signing key");
+        let key = totp_key(&ServerKeys::generate().unwrap());
         let ann = create_user(conn, "ann", "a password", Role::User).unwrap();
         let secret = begin_totp(conn, &key, ann).unwrap();
         confirm_totp(conn, &key, ann, &code_now(&secret)).unwrap();
@@ -1019,7 +1012,7 @@ mod tests {
     #[test]
     fn wrong_answers_in_a_row_lock_codes_until_a_right_one_or_turning_it_off() {
         let conn = &test_db();
-        let key = totp_key(b"a signing key");
+        let key = totp_key(&ServerKeys::generate().unwrap());
         let ann = create_user(conn, "ann", "a password", Role::User).unwrap();
         let codes = replace_recovery_codes(conn, ann).unwrap();
         for _ in 0..MAX_MISSES - 1 {
@@ -1057,7 +1050,7 @@ mod tests {
     #[test]
     fn a_new_signing_key_retires_authenticator_apps() {
         let conn = &test_db();
-        let key = totp_key(b"a signing key");
+        let key = totp_key(&ServerKeys::generate().unwrap());
         let ann = create_user(conn, "ann", "a password", Role::User).unwrap();
         let bob = create_user(conn, "bob", "b password", Role::User).unwrap();
         for id in [ann, bob] {

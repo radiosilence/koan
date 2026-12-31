@@ -51,10 +51,10 @@ pub(in crate::subsonic) fn username_param(params: &RawParams) -> Result<&str, Su
         .ok_or_else(|| SubsonicError::missing_param("username"))
 }
 
-/// The server's signing keypair: what invite tokens are signed and checked
-/// with.
-pub(in crate::subsonic) fn keypair() -> Result<crate::auth::Keypair, SubsonicError> {
-    crate::auth::signing_keys().map_err(|e| SubsonicError::internal(e.to_string()))
+/// The server's keys: what invite tokens are made and checked with.
+pub(in crate::subsonic) fn server_keys() -> Result<Arc<koan_core::auth::ServerKeys>, SubsonicError>
+{
+    crate::auth::server_keys().map_err(|e| SubsonicError::internal(e.to_string()))
 }
 
 /// An invite's node. `ttl` is the link's lifetime: a week for an admin's
@@ -67,11 +67,11 @@ pub(in crate::subsonic) fn invite_node(
     password: Option<&str>,
     ttl: u64,
 ) -> Result<XmlNode, SubsonicError> {
-    let token =
-        koan_core::invite::mint_token(conn, &keypair()?.0, user_id, ttl).map_err(account_error)?;
+    let token = koan_core::invite::mint_token(conn, &server_keys()?, user_id, ttl)
+        .map_err(account_error)?;
     let qr_token = koan_core::invite::mint_token(
         conn,
-        &keypair()?.0,
+        &server_keys()?,
         user_id,
         koan_core::invite::QR_TOKEN_TTL_SECS,
     )
@@ -560,11 +560,11 @@ pub(in crate::subsonic) async fn koan_join(
             .get("invite")
             .ok_or_else(|| SubsonicError::missing_param("invite"))
             .and_then(|token| {
-                let public = &keypair()?.1;
+                let keys = server_keys()?;
                 let db = state.open_db()?;
                 koan_core::invite::redeem(
                     &db.conn,
-                    public,
+                    &keys,
                     token,
                     params.get("name").unwrap_or_default(),
                 )

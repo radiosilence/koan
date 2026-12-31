@@ -161,7 +161,7 @@ mod tests {
         let as_user = |id: i64, name: &str, role: Role| {
             format!(
                 "koan_access={}",
-                auth::mint_access_token(&f.state.private_pem, id, name, role, 900).unwrap()
+                auth::mint_access_token(&f.state.keys, id, name, role, 900).unwrap()
             )
         };
         let toggle = |cookie: String, uri: String| {

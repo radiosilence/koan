@@ -27,7 +27,7 @@ async fn the_proxy_signs_in_the_account_it_names() {
     assert_eq!(r.status, StatusCode::SEE_OTHER);
     assert_eq!(r.location(), "/artists");
     let access = r.cookie("koan_access");
-    let claims = auth::validate_access_token(&f.state.public_pem, &access).unwrap();
+    let claims = auth::validate_access_token(&f.state.keys, &access).unwrap();
     assert_eq!(claims.username, "alice");
 }
 
@@ -224,8 +224,7 @@ async fn an_account_named_in_utf8_signs_in() {
     )
     .await;
     assert_eq!(r.status, StatusCode::SEE_OTHER);
-    let claims =
-        auth::validate_access_token(&f.state.public_pem, &r.cookie("koan_access")).unwrap();
+    let claims = auth::validate_access_token(&f.state.keys, &r.cookie("koan_access")).unwrap();
     assert_eq!(claims.username, "josé");
 }
 
@@ -383,7 +382,7 @@ async fn a_switch_at_the_proxy_ends_the_previous_account_within_one_access_ttl()
             .unwrap()
     };
     let alice = send(&f.app, resume("alice")).await.cookie("koan_access");
-    let claims = auth::validate_access_token(&f.state.public_pem, &alice).unwrap();
+    let claims = auth::validate_access_token(&f.state.keys, &alice).unwrap();
     assert!(claims.exp - claims.iat <= f.state.access_ttl_secs);
 
     // Alice's cookie, the proxy now naming bob: a page load hands over, and
@@ -404,7 +403,7 @@ async fn a_switch_at_the_proxy_ends_the_previous_account_within_one_access_ttl()
     {
         let r = send(&f.app, req).await;
         let access = r.cookie("koan_access");
-        let claims = auth::validate_access_token(&f.state.public_pem, &access).unwrap();
+        let claims = auth::validate_access_token(&f.state.keys, &access).unwrap();
         assert_eq!(claims.username, "bob");
     }
     assert_eq!(refresh_tokens(&f), 0, "nothing to renew alice with");

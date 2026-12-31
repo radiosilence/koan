@@ -442,7 +442,7 @@ async fn bearer_gate(
             .and_then(|v| v.strip_prefix("Bearer "))
             .and_then(|t| {
                 koan_core::auth::validate_scoped_token(
-                    &auth.public_pem,
+                    &auth.keys,
                     t,
                     Some(koan_core::auth::MCP_SCOPE),
                 )
@@ -575,7 +575,7 @@ mod tests {
         use tower::ServiceExt as _;
         let (_server, ch, tmp) = test_server();
         let auth = crate::auth::middleware::AuthState {
-            public_pem: Arc::new(Vec::new()),
+            keys: Arc::new(koan_core::auth::ServerKeys::generate().unwrap()),
             auth_enabled: true,
             introspection_key: None,
             pool: Arc::new(koan_core::db::pool::Pool::new(tmp.path().join("test.db"))),

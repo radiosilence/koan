@@ -170,7 +170,7 @@ mod tests {
             })
             .unwrap();
         let access =
-            auth::mint_access_token(&f.state.private_pem, alice, "alice", Role::User, 900).unwrap();
+            auth::mint_access_token(&f.state.keys, alice, "alice", Role::User, 900).unwrap();
         let page = |uri: &str| {
             get(uri)
                 .header(header::COOKIE, format!("koan_access={access}"))

@@ -4,13 +4,14 @@
 //! Checking a token needs the password itself, which koan never keeps for an
 //! account. An app password is the exception made for it: random, made for one
 //! client, shown once, and stored sealed under a key derived from the server's
-//! signing key ([`app_password_key`]). It acts as its user, at the user's
+//! secret ([`app_password_key`]). It acts as its user, at the user's
 //! current role, until revoked, and it is never the account's real password.
 
 use rusqlite::{Connection, params};
 
 use crate::AuthError;
 use crate::changes::account_changed;
+use crate::keys::ServerKeys;
 use crate::secret::random_app_password;
 use crate::users::{UserRow, get_user_by_username};
 
@@ -19,18 +20,10 @@ use crate::users::{UserRow, get_user_by_username};
 const TOUCH_INTERVAL_SECS: i64 = 60;
 
 /// The key Subsonic app passwords are sealed under, derived from the server's
-/// signing key. A copy of the database alone does not open them, and
-/// regenerating the keypair retires every app password along with every
-/// session.
-pub fn app_password_key(private_pem: &[u8]) -> [u8; 32] {
-    use ring::hkdf;
-
-    let prk = hkdf::Salt::new(hkdf::HKDF_SHA256, b"koan").extract(private_pem);
-    let mut key = [0u8; 32];
-    prk.expand(&[b"subsonic app passwords v1"], hkdf::HKDF_SHA256)
-        .and_then(|okm| okm.fill(&mut key))
-        .expect("HKDF-SHA256 yields 32 bytes");
-    key
+/// secret. A copy of the database alone does not open them, and making new
+/// keys retires every app password along with every session.
+pub fn app_password_key(keys: &ServerKeys) -> [u8; 32] {
+    keys.sealing(b"subsonic app passwords v1")
 }
 
 /// Seal an app password for `user_id`: a random nonce, then the ciphertext and
@@ -286,7 +279,7 @@ mod tests {
     #[test]
     fn an_account_has_at_most_so_many_app_passwords() {
         let conn = &test_db();
-        let key = app_password_key(b"a signing key");
+        let key = app_password_key(&ServerKeys::generate().unwrap());
         let alice = create_user(conn, "alice", "a password", Role::User).unwrap();
         let bob = create_user(conn, "bob", "b password", Role::User).unwrap();
         let mut ids = Vec::new();
@@ -312,7 +305,7 @@ mod tests {
         let tmp = tempfile::TempDir::new().unwrap();
         let path = tmp.path().join("test.db");
         let conn = test_file_db(&path);
-        let key = app_password_key(b"a signing key");
+        let key = app_password_key(&ServerKeys::generate().unwrap());
         let alice = create_user(&conn, "alice", "a password", Role::User).unwrap();
         for n in 0..MAX_APP_PASSWORDS - 1 {
             create_app_password(&conn, &key, alice, &format!("app {n}")).unwrap();
@@ -362,7 +355,7 @@ mod tests {
     #[test]
     fn an_app_password_signs_its_user_in_and_nobody_else() {
         let conn = &test_db();
-        let key = app_password_key(b"a signing key");
+        let key = app_password_key(&ServerKeys::generate().unwrap());
         let alice = create_user(conn, "alice", "a password", Role::User).unwrap();
         create_user(conn, "bob", "b password", Role::User).unwrap();
         let (_, password) = create_app_password(conn, &key, alice, "arpeggi").unwrap();
@@ -376,7 +369,7 @@ mod tests {
         let bob = authenticate_app_password(conn, &key, "bob", |p| p == password).unwrap();
         assert!(matches!(bob, AppPasswordAuth::NoneMade));
         // Another server's key does not open it.
-        let other = app_password_key(b"another key");
+        let other = app_password_key(&ServerKeys::generate().unwrap());
         let elsewhere =
             authenticate_app_password(conn, &other, "alice", |p| p == password).unwrap();
         assert!(matches!(elsewhere, AppPasswordAuth::Wrong));
@@ -385,7 +378,7 @@ mod tests {
     #[test]
     fn a_revoked_app_password_no_longer_signs_in() {
         let conn = &test_db();
-        let key = app_password_key(b"a signing key");
+        let key = app_password_key(&ServerKeys::generate().unwrap());
         let alice = create_user(conn, "alice", "a password", Role::User).unwrap();
         let (id, password) = create_app_password(conn, &key, alice, "arpeggi").unwrap();
         assert_eq!(list_app_passwords(conn, alice).unwrap().len(), 1);
@@ -396,7 +389,7 @@ mod tests {
 
     #[test]
     fn a_sealed_password_moved_to_another_account_does_not_open() {
-        let key = app_password_key(b"a signing key");
+        let key = app_password_key(&ServerKeys::generate().unwrap());
         let sealed = seal_app_password(&key, 1, "secret").unwrap();
         assert_eq!(
             open_app_password(&key, 1, &sealed).as_deref(),

@@ -4700,6 +4700,7 @@ name = "koan-auth"
 version = "0.89.1"
 dependencies = [
  "argon2",
+ "aws-lc-rs",
  "base64 0.23.1",
  "http",
  "ipnet",
@@ -4751,6 +4752,7 @@ dependencies = [
 name = "koan-core"
 version = "0.89.1"
 dependencies = [
+ "aws-lc-rs",
  "base64 0.23.1",
  "biquad",
  "chrono",
@@ -4951,6 +4953,7 @@ dependencies = [
  "async-graphql-axum",
  "async-stream",
  "async-trait",
+ "aws-lc-rs",
  "axum",
  "base64 0.23.1",
  "chrono",

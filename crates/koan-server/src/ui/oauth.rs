@@ -138,7 +138,7 @@ async fn register(State(s): State<UiState>, Json(r): Json<Registration>) -> Resp
     let Some(server) = server(&s) else {
         return not_found();
     };
-    match server.register(&s.auth.private_pem, r) {
+    match server.register(&s.auth.keys, r) {
         Ok(body) => (StatusCode::CREATED, Json(body)).into_response(),
         Err(e) if e.error == "server_error" => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         Err(e) => oauth_error(StatusCode::BAD_REQUEST, &e),
@@ -183,7 +183,7 @@ async fn token(State(s): State<UiState>, Form(t): Form<TokenRequest>) -> Respons
     // Clients re-register on `invalid_client`, which is what a key rotation
     // needs of them.
     if (t.grant_type == "authorization_code" || !t.client_id.is_empty())
-        && server.client(&s.auth.public_pem, &t.client_id).is_none()
+        && server.client(&s.auth.keys, &t.client_id).is_none()
     {
         return oauth_error(
             StatusCode::UNAUTHORIZED,
@@ -219,7 +219,7 @@ async fn token(State(s): State<UiState>, Form(t): Form<TokenRequest>) -> Respons
                 let db = open(&st.pool)?;
                 let user = auth_queries::get_user_by_id(&db.conn, user_id).logged()??;
                 let access = auth::mint_scoped_token(
-                    &st.auth.private_pem,
+                    &st.auth.keys,
                     user.id,
                     &user.username,
                     user.role,

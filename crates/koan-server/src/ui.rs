@@ -225,7 +225,7 @@ async fn gate(State(s): State<UiState>, mut req: Request, next: Next) -> Respons
             return proxy::unusable_header(&s);
         }
         let claims = cookie(req.headers(), "koan_access")
-            .and_then(|t| auth::validate_access_token(&s.auth.public_pem, t).ok());
+            .and_then(|t| auth::validate_access_token(&s.auth.keys, t).ok());
         match (claims, vouched) {
             (Some(claims), proxy::Vouch::Absent) => {
                 crate::auth::current_user(&s.pool, claims).await

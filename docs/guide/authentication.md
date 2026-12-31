@@ -1,6 +1,6 @@
 # Authentication
 
-kōan uses Ed25519 JWT tokens for API authentication. Auth is enabled by default.
+The API takes a short-lived access token or an API key. Auth is enabled by default.
 
 ## The first account
 
@@ -25,7 +25,7 @@ To make the admin from a shell instead, run `koan auth setup` against the server
 ## Quick start
 
 ```bash
-koan auth setup               # signing keys and the first admin account, or use the setup page
+koan auth setup               # the server's keys and the first admin account, or use the setup page
 KOAN_SERVER__URL=http://localhost:4000 koan --headless --port 4000
 
 # Sign in: returns an access token, a refresh token and its lifetime
@@ -53,7 +53,7 @@ KOAN_PASSWORD=secret koan auth create-user --username alice --role user
 koan auth delete-user alice --yes
 ```
 
-`koan auth` never prompts when stdin is not a terminal, or with `--non-interactive`. Credentials come from `KOAN_USERNAME` and `KOAN_PASSWORD`, and a command missing one fails and names it rather than generating a password nobody sees. Deleting a user, regenerating the keypair and `koan auth reset` need `--yes`. Nothing is saved to 1Password unless `--save-to-1password` is passed, since an unanswered prompt is not consent to write to someone's vault.
+`koan auth` never prompts when stdin is not a terminal, or with `--non-interactive`. Credentials come from `KOAN_USERNAME` and `KOAN_PASSWORD`, and a command missing one fails and names it rather than generating a password nobody sees. Deleting a user, regenerating the server's keys and `koan auth reset` need `--yes`. Nothing is saved to 1Password unless `--save-to-1password` is passed, since an unanswered prompt is not consent to write to someone's vault.
 
 ## CLI authentication
 
@@ -114,7 +114,7 @@ over through `koan://join`. Pasting the link into Server URL in Settings works
 on either. The link is in the fragment, which browsers never send, so koan.rocks
 does not see it.
 
-The token is a JWT signed with the server's key, naming the account and good for
+The token is a JWT only this server can make or check, naming the account and good for
 a week. Nothing is stored when one is made, so an admin can make another at any
 time. It also carries a short digest of the account's password hash, so any
 password change withdraws every link sent before it: a reset is how a link that
@@ -262,7 +262,7 @@ Any app that implements TOTP (RFC 6238), such as 1Password, Google Authenticator
 
 ### Passkeys and security keys
 
-WebAuthn (W3C Level 2): a passkey kept by a phone, a computer or a password manager, or a hardware key such as a YubiKey. ES256, EdDSA and RS256 keys are accepted. Attestation is not asked for, since the account's owner chooses the authenticator. Browsers allow WebAuthn only on HTTPS and `localhost`, and scope a key to the server's host, so the server offers keys only when `server.url` is such an address, and they work only on pages served from it.
+WebAuthn (W3C Level 2): a passkey kept by a phone, a computer or a password manager, or a hardware key such as a YubiKey. The authenticator chooses the key's algorithm from those the server lists: ML-DSA-65, ML-DSA-87 and ML-DSA-44 first, which are post-quantum, then ES256, EdDSA and RS256, which nearly every authenticator still uses. A key keeps the algorithm it was made with, so one registered before its authenticator learned ML-DSA is replaced by removing it and adding it again; until then the account is no stronger than the older key. Attestation is not asked for, since the account's owner chooses the authenticator. Browsers allow WebAuthn only on HTTPS and `localhost`, and scope a key to the server's host, so the server offers keys only when `server.url` is such an address, and they work only on pages served from it.
 
 A passkey signs in on its own. The sign-in page asks the browser for one as it loads, and the browser offers the account's passkeys among the username field's suggestions where it can, or behind **Sign in with a passkey**. That sign-in requires the authenticator to verify the person, by biometrics or PIN, so the passkey stands for both factors: the device, and whoever unlocked it. A key that cannot verify the person is the second step after the password instead. A key's signature counter that goes backwards, as a cloned key's would, is refused.
 
@@ -315,11 +315,11 @@ Accounts and sign-in are the `koan-auth` crate's. A copy of the database alone s
 | Password | argon2id (19 MiB, 2 passes, 1 lane, random salt) | The parameters are OWASP's recommended minimum for argon2id, which RFC 9106 specifies. A slow, memory-hard hash makes each guess against a stolen database expensive. |
 | Session and refresh token | SHA-256 of 256 random bits | A secret that long cannot be guessed, so a fast hash is enough. |
 | API key | SHA-256 of 256 random bits | As above. A key is looked up by its digest, whose timing says nothing that helps find a key. |
-| App password | ChaCha20-Poly1305, under a key derived (HKDF-SHA256) from the server's signing key, bound to its account | Subsonic's token sign-in needs the plaintext, so it cannot be hashed. A copy of the database without the key does not open it. |
+| App password | ChaCha20-Poly1305, under a key derived (HKDF-SHA256) from the [server's secret](#the-servers-keys), bound to its account | Subsonic's token sign-in needs the plaintext, so it cannot be hashed. A copy of the database without the key does not open it. |
 | Authenticator app secret | As an app password, under a key of its own | Checking a code needs the secret. |
 | Passkey or security key | Its public key and signature counter | Nothing secret is held: a key proves itself by signing. |
 | Recovery code | SHA-256 of about 74 random bits | Random and used once, so a fast hash is enough. |
-| Access, invite and OAuth client tokens | Not stored: Ed25519-signed JWTs, with only EdDSA accepted | They are checked by signature. A token never grants more than the account has now, because the account's role is read again on every request. |
+| Access, invite and OAuth client tokens | Not stored: JWTs with an HMAC-SHA-256 (HS256), and no other algorithm accepted | Only the server that made a token checks it, so nobody needs a public key. Each of the three kinds has a key of its own, derived from the server's secret, so one is never taken for another. A token never grants more than the account has now, because the account's role is read again on every request. |
 
 Changing an account's password ends every session, API key and app password it has, and makes every invite sent for it useless. A role change, a revocation or a deletion also closes the sockets the account holds open, so a connection keeps no more than its credentials now give it.
 
@@ -331,6 +331,33 @@ Signing in is guarded against guessing and against timing:
 - Sign-in forms refuse cross-site posts (`Sec-Fetch-Site`, `Origin`), and an address to return to after signing in must be a path on this server.
 
 Passwords follow NIST SP 800-63B: at least eight characters, no composition rules, and no forced expiry. Generated passwords carry about 116 bits. OAuth follows OAuth 2.1, with PKCE (S256 only), RFC 8414 metadata, RFC 7591 registration, RFC 9728 resource metadata and the RFC 9207 `iss` parameter; a code works once and expires after a minute. Pairing follows the shape of the device authorization grant in RFC 8628. [Two-step sign-in](#two-step-sign-in) follows RFC 6238 for codes and WebAuthn for passkeys and security keys, which with the password brings password sign-in to NIST SP 800-63B AAL2.
+
+## Post-quantum cryptography
+
+A large enough quantum computer would break the public-key cryptography in common use: RSA, ECDSA, Ed25519 and X25519. NIST [disallows](https://csrc.nist.gov/projects/crypto-transitions) curves the size of Ed25519 and P-256 after 2027. Ciphers, hashes and MACs with 256-bit keys are not expected to need replacing ([NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final), §2.1.3). Where kōan chooses the cryptography, none of it rests on the first kind:
+
+| What | Cryptography | Post-quantum |
+|---|---|---|
+| Access, invite and OAuth client tokens | HMAC-SHA-256 | Yes |
+| Passwords, sessions, API keys, recovery codes, app passwords, authenticator apps | argon2id, SHA-256, ChaCha20-Poly1305, HMAC | Yes |
+| [Devices proving themselves](devices.md#what-another-device-may-do) on the local network | ML-DSA-65 (FIPS 204) | Yes |
+| Passkeys and security keys | The authenticator's choice; ML-DSA is asked for first | Only those made with ML-DSA |
+| HTTPS to a server | X25519MLKEM768 where the other end has it, else X25519 or P-256 | The key exchange, where both ends have it. Not the certificate: a post-quantum kind for public websites is [still being settled](https://www.chromium.org/Home/chromium-security/post-quantum-auth-roadmap/) between browsers and authorities |
+| Controlling an Apple TV | Apple's Companion protocol: SRP, X25519 and Ed25519 | No: Apple's to change |
+| Push notifications, app updates | ES256 for Apple's push service; Apple's and Google's code signing | No: theirs to change |
+
+A kōan server does not do TLS itself, so whether a browser's connection has a post-quantum key exchange is up to the reverse proxy or tunnel in front of it. Anything sent without one could be recorded now and read later, passwords included. Signatures have no such risk, since they are checked as they are made.
+
+### Upgrading from Ed25519
+
+Servers up to 0.89.1 signed tokens with an Ed25519 key, and devices proved themselves with one. A newer server makes itself a new secret when it starts and refuses every token signed before. Nothing accepts both, so there is no window in which the old key is worth stealing.
+
+- **Apps, scripts and browsers stay signed in.** Passwords, API keys, app passwords, authenticator apps and passkeys are unaffected, and a browser or the terminal swaps its refresh token for a new access token.
+- **MCP clients have to be connected again**, once each. Their registration was a token of the old kind. Remove the connection in the client and add it back.
+- **Invite links and QR codes made before stop working.** Send new ones.
+- **Devices are strangers to each other on the local network** until the server and both apps are updated, and the setting for [devices on the network](devices.md#what-another-device-may-do) then decides what they may do. They still control each other through the server. Update the server first: an app gives itself a new key the first time it starts, and a server from before does not take it.
+
+Going back to an older version works: the old key is still there, and MCP clients are connected once more. A passkey made with ML-DSA cannot sign in on a version that does not know it.
 
 ## GraphQL
 
@@ -360,7 +387,7 @@ With `server.url` set, the server is an OAuth 2.1 authorization server for its o
 
 What it issues are kōan access and refresh tokens scoped to MCP (`"scope": "mcp"` in the JWT): `/mcp` accepts only those, and GraphQL and the web UI refuse them, so a connection cannot do more through GraphQL than MCP allows it. The account is looked up on every request, as for any session.
 
-Two things differ from an app's session. A client id is a JWT signed with the server's key, carrying the client's redirect URIs, so registrations need no storage and rotating the keys sends every client back to register. And each connection's refresh tokens are one grant: a spent refresh token presented again more than 30 seconds later, or a code exchanged twice, means a copy is in other hands, and revokes the whole grant. App and browser sessions are exempt, since tabs and tasks sharing one session may race a refresh.
+Two things differ from an app's session. A client id is a JWT only the server can make, carrying the client's redirect URIs, so registrations need no storage and new keys send every client back to register. And each connection's refresh tokens are one grant: a spent refresh token presented again more than 30 seconds later, or a code exchanged twice, means a copy is in other hands, and revokes the whole grant. App and browser sessions are exempt, since tabs and tasks sharing one session may race a refresh.
 
 `/oauth/register` allows 10 registrations per IP per hour and `/oauth/token` 60 requests per IP per minute.
 
@@ -381,14 +408,17 @@ The key is not checked against any account: a request carrying it is served as a
 
 With the `op` CLI installed, creating a user or resetting a password at a terminal offers to generate a 32-character password and to save it to 1Password as `koan@hostname`, asking again before updating an existing item. `--save-to-1password` saves without asking, and is the only way it happens without a terminal.
 
-## Keypair
+## The server's keys
 
-Ed25519 keypair is auto-generated on first `koan auth setup` and stored at:
+The server's secret is made when it first starts, or by `koan auth setup`:
 ```
-~/.config/koan/auth/ed25519.pem       # private key (0600 perms)
-~/.config/koan/auth/ed25519_pub.pem   # public key
-~/.config/koan/auth/.gitignore        # wildcard * — prevents commits
+~/.config/koan/auth/server.key   # 32 random bytes in hex (0600 perms)
+~/.config/koan/auth/.gitignore   # wildcard * — prevents commits
 ```
+
+Whoever has it can sign in as anyone. Each kind of token has a key derived from it, and so do the app passwords and authenticator app secrets the database holds. Back up the whole directory with the database: without it, every app password and authenticator app has to be set up again.
+
+A server set up on 0.89.1 or earlier has `ed25519.pem` there too. Nothing is signed or checked with it any more, but the app passwords and authenticator app secrets made until now, and any made on that server later, are sealed under a key derived from it, so it has to stay and be backed up. A server that finds either file damaged says so and does not start, rather than making another in its place.
 
 ## Recovery / lockout
 
@@ -413,13 +443,15 @@ kubectl -n koan exec deploy/koan -- env KOAN_PASSWORD='…' koan auth reset-pass
 
 An admin who has also lost their [two-step sign-in](#two-step-sign-in) adds `--remove-second-factor`, which turns it off so the new password alone signs in.
 
-**Regenerate keypair:**
+**Make new keys**, if someone else may have had the server's:
 ```bash
 koan auth regenerate-keys
-# Generates new Ed25519 keypair. All existing tokens are invalidated.
-# Users keep their passwords but must re-login. Authenticator apps are sealed
-# under the key, so they are turned off and named: those accounts set one up
-# again. Passkeys and security keys are unaffected.
+# Replaces server.key, and removes ed25519.pem where there is one. Restart the
+# server afterwards. All existing access tokens and invites are invalidated,
+# and MCP clients have to be connected again. App passwords stop working and
+# are made again. Authenticator apps are turned off and named: those accounts
+# set one up again. Passwords, API keys, passkeys and security keys are
+# unaffected.
 ```
 
 **Disable auth entirely:**
@@ -501,7 +533,7 @@ API keys and the shared secret's token are random and not worth guessing, so the
 
 Subsonic token auth (`t = md5(password + salt)`) cannot be checked against the account's own password, because the server keeps only its argon2 hash; a password the server can read back is one its admins and anyone with the database can read too. App passwords are the exception made for token-only clients.
 
-Each is random, never the account's password, and stored sealed with ChaCha20-Poly1305 under a key derived (HKDF) from the server's Ed25519 signing key and bound to its account, so a copy of the database alone does not yield them, and regenerating the keypair retires them with every session.
+Each is random, never the account's password, and stored sealed with ChaCha20-Poly1305 under a key derived (HKDF) from the [server's secret](#the-servers-keys) and bound to its account, so a copy of the database alone does not yield them, and making new keys retires them.
 
 An account without app passwords gets error 41 for a token, which tells a client to fall back to a password or a key. Token auth still protects little in transit — a captured token replays — so use HTTPS.
 
@@ -530,7 +562,7 @@ and `koanCreateAppPassword` (with `name`) and `koanRevokeAppPassword` (with
 `id`) make and revoke one by POST. They take the same sign-ins as API keys, so
 an app password cannot list, make or revoke app passwords, its own included.
 An account sees and revokes only its own. The server lists the extension only
-when it has the signing key app passwords are sealed under; the apps show the
+when it has the key app passwords are sealed under; the apps show the
 section only on a server that lists it, and not while offline.
 
 A koan app that joined by invite keeps its key as `remote.api_key` in `config.local.toml`, and signs in with it ahead of any password, `KOAN_REMOTE__PASSWORD` included. Sign out to go back to a password. `readonly` accounts, and their keys, get error 50 from every endpoint that writes.

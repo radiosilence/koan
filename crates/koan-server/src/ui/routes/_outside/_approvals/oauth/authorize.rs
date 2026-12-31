@@ -68,7 +68,7 @@ impl Consent {
 /// its redirect URI hold, or this would bounce people to any address.
 fn check(s: &UiState, q: &AuthorizeParams) -> response::Result<(Server, Authorizing)> {
     let server = server(s).ok_or_else(not_found)?;
-    let to = server.check(&s.auth.public_pem, q).map_err(|why| {
+    let to = server.check(&s.auth.keys, q).map_err(|why| {
         let frame = Frame::new(s, "Cannot connect");
         (StatusCode::BAD_REQUEST, Refused { frame, why })
     })?;

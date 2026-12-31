@@ -284,32 +284,28 @@ impl ApiServer {
             return Err("server.demo needs graphql.auth_enabled".into());
         }
 
-        // Load or generate Ed25519 keypair for JWT signing. A server's first
-        // start makes its own: it is this server's signing key and nothing
-        // else, a fresh one invalidates no token (there can be none yet), and a
-        // server in a container has no terminal to run `koan auth setup` in
-        // before it starts. Accounts are still created deliberately; until one
-        // exists, nothing signs in.
-        let (private_pem, public_pem) = if auth_enabled {
-            let kp = auth::load_or_generate_keypair().map_err(|e| {
-                format!(
-                    "auth_enabled = true but the keypair could not be loaded or created: {}",
-                    e
+        // A server's first start makes its own keys: they are this server's
+        // and nothing else's, new ones invalidate nothing where there were
+        // none, and a server in a container has no terminal to run `koan auth
+        // setup` in before it starts. One set up when tokens were signed with
+        // Ed25519 is moved here too. Accounts are still created deliberately;
+        // until one exists, nothing signs in.
+        let keys = Arc::new(match auth::load_or_generate_keys() {
+            Ok(keys) => keys,
+            Err(e) if auth_enabled => {
+                return Err(format!(
+                    "auth_enabled = true but the server's keys could not be loaded or made: {e}"
                 )
-            })?;
-            // An empty or truncated key file would otherwise leave every request an
-            // unauthenticated admin, which is the opposite of what was asked for.
-            if kp.0.is_empty() || kp.1.is_empty() {
-                return Err("auth_enabled = true but the keypair files are empty. \
-                     Run `koan auth regenerate-keys`."
-                    .into());
+                .into());
             }
-            kp
-        } else {
-            // When auth is disabled, we still need dummy keys for the route state
-            // (routes exist but won't be hit by middleware). Generate if available.
-            auth::load_or_generate_keypair().unwrap_or_default()
-        };
+            // With sign-in off no token is asked for, but the routes that
+            // take one are still there: keys nobody has, then, for as long as
+            // this process runs.
+            Err(e) => {
+                log::warn!("The server's keys could not be loaded or made: {e}");
+                auth::ServerKeys::generate().map_err(|e| e.to_string())?
+            }
+        });
 
         let access_ttl = parse_duration_secs(&cfg.graphql.access_token_ttl).unwrap_or(900);
         let refresh_ttl = parse_duration_secs(&cfg.graphql.refresh_token_ttl).unwrap_or(2_592_000);
@@ -407,12 +403,12 @@ impl ApiServer {
 
         // What once encrypted account passwords for Subsonic token auth. Nothing
         // is encrypted with it any more; a copy left on disk is a liability.
-        let _ = std::fs::remove_file(auth::keypair_dir().join("subsonic.key"));
+        let _ = std::fs::remove_file(auth::keys_dir().join("subsonic.key"));
 
-        crate::auth::set_signing_keys(Arc::new(private_pem.clone()), Arc::new(public_pem.clone()));
+        crate::auth::set_server_keys(keys.clone());
 
         let auth_state = AuthState {
-            public_pem: Arc::new(public_pem.clone()),
+            keys: keys.clone(),
             auth_enabled,
             introspection_key: introspection_key.clone(),
             pool: pool.clone(),
@@ -423,8 +419,7 @@ impl ApiServer {
         let auth_route_state = AuthRouteState {
             users: users.clone(),
             pool: pool.clone(),
-            private_pem: Arc::new(private_pem),
-            public_pem: Arc::new(public_pem),
+            keys,
             access_ttl_secs: access_ttl,
             refresh_ttl_secs: refresh_ttl,
             cookie_secure: cfg.graphql.cookie_secure,
@@ -466,7 +461,7 @@ impl ApiServer {
         let setup = (setup_wizard && auth_enabled).then(crate::ui::SetupGate::default);
         if auth_enabled {
             log::info!(
-                "Auth enabled (Ed25519 JWT, access TTL {}s, refresh TTL {}s)",
+                "Auth enabled (HS256 JWT, access TTL {}s, refresh TTL {}s)",
                 access_ttl,
                 refresh_ttl
             );

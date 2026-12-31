@@ -106,7 +106,8 @@ password sign-in on a server that trades it for a key) prove to each other
 that they belong to the same account, and a proven device has the account's
 powers, as if it had come through the server: handing it music it has not
 synced yet syncs it. A device shared with you proves itself the same way and
-gets what a share allows. Each device holds a keypair, made when it signs in,
+gets what a share allows. Each device holds an ML-DSA-65 keypair, which is
+[post-quantum](authentication.md#post-quantum-cryptography), made when it signs in,
 dropped when it signs out, and kept with its credentials in
 `config.local.toml`; the server keeps each public key on the API key that
 signed the device in and sends the account's devices each other's, so the
@@ -119,7 +120,8 @@ recorded proof, a replayed command or report, or one slipped into the
 connection is refused. Reports are signed only between devices that both
 know to; an older device's are read unsigned, as before. What is playing can
 still be seen by anyone on the network. A device that proves
-nothing, because it is older, signed in with a password, or on another
+nothing, because it is older (kōan 0.89.1 and before prove themselves with
+Ed25519, which is no longer taken), signed in with a password, or on another
 server, is trusted by the setting above.
 
 A device that is found but cannot be reached is not listed: there is nothing

@@ -1,192 +1,351 @@
-//! The Ed25519 keypair a server signs its tokens with, as PEM: PKCS#8 for the
-//! private key, SubjectPublicKeyInfo for the public one.
+//! The secret a server keeps, and the keys it derives from it.
 //!
-//! A server that keeps its key on disk keeps it in a directory of its own
-//! ([`load_or_generate`]); one given its key as a secret derives the public
-//! half from it ([`public_from_private`]).
+//! Every token here is made and checked by one server, so nothing needs a
+//! public key: tokens carry an HMAC-SHA-256 under a key of this secret's.
+//! Unlike Ed25519, which a large quantum computer breaks, a MAC with a
+//! 256-bit key is not expected to need replacing (NIST IR 8547 §2.1.3), and
+//! it is small enough for a cookie and a QR code, which a post-quantum
+//! signature is not.
+//!
+//! The same secret seals the credentials a server must read back: app
+//! passwords and authenticator app secrets. A server set up when tokens were
+//! signed with Ed25519 has those sealed under its PEM, so that file is still
+//! read, and for nothing else: no token is made or checked with it. It stays
+//! a sound secret for sealing. Breaking Ed25519 finds the signing scalar from
+//! the public key, not the seed in the file, which SHA-512 stands between.
+//!
+//! A server that keeps its secret on disk keeps it in a directory of its own
+//! ([`load_or_generate`]); one given it another way, such as from its
+//! environment, makes the keys from it ([`ServerKeys::from_secret`]).
 
 use std::fs;
-use std::path::{Path, PathBuf};
-
-use ring::signature::KeyPair;
+use std::path::Path;
 
 use crate::AuthError;
 
-const PRIVATE: &str = "ed25519.pem";
-const PUBLIC: &str = "ed25519.pub.pem";
+const SECRET: &str = "server.key";
+/// The Ed25519 private key of a server set up before `server.key`, whose app
+/// passwords and authenticator app secrets are sealed under it.
+const SEALED_UNDER: &str = "ed25519.pem";
+/// The public half of that key, which nothing reads.
+const RETIRED_PUBLIC: &str = "ed25519.pub.pem";
 
-fn private_key_path(dir: &Path) -> PathBuf {
-    dir.join(PRIVATE)
+/// The least a secret may hold: 256 bits.
+const MIN_SECRET: usize = 32;
+/// The shortest PKCS#8 encoding of an Ed25519 private key.
+const MIN_PKCS8: usize = 48;
+
+/// What a token is for. Each kind has a key of its own, so one is never taken
+/// for another, whatever its claims say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Token {
+    Access,
+    Invite,
+    OAuthClient,
 }
 
-fn public_key_path(dir: &Path) -> PathBuf {
-    dir.join(PUBLIC)
+/// A server's keys. There is no way to make them from less than 32 bytes, so
+/// a missing or damaged file is an error rather than a key anyone can guess.
+#[derive(Clone)]
+pub struct ServerKeys {
+    tokens: Vec<u8>,
+    sealing: Vec<u8>,
 }
 
-/// The SubjectPublicKeyInfo PEM of an Ed25519 public key.
-fn public_pem(public_key: &[u8]) -> String {
-    // OID 1.3.101.112 is id-EdDSA (Ed25519); the DER is a fixed prefix and
-    // the 32 bytes of the key.
-    let mut spki = vec![
-        0x30, 0x2a, // SEQUENCE, 42 bytes
-        0x30, 0x05, // SEQUENCE (AlgorithmIdentifier), 5 bytes
-        0x06, 0x03, 0x2b, 0x65, 0x70, // OID 1.3.101.112
-        0x03, 0x21, 0x00, // BIT STRING, 33 bytes, no unused bits
-    ];
-    spki.extend_from_slice(public_key);
-    pem::encode(&pem::Pem::new("PUBLIC KEY", spki))
+impl std::fmt::Debug for ServerKeys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ServerKeys(..)")
+    }
 }
 
-/// A new keypair as PEM, private then public. Touches no file.
-pub fn generate_pem() -> Result<(String, String), AuthError> {
-    let rng = ring::rand::SystemRandom::new();
-    let pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng)
-        .map_err(|e| AuthError::Other(format!("keypair generation failed: {e}")))?;
-    let private = pem::encode(&pem::Pem::new("PRIVATE KEY", pkcs8.as_ref()));
-    let public = public_from_private(private.as_bytes())?;
-    Ok((private, public))
+impl ServerKeys {
+    /// New keys, kept nowhere: what they sign or seal ends with them.
+    pub fn generate() -> Result<Self, AuthError> {
+        Self::from_secret(&unhex(&crate::secret::random_token()?).expect("hex of 32 bytes"))
+    }
+
+    /// The keys of a secret kept elsewhere: at least 32 bytes, all of them
+    /// from a random source.
+    pub fn from_secret(secret: &[u8]) -> Result<Self, AuthError> {
+        if secret.len() < MIN_SECRET {
+            return Err(AuthError::Other(format!(
+                "the server's secret must be at least {MIN_SECRET} random bytes, not {}",
+                secret.len()
+            )));
+        }
+        Ok(Self {
+            tokens: secret.to_vec(),
+            sealing: secret.to_vec(),
+        })
+    }
+
+    pub(crate) fn token(&self, kind: Token) -> [u8; 32] {
+        derive(
+            &self.tokens,
+            match kind {
+                Token::Access => b"access tokens v1",
+                Token::Invite => b"invite tokens v1",
+                Token::OAuthClient => b"oauth clients v1",
+            },
+        )
+    }
+
+    /// The key a kind of stored credential is sealed under.
+    pub(crate) fn sealing(&self, label: &[u8]) -> [u8; 32] {
+        derive(&self.sealing, label)
+    }
 }
 
-/// The public key PEM of a private key PEM: PKCS#8, with or without the
-/// public key inside it, as `openssl genpkey` and most key generators write
-/// one.
-pub fn public_from_private(private_pem: &[u8]) -> Result<String, AuthError> {
-    let parsed = pem::parse(private_pem)
-        .map_err(|e| AuthError::Other(format!("the private key is not PEM: {e}")))?;
-    let pair = ring::signature::Ed25519KeyPair::from_pkcs8_maybe_unchecked(parsed.contents())
-        .map_err(|e| AuthError::Other(format!("the private key is not an Ed25519 key: {e}")))?;
-    Ok(public_pem(pair.public_key().as_ref()))
+/// HKDF-SHA256 of `secret` for the one use `label` names.
+fn derive(secret: &[u8], label: &[u8]) -> [u8; 32] {
+    use ring::hkdf;
+
+    let prk = hkdf::Salt::new(hkdf::HKDF_SHA256, b"koan").extract(secret);
+    let mut key = [0u8; 32];
+    prk.expand(&[label], hkdf::HKDF_SHA256)
+        .and_then(|okm| okm.fill(&mut key))
+        .expect("HKDF-SHA256 yields 32 bytes");
+    key
 }
 
-/// Make a new keypair and write it to `dir`, the private key readable by its
-/// owner alone. Returns the PEM, private then public.
-pub fn generate(dir: &Path) -> Result<(Vec<u8>, Vec<u8>), AuthError> {
-    let (private_pem, public_pem) = generate_pem()?;
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).ok())
+        .collect()
+}
 
+fn damaged(file: &str) -> AuthError {
+    AuthError::Other(format!(
+        "{file} is empty or damaged; restore it from a backup, or make new keys"
+    ))
+}
+
+/// Write a new secret to `path`, which must not exist, readable by its owner
+/// alone from the moment it does.
+fn write_new(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()
+}
+
+/// The keys in `dir`.
+pub fn load(dir: &Path) -> Result<ServerKeys, AuthError> {
+    let text = match fs::read_to_string(dir.join(SECRET)) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(AuthError::NoKeys),
+        Err(e) => return Err(e.into()),
+    };
+    let mut keys = unhex(text.trim())
+        .and_then(|secret| ServerKeys::from_secret(&secret).ok())
+        .ok_or_else(|| damaged(SECRET))?;
+    // Read as bytes and derived from as they stand: a file re-encoded, or
+    // its line endings changed, would open nothing sealed before.
+    match fs::read(dir.join(SEALED_UNDER)) {
+        Ok(pem) => {
+            let whole = pem::parse(&pem).is_ok_and(|p| p.contents().len() >= MIN_PKCS8);
+            if !whole {
+                return Err(damaged(SEALED_UNDER));
+            }
+            keys.sealing = pem;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.into()),
+    }
+    Ok(keys)
+}
+
+/// The keys in `dir`, with a secret made there first if there is none.
+///
+/// This is also how a server that signed with Ed25519 moves: it gets a new
+/// secret for its tokens, those signed before are refused, and its PEM is
+/// left where it is, for what is sealed under it.
+pub fn load_or_generate(dir: &Path) -> Result<ServerKeys, AuthError> {
+    match load(dir) {
+        Err(AuthError::NoKeys) => {}
+        loaded => return loaded,
+    }
     fs::create_dir_all(dir)?;
-
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    }
     // The directory is never committed, wherever it lies.
     let gitignore = dir.join(".gitignore");
     if !gitignore.exists() {
         let _ = fs::write(&gitignore, "*\n");
     }
-
-    // The mode is set as the file is made, so there is no moment when it
-    // exists readable by others.
-    #[cfg(unix)]
-    {
-        use std::fs::OpenOptions;
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        use std::os::unix::fs::PermissionsExt;
-
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(private_key_path(dir))?;
-        f.write_all(private_pem.as_bytes())?;
-
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o644)
-            .open(public_key_path(dir))?;
-        f.write_all(public_pem.as_bytes())?;
-
-        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    match write_new(
+        &dir.join(SECRET),
+        &format!("{}\n", crate::secret::random_token()?),
+    ) {
+        // Another process made it in the meantime: that one is the server's.
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        written => written?,
     }
-
-    #[cfg(not(unix))]
-    {
-        fs::write(private_key_path(dir), &private_pem)?;
-        fs::write(public_key_path(dir), &public_pem)?;
-    }
-
-    Ok((private_pem.into_bytes(), public_pem.into_bytes()))
+    load(dir)
 }
 
-/// The keypair in `dir`, private then public. A private key whose public
-/// half is missing has it derived and written back: making a new pair in its
-/// place would end every session and invite it signed.
-pub fn load(dir: &Path) -> Result<(Vec<u8>, Vec<u8>), AuthError> {
-    let (private, public) = (private_key_path(dir), public_key_path(dir));
-    if !private.exists() {
-        return Err(AuthError::NoKeypair);
+/// New keys in `dir` in place of any there. Every token is refused from then
+/// on, and nothing sealed before opens: app passwords are made again, and
+/// authenticator apps set up again ([`crate::second_factor::forget_totp`]).
+pub fn regenerate(dir: &Path) -> Result<ServerKeys, AuthError> {
+    for file in [SECRET, SEALED_UNDER, RETIRED_PUBLIC] {
+        match fs::remove_file(dir.join(file)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
     }
-    let private = fs::read(private)?;
-    if !public.exists() {
-        let derived = public_from_private(&private)?;
-        fs::write(&public, &derived)?;
-        return Ok((private, derived.into_bytes()));
-    }
-    Ok((private, fs::read(public)?))
-}
-
-/// The keypair in `dir`, made there first if there is none.
-pub fn load_or_generate(dir: &Path) -> Result<(Vec<u8>, Vec<u8>), AuthError> {
-    match load(dir) {
-        Ok(pair) => Ok(pair),
-        Err(AuthError::NoKeypair) => generate(dir),
-        Err(e) => Err(e),
-    }
+    load_or_generate(dir)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// `openssl genpkey -algorithm ed25519`: PKCS#8 v1, with no public key
-    /// inside, as most generators write one.
-    const OPENSSL: &str = "-----BEGIN PRIVATE KEY-----
-MC4CAQAwBQYDK2VwBCIEIN4okzaVFYllZz7zbIu3b7smTH+sqY27i7X3MuoWRfKw
------END PRIVATE KEY-----
-";
+    /// The file a server that signed with Ed25519 has, as `pem` writes it: the
+    /// PKCS#8 of the seed that is 32 sevens.
+    fn old_pem() -> String {
+        let mut der = unhex("302e020100300506032b657004220420").unwrap();
+        der.extend([7; 32]);
+        pem::encode(&pem::Pem::new("PRIVATE KEY", der))
+    }
 
-    #[test]
-    fn the_public_half_of_a_generated_key_is_its_own() {
-        let (private, public) = generate_pem().unwrap();
-        assert_eq!(public_from_private(private.as_bytes()).unwrap(), public);
-        assert!(public.starts_with("-----BEGIN PUBLIC KEY-----"));
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn message(e: AuthError) -> String {
+        e.to_string()
     }
 
     #[test]
-    fn a_key_without_its_public_half_still_signs() {
-        let public = public_from_private(OPENSSL.as_bytes()).unwrap();
-        let token =
-            crate::token::mint_access_token(OPENSSL.as_bytes(), 7, "ann", crate::Role::User, 60)
-                .unwrap();
-        let claims = crate::token::validate_access_token(public.as_bytes(), &token).unwrap();
-        assert_eq!(claims.sub, 7);
-    }
-
-    #[test]
-    fn anything_else_is_refused() {
-        assert!(public_from_private(b"not a key").is_err());
-        let rsa = "-----BEGIN PRIVATE KEY-----\nMAA=\n-----END PRIVATE KEY-----\n";
-        assert!(public_from_private(rsa.as_bytes()).is_err());
-    }
-
-    #[test]
-    fn a_keypair_is_written_once_and_read_back() {
+    fn a_secret_is_written_once_and_read_back() {
         let dir = tempfile::tempdir().unwrap();
         let auth = dir.path().join("auth");
-        assert!(matches!(load(&auth), Err(AuthError::NoKeypair)));
+        assert!(matches!(load(&auth), Err(AuthError::NoKeys)));
         let made = load_or_generate(&auth).unwrap();
-        assert_eq!(load_or_generate(&auth).unwrap(), made);
-        // A lost public half is derived again, never the pair remade.
-        fs::remove_file(auth.join(PUBLIC)).unwrap();
-        assert_eq!(load_or_generate(&auth).unwrap(), made);
+        let again = load_or_generate(&auth).unwrap();
+        assert_eq!(made.tokens, again.tokens);
+        assert_eq!(made.tokens.len(), 32);
+        assert!(!auth.join(SEALED_UNDER).exists());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(auth.join(PRIVATE))
-                .unwrap()
-                .permissions()
-                .mode();
-            assert_eq!(mode & 0o777, 0o600);
+            let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&auth.join(SECRET)), 0o600);
+            assert_eq!(mode(&auth), 0o700);
         }
+        let other = load_or_generate(&dir.path().join("other")).unwrap();
+        assert_ne!(made.tokens, other.tokens);
+    }
+
+    /// The expected keys were computed apart from this code, by RFC 5869 over
+    /// the PEM, so a change here that would lose what servers have sealed
+    /// fails.
+    #[test]
+    fn a_server_that_signed_with_ed25519_still_opens_what_it_sealed() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(SEALED_UNDER), old_pem()).unwrap();
+        let moved = load_or_generate(dir.path()).unwrap();
+        assert_eq!(
+            hex(&crate::app_passwords::app_password_key(&moved)),
+            "a76d1e0edd08febfac344f5789d40a9e0c8c35a96509a9fd4faadc273b8f143e"
+        );
+        assert_eq!(
+            hex(&crate::second_factor::totp_key(&moved)),
+            "d56e18a1bb82980b4a2744b069369f0c92c3db32da8a5d59f27095bb533df6c0"
+        );
+        // Its tokens' key is new, and owes nothing to the old one.
+        assert_ne!(moved.tokens, moved.sealing);
+        assert_eq!(moved.tokens.len(), 32);
+        assert_eq!(
+            fs::read_to_string(dir.path().join(SEALED_UNDER)).unwrap(),
+            old_pem(),
+            "the file is left as it was"
+        );
+        // Started again, it is the same server.
+        let again = load(dir.path()).unwrap();
+        assert_eq!((again.tokens, again.sealing), (moved.tokens, moved.sealing));
+    }
+
+    #[test]
+    fn a_damaged_file_is_refused_rather_than_used_or_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        for bad in [
+            "",
+            "\n",
+            "abcd",
+            "not hex at all, and longer than any key should ever be......",
+        ] {
+            fs::write(dir.path().join(SECRET), bad).unwrap();
+            assert!(message(load_or_generate(dir.path()).unwrap_err()).contains(SECRET));
+            assert_eq!(fs::read_to_string(dir.path().join(SECRET)).unwrap(), bad);
+        }
+        fs::remove_file(dir.path().join(SECRET)).unwrap();
+        let cut_short = pem::encode(&pem::Pem::new("PRIVATE KEY", [0x30, 0]));
+        for bad in ["", &cut_short] {
+            fs::write(dir.path().join(SEALED_UNDER), bad).unwrap();
+            assert!(message(load_or_generate(dir.path()).unwrap_err()).contains(SEALED_UNDER));
+        }
+    }
+
+    #[test]
+    fn new_keys_leave_nothing_of_the_old() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(SEALED_UNDER), old_pem()).unwrap();
+        fs::write(dir.path().join(RETIRED_PUBLIC), "public").unwrap();
+        let before = load_or_generate(dir.path()).unwrap();
+        let after = regenerate(dir.path()).unwrap();
+        assert_ne!(before.tokens, after.tokens);
+        assert_ne!(before.sealing, after.sealing);
+        assert_eq!(after.sealing, after.tokens);
+        assert!(!dir.path().join(SEALED_UNDER).exists());
+        assert!(!dir.path().join(RETIRED_PUBLIC).exists());
+    }
+
+    #[test]
+    fn a_short_secret_makes_no_keys() {
+        assert!(ServerKeys::from_secret(&[]).is_err());
+        assert!(ServerKeys::from_secret(&[7; 31]).is_err());
+        assert!(ServerKeys::from_secret(&[7; 32]).is_ok());
+    }
+
+    #[test]
+    fn each_use_has_a_key_of_its_own() {
+        let keys = ServerKeys::from_secret(&[7; 32]).unwrap();
+        assert_eq!(
+            hex(&keys.token(Token::Access)),
+            "6ffe41b80a5529feed5445010335aa148dddcf84f11195aaea606ed9952fe72c"
+        );
+        let all = [
+            keys.token(Token::Access),
+            keys.token(Token::Invite),
+            keys.token(Token::OAuthClient),
+            crate::app_passwords::app_password_key(&keys),
+            crate::second_factor::totp_key(&keys),
+        ];
+        for (n, key) in all.iter().enumerate() {
+            assert!(!all[..n].contains(key));
+        }
+    }
+
+    #[test]
+    fn keys_do_not_print() {
+        let keys = ServerKeys::from_secret(&[7; 32]).unwrap();
+        assert_eq!(format!("{keys:?}"), "ServerKeys(..)");
     }
 }

@@ -465,7 +465,7 @@ pub enum CommandSource {
 pub struct LinkDeviceKey {
     /// The device's id.
     pub id: String,
-    /// Base64 of its 32-byte Ed25519 public key.
+    /// Base64 of its ML-DSA-65 public key, as SubjectPublicKeyInfo.
     pub key: String,
     /// The account it belongs to, for a device shared with this one's: `None`
     /// for the account's own.
@@ -473,13 +473,10 @@ pub struct LinkDeviceKey {
     pub owner: Option<String>,
 }
 
-/// Whether `key` is a public key a device may register: base64 of 32 bytes,
-/// the size of an Ed25519 public key.
+/// Whether `key` is a public key a device may register: one another device
+/// would check a signature with (`remote::proof`).
 pub fn valid_device_key(key: &str) -> bool {
-    use base64::Engine as _;
-    base64::engine::general_purpose::STANDARD
-        .decode(key)
-        .is_ok_and(|bytes| bytes.len() == 32)
+    crate::remote::proof::read_public_key(key).is_some()
 }
 
 /// Another device on the same account, as the server sends it.
@@ -2258,17 +2255,6 @@ mod device_key_tests {
             assert!(!news.relayable(), "{news:?}");
         }
         assert!(LinkCommand::Pause.relayable());
-    }
-
-    #[test]
-    fn a_device_key_is_32_bytes_of_base64() {
-        use base64::Engine as _;
-        let b64 = base64::engine::general_purpose::STANDARD;
-        assert!(valid_device_key(&b64.encode([7u8; 32])));
-        assert!(!valid_device_key(&b64.encode([7u8; 31])));
-        assert!(!valid_device_key(&b64.encode([7u8; 33])));
-        assert!(!valid_device_key("not base64!"));
-        assert!(!valid_device_key(""));
     }
 
     #[test]

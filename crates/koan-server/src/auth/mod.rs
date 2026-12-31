@@ -18,33 +18,27 @@ use std::sync::Arc;
 
 use parking_lot::RwLock;
 
-use koan_core::auth::{Claims, Role};
+use koan_core::auth::{Claims, Role, ServerKeys};
 use koan_core::db::pool::Pool;
 use koan_core::db::queries::auth as auth_queries;
 
-/// The server's signing keypair as PEM, private then public.
-pub(crate) type Keypair = (Arc<Vec<u8>>, Arc<Vec<u8>>);
+static KEYS: RwLock<Option<Arc<ServerKeys>>> = RwLock::new(None);
 
-static SIGNING: RwLock<Option<Keypair>> = RwLock::new(None);
-
-/// Set at each start to the keys sessions are signed with, so invite tokens
-/// are signed and checked with the same pair on every path, whatever happens
-/// to the files on disk while the server runs.
-pub(crate) fn set_signing_keys(private: Arc<Vec<u8>>, public: Arc<Vec<u8>>) {
-    *SIGNING.write() = Some((private, public));
+/// Set at each start to the keys sessions are made with, so invite tokens are
+/// made and checked with the same ones on every path, whatever happens to the
+/// files on disk while the server runs.
+pub(crate) fn set_server_keys(keys: Arc<ServerKeys>) {
+    *KEYS.write() = Some(keys);
 }
 
-/// The keys `set_signing_keys` was given; read from disk, once, where nothing
+/// The keys `set_server_keys` was given; read from disk, once, where nothing
 /// set them, as in tests.
-pub(crate) fn signing_keys() -> Result<Keypair, koan_core::auth::AuthError> {
-    if let Some(keys) = SIGNING.read().clone() {
+pub(crate) fn server_keys() -> Result<Arc<ServerKeys>, koan_core::auth::AuthError> {
+    if let Some(keys) = KEYS.read().clone() {
         return Ok(keys);
     }
-    let (private, public) = koan_core::auth::load_or_generate_keypair()?;
-    Ok(SIGNING
-        .write()
-        .get_or_insert_with(|| (Arc::new(private), Arc::new(public)))
-        .clone())
+    let keys = Arc::new(koan_core::auth::load_or_generate_keys()?);
+    Ok(KEYS.write().get_or_insert(keys).clone())
 }
 
 /// Authenticated user context injected into request extensions and GraphQL context.

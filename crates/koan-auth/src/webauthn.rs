@@ -6,8 +6,13 @@
 //! `none` included), since kōan trusts whatever authenticator its account's
 //! owner chooses. What is checked is that the response is for this server and
 //! this challenge, that a person was present, and on sign-in that the
-//! signature is the registered key's. ES256, EdDSA and RS256 keys are
-//! accepted, which covers every FIDO2 key and platform passkey in use.
+//! signature is the registered key's.
+//!
+//! ML-DSA keys (FIPS 204, by RFC 9964) are asked for first, then ES256, EdDSA
+//! and RS256, which cover every FIDO2 key and platform passkey in use. Which
+//! kind is made is the authenticator's choice, and most cannot make ML-DSA
+//! yet. A key keeps the algorithm it was registered with, and its signatures
+//! are checked by that one alone: an assertion does not name one.
 //!
 //! As a second factor, user verification is asked for (`preferred`) but not
 //! required: a key without a PIN is still a second factor beside the
@@ -15,6 +20,9 @@
 //! verify the person, by PIN or biometrics, since it then stands for both
 //! factors: the device, and the person who unlocked it.
 
+use aws_lc_rs::signature::{
+    ML_DSA_44_SIGNING, ML_DSA_65_SIGNING, ML_DSA_87_SIGNING, PqdsaSigningAlgorithm,
+};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Deserialize;
@@ -22,10 +30,17 @@ use serde_json::json;
 
 use crate::cbor::{self, Value};
 
-/// COSE algorithm ids, in the order a browser is asked to prefer them.
+/// COSE algorithm ids.
+const ML_DSA_44: i128 = -48;
+const ML_DSA_65: i128 = -49;
+const ML_DSA_87: i128 = -50;
 const ES256: i128 = -7;
 const EDDSA: i128 = -8;
 const RS256: i128 = -257;
+
+/// What a new key may use, most preferred first: ML-DSA-65 is NIST's default
+/// parameter set, and the classical ones are for authenticators without any.
+const OFFERED: [i128; 6] = [ML_DSA_65, ML_DSA_87, ML_DSA_44, ES256, EDDSA, RS256];
 
 /// How long a browser is given to finish a ceremony, in milliseconds.
 const TIMEOUT_MS: u64 = 120_000;
@@ -107,8 +122,7 @@ pub fn creation_options(
     challenge: &[u8],
     exclude: &[Vec<u8>],
 ) -> serde_json::Value {
-    let params =
-        [ES256, EDDSA, RS256].map(|alg| json!({ "type": "public-key", "alg": alg as i64 }));
+    let params = OFFERED.map(|alg| json!({ "type": "public-key", "alg": alg as i64 }));
     json!({
         "rp": { "id": rp.id, "name": rp.name },
         "user": {
@@ -366,6 +380,7 @@ pub fn verify(
 }
 
 enum PublicKey {
+    MlDsa(&'static PqdsaSigningAlgorithm, Vec<u8>),
     Ecdsa(Vec<u8>),
     Ed25519(Vec<u8>),
     Rsa { n: Vec<u8>, e: Vec<u8> },
@@ -378,6 +393,13 @@ impl PublicKey {
             UnparsedPublicKey,
         };
         let checked = match self {
+            PublicKey::MlDsa(set, key) => {
+                let key =
+                    aws_lc_rs::signature::UnparsedPublicKey::new(set.verification_algorithm(), key);
+                return key
+                    .verify(message, signature)
+                    .map_err(|_| WebAuthnError::BadSignature);
+            }
             PublicKey::Ecdsa(point) => {
                 UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, point).verify(message, signature)
             }
@@ -394,17 +416,33 @@ impl PublicKey {
     }
 }
 
-/// A COSE key (RFC 9053) this server can check signatures with.
+/// A COSE key (RFC 9053, and RFC 9964 for ML-DSA) this server can check
+/// signatures with.
 fn public_key(cose: &[u8]) -> Result<PublicKey, WebAuthnError> {
-    let (key, used) = cbor::decode(cose).ok_or(WebAuthnError::Malformed)?;
+    let (key_map, used) = cbor::decode(cose).ok_or(WebAuthnError::Malformed)?;
     if used != cose.len() {
         return Err(WebAuthnError::Malformed);
     }
-    let field = |k: i128| key.int(k).ok_or(WebAuthnError::Malformed);
+    let field = |k: i128| key_map.int(k).ok_or(WebAuthnError::Malformed);
     let bytes = |k: i128| field(k)?.as_bytes().ok_or(WebAuthnError::Malformed);
     let kty = field(1)?.as_int();
     let alg = field(3)?.as_int();
     match (kty, alg) {
+        (Some(7), Some(alg @ (ML_DSA_44 | ML_DSA_65 | ML_DSA_87))) => {
+            let set = match alg {
+                ML_DSA_44 => &ML_DSA_44_SIGNING,
+                ML_DSA_65 => &ML_DSA_65_SIGNING,
+                _ => &ML_DSA_87_SIGNING,
+            };
+            let key = bytes(-1)?;
+            // The library also reads other encodings of a key, so the length
+            // is what says this is the raw one. A private key has no place
+            // here.
+            if key.len() != set.public_key_len() || key_map.int(-2).is_some() {
+                return Err(WebAuthnError::Malformed);
+            }
+            Ok(PublicKey::MlDsa(set, key.to_vec()))
+        }
         (Some(2), Some(ES256)) if field(-1)?.as_int() == Some(1) => {
             let (x, y) = (bytes(-2)?, bytes(-3)?);
             if x.len() != 32 || y.len() != 32 {
@@ -438,11 +476,18 @@ fn public_key(cose: &[u8]) -> Result<PublicKey, WebAuthnError> {
 #[cfg(test)]
 pub(crate) mod testing {
     use super::*;
+    use aws_lc_rs::signature::PqdsaKeyPair;
     use ring::rand::SystemRandom;
-    use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair};
+    use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, Ed25519KeyPair, KeyPair};
+
+    enum Pair {
+        Ecdsa(EcdsaKeyPair),
+        Ed25519(Ed25519KeyPair),
+        MlDsa(i128, PqdsaKeyPair),
+    }
 
     pub(crate) struct Authenticator {
-        pair: EcdsaKeyPair,
+        pair: Pair,
         pub(crate) id: Vec<u8>,
         pub(crate) count: u32,
         /// Whether it verifies the person, and the account handle it keeps.
@@ -451,17 +496,31 @@ pub(crate) mod testing {
     }
 
     impl Authenticator {
+        /// One that makes ES256 keys, as most do.
         pub(crate) fn new() -> Self {
+            Self::making(ES256)
+        }
+
+        /// One that makes keys for the COSE algorithm `alg`.
+        pub(crate) fn making(alg: i128) -> Self {
             let rng = SystemRandom::new();
-            let pkcs8 =
-                EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng).unwrap();
+            let pair = match alg {
+                ES256 => {
+                    let sort = &ECDSA_P256_SHA256_ASN1_SIGNING;
+                    let pkcs8 = EcdsaKeyPair::generate_pkcs8(sort, &rng).unwrap();
+                    Pair::Ecdsa(EcdsaKeyPair::from_pkcs8(sort, pkcs8.as_ref(), &rng).unwrap())
+                }
+                EDDSA => {
+                    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+                    Pair::Ed25519(Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap())
+                }
+                ML_DSA_44 => Pair::MlDsa(alg, PqdsaKeyPair::generate(&ML_DSA_44_SIGNING).unwrap()),
+                ML_DSA_65 => Pair::MlDsa(alg, PqdsaKeyPair::generate(&ML_DSA_65_SIGNING).unwrap()),
+                ML_DSA_87 => Pair::MlDsa(alg, PqdsaKeyPair::generate(&ML_DSA_87_SIGNING).unwrap()),
+                _ => unreachable!("no such authenticator"),
+            };
             Self {
-                pair: EcdsaKeyPair::from_pkcs8(
-                    &ECDSA_P256_SHA256_ASN1_SIGNING,
-                    pkcs8.as_ref(),
-                    &rng,
-                )
-                .unwrap(),
+                pair,
                 id: vec![7; 16],
                 count: 0,
                 verifies: false,
@@ -470,14 +529,60 @@ pub(crate) mod testing {
         }
 
         fn cose(&self) -> Vec<u8> {
-            let point = self.pair.public_key().as_ref();
-            cbor::encode(&Value::Map(vec![
-                (Value::Int(1), Value::Int(2)),
-                (Value::Int(3), Value::Int(ES256)),
-                (Value::Int(-1), Value::Int(1)),
-                (Value::Int(-2), Value::Bytes(point[1..33].to_vec())),
-                (Value::Int(-3), Value::Bytes(point[33..].to_vec())),
-            ]))
+            let fields: Vec<(i128, Value)> = match &self.pair {
+                Pair::Ecdsa(pair) => {
+                    let point = pair.public_key().as_ref();
+                    vec![
+                        (1, Value::Int(2)),
+                        (3, Value::Int(ES256)),
+                        (-1, Value::Int(1)),
+                        (-2, Value::Bytes(point[1..33].to_vec())),
+                        (-3, Value::Bytes(point[33..].to_vec())),
+                    ]
+                }
+                Pair::Ed25519(pair) => vec![
+                    (1, Value::Int(1)),
+                    (3, Value::Int(EDDSA)),
+                    (-1, Value::Int(6)),
+                    (-2, Value::Bytes(pair.public_key().as_ref().to_vec())),
+                ],
+                Pair::MlDsa(alg, _) => vec![
+                    (1, Value::Int(7)),
+                    (3, Value::Int(*alg)),
+                    (-1, Value::Bytes(self.raw_key())),
+                ],
+            };
+            cbor::encode(&Value::Map(
+                fields
+                    .into_iter()
+                    .map(|(k, v)| (Value::Int(k), v))
+                    .collect(),
+            ))
+        }
+
+        /// An ML-DSA key's public half, as FIPS 204 encodes it.
+        pub(crate) fn raw_key(&self) -> Vec<u8> {
+            use aws_lc_rs::signature::KeyPair as _;
+            match &self.pair {
+                Pair::MlDsa(_, pair) => pair.public_key().as_ref().to_vec(),
+                _ => unreachable!("not an ML-DSA key"),
+            }
+        }
+
+        fn sign(&self, message: &[u8]) -> Vec<u8> {
+            match &self.pair {
+                Pair::Ecdsa(pair) => {
+                    let signature = pair.sign(&SystemRandom::new(), message).unwrap();
+                    signature.as_ref().to_vec()
+                }
+                Pair::Ed25519(pair) => pair.sign(message).as_ref().to_vec(),
+                Pair::MlDsa(_, pair) => {
+                    let mut signature = vec![0; pair.algorithm().signature_len()];
+                    let len = pair.sign(message, &mut signature).unwrap();
+                    signature.truncate(len);
+                    signature
+                }
+            }
         }
 
         fn client_data(kind: &str, origin: &str, challenge: &[u8]) -> Vec<u8> {
@@ -541,12 +646,11 @@ pub(crate) mod testing {
             let data = self.data(rp_id, flags, false);
             let mut signed = data.clone();
             signed.extend(ring::digest::digest(&ring::digest::SHA256, &client_data).as_ref());
-            let signature = self.pair.sign(&SystemRandom::new(), &signed).unwrap();
             Assertion {
                 id: URL_SAFE_NO_PAD.encode(&self.id),
                 client_data_json: URL_SAFE_NO_PAD.encode(client_data),
                 authenticator_data: URL_SAFE_NO_PAD.encode(data),
-                signature: URL_SAFE_NO_PAD.encode(signature.as_ref()),
+                signature: URL_SAFE_NO_PAD.encode(self.sign(&signed)),
                 user_handle: self.handle.as_ref().map(|h| URL_SAFE_NO_PAD.encode(h)),
             }
         }
@@ -600,6 +704,118 @@ mod tests {
             ),
             Ok(1)
         );
+    }
+
+    /// The kinds a server offers, and so must be able to check: RS256 has no
+    /// authenticator here, ring having no way to make an RSA key.
+    #[test]
+    fn a_key_of_each_kind_signs_in_and_an_altered_response_does_not() {
+        let rp = rp();
+        for alg in OFFERED.into_iter().filter(|alg| *alg != RS256) {
+            let mut key = Authenticator::making(alg);
+            let made = register(&rp, b"c", &key.create(&rp, b"c")).unwrap();
+            let assertion = key.get(&rp, b"c");
+            let check = |a: &Assertion| verify(&rp, b"c", a, &made.public_key, 0, false);
+            assert_eq!(check(&assertion), Ok(1), "{alg}");
+
+            let mut data = b64(&assertion.authenticator_data).unwrap();
+            data[36] ^= 0x40;
+            let counter = Assertion {
+                authenticator_data: URL_SAFE_NO_PAD.encode(data),
+                ..assertion.clone()
+            };
+            let mut signature = b64(&assertion.signature).unwrap();
+            signature.pop();
+            let short = Assertion {
+                signature: URL_SAFE_NO_PAD.encode(&signature),
+                ..assertion.clone()
+            };
+            let none = Assertion {
+                signature: String::new(),
+                ..assertion.clone()
+            };
+            let anothers = Authenticator::making(alg).get(&rp, b"c");
+            for bad in [counter, short, none, anothers] {
+                assert_eq!(check(&bad), Err(WebAuthnError::BadSignature), "{alg}");
+            }
+        }
+    }
+
+    /// What is checked is the kind the key was registered as, whatever the
+    /// signature is.
+    #[test]
+    fn a_signature_of_another_kind_is_refused() {
+        let rp = rp();
+        let kinds = [ML_DSA_44, ML_DSA_65, ML_DSA_87, ES256, EDDSA];
+        for registered in kinds {
+            let key = Authenticator::making(registered);
+            let made = register(&rp, b"c", &key.create(&rp, b"c")).unwrap();
+            for signing in kinds {
+                let assertion = Authenticator::making(signing).get(&rp, b"c");
+                assert_eq!(
+                    verify(&rp, b"c", &assertion, &made.public_key, 0, false),
+                    Err(WebAuthnError::BadSignature)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_ml_dsa_key_is_read_only_as_rfc_9964_writes_it() {
+        let raw = Authenticator::making(ML_DSA_65).raw_key();
+        let cose = |fields: &[(i128, Value)]| {
+            let fields = fields.iter().map(|(k, v)| (Value::Int(*k), v.clone()));
+            cbor::encode(&Value::Map(fields.collect()))
+        };
+        let key = |kty: i128, alg: i128, bytes: Vec<u8>| {
+            cose(&[
+                (1, Value::Int(kty)),
+                (3, Value::Int(alg)),
+                (-1, Value::Bytes(bytes)),
+            ])
+        };
+        assert!(public_key(&key(7, ML_DSA_65, raw.clone())).is_ok());
+
+        // The key of one parameter set under the name of another.
+        for alg in [ML_DSA_44, ML_DSA_87] {
+            assert!(matches!(
+                public_key(&key(7, alg, raw.clone())),
+                Err(WebAuthnError::Malformed)
+            ));
+        }
+        // A key cut short, one with more after it, and none.
+        let long = [&raw[..], &[0]].concat();
+        for bytes in [raw[1..].to_vec(), long, Vec::new()] {
+            assert!(public_key(&key(7, ML_DSA_65, bytes)).is_err());
+        }
+        // An algorithm under another's key type, and one that is not offered.
+        for (kty, alg) in [
+            (2, ML_DSA_65),
+            (1, ML_DSA_65),
+            (7, ES256),
+            (7, EDDSA),
+            (7, -51),
+        ] {
+            assert!(matches!(
+                public_key(&key(kty, alg, raw.clone())),
+                Err(WebAuthnError::Unsupported)
+            ));
+        }
+        // No algorithm, and a private key beside the public one.
+        assert!(
+            public_key(&cose(&[
+                (1, Value::Int(7)),
+                (-1, Value::Bytes(raw.clone()))
+            ]))
+            .is_err()
+        );
+        let private = [
+            (1, Value::Int(7)),
+            (3, Value::Int(ML_DSA_65)),
+            (-1, Value::Bytes(raw)),
+            (-2, Value::Bytes(vec![7; 32])),
+        ];
+        assert!(public_key(&cose(&private)).is_err());
     }
 
     #[test]
@@ -678,6 +894,13 @@ mod tests {
         assert_eq!(create["rp"]["id"], "music.example.org");
         assert_eq!(create["challenge"], URL_SAFE_NO_PAD.encode(b"chal"));
         assert_eq!(create["excludeCredentials"][0]["id"], "CQ");
+        let algs: Vec<i64> = create["pubKeyCredParams"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["alg"].as_i64().unwrap())
+            .collect();
+        assert_eq!(algs, [-49, -50, -48, -7, -8, -257]);
         let get = request_options(&rp, b"chal", &[vec![9]]);
         assert_eq!(get["allowCredentials"][0]["id"], "CQ");
         assert_eq!(get["rpId"], "music.example.org");

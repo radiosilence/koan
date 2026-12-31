@@ -421,7 +421,7 @@ pub struct RemoteConfig {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub api_key: String,
     /// The keypair this device proves itself with to the account's other
-    /// devices on the local network: base64 of its Ed25519 PKCS#8. Made at
+    /// devices on the local network: base64 of its ML-DSA-65 PKCS#8. Made at
     /// each sign-in with an API key and dropped at sign-out, so the server's
     /// copy of the public key goes with the API key it is kept on. A secret,
     /// kept with the credentials. See `remote::proof`.

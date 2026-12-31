@@ -817,6 +817,15 @@ impl QueueEntry {
 mod tests {
     use super::*;
 
+    /// A server that can picks the first group it shares with the client, so
+    /// what is recorded today is no use to a quantum computer later.
+    #[test]
+    fn tls_asks_for_a_post_quantum_key_exchange_first() {
+        let config = tls().unwrap();
+        let first = config.crypto_provider().kx_groups[0].name();
+        assert_eq!(first, rustls::NamedGroup::X25519MLKEM768);
+    }
+
     /// The `graphql-transport-ws` conversation: init, then the subscriptions
     /// once acknowledged, pings answered, data handed on by query, and an
     /// error ending it.

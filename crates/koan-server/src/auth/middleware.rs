@@ -11,7 +11,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use subtle::ConstantTimeEq;
 
-use koan_core::auth;
+use koan_core::auth::{self, ServerKeys};
 use koan_core::db::pool::Pool;
 
 use super::AuthUser;
@@ -19,8 +19,8 @@ use super::AuthUser;
 /// Shared state for the auth middleware.
 #[derive(Clone)]
 pub struct AuthState {
-    /// Ed25519 public key PEM for JWT verification.
-    pub public_pem: Arc<Vec<u8>>,
+    /// What access tokens are checked with.
+    pub keys: Arc<ServerKeys>,
     /// Whether auth is enforced.
     pub auth_enabled: bool,
     /// Process-scoped introspection key. Bypasses auth when matched.
@@ -74,7 +74,7 @@ pub async fn auth_middleware(
     // script was given, which acts as its account until revoked. A key has no
     // expiry of its own, so a socket opened with one closes only when the
     // account changes, a revocation included.
-    let user = match auth::validate_access_token(&state.public_pem, &token) {
+    let user = match auth::validate_access_token(&state.keys, &token) {
         Ok(claims) => {
             let expires = claims.exp;
             super::current_user(&state.pool, claims)
@@ -169,17 +169,17 @@ mod tests {
         (status, String::from_utf8_lossy(&bytes).into_owned())
     }
 
-    /// A live keypair plus a matching token for `alice` at `role`.
-    fn keys_and_token(role: Role) -> (Vec<u8>, String) {
-        let (private_pem, public_pem) = auth::generate_keypair_pem().unwrap();
-        let token = auth::mint_access_token(private_pem.as_bytes(), 1, "alice", role, 900).unwrap();
-        (public_pem.into_bytes(), token)
+    /// A server's keys and a token they made for `alice` at `role`.
+    fn keys_and_token(role: Role) -> (ServerKeys, String) {
+        let keys = ServerKeys::generate().unwrap();
+        let token = auth::mint_access_token(&keys, 1, "alice", role, 900).unwrap();
+        (keys, token)
     }
 
     /// Enforcing auth over a database whose first account is `username` at
     /// `role`: id 1, which the tokens above name.
     fn enforcing_with(
-        public_pem: Vec<u8>,
+        keys: ServerKeys,
         key: Option<&str>,
         username: &str,
         role: Role,
@@ -189,7 +189,7 @@ mod tests {
         let db = koan_core::db::connection::Database::open(&path).unwrap();
         koan_core::db::queries::auth::create_user(&db.conn, username, "pw", role).unwrap();
         let state = AuthState {
-            public_pem: Arc::new(public_pem),
+            keys: Arc::new(keys),
             auth_enabled: true,
             introspection_key: key.map(|k| Arc::new(k.to_string())),
             pool: Arc::new(Pool::new(path)),
@@ -198,17 +198,17 @@ mod tests {
     }
 
     fn enforcing(
-        public_pem: Vec<u8>,
+        keys: ServerKeys,
         key: Option<&str>,
         role: Role,
     ) -> (AuthState, tempfile::TempDir) {
-        enforcing_with(public_pem, key, "alice", role)
+        enforcing_with(keys, key, "alice", role)
     }
 
     #[tokio::test]
     async fn auth_disabled_grants_anonymous_admin() {
         let state = AuthState {
-            public_pem: Arc::new(Vec::new()),
+            keys: Arc::new(ServerKeys::generate().unwrap()),
             auth_enabled: false,
             introspection_key: None,
             pool: Arc::new(Pool::new("/nonexistent/koan.db".into())),
@@ -221,21 +221,21 @@ mod tests {
 
     #[tokio::test]
     async fn missing_token_is_unauthorized() {
-        let (public_pem, _) = keys_and_token(Role::Admin);
+        let (keys, _) = keys_and_token(Role::Admin);
         let req = HttpRequest::get("/graphql").body(Body::empty()).unwrap();
-        let (state, _dir) = enforcing(public_pem, None, Role::Admin);
+        let (state, _dir) = enforcing(keys, None, Role::Admin);
         let (status, _) = call(state, req).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
     async fn bearer_token_authenticates() {
-        let (public_pem, token) = keys_and_token(Role::User);
+        let (keys, token) = keys_and_token(Role::User);
         let req = HttpRequest::get("/graphql")
             .header(header::AUTHORIZATION, format!("Bearer {token}"))
             .body(Body::empty())
             .unwrap();
-        let (state, _dir) = enforcing(public_pem, None, Role::User);
+        let (state, _dir) = enforcing(keys, None, Role::User);
         let (status, body) = call(state, req).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body, "alice:user");
@@ -243,7 +243,7 @@ mod tests {
 
     #[tokio::test]
     async fn cookie_takes_precedence_over_bearer() {
-        let (public_pem, cookie_token) = keys_and_token(Role::Readonly);
+        let (keys, cookie_token) = keys_and_token(Role::Readonly);
         let req = HttpRequest::get("/graphql")
             .header(
                 header::COOKIE,
@@ -252,7 +252,7 @@ mod tests {
             .header(header::AUTHORIZATION, "Bearer garbage")
             .body(Body::empty())
             .unwrap();
-        let (state, _dir) = enforcing(public_pem, None, Role::Readonly);
+        let (state, _dir) = enforcing(keys, None, Role::Readonly);
         let (status, body) = call(state, req).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body, "alice:readonly");
@@ -260,12 +260,12 @@ mod tests {
 
     #[tokio::test]
     async fn query_param_token_only_works_on_the_ws_route() {
-        let (public_pem, token) = keys_and_token(Role::Admin);
+        let (keys, token) = keys_and_token(Role::Admin);
 
         let req = HttpRequest::get(format!("/graphql?token={token}"))
             .body(Body::empty())
             .unwrap();
-        let (state, _dir) = enforcing(public_pem, None, Role::Admin);
+        let (state, _dir) = enforcing(keys, None, Role::Admin);
         let (status, _) = call(state.clone(), req).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
 
@@ -279,13 +279,13 @@ mod tests {
 
     #[tokio::test]
     async fn introspection_key_bypasses_auth_only_when_it_matches() {
-        let (public_pem, _) = keys_and_token(Role::Admin);
+        let (keys, _) = keys_and_token(Role::Admin);
 
         let req = HttpRequest::get("/graphql")
             .header("X-Introspection-Key", "sekrit")
             .body(Body::empty())
             .unwrap();
-        let (state, _dir) = enforcing(public_pem, Some("sekrit"), Role::Admin);
+        let (state, _dir) = enforcing(keys, Some("sekrit"), Role::Admin);
         let (status, body) = call(state.clone(), req).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body, "anonymous:admin");
@@ -300,8 +300,8 @@ mod tests {
 
     #[tokio::test]
     async fn api_key_authenticates_as_its_account_until_revoked() {
-        let (public_pem, _) = keys_and_token(Role::Admin);
-        let (state, _dir) = enforcing(public_pem, None, Role::User);
+        let (keys, _) = keys_and_token(Role::Admin);
+        let (state, _dir) = enforcing(keys, None, Role::User);
         let key = {
             let db = state.pool.get().unwrap();
             koan_core::db::queries::api_keys::create_api_key(&db.conn, 1, "script")
@@ -334,12 +334,12 @@ mod tests {
 
     #[tokio::test]
     async fn tampered_token_is_rejected() {
-        let (public_pem, token) = keys_and_token(Role::Admin);
+        let (keys, token) = keys_and_token(Role::Admin);
         let req = HttpRequest::get("/graphql")
             .header(header::AUTHORIZATION, format!("Bearer {token}x"))
             .body(Body::empty())
             .unwrap();
-        let (state, _dir) = enforcing(public_pem, None, Role::Admin);
+        let (state, _dir) = enforcing(keys, None, Role::Admin);
         let (status, _) = call(state, req).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
@@ -359,7 +359,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_role_is_the_accounts_now_not_the_tokens() {
-        let (public_pem, token) = keys_and_token(Role::Admin);
+        let (keys, token) = keys_and_token(Role::Admin);
         let req = || {
             HttpRequest::get("/graphql")
                 .header(header::AUTHORIZATION, format!("Bearer {token}"))
@@ -367,20 +367,20 @@ mod tests {
                 .unwrap()
         };
         // Demoted since the token was minted.
-        let (state, _dir) = enforcing(public_pem.clone(), None, Role::Readonly);
+        let (state, _dir) = enforcing(keys.clone(), None, Role::Readonly);
         assert_eq!(
             call(state, req()).await,
             (StatusCode::OK, "alice:readonly".into())
         );
 
         // Deleted since.
-        let (state, dir) = enforcing(public_pem.clone(), None, Role::Admin);
+        let (state, dir) = enforcing(keys.clone(), None, Role::Admin);
         let db = koan_core::db::connection::Database::open(&dir.path().join("koan.db")).unwrap();
         koan_core::db::queries::auth::delete_user(&db.conn, 1).unwrap();
         assert_eq!(call(state, req()).await.0, StatusCode::UNAUTHORIZED);
 
         // Its id now belongs to someone else.
-        let (state, _dir) = enforcing_with(public_pem, None, "bob", Role::Admin);
+        let (state, _dir) = enforcing_with(keys, None, "bob", Role::Admin);
         assert_eq!(call(state, req()).await.0, StatusCode::UNAUTHORIZED);
     }
 }

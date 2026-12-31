@@ -274,7 +274,8 @@ mod tests {
         let future = crate::clock::unix_secs() + 3600;
         crate::sessions::store_refresh_token(&conn, "browser", id, future).unwrap();
         let (_, key) = crate::api_keys::create_api_key(&conn, id, "phone").unwrap();
-        let sealing = crate::app_passwords::app_password_key(b"a signing key");
+        let sealing =
+            crate::app_passwords::app_password_key(&crate::keys::ServerKeys::generate().unwrap());
         crate::app_passwords::create_app_password(&conn, &sealing, id, "app").unwrap();
 
         assert!(delete_user(&conn, id).unwrap());

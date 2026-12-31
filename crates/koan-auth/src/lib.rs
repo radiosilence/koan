@@ -19,8 +19,8 @@
 //! - [`second_factor`], [`totp`] and [`webauthn`]: what a password sign-in
 //!   asks for besides, once an account turns it on: a code from an
 //!   authenticator app, a security key or passkey, or a recovery code.
-//! - [`keys`], [`token`] and [`invite`]: the Ed25519 key a server signs with,
-//!   and the access and invite tokens it signs.
+//! - [`keys`], [`token`] and [`invite`]: the secret a server keeps, and the
+//!   access and invite tokens it makes and checks with it.
 //! - [`changes`]: changes to accounts, for what outlives the request that
 //!   authenticated it.
 //! - [`limit`], [`net`] and [`web`]: per-address limits, the address a request
@@ -76,8 +76,8 @@ pub enum AuthError {
     InvalidPassword,
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
-    #[error("no signing keypair has been made")]
-    NoKeypair,
+    #[error("the server has no keys yet")]
+    NoKeys,
     #[error("{0}")]
     Other(String),
 }

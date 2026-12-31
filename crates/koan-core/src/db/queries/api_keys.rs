@@ -14,7 +14,8 @@ use crate::auth;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceKey {
     pub device: String,
-    /// Base64 of the device's 32-byte Ed25519 public key.
+    /// The device's public key as it registered it, which may be one no
+    /// longer accepted: see `remote::link::valid_device_key`.
     pub key: String,
     /// The account it belongs to, for a device shared with `username`;
     /// `None` for its own.

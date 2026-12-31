@@ -64,7 +64,7 @@ The account's own API keys. Signed with an API key or the account's own password
 
 ### `koanAppPasswords`
 
-The account's app passwords, for Subsonic apps that sign in only with a `t`/`s` token. Listed only when the server has a signing key, which app passwords are sealed under. Signed with an API key or the account's own password.
+The account's app passwords, for Subsonic apps that sign in only with a `t`/`s` token. Listed only when the server has the key app passwords are sealed under. Signed with an API key or the account's own password.
 
 | Endpoint | Parameters | Answer |
 |----------|------------|--------|

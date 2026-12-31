@@ -150,10 +150,9 @@ async fn an_mcp_client_signs_in_and_refreshes() {
     let t = json(&r);
     // Good at /mcp and nowhere else.
     let access = t["access_token"].as_str().unwrap();
-    let claims =
-        auth::validate_scoped_token(&f.state.public_pem, access, Some(auth::MCP_SCOPE)).unwrap();
+    let claims = auth::validate_scoped_token(&f.state.keys, access, Some(auth::MCP_SCOPE)).unwrap();
     assert_eq!(claims.username, "alice");
-    assert!(auth::validate_access_token(&f.state.public_pem, access).is_err());
+    assert!(auth::validate_access_token(&f.state.keys, access).is_err());
     let r = send(
         &f.app,
         get("/albums")
@@ -176,7 +175,7 @@ async fn an_mcp_client_signs_in_and_refreshes() {
     .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let refreshed = json(&r)["access_token"].as_str().unwrap().to_owned();
-    assert!(auth::validate_access_token(&f.state.public_pem, &refreshed).is_err());
+    assert!(auth::validate_access_token(&f.state.keys, &refreshed).is_err());
     let rotated = json(&r)["refresh_token"].as_str().unwrap().to_owned();
 
     // The code again: refused, and the grant it made is revoked.

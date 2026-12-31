@@ -240,10 +240,10 @@ See [Cache Management](../recipes/cache-management.md) for details.
 
 ## `koan auth`
 
-Manage authentication -- users, tokens, keypair.
+Manage authentication -- users, tokens, the server's keys.
 
 ```bash
-koan auth setup                       # generate keypair + create first admin user
+koan auth setup                       # make the server's keys + create first admin user
 koan auth create-user --username alice --role user  # create a user (admin, user, readonly)
 koan auth delete-user alice           # delete a user
 koan auth list-users                  # list all users
@@ -255,7 +255,7 @@ koan auth set-role alice admin        # change role
 koan auth api-key create --username alice --name phone  # Subsonic API key, printed once
 koan auth api-key list [--username alice]               # keys with created / last used
 koan auth api-key revoke 3            # revoke a key by id
-koan auth regenerate-keys             # regenerate Ed25519 keypair (invalidates all tokens)
+koan auth regenerate-keys             # make new keys (invalidates all tokens and app passwords)
 koan auth reset                       # delete all keys, users, tokens
 ```
 

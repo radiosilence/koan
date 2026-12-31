@@ -56,8 +56,7 @@ async fn every_class_on_every_page_has_a_rule() {
     let artist = queries::tracks_by_ids(&db.conn, &[f.track_id]).unwrap()[0]
         .artist_id
         .unwrap();
-    let access =
-        auth::mint_access_token(&f.state.private_pem, boss, "boss", Role::Admin, 900).unwrap();
+    let access = auth::mint_access_token(&f.state.keys, boss, "boss", Role::Admin, 900).unwrap();
     let page = |uri: &str| {
         get(uri)
             .header(header::COOKIE, format!("koan_access={access}"))
@@ -301,7 +300,7 @@ async fn under_a_path_every_address_on_a_page_has_it() {
         let list = queries::create_playlist(&db.conn, boss, "Evening", None).unwrap();
         (of.unwrap(), list, boss)
     };
-    let boss = auth::mint_access_token(&f.state.private_pem, boss, "boss", Role::Admin, 900);
+    let boss = auth::mint_access_token(&f.state.keys, boss, "boss", Role::Admin, 900);
     let boss = format!("koan_access={}", boss.unwrap());
     let pages = [
         "/".to_owned(),

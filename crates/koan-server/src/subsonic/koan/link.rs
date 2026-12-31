@@ -52,7 +52,10 @@ pub(in crate::subsonic) async fn koan_link(
         .map(str::to_owned);
     if let Some(public) = &device_key {
         if !koan_core::remote::link::valid_device_key(public) {
-            log::warn!("link: {device} sent a device key that is not one; ignored");
+            log::warn!(
+                "link: {device} sent a device key this server does not take, as an older app \
+                 does; ignored, so other devices will not know it on the local network"
+            );
         } else if let Some(raw) = params.auth().api_key {
             let (st, dev, public) = (state.clone(), device.clone(), public.clone());
             let kept = tokio::task::spawn_blocking(move || {
@@ -147,8 +150,9 @@ pub(in crate::subsonic) fn spawn_key_publisher(
 }
 
 /// Send `username`'s links that asked for them the device keys they check
-/// the network against: the account's own, and devices shared with it.
-/// Nothing for an account this database does not have: the registry is the
+/// the network against: the account's own, and devices shared with it. A key
+/// kept from before ML-DSA is left out: its device sends another once it is
+/// updated. Nothing for an account this database does not have: the registry is the
 /// process's, and a link may be another database's.
 pub(in crate::subsonic) fn publish_device_keys(pool: &Pool, username: &str) {
     let Ok(db) = pool.get() else { return };
@@ -163,6 +167,7 @@ pub(in crate::subsonic) fn publish_device_keys(pool: &Pool, username: &str) {
     };
     let keys = keys
         .into_iter()
+        .filter(|k| koan_core::remote::link::valid_device_key(&k.key))
         .map(|k| koan_core::remote::link::LinkDeviceKey {
             id: k.device,
             key: k.key,
@@ -603,19 +608,36 @@ mod tests {
         }
     }
 
+    /// A device's public key, as an app sends it.
+    fn device_key() -> String {
+        use aws_lc_rs::encoding::AsDer as _;
+        use aws_lc_rs::signature::{KeyPair as _, ML_DSA_65_SIGNING, PqdsaKeyPair};
+        use base64::Engine as _;
+        let pair = PqdsaKeyPair::generate(&ML_DSA_65_SIGNING).unwrap();
+        let der = pair.public_key().as_der().unwrap();
+        base64::engine::general_purpose::STANDARD.encode(der.as_ref())
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_device_key_is_kept_on_its_api_key_and_published_to_the_account() {
         use base64::Engine as _;
-        let b64 = base64::engine::general_purpose::STANDARD;
+        // What an app from before ML-DSA sends: a bare Ed25519 key.
+        let older = base64::engine::general_purpose::STANDARD.encode([1u8; 32]);
         let (state, _dir) = test_state();
         // Not `mate`: account changes are announced by user id process-wide,
         // and another test changes `mate`'s while its link is open.
         let key = api_key(&state, "owner");
         let pool = state.pool.clone();
+        // One this database kept from such an app.
+        {
+            let db = pool.get().unwrap();
+            let kept = api_key(&state, "owner");
+            queries::api_keys::set_device_key(&db.conn, &kept, "dev-older", &older).unwrap();
+        }
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, build_test_router(state)).await });
-        let public = b64.encode([1u8; 32]);
+        let public = device_key();
         let link = |auth: &str, device: &str, public: &str| {
             let public = public
                 .replace('+', "%2B")
@@ -636,20 +658,23 @@ mod tests {
                 .any(|k| k.id == "dev-keyed" && k.key == public && k.owner.is_none()),
             "{keys:?}"
         );
+        assert!(keys.iter().all(|k| k.id != "dev-older"), "{keys:?}");
 
         // Signed in with the password, or sending what is not a key: nothing
         // is kept, though the link still hears the account's keys.
-        let other = b64.encode([2u8; 32]);
-        let url = link("u=owner&p=sesame", "dev-password", &other);
+        let url = link("u=owner&p=sesame", "dev-password", &device_key());
         let keys = tokio::task::spawn_blocking(move || keys_sent(url))
             .await
             .unwrap();
         assert!(keys.iter().all(|k| k.id != "dev-password"), "{keys:?}");
-        let url = link(&format!("apiKey={key}"), "dev-bad", "not-a-key");
-        let keys = tokio::task::spawn_blocking(move || keys_sent(url))
-            .await
-            .unwrap();
-        assert!(keys.iter().all(|k| k.key != "not-a-key"), "{keys:?}");
+        for bad in ["not-a-key", &older] {
+            let url = link(&format!("apiKey={key}"), "dev-keyed", bad);
+            let keys = tokio::task::spawn_blocking(move || keys_sent(url))
+                .await
+                .unwrap();
+            assert!(keys.iter().all(|k| k.key != bad), "{keys:?}");
+            assert!(keys.iter().any(|k| k.key == public), "{keys:?}");
+        }
 
         // Revoking the API key takes the public key with it.
         let db = pool.get().unwrap();
@@ -707,8 +732,6 @@ mod tests {
     /// any device of kim's links again.
     #[tokio::test(flavor = "multi_thread")]
     async fn a_revoked_shared_device_leaves_its_grantees_list() {
-        use base64::Engine as _;
-        let b64 = base64::engine::general_purpose::STANDARD;
         let (state, _dir) = test_state();
         let pool = state.pool.clone();
         // Accounts of this test's own: account changes are announced by user
@@ -743,7 +766,7 @@ mod tests {
                 .replace('/', "%2F")
                 .replace('=', "%3D")
         };
-        let phone_key = b64.encode([3u8; 32]);
+        let phone_key = device_key();
         let url = format!(
             "ws://{addr}/rest/koanLink?apiKey={raw}&v=1.16.1&c=test&device=kdev-phone&deviceKey={}",
             encode(phone_key.clone())
@@ -754,7 +777,7 @@ mod tests {
 
         let url = format!(
             "ws://{addr}/rest/koanLink?u=keygrantee&p=pw-grantee&v=1.16.1&c=test&device=kdev-grantee&deviceKey={}",
-            encode(b64.encode([4u8; 32]))
+            encode(device_key())
         );
         let (revoke_tx, revoke_rx) = std::sync::mpsc::channel::<()>();
         let grantee = tokio::task::spawn_blocking(move || {

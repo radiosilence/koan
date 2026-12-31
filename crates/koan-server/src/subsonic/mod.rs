@@ -666,17 +666,14 @@ pub fn subsonic_router(
         })
         .flatten();
 
+    let keys = koan_core::auth::load_keys().ok();
     let state = Arc::new(AppState {
         users,
         pool,
         username: cfg.subsonic.username.clone(),
         password,
-        app_key: koan_core::auth::load_keypair()
-            .ok()
-            .map(|(private, _)| koan_core::auth::app_password_key(&private)),
-        totp_key: koan_core::auth::load_keypair()
-            .ok()
-            .map(|(private, _)| koan_auth::second_factor::totp_key(&private)),
+        app_key: keys.as_ref().map(koan_core::auth::app_password_key),
+        totp_key: keys.as_ref().map(koan_auth::second_factor::totp_key),
         upstream: koan_core::helpers::subsonic_auth(&cfg),
         http: reqwest::Client::builder()
             // A whole-request deadline would cut off long proxied streams.

@@ -5,7 +5,7 @@
 ## Quick start
 
 ```bash
-koan auth setup                       # signing keys and the first admin account
+koan auth setup                       # the server's keys and the first admin account
 koan subsonic setup                   # turn on the Subsonic API
 export KOAN_SERVER__URL=https://music.example.com
 koan --headless --bind 0.0.0.0        # serve on every interface, port 4000
