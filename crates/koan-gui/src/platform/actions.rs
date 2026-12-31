@@ -559,7 +559,7 @@ pub fn register(engine: &Arc<KoanEngine>, cx: &mut App) {
     cx.on_action(|_: &ShowWindow, cx| cx.defer(super::to_front));
     #[cfg(target_os = "macos")]
     {
-        cx.on_action(|_: &CloseWindow, cx| koan_kit::menu_bar::close_window(cx));
+        koan_kit::menu_bar::answer_close::<CloseWindow>(cx);
         cx.on_action(|_: &Hide, cx| cx.hide());
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
         cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());

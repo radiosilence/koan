@@ -147,12 +147,12 @@ impl MenuBar {
     }
 }
 
-/// Closes the window in front as its close button would, so its
-/// `on_window_should_close` is asked first. For an app that answers a close
-/// command of its own. macOS only.
+/// Answers `A`, an app's own close command, by closing the window in front
+/// as its close button would, so its `on_window_should_close` is asked first.
+/// `MenuBar` does it for `CloseWindow`. macOS only.
 #[cfg(target_os = "macos")]
-pub fn close_window(cx: &App) {
-    once_released(cx, || {
+pub fn answer_close<A: gpui::Action>(cx: &mut App) {
+    answer_close_with::<A>(cx, || {
         let Some(mtm) = objc2::MainThreadMarker::new() else {
             return;
         };
@@ -162,13 +162,16 @@ pub fn close_window(cx: &App) {
     });
 }
 
-/// Runs `f` once GPUI has let go of the app. AppKit asks a closing window's
-/// `on_window_should_close` within the call that closes it, and GPUI closes
-/// the window without asking while the app is held, as it is in an action's
-/// handler and in what the handler defers.
+/// Answers `A` with `close`, run once GPUI has let go of the app. AppKit asks
+/// a closing window's `on_window_should_close` within the call that closes
+/// it, and GPUI closes the window without asking while the app is held, as it
+/// is in an action's handler and in what the handler defers.
 #[cfg(any(target_os = "macos", test))]
-fn once_released(cx: &App, f: impl FnOnce() + 'static) {
-    cx.spawn(async move |_| f()).detach();
+fn answer_close_with<A: gpui::Action>(cx: &mut App, close: impl Fn() + Clone + 'static) {
+    cx.on_action(move |_: &A, cx| {
+        let close = close.clone();
+        cx.spawn(async move |_| close()).detach();
+    });
 }
 
 /// Edit, on the focused field's own actions: AppKit routes Cut, Copy, Paste
@@ -250,7 +253,7 @@ mod platform {
                 }
             })
         });
-        cx.on_action(|_: &CloseWindow, cx| close_window(cx));
+        answer_close::<CloseWindow>(cx);
     }
 
     /// AppKit's About panel: the name, version, build, icon and copyright
@@ -279,12 +282,12 @@ mod platform {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
     use gpui::TestAppContext;
 
-    use super::once_released;
+    use super::{CloseWindow, answer_close_with};
 
     /// A window closed from a command is asked first, as from its button.
     #[gpui::test]
@@ -298,13 +301,16 @@ mod tests {
                 true
             });
         });
-        let closing = cx.clone();
+        // Taken as it closes, so the app's handler does not keep the app.
+        let closing = Rc::new(RefCell::new(Some(cx.clone())));
         cx.update(|_, cx| {
-            once_released(cx, move || {
-                closing.simulate_close();
+            answer_close_with::<CloseWindow>(cx, move || {
+                if let Some(window) = closing.take() {
+                    window.simulate_close();
+                }
             })
         });
-        cx.run_until_parked();
+        cx.dispatch_action(CloseWindow);
         assert!(asked.get());
     }
 }
