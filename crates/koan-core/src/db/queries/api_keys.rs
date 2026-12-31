@@ -96,16 +96,22 @@ pub fn set_device_key(
 
 /// The public keys `username`'s devices prove themselves with, and those of
 /// the devices other accounts share with `username`: the newest key each
-/// device registered under a key still standing.
+/// device registered under a key still standing. A share of a device under an
+/// id `username` has a device of its own under is left out: see
+/// `queries::link::is_own`.
 pub fn device_keys(conn: &Connection, username: &str) -> rusqlite::Result<Vec<DeviceKey>> {
     let mut stmt = conn.prepare_cached(
         "SELECT k.device, k.device_key, u.username
            FROM api_keys k JOIN users u ON u.id = k.user_id
           WHERE k.device IS NOT NULL AND k.device_key IS NOT NULL
             AND (u.username = ?1
-                 OR EXISTS (SELECT 1 FROM link_grants g
-                             WHERE g.grantee = ?1 AND g.owner = u.username
-                               AND g.device = k.device))
+                 OR (EXISTS (SELECT 1 FROM link_grants g
+                              WHERE g.grantee = ?1 AND g.owner = u.username
+                                AND g.device = k.device)
+                     AND NOT EXISTS (SELECT 1 FROM link_devices d
+                                      WHERE d.device = k.device AND d.username = ?1)
+                     AND NOT EXISTS (SELECT 1 FROM api_keys o JOIN users ou ON ou.id = o.user_id
+                                      WHERE o.device = k.device AND ou.username = ?1)))
           ORDER BY k.created_at, k.id",
     )?;
     let rows = stmt.query_map([username], |r| {
@@ -290,6 +296,39 @@ mod device_key_tests {
                 owner: Some("jo".into()),
             }]
         );
+    }
+
+    /// kim gives a client the id of jo's Mac and shares it with jo. jo's own
+    /// Mac is the only one listed under it, whether jo signed it in with a key
+    /// or with a password.
+    #[test]
+    fn a_shared_device_never_stands_beside_an_own_one_of_the_same_id() {
+        let conn = db();
+        let kim = user(&conn, "kim");
+        let (_, theirs) = create_api_key(&conn, kim, "mac").unwrap();
+        set_device_key(&conn, &theirs, "dev-mac", "KIM").unwrap();
+        conn.execute(
+            "INSERT INTO link_grants (device, owner, grantee, created_at)
+             VALUES ('dev-mac', 'kim', 'jo', 0)",
+            [],
+        )
+        .unwrap();
+        let listed = || -> Vec<(String, Option<String>)> {
+            let keys = device_keys(&conn, "jo").unwrap();
+            keys.into_iter().map(|k| (k.key, k.owner)).collect()
+        };
+        assert_eq!(listed(), [("KIM".into(), Some("kim".into()))]);
+
+        let jo = user(&conn, "jo");
+        let (id, own) = create_api_key(&conn, jo, "mac").unwrap();
+        set_device_key(&conn, &own, "dev-mac", "MAC").unwrap();
+        assert_eq!(listed(), [("MAC".into(), None)]);
+
+        crate::db::queries::link::record_device(&conn, "dev-mac", "jo", "Mac", "macos", 1).unwrap();
+        revoke_api_key(&conn, id, None).unwrap();
+        assert_eq!(listed(), []);
+        crate::db::queries::link::forget_device(&conn, "dev-mac", "jo").unwrap();
+        assert_eq!(listed(), [("KIM".into(), Some("kim".into()))]);
     }
 
     /// Signed out and in again by a route that mints a key beside the old

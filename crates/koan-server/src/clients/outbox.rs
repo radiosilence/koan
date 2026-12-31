@@ -14,15 +14,34 @@ pub use link::{Absent, PushTarget, ShownActivity, TvPairing};
 /// offered as a device; a live one gives its token again when it links.
 pub(super) const KEEP_SECS: i64 = 30 * 24 * 60 * 60;
 
-/// Tests keep to memory: the configured database is whoever ran them.
-///
 /// The shared pool, because a state report from every linked device lands
 /// here: `Database::open` would run the schema and a checkpoint each time.
+#[cfg(not(test))]
 fn db() -> Option<koan_core::db::pool::Handle<'static>> {
-    if cfg!(test) {
-        return None;
-    }
     koan_core::db::pool::shared().get().ok()
+}
+
+/// Tests keep to memory, the configured database being whoever ran them's, but
+/// for one that has asked for a database (`use_test_db`).
+#[cfg(test)]
+fn db() -> Option<koan_core::db::pool::Handle<'static>> {
+    TEST_DB.get().and_then(|pool| pool.get().ok())
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_DB: std::cell::Cell<Option<&'static koan_core::db::pool::Pool>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Keep what this thread records in a database in `dir` from now on.
+#[cfg(test)]
+pub(crate) fn use_test_db(dir: &std::path::Path) -> &'static koan_core::db::pool::Pool {
+    let pool = Box::leak(Box::new(koan_core::db::pool::Pool::new(
+        dir.join("koan.db"),
+    )));
+    TEST_DB.set(Some(pool));
+    pool
 }
 
 /// Run `f` on the shared database, logging a failure as `what`: `None`
@@ -172,8 +191,17 @@ pub fn accounts() -> Vec<String> {
     .unwrap_or_default()
 }
 
-/// Where each device last linked from, by device id.
-pub fn load_addresses() -> std::collections::HashMap<String, (String, std::net::IpAddr)> {
+/// Whether `device` is one of `username`'s, linked or not. One that cannot be
+/// looked up is taken for it, so that nothing meant for it goes elsewhere.
+pub fn is_own(username: &str, device: &str) -> bool {
+    if cfg!(test) && db().is_none() {
+        return false;
+    }
+    with("read a device", |c| link::is_own(c, username, device)).unwrap_or(true)
+}
+
+/// Where each device last linked from, by `(device, username)`.
+pub fn load_addresses() -> std::collections::HashMap<(String, String), std::net::IpAddr> {
     with("read device addresses", link::addresses).unwrap_or_default()
 }
 

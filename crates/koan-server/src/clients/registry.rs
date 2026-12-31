@@ -126,6 +126,13 @@ impl Registry {
         // server's list.
         self.send_shares(username, device, None);
         self.announce(username);
+        // The account's own device is watched in place of another account's
+        // that was shared with it under the same id.
+        for w in self.level_watches.lock().iter_mut() {
+            if w.watcher_user == username && w.target == device {
+                w.owner = username.to_string();
+            }
+        }
         // A device that relinked has a new session, which holds no watch:
         // tell it again that it is watched, if it is.
         if self
@@ -377,13 +384,14 @@ impl Registry {
         // Waking takes a push key as well as the device's token.
         let can_push = crate::push::pusher().is_some();
         // Read before the entries are held: every link waits on them.
-        let grants: Vec<Grant> = self
+        let mut grants: Vec<Grant> = self
             .grants
             .lock()
             .iter()
             .filter(|g| g.grantee == username)
             .cloned()
             .collect();
+        grants.retain(|g| !self.owns(username, &g.device));
         let mut owners: Vec<&str> = grants.iter().map(|g| g.owner.as_str()).collect();
         owners.sort();
         owners.dedup();
@@ -526,6 +534,10 @@ impl Registry {
     /// Let `grantee` control `owner`'s device `device`, or stop letting it.
     /// Asked by the device itself; the caller has checked `grantee` is an
     /// account on this server.
+    ///
+    /// Refused where `grantee` has a device under that id already, its own or
+    /// one another account shares with it. The id is the client's own choice,
+    /// and everything meant for a device is sent to it by its id.
     pub fn share(
         &self,
         owner: &str,
@@ -535,6 +547,18 @@ impl Registry {
     ) -> Result<(), String> {
         if grantee == owner {
             return Err("a device is already its own account's".into());
+        }
+        let shared_by_another = || {
+            self.grants
+                .lock()
+                .iter()
+                .any(|g| g.grantee == grantee && g.device == device && g.owner != owner)
+        };
+        if allow && (shared_by_another() || self.owns(grantee, device)) {
+            return Err(format!(
+                "{grantee} already has a device with this one's id, which has to be forgotten \
+                 there first."
+            ));
         }
         let grant = Grant {
             device: device.to_string(),
@@ -600,55 +624,72 @@ impl Registry {
     pub fn seen_at(&self, device: &str, username: &str, addr: std::net::IpAddr) {
         self.addresses
             .lock()
-            .insert(device.to_string(), (username.to_string(), addr));
+            .insert((device.to_string(), username.to_string()), addr);
         outbox::save_address(device, username, addr);
     }
 
-    /// Whose push token wakes `to` when `username`'s device `from` asks: the
-    /// owner of a device shared with `username`; the account of one last seen
-    /// at the same address as `from` is now, which is to say behind the same
-    /// router, a household's; else `username`'s own. A wake grants nothing
-    /// else: what may then be done to the device follows the share or the
-    /// network as ever.
+    /// Whose push token wakes `to` when `username`'s device `from` asks:
+    /// `username`'s own, for a device of its own; the owner of a device shared
+    /// with `username`; the account of one last seen at the same address as
+    /// `from` is now, which is to say behind the same router, a household's;
+    /// else `username`'s own. A wake grants nothing else: what may then be done
+    /// to the device follows the share or the network as ever.
     pub(super) fn wake_owner(&self, username: &str, from: &str, to: &str) -> String {
+        if self.owns(username, to) {
+            return username.to_string();
+        }
         if let Some(owner) = self.shared_owner(username, to) {
             return owner;
         }
         let addresses = self.addresses.lock();
-        let here = addresses
-            .get(from)
-            .filter(|(user, _)| user == username)
-            .map(|(_, addr)| *addr);
-        match (here, addresses.get(to)) {
-            (Some(here), Some((owner, there))) if *there == here => owner.clone(),
-            _ => username.to_string(),
-        }
+        let here = addresses.get(&(from.to_string(), username.to_string()));
+        addresses
+            .iter()
+            .filter(|((device, _), there)| device == to && Some(*there) == here)
+            .map(|((_, owner), _)| owner.clone())
+            .min()
+            .unwrap_or_else(|| username.to_string())
+    }
+
+    /// Whether `device` is one of `username`'s own, linked or not. A device id
+    /// is the client's own choice, so another account can link one of this
+    /// account's and share it with it: whatever is looked up by id for an
+    /// account is its own device first, and never the other's while its own is
+    /// away.
+    pub(super) fn owns(&self, username: &str, device: &str) -> bool {
+        self.entries
+            .lock()
+            .iter()
+            .any(|e| e.device == device && e.info.username == username)
+            || outbox::is_own(username, device)
     }
 
     /// The account `to` belongs to, when `from`, a device of `owner`'s, is
-    /// shared with it.
+    /// shared with it. None for a device of `owner`'s own, nor where two such
+    /// accounts have one under that id: there is no telling which is meant.
     pub(super) fn grantee_of(&self, owner: &str, from: &str, to: &str) -> Option<String> {
-        let to_user = self
+        let grantees = self.grantees_of(owner, from);
+        let mut accounts: Vec<String> = self
             .entries
             .lock()
             .iter()
-            .find(|e| e.device == to && e.info.username != owner)
-            .map(|e| e.info.username.clone())?;
-        self.grants
-            .lock()
-            .iter()
-            .any(|g| g.owner == owner && g.device == from && g.grantee == to_user)
-            .then_some(to_user)
+            .filter(|e| e.device == to && grantees.contains(&e.info.username))
+            .map(|e| e.info.username.clone())
+            .collect();
+        let account = accounts.pop().filter(|_| accounts.is_empty())?;
+        (!self.owns(owner, to)).then_some(account)
     }
 
     /// Whose device `to` is, when it is not `username`'s own but shared with
     /// it: the owner.
     pub(super) fn shared_owner(&self, username: &str, to: &str) -> Option<String> {
-        self.grants
+        let owner = self
+            .grants
             .lock()
             .iter()
             .find(|g| g.grantee == username && g.device == to)
-            .map(|g| g.owner.clone())
+            .map(|g| g.owner.clone())?;
+        (!self.owns(username, to)).then_some(owner)
     }
 }
 
@@ -1046,6 +1087,269 @@ mod tests {
             reg.share("j", "dev-phone", "j", true).is_err(),
             "not with itself"
         );
+    }
+
+    /// `j` with a Mac and a phone, and `k`, which has linked a client under the
+    /// id of `j`'s Mac and has it shared with `j`: the grant put there as one
+    /// made before it would be refused.
+    struct Collision {
+        _dir: tempfile::TempDir,
+        reg: Registry,
+        /// `j`'s link for the Mac, by its id, and what reaches it.
+        mac: (String, tokio::sync::mpsc::Receiver<Envelope>),
+        phone: tokio::sync::mpsc::Receiver<Envelope>,
+        theirs: (String, tokio::sync::mpsc::Receiver<Envelope>),
+    }
+
+    const PLAY: fn() -> LinkCommand = || LinkCommand::Play {
+        track_ids: vec!["t".into()],
+        start_at: 0,
+        position_ms: 0,
+        paused: false,
+        handoff: true,
+        mode: koan_core::player::state::QueueMode::Keep,
+    };
+
+    fn collision() -> Collision {
+        let dir = tempfile::tempdir().unwrap();
+        outbox::use_test_db(dir.path());
+        let reg = Registry::default();
+        let link = |user: &str, device: &str| {
+            let (tx, rx) = super::LinkTx::channel();
+            let name = format!("{user}'s {device}");
+            let (id, _) = reg.register(user, &name, "macos", device, tx, true, true);
+            (id, rx)
+        };
+        let theirs = link("k", "dev-mac");
+        let grant = Grant {
+            device: "dev-mac".into(),
+            owner: "k".into(),
+            grantee: "j".into(),
+        };
+        reg.grants.lock().push(grant.clone());
+        outbox::save_grant(&grant);
+        let phone = link("j", "dev-phone").1;
+        let mac = link("j", "dev-mac");
+        let mut c = Collision {
+            _dir: dir,
+            reg,
+            mac,
+            phone,
+            theirs,
+        };
+        c.quiet();
+        c
+    }
+
+    impl Collision {
+        fn quiet(&mut self) {
+            for rx in [&mut self.mac.1, &mut self.phone, &mut self.theirs.1] {
+                drain(rx);
+            }
+        }
+    }
+
+    /// The commands among what a link was sent.
+    fn commands(rx: &mut tokio::sync::mpsc::Receiver<Envelope>) -> Vec<LinkCommand> {
+        let mut sent = drain(rx);
+        sent.retain(|c| !matches!(c, LinkCommand::Devices { .. } | LinkCommand::Shares { .. }));
+        sent
+    }
+
+    /// The devices a link was last told of, as each one's id and owner.
+    fn listed(rx: &mut tokio::sync::mpsc::Receiver<Envelope>) -> Vec<(String, Option<String>)> {
+        let last = drain(rx).into_iter().rev().find_map(|c| match c {
+            LinkCommand::Devices { devices } => Some(devices),
+            _ => None,
+        });
+        let devices = last.expect("told of the devices");
+        devices.into_iter().map(|d| (d.id, d.owner)).collect()
+    }
+
+    /// Whatever `j` sends its Mac reaches the Mac and is answered by it, with
+    /// the account's powers, and nothing of it reaches `k`'s client; nor while
+    /// the Mac is away, when the command is left for the Mac or refused.
+    #[test]
+    fn a_command_for_an_own_device_never_goes_to_another_accounts_under_its_id() {
+        let mut c = collision();
+        let answers = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let heard = answers.clone();
+        let acking = Acking {
+            id: 7,
+            reply: Box::new(move |outcome| heard.lock().push(outcome)),
+        };
+        let sync = LinkCommand::Sync { full: true };
+        c.reg
+            .relay_acked(
+                "j",
+                Some("dev-phone"),
+                "dev-mac",
+                sync.clone(),
+                Some(acking),
+            )
+            .unwrap();
+        assert_eq!(commands(&mut c.mac.1), std::slice::from_ref(&sync));
+        c.reg.answered("k", "dev-mac", 7, AckOutcome::Done);
+        assert!(answers.lock().is_empty(), "k answers nothing of j's");
+        c.reg.answered("j", "dev-mac", 7, AckOutcome::Done);
+        assert_eq!(*answers.lock(), [Some(AckOutcome::Done)]);
+
+        c.reg.unregister(&c.mac.0);
+        assert!(c.reg.relay("j", "dev-mac", LinkCommand::Pause).is_err());
+        c.reg.deliver(Some("j"), sync.clone());
+        assert_eq!(commands(&mut c.theirs.1), []);
+        let (tx, _rx) = super::LinkTx::channel();
+        let (_, waiting) = c
+            .reg
+            .register("k", "mac", "macos", "dev-mac", tx, true, true);
+        assert!(waiting.is_empty(), "nor is it left for k's");
+        let (tx, _rx) = super::LinkTx::channel();
+        let (_, waiting) = c
+            .reg
+            .register("j", "mac", "macos", "dev-mac", tx, true, true);
+        assert_eq!(waiting, [Envelope::from(sync)]);
+    }
+
+    /// `j`'s phone is shared with `k`, which lets a hand-off run from it to a
+    /// device of `k`'s. Under the id of `j`'s Mac, it is the Mac that is meant.
+    #[test]
+    fn a_hand_off_to_an_own_device_never_goes_to_the_grantees_under_its_id() {
+        let mut c = collision();
+        c.reg.share("j", "dev-phone", "k", true).unwrap();
+        c.reg
+            .relay_from("j", Some("dev-phone"), "dev-mac", PLAY())
+            .unwrap();
+        assert_eq!(commands(&mut c.mac.1), [PLAY()]);
+        c.reg.unregister(&c.mac.0);
+        let to = |to: &str| c.reg.relay_from("j", Some("dev-phone"), to, PLAY());
+        assert!(to("dev-mac").is_err());
+        assert_eq!(commands(&mut c.theirs.1), []);
+
+        // To a device of `k`'s own, whatever a third account has linked under
+        // its id; and to neither when both accounts have the phone.
+        let link = |user: &str| {
+            let (tx, rx) = super::LinkTx::channel();
+            c.reg
+                .register(user, "tv", "tvos", "dev-tv", tx, false, false);
+            rx
+        };
+        let (mut m, mut k) = (link("m"), link("k"));
+        assert!(to("dev-tv").is_ok());
+        assert_eq!((commands(&mut m).len(), commands(&mut k).len()), (0, 1));
+        c.reg.share("j", "dev-phone", "m", true).unwrap();
+        assert!(to("dev-tv").is_err());
+        assert_eq!((commands(&mut m).len(), commands(&mut k).len()), (0, 0));
+    }
+
+    /// The state, the levels and the lock screen `j` sees under its Mac's id
+    /// are the Mac's.
+    #[test]
+    fn what_an_account_sees_of_its_device_is_never_another_accounts_under_its_id() {
+        use koan_core::remote::levels::Frame;
+        let mut c = collision();
+        let own = [("dev-mac".to_string(), None)];
+        c.reg.report(&c.theirs.0, LinkState::default());
+        assert_eq!(listed(&mut c.phone), own);
+        c.quiet();
+
+        c.reg.watch_levels("j", "dev-phone", "dev-mac", true);
+        assert_eq!(
+            commands(&mut c.mac.1),
+            [LinkCommand::WatchLevels { on: true }]
+        );
+        assert_eq!(commands(&mut c.theirs.1), []);
+        c.reg.levels("k", "dev-mac", Frame(1, 2, 3, 4));
+        assert_eq!(commands(&mut c.phone), []);
+
+        assert_eq!(c.reg.shared_owner("j", "dev-mac"), None);
+        c.reg.unregister(&c.mac.0);
+        assert_eq!(c.reg.shared_owner("j", "dev-mac"), None, "nor while away");
+        c.reg.report(&c.theirs.0, LinkState::default());
+        assert_eq!(listed(&mut c.phone), [], "away, and nobody in its place");
+    }
+
+    /// `j` had `k`'s client on screen before its own Mac first linked.
+    #[test]
+    fn an_own_device_takes_its_id_from_one_shared_before_it_linked() {
+        use koan_core::remote::levels::Frame;
+        let dir = tempfile::tempdir().unwrap();
+        outbox::use_test_db(dir.path());
+        let reg = Registry::default();
+        let link = |user: &str, device: &str| {
+            let (tx, rx) = super::LinkTx::channel();
+            reg.register(user, device, "macos", device, tx, true, false);
+            rx
+        };
+        let (mut theirs, mut phone) = (link("k", "dev-mac"), link("j", "dev-phone"));
+        reg.share("k", "dev-mac", "j", true).unwrap();
+        assert_eq!(
+            listed(&mut phone),
+            [("dev-mac".to_string(), Some("k".to_string()))]
+        );
+        reg.watch_levels("j", "dev-phone", "dev-mac", true);
+
+        let mut mac = link("j", "dev-mac");
+        assert_eq!(listed(&mut phone), [("dev-mac".to_string(), None)]);
+        assert_eq!(commands(&mut mac), [LinkCommand::WatchLevels { on: true }]);
+        reg.levels("k", "dev-mac", Frame(1, 2, 3, 4));
+        assert_eq!(commands(&mut phone), []);
+        drain(&mut theirs);
+        reg.relay("j", "dev-mac", LinkCommand::Pause).unwrap();
+        assert_eq!(commands(&mut mac), [LinkCommand::Pause]);
+        assert_eq!(commands(&mut theirs), []);
+    }
+
+    /// Linked, away, or signed in and not seen for a month; and one another
+    /// account shares under that id. Forgotten, the id is free again.
+    #[test]
+    fn a_share_is_refused_under_an_id_the_grantee_has() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = outbox::use_test_db(dir.path());
+        let reg = Registry::default();
+        let share = |owner: &str| reg.share(owner, "dev-mac", "j", true);
+        let (tx, _rx) = super::LinkTx::channel();
+        let (mac, _) = reg.register("j", "mac", "macos", "dev-mac", tx, true, false);
+        assert!(share("k").unwrap_err().contains("forgotten"));
+        reg.unregister(&mac);
+        assert!(share("k").is_err(), "away");
+        assert!(reg.grants.lock().is_empty() && outbox::load_grants().is_empty());
+
+        {
+            use koan_core::db::queries::{api_keys, auth};
+            let conn = &pool.get().unwrap().conn;
+            let j = auth::create_user(conn, "j", "pw", koan_core::auth::Role::User).unwrap();
+            let raw = api_keys::create_api_key(conn, j, "mac").unwrap().1;
+            api_keys::set_device_key(conn, &raw, "dev-mac", "KEY").unwrap();
+            reg.forget("j", "dev-mac").unwrap();
+            assert!(share("k").is_err(), "its key still stands");
+            api_keys::revoke_api_key_value(conn, &raw).unwrap();
+        }
+        share("k").unwrap();
+        share("k").unwrap();
+        assert!(share("m").is_err(), "k's has it");
+        reg.forget("j", "dev-mac").unwrap();
+        share("m").unwrap();
+    }
+
+    /// Another account's client links from `j`'s own address, under the id of
+    /// `j`'s Mac. A wake `j` sends its Mac is pushed to the Mac.
+    #[test]
+    fn a_wake_for_an_own_device_is_its_own_accounts() {
+        let c = collision();
+        let home: std::net::IpAddr = "203.0.113.7".parse().unwrap();
+        c.reg.unregister(&c.mac.0);
+        for (device, user) in [
+            ("dev-phone", "j"),
+            ("dev-mac", "j"),
+            ("dev-mac", "a"),
+            ("dev-phone", "a"),
+        ] {
+            c.reg.seen_at(device, user, home);
+        }
+        assert_eq!(c.reg.wake_owner("j", "dev-phone", "dev-mac"), "j");
+        // Nor does one linking as `j`'s phone take from it where the phone is.
+        c.reg.seen_at("dev-ipad", "sarita", home);
+        assert_eq!(c.reg.wake_owner("j", "dev-phone", "dev-ipad"), "sarita");
     }
 
     /// Whose token wakes a device: another account's, behind the same router
