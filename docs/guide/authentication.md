@@ -148,7 +148,8 @@ account's sessions and API keys.
 Anyone can change their own password from the apps' Settings → Account, with
 **Change Password…**, giving the current one. The device changing it stays
 signed in: the server answers with a new key for it, as signing in does, and
-the account's other devices sign out. Both go through
+the account's other devices sign out, and the server forgets them until they
+sign in again. Both go through
 `/rest/koanSetUserPassword`, listed as the `koanPasswords` extension. A wrong
 current password counts against the account's sign-in budget (see below), even
 from an app signed in with a key.
@@ -598,7 +599,9 @@ the apps under Settings → Account → API keys, where the server lists the
 `koanRevokeApiKey` by POST), signed with an API key or the account's own password: an app password cannot make or revoke keys, so one that leaks cannot outlive its revocation. Both list each key's name, when it was made and
 when it was last used, never the key itself. A new key is shown once. Each
 device signed in to kōan has a key of its own, so revoking one is how a lost
-phone is cut off; the apps mark their own key and leave revoking it to
+phone is cut off. The server then forgets the device too, unless another key is
+its as well: its push token, its Apple TV pairing and what was waiting for it go
+with it, and it can be [shared](devices.md) with the account it left. The apps mark their own key and leave revoking it to
 **Sign Out**.
 
 App passwords are managed the same way, where the server lists the

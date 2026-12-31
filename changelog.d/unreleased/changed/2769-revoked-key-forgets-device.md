@@ -1,0 +1,1 @@
+- **A server forgets a device when its last API key is revoked.** Signing it out, revoking its key by hand, a password reset and turning on two-step sign-in now take it off your other devices, and it can be shared with the account it left straight away. An Apple TV signed out this way is paired again after it signs back in.

@@ -1278,12 +1278,17 @@ impl SubsonicClient {
             .ok_or(SubsonicError::BadResponse)
     }
 
-    /// Revoke the API key this client signs in with (`koanRevokeKey`). Given up
-    /// on sooner than another call: a sign-in may be waiting for it.
-    pub fn koan_revoke_own_key(&self) -> Result<(), SubsonicError> {
+    /// Revoke the API key this client signs in with (`koanRevokeKey`). With
+    /// `leaving`, the id of a device that is leaving the account, the server
+    /// forgets it too; without, the key is one this device has replaced. Given
+    /// up on sooner than another call: a sign-in may be waiting for it.
+    pub fn koan_revoke_own_key(&self, leaving: Option<&str>) -> Result<(), SubsonicError> {
         const PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
         let url = format!("{}/rest/koanRevokeKey", self.auth.base_url);
-        let ask = self.http().get(&url).query(&self.auth_params()?);
+        let mut ask = self.http().get(&url).query(&self.auth_params()?);
+        if let Some(device) = leaving {
+            ask = ask.query(&[("device", device)]);
+        }
         let resp: SubsonicResponseWrapper = ask.timeout(PATIENCE).send()?.json()?;
         resp.subsonic_response.ok()?;
         Ok(())
@@ -2307,8 +2312,8 @@ pub fn offers_unsigned(base_url: &str, extension: &str) -> Result<bool, Subsonic
     Ok(resp.subsonic_response.ok()?.has_extension(extension))
 }
 
-/// Trade an account's password for an API key named for `device`
-/// (`koanSignIn`). The password goes as `p=enc:`, over plain HTTP too: this
+/// Trade an account's password for an API key named for `device`, which links
+/// as `device_id` (`koanSignIn`). The password goes as `p=enc:`, over plain HTTP too: this
 /// once, so that it is never sent again. Only for a server that offers
 /// `profile::SIGN_IN`. `code` is the second factor of an account with
 /// two-step sign-in; the server answers error 45 when one is wanted or wrong.
@@ -2318,6 +2323,7 @@ pub fn koan_sign_in(
     password: &str,
     code: Option<&str>,
     device: &str,
+    device_id: &str,
 ) -> Result<KoanJoined, SubsonicError> {
     let url = format!("{}/rest/koanSignIn", base_url.trim_end_matches('/'));
     let hex: String = password.bytes().map(|b| format!("{b:02x}")).collect();
@@ -2326,6 +2332,7 @@ pub fn koan_sign_in(
         ("u", username),
         ("p", &p),
         ("name", device),
+        ("device", device_id),
         ("v", API_VERSION),
         ("c", CLIENT_NAME),
         ("f", "json"),

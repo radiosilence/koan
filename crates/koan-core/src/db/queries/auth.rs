@@ -9,11 +9,34 @@ pub use koan_auth::sessions::{
     revoke_replayed_grant, store_grant_token, store_refresh_token,
 };
 pub use koan_auth::users::{
-    UserRow, admin_count, delete_user, get_user_by_id, get_user_by_username, has_users, list_users,
-    update_password,
+    UserRow, admin_count, get_user_by_id, get_user_by_username, has_users, list_users,
 };
 
 use crate::auth::Role;
+
+/// Delete an account by id, with its credentials and the devices its API keys
+/// signed in. Whether there was one.
+pub fn delete_user(conn: &Connection, user_id: i64) -> Result<bool, rusqlite::Error> {
+    super::api_keys::signing_out(conn, user_id, None, None, || {
+        koan_auth::users::delete_user(conn, user_id)
+    })
+}
+
+/// Give an account a new password, which ends every session, API key and app
+/// password it has, and forgets the devices those keys signed in. Whether there
+/// was such an account.
+pub fn update_password(
+    conn: &Connection,
+    username: &str,
+    new_password: &str,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let Some(user) = get_user_by_username(conn, username)? else {
+        return Ok(false);
+    };
+    super::api_keys::signing_out(conn, user.id, None, None, || {
+        koan_auth::users::update_password(conn, username, new_password)
+    })
+}
 
 // ---------------------------------------------------------------------------
 // Whose data

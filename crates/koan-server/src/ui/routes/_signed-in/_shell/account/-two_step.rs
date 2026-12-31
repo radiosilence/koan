@@ -12,6 +12,7 @@ use askamastar::{post, view};
 use axum::response::{IntoResponse, Response};
 use koan_auth::second_factor::{self as factor, Added, Factors, KeyRow, SecondFactorError};
 use koan_core::db::connection::DbError;
+use koan_core::db::queries::api_keys::signing_out;
 use koan_kit_web as kit;
 use rusqlite::Connection;
 
@@ -235,7 +236,11 @@ pub async fn confirm_totp(cx: Cx, ConfirmTotp { code }: ConfirmTotp) -> Result<R
     }
     let confirmed = cx.act(move |db, cx| {
         let key = factor::totp_key(&cx.ui.auth.keys);
-        let added = factor::confirm_totp(&db.conn, &key, cx.user.user_id, &code);
+        let user = cx.user.user_id;
+        // The first factor revokes the account's API keys.
+        let added = signing_out(&db.conn, user, None, None, || {
+            factor::confirm_totp(&db.conn, &key, user, &code)
+        });
         if matches!(added, Err(SecondFactorError::WrongCode)) {
             cx.ui.auth.users.code_failed(&cx.user.username);
         }
@@ -292,5 +297,45 @@ impl From<SecondFactorError> for Failed {
             E::Db(e) => e.into(),
             E::Auth(_) => Self::broken(&e),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ui::fixture::*;
+
+    /// The first factor revokes the account's API keys, and what they signed
+    /// in is forgotten with them.
+    #[tokio::test]
+    async fn turning_two_step_on_forgets_the_devices_it_signs_out() {
+        let f = setup(true);
+        let db = Database::open(f.state.pool.path()).unwrap();
+        let alice = queries::auth::get_user_by_username(&db.conn, "alice")
+            .unwrap()
+            .unwrap()
+            .id;
+        let (_, phone) = queries::api_keys::create_api_key(&db.conn, alice, "phone").unwrap();
+        queries::api_keys::set_device_key(&db.conn, &phone, "dev-phone", "PHONE").unwrap();
+        queries::link::record_device(&db.conn, "dev-phone", "alice", "phone", "ios", 1).unwrap();
+        let ours = || queries::link::is_own(&db.conn, "alice", "dev-phone").unwrap();
+
+        let key = koan_auth::second_factor::totp_key(&f.state.keys);
+        let secret = koan_auth::second_factor::begin_totp(&db.conn, &key, alice).unwrap();
+        let confirm = |code: String| {
+            let form = format!("code={code}");
+            let request = post_form(&f.state, "/account/two-step/totp/confirm", &form);
+            send(&f.app, request)
+        };
+        confirm("not a code".into()).await;
+        assert!(ours(), "nothing was turned on");
+        let step = koan_auth::totp::step(koan_core::clock::unix_secs());
+        let r = confirm(format!(
+            "{:06}",
+            koan_auth::totp::hotp(&secret, step as u64)
+        ))
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        assert!(koan_auth::second_factor::enabled(&db.conn, alice).unwrap());
+        assert!(!ours());
     }
 }

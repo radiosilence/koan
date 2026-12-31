@@ -1,0 +1,1 @@
+- **A very long queue is refused by a shared device on the same network.** Sending more than about 6,000 tracks at once, straight over the network, to a device another account shares with you now fails with a reason. Your own devices take about 200,000.

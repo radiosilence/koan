@@ -1372,10 +1372,13 @@ impl wire::Session for Serving<'_> {
         let envelope = match parse(known, || Envelope::parse(text)) {
             Ok(envelope) => envelope,
             Err(e) => {
-                log::warn!(
-                    "nearby: not a command ({e}): {}",
-                    crate::helpers::truncate_bytes(text, 200)
-                );
+                // Counted before anything is logged or answered, as a command
+                // is.
+                if !self.flood.take() {
+                    log::warn!("nearby: messages arriving too fast; dropped");
+                    return;
+                }
+                log::warn!("nearby: not a command {}", unread(&e, text));
                 crate::remote::acks::refuse_unread(text, self.answer());
                 return;
             }
@@ -1410,6 +1413,13 @@ impl wire::Session for Serving<'_> {
                 .is_some_and(|(_, ended)| ended.load(Ordering::Relaxed))
             || self.outdated()
     }
+}
+
+/// What to log of `text`, which did not read as a command: the start of it and
+/// of the error, which can quote what was sent at any length.
+fn unread(e: &impl std::fmt::Display, text: &str) -> String {
+    let start = |s: &str| crate::helpers::truncate_bytes(s, 200).to_owned();
+    format!("({}): {}", start(&e.to_string()), start(text))
 }
 
 /// What a command from the network comes to here.
@@ -3244,6 +3254,37 @@ mod tests {
             ]
         );
         assert!(!s.done());
+    }
+
+    /// What does not read as a command is counted as one: past the allowance
+    /// it is not answered, and leaves none for the commands after it.
+    #[test]
+    fn unreadable_messages_spend_the_allowance() {
+        let _guard = lock();
+        let r = rig("mac");
+        let mut s = serving(&r, None);
+        s.flood = Budget::new(3.0, 0.0);
+        for ack in 1..=5 {
+            s.incoming(&format!(r#"{{"type":"unheard of","ack":{ack}}}"#));
+        }
+        let answered: Vec<u64> = (s.answers.lock().iter())
+            .filter_map(|r| match r {
+                LinkReport::Ack { ack, .. } => Some(*ack),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(answered, [1, 2, 3]);
+        s.incoming(&text(&LinkCommand::Next));
+        assert!(r.ran.lock().is_empty());
+    }
+
+    #[test]
+    fn little_of_an_unreadable_message_is_logged() {
+        let sent = format!(r#"{{"type":"{}"}}"#, "x".repeat(100_000));
+        let e = Envelope::parse(&sent).unwrap_err();
+        assert!(e.to_string().len() > 100_000, "it quotes what was sent");
+        let logged = unread(&e, &sent);
+        assert!(logged.len() < 500, "{}", logged.len());
     }
 
     #[test]

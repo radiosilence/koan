@@ -36,6 +36,36 @@ pub fn drop_order(conn: &Connection, id: &str) -> Result<(), DbError> {
 }
 
 /// Record that `username`'s `device` linked now, under this name and platform.
+/// `signed_by` is the API key it linked with, if it was one: a key revoked
+/// since it was checked records nothing, since its device has been forgotten
+/// and no later revocation would forget it again.
+pub fn record_device_signed(
+    conn: &Connection,
+    device: &str,
+    username: &str,
+    name: &str,
+    platform: &str,
+    signed_by: Option<&str>,
+    now: i64,
+) -> Result<(), DbError> {
+    conn.execute(
+        "INSERT INTO link_devices (device, username, name, platform, last_seen)
+         SELECT ?1, ?2, ?3, ?4, ?5
+          WHERE ?6 IS NULL OR EXISTS (SELECT 1 FROM api_keys WHERE key_hash = ?6)
+         ON CONFLICT (device, username) DO UPDATE SET name = ?3, platform = ?4, last_seen = ?5",
+        params![
+            device,
+            username,
+            name,
+            platform,
+            now,
+            signed_by.map(crate::auth::sha256_hex)
+        ],
+    )?;
+    Ok(())
+}
+
+/// Record that `username`'s `device` linked now, whatever it signed in with.
 pub fn record_device(
     conn: &Connection,
     device: &str,
@@ -44,13 +74,7 @@ pub fn record_device(
     platform: &str,
     now: i64,
 ) -> Result<(), DbError> {
-    conn.execute(
-        "INSERT INTO link_devices (device, username, name, platform, last_seen)
-         VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT (device, username) DO UPDATE SET name = ?3, platform = ?4, last_seen = ?5",
-        params![device, username, name, platform, now],
-    )?;
-    Ok(())
+    record_device_signed(conn, device, username, name, platform, None, now)
 }
 
 /// The commands waiting for `username`'s `device`, oldest first, taken: they
@@ -512,6 +536,38 @@ pub fn tv_pairings(conn: &Connection, username: &str) -> Result<Vec<TvPairing>, 
 /// Forget `username`'s `device`: its record, its push handle, its Live
 /// Activity, its pairing and what waits for it. It is recorded afresh if it links again.
 pub fn forget_device(conn: &Connection, device: &str, username: &str) -> Result<(), DbError> {
+    drop_device(conn, device, username).map_err(Into::into)
+}
+
+/// Forget those of `devices` recorded as `username`'s, which have been signed
+/// out of the account, and leave word of it for the devices that remain. Word
+/// waits in the outbox even for one linked now: its link closes with the
+/// account change, and what is sent down it could be lost with it.
+pub(super) fn forget_signed_out(
+    conn: &Connection,
+    username: &str,
+    devices: &[String],
+) -> rusqlite::Result<()> {
+    for device in devices {
+        drop_device(conn, device, username)?;
+    }
+    let now = chrono::Utc::now().timestamp();
+    for device in devices {
+        let word = serde_json::to_string(&LinkCommand::Forgotten {
+            device: device.clone(),
+        })
+        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+        conn.execute(
+            "INSERT INTO link_outbox (device, username, command, created_at)
+             SELECT device, username, ?2, ?3 FROM link_devices WHERE username = ?1",
+            params![username, word, now],
+        )?;
+        log::info!("devices: {device} is signed out of {username} and forgotten");
+    }
+    Ok(())
+}
+
+fn drop_device(conn: &Connection, device: &str, username: &str) -> rusqlite::Result<()> {
     super::atomically(conn, || {
         for table in [
             "link_handles",
@@ -525,7 +581,7 @@ pub fn forget_device(conn: &Connection, device: &str, username: &str) -> Result<
                 [device, username],
             )?;
         }
-        Ok::<_, DbError>(())
+        Ok(())
     })
 }
 
@@ -716,8 +772,9 @@ mod tests {
         assert_eq!(addresses, expected, "no address, no entry");
     }
 
-    /// Away for good or for now, a device is its account's until it has been
-    /// both signed out and forgotten; and never another's for having its id.
+    /// Away for good or for now, a device is its account's until its key is
+    /// revoked or, signed in without one, it is forgotten; and never another's
+    /// for having its id.
     #[test]
     fn a_device_is_its_accounts_while_it_is_known_or_signed_in() {
         use crate::db::queries::{api_keys, auth};
@@ -734,10 +791,13 @@ mod tests {
         api_keys::set_device_key(&conn, &raw, "mac", "KEY").unwrap();
         assert!(own("jo"), "signed in");
         record_device(&conn, "mac", "jo", "Mac", "macos", 1).unwrap();
-        api_keys::revoke_api_key(&conn, id, None).unwrap();
-        assert!(own("jo"), "signed out, and still listed");
         forget_device(&conn, "mac", "jo").unwrap();
+        assert!(own("jo"), "forgotten, and still signed in");
+        record_device(&conn, "mac", "jo", "Mac", "macos", 1).unwrap();
+        api_keys::revoke_api_key(&conn, id, None).unwrap();
         assert!(!own("jo") && own("kim"));
+        forget_device(&conn, "mac", "kim").unwrap();
+        assert!(!own("kim"));
     }
 
     #[test]

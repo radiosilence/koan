@@ -26,7 +26,7 @@ Credentials differ in what they may do. An account's **own password** and its **
 
 Trades the account's password for an API key, so a device sends the password once and keeps a key of its own.
 
-`GET|POST /rest/koanSignIn?name=<device>`, signed with the account's own password (`p=enc:…` works over plain HTTP). Answers `join` with `username` and `apiKey`. The key replaces any of the account's keys with the same `name`, so a device that signs in again holds one key. Any other credential is refused with error 50.
+`GET|POST /rest/koanSignIn?name=<device>&device=<id>`, signed with the account's own password (`p=enc:…` works over plain HTTP). Answers `join` with `username` and `apiKey`. The key replaces any of the account's keys with the same `name`, so a device that signs in again holds one key. `device` is the id it links with: a different device whose key is replaced for having the same name is signed out and [forgotten](#koaninvite). Any other credential is refused with error 50.
 
 An account with two-step sign-in also needs `code`: a code from its authenticator app, or a recovery code. Without one, or with a wrong one, the answer is error 45, koan's own code for "a second factor is needed", whose message says which; the client asks the person for a code and signs in again. A server that predates two-step sign-in ignores `code`. Error 45 answers the account's password on every other request too, since nothing else takes a code.
 
@@ -42,15 +42,17 @@ Invite links: an admin mints a signed token for an account, or any account for i
 | `koanUsers` | admin | | `users`, one `user` per account with `username`, `role` |
 | `koanSetUserRole` | admin | `username`, `role` | empty |
 | `koanDeleteUser` | admin | `username`; not the caller's own | empty; the account's links are disconnected |
-| `koanRevokeKey` | API key | | empty; revokes the key the request is signed with |
+| `koanRevokeKey` | API key | `device`, the id of a device leaving the account | empty; revokes the key the request is signed with |
 
-These are not listed as extensions of their own and are present wherever `koanInvite` is. The admin endpoints, and `koanInvite` for oneself, need the account's own password or API key. `koanRevokeKey` is how an app gives up a key it has replaced, such as the one a join superseded, or was given by an account it is leaving.
+These are not listed as extensions of their own and are present wherever `koanInvite` is. The admin endpoints, and `koanInvite` for oneself, need the account's own password or API key. `koanRevokeKey` is how an app gives up a key it has replaced, such as the one a join superseded, or was given by an account it is leaving. Leaving, it sends `device`.
+
+A device is forgotten when the last API key naming it is revoked, whichever way that happens: here with `device`, `koanRevokeApiKey`, a password change or reset, two-step sign-in turned on, the web UI, the command line, or the account deleted. Its record, push handle, Live Activity, Apple TV pairing and waiting commands go, as a `forget` report has them, and the account's other devices are sent `forgotten` when they next link. `koanRevokeKey` without `device` forgets nothing, since the device has another key that it may not have linked with yet.
 
 ### `koanPasswords`
 
 `POST /rest/koanSetUserPassword` with `password`, and `username` (default: the caller). An admin may set any account's password; anyone else only their own, and must give the current one as `current`. A wrong `current` counts against the account's sign-in limit and answers error 0, not 40, so an app does not read it as its own sign-in failing.
 
-Every session, key, app password and link of the account ends. Changing one's own password answers `join` with a new API key named `name`, since the key the request came with was among those revoked; setting another account's answers empty. Signed with an API key or the account's own password.
+Every session, key, app password and link of the account ends. Changing one's own password answers `join` with a new API key named `name`, since the key the request came with was among those revoked; setting another account's answers empty. The device that key was registered for is the one device not forgotten. Signed with an API key or the account's own password.
 
 ### `koanApiKeys`
 
@@ -60,7 +62,7 @@ The account's own API keys. Signed with an API key or the account's own password
 |----------|------------|--------|
 | `koanApiKeys` | | `apiKeys`, one `apiKey` per key with `id`, `name`, `created`, `lastUsed` (ISO 8601), and `current` for the key signing this request. Never the key itself |
 | `koanCreateApiKey` (**POST**) | `name` | `apiKey` with `id`, `name`, `key`. The key is shown once |
-| `koanRevokeApiKey` (**POST**) | `id` | empty. Refuses the key signing the request: that is signing out |
+| `koanRevokeApiKey` (**POST**) | `id` | empty. Refuses the key signing the request: that is signing out. The key's device is [forgotten](#koaninvite) unless another key names it |
 
 ### `koanAppPasswords`
 
@@ -104,7 +106,7 @@ Sharing a device with other accounts on the server. A device cannot be shared wi
 
 ### `koanDeviceKeys`
 
-Devices proving to each other on the local network that they belong to the same account. A device that links with an API key and `deviceKey` registers its public key, kept on that key's row, so revoking the key drops it. Signing out ends nothing on the server by itself: a kōan app revokes the key it was given by signing in (`koanRevokeKey`) as it signs out or changes account, once and without waiting for the answer, and leaves one a person entered. A key left standing keeps the device the account's own ([Shares](link-protocol.md#shares)). A key binds to the first device it registers. A key that has registered no device yet, as one made by signing in again, takes the device over, and the account's older keys for that device are revoked. Any link opened with a `deviceKey` parameter is sent `deviceKeys`, when it links and whenever the account's keys change, whether or not its key could be kept.
+Devices proving to each other on the local network that they belong to the same account. A device that links with an API key and `deviceKey` registers its public key, kept on that key's row, so revoking the key drops it. Signing out ends nothing on the server by itself: a kōan app revokes the key it was given by signing in (`koanRevokeKey`) as it signs out or changes account, once and without waiting for the answer, and leaves one a person entered. The server then forgets the device. A key left standing keeps the device the account's own ([Shares](link-protocol.md#shares)). A key binds to the first device it registers. A key that has registered no device yet, as one made by signing in again, takes the device over, and the account's older keys for that device are revoked. Any link opened with a `deviceKey` parameter is sent `deviceKeys`, when it links and whenever the account's keys change, whether or not its key could be kept.
 
 A public key belongs to one account. One that another account's API key has registered is refused, and nothing changes: the link stays open, and the device learns of it only by its key being absent from `deviceKeys`. A device whose key is absent makes itself a new keypair and links again, once each time the app runs. This is what lets a device move between accounts while its old API key still stands. It does not do so for a kōan server whose `version` is below 0.90, which can keep no ML-DSA key and offers this extension in the same words. Revoking the key that registered it frees the public key.
 

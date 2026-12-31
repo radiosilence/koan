@@ -109,6 +109,8 @@ mod tests {
         );
         assert!(!r.body.contains(&key));
 
+        queries::api_keys::set_device_key(&db.conn, &key, "dev-phone", "PHONE").unwrap();
+        queries::link::record_device(&db.conn, "dev-phone", "alice", "phone", "ios", 1).unwrap();
         // Another is made in its place, and it revoked before that is copied.
         let id = queries::api_keys::list_api_keys(&db.conn, Some(user.id)).unwrap()[0].id;
         let r = send(&f.app, post_form(&f.state, "/account/keys", "name=tablet")).await;
@@ -135,5 +137,6 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+        assert!(!queries::link::is_own(&db.conn, "alice", "dev-phone").unwrap());
     }
 }

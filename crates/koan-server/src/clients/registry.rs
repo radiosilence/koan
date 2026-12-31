@@ -26,15 +26,13 @@ impl Registry {
             tx,
             wants_devices,
             acks,
-            true,
+            Record::Kept { signed_by: None },
         )
     }
 
-    /// `register` for a link that gave no device id: one never seen again
-    /// under the id it was given, so it is not recorded as a device, and
-    /// nothing is kept for it once it closes.
+    /// `register`, saying what is recorded of the device.
     #[allow(clippy::too_many_arguments)]
-    pub fn register_passing(
+    pub fn link(
         &self,
         username: &str,
         name: &str,
@@ -43,30 +41,7 @@ impl Registry {
         tx: LinkTx,
         wants_devices: bool,
         acks: bool,
-    ) -> (String, Vec<Envelope>) {
-        self.link(
-            username,
-            name,
-            platform,
-            device,
-            tx,
-            wants_devices,
-            acks,
-            false,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn link(
-        &self,
-        username: &str,
-        name: &str,
-        platform: &str,
-        device: &str,
-        tx: LinkTx,
-        wants_devices: bool,
-        acks: bool,
-        remember: bool,
+        record: Record<'_>,
     ) -> (String, Vec<Envelope>) {
         let id = uuid::Uuid::now_v7().to_string();
         if let Some((sent, how)) = WOKEN
@@ -108,10 +83,11 @@ impl Registry {
         // the link's queue. Taken only once the entry is there, which is what
         // `queue_for_absent` relies on for none to be missed.
         let mut waiting = Vec::new();
-        if remember {
+        if let Record::Kept { signed_by } = record {
             let live = self.live();
             let pruned;
-            (waiting, pruned) = outbox::take_and_remember(username, device, name, platform, &live);
+            (waiting, pruned) =
+                outbox::take_and_remember(username, device, name, platform, signed_by, &live);
             // Devices forgotten for age take their addresses and activities
             // with them.
             if pruned {
@@ -374,7 +350,7 @@ impl Registry {
     }
 
     /// `announce` for `username` alone.
-    pub(super) fn announce_to(&self, username: &str) {
+    pub fn announce_to(&self, username: &str) {
         let listening = |e: &Entry| e.info.username == username && e.wants_devices;
         if !self.entries.lock().iter().any(listening) {
             return;
@@ -538,8 +514,8 @@ impl Registry {
     /// Refused where `grantee` has a device under that id already, its own or
     /// one another account shares with it. The id is the client's own choice,
     /// and everything meant for a device is sent to it by its id. A device that
-    /// was once signed in to `grantee` is its own for as long as the API key it
-    /// had there stands, or it is listed there.
+    /// was once signed in to `grantee` is its own until the API key it had there
+    /// is revoked, which forgets it.
     pub fn share(
         &self,
         owner: &str,
@@ -554,8 +530,9 @@ impl Registry {
             return Err(format!(
                 "{grantee} already has a device with this one's id, as it does if this device \
                  was signed in to that account. There, revoke the API key named after this \
-                 device, under Settings → Account or on the server's Account page, and Forget \
-                 the device under Settings → Devices if it is still listed. Then share it again."
+                 device, under Settings → Account or on the server's Account page, then share \
+                 it again. If there is no such key, sign this device in to that account once \
+                 more, and out again."
             ));
         }
         let grant = Grant {
@@ -1324,7 +1301,7 @@ mod tests {
         let (tx, _rx) = super::LinkTx::channel();
         let (mac, _) = reg.register("j", "mac", "macos", "dev-mac", tx, true, false);
         let refused = share("k").unwrap_err();
-        for named in ["API key", "Settings → Account", "Forget"] {
+        for named in ["API key", "Settings → Account", "sign this device in"] {
             assert!(refused.contains(named), "{refused}");
         }
         reg.unregister(&mac);

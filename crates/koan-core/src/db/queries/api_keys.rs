@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 pub use koan_auth::api_keys::{
     ApiKeyRow, authenticate_api_key, create_api_key, id_of, list_api_keys, replace_api_key,
-    revoke_api_key, revoke_api_key_value, revoke_user_api_keys,
+    revoke_api_key_value,
 };
 
 use crate::auth;
@@ -20,6 +20,106 @@ pub struct DeviceKey {
     /// The account it belongs to, for a device shared with `username`;
     /// `None` for its own.
     pub owner: Option<String>,
+}
+
+/// The device `raw_key` is bound to, if it is a live key that has bound one.
+pub fn device_of(conn: &Connection, raw_key: &str) -> rusqlite::Result<Option<String>> {
+    conn.query_row(
+        "SELECT device FROM api_keys WHERE key_hash = ?1",
+        [auth::sha256_hex(raw_key)],
+        |r| r.get(0),
+    )
+    .optional()
+    .map(Option::flatten)
+}
+
+/// The devices the standing API keys of `user_id` name.
+fn keyed_devices(conn: &Connection, user_id: i64) -> rusqlite::Result<Vec<String>> {
+    conn.prepare_cached(
+        "SELECT DISTINCT device FROM api_keys WHERE user_id = ?1 AND device IS NOT NULL",
+    )?
+    .query_map([user_id], |r| r.get(0))?
+    .collect()
+}
+
+/// Run `revoke`, which ends API keys of the account `user_id`, and forget each
+/// device it leaves with none, as one unit. Such a device has left the account:
+/// were it still recorded, it would go on being the account's own
+/// (`link::is_own`) and could not be shared with it. Every way of ending a key
+/// goes through here but the ones that replace it on its device.
+///
+/// `leaving` is a device that says it is leaving, forgotten too whether or not
+/// it ever bound its key. `staying` is one that is given another key, and is
+/// not forgotten though none names it until it links. The account's other
+/// devices are told when they next link, which is at once for those linked to
+/// this process: the account change closes their links.
+///
+/// A device signed in with a password has no key to go, and stays.
+pub fn signing_out<T, E: From<rusqlite::Error>>(
+    conn: &Connection,
+    user_id: i64,
+    leaving: Option<&str>,
+    staying: Option<&str>,
+    revoke: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
+    let mark = auth::account_mark();
+    let done = super::atomically(conn, || {
+        // Read first: deleting the account takes its name.
+        let username: Option<String> = conn
+            .query_row("SELECT username FROM users WHERE id = ?1", [user_id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let mut gone = keyed_devices(conn, user_id)?;
+        let done = revoke()?;
+        let kept = keyed_devices(conn, user_id)?;
+        gone.extend(leaving.map(str::to_owned));
+        gone.sort();
+        gone.dedup();
+        gone.retain(|d| !kept.contains(d) && staying != Some(d));
+        if let Some(username) = username {
+            super::link::forget_signed_out(conn, &username, &gone)?;
+        }
+        Ok::<_, E>(done)
+    })?;
+    // `revoke` announced its change before this committed, and a link closed
+    // by that could have opened again against the account as it was.
+    if auth::account_mark() != mark {
+        auth::account_changed(user_id);
+    }
+    Ok(done)
+}
+
+/// Revoke a key, and forget its device if no other key names it. With
+/// `user_id`, only that user's key can go. Returns whether one did.
+pub fn revoke_api_key(conn: &Connection, id: i64, user_id: Option<i64>) -> rusqlite::Result<bool> {
+    let owner: Option<i64> = conn
+        .query_row(
+            "SELECT user_id FROM api_keys WHERE id = ?1 AND (?2 IS NULL OR user_id = ?2)",
+            params![id, user_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(owner) = owner else {
+        return Ok(false);
+    };
+    signing_out(conn, owner, None, None, || {
+        koan_auth::api_keys::revoke_api_key(conn, id, Some(owner))
+    })
+}
+
+/// Make a key for `user_id` in place of any it has named `name`, for `device`,
+/// which is signing in: see `replace_api_key`. Another device of that name is
+/// signed out by it, and forgotten.
+pub fn replace_api_key_on(
+    conn: &Connection,
+    user_id: i64,
+    name: &str,
+    device: &str,
+) -> rusqlite::Result<(i64, String)> {
+    signing_out(conn, user_id, None, Some(device), || {
+        replace_api_key(conn, user_id, name)
+    })
 }
 
 /// Record that the API key `raw_key` signed in `device`, which proves itself
@@ -135,6 +235,8 @@ pub fn device_keys(conn: &Connection, username: &str) -> rusqlite::Result<Vec<De
 #[cfg(test)]
 mod device_key_tests {
     use super::*;
+    use crate::db::queries::link;
+    use crate::remote::link::LinkCommand;
 
     fn db() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
@@ -175,6 +277,160 @@ mod device_key_tests {
         revoke_api_key(&conn, mac_id, None).unwrap();
         let keys = device_keys(&conn, "jo").unwrap();
         assert_eq!(keys.len(), 1, "the Mac's key went with its API key");
+    }
+
+    /// `jo`'s phone, Mac and TV, each with a key, a push handle and a pairing,
+    /// and something waiting for it. Their key ids and keys.
+    fn signed_in(conn: &Connection) -> [(i64, String); 3] {
+        let jo = user(conn, "jo");
+        ["phone", "mac", "tv"].map(|name| {
+            let device = format!("dev-{name}");
+            let made = create_api_key(conn, jo, name).unwrap();
+            assert!(set_device_key(conn, &made.1, &device, name).unwrap());
+            link::record_device(conn, &device, "jo", name, "ios", 1).unwrap();
+            link::save_push(conn, "jo", &device, name, 1).unwrap();
+            conn.execute(
+                "INSERT INTO link_outbox (device, username, command, created_at)
+                 VALUES (?1, 'jo', '{}', 1)",
+                [&device],
+            )
+            .unwrap();
+            made
+        })
+    }
+
+    /// The devices recorded as `jo`'s, having checked that nothing is left of
+    /// any other.
+    fn recorded(conn: &Connection) -> Vec<String> {
+        let of = |table: &str| -> Vec<String> {
+            conn.prepare(&format!(
+                "SELECT DISTINCT device FROM {table} WHERE username = 'jo' ORDER BY device"
+            ))
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+        };
+        let devices = of("link_devices");
+        assert_eq!(of("link_handles"), devices);
+        assert_eq!(of("link_outbox"), devices);
+        devices
+    }
+
+    /// What `device` is told when it next links, but for what waited before.
+    fn told(conn: &Connection, device: &str) -> Vec<LinkCommand> {
+        let waiting = link::take_waiting(conn, device, "jo").unwrap();
+        waiting.into_iter().map(|e| e.command).collect()
+    }
+
+    #[test]
+    fn a_device_is_forgotten_with_its_last_key() {
+        let conn = db();
+        let [(phone, _), (_, mac), _] = signed_in(&conn);
+        let jo = user(&conn, "jo");
+        assert!(!revoke_api_key(&conn, phone, Some(user(&conn, "kim"))).unwrap());
+        assert_eq!(recorded(&conn).len(), 3);
+
+        assert!(revoke_api_key(&conn, phone, Some(jo)).unwrap());
+        assert_eq!(recorded(&conn), ["dev-mac", "dev-tv"]);
+        assert!(!link::is_own(&conn, "jo", "dev-phone").unwrap());
+        let gone = |device: &str| LinkCommand::Forgotten {
+            device: device.into(),
+        };
+        assert_eq!(told(&conn, "dev-tv"), [gone("dev-phone")]);
+
+        // Another key names the Mac, as one from an older server can.
+        conn.execute(
+            "UPDATE api_keys SET device = 'dev-mac' WHERE name = 'tv'",
+            [],
+        )
+        .unwrap();
+        let revoke = |leaving, key: &str| {
+            signing_out(&conn, jo, leaving, None, || {
+                revoke_api_key_value(&conn, key)
+            })
+        };
+        assert!(revoke(None, &mac).unwrap());
+        assert!(link::is_own(&conn, "jo", "dev-mac").unwrap());
+        assert_eq!(told(&conn, "dev-mac").len(), 1, "the phone's going alone");
+
+        // One that says it is leaving, under a key it never bound.
+        let unbound = create_api_key(&conn, jo, "tablet").unwrap().1;
+        link::record_device(&conn, "dev-tablet", "jo", "tablet", "ios", 1).unwrap();
+        assert!(revoke(Some("dev-tablet"), &unbound).unwrap());
+        assert!(!link::is_own(&conn, "jo", "dev-tablet").unwrap());
+        assert_eq!(told(&conn, "dev-mac"), [gone("dev-tablet")]);
+    }
+
+    /// A key replaced on its device leaves everything of it; another device's,
+    /// replaced for having the same name, does not.
+    #[test]
+    fn a_device_given_another_key_is_not_forgotten() {
+        let conn = db();
+        signed_in(&conn);
+        let jo = user(&conn, "jo");
+        let (_, again) = replace_api_key_on(&conn, jo, "phone", "dev-phone").unwrap();
+        assert_eq!(recorded(&conn).len(), 3);
+        assert!(set_device_key(&conn, &again, "dev-phone", "NEW").unwrap());
+        assert_eq!(recorded(&conn).len(), 3);
+
+        crate::invite::set_password_from(&conn, "jo", Some("battery staple"), Some("dev-mac"))
+            .unwrap();
+        assert_eq!(recorded(&conn), ["dev-mac"]);
+
+        signed_in(&conn);
+        replace_api_key_on(&conn, jo, "phone", "dev-other").unwrap();
+        assert_eq!(recorded(&conn), ["dev-mac", "dev-tv"]);
+    }
+
+    /// Every other way an account loses its keys.
+    #[test]
+    fn a_password_reset_or_a_deletion_forgets_the_devices() {
+        use crate::db::queries::auth as users;
+        let conn = db();
+        let jo = user(&conn, "jo");
+        let ways: [(&str, &dyn Fn()); 4] = [
+            ("reset", &|| {
+                crate::invite::set_password(&conn, "jo", None).unwrap();
+            }),
+            ("reset by the CLI", &|| {
+                assert!(users::update_password(&conn, "jo", "battery staple").unwrap());
+            }),
+            ("refused", &|| {
+                assert!(crate::invite::set_password(&conn, "jo", Some("x")).is_err());
+            }),
+            ("deleted", &|| {
+                assert!(users::delete_user(&conn, jo).unwrap());
+            }),
+        ];
+        for (way, run) in ways {
+            if way != "deleted" {
+                signed_in(&conn);
+            }
+            assert_eq!(recorded(&conn).len(), 3, "{way}");
+            run();
+            let left = if way == "refused" { 3 } else { 0 };
+            assert_eq!(recorded(&conn).len(), left, "{way}");
+        }
+    }
+
+    /// A link checked its key just before the key was revoked, and is
+    /// recorded just after.
+    #[test]
+    fn a_link_under_a_revoked_key_is_not_recorded() {
+        let conn = db();
+        let [(phone, key), ..] = signed_in(&conn);
+        let link = |key: &str| {
+            link::record_device_signed(&conn, "dev-phone", "jo", "phone", "ios", Some(key), 2)
+                .unwrap();
+            link::is_own(&conn, "jo", "dev-phone").unwrap()
+        };
+        assert!(link(&key));
+        revoke_api_key(&conn, phone, None).unwrap();
+        assert!(!link(&key));
+        let again = create_api_key(&conn, user(&conn, "jo"), "phone").unwrap().1;
+        assert!(link(&again));
     }
 
     /// The phone's key, stolen, cannot take the Mac's place: a key row
@@ -320,14 +576,17 @@ mod device_key_tests {
         assert_eq!(listed(), [("KIM".into(), Some("kim".into()))]);
 
         let jo = user(&conn, "jo");
-        let (id, own) = create_api_key(&conn, jo, "mac").unwrap();
+        let (_, own) = create_api_key(&conn, jo, "mac").unwrap();
         set_device_key(&conn, &own, "dev-mac", "MAC").unwrap();
         assert_eq!(listed(), [("MAC".into(), None)]);
 
         crate::db::queries::link::record_device(&conn, "dev-mac", "jo", "Mac", "macos", 1).unwrap();
-        revoke_api_key(&conn, id, None).unwrap();
+        // Its key replaced by one it has yet to link with.
+        revoke_api_key_value(&conn, &own).unwrap();
         assert_eq!(listed(), []);
-        crate::db::queries::link::forget_device(&conn, "dev-mac", "jo").unwrap();
+        let (id, own) = create_api_key(&conn, jo, "mac").unwrap();
+        set_device_key(&conn, &own, "dev-mac", "MAC").unwrap();
+        revoke_api_key(&conn, id, None).unwrap();
         assert_eq!(listed(), [("KIM".into(), Some("kim".into()))]);
     }
 

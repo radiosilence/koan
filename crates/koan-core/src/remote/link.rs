@@ -1323,6 +1323,17 @@ pub fn report(report: LinkReport) -> bool {
     true
 }
 
+/// What `f` reports, with a link up for it to go to.
+#[cfg(test)]
+pub(super) fn reported(f: impl FnOnce()) -> Vec<LinkReport> {
+    *LINK.lock() = Some(Up {
+        waker: Waker::new().unwrap(),
+        outbox: Vec::new(),
+    });
+    f();
+    LINK.lock().take().map(|up| up.outbox).unwrap_or_default()
+}
+
 type Socket = tungstenite::WebSocket<MaybeTlsStream<TcpStream>>;
 
 fn connect(
