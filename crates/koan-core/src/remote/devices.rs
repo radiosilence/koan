@@ -509,8 +509,7 @@ fn restore() {
         // Not linked until the server says so, and doing nothing anyone
         // knows of: what it was playing then is not what it is playing now.
         s.account_library = saved.account_library;
-        s.account = saved
-            .account
+        s.account = own_first(saved.account)
             .into_iter()
             .map(|d| {
                 (
@@ -602,9 +601,23 @@ pub fn name_of(id: &str) -> Option<String> {
     })
 }
 
+/// `devices` without any that another account shares under the id of one of
+/// the account's own. A device id is the client's own choice, and everything
+/// here goes by it: the account's own device is the one it means.
+fn own_first(mut devices: Vec<LinkDevice>) -> Vec<LinkDevice> {
+    let own: std::collections::HashSet<String> = devices
+        .iter()
+        .filter(|d| d.owner.is_none())
+        .map(|d| d.id.clone())
+        .collect();
+    devices.retain(|d| d.owner.is_none() || !own.contains(&d.id));
+    devices
+}
+
 /// The account's devices, as the server whose fingerprint is `library` lists
 /// them.
 pub fn set_account(devices: Vec<LinkDevice>, library: Option<String>) {
+    let devices = own_first(devices);
     let now = Instant::now();
     let unix = chrono::Utc::now().timestamp();
     let newly_paired = changed(|s| {
@@ -2602,7 +2615,8 @@ fn server_first(
 }
 
 /// Whether `id` is listed by the server as one of the account's devices
-/// (`Some(None)`) or one shared with it (`Some(Some(owner))`).
+/// (`Some(None)`) or one shared with it (`Some(Some(owner))`). Never both: see
+/// `own_first`.
 pub fn listed_owner(id: &str) -> Option<Option<String>> {
     with(|s| {
         s.account
@@ -2838,7 +2852,6 @@ pub(crate) mod tests {
             platform: "ios".into(),
             library: None,
             acks: false,
-            nonce: None,
         }
     }
 
@@ -3691,6 +3704,38 @@ pub(crate) mod tests {
         with(|s| *s = Store::default());
     }
 
+    /// kim shares a device under the id of this account's own Mac, as a server
+    /// that has not been updated lists them, in either order.
+    #[test]
+    fn a_shared_device_gives_way_to_an_own_one_of_the_same_id() {
+        let _held = STORE_LOCK.lock();
+        crate::config::isolate_config_for_tests();
+        with(|s| *s = Store::default());
+        set_linked(true);
+        let theirs = LinkDevice {
+            name: "kim's".into(),
+            owner: Some("kim".into()),
+            ..device("mac", true)
+        };
+        let other = LinkDevice {
+            owner: Some("kim".into()),
+            ..device("their-phone", false)
+        };
+        for own_last in [true, false] {
+            let mut devices = vec![device("mac", false), other.clone(), theirs.clone()];
+            if own_last {
+                devices.reverse();
+            }
+            set_account(devices, None);
+            assert_eq!(listed_owner("mac"), Some(None));
+            assert_eq!(listed_owner("their-phone"), Some(Some("kim".into())));
+            let macs: Vec<_> = list().into_iter().filter(|d| d.id == "mac").collect();
+            assert_eq!(macs.len(), 1);
+            assert!(macs[0].account && macs[0].name != "kim's");
+        }
+        with(|s| *s = Store::default());
+    }
+
     /// Another account's device that stops being shared is gone at once.
     #[test]
     fn a_device_no_longer_shared_is_dropped_at_once() {
@@ -3830,7 +3875,6 @@ pub(crate) mod tests {
                 platform: "macos".into(),
                 library: Some("here".into()),
                 acks: false,
-                nonce: None,
             },
             "mac.local:5626",
         );
@@ -3841,7 +3885,6 @@ pub(crate) mod tests {
                 platform: "macos".into(),
                 library: Some("elsewhere".into()),
                 acks: false,
-                nonce: None,
             },
             "10.0.0.9:5626",
         );
@@ -3948,7 +3991,6 @@ pub(crate) mod tests {
             platform: "tvos".into(),
             library: library.map(Into::into),
             acks: false,
-            nonce: None,
         };
         nearby_hello(on("tv", Some("elsewhere")), "10.0.0.7:5626");
         nearby_hello(on("phone", Some("here")), "10.0.0.8:5626");

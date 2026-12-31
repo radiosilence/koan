@@ -138,10 +138,9 @@ pub fn expect(id: u64, device: &str) -> crossbeam_channel::Receiver<AckOutcome> 
 }
 
 /// `from` answered `id`, by whatever way. Only the device the command was
-/// sent to can answer it: nearby connections are not encrypted, so an id is
-/// seen by anyone on the network, and any device this one has dialled could
-/// otherwise report a command done that never arrived, or refused one that
-/// did.
+/// sent to can answer it: any other this one has dialled could otherwise
+/// report a command done that never arrived, or refused one that did. A plain
+/// nearby connection, as to an older app, shows its ids to the whole network.
 pub fn resolve(id: u64, from: &str, outcome: AckOutcome) {
     let mut waiting = WAITING.lock();
     match waiting.get(&id) {
@@ -172,6 +171,21 @@ enum Taken {
 }
 
 static TAKEN: LazyLock<Mutex<HashMap<u64, (Instant, Taken)>>> = LazyLock::new(Default::default);
+
+/// How many ids may be remembered before a stranger's are turned away. Those of
+/// the person's own devices are still taken, and none is forgotten early for
+/// it: a command of theirs arriving again would be acted on twice.
+const CROWDED: usize = 8192;
+
+/// Whether so many ids are remembered that a stranger's is not to be.
+pub fn crowded() -> bool {
+    let mut taken = TAKEN.lock();
+    if taken.len() < CROWDED {
+        return false;
+    }
+    taken.retain(|_, (at, _)| at.elapsed() < REMEMBERED);
+    taken.len() >= CROWDED
+}
 
 /// A command taken under an id: finish it with its outcome, which answers the
 /// sender and any repeat that arrived meanwhile. Dropped unfinished, it
@@ -270,8 +284,23 @@ pub fn take(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// Have as many ids remembered as make a crowd, and which they are.
+    pub(crate) fn crowd() -> Vec<u64> {
+        let ids: Vec<u64> = (0..CROWDED).map(|_| next_id()).collect();
+        let answered = || (Instant::now(), Taken::Answered(AckOutcome::Done));
+        TAKEN.lock().extend(ids.iter().map(|id| (*id, answered())));
+        ids
+    }
+
+    pub(crate) fn disperse(ids: &[u64]) {
+        let mut taken = TAKEN.lock();
+        for id in ids {
+            taken.remove(id);
+        }
+    }
 
     #[test]
     fn an_envelope_is_the_command_with_an_id_beside_it() {

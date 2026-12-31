@@ -202,9 +202,9 @@ pub struct Registry {
     /// Which devices have another's playing bars on screen. Held in memory
     /// only, and forgotten with the watcher's link.
     level_watches: Mutex<Vec<LevelWatch>>,
-    /// Where each device last linked from, by device id: its account and
-    /// address. Kept in `link_devices` too, so a restart keeps it.
-    addresses: Mutex<std::collections::HashMap<String, (String, std::net::IpAddr)>>,
+    /// Where each device last linked from, by `(device, username)`. Kept in
+    /// `link_devices` too, so a restart keeps it.
+    addresses: Mutex<std::collections::HashMap<(String, String), std::net::IpAddr>>,
     /// Answers awaited, by the account and device asked and the command's
     /// id. A device id is the client's own choice, so another account's
     /// device can claim one of this account's: only a link of the account the

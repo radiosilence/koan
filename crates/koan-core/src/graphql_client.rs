@@ -353,14 +353,14 @@ impl GraphQLClient {
             .session
             .as_ref()
             .and_then(|s| s.tokens.lock().access.clone());
-        let socket = match (handshake(&url, access.as_deref()), &self.session) {
+        let mut socket = match (handshake(&url, access.as_deref()), &self.session) {
             (Err(GraphQLError::Unauthorized(_)), Some(session)) => {
                 let fresh = self.refresh(session, access.as_deref())?;
                 handshake(&url, Some(&fresh))?
             }
             (other, _) => other?,
         };
-        let fd = crate::remote::wire::prepare(socket.get_ref()).map_err(GraphQLError::Http)?;
+        let fd = crate::remote::wire::prepare(socket.get_mut()).map_err(GraphQLError::Http)?;
         Ok((socket, fd))
     }
 

@@ -1,0 +1,1 @@
+- **Another account can no longer stand in for one of your devices on a server.** An app chooses its own device id, so another account could use your device's, share its own under it, and be sent what you meant for yours. Your own device now always comes first, connected or not, and sharing a device with an account that has one of the same id is refused.

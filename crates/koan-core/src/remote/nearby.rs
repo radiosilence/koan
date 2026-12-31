@@ -10,17 +10,23 @@
 //! that touch the library (`LinkCommand::allowed_nearby`), since anyone on the
 //! network can connect.
 //!
-//! A peer that proves it is one of this account's devices, or one shared with
-//! it, is trusted as that rather than by the connection it came over: the
-//! listener's `Hello` carries a nonce, and the two ends sign each other's
-//! (`remote::proof`). After that every command is signed, and every report
-//! back when both ends know to. A peer that proves nothing is a stranger or,
-//! under Full control, a nearby device, as before.
+//! The connection is TLS, and each end proves in the handshake that it holds
+//! the key it shows (`remote::nearby_tls`). Each then says which device it is,
+//! in the first thing it sends inside: the listener by its `Hello`, the
+//! dialler by its answer to that (`DiallerFrame`). Only an id and a key listed
+//! together make a peer one of this account's devices, or one shared with it
+//! (`proof::listed`). Any other, and an older app's, which speaks a plain
+//! WebSocket, is a stranger, and gets what `devices.nearby_control` gives one.
+//!
+//! What a peer is, is settled before anything is done for it: no command is
+//! run or sent, and the listener's state is held back, until then. It is asked
+//! again at each command and report, so a key revoked, or a list of keys grown
+//! too old, ends what a connection already open may do.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::os::fd::AsRawFd;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
@@ -30,61 +36,32 @@ use crate::config::{Config, DEVICES_PORT};
 use crate::remote::acks::{AckOutcome, Envelope};
 use crate::remote::devices;
 use crate::remote::link::{CommandSource, LinkCommand, LinkHello, LinkReport, LinkState, Local};
-use crate::remote::proof::{self, Peer, Proven};
+use crate::remote::nearby_tls::{self, Identity, MAX_MESSAGE, Opened, STRANGER_MESSAGE, Unreached};
+use crate::remote::proof::{self, Peer};
 use crate::remote::wire::{self, Waker};
 
 pub const SERVICE: &str = "_koan._tcp";
 
-/// The proof's frames, beside the link's messages on a nearby connection.
-/// Tagged apart from every `LinkCommand` and `LinkReport`, and sent only to a
-/// peer whose part in the handshake shows it knows them: the listener's
-/// `Hello` nonce, the dialler's `NearbyAuth`.
+/// What a dialler sends beside the link's messages, over TLS alone: a tag no
+/// `LinkCommand` has.
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub(crate) enum ProofFrame {
-    /// The dialler: who it is, its nonce, and its signature over both nonces.
-    #[serde(rename = "nearbyAuth")]
-    Auth {
-        id: String,
-        nonce: String,
-        sig: String,
-    },
-    /// The listener's answer: whether it took the dialler for the account's
-    /// or a shared device, and its own signature, when it has a key.
-    #[serde(rename = "nearbyProof")]
-    Proof {
-        verified: bool,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        sig: Option<String>,
-    },
-    /// A command from a proven dialler, as JSON, signed for this session.
-    #[serde(rename = "nearbySigned")]
-    Signed {
-        seq: u64,
-        sig: String,
-        command: String,
-    },
-    /// A report from a listener that signs them, as JSON, signed for this
-    /// session.
-    #[serde(rename = "nearbySignedReport")]
-    SignedReport {
-        seq: u64,
-        sig: String,
-        report: String,
-    },
-}
-
-fn frame(f: &ProofFrame) -> Option<String> {
-    serde_json::to_string(f).ok()
+#[serde(tag = "type")]
+pub(crate) enum DiallerFrame {
+    /// Which device it is, once it has the listener's `Hello`, and before any
+    /// command. Only the first message can say so.
+    #[serde(rename = "nearbyHello")]
+    Hello { id: String },
 }
 
 /// A connection this app made to another, once it has said who it is.
 struct Conn {
     outbox: Vec<Envelope>,
     waker: Arc<Waker>,
+    /// The key the listener proved it holds, over TLS.
+    key: Option<String>,
     /// Who the listener proved to be, if it proved anything.
-    proven: Option<proof::Peer>,
+    proven: Option<Peer>,
     /// Where it was reached.
     addr: String,
     /// When it said who it is, in Unix seconds.
@@ -101,7 +78,7 @@ pub struct Session {
     pub key: Option<u64>,
     /// The other device dialled this one, and can control it.
     pub inbound: bool,
-    /// Its device id: as its proof or its `Hello` gave it. `None` from a
+    /// Its device id, as it gave it. `None` from a
     /// dialler that has not said.
     pub id: Option<String>,
     /// Its address: the one it connected from, or the one dialled.
@@ -243,6 +220,23 @@ fn release_where(matches: impl Fn(&Held) -> bool) {
     devices::touch();
 }
 
+/// Have every open connection look again at what its peer is: this device's
+/// keys have changed, or the list it checks others against.
+pub(crate) fn recheck() {
+    for i in INBOUND.lock().iter() {
+        i.waker.wake();
+    }
+    for conn in CONNS.lock().iter().flat_map(HashMap::values) {
+        conn.waker.wake();
+    }
+}
+
+/// Whether `mine`, the key this device presented when a connection opened, is
+/// still what it presents: not once it has signed in, out, or in again.
+fn still_mine(mine: &str) -> bool {
+    proof::identity().is_some_and(|now| now.public == mine)
+}
+
 /// Whether connections from `ip` are refused.
 fn refused(ip: &std::net::IpAddr) -> bool {
     let ip = ip.to_canonical().to_string();
@@ -254,7 +248,7 @@ struct Listed(u64);
 
 impl Listed {
     fn new(addr: &std::net::SocketAddr, waker: &Arc<Waker>) -> (Self, Arc<AtomicBool>) {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        static NEXT: AtomicU64 = AtomicU64::new(1);
         let key = NEXT.fetch_add(1, Ordering::Relaxed);
         let ended = Arc::new(AtomicBool::new(false));
         INBOUND.lock().push(Inbound {
@@ -800,24 +794,31 @@ pub fn send_acked(id: &str, cmd: LinkCommand, ack: u64) -> bool {
 
 fn send_envelope(id: &str, envelope: Envelope) -> bool {
     release(id);
-    // Asked before the connections are held: the device store is not to be
-    // locked under them.
-    queue(id, devices::listed_owner(id), envelope)
-}
-
-/// `send_envelope`, for a device the server lists as `listed`.
-fn queue(id: &str, listed: Option<Option<String>>, envelope: Envelope) -> bool {
-    let mut conns = CONNS.lock();
-    let Some(conn) = conns.as_mut().and_then(|c| c.get_mut(id)) else {
+    // Looked up apart: the device store is not to be locked under the
+    // connections.
+    let Some(key) = CONNS
+        .lock()
+        .as_ref()
+        .and_then(|c| c.get(id))
+        .map(|c| c.key.clone())
+    else {
         return false;
     };
     // Anyone on the network can say it is the account's phone. What is meant
     // for one of the account's devices, or one shared with it, goes only to a
-    // listener that proved it is that device; otherwise by the link.
-    if !proven_as_listed(listed, conn.proven.as_ref()) {
+    // listener proven to be that device; otherwise by the link.
+    if !stands_for(id, key.as_deref()) {
         log::info!("nearby: {id} has not proved it is that device; not sent here");
         return false;
     }
+    let mut conns = CONNS.lock();
+    let Some(conn) = conns
+        .as_mut()
+        .and_then(|c| c.get_mut(id))
+        .filter(|c| c.key == key)
+    else {
+        return false;
+    };
     conn.outbox.push(envelope);
     conn.waker.wake();
     true
@@ -936,26 +937,31 @@ impl Stop {
 
 /// The listener is open to the whole network, so what any device on it can
 /// make this one hold is bounded: a thread per connection, up to
-/// `MAX_CONNECTIONS`, at most `MAX_PER_HOST` of them from one address, and at
-/// most `MAX_STRANGERS` that stay once they have proved nothing. The rest are
-/// only ever held for a handshake and the proof that follows, each under its
-/// own deadline, so a device that can prove itself finds room unless many
-/// hosts are churning connections at once.
+/// `MAX_CONNECTIONS`, at most `MAX_PER_HOST` of them from one address. At most
+/// `MAX_STRANGERS` have finished their handshakes and are nobody's this device
+/// knows, and `MAX_UNFINISHED` have yet to finish them, which leaves the rest
+/// for the devices it does know. Many addresses, which IPv6 gives one machine,
+/// can still fill both, and connecting without pause can push a device's own
+/// handshake out before it is done.
+///
+/// A stranger's messages stop at `nearby_tls::STRANGER_MESSAGE`. One being read
+/// and what waits to be sent come to some 3 MB, and so 50 MB for all of them.
+/// Parsing one takes up to ninety times its length, 22 MB, for one stranger at
+/// a time (`parse`). A device that has proved it is the account's or shared
+/// with it is trusted with more: at `nearby_tls::MAX_MESSAGE`, 32 MB, and up to
+/// 650 MB while a message made to cost the most is parsed.
 const MAX_CONNECTIONS: usize = 32;
 const MAX_STRANGERS: usize = 16;
+const MAX_UNFINISHED: usize = 8;
 const MAX_PER_HOST: usize = 4;
 
-/// How long a connection has to complete the WebSocket handshake.
+/// How long a connection has to complete its handshakes, TLS and WebSocket
+/// together.
 const HANDSHAKE: Duration = Duration::from_secs(10);
 
-/// How long a connection has to prove itself before it counts as a stranger.
-const PROVE_WINDOW: Duration = Duration::from_secs(10);
-
-/// The largest message either end of a nearby connection may send. The
-/// largest real one is a command naming every track it plays, signed: about
-/// 42 bytes a track, so this is room for some 200,000. A state carries only
-/// the part of a long queue around the current track.
-const MAX_MESSAGE: usize = 8 * 1024 * 1024;
+/// How long a dialler with a listed key has to say which device it is before
+/// it counts as a stranger.
+const SAY_WINDOW: Duration = Duration::from_secs(10);
 
 static CONNECTIONS: AtomicUsize = AtomicUsize::new(0);
 static STRANGERS: AtomicUsize = AtomicUsize::new(0);
@@ -1013,49 +1019,35 @@ impl Drop for HostSlot {
     }
 }
 
-/// Both ends' WebSocket limits. The write buffer holds one message beyond
-/// the usual buffer: a peer that stops reading is hung up on, not queued for.
-fn socket_config() -> tungstenite::protocol::WebSocketConfig {
-    let config = tungstenite::protocol::WebSocketConfig::default()
-        .max_message_size(Some(MAX_MESSAGE))
-        .max_frame_size(Some(MAX_MESSAGE));
-    let cap = config.write_buffer_size + MAX_MESSAGE;
-    config.max_write_buffer_size(cap)
+/// The connections still in their handshakes, oldest first.
+static UNFINISHED: Mutex<VecDeque<(u64, TcpStream)>> = Mutex::new(VecDeque::new());
+
+/// A connection's place among `UNFINISHED`, given up when dropped.
+struct Unfinished(u64);
+
+impl Unfinished {
+    /// Begin a handshake over `stream`. Past `MAX_UNFINISHED`, the one that has
+    /// been at it longest is hung up on: to refuse the new one instead would
+    /// let a few connections that say nothing keep every device out.
+    fn begin(stream: &TcpStream) -> std::io::Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let stream = stream.try_clone()?;
+        let key = NEXT.fetch_add(1, Ordering::Relaxed);
+        let mut all = UNFINISHED.lock();
+        all.push_back((key, stream));
+        if all.len() > MAX_UNFINISHED
+            && let Some((_, oldest)) = all.pop_front()
+        {
+            log::info!("nearby: {MAX_UNFINISHED} handshakes unfinished; hung up on the oldest");
+            let _ = oldest.shutdown(std::net::Shutdown::Both);
+        }
+        Ok(Self(key))
+    }
 }
 
-/// Complete the server side of the WebSocket handshake within `deadline`,
-/// however slowly the request arrives. Leaves the socket non-blocking.
-fn handshake(
-    stream: TcpStream,
-    deadline: Duration,
-) -> Result<tungstenite::WebSocket<TcpStream>, String> {
-    use tungstenite::HandshakeError;
-    let started = Instant::now();
-    stream.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let fd = stream.as_raw_fd();
-    let mut attempt = tungstenite::accept_with_config(stream, Some(socket_config()));
-    loop {
-        match attempt {
-            Ok(socket) => return Ok(socket),
-            Err(HandshakeError::Failure(e)) => return Err(e.to_string()),
-            Err(HandshakeError::Interrupted(mid)) => {
-                let left = deadline
-                    .checked_sub(started.elapsed())
-                    .filter(|left| !left.is_zero())
-                    .ok_or("no handshake in time")?;
-                // Only reads wait on the peer; the response is a few hundred
-                // bytes, so a write that would block is retried soon after.
-                let mut fds = [libc::pollfd {
-                    fd,
-                    events: libc::POLLIN,
-                    revents: 0,
-                }];
-                let ms = left.as_millis().min(100) as i32;
-                // SAFETY: a live array of the length given.
-                unsafe { libc::poll(fds.as_mut_ptr(), 1, ms) };
-                attempt = mid.handshake();
-            }
-        }
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        UNFINISHED.lock().retain(|(key, _)| *key != self.0);
     }
 }
 
@@ -1066,33 +1058,40 @@ fn serve(
     local: &Local,
     stop: &Arc<Stop>,
 ) -> Result<(), String> {
-    let mut socket = handshake(stream, HANDSHAKE)?;
-    let fd = socket.get_ref().as_raw_fd();
-    let _ = socket.get_ref().set_nodelay(true);
+    let me = proof::identity();
+    let unfinished = Unfinished::begin(&stream).map_err(|e| e.to_string())?;
+    let Opened {
+        mut socket,
+        fd,
+        key,
+    } = nearby_tls::accept(stream, me.as_deref(), HANDSHAKE)?;
+    drop(unfinished);
     let waker = Waker::new().map_err(|e| e.to_string())?;
     wire::wake_on_engine_change(&waker);
     stop.also_wake(&waker);
-    let mut session = Serving {
-        listed: Some(Listed::new(&addr, &waker)),
-        local,
-        stop,
-        greeted: false,
-        sent: Default::default(),
-        budget: Budget::tracks(),
-        flood: Budget::commands(),
-        waker: waker.clone(),
-        levels: None,
-        answers: Default::default(),
-        nonce: proof::nonce(),
-        answered: false,
-        proven: None,
-        reports: None,
-        pending: Vec::new(),
-        since: Instant::now(),
-        stranger: None,
-        crowded: false,
-    };
+    let listed = Listed::new(&addr, &waker);
+    let mine = me.map(|me| me.public.clone()).unwrap_or_default();
+    let mut session = Serving::new(local, stop, waker.clone(), key, mine);
+    session.listed = Some(listed);
     wire::drive(&mut socket, fd, &waker, &mut session)
+}
+
+/// Read what a peer sent, by `read`. A few bytes of JSON can take hundreds once
+/// parsed, so only one peer that is not `known` has that done at a time.
+fn parse<T>(known: bool, read: impl FnOnce() -> T) -> T {
+    static STRANGER: Mutex<()> = Mutex::new(());
+    let _turn = (!known).then(|| STRANGER.lock());
+    read()
+}
+
+/// What a dialler is.
+#[derive(Debug, Clone, PartialEq)]
+enum Class {
+    /// It proved it holds a key on the list, and has not said which device it
+    /// is.
+    Unsaid,
+    Stranger,
+    Proven(Peer),
 }
 
 struct Serving<'a> {
@@ -1110,122 +1109,117 @@ struct Serving<'a> {
     /// Answers to commands sent with an id, waiting to go back down this
     /// connection; filled from whichever thread finishes each.
     answers: Arc<Mutex<Vec<LinkReport>>>,
-    /// What the dialler is asked to sign over: `None` asks for no proof, as
-    /// when the system has no random bytes to give.
-    nonce: Option<String>,
-    /// Its `NearbyAuth` has been answered; a second is ignored.
-    answered: bool,
-    /// The dialler, once proven, and the session its commands are signed for.
-    proven: Option<(Proven, proof::Session)>,
-    /// The session this end's reports are signed for, once the handshake
-    /// says both ends sign them.
-    reports: Option<proof::Session>,
-    /// Proof frames to send.
-    pending: Vec<String>,
+    /// The key the dialler proved it holds, over TLS.
+    key: Option<String>,
+    /// The key this device proved it holds, on the same connection.
+    mine: String,
+    /// The device the dialler says it is.
+    id: Option<String>,
+    class: Class,
+    /// It has sent something: whatever it is by now, it stays.
+    spoke: bool,
     /// This connection as Settings lists it, and the flag that ends it.
     listed: Option<(Listed, Arc<AtomicBool>)>,
     /// When the handshake finished.
     since: Instant,
-    /// Its place among `MAX_STRANGERS`, once it has proved nothing.
+    /// A stranger's place among `MAX_STRANGERS`.
     stranger: Option<Slot>,
-    /// It proved nothing and there was no room for another stranger.
+    /// A stranger, with no room for another.
     crowded: bool,
 }
 
-impl Serving<'_> {
-    /// Count the dialler among the strangers once it has proved nothing, by
-    /// answer or by silence, and hang up when they are full.
-    fn place(&mut self) {
-        if self.proven.is_some() || self.stranger.is_some() || self.crowded {
-            return;
+impl<'a> Serving<'a> {
+    fn new(
+        local: &'a Local,
+        stop: &'a Arc<Stop>,
+        waker: Arc<Waker>,
+        key: Option<String>,
+        mine: String,
+    ) -> Self {
+        // With no key, or one nobody listed holds, nothing it says will make
+        // it more than a stranger.
+        let class = match &key {
+            Some(key) if proof::lists_key(key) => Class::Unsaid,
+            _ => Class::Stranger,
+        };
+        Self {
+            local,
+            stop,
+            greeted: false,
+            sent: Default::default(),
+            budget: Budget::tracks(),
+            flood: Budget::commands(),
+            waker,
+            levels: None,
+            answers: Default::default(),
+            key,
+            mine,
+            id: None,
+            class,
+            spoke: false,
+            listed: None,
+            since: Instant::now(),
+            stranger: None,
+            crowded: false,
         }
-        if !self.answered && self.since.elapsed() < PROVE_WINDOW {
+    }
+
+    /// Count the dialler among the strangers once it is one, by what it said
+    /// or by its silence, and hang up when they are full.
+    fn place(&mut self) {
+        if self.class == Class::Unsaid && self.since.elapsed() >= SAY_WINDOW {
+            self.class = Class::Stranger;
+        }
+        if self.class != Class::Stranger || self.stranger.is_some() || self.crowded {
             return;
         }
         match Slot::take(&STRANGERS, MAX_STRANGERS) {
             Some(slot) => self.stranger = Some(slot),
             None => {
-                log::warn!("nearby: {MAX_STRANGERS} unproven devices connected already; hung up");
+                log::warn!("nearby: {MAX_STRANGERS} strangers connected already; hung up");
                 self.crowded = true;
             }
         }
     }
 
-    fn proof(&mut self, frame_in: ProofFrame) {
-        match frame_in {
-            ProofFrame::Auth { id, nonce, sig } => {
-                if std::mem::replace(&mut self.answered, true) {
-                    return;
-                }
-                let Some(listen_nonce) = self.nonce.clone() else {
-                    return;
-                };
-                let me = &self.local.identity.device_id;
-                let proven = proof::verify_dial(me, &id, &listen_nonce, &nonce, &sig);
-                let verified = proven.is_some();
-                match &proven {
-                    Some(p) => log::info!("nearby: {id} proved itself: {:?}", p.peer),
-                    None => log::info!("nearby: {id} proved nothing; trusted as the network is"),
-                }
-                if let Some((listed, ended)) = &self.listed {
-                    listed.said(&id, proven.as_ref().map(|p| p.peer.clone()));
-                    if held_id(&id) {
-                        ended.store(true, Ordering::Relaxed);
-                    }
-                }
-                self.proven =
-                    proven.map(|p| (p, proof::Session::new(me, &id, &listen_nonce, &nonce)));
-                if self.proven.is_some() {
-                    self.stranger = None;
-                }
-                let sig = proof::sign_listen(&id, me, &nonce, &listen_nonce, verified);
-                if sig.is_some() && proof::signs_reports(&listen_nonce, &nonce) {
-                    self.reports = Some(proof::Session::reports(me, &id, &listen_nonce, &nonce));
-                    // Sent again, signed: a state slipped in ahead of the
-                    // handshake would otherwise stand until the next change.
-                    self.sent = Default::default();
-                }
-                self.pending
-                    .extend(frame(&ProofFrame::Proof { verified, sig }));
-            }
-            ProofFrame::Signed { seq, sig, command } => {
-                let Some((by, session)) = self.proven.as_mut() else {
-                    log::warn!("nearby: a signed command from a peer that proved nothing; refused");
-                    return;
-                };
-                if !session.accept(by, seq, &sig, &command) {
-                    log::warn!("nearby: a command not signed for this connection; refused");
-                    return;
-                }
-                let envelope = match Envelope::parse(&command) {
-                    Ok(envelope) => envelope,
-                    Err(e) => {
-                        log::warn!(
-                            "nearby: not a command ({e}): {}",
-                            crate::helpers::truncate_bytes(&command, 200)
-                        );
-                        crate::remote::acks::refuse_unread(&command, self.answer());
-                        return;
-                    }
-                };
-                let peer = by.peer.clone();
-                self.run(envelope, &peer);
-            }
-            ProofFrame::Proof { .. } | ProofFrame::SignedReport { .. } => {}
+    /// The dialler says it is `id`: one of this account's devices, or one
+    /// shared with it, only if that id is listed with the key it proved.
+    fn said(&mut self, id: String) {
+        let peer = self.key.as_deref().and_then(|key| proof::listed(&id, key));
+        match &peer {
+            Some(peer) => log::info!("nearby: {id} proved itself: {peer:?}"),
+            None => log::info!("nearby: {id} proved nothing; a stranger"),
         }
+        if let Some((listed, ended)) = &self.listed {
+            listed.said(&id, peer.clone());
+            if held_id(&id) {
+                ended.store(true, Ordering::Relaxed);
+            }
+        }
+        self.class = match peer {
+            Some(peer) => {
+                self.stranger = None;
+                Class::Proven(peer)
+            }
+            None => Class::Stranger,
+        };
+        self.id = Some(id);
     }
 
-    /// A command from a proven peer: from one of the account's devices,
-    /// what one device may have another do, with the account's powers; from a
-    /// shared device, the playback set, as that account's request.
-    fn run(&mut self, envelope: Envelope, peer: &Peer) {
-        let source_of = |cmd: &LinkCommand| match peer {
-            Peer::Own if cmd.relayable() => Some(CommandSource::Account),
-            Peer::Shared(_) if cmd.allowed_playback() => Some(CommandSource::Shared),
+    /// Whether the dialler is no longer what it was taken for, or this device
+    /// no longer who it said it was. The connection ends, and the next one is
+    /// taken for what each is by then.
+    fn outdated(&self) -> bool {
+        let Some(key) = &self.key else { return false };
+        let was = match &self.class {
+            Class::Proven(peer) => Some(peer),
             _ => None,
         };
-        let admitted = admit(envelope, source_of, self.answer());
-        self.dispatch(admitted);
+        !still_mine(&self.mine)
+            || self
+                .id
+                .as_ref()
+                .is_some_and(|id| proof::listed(id, key).as_ref() != was)
     }
 
     /// Where answers to commands sent with an id go: back down this
@@ -1238,6 +1232,22 @@ impl Serving<'_> {
         }
     }
 
+    fn report_to(&mut self, out: &mut Vec<LinkReport>) {
+        out.append(&mut self.answers.lock());
+        if let Some(now) = self
+            .sent
+            .next(|| for_the_network((self.local.state)(), full_control()))
+        {
+            out.push(LinkReport::State(match self.class {
+                Class::Proven(_) => now,
+                _ => fit(now, STRANGER_MESSAGE),
+            }));
+        }
+        if let Some(f) = self.levels.as_mut().and_then(|w| w.take()) {
+            out.push(LinkReport::Levels { f });
+        }
+    }
+
     fn dispatch(&mut self, admitted: Admitted) {
         match admitted {
             Admitted::Levels(on, pending) => {
@@ -1246,16 +1256,7 @@ impl Serving<'_> {
                     pending.finish(AckOutcome::Done);
                 }
             }
-            Admitted::Command(mut cmd, source, pending) => {
-                if !self.flood.take() || (!cmd.track_ids_mut().is_empty() && !self.budget.take()) {
-                    log::warn!("nearby: commands arriving too fast; refused");
-                    if let Some(pending) = pending {
-                        pending.finish(AckOutcome::Failed {
-                            error: "too many commands at once".into(),
-                        });
-                    }
-                    return;
-                }
+            Admitted::Command(cmd, source, pending) => {
                 (self.local.on_command)(cmd, source, pending)
             }
             Admitted::Neither => {}
@@ -1308,9 +1309,12 @@ impl Budget {
 }
 
 impl wire::Session for Serving<'_> {
+    fn max_message(&self) -> Option<usize> {
+        Some(longest(matches!(self.class, Class::Proven(_))))
+    }
+
     fn deadline(&self) -> Option<Instant> {
-        let placed = self.proven.is_some() || self.stranger.is_some() || self.crowded;
-        (!placed).then(|| self.since + PROVE_WINDOW)
+        (self.class == Class::Unsaid).then(|| self.since + SAY_WINDOW)
     }
 
     fn outgoing(&mut self) -> Vec<String> {
@@ -1330,71 +1334,62 @@ impl wire::Session for Serving<'_> {
                 platform: id.platform.clone(),
                 library: crate::remote::link::library_fingerprint(&cfg),
                 acks: true,
-                nonce: self.nonce.clone(),
             }));
             self.greeted = true;
         }
-        out.append(&mut self.answers.lock());
-        if let Some(now) = self
-            .sent
-            .next(|| for_the_network((self.local.state)(), full_control()))
-        {
-            out.push(LinkReport::State(now));
+        // Nothing more until it is known who is asking.
+        if self.class != Class::Unsaid {
+            self.report_to(&mut out);
         }
-        if let Some(f) = self.levels.as_mut().and_then(|w| w.take()) {
-            out.push(LinkReport::Levels { f });
-        }
-        // The proof goes first: the dialler checks what follows against it.
-        let mut texts = std::mem::take(&mut self.pending);
-        for report in out {
-            let Ok(json) = serde_json::to_string(&report) else {
-                continue;
-            };
-            match &mut self.reports {
-                Some(session) => match session.sign(&json) {
-                    Some((seq, sig)) => texts.extend(frame(&ProofFrame::SignedReport {
-                        seq,
-                        sig,
-                        report: json,
-                    })),
-                    // Signed out since: the dialler refuses anything unsigned.
-                    None => log::warn!("nearby: no key to sign a report with; dropped"),
-                },
-                None => texts.push(json),
-            }
-        }
-        texts
+        out.iter()
+            .filter_map(|report| serde_json::to_string(report).ok())
+            .collect()
     }
 
     fn incoming(&mut self, text: &str) {
-        if let Ok(f) = serde_json::from_str::<ProofFrame>(text) {
-            return self.proof(f);
+        if !std::mem::replace(&mut self.spoke, true) {
+            if let Ok(DiallerFrame::Hello { id }) = parse(false, || serde_json::from_str(text)) {
+                return self.said(id);
+            }
+            if self.class == Class::Unsaid {
+                self.class = Class::Stranger;
+            }
         }
-        let envelope = match Envelope::parse(text) {
+        self.place();
+        // Read in the same pass as what `done` ends the connection for.
+        if self.crowded || self.outdated() {
+            return;
+        }
+        let known = matches!(self.class, Class::Proven(_));
+        let envelope = match parse(known, || Envelope::parse(text)) {
             Ok(envelope) => envelope,
             Err(e) => {
                 log::warn!(
                     "nearby: not a command ({e}): {}",
                     crate::helpers::truncate_bytes(text, 200)
                 );
-                // A proven peer's commands come signed; this is not one.
-                if self.proven.is_none() {
-                    crate::remote::acks::refuse_unread(text, self.answer());
-                }
+                crate::remote::acks::refuse_unread(text, self.answer());
                 return;
             }
         };
-        // A proven peer signs everything; an unsigned command on its
-        // connection is one slipped into the stream.
-        if self.proven.is_some() {
-            log::warn!(
-                "nearby: an unsigned command on a proven connection; refused: {:?}",
-                envelope.command
-            );
-            return;
-        }
         let full = full_control();
-        let admitted = admit(envelope, |cmd| cmd.from_the_network(full), self.answer());
+        let answer = self.answer();
+        // One of the account's devices may ask what one device may have
+        // another do, with the account's powers; a shared one the playback
+        // set, as that account's request.
+        let source_of = |cmd: &LinkCommand| match &self.class {
+            Class::Proven(Peer::Own) => cmd.relayable().then_some(CommandSource::Account),
+            Class::Proven(Peer::Shared(_)) => {
+                cmd.allowed_playback().then_some(CommandSource::Shared)
+            }
+            Class::Unsaid | Class::Stranger => cmd.from_the_network(full),
+        };
+        let in_budget = |cmd: &mut LinkCommand| {
+            self.flood.take()
+                && (cmd.track_ids_mut().is_empty() || self.budget.take())
+                && (known || !crate::remote::acks::crowded())
+        };
+        let admitted = admit(envelope, source_of, in_budget, answer);
         self.dispatch(admitted);
     }
 
@@ -1405,6 +1400,7 @@ impl wire::Session for Serving<'_> {
                 .listed
                 .as_ref()
                 .is_some_and(|(_, ended)| ended.load(Ordering::Relaxed))
+            || self.outdated()
     }
 }
 
@@ -1421,13 +1417,15 @@ enum Admitted {
 }
 
 /// Admit a command from the network: checked against what this device lets
-/// the network do (`full` control or a stranger's set) before its id is
-/// taken, so a refused command answers `refused` and leaves the id free. A
-/// stranger who has seen one of this person's ids then cannot spend it ahead
-/// of the real command.
+/// the network do (`full` control or a stranger's set), and against how many it
+/// takes at once (`in_budget`), before its id is taken, so a refused command is
+/// answered and leaves the id free. A stranger who has seen one of this
+/// person's ids then cannot spend it ahead of the real command, and one sending
+/// without pause cannot have ids remembered without end.
 fn admit(
-    envelope: Envelope,
+    mut envelope: Envelope,
     source_of: impl FnOnce(&LinkCommand) -> Option<crate::remote::link::CommandSource>,
+    in_budget: impl FnOnce(&mut LinkCommand) -> bool,
     answer: impl FnOnce(u64, AckOutcome) + Send + 'static,
 ) -> Admitted {
     let source = match &envelope.command {
@@ -1448,6 +1446,18 @@ fn admit(
             }
         },
     };
+    if !in_budget(&mut envelope.command) {
+        log::warn!("nearby: commands arriving too fast; refused");
+        if let Some(ack) = envelope.ack {
+            answer(
+                ack,
+                AckOutcome::Failed {
+                    error: "too many commands at once".into(),
+                },
+            );
+        }
+        return Admitted::Neither;
+    }
     let Some((command, pending)) = crate::remote::acks::take(envelope, answer) else {
         return Admitted::Neither;
     };
@@ -1477,6 +1487,32 @@ fn for_the_network(state: LinkState, full: bool) -> LinkState {
         downloads: Vec::new(),
         ..state
     }
+}
+
+/// The longest message a nearby connection carries: a peer that has not proved
+/// it is one this device knows gets much less.
+fn longest(proven: bool) -> usize {
+    if proven {
+        MAX_MESSAGE
+    } else {
+        STRANGER_MESSAGE
+    }
+}
+
+/// `state` cut to be sent in a message of `max` bytes: its downloads go first,
+/// then as much of the queue's far end as it takes.
+fn fit(mut state: LinkState, max: usize) -> LinkState {
+    let long = |state: &LinkState| {
+        // The report's tag, and room to spare.
+        serde_json::to_string(state).is_ok_and(|text| text.len() + 64 > max)
+    };
+    if long(&state) {
+        state.downloads.clear();
+    }
+    while !state.queue.is_empty() && long(&state) {
+        state.queue.truncate(state.queue.len() / 2);
+    }
+    state
 }
 
 // --- The connecting end -----------------------------------------------------
@@ -1549,9 +1585,13 @@ fn dial(key: String, at: Arc<Mutex<String>>, stop: Arc<Stop>, redial: Arc<Atomic
             wait = RETRY_MIN;
             continue;
         }
-        match connect(&addr) {
-            Ok(mut socket) => {
-                let fd = socket.get_ref().as_raw_fd();
+        let me = proof::identity();
+        match connect(&addr, me.as_deref()) {
+            Ok(Opened {
+                mut socket,
+                fd,
+                key: peer_key,
+            }) => {
                 let Ok(waker) = Waker::new() else { return };
                 stop.also_wake(&waker);
                 let mut session = Controlling {
@@ -1559,18 +1599,25 @@ fn dial(key: String, at: Arc<Mutex<String>>, stop: Arc<Stop>, redial: Arc<Atomic
                     waker: waker.clone(),
                     key: &key,
                     addr: &addr,
+                    me: devices::this_id(),
+                    peer_key,
+                    mine: me.map(|me| me.public.clone()).unwrap_or_default(),
                     id: None,
                     this_device: false,
                     duplicate: false,
-                    handshake: Handshake::Plain,
+                    unproven: false,
                     proven: None,
-                    reports: None,
                     pending: Vec::new(),
                 };
                 let result = wire::drive(&mut socket, fd, &waker, &mut session);
                 // It answered with a hello: it is on this network, even if it
                 // was hung up on as a duplicate of a connection it made here.
                 reached |= session.id.is_some();
+                if session.outdated() {
+                    // Dialled again at once, for what each end is now.
+                    redial.store(true, Ordering::Relaxed);
+                    stop.waker.wake();
+                }
                 served = session
                     .id
                     .take()
@@ -1668,7 +1715,7 @@ fn next_wait(wait: Duration, served: bool, redialed: bool) -> Duration {
     }
 }
 
-fn connect(addr: &str) -> Result<tungstenite::WebSocket<TcpStream>, String> {
+fn connect(addr: &str, me: Option<&Identity>) -> Result<Opened, String> {
     let host_port = if addr
         .rsplit_once(':')
         .is_some_and(|(_, p)| p.parse::<u16>().is_ok())
@@ -1678,29 +1725,14 @@ fn connect(addr: &str) -> Result<tungstenite::WebSocket<TcpStream>, String> {
     } else {
         format!("{addr}:{DEVICES_PORT}")
     };
+    let me = me.ok_or("no key to present")?;
     let targets = host_port.to_socket_addrs().map_err(|e| e.to_string())?;
     let mut last = "no address".to_string();
     for target in targets {
-        match TcpStream::connect_timeout(&target, Duration::from_secs(3)) {
-            Ok(stream) => {
-                stream
-                    .set_read_timeout(Some(Duration::from_secs(10)))
-                    .map_err(|e| e.to_string())?;
-                let url = format!("ws://{host_port}/");
-                let (socket, _) = tungstenite::client::client_with_config(
-                    url.as_str(),
-                    stream,
-                    Some(socket_config()),
-                )
-                .map_err(|e| e.to_string())?;
-                socket
-                    .get_ref()
-                    .set_nonblocking(true)
-                    .map_err(|e| e.to_string())?;
-                let _ = socket.get_ref().set_nodelay(true);
-                return Ok(socket);
-            }
-            Err(e) => last = e.to_string(),
+        match nearby_tls::dial(&target, &host_port, me, HANDSHAKE) {
+            Ok(opened) => return Ok(opened),
+            Err(Unreached::Connect(e)) => last = e,
+            Err(Unreached::After(e)) => return Err(e),
         }
     }
     Err(last)
@@ -1713,108 +1745,32 @@ struct Controlling<'a> {
     key: &'a str,
     /// Where it was reached, remembered for the next run.
     addr: &'a str,
+    /// This device's id.
+    me: Option<String>,
+    /// The key the listener proved it holds, over TLS.
+    peer_key: Option<String>,
+    /// The key this device proved it holds, on the same connection.
+    mine: String,
+    /// The device the listener is, once taken for it.
     id: Option<String>,
     this_device: bool,
     /// Already connected to this device another way: announced and typed in.
     duplicate: bool,
-    handshake: Handshake,
+    /// It says it is a device this one knows, and did not prove it.
+    unproven: bool,
     /// Who the listener proved to be, if it proved anything.
-    proven: Option<proof::Peer>,
-    /// The listener, and the session its reports are signed for, once it has
-    /// proved itself and the handshake says it signs them: from then on an
-    /// unsigned report is one slipped into the stream.
-    reports: Option<(Proven, proof::Session)>,
-    /// Proof frames to send.
+    proven: Option<Peer>,
+    /// What to say to it before any command.
     pending: Vec<String>,
 }
 
-/// Where this end of a connection is in proving itself.
-enum Handshake {
-    /// Nothing proven, as with a listener that predates proofs or a device
-    /// with no key: commands go as they are, and are trusted as the network
-    /// is.
-    Plain,
-    /// Signed and sent; commands wait for the answer, so none goes out
-    /// before the connection is settled.
-    Awaiting {
-        listener: String,
-        me: String,
-        listen_nonce: String,
-        dial_nonce: String,
-    },
-    /// Proven: every command is signed for this session.
-    Signed(proof::Session),
-}
-
-impl Controlling<'_> {
-    /// Answer a listener that asked for proof, if this device has one to give.
-    fn prove(&mut self, listener: &str, listen_nonce: String) {
-        let Some(me) = devices::this_id() else { return };
-        let Some(dial_nonce) = proof::nonce() else {
-            return;
-        };
-        let Some(sig) = proof::sign_dial(listener, &me, &listen_nonce, &dial_nonce) else {
-            return;
-        };
-        self.pending.extend(frame(&ProofFrame::Auth {
-            id: me.clone(),
-            nonce: dial_nonce.clone(),
-            sig,
-        }));
-        self.handshake = Handshake::Awaiting {
-            listener: listener.to_owned(),
-            me,
-            listen_nonce,
-            dial_nonce,
-        };
-    }
-
-    fn answered(&mut self, verified: bool, sig: Option<String>) {
-        let Handshake::Awaiting {
-            listener,
-            me,
-            listen_nonce,
-            dial_nonce,
-        } = &self.handshake
-        else {
-            return;
-        };
-        let listener_is = sig.and_then(|sig| {
-            proof::verify_listen(me, listener, dial_nonce, listen_nonce, verified, &sig)
-        });
-        log::info!(
-            "nearby: {listener} {} us; it proved itself: {:?}",
-            if verified { "took" } else { "did not take" },
-            listener_is.as_ref().map(|p| &p.peer)
-        );
-        self.reports = listener_is
-            .clone()
-            .filter(|_| proof::signs_reports(listen_nonce, dial_nonce))
-            .map(|p| {
-                let session = proof::Session::reports(listener, me, listen_nonce, dial_nonce);
-                (p, session)
-            });
-        self.proven = listener_is.map(|p| p.peer);
-        if let Some(id) = &self.id
-            && let Some(conn) = CONNS.lock().as_mut().and_then(|c| c.get_mut(id))
-        {
-            conn.proven = self.proven.clone();
-        }
-        devices::touch();
-        self.handshake = if verified {
-            Handshake::Signed(proof::Session::new(listener, me, listen_nonce, dial_nonce))
-        } else {
-            Handshake::Plain
-        };
-    }
-}
-
 impl wire::Session for Controlling<'_> {
+    fn max_message(&self) -> Option<usize> {
+        Some(longest(self.proven.is_some()))
+    }
+
     fn outgoing(&mut self) -> Vec<String> {
         let mut out = std::mem::take(&mut self.pending);
-        if matches!(self.handshake, Handshake::Awaiting { .. }) {
-            return out;
-        }
         let Some(id) = &self.id else {
             return out;
         };
@@ -1825,84 +1781,93 @@ impl wire::Session for Controlling<'_> {
             };
             std::mem::take(&mut conn.outbox)
         };
-        for command in commands {
-            let Ok(json) = serde_json::to_string(&command) else {
+        let longest = longest(self.proven.is_some());
+        for envelope in commands {
+            let Ok(text) = serde_json::to_string(&envelope) else {
                 continue;
             };
-            match &mut self.handshake {
-                Handshake::Signed(session) => match session.sign(&json) {
-                    Some((seq, sig)) => out.extend(frame(&ProofFrame::Signed {
-                        seq,
-                        sig,
-                        command: json,
-                    })),
-                    // Signed out since: a proven listener refuses anything
-                    // unsigned, so there is nothing to send it.
-                    None => log::warn!("nearby: no key to sign with; {command:?} dropped"),
-                },
-                _ => out.push(json),
+            if text.len() <= longest {
+                out.push(text);
+                continue;
+            }
+            // Sent, it would only end the connection.
+            log::warn!("nearby: a command too long for {id}; not sent");
+            if let Some(ack) = envelope.ack {
+                let error = "more tracks than that device takes from here at once".into();
+                crate::remote::acks::resolve(ack, id, AckOutcome::Failed { error });
             }
         }
         out
     }
 
     fn incoming(&mut self, text: &str) {
-        if let Ok(ProofFrame::Proof { verified, sig }) = serde_json::from_str(text) {
-            return self.answered(verified, sig);
-        }
-        if let Some(report) = self.checked(text) {
-            self.report(&report);
-        }
+        self.report(text);
     }
 
     fn done(&self) -> bool {
         self.this_device
             || self.duplicate
+            || self.unproven
             || self.stop.stopped()
             || self.id.as_deref().is_some_and(held_id)
+            || self.outdated()
     }
 }
 
 impl Controlling<'_> {
-    /// The report `text` is or carries, if it is one to read. Once the
-    /// listener signs its reports, only those it signed for this connection,
-    /// in order. Before then, or from a listener this end cannot check, a
-    /// report signed or not is trusted as the network is.
-    fn checked<'t>(&mut self, text: &'t str) -> Option<std::borrow::Cow<'t, str>> {
-        if let Ok(ProofFrame::SignedReport { seq, sig, report }) = serde_json::from_str(text) {
-            if let Some((by, session)) = self.reports.as_mut()
-                && !session.accept(by, seq, &sig, &report)
-            {
-                log::warn!("nearby: a report not signed for this connection; refused");
-                return None;
-            }
-            return Some(report.into());
-        }
-        if self.reports.is_some() {
-            log::warn!("nearby: an unsigned report on a connection that signs them; refused");
-            return None;
-        }
-        Some(text.into())
+    /// Whether the listener is no longer what it was taken for, or this device
+    /// no longer who it said it was: see `Serving::outdated`.
+    fn outdated(&self) -> bool {
+        let Some(id) = &self.id else { return false };
+        let key = self.peer_key.as_deref();
+        key.is_some() && !still_mine(&self.mine)
+            || !stands_for(id, key)
+            || key.and_then(|key| proof::listed(id, key)) != self.proven
     }
 
-    /// The listener's id, if what it reports can be taken as that device's:
-    /// see `proven_as_listed`.
+    /// The listener's id, if what it reports can still be taken as that
+    /// device's: see `stands_for`.
     fn vouched(&self) -> Option<&str> {
         let id = self.id.as_deref()?;
-        let vouched = proven_as_listed(devices::listed_owner(id), self.proven.as_ref());
+        let vouched = stands_for(id, self.peer_key.as_deref());
         if !vouched {
-            log::debug!("nearby: a report from {id}, which did not prove it is; ignored");
+            log::debug!("nearby: a report from {id}, which has not proved it is; ignored");
         }
         vouched.then_some(id)
     }
 
     fn report(&mut self, text: &str) {
-        match serde_json::from_str::<LinkReport>(text) {
-            Ok(LinkReport::Hello(mut hello)) => {
-                if devices::this_id().as_deref() == Some(hello.id.as_str()) {
+        let known = self.proven.is_some();
+        match parse(known, || serde_json::from_str::<LinkReport>(text)) {
+            Ok(LinkReport::Hello(hello)) => {
+                // Said once. A listener that changes its mind is nobody's.
+                if self.id.is_some() {
+                    log::warn!("nearby: {} said again who it is; hung up", self.addr);
+                    self.unproven = true;
+                    return;
+                }
+                set_blocked(false);
+                let key = self.peer_key.as_deref();
+                let my_id = self.me.as_deref() == Some(hello.id.as_str());
+                // By its key too: anyone can give this device's id, to have it
+                // stop dialling where another one is.
+                if my_id && key == Some(self.mine.as_str()) {
                     self.this_device = true;
                     return;
                 }
+                // Before it is given the device's place, which would keep the
+                // device itself out of it.
+                if my_id || !stands_for(&hello.id, key) {
+                    log::info!(
+                        "nearby: {} says it is {}, and has not proved it; hung up",
+                        self.addr,
+                        hello.id
+                    );
+                    note(self.key, Some("Has not proved which device it is".into()));
+                    self.unproven = true;
+                    return;
+                }
+                let proven = key.and_then(|key| proof::listed(&hello.id, key));
                 let mut guard = CONNS.lock();
                 let conns = guard.get_or_insert_with(HashMap::new);
                 // Found twice: the first connection serves, and this one hangs
@@ -1916,19 +1881,28 @@ impl Controlling<'_> {
                     Conn {
                         outbox: Vec::new(),
                         waker: self.waker.clone(),
-                        proven: None,
+                        key: self.peer_key.clone(),
+                        proven: proven.clone(),
                         addr: self.addr.to_string(),
                         since: chrono::Utc::now().timestamp(),
                     },
                 );
-                self.id = Some(hello.id.clone());
-                log::info!("nearby: found {} ({})", hello.name, hello.platform);
-                // The nonce is this connection's, and not to be remembered.
-                if let Some(nonce) = hello.nonce.take() {
-                    self.prove(&hello.id, nonce);
-                }
                 drop(guard);
-                set_blocked(false);
+                log::info!(
+                    "nearby: found {} ({}); it proved itself: {proven:?}",
+                    hello.name,
+                    hello.platform
+                );
+                self.id = Some(hello.id.clone());
+                self.proven = proven;
+                // Over a plain connection there is no key for the id to go
+                // with, and an older app would not know the frame.
+                if self.peer_key.is_some()
+                    && let Some(id) = self.me.clone()
+                {
+                    self.pending
+                        .extend(serde_json::to_string(&DiallerFrame::Hello { id }));
+                }
                 {
                     let mut found = FOUND.lock();
                     if let Some((_, f)) = found.iter_mut().find(|(k, _)| k == self.key) {
@@ -1939,9 +1913,6 @@ impl Controlling<'_> {
                 }
                 devices::nearby_hello(hello, self.addr);
             }
-            // From a listed device that did not prove it is that device, the
-            // link's word stands: a Hello stripped of its nonce on the way
-            // would otherwise have this end take anything for that device's.
             Ok(LinkReport::State(state)) => {
                 if let Some(id) = self.vouched() {
                     devices::nearby_state(id, state);
@@ -1963,16 +1934,37 @@ impl Controlling<'_> {
     }
 }
 
-/// Whether a listener is the device it said it is in its `Hello`, which
-/// anyone can say, as far as commands to it and answers from it go. One of
-/// the account's devices (`listed` is `Some(None)`) or one shared with it
-/// (`Some(Some(owner))`) must have proved it is that device, under that
-/// account; a stranger's word is all there is of a stranger.
-fn proven_as_listed(listed: Option<Option<String>>, proven: Option<&proof::Peer>) -> bool {
+/// Whether the listener that says it is `id`, and proved it holds `key`, can be
+/// taken for that device: given its place, sent commands meant for it, and
+/// believed about it. Anyone can give any id, so one this device knows takes
+/// proof.
+fn stands_for(id: &str, key: Option<&str>) -> bool {
+    let proven = key.and_then(|key| proof::listed(id, key));
+    proven_as_listed(
+        devices::listed_owner(id),
+        proof::lists_id(id),
+        proof::own_id(id),
+        proven.as_ref(),
+    )
+}
+
+/// One of the account's devices (`listed` is `Some(None)`) or one shared with
+/// it (`Some(Some(owner))`) must have proved it is that device, under that
+/// account; so must one the server lists no device for but has a key of
+/// (`keyed`). An id with a key of the account's own (`own`) is that device's,
+/// whatever the list of devices says: another account can share a device under
+/// the same id. A stranger's word is all there is of a stranger.
+fn proven_as_listed(
+    listed: Option<Option<String>>,
+    keyed: bool,
+    own: bool,
+    proven: Option<&Peer>,
+) -> bool {
     match listed {
-        None => true,
-        Some(None) => proven == Some(&proof::Peer::Own),
-        Some(Some(owner)) => matches!(proven, Some(proof::Peer::Shared(o)) if *o == owner),
+        _ if own => proven == Some(&Peer::Own),
+        None => proven.is_some() || !keyed,
+        Some(None) => proven == Some(&Peer::Own),
+        Some(Some(owner)) => matches!(proven, Some(Peer::Shared(o)) if *o == owner),
     }
 }
 
@@ -3056,65 +3048,6 @@ mod dial_tests {
     fn a_redial_skips_the_wait() {
         assert_eq!(next_wait(RETRY_MAX, false, true), RETRY_MIN);
     }
-
-    #[test]
-    fn a_served_connection_refuses_oversized_messages() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        let client = std::thread::spawn(move || {
-            let stream = TcpStream::connect(addr).unwrap();
-            let (mut socket, _) = tungstenite::client(format!("ws://{addr}/"), stream).unwrap();
-            socket
-                .send(tungstenite::Message::text("x".repeat(1024)))
-                .unwrap();
-            let _ = socket.send(tungstenite::Message::text("x".repeat(MAX_MESSAGE + 1)));
-        });
-        let (stream, _) = listener.accept().unwrap();
-        let mut socket = tungstenite::accept_with_config(stream, Some(socket_config())).unwrap();
-        assert_eq!(socket.read().unwrap().len(), 1024);
-        assert!(matches!(
-            socket.read(),
-            Err(tungstenite::Error::Capacity(_))
-        ));
-        // Hanging up frees the client from the rest of its write.
-        drop(socket);
-        client.join().unwrap();
-    }
-
-    #[test]
-    fn a_trickled_handshake_runs_out_of_time() {
-        use std::io::Write as _;
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        let done = Arc::new(AtomicBool::new(false));
-        let trickle = {
-            let done = done.clone();
-            std::thread::spawn(move || {
-                let mut stream = TcpStream::connect(addr).unwrap();
-                while !done.load(Ordering::Relaxed) {
-                    if stream.write_all(b"G").is_err() {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-            })
-        };
-        let (stream, _) = listener.accept().unwrap();
-        let started = Instant::now();
-        assert!(handshake(stream, Duration::from_millis(300)).is_err());
-        assert!(started.elapsed() < Duration::from_secs(2));
-        done.store(true, Ordering::Relaxed);
-        trickle.join().unwrap();
-
-        // A whole request in time is a socket.
-        let client = std::thread::spawn(move || {
-            let stream = TcpStream::connect(addr).unwrap();
-            tungstenite::client(format!("ws://{addr}/"), stream).is_ok()
-        });
-        let (stream, _) = listener.accept().unwrap();
-        assert!(handshake(stream, Duration::from_secs(5)).is_ok());
-        assert!(client.join().unwrap());
-    }
 }
 
 #[cfg(test)]
@@ -3184,13 +3117,12 @@ mod tests {
         assert_eq!(playback.outputs, None);
     }
 
-    // --- Proof, from the listening end -------------------------------------
-
     use super::*;
     use crate::remote::link::LinkDeviceKey;
     use crate::remote::wire::Session as _;
+    use tungstenite::Message;
 
-    /// A listener "mac", signed in and holding a key list, with what it ran.
+    /// This device, signed in and holding a key list, with what it ran.
     struct Rig {
         _dir: tempfile::TempDir,
         local: Local,
@@ -3198,9 +3130,30 @@ mod tests {
         ran: Arc<Mutex<Vec<(LinkCommand, CommandSource)>>>,
     }
 
-    /// This process's keypair stands for every device: `keys` lists who holds
-    /// it, as the server would.
-    fn rig(keys: &[(&str, Option<&str>)]) -> Rig {
+    /// Another device's key, by who holds it.
+    fn device() -> Arc<Identity> {
+        proof::made_now().unwrap()
+    }
+
+    /// Keep `keys` as the server's list: an id, a public key, and the account
+    /// it belongs to when that is another's. This device's own is always
+    /// there, or it would present another.
+    fn list(keys: &[(&str, &str, Option<&str>)]) {
+        let mine = proof::public_key().unwrap_or_default();
+        proof::keep(
+            keys.iter()
+                .chain(&[("this-device", &*mine, None)])
+                .map(|(id, key, owner)| LinkDeviceKey {
+                    id: (*id).into(),
+                    key: (*key).into(),
+                    owner: owner.map(Into::into),
+                })
+                .collect(),
+            proof::account_of(&Config::cached()),
+        );
+    }
+
+    fn rig(id: &str) -> Rig {
         let dir = tempfile::tempdir().unwrap();
         crate::config::set_config_dir(dir.path());
         Config::persist(|c| {
@@ -3209,28 +3162,19 @@ mod tests {
             c.remote.username = "jo".into();
             c.remote.api_key = "key".into();
             c.remote.device_key = proof::new_device_key().unwrap();
+            c.devices.nearby_control = crate::config::NearbyControl::Playback;
         })
         .unwrap();
-        let public = proof::public_key().unwrap();
-        proof::keep(
-            keys.iter()
-                .map(|(id, owner)| LinkDeviceKey {
-                    id: (*id).into(),
-                    key: public.clone(),
-                    owner: owner.map(Into::into),
-                })
-                .collect(),
-            proof::account_of(&Config::cached()),
-        );
+        list(&[]);
         let ran = Arc::new(Mutex::new(Vec::new()));
         let seen = ran.clone();
         Rig {
             _dir: dir,
             local: Local {
                 identity: crate::remote::link::LinkIdentity {
-                    name: "Mac".into(),
+                    name: id.into(),
                     platform: "macos".into(),
-                    device_id: "mac".into(),
+                    device_id: id.into(),
                     files: "",
                 },
                 state: Arc::new(LinkState::default),
@@ -3241,312 +3185,997 @@ mod tests {
         }
     }
 
-    fn serving<'a>(r: &'a Rig) -> Serving<'a> {
-        Serving {
-            local: &r.local,
-            stop: &r.stop,
-            greeted: false,
-            sent: Default::default(),
-            budget: Budget::tracks(),
-            flood: Budget::commands(),
-            waker: Waker::new().unwrap(),
-            levels: None,
-            answers: Default::default(),
-            nonce: proof::nonce(),
-            answered: false,
-            proven: None,
-            reports: None,
-            pending: Vec::new(),
-            listed: None,
-            since: Instant::now(),
-            stranger: None,
-            crowded: false,
-        }
+    fn text(message: &impl serde::Serialize) -> String {
+        serde_json::to_string(message).unwrap()
     }
 
-    fn json(f: &ProofFrame) -> String {
-        frame(f).unwrap()
+    fn says(id: &str) -> String {
+        text(&DiallerFrame::Hello { id: id.into() })
     }
 
-    /// The dialler `dialer`'s half of the handshake, from this process's key.
-    fn auth(s: &mut Serving, dialer: &str) -> (String, proof::Session) {
-        auth_with(s, dialer, proof::nonce().unwrap())
+    /// The listening end of a connection whose dialler proved it holds `key`.
+    fn serving<'a>(r: &'a Rig, key: Option<&str>) -> Serving<'a> {
+        Serving::new(
+            &r.local,
+            &r.stop,
+            Waker::new().unwrap(),
+            key.map(Into::into),
+            proof::identity().unwrap().public.clone(),
+        )
     }
 
-    /// The same, over the nonce `dial_nonce`.
-    fn auth_with(s: &mut Serving, dialer: &str, dial_nonce: String) -> (String, proof::Session) {
-        let listen_nonce = s.nonce.clone().unwrap();
-        let sig = proof::sign_dial("mac", dialer, &listen_nonce, &dial_nonce).unwrap();
-        let session = proof::Session::new("mac", dialer, &listen_nonce, &dial_nonce);
-        s.incoming(&json(&ProofFrame::Auth {
-            id: dialer.into(),
-            nonce: dial_nonce.clone(),
-            sig,
-        }));
-        (dial_nonce, session)
-    }
+    // --- The listening end -------------------------------------------------
 
-    fn signed(session: &mut proof::Session, cmd: &LinkCommand) -> String {
-        let command = serde_json::to_string(cmd).unwrap();
-        let (seq, sig) = session.sign(&command).unwrap();
-        json(&ProofFrame::Signed { seq, sig, command })
-    }
-
-    fn answer(s: &mut Serving) -> (bool, Option<String>) {
-        let out = wire::Session::outgoing(s);
-        out.iter()
-            .find_map(|t| match serde_json::from_str::<ProofFrame>(t) {
-                Ok(ProofFrame::Proof { verified, sig }) => Some((verified, sig)),
-                _ => None,
-            })
-            .expect("an answer")
-    }
-
+    /// All of what one device may ask of another, and none of the server's
+    /// news. The state waits until the dialler has said who it is.
     #[test]
-    fn an_own_device_that_proves_itself_runs_with_the_accounts_powers() {
-        let _guard = crate::config::tests::PERSIST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let r = rig(&[("phone", None), ("mac", None)]);
-        let mut s = serving(&r);
-        let hello = wire::Session::outgoing(&mut s);
-        let listen_nonce = s.nonce.clone().unwrap();
-        assert!(
-            hello[0].contains(&listen_nonce),
-            "the Hello carries the nonce"
-        );
+    fn an_own_device_runs_with_the_accounts_powers() {
+        let _guard = lock();
+        let r = rig("mac");
+        let phone = device();
+        list(&[("phone", &phone.public, None)]);
+        let mut s = serving(&r, Some(&phone.public));
+        let hello = s.outgoing();
+        assert_eq!(hello.len(), 1, "a hello, and no state: {hello:?}");
+        assert!(!hello[0].contains("nonce"));
+        assert!(s.deadline().is_some());
 
-        let (dial_nonce, mut session) = auth(&mut s, "phone");
-        let (verified, sig) = answer(&mut s);
-        assert!(verified);
-        // The listener proves itself back.
-        let proven = proof::verify_listen(
-            "phone",
-            "mac",
-            &dial_nonce,
-            &listen_nonce,
-            true,
-            &sig.unwrap(),
-        );
-        assert_eq!(proven.map(|p| p.peer), Some(proof::Peer::Own));
-
+        s.incoming(&says("phone"));
+        assert_eq!(s.class, Class::Proven(Peer::Own));
+        assert!(s.deadline().is_none());
+        assert!(s.outgoing()[0].contains(r#""type":"state""#));
         let sync = LinkCommand::Sync { full: true };
-        let frame = signed(&mut session, &sync);
-        s.incoming(&frame);
-        // Replayed: refused.
-        s.incoming(&frame);
-        // Unsigned, on a proven connection: refused, whatever it is.
-        s.incoming(&serde_json::to_string(&LinkCommand::Pause).unwrap());
-        // The server's news, signed by the account's own device: refused.
-        s.incoming(&signed(
-            &mut session,
-            &LinkCommand::DeviceKeys { keys: vec![] },
-        ));
-        s.incoming(&signed(&mut session, &LinkCommand::Next));
-
-        let ran = r.ran.lock();
+        s.incoming(&text(&sync));
+        s.incoming(&text(&LinkCommand::DeviceKeys { keys: vec![] }));
+        s.incoming(&text(&LinkCommand::Next));
         assert_eq!(
-            *ran,
+            *r.ran.lock(),
             vec![
                 (sync, CommandSource::Account),
                 (LinkCommand::Next, CommandSource::Account),
             ]
         );
+        assert!(!s.done());
     }
 
     #[test]
-    fn a_listener_signs_its_reports_when_both_ends_do() {
-        let _guard = crate::config::tests::PERSIST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let r = rig(&[("phone", None), ("mac", None)]);
-        let mut s = serving(&r);
-        wire::Session::outgoing(&mut s);
-        let listen_nonce = s.nonce.clone().unwrap();
-        let (dial_nonce, _) = auth(&mut s, "phone");
-        let out = wire::Session::outgoing(&mut s);
-        let Ok(ProofFrame::Proof { sig, .. }) = serde_json::from_str(&out[0]) else {
-            panic!("the proof goes first: {out:?}");
-        };
-        let mac = proof::verify_listen(
-            "phone",
-            "mac",
-            &dial_nonce,
-            &listen_nonce,
-            true,
-            &sig.unwrap(),
-        )
-        .unwrap();
-        let mut session = proof::Session::reports("mac", "phone", &listen_nonce, &dial_nonce);
-        let reports: Vec<String> = out[1..]
-            .iter()
-            .map(|t| match serde_json::from_str(t) {
-                Ok(ProofFrame::SignedReport { seq, sig, report }) => {
-                    assert!(session.accept(&mac, seq, &sig, &report));
-                    report
+    fn a_shared_device_gets_the_playback_set_as_its_account() {
+        let _guard = lock();
+        let r = rig("mac");
+        let phone = device();
+        list(&[("phone", &phone.public, Some("kim"))]);
+        let mut s = serving(&r, Some(&phone.public));
+        s.incoming(&says("phone"));
+        s.incoming(&text(&LinkCommand::Sync { full: false }));
+        s.incoming(&text(&LinkCommand::Pause));
+        assert_eq!(
+            *r.ran.lock(),
+            vec![(LinkCommand::Pause, CommandSource::Shared)]
+        );
+    }
+
+    /// Whether `s` gives its dialler a stranger's set and no more.
+    fn is_a_stranger(r: &Rig, s: &mut Serving) -> bool {
+        r.ran.lock().clear();
+        s.incoming(&text(&LinkCommand::Sync { full: false }));
+        s.incoming(&text(&LinkCommand::RefreshOutputs));
+        s.incoming(&text(&LinkCommand::Pause));
+        s.class == Class::Stranger
+            && *r.ran.lock() == vec![(LinkCommand::Pause, CommandSource::Stranger)]
+    }
+
+    /// Misbinding (RFC 9846, F.9). The phone's key is good for the phone's id
+    /// and no other, whoever else has registered it.
+    #[test]
+    fn a_key_and_an_id_that_are_not_listed_together_make_a_stranger() {
+        let _guard = lock();
+        let r = rig("mac");
+        let (phone, tv) = (device(), device());
+        list(&[
+            ("phone", &phone.public, None),
+            ("tv", &tv.public, None),
+            // kim has registered the phone's key as a device of kim's.
+            ("evil", &phone.public, Some("kim")),
+        ]);
+        // The TV's key with the phone's id, and the phone's with an id nobody
+        // has.
+        for (key, id) in [(&tv, "phone"), (&phone, "tv"), (&phone, "nobody")] {
+            let mut s = serving(&r, Some(&key.public));
+            s.incoming(&says(id));
+            assert!(is_a_stranger(&r, &mut s), "{id}");
+        }
+        // The phone is still itself, and not kim's.
+        let mut s = serving(&r, Some(&phone.public));
+        s.incoming(&says("phone"));
+        assert_eq!(s.class, Class::Proven(Peer::Own));
+    }
+
+    /// Every way of being nobody this device knows: a key no list has, and no
+    /// key, as over a plain connection an older app made or somebody forced.
+    #[test]
+    fn a_dialler_with_no_listed_key_is_a_stranger_whatever_it_says() {
+        let _guard = lock();
+        let r = rig("mac");
+        let (phone, stranger) = (device(), device());
+        list(&[("phone", &phone.public, None)]);
+        for key in [Some(&*stranger.public), None] {
+            let mut s = serving(&r, key);
+            assert_eq!(s.class, Class::Stranger, "before it says anything");
+            s.incoming(&says("phone"));
+            assert!(is_a_stranger(&r, &mut s), "{}", key.is_some());
+            assert!(!s.done(), "and is served as one");
+        }
+    }
+
+    /// The first message says who it is, or that nothing will.
+    #[test]
+    fn a_dialler_says_who_it_is_first_and_once() {
+        let _guard = lock();
+        let r = rig("mac");
+        let (phone, tv) = (device(), device());
+        list(&[("phone", &phone.public, None), ("tv", &tv.public, None)]);
+        let mut s = serving(&r, Some(&phone.public));
+        s.incoming(&text(&LinkCommand::Pause));
+        s.incoming(&says("phone"));
+        assert!(is_a_stranger(&r, &mut s), "a command came first");
+
+        let mut s = serving(&r, Some(&phone.public));
+        s.incoming(&says("tv"));
+        s.incoming(&says("phone"));
+        assert!(is_a_stranger(&r, &mut s), "said twice");
+
+        // It never says: a stranger once the time is up.
+        let mut s = serving(&r, Some(&phone.public));
+        s.outgoing();
+        assert!(s.stranger.is_none());
+        s.since -= SAY_WINDOW;
+        s.outgoing();
+        assert_eq!(s.class, Class::Stranger);
+        assert!(s.stranger.is_some(), "counted among them");
+    }
+
+    /// The phone is connected and proven when its key is revoked, when the
+    /// list was last heard thirty days ago, and when this device signs out.
+    #[test]
+    fn what_ends_a_devices_standing_ends_it_on_an_open_connection() {
+        let _guard = lock();
+        let ends: [(&str, fn()); 3] = [
+            ("revoked", || list(&[])),
+            ("too old a list", || proof::age(31 * 24 * 60 * 60)),
+            ("signed out here", || {
+                Config::persist(|c| {
+                    c.remote.enabled = false;
+                    c.remote.api_key.clear();
+                })
+                .unwrap();
+                proof::forget();
+            }),
+        ];
+        for (why, end) in ends {
+            let r = rig("mac");
+            let phone = device();
+            list(&[("phone", &phone.public, None)]);
+            let mut s = serving(&r, Some(&phone.public));
+            s.incoming(&says("phone"));
+            s.incoming(&text(&LinkCommand::Next));
+            assert_eq!(r.ran.lock().len(), 1);
+            proof::age(29 * 24 * 60 * 60);
+            assert!(!s.done(), "{why}: not yet");
+
+            end();
+            // In the same pass as it was read, before `done` is asked.
+            s.incoming(&text(&LinkCommand::Pause));
+            assert_eq!(r.ran.lock().len(), 1, "{why}: nothing more is run");
+            assert!(s.done(), "{why}: and it is hung up on");
+            // Dialling again, it is a stranger.
+            let mut s = serving(&r, Some(&phone.public));
+            s.incoming(&says("phone"));
+            assert_eq!(s.class, Class::Stranger, "{why}");
+        }
+    }
+
+    /// A device whose key reaches the list while it is connected as a
+    /// stranger is hung up on, to come back as itself.
+    #[test]
+    fn a_stranger_that_turns_out_to_be_listed_is_dialled_again() {
+        let _guard = lock();
+        let r = rig("mac");
+        let phone = device();
+        let mut s = serving(&r, Some(&phone.public));
+        s.incoming(&says("phone"));
+        assert!(!s.done());
+        list(&[("phone", &phone.public, None)]);
+        assert!(s.done());
+    }
+
+    /// `r` serving on a port of its own, for `n` connections.
+    fn listener(r: &Rig, n: usize) -> (String, std::thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let (local, stop) = (r.local.clone(), r.stop.clone());
+        let serving = std::thread::spawn(move || {
+            for _ in 0..n {
+                let (stream, from) = listener.accept().unwrap();
+                let _ = serve(stream, from, &local, &stop);
+            }
+        });
+        (addr, serving)
+    }
+
+    fn until(what: &str, mut done: impl FnMut() -> bool) {
+        let started = Instant::now();
+        while !done() {
+            assert!(started.elapsed() < Duration::from_secs(10), "{what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Read `socket` until a text holds `what`.
+    fn hear<S: std::io::Read + std::io::Write>(
+        socket: &mut tungstenite::WebSocket<S>,
+        what: &str,
+    ) -> Option<String> {
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(10) {
+            match socket.read() {
+                Ok(Message::Text(t)) if t.contains(what) => return Some(t.to_string()),
+                Ok(_) => {}
+                Err(tungstenite::Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(5));
                 }
-                _ => panic!("unsigned: {t}"),
-            })
-            .collect();
-        assert!(
-            reports.iter().any(|r| r.contains(r#""type":"state""#)),
-            "the state is sent again, signed: {reports:?}"
-        );
+                Err(_) => return None,
+            }
+        }
+        None
     }
 
+    /// The whole of it over a socket: the phone dials, is told nothing but
+    /// who this is until it says who it is, controls this device, and is hung
+    /// up on when its key is revoked, with nothing sent by either end.
     #[test]
-    fn a_listener_reports_unsigned_to_an_older_dialler() {
-        let _guard = crate::config::tests::PERSIST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let r = rig(&[("phone", None), ("mac", None)]);
-        let mut s = serving(&r);
-        wire::Session::outgoing(&mut s);
-        // An older dialler's nonce carries no mark.
-        auth_with(&mut s, "phone", "b2xkZXI=".into());
-        assert!(answer(&mut s).0);
-        s.sent = Default::default();
-        let out = wire::Session::outgoing(&mut s);
-        assert!(!out.is_empty());
-        assert!(
-            out.iter()
-                .all(|t| serde_json::from_str::<LinkReport>(t).is_ok()),
-            "{out:?}"
+    fn a_proven_connection_ends_when_the_key_is_revoked() {
+        let _guard = lock();
+        let r = rig("mac");
+        let phone = device();
+        list(&[("phone", &phone.public, None)]);
+        let (addr, served) = listener(&r, 1);
+        let mut opened = connect(&addr, Some(&phone)).unwrap();
+        assert_eq!(
+            opened.key,
+            Some(proof::public_key().unwrap()),
+            "the listener's own key, proved"
         );
+        assert!(hear(&mut opened.socket, "hello").is_some());
+        opened.socket.send(Message::text(says("phone"))).unwrap();
+        assert!(hear(&mut opened.socket, "state").is_some());
+        opened
+            .socket
+            .send(Message::text(text(&LinkCommand::Next)))
+            .unwrap();
+        until("the command runs", || {
+            *r.ran.lock() == vec![(LinkCommand::Next, CommandSource::Account)]
+        });
+        list(&[]);
+        until("hung up on", || match opened.socket.read() {
+            Err(tungstenite::Error::Io(e)) => e.kind() != std::io::ErrorKind::WouldBlock,
+            read => read.is_err(),
+        });
+        served.join().unwrap();
     }
 
-    fn controlling<'a>(stop: &'a Arc<Stop>) -> Controlling<'a> {
+    /// Older apps dialling this one, over a plain WebSocket: kōan 0.89.1, with
+    /// an Ed25519 key, and 0.90.0, with the ML-DSA key it has now. Both sent
+    /// `nearbyAuth` when given a nonce, and signed their commands once
+    /// answered. Given none, they send commands as they are.
+    #[test]
+    fn older_apps_are_served_over_plain_ws_as_strangers() {
+        let _guard = lock();
+        let r = rig("mac");
+        let phone = device();
+        list(&[("phone", &phone.public, None)]);
+        let (addr, served) = listener(&r, 2);
+        for (app, sig) in [("0.89.1", 88), ("0.90.0", 4412)] {
+            r.ran.lock().clear();
+            let stream = TcpStream::connect(&addr).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_millis(50)))
+                .unwrap();
+            let (mut socket, _) = tungstenite::client(format!("ws://{addr}/"), stream).unwrap();
+            let hello = hear(&mut socket, "hello").unwrap();
+            assert!(!hello.contains("nonce"), "{app} is asked for no proof");
+            assert!(hear(&mut socket, "state").is_some(), "{app}");
+            for frame in [
+                format!(
+                    r#"{{"type":"nearbyAuth","id":"phone","nonce":"reports.AAAA","sig":"{}"}}"#,
+                    "A".repeat(sig)
+                ),
+                format!(
+                    r#"{{"type":"nearbySigned","seq":1,"sig":"{}","command":"{{\"type\":\"next\"}}"}}"#,
+                    "A".repeat(sig)
+                ),
+                text(&LinkCommand::Sync { full: true }),
+                text(&LinkCommand::Pause),
+            ] {
+                socket.send(Message::text(frame)).unwrap();
+            }
+            until("its command runs", || !r.ran.lock().is_empty());
+            assert_eq!(
+                *r.ran.lock(),
+                vec![(LinkCommand::Pause, CommandSource::Stranger)],
+                "{app}"
+            );
+        }
+        served.join().unwrap();
+    }
+
+    /// A command that takes `bytes` to say.
+    fn long_command(bytes: usize) -> LinkCommand {
+        LinkCommand::Play {
+            track_ids: vec!["x".repeat(35); bytes / 38],
+            start_at: 0,
+            position_ms: 0,
+            paused: false,
+            handoff: false,
+            mode: Default::default(),
+        }
+    }
+
+    /// Say each of `texts` on a connection of `key`'s, and whether it is still
+    /// open once `r` has run `runs` commands or hung up.
+    fn stays(r: &Rig, key: &Identity, texts: &[String], runs: usize) -> bool {
+        r.ran.lock().clear();
+        let (addr, served) = listener(r, 1);
+        let mut opened = connect(&addr, Some(key)).unwrap();
+        // Its own limits would stop it sending.
+        opened
+            .socket
+            .set_config(|c| wire::limit(c, 2 * MAX_MESSAGE));
+        for text in texts {
+            let mut sent = opened.socket.write(Message::text(text.clone()));
+            while let Err(tungstenite::Error::Io(e)) = &sent
+                && e.kind() == std::io::ErrorKind::WouldBlock
+            {
+                std::thread::sleep(Duration::from_millis(1));
+                sent = opened.socket.flush();
+            }
+        }
+        until("run or hung up on", || {
+            while opened.socket.read().is_ok() {}
+            let _ = opened.socket.flush();
+            r.ran.lock().len() == runs || served.is_finished()
+        });
+        let open = !served.is_finished();
+        drop(opened);
+        served.join().unwrap();
+        open
+    }
+
+    /// Before its first message has been read there is no knowing whose a
+    /// connection is, so the small limit holds from the start.
+    #[test]
+    fn only_a_proven_device_may_send_a_long_message() {
+        let _guard = lock();
+        let r = rig("mac");
+        let (phone, theirs, stranger) = (device(), device(), device());
+        list(&[
+            ("phone", &phone.public, None),
+            ("their-phone", &theirs.public, Some("kim")),
+        ]);
+        let short = text(&long_command(STRANGER_MESSAGE - 1024));
+        let long = text(&long_command(STRANGER_MESSAGE + 1024));
+        let longest = text(&long_command(MAX_MESSAGE - 1024));
+        let too_long = text(&long_command(MAX_MESSAGE + 1024));
+
+        assert!(stays(&r, &stranger, &[short], 1));
+        assert!(!stays(&r, &stranger, std::slice::from_ref(&long), 1));
+        assert!(!stays(&r, &stranger, &[says("phone"), long.clone()], 1));
+        assert!(
+            !stays(&r, &phone, std::slice::from_ref(&long), 1),
+            "not said yet"
+        );
+        assert!(r.ran.lock().is_empty());
+        for (key, id) in [(&phone, "phone"), (&theirs, "their-phone")] {
+            assert!(stays(&r, key, &[says(id), long.clone()], 1), "{id}");
+            assert!(stays(&r, key, &[says(id), longest.clone()], 1), "{id}");
+            assert!(!stays(&r, key, &[says(id), too_long.clone()], 1), "{id}");
+        }
+    }
+
+    /// What a stranger is sent, it can take: this device's state is cut to
+    /// fit, and a proven device's is not.
+    #[test]
+    fn a_state_is_cut_to_what_a_stranger_takes() {
+        use crate::remote::link::{LinkDownload, LinkDownloadState, LinkQueueEntry};
+        let _guard = lock();
+        let mut r = rig("mac");
+        let phone = device();
+        list(&[("phone", &phone.public, None)]);
+        Config::persist(|c| {
+            c.devices.nearby_control = crate::config::NearbyControl::Full;
+        })
+        .unwrap();
+        let state = |title: usize| LinkState {
+            queue: (0..300)
+                .map(|n| LinkQueueEntry {
+                    title: "t".repeat(title),
+                    current: n == 20,
+                    ..Default::default()
+                })
+                .collect(),
+            downloads: (0..5000)
+                .map(|n| LinkDownload {
+                    track_id: format!("{n:036}"),
+                    state: LinkDownloadState::Queued,
+                    written: 0,
+                    total: 0,
+                    rate: 0,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        for (title, queue) in [(100, 300), (2000, 75)] {
+            r.local.state = Arc::new(move || state(title));
+            let told = |s: &mut Serving| {
+                let sent = s.outgoing().pop().unwrap();
+                let Ok(LinkReport::State(told)) = serde_json::from_str(&sent) else {
+                    panic!("no state");
+                };
+                (sent.len(), told)
+            };
+            let mut s = serving(&r, None);
+            let (len, cut) = told(&mut s);
+            assert!(len <= STRANGER_MESSAGE);
+            assert_eq!((cut.queue.len(), cut.downloads.len()), (queue, 0));
+            assert!(cut.queue[20].current);
+
+            let mut s = serving(&r, Some(&phone.public));
+            s.incoming(&says("phone"));
+            let (_, whole) = told(&mut s);
+            assert_eq!((whole.queue.len(), whole.downloads.len()), (300, 5000));
+        }
+    }
+
+    /// A peer that never pauses is answered that it is too fast, and has no
+    /// more ids remembered than it may send commands.
+    #[test]
+    fn a_command_over_the_budget_takes_no_id() {
+        let _guard = lock();
+        let r = rig("mac");
+        for command in [LinkCommand::Pause, LinkCommand::WatchLevels { on: false }] {
+            let mut s = serving(&r, None);
+            let ids: Vec<u64> = (0..1000).map(|_| crate::remote::acks::next_id()).collect();
+            for id in &ids {
+                s.incoming(&text(&Envelope {
+                    command: command.clone(),
+                    ack: Some(*id),
+                }));
+            }
+            let answers = std::mem::take(&mut *s.answers.lock());
+            let fast = |a: &&LinkReport| {
+                matches!(
+                    a,
+                    LinkReport::Ack { outcome: AckOutcome::Failed { error }, .. }
+                        if error.contains("too many")
+                )
+            };
+            assert!(answers.iter().filter(fast).count() > 500);
+            let free = |id: &u64| crate::remote::acks::accept(*id, |_| {}).is_some();
+            assert!(!free(&ids[0]) && free(&ids[999]), "{command:?}");
+        }
+    }
+
+    /// As much as one message can take to parse, sixteen strangers' at once
+    /// would take a phone's memory.
+    #[test]
+    fn strangers_messages_are_parsed_one_at_a_time() {
+        let most = |known| {
+            let (now, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+            std::thread::scope(|s| {
+                for _ in 0..4 {
+                    s.spawn(|| {
+                        parse(known, || {
+                            most.fetch_max(
+                                now.fetch_add(1, Ordering::SeqCst) + 1,
+                                Ordering::SeqCst,
+                            );
+                            std::thread::sleep(Duration::from_millis(50));
+                            now.fetch_sub(1, Ordering::SeqCst);
+                        });
+                    });
+                }
+            });
+            most.into_inner()
+        };
+        assert_eq!(most(false), 1);
+        assert!(most(true) > 1);
+    }
+
+    /// Strangers have come and gone, and left thousands of ids remembered.
+    /// Another's is turned away, and the person's own phone's is not.
+    #[test]
+    fn a_strangers_id_is_turned_away_once_too_many_are_remembered() {
+        use crate::remote::acks;
+        let _guard = lock();
+        let r = rig("mac");
+        let phone = device();
+        list(&[("phone", &phone.public, None)]);
+        let ids = acks::tests::crowd();
+        assert!(acks::crowded());
+        let pause = || {
+            text(&Envelope {
+                command: LinkCommand::Pause,
+                ack: Some(acks::next_id()),
+            })
+        };
+        let mut s = serving(&r, None);
+        s.incoming(&pause());
+        assert!(r.ran.lock().is_empty());
+        assert_eq!(s.answers.lock().len(), 1);
+        let mut s = serving(&r, Some(&phone.public));
+        s.incoming(&says("phone"));
+        s.incoming(&pause());
+        assert_eq!(r.ran.lock().len(), 1);
+        acks::tests::disperse(&ids);
+        assert!(!acks::crowded());
+    }
+
+    /// More connections than may be in their handshakes, each saying nothing.
+    /// The one that has said nothing longest makes way, and a phone gets in.
+    #[test]
+    fn handshakes_never_finished_do_not_keep_a_device_out() {
+        let _guard = lock();
+        let r = rig("mac");
+        let phone = device();
+        list(&[("phone", &phone.public, None)]);
+        let at = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = at.local_addr().unwrap();
+        std::thread::scope(|s| {
+            let mut idle = Vec::new();
+            for n in 1..=MAX_UNFINISHED {
+                idle.push(TcpStream::connect(addr).unwrap());
+                let (stream, from) = at.accept().unwrap();
+                let r = &r;
+                s.spawn(move || serve(stream, from, &r.local, &r.stop));
+                until("its handshake begins", || UNFINISHED.lock().len() == n);
+            }
+            let hung_up = |stream: &TcpStream| {
+                stream
+                    .set_read_timeout(Some(Duration::from_millis(100)))
+                    .unwrap();
+                matches!(std::io::Read::read(&mut &*stream, &mut [0]), Ok(0))
+            };
+            assert!(!hung_up(&idle[0]));
+
+            let r = &r;
+            let at = &at;
+            s.spawn(move || {
+                let (stream, from) = at.accept().unwrap();
+                let _ = serve(stream, from, &r.local, &r.stop);
+            });
+            let mut opened = connect(&addr.to_string(), Some(&phone)).unwrap();
+            opened.socket.send(Message::text(says("phone"))).unwrap();
+            assert!(hear(&mut opened.socket, "state").is_some());
+            assert!(hung_up(&idle[0]), "the oldest");
+            assert!(!hung_up(&idle[1]), "and no other");
+            // One finished, which no longer counts.
+            assert_eq!(UNFINISHED.lock().len(), MAX_UNFINISHED - 1);
+            drop(idle);
+            r.stop.stop();
+        });
+        assert!(UNFINISHED.lock().is_empty());
+    }
+
+    /// Whoever saw the key before the server had it could register it first.
+    #[test]
+    fn a_new_key_is_shown_to_nobody_before_the_server_lists_it() {
+        let _guard = lock();
+        let r = rig("mac");
+        let mine = proof::public_key().unwrap();
+        let unlisted = || proof::keep(Vec::new(), proof::account_of(&Config::cached()));
+        unlisted();
+        let phone = device();
+        let (addr, served) = listener(&r, 2);
+        let mut opened = connect(&addr, Some(&phone)).unwrap();
+        assert!(opened.key.is_some() && opened.key.as_ref() != Some(&mine));
+        assert!(hear(&mut opened.socket, "state").is_some());
+        // Listed, it is this device's to show, and the connection it was not
+        // shown on ends.
+        list(&[]);
+        assert!(hear(&mut opened.socket, "nothing more").is_none());
+        let opened = connect(&addr, Some(&phone)).unwrap();
+        assert_eq!(opened.key, Some(mine));
+        drop(opened);
+        served.join().unwrap();
+    }
+
+    // --- The dialling end --------------------------------------------------
+
+    fn controlling<'a>(stop: &'a Arc<Stop>, peer_key: Option<&str>) -> Controlling<'a> {
         Controlling {
             stop,
             waker: Waker::new().unwrap(),
             key: "id:mac",
             addr: "10.0.0.2:7979",
+            me: Some("phone".into()),
+            peer_key: peer_key.map(Into::into),
+            mine: proof::identity().unwrap().public.clone(),
             id: None,
             this_device: false,
             duplicate: false,
-            handshake: Handshake::Plain,
+            unproven: false,
             proven: None,
-            reports: None,
             pending: Vec::new(),
         }
     }
 
-    /// The dialler's side: the listener "mac" answers its proof, signed.
-    fn answered(c: &mut Controlling, listen_nonce: &str, dial_nonce: &str) {
-        c.handshake = Handshake::Awaiting {
-            listener: "mac".into(),
-            me: "phone".into(),
-            listen_nonce: listen_nonce.into(),
-            dial_nonce: dial_nonce.into(),
-        };
-        let sig = proof::sign_listen("phone", "mac", dial_nonce, listen_nonce, true);
-        c.answered(true, sig);
-    }
-
-    #[test]
-    fn a_dialler_reads_only_reports_signed_for_its_connection() {
-        let _guard = crate::config::tests::PERSIST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let _r = rig(&[("phone", None), ("mac", None)]);
-        let stop = Stop::new().unwrap();
-        let mut c = controlling(&stop);
-        let (listen_nonce, dial_nonce) = (proof::nonce().unwrap(), proof::nonce().unwrap());
-        answered(&mut c, &listen_nonce, &dial_nonce);
-        assert_eq!(c.proven, Some(Peer::Own));
-
-        let state = serde_json::to_string(&LinkReport::State(LinkState::default())).unwrap();
-        assert!(c.checked(&state).is_none(), "unsigned");
-        let mut session = proof::Session::reports("mac", "phone", &listen_nonce, &dial_nonce);
-        let (seq, sig) = session.sign(&state).unwrap();
-        let signed = json(&ProofFrame::SignedReport {
-            seq,
-            sig: sig.clone(),
-            report: state.clone(),
-        });
-        assert_eq!(c.checked(&signed).as_deref(), Some(state.as_str()));
-        assert!(c.checked(&signed).is_none(), "replayed");
-        let forged = serde_json::to_string(&LinkReport::Ack {
-            ack: 1,
-            outcome: AckOutcome::Done,
-        })
-        .unwrap();
-        let altered = json(&ProofFrame::SignedReport {
-            seq: seq + 1,
-            sig,
-            report: forged,
-        });
-        assert!(c.checked(&altered).is_none(), "altered");
-        // Signed for another connection.
-        let mut other = proof::Session::reports("mac", "phone", &dial_nonce, &listen_nonce);
-        let (seq, sig) = other.sign(&state).unwrap();
-        let elsewhere = json(&ProofFrame::SignedReport {
-            seq: seq + 5,
-            sig,
-            report: state.clone(),
-        });
-        assert!(c.checked(&elsewhere).is_none(), "another session");
-    }
-
-    /// A Hello stripped of its nonce leaves the listener unproven. For one
-    /// of the account's devices, its nearby reports are then not taken.
-    #[test]
-    fn an_account_device_that_proves_nothing_is_not_mirrored() {
-        let _store = crate::remote::devices::tests::STORE_LOCK.lock();
-        let _guard = crate::config::tests::PERSIST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let _r = rig(&[("phone", None), ("mac", None)]);
-        let id = "unproven-mac";
-        devices::set_account(
-            vec![crate::remote::link::LinkDevice {
-                id: id.into(),
-                name: id.into(),
-                platform: "macos".into(),
-                linked: true,
-                state: None,
-                last_seen: None,
-                wakeable: None,
-                owner: None,
-                acks: false,
-                tv_pairing: None,
-            }],
-            None,
-        );
-        let stop = Stop::new().unwrap();
-        let mut c = controlling(&stop);
-        let hello = LinkHello {
+    fn hello(id: &str) -> String {
+        text(&LinkReport::Hello(LinkHello {
             id: id.into(),
             name: id.into(),
             platform: "macos".into(),
             library: None,
             acks: true,
-            nonce: None,
-        };
-        c.incoming(&serde_json::to_string(&LinkReport::Hello(hello)).unwrap());
-        assert_eq!(c.id.as_deref(), Some(id));
-        let forged = LinkState {
+        }))
+    }
+
+    /// The connection is over: what `dial` does after one.
+    fn hung_up(mut c: Controlling) {
+        if let Some(id) = c.id.take() {
+            CONNS.lock().as_mut().unwrap().remove(&id);
+            devices::nearby_gone(&id);
+        }
+    }
+
+    fn has_a_place(id: &str) -> bool {
+        CONNS.lock().as_ref().is_some_and(|c| c.contains_key(id))
+    }
+
+    /// The Mac says who it is, and only then is it told anything: first who
+    /// this is, then what it is asked to do.
+    #[test]
+    fn a_dialler_commands_its_device_once_it_is_proven() {
+        let _locks = (lock_store(), lock());
+        let r = rig("phone");
+        let mac = device();
+        list(&[("own-mac", &mac.public, None)]);
+        let mut c = controlling(&r.stop, Some(&mac.public));
+        assert!(c.outgoing().is_empty());
+        assert!(!send("own-mac", LinkCommand::Pause));
+
+        c.incoming(&hello("own-mac"));
+        assert_eq!(c.proven, Some(Peer::Own));
+        assert!(send("own-mac", LinkCommand::Pause));
+        assert_eq!(
+            c.outgoing(),
+            vec![says("phone"), r#"{"type":"pause"}"#.to_string()]
+        );
+        c.incoming(&text(&LinkReport::State(playing())));
+        assert!(devices::last_report("own-mac").unwrap().playing);
+        assert!(!c.done());
+        hung_up(c);
+    }
+
+    fn playing() -> LinkState {
+        LinkState {
             playing: true,
             ..Default::default()
-        };
-        c.incoming(&serde_json::to_string(&LinkReport::State(forged)).unwrap());
-        assert_eq!(devices::last_report(id), None);
-        CONNS.lock().as_mut().unwrap().remove(id);
-        devices::set_account(Vec::new(), None);
+        }
+    }
+
+    /// Another device on the network says it is the Mac: with a key of its
+    /// own, with one listed for a different device, over a plain connection as
+    /// an older app or somebody blocking TLS would, and as this very device.
+    /// None of them takes the Mac's place, is sent anything, or is believed;
+    /// and the Mac, dialled after, is.
+    #[test]
+    fn a_device_that_is_not_the_mac_does_not_take_its_place() {
+        let _locks = (lock_store(), lock());
+        let r = rig("phone");
+        let (mac, tv, stranger) = (device(), device(), device());
+        list(&[
+            ("the-mac", &mac.public, None),
+            ("the-tv", &tv.public, None),
+            ("evil", &mac.public, Some("kim")),
+        ]);
+        for (key, id) in [
+            (Some(&*stranger.public), "the-mac"),
+            (Some(&*tv.public), "the-mac"),
+            (None, "the-mac"),
+            (Some(&*stranger.public), "phone"),
+            (None, "phone"),
+        ] {
+            let mut c = controlling(&r.stop, key);
+            c.incoming(&hello(id));
+            assert!(!has_a_place(id));
+            assert!(!send(id, LinkCommand::Pause));
+            assert!(c.outgoing().is_empty(), "nor told who this is");
+            c.incoming(&text(&LinkReport::State(playing())));
+            assert_eq!(devices::last_report(id), None);
+            assert!(c.done() && !c.this_device, "hung up, and tried again later");
+        }
+        let mut c = controlling(&r.stop, Some(&mac.public));
+        c.incoming(&hello("the-mac"));
+        assert!(has_a_place("the-mac"));
+        // Saying it is something else as well takes no second place.
+        c.incoming(&hello("another"));
+        assert!(!has_a_place("another"));
+        assert!(c.done());
+        hung_up(c);
+    }
+
+    /// Nor does one that took the place while this device knew no Mac.
+    #[test]
+    fn a_stranger_gives_up_an_id_that_turns_out_to_be_a_devices() {
+        let _locks = (lock_store(), lock());
+        let r = rig("phone");
+        let (mac, stranger) = (device(), device());
+        let mut c = controlling(&r.stop, Some(&stranger.public));
+        c.incoming(&hello("new-mac"));
+        assert!(send("new-mac", LinkCommand::Pause), "a stranger's word");
+        assert!(!c.done());
+
+        list(&[("new-mac", &mac.public, None)]);
+        assert!(!send("new-mac", LinkCommand::Pause));
+        c.incoming(&text(&LinkReport::State(playing())));
+        assert_eq!(devices::last_report("new-mac"), None);
+        assert!(c.done());
+        hung_up(c);
     }
 
     #[test]
-    fn a_dialler_reads_an_older_listeners_reports_unsigned() {
-        let _guard = crate::config::tests::PERSIST_LOCK
+    fn a_revoked_device_is_sent_nothing_more_and_not_believed() {
+        let _locks = (lock_store(), lock());
+        for (why, end) in [
+            (
+                "revoked",
+                (|| list(&[("old-mac", "another key", None)])) as fn(),
+            ),
+            ("too old a list", || proof::age(31 * 24 * 60 * 60)),
+        ] {
+            let r = rig("phone");
+            let mac = device();
+            devices::set_account(vec![listed_device("old-mac")], None);
+            list(&[("old-mac", &mac.public, None)]);
+            let mut c = controlling(&r.stop, Some(&mac.public));
+            c.incoming(&hello("old-mac"));
+            assert!(send("old-mac", LinkCommand::Pause), "{why}: not yet");
+            end();
+            assert!(!send("old-mac", LinkCommand::Pause), "{why}");
+            c.incoming(&text(&LinkReport::State(playing())));
+            assert_eq!(devices::last_report("old-mac"), None, "{why}");
+            assert!(c.done(), "{why}");
+            hung_up(c);
+        }
+        devices::set_account(Vec::new(), None);
+    }
+
+    /// A listener of `me`'s that says it is `id`, for one connection.
+    fn claims(me: &Arc<Identity>, id: &str) -> (String, std::thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let (me, hello) = (me.clone(), hello(id));
+        let serving = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut opened = nearby_tls::accept(stream, Some(&me), HANDSHAKE).unwrap();
+            opened.socket.send(Message::text(hello)).unwrap();
+            hear(&mut opened.socket, "nothing more");
+        });
+        (addr, serving)
+    }
+
+    /// kim gives a client the id of this account's Mac and shares it with this
+    /// account. Whatever the server's list of devices makes of that, the id is
+    /// the Mac's: kim's client is not taken for it, dialled or dialling.
+    #[test]
+    fn an_id_two_accounts_have_is_the_accounts_own_device() {
+        let _locks = (lock_store(), lock());
+        let r = rig("phone");
+        let (mac, kims) = (device(), device());
+        list(&[
+            ("two-macs", &kims.public, Some("kim")),
+            ("two-macs", &mac.public, None),
+        ]);
+        let owned_by = |owner: Option<&str>| crate::remote::link::LinkDevice {
+            owner: owner.map(Into::into),
+            ..listed_device("two-macs")
+        };
+        for devices in [
+            vec![],
+            vec![owned_by(Some("kim"))],
+            vec![owned_by(Some("kim")), owned_by(None)],
+        ] {
+            devices::set_account(devices.clone(), None);
+            for (key, own) in [(&kims, false), (&mac, true)] {
+                let (addr, claimed) = claims(key, "two-macs");
+                let mut opened = connect(&addr, proof::identity().as_deref()).unwrap();
+                assert_eq!(opened.key.as_ref(), Some(&key.public));
+                let mut c = controlling(&r.stop, opened.key.as_deref());
+                c.incoming(&hear(&mut opened.socket, "hello").unwrap());
+                assert_eq!(has_a_place("two-macs"), own, "{devices:?}");
+                assert_eq!(send("two-macs", LinkCommand::Pause), own);
+                assert_eq!(c.done(), !own);
+                assert_eq!(c.proven, own.then_some(Peer::Own));
+                hung_up(c);
+                drop(opened);
+                claimed.join().unwrap();
+
+                let (addr, served) = listener(&r, 1);
+                let mut opened = connect(&addr, Some(key)).unwrap();
+                opened.socket.send(Message::text(says("two-macs"))).unwrap();
+                opened
+                    .socket
+                    .send(Message::text(text(&LinkCommand::Next)))
+                    .unwrap();
+                until("the command runs", || !r.ran.lock().is_empty());
+                let (_, source) = r.ran.lock().pop().unwrap();
+                assert_eq!(source == CommandSource::Account, own);
+                assert!(own || source == CommandSource::Stranger, "nor as kim's");
+                drop(opened);
+                served.join().unwrap();
+            }
+        }
+        devices::set_account(Vec::new(), None);
+    }
+
+    /// The Mac was connected to as a stranger, and its key reaches the list:
+    /// it is dialled for what it is now, not once the wait has run out.
+    #[test]
+    fn a_device_that_is_no_longer_what_it_was_is_dialled_again_at_once() {
+        let _locks = (lock_store(), lock());
+        let _r = rig("phone");
+        let mac = device();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let dialler = Dialer {
+            stop: Stop::new().unwrap(),
+            addr: Arc::new(Mutex::new(addr)),
+            redial: Default::default(),
+        };
+        let (stop, at, redial) = (
+            dialler.stop.clone(),
+            dialler.addr.clone(),
+            dialler.redial.clone(),
+        );
+        let dialling = std::thread::spawn(move || dial("again".into(), at, stop, redial));
+        let accept = || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut opened = nearby_tls::accept(stream, Some(&mac), HANDSHAKE).unwrap();
+            let hello = Message::text(hello("again-mac"));
+            opened.socket.send(hello).unwrap();
+            until("it has a place", || has_a_place("again-mac"));
+            opened
+        };
+        let mut first = accept();
+        list(&[("again-mac", &mac.public, None)]);
+        assert!(hear(&mut first.socket, "nothing more").is_none());
+        let ended = Instant::now();
+        let second = accept();
+        assert!(ended.elapsed() < RETRY_MIN / 2, "{:?}", ended.elapsed());
+        dialler.stop.stop();
+        dialling.join().unwrap();
+        drop(second);
+    }
+
+    /// A stranger takes no more than a stranger's message. What is longer is
+    /// not sent, which would end the connection, and its sender is told.
+    #[test]
+    fn a_command_too_long_for_a_stranger_fails_and_is_not_sent() {
+        let _locks = (lock_store(), lock());
+        let r = rig("phone");
+        let mac = device();
+        for own in [false, true] {
+            let listed = [("long-mac", &*mac.public, None)];
+            list(if own { &listed } else { &[] });
+            let mut c = controlling(&r.stop, Some(&mac.public));
+            c.incoming(&hello("long-mac"));
+            c.outgoing();
+            let longest = c.max_message().unwrap();
+            assert_eq!(longest, if own { MAX_MESSAGE } else { STRANGER_MESSAGE });
+            let id = crate::remote::acks::next_id();
+            let answer = crate::remote::acks::expect(id, "long-mac");
+            let command = long_command(STRANGER_MESSAGE + 1024);
+            assert!(send_acked("long-mac", command, id));
+            assert_eq!(c.outgoing().len(), usize::from(own));
+            assert_eq!(answer.try_recv().is_ok(), !own);
+            assert!(!c.done());
+            hung_up(c);
+        }
+    }
+
+    fn listed_device(id: &str) -> crate::remote::link::LinkDevice {
+        crate::remote::link::LinkDevice {
+            id: id.into(),
+            name: id.into(),
+            platform: "macos".into(),
+            linked: true,
+            state: None,
+            last_seen: None,
+            wakeable: None,
+            owner: None,
+            acks: false,
+            tv_pairing: None,
+        }
+    }
+
+    /// Dialling older apps, which close a TLS connection and take a plain one:
+    /// kōan 0.89.1 and 0.90.0, whose nonces carry the mark of a device that
+    /// signs its reports, and one from before nonces. As the account's own
+    /// device none is sent anything here, so it is reached by the server; as a
+    /// stranger each is controlled as the network's are, unsigned.
+    #[test]
+    fn older_apps_are_dialled_over_plain_ws_as_strangers() {
+        let _locks = (lock_store(), lock());
+        let r = rig("phone");
+        let mac = device();
+        for nonce in [r#","nonce":"reports.AAAA""#, ""] {
+            for own in [true, false] {
+                let listed = [("their-mac", &*mac.public, None)];
+                list(if own { &listed } else { &[] });
+                let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+                let addr = listener.local_addr().unwrap().to_string();
+                let older = std::thread::spawn(move || {
+                    let (tls, _) = listener.accept().unwrap();
+                    assert!(tungstenite::accept(tls).is_err());
+                    let (plain, _) = listener.accept().unwrap();
+                    let mut socket = tungstenite::accept(plain).unwrap();
+                    socket
+                        .send(Message::text(format!(
+                            r#"{{"type":"hello","id":"their-mac","name":"Mac","platform":"macos","library":null,"acks":true{nonce}}}"#
+                        )))
+                        .unwrap();
+                    let mut heard = Vec::new();
+                    while let Ok(message) = socket.read() {
+                        if let Message::Text(t) = message {
+                            heard.push(t.to_string());
+                        }
+                    }
+                    heard
+                });
+                let mut opened = connect(&addr, proof::identity().as_deref()).unwrap();
+                assert_eq!(opened.key, None);
+                let mut c = controlling(&r.stop, None);
+                let hello = hear(&mut opened.socket, "hello").unwrap();
+                c.incoming(&hello);
+                assert_eq!(send("their-mac", LinkCommand::Pause), !own);
+                assert_eq!(c.done(), own);
+                for text in c.outgoing() {
+                    opened.socket.send(Message::text(text)).unwrap();
+                }
+                hung_up(c);
+                let _ = opened.socket.close(None);
+                let _ = opened.socket.flush();
+                drop(opened);
+                let heard = older.join().unwrap();
+                assert_eq!(heard.len(), usize::from(!own), "{heard:?}");
+                assert!(heard.iter().all(|t| t == r#"{"type":"pause"}"#));
+            }
+        }
+    }
+
+    /// Both ends' real sessions over one connection: a listener in this
+    /// process is this device, and is known for it by its id and key.
+    #[test]
+    fn a_device_that_dials_itself_stops() {
+        let _locks = (lock_store(), lock());
+        let r = rig("phone");
+        let (addr, served) = listener(&r, 1);
+        let mut opened = connect(&addr, proof::identity().as_deref()).unwrap();
+        let mut c = controlling(&r.stop, opened.key.as_deref());
+        let waker = c.waker.clone();
+        wire::drive(&mut opened.socket, opened.fd, &waker, &mut c).unwrap();
+        assert!(c.this_device);
+        drop(opened);
+        served.join().unwrap();
+    }
+
+    fn lock() -> std::sync::MutexGuard<'static, ()> {
+        crate::config::tests::PERSIST_LOCK
             .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let _r = rig(&[("phone", None), ("mac", None)]);
-        let stop = Stop::new().unwrap();
-        let mut c = controlling(&stop);
-        answered(&mut c, "b2xkZXI=", &proof::nonce().unwrap());
-        assert_eq!(c.proven, Some(Peer::Own));
-        let state = serde_json::to_string(&LinkReport::State(LinkState::default())).unwrap();
-        assert_eq!(c.checked(&state).as_deref(), Some(state.as_str()));
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn lock_store() -> parking_lot::MutexGuard<'static, ()> {
+        crate::remote::devices::tests::STORE_LOCK.lock()
     }
 
     #[test]
@@ -3613,80 +4242,6 @@ mod tests {
         release_addr("192.0.2.77");
         assert!(!held_addr(&addr.ip()));
     }
-
-    /// A connection is proven once. A second `nearbyAuth`, from a device
-    /// that holds a key the first did not, changes nothing.
-    #[test]
-    fn a_second_proof_on_one_connection_is_ignored() {
-        let _guard = crate::config::tests::PERSIST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let r = rig(&[("phone", Some("kim"))]);
-        let mut s = serving(&r);
-        let (_, _) = auth(&mut s, "stranger");
-        assert!(!answer(&mut s).0);
-        let (_, mut session) = auth(&mut s, "phone");
-        assert!(
-            wire::Session::outgoing(&mut s)
-                .iter()
-                .all(|t| !t.contains("nearbyProof")),
-            "no second answer"
-        );
-        s.incoming(&signed(&mut session, &LinkCommand::Pause));
-        assert!(r.ran.lock().is_empty(), "still unproven");
-    }
-
-    #[test]
-    fn a_shared_device_gets_the_playback_set_as_its_account() {
-        let _guard = crate::config::tests::PERSIST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let r = rig(&[("phone", Some("kim"))]);
-        let mut s = serving(&r);
-        let (_, mut session) = auth(&mut s, "phone");
-        assert!(answer(&mut s).0);
-        s.incoming(&signed(&mut session, &LinkCommand::Sync { full: false }));
-        s.incoming(&signed(&mut session, &LinkCommand::Pause));
-        assert_eq!(
-            *r.ran.lock(),
-            vec![(LinkCommand::Pause, CommandSource::Shared)]
-        );
-    }
-
-    #[test]
-    fn a_peer_that_proves_nothing_is_trusted_as_the_network_is() {
-        let _guard = crate::config::tests::PERSIST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        // The list does not hold the dialler's id.
-        let r = rig(&[("mac", None)]);
-        Config::persist(|c| c.devices.nearby_control = crate::config::NearbyControl::Playback)
-            .unwrap();
-        let mut s = serving(&r);
-        let (_, mut session) = auth(&mut s, "phone");
-        assert!(!answer(&mut s).0);
-        // Its signed frames are refused; plain commands are a stranger's.
-        s.incoming(&signed(&mut session, &LinkCommand::Pause));
-        s.incoming(&serde_json::to_string(&LinkCommand::Sync { full: false }).unwrap());
-        s.incoming(&serde_json::to_string(&LinkCommand::Pause).unwrap());
-        assert_eq!(
-            *r.ran.lock(),
-            vec![(LinkCommand::Pause, CommandSource::Stranger)]
-        );
-    }
-
-    #[test]
-    fn a_peer_that_never_asks_is_trusted_as_before() {
-        let _guard = crate::config::tests::PERSIST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let r = rig(&[("phone", None)]);
-        let mut s = serving(&r);
-        // An older dialler: no NearbyAuth, plain commands.
-        s.incoming(&serde_json::to_string(&LinkCommand::Pause).unwrap());
-        assert_eq!(r.ran.lock().len(), 1);
-        assert_ne!(r.ran.lock()[0].1, CommandSource::Account);
-    }
 }
 
 #[cfg(test)]
@@ -3710,6 +4265,7 @@ mod admit_tests {
             admit(
                 forged,
                 |cmd| cmd.from_the_network(false),
+                |_| true,
                 move |_, o| *got.lock() = Some(o)
             ),
             Admitted::Neither
@@ -3722,64 +4278,51 @@ mod admit_tests {
             ack: Some(id),
         };
         assert!(matches!(
-            admit(real, |cmd| cmd.from_the_network(false), |_, _| {}),
+            admit(real, |cmd| cmd.from_the_network(false), |_| true, |_, _| {}),
             Admitted::Command(LinkCommand::Pause, _, Some(_))
         ));
     }
 }
 
 #[cfg(test)]
-mod proof_tests {
+mod place_tests {
     use super::*;
-    use crate::remote::proof::Peer;
 
     #[test]
     fn a_listed_devices_name_needs_its_proof() {
+        let proven_as_listed = |listed, proven: Option<Peer>| {
+            super::proven_as_listed(listed, true, false, proven.as_ref())
+        };
         // A stranger is taken at its word: there is nothing else.
-        assert!(proven_as_listed(None, None));
+        assert!(super::proven_as_listed(None, false, false, None));
+        // Not in the server's list of devices, and a key says otherwise.
+        assert!(!proven_as_listed(None, None));
+        assert!(proven_as_listed(None, Some(Peer::Shared("b".into()))));
         // The account's own phone, proven, and an impostor using its id.
-        assert!(proven_as_listed(Some(None), Some(&Peer::Own)));
+        assert!(proven_as_listed(Some(None), Some(Peer::Own)));
         assert!(!proven_as_listed(Some(None), None));
         assert!(!proven_as_listed(
             Some(None),
-            Some(&Peer::Shared("b".into()))
+            Some(Peer::Shared("b".into()))
         ));
         // A device shared by account b, proven as b's, and not as another's.
         let shared = || Some(Some("b".to_string()));
-        assert!(proven_as_listed(shared(), Some(&Peer::Shared("b".into()))));
-        assert!(!proven_as_listed(shared(), Some(&Peer::Shared("c".into()))));
-        assert!(!proven_as_listed(shared(), Some(&Peer::Own)));
+        assert!(proven_as_listed(shared(), Some(Peer::Shared("b".into()))));
+        assert!(!proven_as_listed(shared(), Some(Peer::Shared("c".into()))));
         assert!(!proven_as_listed(shared(), None));
     }
 
+    /// The account has a key of its own listed for the id: only its device will
+    /// do, though the list of devices has none under it, or has kim's.
     #[test]
-    fn a_listed_device_is_sent_nothing_until_it_proves_it_is_that_device() {
-        let id = "impostor-of-the-phone";
-        let waker = Waker::new().unwrap();
-        CONNS.lock().get_or_insert_with(HashMap::new).insert(
-            id.into(),
-            Conn {
-                outbox: Vec::new(),
-                waker,
-                proven: None,
-                addr: String::new(),
-                since: 0,
-            },
-        );
-        let outbox = || CONNS.lock().as_ref().unwrap()[id].outbox.len();
-
-        // Claiming the account's phone's id, unproven: nothing goes, so the
-        // sender takes the link.
-        assert!(!queue(id, Some(None), LinkCommand::Pause.into()));
-        assert_eq!(outbox(), 0);
-        // A stranger, as it always was.
-        assert!(queue(id, None, LinkCommand::Pause.into()));
-        assert_eq!(outbox(), 1);
-        // Proven as the account's own.
-        CONNS.lock().as_mut().unwrap().get_mut(id).unwrap().proven = Some(Peer::Own);
-        assert!(queue(id, Some(None), LinkCommand::Pause.into()));
-        assert_eq!(outbox(), 2);
-
-        CONNS.lock().as_mut().unwrap().remove(id);
+    fn an_id_with_an_own_key_is_the_own_devices_alone() {
+        for listed in [None, Some(None), Some(Some("kim".to_string()))] {
+            let own = |proven: Option<Peer>| {
+                super::proven_as_listed(listed.clone(), true, true, proven.as_ref())
+            };
+            assert!(own(Some(Peer::Own)), "{listed:?}");
+            assert!(!own(Some(Peer::Shared("kim".into()))), "{listed:?}");
+            assert!(!own(None), "{listed:?}");
+        }
     }
 }

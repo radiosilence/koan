@@ -549,10 +549,15 @@ pub(in crate::subsonic) async fn link_session(
                                 }
                                 Ok(LinkReport::Forget { device: forgotten }) => {
                                     let username = username.clone();
+                                    let pool = pool.clone();
                                     tokio::task::spawn_blocking(move || {
                                         if let Err(e) = registry.forget(&username, &forgotten) {
                                             log::info!("devices: {e}");
+                                            return;
                                         }
+                                        // A share declined takes its key with it, and one
+                                        // that an own device of the same id hid is shown.
+                                        publish_device_keys(&pool, &username);
                                     });
                                 }
                                 Ok(LinkReport::TvPairing { device: tv, pairing }) => {
@@ -627,6 +632,7 @@ mod tests {
         // Not `mate`: account changes are announced by user id process-wide,
         // and another test changes `mate`'s while its link is open.
         let key = api_key(&state, "owner");
+        let theirs = api_key(&state, "mate");
         let pool = state.pool.clone();
         // One this database kept from such an app.
         {
@@ -675,6 +681,14 @@ mod tests {
             assert!(keys.iter().all(|k| k.key != bad), "{keys:?}");
             assert!(keys.iter().any(|k| k.key == public), "{keys:?}");
         }
+
+        // Another account's link sends the same key: it is not listed for that
+        // account, which is how the device finds out.
+        let url = link(&format!("apiKey={theirs}"), "dev-thief", &public);
+        let keys = tokio::task::spawn_blocking(move || keys_sent(url))
+            .await
+            .unwrap();
+        assert!(keys.iter().all(|k| k.key != public), "{keys:?}");
 
         // Revoking the API key takes the public key with it.
         let db = pool.get().unwrap();
@@ -815,6 +829,66 @@ mod tests {
         .await
         .unwrap();
         assert!(grantee.await.unwrap());
+    }
+
+    /// The account's own Mac has the id of one another account shares with it,
+    /// whose key its phone is sent only once the Mac is forgotten.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn forgetting_a_device_sends_the_keys_again() {
+        let (state, _dir) = test_state();
+        let theirs = api_key(&state, "mate");
+        let pool = state.pool.clone();
+        let key = device_key();
+        {
+            let conn = &pool.get().unwrap().conn;
+            queries::link::record_device(conn, "forget-mac", "owner", "Mac", "macos", 1).unwrap();
+            queries::api_keys::set_device_key(conn, &theirs, "forget-mac", &key).unwrap();
+            conn.execute(
+                "INSERT INTO link_grants (device, owner, grantee, created_at)
+                 VALUES ('forget-mac', 'mate', 'owner', 0)",
+                [],
+            )
+            .unwrap();
+        }
+        let phone = api_key(&state, "owner");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, build_test_router(state)).await });
+        let phone_key: String = form_urlencoded::byte_serialize(device_key().as_bytes()).collect();
+        let url = format!(
+            "ws://{addr}/rest/koanLink?apiKey={phone}&v=1.16.1&c=test&device=forget-phone&deviceKey={phone_key}"
+        );
+        tokio::task::spawn_blocking(move || {
+            use koan_core::remote::link::{LinkCommand, LinkReport};
+            let (mut socket, _) = tungstenite::connect(url.as_str()).unwrap();
+            if let tungstenite::stream::MaybeTlsStream::Plain(tcp) = socket.get_ref() {
+                tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            }
+            let sent = |socket: &mut tungstenite::WebSocket<_>| loop {
+                let tungstenite::Message::Text(text) = socket.read().unwrap() else {
+                    continue;
+                };
+                if let Ok(LinkCommand::DeviceKeys { keys }) = serde_json::from_str(&text) {
+                    let mac = keys.into_iter().filter(|k| k.id == "forget-mac");
+                    return mac.map(|k| (k.key, k.owner)).collect::<Vec<_>>();
+                }
+            };
+            assert_eq!(sent(&mut socket), []);
+            // What the registry does to the configured database, which tests
+            // keep out of.
+            let conn = &pool.get().unwrap().conn;
+            queries::link::forget_device(conn, "forget-mac", "owner").unwrap();
+            let forget = LinkReport::Forget {
+                device: "forget-mac".into(),
+            };
+            let forget = serde_json::to_string(&forget).unwrap();
+            socket
+                .send(tungstenite::Message::Text(forget.into()))
+                .unwrap();
+            assert_eq!(sent(&mut socket), [(key, Some("mate".into()))]);
+        })
+        .await
+        .unwrap();
     }
 
     #[tokio::test]

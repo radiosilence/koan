@@ -188,19 +188,26 @@ impl Registry {
         let Some(pusher) = crate::push::pusher() else {
             return;
         };
+        let Some((due, state)) = self.due(username, target) else {
+            return;
+        };
+        std::thread::spawn(move || {
+            registry().update_each(due, &state, &RETRY_AFTER, |handle| {
+                pusher.send(handle, &Push::Activity(state.clone()))
+            });
+        });
+    }
+
+    /// The activities to be sent `target`'s state, marked as sent it, and the
+    /// state.
+    fn due(&self, username: &str, target: &str) -> Option<(Vec<Due>, ActivityState)> {
         // A device shared with `username` is its owner's to look up, and the
         // owner's reports reach those it is shared with too.
         let owner = self
             .shared_owner(username, target)
             .unwrap_or_else(|| username.to_string());
-        let watchers: Vec<String> = self
-            .grants
-            .lock()
-            .iter()
-            .filter(|g| g.owner == owner && g.device == target)
-            .map(|g| g.grantee.clone())
-            .chain(std::iter::once(owner.clone()))
-            .collect();
+        let mut watchers = self.grantees_of(&owner, target);
+        watchers.push(owner.clone());
         // Every report lands here, and most devices are shown by no activity:
         // the state, and the art in it, is worked out only for one that is.
         if !self
@@ -209,15 +216,14 @@ impl Registry {
             .iter()
             .any(|a| a.target == target && watchers.contains(&a.username))
         {
-            return;
+            return None;
         }
-        let Some(info) = self
+        // One whose own device has this id is shown that one.
+        watchers.retain(|w| *w == owner || !self.owns(w, target));
+        let info = self
             .list(Some(&owner))
             .into_iter()
-            .find(|c| c.device == target)
-        else {
-            return;
-        };
+            .find(|c| c.device == target)?;
         let state = crate::push::activity_state(&info);
         let mut due = Vec::new();
         for a in self.activities.lock().iter_mut() {
@@ -235,14 +241,7 @@ impl Registry {
                 });
             }
         }
-        if due.is_empty() {
-            return;
-        }
-        std::thread::spawn(move || {
-            registry().update_each(due, &state, &RETRY_AFTER, |handle| {
-                pusher.send(handle, &Push::Activity(state.clone()))
-            });
-        });
+        (!due.is_empty()).then_some((due, state))
     }
 }
 
@@ -335,6 +334,36 @@ mod tests {
         ]);
         registry.keep_activities(&[shown("signed-in")]);
         assert_eq!(handles(&registry), ["signed-in", "by-password"]);
+    }
+
+    /// `k` has linked a client under the id of `j`'s Mac, shared with `j`. The
+    /// phone's lock screen shows the Mac, linked or away.
+    #[test]
+    fn an_activity_never_shows_another_accounts_device_under_the_id_of_an_own_one() {
+        let dir = tempfile::tempdir().unwrap();
+        outbox::use_test_db(dir.path());
+        let registry = Registry::default();
+        let link = |user: &str| {
+            let (tx, _rx) = LinkTx::channel();
+            let name = format!("{user}'s mac");
+            registry.register(user, &name, "macos", "mac", tx, false, false)
+        };
+        link("k");
+        registry.share("k", "mac", "j", true).unwrap();
+        let phone = linked(&registry, "j");
+        registry.set_activity(&phone, Some(("h".into(), "mac".into())));
+        let shown = |username: &str| {
+            registry.activities.lock()[0].sent = None;
+            registry.due(username, "mac").map(|(_, state)| state.device)
+        };
+        assert_eq!(shown("k").as_deref(), Some("k's mac"));
+
+        let (mac, _) = link("j");
+        assert_eq!(shown("k"), None);
+        assert_eq!(shown("j").as_deref(), Some("j's mac"));
+        registry.unregister(&mac);
+        assert_eq!(shown("k"), None, "away");
+        assert_eq!(shown("j"), None);
     }
 
     /// The device shown says nothing more until something changes, so the

@@ -14,6 +14,7 @@ use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
+use tungstenite::protocol::WebSocketConfig;
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
@@ -110,6 +111,27 @@ pub trait Session {
     fn deadline(&self) -> Option<Instant> {
         None
     }
+    /// The longest message to take now, asked before each is read. `None`
+    /// leaves the socket's own limits.
+    fn max_message(&self) -> Option<usize> {
+        None
+    }
+}
+
+/// How many messages are read before the session is asked what it has to say
+/// and whether it is done: a peer that never pauses is answered, and can be
+/// hung up on.
+const TURN: usize = 32;
+
+/// How much may wait to be sent, whatever the longest message.
+const UNSENT: usize = 1024 * 1024;
+
+/// `config` for messages of up to `max` bytes. What may wait to be sent holds
+/// one, or `UNSENT`: a peer that stops reading is hung up on, not queued for.
+pub(crate) fn limit(config: &mut WebSocketConfig, max: usize) {
+    config.max_message_size = Some(max);
+    config.max_frame_size = Some(max);
+    config.max_write_buffer_size = config.write_buffer_size + max.max(UNSENT);
 }
 
 /// A link that has heard nothing for this long pings, so a dead connection is
@@ -138,15 +160,33 @@ pub fn probe_all() {
 }
 
 /// The descriptor under a client's socket, and put it in non-blocking mode.
-pub fn prepare(stream: &MaybeTlsStream<TcpStream>) -> Result<RawFd, String> {
+pub fn prepare(stream: &mut MaybeTlsStream<TcpStream>) -> Result<RawFd, String> {
     let tcp = match stream {
-        MaybeTlsStream::Plain(s) => s,
-        MaybeTlsStream::Rustls(s) => s.get_ref(),
+        MaybeTlsStream::Plain(s) => &*s,
+        MaybeTlsStream::Rustls(s) => {
+            // At its limit rustls takes nothing of a write that would block,
+            // when something has arrived meanwhile, and tungstenite reads that
+            // as a reset. What waits to go up is bounded no more than this by
+            // tungstenite, which holds it otherwise.
+            s.conn.set_buffer_limit(None);
+            s.get_ref()
+        }
         _ => return Err("unsupported stream".into()),
     };
     tcp.set_nonblocking(true).map_err(|e| e.to_string())?;
     let _ = tcp.set_nodelay(true);
     Ok(tcp.as_raw_fd())
+}
+
+/// Have `socket` take messages of up to `max` bytes, unless `limited` says it
+/// does already.
+fn take_up_to<S>(max: Option<usize>, socket: &mut WebSocket<S>, limited: &mut Option<usize>) {
+    if let Some(bytes) = max
+        && max != *limited
+    {
+        socket.set_config(|config| limit(config, bytes));
+        *limited = max;
+    }
 }
 
 /// Run `session` over `socket` until either end goes. `fd` is the socket's
@@ -161,6 +201,7 @@ pub fn drive<S: Read + Write>(
     let mut pinged = false;
     let mut probes = PROBES.load(Ordering::Relaxed);
     let mut probed: Option<Instant> = None;
+    let mut limited = None;
     {
         let mut sessions = SESSIONS.lock();
         sessions.retain(|w| w.strong_count() > 0);
@@ -172,6 +213,7 @@ pub fn drive<S: Read + Write>(
             let _ = socket.flush();
             return Ok(());
         }
+        take_up_to(session.max_message(), socket, &mut limited);
         for text in session.outgoing() {
             match socket.write(Message::Text(text.into())) {
                 Ok(()) => {}
@@ -180,7 +222,13 @@ pub fn drive<S: Read + Write>(
             }
         }
         let mut read_any = false;
-        loop {
+        let mut read = 0;
+        let more = loop {
+            if read == TURN {
+                break true;
+            }
+            // What the last message said may have changed it.
+            take_up_to(session.max_message(), socket, &mut limited);
             match socket.read() {
                 Ok(Message::Text(text)) => {
                     (heard, pinged, read_any) = (Instant::now(), false, true);
@@ -188,14 +236,18 @@ pub fn drive<S: Read + Write>(
                 }
                 Ok(Message::Close(_)) => return Err("closed by the other end".into()),
                 Ok(_) => (heard, pinged) = (Instant::now(), false),
-                Err(tungstenite::Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    break;
-                }
+                Err(tungstenite::Error::Io(e)) => match e.kind() {
+                    std::io::ErrorKind::WouldBlock => break false,
+                    // The stream has had its turn: `nearby_tls::Turns`.
+                    std::io::ErrorKind::Interrupted => break true,
+                    _ => return Err(e.to_string()),
+                },
                 Err(e) => return Err(e.to_string()),
             }
-        }
+            read += 1;
+        };
         // A message read may have something to answer at once.
-        if read_any {
+        if read_any && !more {
             continue;
         }
         let blocked = match socket.flush() {
@@ -203,6 +255,9 @@ pub fn drive<S: Read + Write>(
             Err(tungstenite::Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => true,
             Err(e) => return Err(e.to_string()),
         };
+        if more {
+            continue;
+        }
         let now = PROBES.load(Ordering::Relaxed);
         if now != probes {
             probes = now;
@@ -274,6 +329,92 @@ mod tests {
         // SAFETY: as above.
         let ready = unsafe { libc::poll(fds.as_mut_ptr(), 1, 0) };
         assert_eq!(ready, 0, "drained");
+    }
+
+    /// The same frame for as long as it is read.
+    struct Endless(&'static [u8]);
+
+    impl Read for Endless {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = buf.len() / self.0.len() * self.0.len();
+            for frame in buf[..n].chunks_mut(self.0.len()) {
+                frame.copy_from_slice(self.0);
+            }
+            Ok(n)
+        }
+    }
+
+    impl Write for Endless {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_peer_that_never_pauses_is_answered_and_can_be_hung_up_on() {
+        #[derive(Default)]
+        struct Counting {
+            read: usize,
+            unanswered: usize,
+            answered: usize,
+        }
+        impl Session for Counting {
+            fn outgoing(&mut self) -> Vec<String> {
+                self.answered += std::mem::take(&mut self.unanswered);
+                Vec::new()
+            }
+            fn incoming(&mut self, _: &str) {
+                self.read += 1;
+                self.unanswered += 1;
+                assert!(self.unanswered <= TURN, "never asked for its answers");
+            }
+            fn done(&self) -> bool {
+                self.answered >= 10 * TURN
+            }
+        }
+        let waker = Waker::new().unwrap();
+        // A text frame, final and unmasked, of two bytes.
+        let peer = Endless(b"\x81\x02hi");
+        let role = tungstenite::protocol::Role::Client;
+        let mut socket = WebSocket::from_raw_socket(peer, role, None);
+        let mut session = Counting::default();
+        drive(&mut socket, waker.read_fd(), &waker, &mut session).unwrap();
+        // The turn it read before it was asked again.
+        assert_eq!(session.read, 11 * TURN);
+    }
+
+    /// The server link over TLS: a long queue going up as news comes down,
+    /// with the server slow to read. rustls takes nothing of a write made
+    /// while its buffer is full, which was taken for a reset.
+    #[test]
+    fn a_link_that_cannot_send_yet_is_not_taken_for_reset() {
+        use tungstenite::protocol::Role;
+        const LONG: usize = 6 * 1024 * 1024;
+        let (server, client) = crate::remote::nearby_tls::tests::plain_rustls();
+        let mut server = WebSocket::from_raw_socket(server, Role::Server, None);
+        let mut stream = MaybeTlsStream::Rustls(client);
+        prepare(&mut stream).unwrap();
+        let mut client = WebSocket::from_raw_socket(stream, Role::Client, None);
+        let waits = |r: tungstenite::Result<()>| match r {
+            Ok(()) => false,
+            Err(tungstenite::Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => true,
+            Err(e) => panic!("{e}"),
+        };
+        waits(client.write(Message::text("x".repeat(LONG))));
+        for _ in 0..4 {
+            server.send(Message::text("news")).unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+            waits(client.flush());
+            while client.read().is_ok() {}
+        }
+        let reading = std::thread::spawn(move || server.read().unwrap().len());
+        while waits(client.flush()) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(reading.join().unwrap(), LONG);
     }
 
     #[cfg(target_os = "linux")]

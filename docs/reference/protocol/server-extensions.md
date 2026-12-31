@@ -100,11 +100,19 @@ Commands answered once acted on, relayed back to the sender, with `koanCommand` 
 
 ### `koanShares`
 
-Sharing a device with other accounts on the server. See [Link: Shares](link-protocol.md#shares).
+Sharing a device with other accounts on the server. A device cannot be shared with an account that already has one under the same id. See [Link: Shares](link-protocol.md#shares).
 
 ### `koanDeviceKeys`
 
-Devices proving to each other on the local network that they belong to the same account. A device that links with an API key and `deviceKey` registers its public key, kept on that key's row, so revoking the key or signing out drops it. A key binds to the first device it registers. A key that has registered no device yet, as one made by signing in again, takes the device over, and the account's older keys for that device are revoked. Any link opened with a `deviceKey` parameter is sent `deviceKeys`, when it links and whenever the account's keys change, whether or not its key could be kept. How the keys are used is on [Nearby](nearby-protocol.md#handshake).
+Devices proving to each other on the local network that they belong to the same account. A device that links with an API key and `deviceKey` registers its public key, kept on that key's row, so revoking the key or signing out drops it. A key binds to the first device it registers. A key that has registered no device yet, as one made by signing in again, takes the device over, and the account's older keys for that device are revoked. Any link opened with a `deviceKey` parameter is sent `deviceKeys`, when it links and whenever the account's keys change, whether or not its key could be kept.
+
+A public key belongs to one account. One that another account's API key has registered is refused, and nothing changes: the link stays open, and the device learns of it only by its key being absent from `deviceKeys`. A device whose key is absent makes itself a new keypair and links again, once each time the app runs. This is what lets a device move between accounts while its old API key still stands. It does not do so for a kōan server whose `version` is below 0.90, which can keep no ML-DSA key and offers this extension in the same words. Revoking the key that registered it frees the public key.
+
+The refusal is made as a key is registered. A database in which two accounts registered one public key before the server refused it keeps both. A device is then told apart by its id as well as its key.
+
+The key is in the address the link is opened at, so a device signed in to a server over plain HTTP shows it to the network before the server has it.
+
+How the keys are used is on [Nearby](nearby-protocol.md#who-the-peer-is).
 
 ### `koanTvPairing`
 

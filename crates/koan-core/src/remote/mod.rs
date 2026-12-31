@@ -16,6 +16,7 @@ pub mod link;
 pub mod lrclib;
 pub mod metamuse;
 pub mod nearby;
+mod nearby_tls;
 pub mod offline;
 pub mod outputs;
 pub mod pair;

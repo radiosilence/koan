@@ -226,20 +226,28 @@ pub fn queue_for(
     Ok(())
 }
 
-/// Where each device last linked from, by device id, with the account it
-/// linked as: the most recent of its rows, should it have linked as more than
-/// one account.
-pub fn addresses(conn: &Connection) -> Result<HashMap<String, (String, IpAddr)>, DbError> {
+/// Whether `device` is one of `username`'s, linked or not: it has linked as one
+/// and has not been forgotten, or an API key it signed in with still stands.
+pub fn is_own(conn: &Connection, username: &str, device: &str) -> Result<bool, DbError> {
+    conn.prepare_cached(
+        "SELECT EXISTS (SELECT 1 FROM link_devices WHERE device = ?1 AND username = ?2)
+             OR EXISTS (SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
+                         WHERE k.device = ?1 AND u.username = ?2)",
+    )?
+    .query_row([device, username], |r| r.get(0))
+    .map_err(Into::into)
+}
+
+/// Where each device last linked from, by `(device, username)`: a device id is
+/// the client's own choice, so two accounts can each have a device under one.
+pub fn addresses(conn: &Connection) -> Result<HashMap<(String, String), IpAddr>, DbError> {
     let rows: Vec<(String, String, String)> = conn
-        .prepare_cached(
-            "SELECT device, username, addr FROM link_devices
-             WHERE addr IS NOT NULL ORDER BY last_seen",
-        )?
+        .prepare_cached("SELECT device, username, addr FROM link_devices WHERE addr IS NOT NULL")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<Result<_, _>>()?;
     Ok(rows
         .into_iter()
-        .filter_map(|(device, username, addr)| Some((device, (username, addr.parse().ok()?))))
+        .filter_map(|(device, username, addr)| Some(((device, username), addr.parse().ok()?)))
         .collect())
 }
 
@@ -704,8 +712,32 @@ mod tests {
         record_device(&conn, "phone", "admin", "Phone", "ios", 2).unwrap();
         save_address(&conn, "ipad", "sarita", home).unwrap();
         let addresses = addresses(&conn).unwrap();
-        assert_eq!(addresses["ipad"], ("sarita".to_string(), home));
-        assert!(!addresses.contains_key("phone"), "no address, no entry");
+        let expected = HashMap::from([(("ipad".to_string(), "sarita".to_string()), home)]);
+        assert_eq!(addresses, expected, "no address, no entry");
+    }
+
+    /// Away for good or for now, a device is its account's until it has been
+    /// both signed out and forgotten; and never another's for having its id.
+    #[test]
+    fn a_device_is_its_accounts_while_it_is_known_or_signed_in() {
+        use crate::db::queries::{api_keys, auth};
+        let conn = db();
+        let own = |user: &str| is_own(&conn, user, "mac").unwrap();
+        for user in ["jo", "kim"] {
+            auth::create_user(&conn, user, "pw", crate::auth::Role::User).unwrap();
+        }
+        record_device(&conn, "mac", "kim", "Mac", "macos", 1).unwrap();
+        assert!(own("kim") && !own("jo"));
+
+        let jo = auth::get_user_by_username(&conn, "jo").unwrap().unwrap();
+        let (id, raw) = api_keys::create_api_key(&conn, jo.id, "mac").unwrap();
+        api_keys::set_device_key(&conn, &raw, "mac", "KEY").unwrap();
+        assert!(own("jo"), "signed in");
+        record_device(&conn, "mac", "jo", "Mac", "macos", 1).unwrap();
+        api_keys::revoke_api_key(&conn, id, None).unwrap();
+        assert!(own("jo"), "signed out, and still listed");
+        forget_device(&conn, "mac", "jo").unwrap();
+        assert!(!own("jo") && own("kim"));
     }
 
     #[test]

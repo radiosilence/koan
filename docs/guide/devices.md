@@ -98,7 +98,9 @@ Within that, how much it may do depends on how it reaches this device.
   its control at once.
 
 A share is between accounts on one server, recorded by the server. The device
-that is shared is the only one that can share or stop sharing it.
+that is shared is the only one that can share or stop sharing it. It cannot be
+shared with an account that has the same device listed as its own, as one that
+used to be signed in to that account can be: **Forget** it there first.
 
 Your own devices are not limited by any of this. On the network, two devices
 signed in to the same kōan server with an API key (an invite, pairing, or a
@@ -106,23 +108,42 @@ password sign-in on a server that trades it for a key) prove to each other
 that they belong to the same account, and a proven device has the account's
 powers, as if it had come through the server: handing it music it has not
 synced yet syncs it. A device shared with you proves itself the same way and
-gets what a share allows. Each device holds an ML-DSA-65 keypair, which is
-[post-quantum](authentication.md#post-quantum-cryptography), made when it signs in,
-dropped when it signs out, and kept with its credentials in
-`config.local.toml`; the server keeps each public key on the API key that
-signed the device in and sends the account's devices each other's, so the
-proof holds while the server is out of reach. A list not refreshed from the
-server for thirty days is no longer trusted. The two ends sign each other's
-fresh nonces when they connect, and every command after is signed for that
-connection, as is everything the controlled device reports back: what it is
-playing and whether a command arrived. The network is not encrypted, so a
-recorded proof, a replayed command or report, or one slipped into the
-connection is refused. Reports are signed only between devices that both
-know to; an older device's are read unsigned, as before. What is playing can
-still be seen by anyone on the network. A device that proves
-nothing, because it is older (kōan 0.89.1 and before prove themselves with
-Ed25519, which is no longer taken), signed in with a password, or on another
-server, is trusted by the setting above.
+gets what a share allows.
+
+Each device holds an ML-DSA-65 keypair, made when it signs in, dropped when it
+signs out, and kept with its credentials in `config.local.toml`. The server
+keeps each public key on the API key that signed the device in and sends the
+account's devices each other's, so the proof holds while the server is out of
+reach. A device is recognised by its id and its key together, once the server
+has listed the two.
+
+To stop a device being recognised, sign out on it, or revoke its API key under
+Settings → Account or on the web UI's Account page. Changing the account's
+password revokes every key. **Forget** does not: it takes a device off the
+list, and leaves its key standing. Your other devices learn of it from the
+server. One that is connected to the server hangs up on the device at once, and
+one that is not goes on recognising it until it next connects, or for thirty
+days, after which it trusts no list it was sent before.
+
+Devices speak to each other over TLS 1.3, encrypted with
+[post-quantum](authentication.md#post-quantum-cryptography) keys, and each end
+proves its device key as the connection is made. Between your own devices, and
+with one shared with you, nobody on the network can read or change what is
+said, provided each reaches the server over HTTPS or another encrypted
+connection, such as a tailnet: the server says whose each key is, and over plain
+HTTP somebody on the way could change the answer. With any other device the connection is encrypted but there is nothing to
+check the other end against: somebody able to place themselves between the two
+could read it, and what is playing is told to whoever asks.
+
+Everything else gets what the setting above allows and no more: a device signed
+in with a password, one on another server, and somebody else's on an older
+version of kōan. Versions up to 0.90.0 do not use TLS here, and what is said to
+them is not encrypted.
+
+**Update all your own devices together.** One on 0.90.0 or earlier and one on a
+later version do not control each other over the network, whatever the setting:
+the newer one knows the older one's name and has no proof that it is it. They do
+through the server, and not at all while either cannot reach it.
 
 A device that is found but cannot be reached is not listed: there is nothing
 to do with it. On iOS, finding anything on the network needs **Local Network**
