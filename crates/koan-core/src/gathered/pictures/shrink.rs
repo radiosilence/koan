@@ -9,7 +9,7 @@ use std::io::Cursor;
 use std::sync::{Mutex, PoisonError};
 
 use image::codecs::{jpeg::JpegDecoder, png::PngDecoder, webp::WebPDecoder};
-use image::{DynamicImage, ImageDecoder, Limits};
+use image::{DynamicImage, ImageBuffer, ImageDecoder, Limits, Pixel};
 use libwebp_sys as webp;
 
 use crate::index::folder_art::image_mime;
@@ -166,7 +166,7 @@ fn encoded(mut decoder: impl ImageDecoder, came: usize) -> Option<Vec<u8>> {
         return None;
     }
     let orientation = decoder.orientation().ok()?;
-    let mut image = DynamicImage::from_decoder(decoder).ok()?;
+    let mut image = in_eight_bits(DynamicImage::from_decoder(decoder).ok()?)?;
     image.apply_orientation(orientation);
     let small = Picture::of(image)?.fitted()?.encode()?;
     let small = match profile {
@@ -176,6 +176,31 @@ fn encoded(mut decoder: impl ImageDecoder, came: usize) -> Option<Vec<u8>> {
     // Encoding it again loses a little, which has to be worth it.
     let most = if reduced { came } else { came / 10 * 9 };
     (small.len() < most).then_some(small)
+}
+
+/// `image` itself goes by way of four floats to the pixel, which is more memory
+/// than all the rest takes.
+fn in_eight_bits(image: DynamicImage) -> Option<DynamicImage> {
+    fn narrow<P, Q>(wide: ImageBuffer<P, Vec<u16>>) -> Option<ImageBuffer<Q, Vec<u8>>>
+    where
+        P: Pixel<Subpixel = u16>,
+        Q: Pixel<Subpixel = u8>,
+    {
+        let (width, height) = wide.dimensions();
+        let narrow = wide
+            .into_raw()
+            .iter()
+            .map(|v| ((u32::from(*v) + 128) / 257) as u8)
+            .collect();
+        ImageBuffer::from_raw(width, height, narrow)
+    }
+    Some(match image {
+        DynamicImage::ImageLuma16(wide) => DynamicImage::ImageLuma8(narrow(wide)?),
+        DynamicImage::ImageLumaA16(wide) => DynamicImage::ImageLumaA8(narrow(wide)?),
+        DynamicImage::ImageRgb16(wide) => DynamicImage::ImageRgb8(narrow(wide)?),
+        DynamicImage::ImageRgba16(wide) => DynamicImage::ImageRgba8(narrow(wide)?),
+        image => image,
+    })
 }
 
 /// One of libwebp's, with memory of its own.
@@ -496,5 +521,10 @@ pub(super) mod tests {
         };
         assert!(of(4000, 3000) < MOST_BYTES);
         assert!(of(5000, 4000) > MOST_BYTES);
+
+        let eight = DynamicImage::ImageRgb8(scene(60, 40)).into_rgba8();
+        let wide = DynamicImage::ImageRgba8(eight.clone()).into_rgba16();
+        let narrow = in_eight_bits(DynamicImage::ImageRgba16(wide)).unwrap();
+        assert_eq!(narrow, DynamicImage::ImageRgba8(eight));
     }
 }
