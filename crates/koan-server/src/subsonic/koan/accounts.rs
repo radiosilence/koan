@@ -234,8 +234,20 @@ pub(in crate::subsonic) async fn koan_set_user_password(
             let password = params
                 .get("password")
                 .ok_or_else(|| SubsonicError::missing_param("password"))?;
-            koan_core::invite::set_password(&db.conn, username, Some(password))
-                .map_err(account_error)?;
+            // This device is given a new key, so it is not forgotten with the
+            // account's others.
+            let internal = |e: rusqlite::Error| SubsonicError::internal(e.to_string());
+            let this = match params.auth().api_key.filter(|_| own) {
+                Some(key) => queries::api_keys::device_of(&db.conn, &key).map_err(internal)?,
+                None => None,
+            };
+            koan_core::invite::set_password_from(
+                &db.conn,
+                username,
+                Some(password),
+                this.as_deref(),
+            )
+            .map_err(account_error)?;
             crate::clients::registry().disconnect(username);
             if !own {
                 return Ok(b);
@@ -481,7 +493,9 @@ pub(in crate::subsonic) async fn koan_revoke_app_password(
 }
 
 /// Revoke the API key the request is signed in with: for an app giving up a
-/// key it no longer holds, such as the one a join replaced.
+/// key it no longer holds, such as the one a join replaced. With `device`, that
+/// device is leaving the account, which forgets it with the key. Without, the
+/// device is taken to have another key that it has yet to link with.
 pub(in crate::subsonic) async fn koan_revoke_key(
     State(state): State<Arc<AppState>>,
     RawQuery(raw): RawQuery,
@@ -489,12 +503,22 @@ pub(in crate::subsonic) async fn koan_revoke_key(
     offload_response(move || {
         let params = RawParams::parse(raw.as_deref());
         let auth = params.auth();
-        respond_db_caller(&state, &auth, Role::Readonly, |db, _, b| {
+        respond_db_caller(&state, &auth, Role::Readonly, |db, caller, b| {
             let key = auth.api_key.as_deref().ok_or_else(|| {
                 SubsonicError::new(SubsonicErrorCode::Generic, "sign in with the key to revoke")
             })?;
-            queries::api_keys::revoke_api_key_value(&db.conn, key)
-                .map_err(|e| SubsonicError::internal(e.to_string()))?;
+            let revoke = || queries::api_keys::revoke_api_key_value(&db.conn, key);
+            match params.get("device").filter(|d| !d.is_empty()) {
+                Some(device) => queries::api_keys::signing_out(
+                    &db.conn,
+                    caller.user_id,
+                    Some(device),
+                    None,
+                    revoke,
+                ),
+                None => revoke(),
+            }
+            .map_err(|e| SubsonicError::internal(e.to_string()))?;
             Ok(b)
         })
     })
@@ -507,7 +531,9 @@ pub(in crate::subsonic) async fn koan_revoke_key(
 /// Answers as `koanJoin` does. Only the account's own password will do: a key
 /// or app password is already a credential of its own, and the shared secret
 /// is no account's. The key replaces any of the account's with the same name,
-/// so a device that signs in again holds the one key.
+/// so a device that signs in again holds the one key. `device` is the id it
+/// links with: another device whose key is replaced for having the same name is
+/// signed out, and forgotten.
 pub(in crate::subsonic) async fn koan_sign_in(
     State(state): State<Arc<AppState>>,
     RawQuery(raw): RawQuery,
@@ -529,6 +555,8 @@ pub(in crate::subsonic) async fn koan_sign_in(
             // names ("iPhone"): replacing would sign the last visitor out.
             let made = if crate::demo::enabled() {
                 queries::api_keys::create_api_key(&db.conn, caller.user_id, &name)
+            } else if let Some(device) = params.get("device").filter(|d| !d.is_empty()) {
+                queries::api_keys::replace_api_key_on(&db.conn, caller.user_id, &name, device)
             } else {
                 queries::api_keys::replace_api_key(&db.conn, caller.user_id, &name)
             };
@@ -1229,6 +1257,117 @@ mod tests {
             v["error"]["message"].as_str().unwrap().contains("at most"),
             "{v}"
         );
+    }
+
+    /// `mate`'s phone has moved to `owner`, which shares it back. That is
+    /// refused while `mate` has it, and each way an app or the web server ends
+    /// its key there is the whole remedy. What only replaces the key is not.
+    #[tokio::test]
+    async fn a_device_can_be_shared_back_once_its_key_is_revoked() {
+        const PHONE: &str = "dev-phone";
+        let as_mate = "u=mate&p=hunter22&v=1.16.1&c=test";
+        let owner = "u=owner&p=sesame&v=1.16.1&c=test";
+        let ways: [(&str, &str, bool); 9] = [
+            ("koanRevokeApiKey", "id={id}&{mate}", true),
+            ("koanRevokeKey", "device=dev-phone&apiKey={key}", true),
+            (
+                "koanSetUserPassword",
+                "username=mate&password=battery%20staple&{owner}",
+                true,
+            ),
+            ("koanInvite", "username=mate&reset=true&{owner}", true),
+            ("koanSignIn", "name=phone&device=dev-other&{mate}", true),
+            // Another key takes this one's place on the phone.
+            ("koanRevokeKey", "apiKey={key}", false),
+            ("koanSignIn", "name=phone&device=dev-phone&{mate}", false),
+            ("koanSignIn", "name=phone&{mate}", false),
+            (
+                "koanSetUserPassword",
+                "current=hunter22&password=battery%20staple&name=phone&apiKey={key}",
+                false,
+            ),
+        ];
+        for (endpoint, form, leaves) in ways {
+            let (state, _dir) = test_state();
+            let mate = user_id(&state, "mate");
+            let db = state.open_db().unwrap();
+            let (id, key) = queries::api_keys::create_api_key(&db.conn, mate, "phone").unwrap();
+            queries::api_keys::set_device_key(&db.conn, &key, PHONE, "PHONE").unwrap();
+            queries::link::record_device(&db.conn, PHONE, "mate", "phone", "ios", 1).unwrap();
+            crate::clients::use_test_db_at(state.pool.path().to_owned());
+            let reg = crate::clients::Registry::default();
+            assert!(reg.share("owner", PHONE, "mate", true).is_err());
+
+            let form = form
+                .replace("{id}", &id.to_string())
+                .replace("{key}", &key)
+                .replace("{mate}", as_mate)
+                .replace("{owner}", owner);
+            let form = format!("{form}&f=json&v=1.16.1&c=test");
+            let app = build_test_router(state.clone());
+            let path = format!("/rest/{endpoint}");
+            let body = if ["koanInvite", "koanRevokeKey", "koanSignIn"].contains(&endpoint) {
+                get_response(app, &format!("{path}?{form}")).await.1
+            } else {
+                post_form(app, &path, &form).await
+            };
+            assert!(body.contains("\"status\":\"ok\""), "{form}: {body}");
+            let still = queries::api_keys::authenticate_api_key(&db.conn, &key).unwrap();
+            assert!(still.is_none(), "{form}: revoked");
+            let shared = reg.share("owner", PHONE, "mate", true);
+            assert_eq!(shared.is_ok(), leaves, "{form}: {shared:?}");
+        }
+    }
+
+    /// `mate`'s phone is shared with `kim`, then signed out of `mate` or lost
+    /// with the account. `kim`'s Mac, linked, stops listing it, and `owner`, who
+    /// has the phone now, can share it with `kim` in turn.
+    #[test]
+    fn a_share_ends_with_the_key_of_its_device() {
+        use koan_core::remote::link::LinkCommand;
+        // Only the request is async: announcing a device may make a client that
+        // blocks.
+        let web = tokio::runtime::Runtime::new().unwrap();
+        const PHONE: &str = "dev-phone";
+        let owner = "u=owner&p=sesame&v=1.16.1&c=test&f=json";
+        for (request, ends) in [
+            ("koanRevokeKey?device=dev-phone&apiKey={key}", true),
+            ("koanDeleteUser?username=mate&{owner}", true),
+            ("koanRevokeKey?apiKey={key}", false),
+        ] {
+            let (state, _dir) = test_state();
+            let mate = user_id(&state, "mate");
+            let db = state.open_db().unwrap();
+            queries::auth::create_user(&db.conn, "kim", "hunter22", Role::User).unwrap();
+            let (_, key) = queries::api_keys::create_api_key(&db.conn, mate, "phone").unwrap();
+            queries::api_keys::set_device_key(&db.conn, &key, PHONE, "PHONE").unwrap();
+            crate::clients::use_test_db_at(state.pool.path().to_owned());
+            let reg = crate::clients::Registry::default();
+            let (tx, mut mac) = crate::clients::LinkTx::channel();
+            reg.register("kim", "Mac", "macos", "dev-mac", tx, true, false);
+            // Linked, so that `kim` is listed it.
+            let (tx, _phone) = crate::clients::LinkTx::channel();
+            reg.register("mate", "Phone", "ios", PHONE, tx, true, false);
+            reg.share("mate", PHONE, "kim", true).unwrap();
+            let mut listed = || {
+                let sent = std::iter::from_fn(|| mac.try_recv().ok().map(|e| e.command));
+                let lists = sent.filter_map(|c| match c {
+                    LinkCommand::Devices { devices } => Some(devices),
+                    _ => None,
+                });
+                lists.last().map(|l| l.iter().any(|d| d.id == PHONE))
+            };
+            assert_eq!(listed(), Some(true));
+
+            let request = request.replace("{key}", &key).replace("{owner}", owner);
+            let app = build_test_router(state.clone());
+            let (_, body) = web.block_on(get_response(app, &format!("/rest/{request}&f=json")));
+            assert!(body.contains("\"status\":\"ok\""), "{request}: {body}");
+            crate::subsonic::koan::accounts_changed(&reg, &state.pool);
+            assert_eq!(listed(), ends.then_some(false), "{request}");
+            let shared = reg.share("owner", PHONE, "kim", true);
+            assert_eq!(shared.is_ok(), ends, "{request}: {shared:?}");
+        }
     }
 
     /// An app password must not mint keys that outlive it, nor revoke the

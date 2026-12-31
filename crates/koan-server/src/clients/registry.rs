@@ -26,15 +26,13 @@ impl Registry {
             tx,
             wants_devices,
             acks,
-            true,
+            Record::Kept { signed_by: None },
         )
     }
 
-    /// `register` for a link that gave no device id: one never seen again
-    /// under the id it was given, so it is not recorded as a device, and
-    /// nothing is kept for it once it closes.
+    /// `register`, saying what is recorded of the device.
     #[allow(clippy::too_many_arguments)]
-    pub fn register_passing(
+    pub fn link(
         &self,
         username: &str,
         name: &str,
@@ -43,30 +41,7 @@ impl Registry {
         tx: LinkTx,
         wants_devices: bool,
         acks: bool,
-    ) -> (String, Vec<Envelope>) {
-        self.link(
-            username,
-            name,
-            platform,
-            device,
-            tx,
-            wants_devices,
-            acks,
-            false,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn link(
-        &self,
-        username: &str,
-        name: &str,
-        platform: &str,
-        device: &str,
-        tx: LinkTx,
-        wants_devices: bool,
-        acks: bool,
-        remember: bool,
+        record: Record<'_>,
     ) -> (String, Vec<Envelope>) {
         let id = uuid::Uuid::now_v7().to_string();
         if let Some((sent, how)) = WOKEN
@@ -108,10 +83,11 @@ impl Registry {
         // the link's queue. Taken only once the entry is there, which is what
         // `queue_for_absent` relies on for none to be missed.
         let mut waiting = Vec::new();
-        if remember {
+        if let Record::Kept { signed_by } = record {
             let live = self.live();
             let pruned;
-            (waiting, pruned) = outbox::take_and_remember(username, device, name, platform, &live);
+            (waiting, pruned) =
+                outbox::take_and_remember(username, device, name, platform, signed_by, &live);
             // Devices forgotten for age take their addresses and activities
             // with them.
             if pruned {
@@ -374,7 +350,7 @@ impl Registry {
     }
 
     /// `announce` for `username` alone.
-    pub(super) fn announce_to(&self, username: &str) {
+    pub fn announce_to(&self, username: &str) {
         let listening = |e: &Entry| e.info.username == username && e.wants_devices;
         if !self.entries.lock().iter().any(listening) {
             return;
@@ -537,7 +513,9 @@ impl Registry {
     ///
     /// Refused where `grantee` has a device under that id already, its own or
     /// one another account shares with it. The id is the client's own choice,
-    /// and everything meant for a device is sent to it by its id.
+    /// and everything meant for a device is sent to it by its id. A device that
+    /// was once signed in to `grantee` is its own until the API key it had there
+    /// is revoked, which forgets it.
     pub fn share(
         &self,
         owner: &str,
@@ -548,25 +526,33 @@ impl Registry {
         if grantee == owner {
             return Err("a device is already its own account's".into());
         }
-        let shared_by_another = || {
-            self.grants
-                .lock()
-                .iter()
-                .any(|g| g.grantee == grantee && g.device == device && g.owner != owner)
-        };
-        if allow && (shared_by_another() || self.owns(grantee, device)) {
+        if allow && self.owns(grantee, device) {
             return Err(format!(
-                "{grantee} already has a device with this one's id, which has to be forgotten \
-                 there first."
+                "{grantee} already has a device with this one's id, as it does if this device \
+                 was signed in to that account. There, revoke the API key named after this \
+                 device, under Settings → Account or on the server's Account page, then share \
+                 it again. If there is no such key, sign this device in to that account once \
+                 more, and out again."
             ));
         }
+        // One left by an account the device has since been signed out of, by
+        // another process, is not in the way.
+        self.drop_unkept_grants();
         let grant = Grant {
             device: device.to_string(),
             owner: owner.to_string(),
             grantee: grantee.to_string(),
         };
+        let saving = self.saving_grants.lock();
         {
             let mut grants = self.grants.lock();
+            let taken = |g: &Grant| g.grantee == grantee && g.device == device && g.owner != owner;
+            if allow && grants.iter().any(taken) {
+                return Err(format!(
+                    "Another account already shares a device with this one's id with {grantee}, \
+                     and has to stop sharing it first."
+                ));
+            }
             grants.retain(|g| *g != grant);
             if allow {
                 grants.push(grant.clone());
@@ -577,6 +563,7 @@ impl Registry {
         } else {
             outbox::drop_grant(&grant);
         }
+        drop(saving);
         log::info!(
             "share: {owner}'s {device} {} {grantee}",
             if allow {
@@ -588,6 +575,30 @@ impl Registry {
         self.send_shares(owner, device, None);
         self.announce_to(grantee);
         Ok(())
+    }
+
+    /// Drop each share whose row has gone from the database, with the account
+    /// that made it or was made it or with the last key its device had there,
+    /// and tell both ends, as for one that is withdrawn.
+    pub fn drop_unkept_grants(&self) {
+        let dropped: Vec<Grant> = {
+            let _saving = self.saving_grants.lock();
+            let Some(kept) = outbox::grants() else {
+                return;
+            };
+            let mut grants = self.grants.lock();
+            grants.extract_if(.., |g| !kept.contains(g)).collect()
+        };
+        for g in dropped {
+            log::info!(
+                "share: {}'s {} no longer shared with {}",
+                g.owner,
+                g.device,
+                g.grantee
+            );
+            self.send_shares(&g.owner, &g.device, None);
+            self.announce_to(&g.grantee);
+        }
     }
 
     /// Tell `owner`'s device `device` whom it is shared with, and why its last
@@ -1288,7 +1299,8 @@ mod tests {
         );
         reg.watch_levels("j", "dev-phone", "dev-mac", true);
 
-        let mut mac = link("j", "dev-mac");
+        let (tx, mut mac) = super::LinkTx::channel();
+        let (own, _) = reg.register("j", "dev-mac", "macos", "dev-mac", tx, true, false);
         assert_eq!(listed(&mut phone), [("dev-mac".to_string(), None)]);
         assert_eq!(commands(&mut mac), [LinkCommand::WatchLevels { on: true }]);
         reg.levels("k", "dev-mac", Frame(1, 2, 3, 4));
@@ -1297,6 +1309,14 @@ mod tests {
         reg.relay("j", "dev-mac", LinkCommand::Pause).unwrap();
         assert_eq!(commands(&mut mac), [LinkCommand::Pause]);
         assert_eq!(commands(&mut theirs), []);
+
+        // Forgotten, it gives the id back to the share, which still stands.
+        reg.unregister(&own);
+        reg.forget("j", "dev-mac").unwrap();
+        assert_eq!(
+            listed(&mut phone),
+            [("dev-mac".to_string(), Some("k".to_string()))]
+        );
     }
 
     /// Linked, away, or signed in and not seen for a month; and one another
@@ -1309,7 +1329,10 @@ mod tests {
         let share = |owner: &str| reg.share(owner, "dev-mac", "j", true);
         let (tx, _rx) = super::LinkTx::channel();
         let (mac, _) = reg.register("j", "mac", "macos", "dev-mac", tx, true, false);
-        assert!(share("k").unwrap_err().contains("forgotten"));
+        let refused = share("k").unwrap_err();
+        for named in ["API key", "Settings → Account", "sign this device in"] {
+            assert!(refused.contains(named), "{refused}");
+        }
         reg.unregister(&mac);
         assert!(share("k").is_err(), "away");
         assert!(reg.grants.lock().is_empty() && outbox::load_grants().is_empty());
@@ -1326,9 +1349,51 @@ mod tests {
         }
         share("k").unwrap();
         share("k").unwrap();
-        assert!(share("m").is_err(), "k's has it");
+        let refused = share("m").unwrap_err();
+        assert!(refused.contains("Another account"), "{refused}");
         reg.forget("j", "dev-mac").unwrap();
         share("m").unwrap();
+    }
+
+    /// Accounts sharing one id with `j` at the same moment, over and over: one
+    /// of them does each time.
+    #[test]
+    fn one_id_shared_twice_at_once_is_shared_once() {
+        const ROUNDS: usize = 1000;
+        let owners = ["k", "l", "m", "n"];
+        let reg = Registry::default();
+        let start = std::sync::Barrier::new(owners.len());
+        std::thread::scope(|s| {
+            for owner in owners {
+                let (reg, start) = (&reg, &start);
+                s.spawn(move || {
+                    for round in 0..ROUNDS {
+                        start.wait();
+                        let _ = reg.share(owner, &format!("dev-{round}"), "j", true);
+                    }
+                });
+            }
+        });
+        let grants = reg.grants.lock();
+        let ids: std::collections::HashSet<_> = grants.iter().map(|g| &g.device).collect();
+        assert_eq!((grants.len(), ids.len()), (ROUNDS, ROUNDS));
+    }
+
+    /// The database cannot say whose the Mac is: it is taken for `j`'s, and
+    /// nothing `j` sends it goes to the account sharing one under its id.
+    #[test]
+    fn a_device_that_cannot_be_looked_up_is_the_accounts_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = outbox::use_test_db(dir.path());
+        let reg = Registry::default();
+        reg.share("k", "dev-mac", "j", true).unwrap();
+        assert_eq!(reg.shared_owner("j", "dev-mac").as_deref(), Some("k"));
+        let conn = &pool.get().unwrap().conn;
+        conn.execute_batch("ALTER TABLE link_devices RENAME TO gone")
+            .unwrap();
+        assert!(outbox::is_own("j", "dev-mac"));
+        assert_eq!(reg.shared_owner("j", "dev-mac"), None);
+        assert!(reg.share("m", "dev-tv", "j", true).is_err());
     }
 
     /// Another account's client links from `j`'s own address, under the id of

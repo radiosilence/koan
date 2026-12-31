@@ -1,0 +1,1 @@
+- **Your devices know each other from the first sign-in to a server.** Where the server publishes a different address from the one you typed, a device that had just signed in took your others on the network for strangers until its connection to the server next opened.

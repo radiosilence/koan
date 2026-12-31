@@ -1,0 +1,1 @@
+- **Signing out revokes the key this device was given.** Its API key used to stay valid on the server after it signed out, or signed in to a different account, so your other devices went on taking it for one of yours. A key you typed in yourself is left alone, as is that of a device signed in before this version.

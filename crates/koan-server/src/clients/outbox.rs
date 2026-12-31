@@ -37,9 +37,13 @@ thread_local! {
 /// Keep what this thread records in a database in `dir` from now on.
 #[cfg(test)]
 pub(crate) fn use_test_db(dir: &std::path::Path) -> &'static koan_core::db::pool::Pool {
-    let pool = Box::leak(Box::new(koan_core::db::pool::Pool::new(
-        dir.join("koan.db"),
-    )));
+    use_test_db_at(dir.join("koan.db"))
+}
+
+/// The same of the database at `path`, such as a test server's.
+#[cfg(test)]
+pub(crate) fn use_test_db_at(path: std::path::PathBuf) -> &'static koan_core::db::pool::Pool {
+    let pool = Box::leak(Box::new(koan_core::db::pool::Pool::new(path)));
     TEST_DB.set(Some(pool));
     pool
 }
@@ -85,13 +89,15 @@ pub fn drop_order(id: &str) {
     with("drop an order", |c| link::drop_order(c, id));
 }
 
-/// Record the device as linked now, forget the stale, and take what
-/// waits for it. Whether any device was forgotten.
+/// Record the device as linked now with the API key `signed_by`, if it was
+/// one, forget the stale, and take what waits for it. Whether any device was
+/// forgotten.
 pub fn take_and_remember(
     username: &str,
     device: &str,
     name: &str,
     platform: &str,
+    signed_by: Option<&str>,
     live: &[(String, String)],
 ) -> (Vec<Envelope>, bool) {
     // One connection for the three steps, each logged on its own: a device
@@ -102,7 +108,7 @@ pub fn take_and_remember(
     let (c, now) = (&db.conn, now());
     logged(
         "record a device",
-        link::record_device(c, device, username, name, platform, now),
+        link::record_device_signed(c, device, username, name, platform, signed_by, now),
     );
     let pruned = logged(
         "forget stale devices",
@@ -211,8 +217,13 @@ pub fn save_address(device: &str, username: &str, addr: std::net::IpAddr) {
     });
 }
 
+/// Every share kept, or `None` when they cannot be read.
+pub fn grants() -> Option<Vec<super::Grant>> {
+    with("read shared devices", link::grants)
+}
+
 pub fn load_grants() -> Vec<super::Grant> {
-    with("read shared devices", link::grants).unwrap_or_default()
+    grants().unwrap_or_default()
 }
 
 pub fn save_grant(g: &super::Grant) {

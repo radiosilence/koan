@@ -420,6 +420,12 @@ pub struct RemoteConfig {
     /// joining with a koan invite stores. config.local.toml, like the password.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub api_key: String,
+    /// `api_key` again, where this device was given it by signing in: the one
+    /// key it may revoke as it signs out. One put in the files or the
+    /// environment by hand differs, and is left standing: it may be in use
+    /// elsewhere.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub issued_key: String,
     /// The keypair this device proves itself with to the account's other
     /// devices on the local network: base64 of its ML-DSA-65 PKCS#8. Made at
     /// each sign-in with an API key and dropped at sign-out, so the server's
@@ -498,6 +504,7 @@ impl std::fmt::Debug for RemoteConfig {
             username,
             password,
             api_key,
+            issued_key,
             device_key,
             server_url,
             cache_dir,
@@ -516,6 +523,7 @@ impl std::fmt::Debug for RemoteConfig {
             .field("username", username)
             .field("password", &Redacted(password))
             .field("api_key", &Redacted(api_key))
+            .field("issued_key", &Redacted(issued_key))
             .field("device_key", &Redacted(device_key))
             .field("server_url", server_url)
             .field("cache_dir", cache_dir)
@@ -621,6 +629,7 @@ impl Default for RemoteConfig {
             username: String::new(),
             password: String::new(),
             api_key: String::new(),
+            issued_key: String::new(),
             device_key: String::new(),
             server_url: String::new(),
             cache_dir: None,
@@ -1666,9 +1675,10 @@ pub enum Layer {
 /// The settings that are secrets: kept in `config.local.toml`, and left out
 /// of the copy a reset keeps of a `config.toml` written by hand or by an
 /// older version.
-pub const SECRETS: [&str; 10] = [
+pub const SECRETS: [&str; 11] = [
     "remote.password",
     "remote.api_key",
+    "remote.issued_key",
     "remote.device_key",
     "subsonic.password",
     "auth.refresh_token",
@@ -2740,7 +2750,13 @@ fn check_secrets_in_git() {
 
 /// Whether a config file sets any credential.
 fn holds_credentials(contents: &str) -> bool {
-    let sensitive_fields = ["password", "api_key", "refresh_token", "secret"];
+    let sensitive_fields = [
+        "password",
+        "api_key",
+        "issued_key",
+        "refresh_token",
+        "secret",
+    ];
     let named = sensitive_fields.iter().any(|field| {
         contents.lines().any(|line| {
             let line = line.trim();
@@ -2841,6 +2857,7 @@ pub(crate) mod tests {
         cfg.remote.username = "someone".into();
         cfg.remote.password = "hunter22".into();
         cfg.remote.device_key = "-----BEGIN PRIVATE KEY-----".into();
+        cfg.remote.issued_key = "hunter22".into();
         let shown = format!("{cfg:?}");
         assert!(shown.contains("someone") && shown.contains("password: set"));
         assert!(shown.contains("api_key: unset") && shown.contains("device_key: set"));

@@ -1413,7 +1413,8 @@ pub fn nearby_gone(id: &str) {
 /// Forget the device `id`: out of the list until it links or is heard on the
 /// network again, which brings it straight back. An account device is
 /// forgotten by the server too, push token and all, and every other device
-/// of the account drops it. A device another account shares with this one
+/// of the account drops it: also one the server no longer lists, which it can
+/// still hold as the account's. A device another account shares with this one
 /// is forgotten by declining the share. Only a
 /// device out of reach is forgotten: one reachable would be back at once.
 pub fn forget(id: &str) -> Result<(), String> {
@@ -1421,7 +1422,16 @@ pub fn forget(id: &str) -> Result<(), String> {
     if device.as_ref().is_some_and(|d| d.awake) {
         return Err("Only a device out of reach can be forgotten.".into());
     }
-    let account = with(|s| s.account.iter().any(|(d, _)| d.id == id));
+    let ours = link::library_fingerprint(&Config::cached());
+    let account = with(|s| {
+        s.account.iter().any(|(d, _)| d.id == id)
+            || ours.is_some()
+                && s.departed.iter().any(|g| {
+                    g.id == id
+                        && g.account
+                        && (g.library.is_none() || same_server(&ours, &g.library))
+                })
+    });
     if account
         && !link::report(LinkReport::Forget {
             device: id.to_string(),
@@ -3295,6 +3305,53 @@ pub(crate) mod tests {
         with(|s| *s = Store::default());
     }
 
+    /// One of the account's that the server stopped listing, which it can hold
+    /// as the account's still, is forgotten there as well; one that was on
+    /// another server is forgotten here alone.
+    #[test]
+    fn a_departed_device_of_the_account_is_forgotten_by_the_server_too() {
+        let _held = STORE_LOCK.lock();
+        let _persist = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
+        Config::persist(|c| {
+            c.remote.enabled = true;
+            c.remote.url = "https://music.example.com".into();
+            c.remote.username = "mate".into();
+            c.remote.api_key = "key".into();
+        })
+        .unwrap();
+        let here = link::library_fingerprint(&Config::cached());
+        assert!(here.is_some());
+        let leave = |library: Option<String>| {
+            with(|s| *s = Store::default());
+            set_account(vec![device("mac", true)], library.clone());
+            used("mac");
+            set_account(vec![], library);
+            with(|s| *s.live.get_mut("mac").unwrap() -= STALE_SECS + 10);
+            assert!(list().iter().any(|d| d.id == "mac" && d.asleep));
+        };
+        let told = LinkReport::Forget {
+            device: "mac".into(),
+        };
+
+        leave(here.clone());
+        assert!(forget("mac").is_err(), "the server is not there to hear it");
+        assert!(list().iter().any(|d| d.id == "mac"));
+        let reports = link::reported(|| forget("mac").unwrap());
+        assert_eq!(reports, [told]);
+        assert!(!list().iter().any(|d| d.id == "mac"));
+
+        leave(Some("another server".into()));
+        assert_eq!(link::reported(|| forget("mac").unwrap()), []);
+        assert!(!list().iter().any(|d| d.id == "mac"));
+        with(|s| *s = Store::default());
+        // Signed in to nothing, as the tests after this one take it to be.
+        Config::persist(|c| c.remote = Default::default()).unwrap();
+    }
+
     /// Run a wake with a device that answers in stage `answers_in`, if any:
     /// the stages started, and how it ended.
     fn walk(recent: bool, answers_in: Option<Waking>) -> (Vec<Waking>, Ended) {
@@ -4028,7 +4085,11 @@ pub(crate) mod tests {
     #[test]
     fn the_saved_list_holds_no_state_and_is_written_on_change() {
         let _held = STORE_LOCK.lock();
-        crate::config::isolate_config_for_tests();
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
         with(|s| *s = Store::default());
         let asleep = LinkDevice {
             linked: false,

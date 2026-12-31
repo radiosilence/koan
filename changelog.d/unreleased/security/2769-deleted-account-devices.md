@@ -1,0 +1,1 @@
+- **An account given a deleted one's name inherits none of its devices.** The server kept a deleted account's devices, Apple TV pairings, waiting commands and shares by name, so a new account of the same name was given them. They are now deleted with the account.

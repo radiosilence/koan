@@ -213,8 +213,9 @@ pub fn for_auth(auth: &SubsonicAuth) -> Option<ServerProfile> {
         profile.version.as_deref().unwrap_or(""),
         profile.extensions.len()
     );
-    *PROFILE.lock() = Some((auth.clone(), profile.clone(), true));
+    // Kept before the profile is, so that whoever finds the one finds the other.
     adopt_url(auth, profile.url.as_deref());
+    *PROFILE.lock() = Some((auth.clone(), profile.clone(), true));
     crate::remote::devices::touch();
     Some(profile)
 }

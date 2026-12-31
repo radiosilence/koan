@@ -68,6 +68,7 @@ pub(in crate::subsonic) async fn koan_link(
             }
         }
     }
+    let api_key = params.auth().api_key;
     let pool = state.pool.clone();
     let stop = state.stop.clone();
     let links = state.links.clone();
@@ -93,6 +94,7 @@ pub(in crate::subsonic) async fn koan_link(
                 wants_keys: device_key.is_some(),
                 addr,
                 remembered,
+                api_key,
             },
             pool,
         ))
@@ -117,13 +119,16 @@ pub(in crate::subsonic) struct LinkPeer {
     /// It named itself with a device id. One that did not is a new device
     /// each time, so nothing is recorded of it to outlive its link.
     remembered: bool,
+    /// The API key it signed in with, if it was one.
+    api_key: Option<String>,
 }
 
-/// Keep every keyed link's list current as accounts change, and stop updating
-/// the Live Activities of phones that were signed out. A revoked key,
-/// a signed-out device or a deleted account takes its public key with it,
-/// and the accounts it was shared with are linked on their own, so nothing
-/// else would tell them. Account changes are rare, and each sends every
+/// Keep every keyed link's lists current as accounts change, and stop updating
+/// the Live Activities of phones that were signed out, and the shares they
+/// were under. A revoked key,
+/// a signed-out device or a deleted account takes its public key and its place
+/// in the list with it, and the accounts it was shared with are linked on their
+/// own, so nothing else would tell them. Account changes are rare, and each sends every
 /// keyed account its list again.
 pub(in crate::subsonic) fn spawn_key_publisher(
     pool: Arc<Pool>,
@@ -138,15 +143,21 @@ pub(in crate::subsonic) fn spawn_key_publisher(
             mark = koan_core::auth::any_account_changed_since(mark).await;
             let pool = pool.clone();
             let _ = tokio::task::spawn_blocking(move || {
-                let registry = crate::clients::registry();
-                registry.drop_unkept_activities();
-                for username in registry.keyed_accounts() {
-                    publish_device_keys(&pool, &username);
-                }
+                accounts_changed(crate::clients::registry(), &pool);
             })
             .await;
         }
     }));
+}
+
+/// Bring `registry` and its links up to date with accounts that have changed.
+pub(in crate::subsonic) fn accounts_changed(registry: &crate::clients::Registry, pool: &Pool) {
+    registry.drop_unkept_activities();
+    registry.drop_unkept_grants();
+    for username in registry.keyed_accounts() {
+        publish_device_keys(pool, &username);
+        registry.announce_to(&username);
+    }
 }
 
 /// Send `username`'s links that asked for them the device keys they check
@@ -302,6 +313,7 @@ pub(in crate::subsonic) async fn link_session(
         wants_keys,
         addr,
         remembered,
+        api_key,
     } = peer;
     let (tx, mut rx) = crate::clients::LinkTx::channel();
     let behind = tx.behind();
@@ -318,13 +330,14 @@ pub(in crate::subsonic) async fn link_session(
         );
         let pool = pool.clone();
         let registered = tokio::task::spawn_blocking(move || {
-            let register = if remembered {
-                crate::clients::Registry::register
+            let record = if remembered {
+                crate::clients::Record::Kept {
+                    signed_by: api_key.as_deref(),
+                }
             } else {
-                crate::clients::Registry::register_passing
+                crate::clients::Record::Passing
             };
-            let (id, waiting) = register(
-                registry,
+            let (id, waiting) = registry.link(
                 &username,
                 &name,
                 &platform,
@@ -332,8 +345,9 @@ pub(in crate::subsonic) async fn link_session(
                 tx,
                 wants_devices,
                 acks,
+                record,
             );
-            // After `register`, which records the device the address is kept on.
+            // After `link`, which records the device the address is kept on.
             if remembered {
                 registry.seen_at(&device, &username, addr);
             }
@@ -885,7 +899,10 @@ mod tests {
             socket
                 .send(tungstenite::Message::Text(forget.into()))
                 .unwrap();
-            assert_eq!(sent(&mut socket), [(key, Some("mate".into()))]);
+            // An empty list may come again first: the registry is the process's,
+            // and another test's server publishes to its links by account name.
+            let again = std::iter::repeat_with(|| sent(&mut socket)).find(|k| !k.is_empty());
+            assert_eq!(again.unwrap(), [(key, Some("mate".into()))]);
         })
         .await
         .unwrap();

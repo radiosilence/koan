@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use koan_auth::second_factor::{self as factor, Added, Purpose, SecondFactorError};
 use koan_auth::webauthn;
+use koan_core::db::queries::api_keys::signing_out;
 use serde_json::json;
 
 use crate::ui::cx::{Cx, Failed};
@@ -81,7 +82,11 @@ pub async fn add(
     let credential =
         webauthn::register(&rp, &held.challenge, &registration).map_err(SecondFactorError::from)?;
     let registered = cx.act(move |db, cx| {
-        let added = factor::add_key(&db.conn, cx.user.user_id, &name, &credential);
+        let user = cx.user.user_id;
+        // The first factor revokes the account's API keys.
+        let added = signing_out(&db.conn, user, None, None, || {
+            factor::add_key(&db.conn, user, &name, &credential)
+        });
         let Added { recovery_codes } = added?;
         Ok(TwoStep::showing(&db.conn, cx, recovery_codes)?)
     });

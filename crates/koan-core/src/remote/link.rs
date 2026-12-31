@@ -245,6 +245,24 @@ fn is_zero(n: &u64) -> bool {
 }
 
 impl LinkCommand {
+    /// Which command this is, with nothing of what it carries: for the log,
+    /// where a stranger's could be as long as it likes.
+    pub fn kind(&self) -> String {
+        use std::fmt::Write;
+        /// Takes what is written up to the end of the first word.
+        struct FirstWord(String);
+        impl Write for FirstWord {
+            fn write_str(&mut self, s: &str) -> std::fmt::Result {
+                let end = s.find(|c: char| !c.is_alphanumeric());
+                self.0.push_str(&s[..end.unwrap_or(s.len())]);
+                end.map_or(Ok(()), |_| Err(std::fmt::Error))
+            }
+        }
+        let mut word = FirstWord(String::new());
+        let _ = write!(word, "{self:?}");
+        word.0
+    }
+
     /// What a device that is not this account's may have it do: play, pause,
     /// skip and seek, change the queue, jump, set the volume and the sleep
     /// timer, choose the output and the preset, and move the music here or
@@ -1152,26 +1170,28 @@ fn run(local: Local) {
         // about to open with what it read.
         let signed_in = SIGN_IN.load(Ordering::SeqCst);
         let cfg = Config::cached();
-        let account = crate::remote::proof::account_of(&cfg);
         let Some(auth) = subsonic_auth(&cfg) else {
             rest(RETRY_MAX);
             continue;
         };
-        let keeps_keys = match profile::for_auth(&auth) {
-            Some(p) if p.links() => p.keeps_device_keys(),
-            // Not a server that links; asked again when the sign-in changes.
-            Some(_) => {
+        let (keeps_keys, account, library) = match probe(&auth) {
+            Probed::Links {
+                keeps_keys,
+                account,
+                library,
+            } => (keeps_keys, account, library),
+            Probed::Left => continue,
+            // Asked again when the sign-in changes.
+            Probed::NoLink => {
                 rest(RETRY_MAX);
                 continue;
             }
-            None => {
+            Probed::Silent => {
                 rest(wait);
                 wait = (wait * 2).min(RETRY_MAX);
                 continue;
             }
         };
-        // After the probe, which may have just adopted the server's own address.
-        let library = library_fingerprint(&Config::cached());
 
         // What this device proves itself with on the local network, registered
         // against the API key the link signs in with. A server that predates
@@ -1213,6 +1233,46 @@ fn run(local: Local) {
             continue;
         }
         wait = (wait * 2).min(RETRY_MAX);
+    }
+}
+
+/// What the server a link would open to is.
+#[derive(Debug, PartialEq)]
+enum Probed {
+    Links {
+        /// `ServerProfile::keeps_device_keys`.
+        keeps_keys: bool,
+        /// `proof::account_of`.
+        account: Option<String>,
+        /// `library_fingerprint`.
+        library: Option<String>,
+    },
+    /// It is not one that links.
+    NoLink,
+    /// It did not answer.
+    Silent,
+    /// This device signs in as somebody else by now.
+    Left,
+}
+
+/// Ask the server `auth` signs in to what it is, and only then work out which
+/// account and library the link is for: they are known by the address the
+/// server gives for itself, which the probe may be the first to learn. Under
+/// the address typed, the account's keys would be kept where nothing looks.
+fn probe(auth: &SubsonicAuth) -> Probed {
+    let keeps_keys = match profile::for_auth(auth) {
+        Some(p) if p.links() => p.keeps_device_keys(),
+        Some(_) => return Probed::NoLink,
+        None => return Probed::Silent,
+    };
+    let cfg = Config::cached();
+    if subsonic_auth(&cfg).as_ref() != Some(auth) {
+        return Probed::Left;
+    }
+    Probed::Links {
+        keeps_keys,
+        account: crate::remote::proof::account_of(&cfg),
+        library: library_fingerprint(&cfg),
     }
 }
 
@@ -1261,6 +1321,17 @@ pub fn report(report: LinkReport) -> bool {
     up.outbox.push(report);
     up.waker.wake();
     true
+}
+
+/// What `f` reports, with a link up for it to go to.
+#[cfg(test)]
+pub(super) fn reported(f: impl FnOnce()) -> Vec<LinkReport> {
+    *LINK.lock() = Some(Up {
+        waker: Waker::new().unwrap(),
+        outbox: Vec::new(),
+    });
+    f();
+    LINK.lock().take().map(|up| up.outbox).unwrap_or_default()
 }
 
 type Socket = tungstenite::WebSocket<MaybeTlsStream<TcpStream>>;
@@ -1919,6 +1990,15 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_command_is_named_without_what_it_carries() {
+        let play = LinkCommand::Remove {
+            track_ids: vec!["x".repeat(35); 3],
+        };
+        assert_eq!(play.kind(), "Remove");
+        assert_eq!(LinkCommand::Pause.kind(), "Pause");
+    }
+
     /// Another account, or a device on the network under Full control, gets
     /// the playback set: more than a stranger (outputs, presets, volume,
     /// hand-off), and nothing of the library or the server's news.
@@ -2345,5 +2425,57 @@ mod device_key_tests {
         let before = now.clone();
         now.downloads[0].state = LinkDownloadState::Done;
         assert!(now.differs(&before, Duration::ZERO));
+    }
+
+    /// The first probe after a sign-in is what learns the address the server
+    /// gives for itself. The keys the link is then sent are this account's.
+    #[test]
+    fn the_first_link_keeps_its_keys_for_the_address_the_server_publishes() {
+        use std::io::{BufRead, Write};
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let typed = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut head = std::io::BufReader::new(stream.try_clone().unwrap()).lines();
+                while head.next().is_some_and(|l| l.is_ok_and(|l| !l.is_empty())) {}
+                let body = r#"{"subsonic-response":{"status":"ok","type":"koan","serverVersion":"0.91.0","openSubsonic":true,"openSubsonicExtensions":[],"serverUrl":"https://music.example.com"}}"#;
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
+        Config::persist(|c| {
+            c.remote.enabled = true;
+            c.remote.url = typed;
+            c.remote.username = "jo".into();
+            c.remote.api_key = "key".into();
+        })
+        .unwrap();
+        let auth = subsonic_auth(&Config::cached()).unwrap();
+        let Probed::Links { account, .. } = probe(&auth) else {
+            panic!("it links");
+        };
+        assert_eq!(
+            Config::cached().remote.server_url,
+            "https://music.example.com"
+        );
+        let phone = LinkDeviceKey {
+            id: "phone".into(),
+            key: "PHONE".into(),
+            owner: None,
+        };
+        crate::remote::proof::keep(vec![phone], account);
+        assert!(crate::remote::proof::own_id("phone"));
+
+        // Another account signed in before the server answered.
+        Config::persist(|c| c.remote.username = "kim".into()).unwrap();
+        assert_eq!(probe(&auth), Probed::Left);
     }
 }

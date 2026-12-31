@@ -35,9 +35,7 @@ use crate::auth::{Role, ServerKeys};
 use crate::db::queries::auth as users;
 use crate::db::queries::{api_keys, atomically};
 
-pub use koan_auth::accounts::{
-    AccountError, NewAccount, account, delete_account, set_password, valid_username,
-};
+pub use koan_auth::accounts::{AccountError, NewAccount, account, valid_username};
 pub use koan_auth::api_keys::device_name;
 pub use koan_auth::invite::{QR_TOKEN_TTL_SECS, TOKEN_TTL_SECS, mint_token};
 pub use koan_auth::secret::generate_password;
@@ -308,6 +306,43 @@ pub fn create_account(
         users::adopt_local_rows(conn)?;
         Ok(made)
     })
+}
+
+/// Delete an account, with all that is kept of its devices, refusing to delete
+/// the last admin.
+pub fn delete_account(conn: &Connection, username: &str) -> Result<(), AccountError> {
+    let user = account(conn, username)?;
+    users::deleting(conn, &user, || {
+        koan_auth::accounts::delete_account(conn, username)
+    })
+}
+
+/// Give an account `password`, or a generated one when `None`, which is
+/// returned. Ends every session, API key and app password the account has, and
+/// forgets the devices those keys signed in.
+pub fn set_password(
+    conn: &Connection,
+    username: &str,
+    password: Option<&str>,
+) -> Result<String, AccountError> {
+    set_password_from(conn, username, password, None)
+}
+
+/// `set_password`, asked for by the account's device `staying`, which is given
+/// a new key and so is not forgotten.
+pub fn set_password_from(
+    conn: &Connection,
+    username: &str,
+    password: Option<&str>,
+    staying: Option<&str>,
+) -> Result<String, AccountError> {
+    let user = account(conn, username)?;
+    // Hashed before the transaction, which keeps every other writer waiting.
+    let (password, hash) = koan_auth::accounts::new_password(password)?;
+    api_keys::signing_out(conn, user.id, None, staying, || {
+        koan_auth::users::update_password_hash(conn, username, &hash)
+    })?;
+    Ok(password)
 }
 
 /// Make the first admin of a server that has no accounts, with the password

@@ -148,7 +148,8 @@ account's sessions and API keys.
 Anyone can change their own password from the apps' Settings → Account, with
 **Change Password…**, giving the current one. The device changing it stays
 signed in: the server answers with a new key for it, as signing in does, and
-the account's other devices sign out. Both go through
+the account's other devices sign out, and the server forgets them until they
+sign in again. Both go through
 `/rest/koanSetUserPassword`, listed as the `koanPasswords` extension. A wrong
 current password counts against the account's sign-in budget (see below), even
 from an app signed in with a key.
@@ -296,8 +297,10 @@ the playback set for it (play, the queue, the output, the preset, the volume,
 hand-off) as the other account's request, never with the owner's powers, so
 nothing of the owner's library, settings, favourites, playlists or history is
 reachable. Any signed-in account sees the server's usernames when sharing.
-Deleting either account leaves the grant unused; stopping the share removes
-it.
+Stopping the share removes the grant, and so does revoking the device's last API
+key in the owner's account. Deleting an account removes every grant it made or was
+made, with all else the server keeps of its devices, so a later account of the same
+name has none of it.
 
 ## Token lifecycle
 
@@ -472,7 +475,7 @@ It asks for the new password, or offers to generate one and prints it once. With
 kubectl -n koan exec deploy/koan -- env KOAN_PASSWORD='…' koan auth reset-password admin
 ```
 
-`koan auth list-users`, run the same way, shows the usernames and roles when the admin's name is forgotten too. A reset signs the account out everywhere: it ends its sessions and revokes its API keys and app passwords, so its apps and scripts need signing in again.
+`koan auth list-users`, run the same way, shows the usernames and roles when the admin's name is forgotten too. A reset signs the account out everywhere: it ends its sessions and revokes its API keys and app passwords, so its apps and scripts need signing in again. Its devices are no longer shared with other accounts, and an Apple TV of its that was [set up to be woken](apple-tv.md#playing-to-it-while-it-sleeps) has to be set up again by somebody at the TV, with the code it shows.
 
 An admin who has also lost their [two-step sign-in](#two-step-sign-in) adds `--remove-second-factor`, which turns it off so the new password alone signs in.
 
@@ -598,7 +601,9 @@ the apps under Settings → Account → API keys, where the server lists the
 `koanRevokeApiKey` by POST), signed with an API key or the account's own password: an app password cannot make or revoke keys, so one that leaks cannot outlive its revocation. Both list each key's name, when it was made and
 when it was last used, never the key itself. A new key is shown once. Each
 device signed in to kōan has a key of its own, so revoking one is how a lost
-phone is cut off; the apps mark their own key and leave revoking it to
+phone is cut off. The server then forgets the device too, unless another key is
+its as well: its push token, its Apple TV pairing and what was waiting for it go
+with it, and it can be [shared](devices.md) with the account it left. The apps mark their own key and leave revoking it to
 **Sign Out**.
 
 App passwords are managed the same way, where the server lists the

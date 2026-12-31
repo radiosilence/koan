@@ -99,8 +99,27 @@ Within that, how much it may do depends on how it reaches this device.
 
 A share is between accounts on one server, recorded by the server. The device
 that is shared is the only one that can share or stop sharing it. It cannot be
-shared with an account that has the same device listed as its own, as one that
-used to be signed in to that account can be: **Forget** it there first.
+shared with an account that already has the same device as its own. One that
+used to be signed in to that account counts as its own until the API key it had
+there is revoked, as signing out does. Where the key still stands, revoke it in
+that account: it is named after the device, under Settings → Account or on the
+web UI's Account page. The server then forgets the device there, a share made
+earlier works again, and a new one is accepted.
+
+The account may have the device still and no key for it: its key was revoked
+before the server was updated to a version that does this, or it signed in with
+an app password or the server's shared secret, or it is the terminal UI, which
+shares the key of the app on the same computer. If that account's devices list
+it, asleep, **Forget** it there (in the Control menu on the Mac or the device
+picker on iOS). Otherwise, with kōan updated on the device, sign it in to that
+account once more by password, invite or pairing, and sign it out again. Left
+alone, the server forgets it 30 days after it last connected, unless it is an
+Apple TV [set up to be woken](apple-tv.md#playing-to-it-while-it-sleeps), which
+is kept however long it is away.
+
+A share lasts while the device is signed in to the account that made it. Signing
+out, or revoking the device's API key, ends it, so share the device again once it
+is signed back in. Deleting either account ends it too.
 
 Your own devices are not limited by any of this. On the network, two devices
 signed in to the same kōan server with an API key (an invite, pairing, or a
@@ -118,9 +137,15 @@ reach. A device is recognised by its id and its key together, once the server
 has listed the two.
 
 To stop a device being recognised, sign out on it, or revoke its API key under
-Settings → Account or on the web UI's Account page. Changing the account's
-password revokes every key. **Forget** does not: it takes a device off the
-list, and leaves its key standing. Your other devices learn of it from the
+Settings → Account or on the web UI's Account page. Signing out revokes the key
+the device was given when it signed in, if the server can be reached; a key you
+typed in yourself is left for you to revoke. Changing the account's
+password revokes every key but the new one of the device it was changed on, and
+so does turning on two-step sign-in, for every device. A device with no key left
+is forgotten by the server as **Forget** would. An Apple TV can then no longer be
+[switched on](#waking-a-device) from your other devices until somebody signs it
+back in and sets it up again, with the code it shows on its screen. **Forget**
+revokes no key: it takes a device off the list, and leaves its key standing. Your other devices learn of it from the
 server. One that is connected to the server hangs up on the device at once, and
 one that is not goes on recognising it until it next connects, or for thirty
 days, after which it trusts no list it was sent before.
@@ -236,7 +261,8 @@ An asleep device you have used stays listed until you forget it: right-click it 
 Control menu on the Mac, or press and hold it on iOS, and choose **Forget**.
 One this device only knows of, such as a stranger's on the network, is
 forgotten here. One of your account's is forgotten by the server too, with the
-token it is woken by, and drops off your other devices. Forgetting one another
+token it is woken by, and drops off your other devices, so the server has to be
+connected. Forgetting one another
 account shares with you declines the share; its owner can share it again.
 Forgetting is not a block otherwise: a device that links or is heard on the network again is listed again.
 The server still forgets a device of your account it has not seen for 30 days

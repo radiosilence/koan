@@ -45,7 +45,8 @@ pub enum SignInError {
 /// shares and proof this device held for being signed in to it, and offline
 /// mode, which is from that server. A signed-out device holds nothing from a
 /// server; tracks from local files stay. A sync from it stops where it is.
-/// The link and the network advert follow.
+/// The link and the network advert follow, and the API key it was given by
+/// signing in is revoked in the background (`give_up_key`).
 pub fn sign_out() -> Result<(), crate::config::ConfigError> {
     sign_out_then().map(|forget| forget())
 }
@@ -68,10 +69,12 @@ pub fn sign_out_then() -> Result<impl FnOnce() + Send + 'static, crate::config::
         cfg.remote.enabled = false;
         cfg.remote.password = String::new();
         cfg.remote.api_key = String::new();
+        cfg.remote.issued_key = String::new();
         cfg.remote.device_key = String::new();
         cfg.remote.forget_owed = true;
     })
     .inspect_err(|_| crate::remote::sync::restore_left(left))?;
+    give_up_key(&cfg, true);
     let forgetting = Forgetting::start();
     crate::playlists::forget_unsent_order();
     let hook = ON_LEAVE.read().clone();
@@ -230,6 +233,53 @@ fn retire_push(cfg: &Config) {
         });
 }
 
+/// Revokes under way: see `give_up_key`.
+static GIVING_UP: parking_lot::Mutex<Vec<std::thread::JoinHandle<()>>> =
+    parking_lot::Mutex::new(Vec::new());
+
+/// Revoke the API key this device was given for the account `left` signs in
+/// to, which it has just left, and if it is `leaving` for good, have the server
+/// forget the device there. Either left standing would keep the device that
+/// account's own, which could then not have it shared with it.
+///
+/// On a thread of its own, and tried once: leaving does not wait for a server
+/// out of reach, whose key then stands until it is revoked by hand. Never a key
+/// a person put in the files or the environment (`RemoteConfig::issued_key`).
+fn give_up_key(left: &Config, leaving: bool) {
+    let key = &left.remote.api_key;
+    if key.is_empty() || *key != left.remote.issued_key {
+        return;
+    }
+    // Still what this device signs in with: it is in the environment too.
+    if !Config::load().is_ok_and(|now| now.remote.api_key != *key) {
+        return;
+    }
+    let credential = Credential::ApiKey(key.clone());
+    let auth = SubsonicAuth::with(&left.remote.url, &left.remote.username, credential);
+    let this = leaving.then(|| crate::remote::link::LinkIdentity::current().device_id);
+    let revoking = std::thread::Builder::new()
+        .name("koan-key-revoke".into())
+        .spawn(move || {
+            if let Err(e) = SubsonicClient::from_auth(auth).koan_revoke_own_key(this.as_deref()) {
+                log::warn!("could not revoke the API key of the account left: {e}");
+            }
+        });
+    if let Ok(revoking) = revoking {
+        let mut all = GIVING_UP.lock();
+        all.retain(|r| !r.is_finished());
+        all.push(revoking);
+    }
+}
+
+/// Wait for the keys being revoked for accounts just left, some seconds at
+/// most: for a command that ends once it has signed in.
+pub fn wait_for_keys_given_up() {
+    let all = std::mem::take(&mut *GIVING_UP.lock());
+    for revoking in all {
+        let _ = revoking.join();
+    }
+}
+
 /// Sign in to a Subsonic server with a password and remember it.
 ///
 /// A koan server that offers `profile::SIGN_IN` is sent the password once and
@@ -257,8 +307,8 @@ pub fn set_remote_credentials(
     // Asked first, without credentials: the password goes as `p=enc:` only to
     // a server that will trade it for a key.
     if offers_unsigned(url, crate::remote::profile::SIGN_IN).unwrap_or(false) {
-        let device = crate::remote::link::LinkIdentity::current().name;
-        match koan_sign_in(url, username, password, code, &device) {
+        let this = crate::remote::link::LinkIdentity::current();
+        match koan_sign_in(url, username, password, code, &this.name, &this.device_id) {
             Ok(joined) => return adopt_api_key(url, &joined.username, &joined.api_key),
             // Error 50: what was typed is a credential of its own, an app
             // password or the shared secret, which the server will not trade
@@ -271,7 +321,12 @@ pub fn set_remote_credentials(
         .ping()
         .map_err(rejected)?;
 
-    remember_remote(url, username, Credential::Password(password.to_string()))
+    remember_remote(
+        url,
+        username,
+        Credential::Password(password.to_string()),
+        false,
+    )
 }
 
 /// Sign in with an API key made elsewhere — the server's web UI, or another
@@ -281,7 +336,7 @@ pub fn set_remote_api_key(url: &str, username: &str, api_key: &str) -> Result<()
     let url = url.trim_end_matches('/');
     let credential = Credential::ApiKey(api_key.to_string());
     SubsonicClient::from_auth(SubsonicAuth::with(url, username, credential.clone())).ping()?;
-    remember_remote(url, username, credential)
+    remember_remote(url, username, credential, false)
 }
 
 /// Change the signed-in account's password on its koan server, keeping this
@@ -350,25 +405,29 @@ pub fn join_with_invite(invite: &crate::invite::Invite) -> Result<(), SignInErro
 }
 
 /// Sign in with an API key the server just made for this device: by an
-/// invite, or by pairing. The key this device held on the same account is
+/// invite, or by pairing. The key this device was given on the same account is
 /// revoked, since left valid it would sit in the key list unused; so is the new
-/// one if it cannot be stored.
+/// one if it cannot be stored. A key a person set is left
+/// (`RemoteConfig::issued_key`), though the server revokes one bound to this
+/// device once the new key links (`set_device_key`).
 pub(crate) fn adopt_api_key(url: &str, username: &str, api_key: &str) -> Result<(), SignInError> {
     let url = url.trim_end_matches('/');
     let replaced = Config::load()
         .ok()
         .filter(|c| same_account(&c.remote, url, username))
+        .filter(|c| c.remote.api_key == c.remote.issued_key)
         .map(|c| c.remote.api_key)
         .filter(|k| !k.is_empty() && k != api_key);
     // Revoked best-effort: a key signs in to give itself up.
     let revoke = |key: &str| {
         let credential = Credential::ApiKey(key.to_string());
         let client = SubsonicClient::from_auth(SubsonicAuth::with(url, username, credential));
-        if let Err(e) = client.koan_revoke_own_key() {
+        if let Err(e) = client.koan_revoke_own_key(None) {
             log::warn!("could not revoke an unused API key: {e}");
         }
     };
-    if let Err(e) = remember_remote(url, username, Credential::ApiKey(api_key.to_string())) {
+    let credential = Credential::ApiKey(api_key.to_string());
+    if let Err(e) = remember_remote(url, username, credential, true) {
         revoke(api_key);
         return Err(e);
     }
@@ -379,13 +438,19 @@ pub(crate) fn adopt_api_key(url: &str, username: &str, api_key: &str) -> Result<
 }
 
 /// Store a credential already checked against the server, replacing whichever
-/// kind was there.
+/// kind was there. `issued` is a key the server made for this device as it
+/// signed in.
 ///
 /// Signing in as another account, or to another server, signs out of the
-/// last one first: its library is forgotten (`leave`), so the device starts
-/// from the new server's library alone. Signing in again as the same
-/// account keeps what is there.
-fn remember_remote(url: &str, username: &str, credential: Credential) -> Result<(), SignInError> {
+/// last one first: its library is forgotten (`leave`) and the key it gave this
+/// device revoked, so the device starts from the new server's library alone.
+/// Signing in again as the same account keeps what is there.
+fn remember_remote(
+    url: &str,
+    username: &str,
+    credential: Credential,
+    issued: bool,
+) -> Result<(), SignInError> {
     // A library still being forgotten would be forgotten under the sign-in.
     wait_for_forgetting();
     let before = Config::load()?;
@@ -398,6 +463,11 @@ fn remember_remote(url: &str, username: &str, credential: Credential) -> Result<
         (cfg.remote.password, cfg.remote.api_key) = match &credential {
             Credential::Password(p) => (p.clone(), String::new()),
             Credential::ApiKey(k) => (String::new(), k.clone()),
+        };
+        cfg.remote.issued_key = if issued {
+            cfg.remote.api_key.clone()
+        } else {
+            String::new()
         };
         // A new keypair with each sign-in, registered against the new API
         // key; a password has no key row to register it on.
@@ -417,6 +487,16 @@ fn remember_remote(url: &str, username: &str, credential: Credential) -> Result<
     } else {
         retire_push(&before);
         leave(&before, Some((url, username)), keep)?;
+        // The same username at another address may be the same account at
+        // another address of its server. Nothing here says so for certain: a
+        // server need not publish an address, and asking with either key would
+        // show it to a server that may not be its own. Forgotten there, the
+        // device would lose its record and an Apple TV its pairing, so it is
+        // not said to be leaving. The cost is on moving to a different server
+        // under the same name: the last one keeps the device as that account's,
+        // unable to be shared with it, for up to thirty days.
+        let same_name = before.remote.username.eq_ignore_ascii_case(username);
+        give_up_key(&before, !same_name);
     }
     // Whatever account was here before, its devices are not this one's, and
     // the link it had open closes, to open again as this one.
@@ -775,7 +855,8 @@ mod refusal_tests {
     use std::sync::Mutex;
 
     /// A koan server holding API keys that can be revoked. `koanSignIn` with
-    /// `mate`'s password mints `second`.
+    /// `mate`'s password mints `second`. A device that says it is leaving as it
+    /// revokes its key is kept as `left <id>`.
     fn serve(keys: Arc<Mutex<HashSet<String>>>) -> String {
         use std::io::{BufRead, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -805,6 +886,14 @@ mod refusal_tests {
                     r#"{"subsonic-response":{"status":"ok","join":{"username":"mate","apiKey":"second"}}}"#.to_owned()
                 } else if endpoint == "getOpenSubsonicExtensions" {
                     r#"{"subsonic-response":{"status":"ok","openSubsonicExtensions":[{"name":"koanSignIn","versions":[1]}]}}"#.to_owned()
+                } else if endpoint == "koanRevokeKey"
+                    && keys.lock().unwrap().remove(&param("apiKey"))
+                {
+                    if !param("device").is_empty() {
+                        let left = format!("left {}", param("device"));
+                        keys.lock().unwrap().insert(left);
+                    }
+                    r#"{"subsonic-response":{"status":"ok"}}"#.to_owned()
                 } else if !keys.lock().unwrap().contains(&param("apiKey")) {
                     r#"{"subsonic-response":{"status":"failed","error":{"code":44,"message":"invalid API key"}}}"#.to_owned()
                 } else {
@@ -1069,7 +1158,7 @@ mod refusal_tests {
                 .unwrap()
                 .push(entered.cancel.load(Ordering::Relaxed));
         })));
-        remember_remote(joining, "Other", password()).unwrap();
+        remember_remote(joining, "Other", password(), false).unwrap();
         assert_eq!(
             *cancelled_then.lock().unwrap(),
             [false],
@@ -1083,13 +1172,158 @@ mod refusal_tests {
                 .cancel
                 .load(Ordering::Relaxed)
         );
-        remember_remote(joining, "other", password()).unwrap();
+        remember_remote(joining, "other", password(), false).unwrap();
         assert!(
             !Running::enter(joining, "other")
                 .cancel
                 .load(Ordering::Relaxed),
             "resumed when signing back in as the account signed out of"
         );
+    }
+
+    /// The key signing in gave this device goes with the sign-in, whether it
+    /// signs out or in to another account. One typed in, or written over the
+    /// one it was given, stands.
+    #[test]
+    fn leaving_an_account_revokes_the_key_it_gave_and_no_other() {
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
+        let keys = Arc::new(Mutex::new(HashSet::from(["typed".to_owned()])));
+        let url = serve(keys.clone());
+        let stands = |key: &str| {
+            wait_for_keys_given_up();
+            keys.lock().unwrap().contains(key)
+        };
+        let sign_in = || set_remote_credentials(&url, "mate", "hunter22", None).unwrap();
+        let this = crate::remote::link::LinkIdentity::current().device_id;
+        let left = format!("left {this}");
+
+        sign_in();
+        assert!(stands("second"));
+        assert!(!stands(&left));
+        sign_out().unwrap();
+        assert!(!stands("second"), "signed out");
+        assert!(stands(&left), "the server is told the device has left");
+        assert_eq!(Config::load().unwrap().remote.issued_key, "");
+
+        sign_in();
+        set_remote_api_key(&url, "other", "typed").unwrap();
+        assert!(!stands("second"), "signed in as another");
+        sign_out().unwrap();
+        assert!(stands("typed"), "typed in");
+
+        // The same name at another address: the account may be the same one.
+        keys.lock().unwrap().remove(&left);
+        sign_in();
+        set_remote_api_key(&format!("{url}/koan"), "Mate", "typed").unwrap();
+        assert!(!stands("second"), "signed in at another address");
+        assert!(!stands(&left), "it may be staying");
+        set_remote_credentials(&url, "mate", "hunter22", None).unwrap();
+        set_remote_api_key(&url, "other", "typed").unwrap();
+        assert!(!stands("second") && stands(&left), "signed in as another");
+
+        sign_in();
+        Config::persist(|c| c.remote.api_key = "typed".into()).unwrap();
+        sign_out().unwrap();
+        assert!(stands("typed"), "written in the file");
+    }
+
+    /// Signing in again on the same account gives up the key the last sign-in
+    /// was given, and leaves one a person set. The device is not leaving.
+    #[test]
+    fn signing_in_again_revokes_only_a_key_it_was_given() {
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
+        let keys = Arc::new(Mutex::new(HashSet::new()));
+        let url = serve(keys.clone());
+        for (issued, stands) in [("first", None), ("", Some("first"))] {
+            *keys.lock().unwrap() = HashSet::from(["first".to_owned()]);
+            Config::persist(|c| {
+                c.remote.enabled = true;
+                c.remote.url = url.clone();
+                c.remote.username = "mate".into();
+                c.remote.api_key = "first".into();
+                c.remote.issued_key = issued.into();
+            })
+            .unwrap();
+            set_remote_credentials(&url, "mate", "hunter22", None).unwrap();
+            assert_eq!(Config::load().unwrap().remote.api_key, "second");
+            let expected = stands.into_iter().chain(["second"]).map(str::to_owned);
+            assert_eq!(*keys.lock().unwrap(), expected.collect());
+        }
+    }
+
+    /// A server that takes the request and never answers it.
+    #[test]
+    fn signing_out_does_not_wait_for_the_server() {
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        Config::persist(|c| {
+            c.remote.enabled = true;
+            c.remote.url = format!("http://{}", silent.local_addr().unwrap());
+            c.remote.username = "mate".into();
+            c.remote.api_key = "given".into();
+            c.remote.issued_key = "given".into();
+        })
+        .unwrap();
+        let started = std::time::Instant::now();
+        sign_out().unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+        assert!(!Config::load().unwrap().remote.enabled);
+        // It is being asked, and is given up on.
+        silent.accept().unwrap();
+        wait_for_keys_given_up();
+        assert!(started.elapsed() < std::time::Duration::from_secs(15));
+    }
+
+    /// In a process of its own, since the environment is read there.
+    #[test]
+    fn a_key_also_in_the_environment_is_not_revoked() {
+        for key in ["second", "mine"] {
+            let dir = tempfile::tempdir().unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "helpers::sign_in::refusal_tests::a_key_in_the_environment_child",
+                    "--ignored",
+                    "--quiet",
+                ])
+                .env("KOAN_CONFIG_DIR", dir.path())
+                .env("KOAN_REMOTE__API_KEY", key)
+                .status()
+                .unwrap();
+            assert!(status.success(), "{key}");
+        }
+    }
+
+    #[test]
+    #[ignore = "run by a_key_also_in_the_environment_is_not_revoked"]
+    fn a_key_in_the_environment_child() {
+        let set = std::env::var("KOAN_REMOTE__API_KEY").unwrap();
+        let keys = Arc::new(Mutex::new(HashSet::from([set.clone()])));
+        let url = serve(keys.clone());
+        Config::persist(|c| {
+            c.remote.enabled = true;
+            c.remote.url = url.clone();
+            c.remote.username = "mate".into();
+        })
+        .unwrap();
+        set_remote_credentials(&url, "mate", "hunter22", None).unwrap();
+        assert_eq!(Config::load().unwrap().remote.issued_key, "second");
+        assert!(keys.lock().unwrap().contains(&set), "signed in over it");
+        sign_out().unwrap();
+        wait_for_keys_given_up();
+        assert!(keys.lock().unwrap().contains(&set), "signed out");
     }
 
     #[test]

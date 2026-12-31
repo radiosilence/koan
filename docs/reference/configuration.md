@@ -30,7 +30,7 @@ Three kinds of setting are machine-scoped and always land in
 
 | Kind | Settings |
 |------|----------|
-| Secrets | `remote.password/api_key/device_key`, `subsonic.password`, `auth.refresh_token`, `lastfm.api_key`, `lastfm.secret`, `metamuse.key` |
+| Secrets | `remote.password/api_key/issued_key/device_key`, `subsonic.password`, `auth.refresh_token`, `lastfm.api_key`, `lastfm.secret`, `metamuse.key` |
 | This machine's paths, disk, hardware and account | `library.folders`, `remote.enabled/url/username/server_url`, `remote.cache_dir`, `remote.cache_limit`, `remote.download_ahead`, `remote.play_queue`, `server.url`, `auth.server`, `metamuse.url`, `playback.output_device/renderer/renderer_name/renderers/muted/rate_switch_lead_in_ms`, `subsonic.enabled/port/username/transcode/ffmpeg`, `devices.nearby/discoverable/port/addresses/nearby_control/refused/keep_running/menu_bar_title`, `updates.auto/channel`, `appearance.text_size`, everything under `dsp` |
 | Volatile UI state -- flipped by a keypress or a mouse drag | `playback.art_size/art_graphics/tui_theme/queue_grouped`, `visualizer.enabled`, `visualizer.mode`, `visualizer.matrix_overlay`, `visualizer.bass_shake`, `appearance.rainbow` |
 
@@ -284,7 +284,7 @@ A server that links (a kōan server) tells the app when its library changes, so 
 
 `cache_limit` takes a size such as `"500MB"` or `"50GB"`; unset or empty is unlimited. `"0"` keeps only what the queue is about to play and what was offlined, deleting each track once it has played. `download_ahead` counts tracks past the playing one: `1` is the least that keeps playback gapless, and `0` fetches each track only when it starts. Both are Settings → Storage in the apps; see [Cache management](../recipes/cache-management.md).
 
-Signing in also writes `api_key` (the key an invite or pairing stores, used instead of a password), `device_key` (the keypair this device proves itself with to the account's other devices on the local network) and `server_url` (the address the server says it is reached at, which devices compare to tell whether they share a server). All three are kept in `config.local.toml` and dropped at sign-out.
+Signing in also writes `api_key` (the key an invite or pairing stores, used instead of a password), `issued_key` (the same key again, which marks it as this device's to revoke when it signs out or signs in again; the app does not revoke a key you set yourself, but a server that has recorded one as this device's replaces it when the device signs in to the same account again and connects), `device_key` (the keypair this device proves itself with to the account's other devices on the local network) and `server_url` (the address the server says it is reached at, which devices compare to tell whether they share a server). All four are kept in `config.local.toml` and dropped at sign-out.
 
 `auto_sync` is for servers that cannot say when their library changes; a kōan server tells its apps itself. A check walks the library only if the server reports a change since the last walk. `play_queue` is the Settings → Devices switch described in [The play queue on the server](../guide/remote-servers.md#the-play-queue-on-the-server).
 

@@ -53,7 +53,7 @@ Signing out stops a sync from that server where it is, including one waiting for
 
 ## Changing servers
 
-Signing out of a server removes everything this device held for it: its tracks, the account's favourites, ratings, play history and playlists, the queue, the downloads and the record of its syncs. The server keeps all of these and the next sign-in pulls them again. Tracks from local files, playlists read from files in the library folders, EQ profiles and this device's settings stay. Signing in as another account, or at another address, signs out of the last one first; signing in again as the same account at the same address keeps what is there.
+Signing out of a server removes everything this device held for it: its tracks, the account's favourites, ratings, play history and playlists, the queue, the downloads and the record of its syncs. The server keeps all of these and the next sign-in pulls them again. Tracks from local files, playlists read from files in the library folders, EQ profiles and this device's settings stay. The API key the device was given when it signed in is revoked on the server, if it can be reached. Signing in as another account, or at another address, signs out of the last one first; signing in again as the same account at the same address keeps what is there.
 
 ## How merging works
 

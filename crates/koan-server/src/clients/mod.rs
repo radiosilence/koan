@@ -34,6 +34,8 @@ pub(crate) use gathered::gathered_version;
 pub use library::follow_library;
 pub use notify::{changed, histories, history_changed, smart_activity};
 pub use orders::{Order, fulfil_from};
+#[cfg(test)]
+pub(crate) use outbox::use_test_db_at;
 pub use relay::claims;
 
 /// A linked client, as listed.
@@ -199,6 +201,9 @@ pub struct Registry {
     /// database can wait behind a scan.
     saving_activities: Mutex<()>,
     grants: Mutex<Vec<Grant>>,
+    /// Held to change both `grants` and `link_grants`, so that a share being
+    /// made is not taken for one the database has dropped.
+    saving_grants: Mutex<()>,
     /// Which devices have another's playing bars on screen. Held in memory
     /// only, and forgotten with the watcher's link.
     level_watches: Mutex<Vec<LevelWatch>>,
@@ -210,6 +215,17 @@ pub struct Registry {
     /// device can claim one of this account's: only a link of the account the
     /// command went to can answer it.
     answers: Mutex<std::collections::HashMap<(String, String, u64), Waiting>>,
+}
+
+/// What is recorded of a device that links.
+#[derive(Clone, Copy)]
+pub enum Record<'a> {
+    /// The device, to outlive its link. `signed_by` is the API key it linked
+    /// with, if it was one.
+    Kept { signed_by: Option<&'a str> },
+    /// Nothing: it gave no device id, so it is never seen again under the one
+    /// it was given.
+    Passing,
 }
 
 /// `watcher`, a device of `watcher_user`, has `target`'s playing bars on

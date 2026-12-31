@@ -136,6 +136,17 @@ pub fn update_password(
     new_password: &str,
 ) -> Result<bool, Box<dyn std::error::Error>> {
     let hash = crate::password::hash_password(new_password)?;
+    Ok(update_password_hash(conn, username, &hash)?)
+}
+
+/// [`update_password`] with the password already hashed, for a caller that
+/// holds a transaction: hashing is slow by design, and nobody else can write
+/// meanwhile.
+pub fn update_password_hash(
+    conn: &Connection,
+    username: &str,
+    hash: &str,
+) -> Result<bool, rusqlite::Error> {
     let updated = crate::sql::atomically(conn, || {
         let updated: Option<i64> = conn
             .query_row(

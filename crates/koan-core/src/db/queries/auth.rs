@@ -9,11 +9,56 @@ pub use koan_auth::sessions::{
     revoke_replayed_grant, store_grant_token, store_refresh_token,
 };
 pub use koan_auth::users::{
-    UserRow, admin_count, delete_user, get_user_by_id, get_user_by_username, has_users, list_users,
-    update_password,
+    UserRow, admin_count, get_user_by_id, get_user_by_username, has_users, list_users,
 };
 
 use crate::auth::Role;
+
+/// Delete an account by id, with its credentials and all that is kept of its
+/// devices. Whether there was one.
+pub fn delete_user(conn: &Connection, user_id: i64) -> Result<bool, rusqlite::Error> {
+    let Some(user) = get_user_by_id(conn, user_id)? else {
+        return Ok(false);
+    };
+    deleting(conn, &user, || koan_auth::users::delete_user(conn, user_id))
+}
+
+/// Run `delete`, which deletes the account `user`, and drop what is kept of its
+/// devices as one unit. That is kept by the account's name, and a later account
+/// of the same name would have it.
+pub(crate) fn deleting<T, E: From<rusqlite::Error>>(
+    conn: &Connection,
+    user: &UserRow,
+    delete: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
+    super::api_keys::signing_out(conn, user.id, None, None, || {
+        let deleted = delete()?;
+        super::link::forget_account(conn, &user.username)?;
+        Ok(deleted)
+    })
+}
+
+/// Give an account a new password, which ends every session, API key and app
+/// password it has, and forgets the devices those keys signed in. Whether there
+/// was such an account.
+pub fn update_password(
+    conn: &Connection,
+    username: &str,
+    new_password: &str,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let Some(user) = get_user_by_username(conn, username)? else {
+        return Ok(false);
+    };
+    // Hashed before the transaction, which keeps every other writer waiting.
+    let hash = koan_auth::password::hash_password(new_password)?;
+    Ok(super::api_keys::signing_out(
+        conn,
+        user.id,
+        None,
+        None,
+        || koan_auth::users::update_password_hash(conn, username, &hash),
+    )?)
+}
 
 // ---------------------------------------------------------------------------
 // Whose data
