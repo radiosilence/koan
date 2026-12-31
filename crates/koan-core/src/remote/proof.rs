@@ -43,7 +43,7 @@ use parking_lot::Mutex;
 use ring::rand::SecureRandom as _;
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Config, RemoteConfig};
+use crate::config::{Config, ConfigError, RemoteConfig};
 use crate::remote::link::LinkDeviceKey;
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
@@ -97,30 +97,35 @@ fn read(kept: &str) -> Option<Arc<PqdsaKeyPair>> {
 /// sign-in would; the link registers it under the API key it already has.
 fn keypair() -> Option<Arc<PqdsaKeyPair>> {
     let cfg = Config::cached();
-    if !cfg.remote.enabled || cfg.remote.api_key.is_empty() {
+    if !signed_in(&cfg.remote) {
         return None;
     }
     if let Some(pair) = read(&cfg.remote.device_key) {
         return Some(pair);
     }
-    let made = new_device_key()?;
-    // Looked at again under the config's lock, so that threads which each
-    // find no key end up with the same one, and a sign-out in between leaves
-    // none.
-    let kept = Config::persist(|c| give_key(&mut c.remote, made));
-    if let Err(e) = kept {
+    if let Err(e) = keep_key(new_device_key()?) {
         log::warn!("proof: could not keep a device key: {e}");
         return None;
     }
     read(&Config::cached().remote.device_key)
 }
 
-/// Give a device `made` as its key, if it is signed in and has none.
-fn give_key(remote: &mut RemoteConfig, made: String) {
-    let signed_in = remote.enabled && !remote.api_key.is_empty();
-    if signed_in && keypair_from(&remote.device_key).is_none() {
-        remote.device_key = made;
-    }
+fn signed_in(remote: &RemoteConfig) -> bool {
+    remote.enabled && !remote.api_key.is_empty()
+}
+
+/// Keep `made` as this device's key, if it is still signed in and has none.
+/// Both are looked at under the config's lock, so that threads which each find
+/// no key end up with the same one, and a sign-out in between leaves none.
+fn keep_key(made: String) -> Result<(), ConfigError> {
+    Config::persist(|files| {
+        // The API key may come from the environment, which the files do not
+        // show.
+        let still = Config::load().is_ok_and(|now| signed_in(&now.remote));
+        if still && keypair_from(&files.remote.device_key).is_none() {
+            files.remote.device_key = made;
+        }
+    })
 }
 
 /// `pair`'s public half as devices are sent it: base64 of its
@@ -510,16 +515,21 @@ mod tests {
 
     #[test]
     fn a_key_is_kept_only_while_signed_in_and_without_one() {
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        crate::config::set_config_dir(dir.path());
         let (made, other) = (new_device_key().unwrap(), new_device_key().unwrap());
         let kept = |enabled, api_key: &str, device_key: &str| {
-            let mut remote = RemoteConfig {
-                enabled,
-                api_key: api_key.into(),
-                device_key: device_key.into(),
-                ..Default::default()
-            };
-            give_key(&mut remote, made.clone());
-            remote.device_key
+            Config::persist(|c| {
+                c.remote.enabled = enabled;
+                c.remote.api_key = api_key.into();
+                c.remote.device_key = device_key.into();
+            })
+            .unwrap();
+            keep_key(made.clone()).unwrap();
+            Config::cached().remote.device_key.clone()
         };
         assert_eq!(kept(true, "key", ""), made);
         assert_eq!(kept(true, "key", "an older kind"), made);
@@ -527,6 +537,52 @@ mod tests {
         // Signed out since the key was made.
         assert_eq!(kept(false, "key", ""), "");
         assert_eq!(kept(true, "", ""), "");
+    }
+
+    /// In a process of its own, since the environment is read there: changing
+    /// this one's would race every other test that reads it.
+    #[test]
+    fn a_device_signed_in_from_the_environment_keeps_a_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "remote::proof::tests::signed_in_from_the_environment_child",
+                "--ignored",
+                "--quiet",
+            ])
+            .env("KOAN_CONFIG_DIR", dir.path())
+            .env("KOAN_REMOTE__API_KEY", "from-the-environment")
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    #[test]
+    #[ignore = "run by a_device_signed_in_from_the_environment_keeps_a_key"]
+    fn signed_in_from_the_environment_child() {
+        let enabled = |on| Config::persist(|c| c.remote.enabled = on).unwrap();
+        assert_eq!(public_key(), None);
+        enabled(true);
+        let key = public_key().unwrap();
+        assert_eq!(public_key(), Some(key));
+        // The key is on disk for the next run, and the API key is not.
+        let files = std::fs::read_dir(crate::config::config_dir()).unwrap();
+        let written: String = files
+            .filter_map(|f| std::fs::read_to_string(f.unwrap().path()).ok())
+            .collect();
+        assert!(written.contains(&Config::cached().remote.device_key));
+        assert!(!written.contains("from-the-environment"));
+
+        // Signed out since one was made.
+        let made = new_device_key().unwrap();
+        Config::persist(|c| {
+            c.remote.enabled = false;
+            c.remote.device_key = String::new();
+        })
+        .unwrap();
+        keep_key(made).unwrap();
+        assert_eq!(Config::cached().remote.device_key, "");
     }
 
     /// RFC 9881 Appendix C: the public key as devices publish one, a
