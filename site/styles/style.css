@@ -4,7 +4,7 @@
 /* The tokens alone: the site's markup is its own, so the web kit's element defaults and controls would only fight it. */
 @import "../../koan-kit-web/tokens.css";
 
-/* The colours of the documentation's code, which the web UI has no use for: those of Monokoan, the kōan theme for editors
+/* The colours of the documentation's code, which the web UI has no use for: those of monokōan, the kōan theme for editors
    (github.com/radiosilence/monokoan-themes). Its green is the kit's mint, `--brand`. */
 :root {
   --code-red: #f9688a;
