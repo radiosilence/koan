@@ -43,7 +43,7 @@ use parking_lot::Mutex;
 use ring::rand::SecureRandom as _;
 use serde::{Deserialize, Serialize};
 
-use crate::config::Config;
+use crate::config::{Config, RemoteConfig};
 use crate::remote::link::LinkDeviceKey;
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
@@ -105,17 +105,22 @@ fn keypair() -> Option<Arc<PqdsaKeyPair>> {
     }
     let made = new_device_key()?;
     // Looked at again under the config's lock, so that threads which each
-    // find no key end up with the same one.
-    let kept = Config::persist(|c| {
-        if keypair_from(&c.remote.device_key).is_none() {
-            c.remote.device_key = made;
-        }
-    });
+    // find no key end up with the same one, and a sign-out in between leaves
+    // none.
+    let kept = Config::persist(|c| give_key(&mut c.remote, made));
     if let Err(e) = kept {
         log::warn!("proof: could not keep a device key: {e}");
         return None;
     }
     read(&Config::cached().remote.device_key)
+}
+
+/// Give a device `made` as its key, if it is signed in and has none.
+fn give_key(remote: &mut RemoteConfig, made: String) {
+    let signed_in = remote.enabled && !remote.api_key.is_empty();
+    if signed_in && keypair_from(&remote.device_key).is_none() {
+        remote.device_key = made;
+    }
 }
 
 /// `pair`'s public half as devices are sent it: base64 of its
@@ -501,6 +506,70 @@ mod tests {
             key: public.into(),
             owner: owner.map(Into::into),
         }
+    }
+
+    #[test]
+    fn a_key_is_kept_only_while_signed_in_and_without_one() {
+        let (made, other) = (new_device_key().unwrap(), new_device_key().unwrap());
+        let kept = |enabled, api_key: &str, device_key: &str| {
+            let mut remote = RemoteConfig {
+                enabled,
+                api_key: api_key.into(),
+                device_key: device_key.into(),
+                ..Default::default()
+            };
+            give_key(&mut remote, made.clone());
+            remote.device_key
+        };
+        assert_eq!(kept(true, "key", ""), made);
+        assert_eq!(kept(true, "key", "an older kind"), made);
+        assert_eq!(kept(true, "key", &other), other);
+        // Signed out since the key was made.
+        assert_eq!(kept(false, "key", ""), "");
+        assert_eq!(kept(true, "", ""), "");
+    }
+
+    /// RFC 9881 Appendix C: the public key as devices publish one, a
+    /// certificate it signed, and the private key, which is the seed 00 to 1f,
+    /// as a device keeps one.
+    #[test]
+    fn rfc_9881_examples() {
+        let file = include_str!("testdata/rfc9881-ml-dsa-65.txt");
+        let block = |kind: &str| -> String {
+            let (begin, end) = (
+                format!("-----BEGIN {kind}-----"),
+                format!("-----END {kind}-----"),
+            );
+            let from = file.split_once(&begin).unwrap().1;
+            from.split_once(&end)
+                .unwrap()
+                .0
+                .split_whitespace()
+                .collect()
+        };
+        let public = block("PUBLIC KEY");
+        let key = read_public_key(&public).unwrap();
+
+        // SEQUENCE { the part signed, an algorithm, a bit string }, each long
+        // enough to have a two-byte length.
+        let certificate = B64.decode(block("CERTIFICATE")).unwrap();
+        let length = u16::from_be_bytes([certificate[6], certificate[7]]) as usize;
+        let signed = &certificate[4..8 + length];
+        let signature = &certificate[certificate.len() - ML_DSA_65_SIGNING.signature_len()..];
+        assert!(key.verify_sig(signed, signature).is_ok());
+        assert!(key.verify_sig(&signed[1..], signature).is_err());
+
+        let seed: Vec<u8> = (0..32).collect();
+        let pair = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &seed).unwrap();
+        assert_eq!(published(&pair).unwrap(), public);
+        // C.1.2.1: PKCS#8 with the seed alone, tagged [0].
+        let head = [
+            0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65,
+            0x03, 0x04, 0x03, 0x12, 0x04, 0x22, 0x80, 0x20,
+        ];
+        let kept = B64.encode([&head[..], &seed].concat());
+        assert_eq!(published(&keypair_from(&kept).unwrap()).unwrap(), public);
+        assert_eq!(B64.encode(pair.to_pkcs8v1().unwrap().as_ref()), kept);
     }
 
     #[test]

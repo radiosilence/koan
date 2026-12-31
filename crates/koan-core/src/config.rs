@@ -407,7 +407,7 @@ pub const DOWNLOAD_AHEAD_DEFAULT: u32 = 250;
 /// `download_ahead` for the whole queue, however long.
 pub const DOWNLOAD_AHEAD_ALL: u32 = u32::MAX;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RemoteConfig {
     pub enabled: bool,
@@ -477,6 +477,58 @@ pub struct RemoteConfig {
     /// the next launch (`helpers::resume_forget`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub forget_owed: bool,
+}
+
+/// What a secret prints as: whether there is one.
+struct Redacted<'a>(&'a str);
+
+impl std::fmt::Debug for Redacted<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_empty() { "unset" } else { "set" })
+    }
+}
+
+/// Every field, the secrets as whether they are set. Taken apart by name, so
+/// that a new one is not left out.
+impl std::fmt::Debug for RemoteConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self {
+            enabled,
+            url,
+            username,
+            password,
+            api_key,
+            device_key,
+            server_url,
+            cache_dir,
+            download_workers,
+            cache_limit,
+            download_ahead,
+            auto_sync,
+            auto_sync_interval_mins,
+            play_queue,
+            preload_covers,
+            forget_owed,
+        } = self;
+        f.debug_struct("RemoteConfig")
+            .field("enabled", enabled)
+            .field("url", url)
+            .field("username", username)
+            .field("password", &Redacted(password))
+            .field("api_key", &Redacted(api_key))
+            .field("device_key", &Redacted(device_key))
+            .field("server_url", server_url)
+            .field("cache_dir", cache_dir)
+            .field("download_workers", download_workers)
+            .field("cache_limit", cache_limit)
+            .field("download_ahead", download_ahead)
+            .field("auto_sync", auto_sync)
+            .field("auto_sync_interval_mins", auto_sync_interval_mins)
+            .field("play_queue", play_queue)
+            .field("preload_covers", preload_covers)
+            .field("forget_owed", forget_owed)
+            .finish()
+    }
 }
 
 impl Default for PlaybackConfig {
@@ -2781,6 +2833,18 @@ pub(crate) mod tests {
         let cfg = Config::default();
         assert_eq!(cfg.playback.replaygain, ReplayGainMode::Off);
         assert!(!cfg.remote.enabled);
+    }
+
+    #[test]
+    fn a_servers_secrets_are_not_in_what_debug_prints() {
+        let mut cfg = Config::default();
+        cfg.remote.username = "someone".into();
+        cfg.remote.password = "hunter22".into();
+        cfg.remote.device_key = "-----BEGIN PRIVATE KEY-----".into();
+        let shown = format!("{cfg:?}");
+        assert!(shown.contains("someone") && shown.contains("password: set"));
+        assert!(shown.contains("api_key: unset") && shown.contains("device_key: set"));
+        assert!(!shown.contains("hunter22") && !shown.contains("BEGIN"));
     }
 
     /// Phones and tablets fetch covers as pages ask; computers and
