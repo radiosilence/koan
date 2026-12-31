@@ -465,8 +465,11 @@ pub(super) mod tests {
         let sound = with_profile(&long.encode().unwrap(), &profile(b"RGB ")).unwrap();
         assert!(shrink(&sound).is_some());
         let at = |name: &[u8]| sound.windows(4).position(|w| w == name).unwrap();
+        // After the picture, where the decoder has not looked so far.
         let mut claims = sound.clone();
-        claims[at(b"ICCP") + 4..][..4].copy_from_slice(&0xF000_0000_u32.to_le_bytes());
+        claims.extend_from_slice(b"EXIF");
+        claims.extend_from_slice(&0xF000_0000_u32.to_le_bytes());
+        claims[4..8].copy_from_slice(&0xF800_0000_u32.to_le_bytes());
         assert!(may(&claims));
         assert!(!adds_up(&claims, (6000, 60)));
         assert_eq!(shrink(&claims), None);

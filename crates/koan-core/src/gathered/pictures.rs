@@ -855,10 +855,7 @@ mod tests {
     /// process stopped there, it is to be had with its site down.
     #[test]
     fn it_is_to_be_had_while_it_is_made_small() {
-        struct Asked<'a>(&'a Kept, std::cell::Cell<u32>);
-        // SAFETY: used by this test's thread alone.
-        unsafe impl Sync for Asked<'_> {}
-        unsafe impl Send for Asked<'_> {}
+        struct Asked<'a>(&'a Kept, AtomicBool);
         impl Store for Asked<'_> {
             fn read(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
                 self.0.folder.read(key)
@@ -867,7 +864,7 @@ mod tests {
                 assert!(self.0.ask(1 << 20, "a", None).is_ok());
                 self.0.folder.write(key, bytes)?;
                 assert_eq!(self.0.ask(1 << 20, "a", None), Ok(Some(bytes.to_vec())));
-                self.1.set(self.1.get() + 1);
+                self.1.store(true, Ordering::Relaxed);
                 Ok(())
             }
             fn remove(&self, key: &str) -> io::Result<()> {
@@ -882,9 +879,9 @@ mod tests {
         let came = shrink::tests::photograph();
         let small = shrink::shrink(&came).unwrap();
         keep(&kept.pool, &kept.folder, 1 << 20, &a, 1, &came).unwrap();
-        let store = Asked(&kept, std::cell::Cell::new(0));
+        let store = Asked(&kept, AtomicBool::new(false));
         replace(&kept.pool, &store, &a, &small).unwrap();
-        assert_eq!(store.1.get(), 1);
+        assert!(store.1.load(Ordering::Relaxed));
         assert_eq!(total(&kept.pool).unwrap(), (1, small.len() as u64));
 
         // Stopped with the file written and its size not recorded.
@@ -936,7 +933,7 @@ mod tests {
             std::thread::yield_now();
         }
         assert_eq!(ask(Err(down())), Ok(Some(came)));
-        assert!(waiting().get(&key(&url)).is_none());
+        assert!(!waiting().contains_key(&key(&url)));
         assert!(writes.try_recv().is_err());
     }
 
