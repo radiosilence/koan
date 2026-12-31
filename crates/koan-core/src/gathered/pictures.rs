@@ -246,17 +246,17 @@ fn picture_in(
     // Not keeping one costs a fetch the next time, and nothing now.
     if missing && let Ok(Some(bytes)) = &outcome {
         let quick = store.quick();
-        if quick {
-            if let Err(e) = keep(
+        if quick
+            && let Err(e) = keep(
                 pool,
                 &**store,
                 limit,
                 &key,
                 crate::clock::unix_secs(),
                 bytes,
-            ) {
-                log::warn!("keeping a picture: {e}");
-            }
+            )
+        {
+            log::warn!("keeping a picture: {e}");
         }
         if !quick || shrink::may(bytes) {
             keep_later(Later {
