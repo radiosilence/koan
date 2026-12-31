@@ -1,7 +1,8 @@
 //! Enough CBOR (RFC 8949) to read what WebAuthn sends: an attestation object
-//! and the COSE key inside authenticator data. CTAP2's canonical encoding
-//! only: definite lengths, arguments in their shortest form, no duplicate map
-//! keys, no tags or floats. Anything else is refused.
+//! and the COSE key inside authenticator data. Definite lengths, arguments in
+//! their shortest form, no duplicate map keys, no tags or floats: anything
+//! else is refused. CTAP2's canonical encoding asks for one thing more, map
+//! keys in order, which [`is_canonical`] checks where it is required.
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Value {
@@ -52,17 +53,36 @@ const MAX_DEPTH: usize = 16;
 
 /// The first value in `input`, and how many bytes it took.
 pub(crate) fn decode(input: &[u8]) -> Option<(Value, usize)> {
-    let mut reader = Reader { input, at: 0 };
+    let mut reader = Reader::of(input);
     let value = reader.value(0)?;
     Some((value, reader.at))
+}
+
+/// Whether `input` is one value in CTAP2's canonical encoding, and nothing
+/// after it.
+pub(crate) fn is_canonical(input: &[u8]) -> bool {
+    let mut reader = Reader::of(input);
+    reader.value(0).is_some() && reader.at == input.len() && reader.in_order
 }
 
 struct Reader<'a> {
     input: &'a [u8],
     at: usize,
+    /// Every map so far had its keys in CTAP2's order: by major type, then the
+    /// shorter first, then by their bytes. A head in its shortest form holds
+    /// all three, so that is the order of the encoded bytes.
+    in_order: bool,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    fn of(input: &'a [u8]) -> Self {
+        Self {
+            input,
+            at: 0,
+            in_order: true,
+        }
+    }
+
     fn take(&mut self, n: usize) -> Option<&[u8]> {
         let end = self.at.checked_add(n)?;
         let bytes = self.input.get(self.at..end)?;
@@ -126,11 +146,16 @@ impl Reader<'_> {
             }
             5 if arg <= left => {
                 let mut entries = Vec::with_capacity(arg as usize);
+                let mut last: &[u8] = &[];
                 for _ in 0..arg {
+                    let from = self.at;
                     let k = self.value(depth + 1)?;
                     if entries.iter().any(|(seen, _)| *seen == k) {
                         return None;
                     }
+                    let key = &self.input[from..self.at];
+                    self.in_order &= last < key;
+                    last = key;
                     let v = self.value(depth + 1)?;
                     entries.push((k, v));
                 }
@@ -225,6 +250,40 @@ mod tests {
             decode(&[0x63, 0x49, 0x45, 0x54]).unwrap().0,
             Value::Text("IET".into())
         );
+    }
+
+    #[test]
+    fn canonical_is_keys_in_order_and_nothing_after() {
+        let map = |keys: &[Value]| {
+            let entries = keys.iter().map(|k| (k.clone(), Value::Null));
+            encode(&Value::Map(entries.collect()))
+        };
+        let (int, text) = (Value::Int, |t: &str| Value::Text(t.into()));
+        // CTAP2: the lower major type first, then the shorter, then by bytes.
+        let ordered = [
+            int(1),
+            int(3),
+            int(100),
+            int(-1),
+            int(-2),
+            int(-100),
+            text("fmt"),
+            text("sig"),
+            text("attStmt"),
+            text("authData"),
+        ];
+        assert!(is_canonical(&map(&ordered)));
+        for at in 1..ordered.len() {
+            let mut swapped = ordered.clone();
+            swapped.swap(at - 1, at);
+            assert!(!is_canonical(&map(&swapped)), "{at}");
+            assert!(decode(&map(&swapped)).is_some());
+        }
+        // One out of order inside another that is not.
+        let inner = Value::Map(vec![(int(2), Value::Null), (int(1), Value::Null)]);
+        assert!(!is_canonical(&encode(&Value::Array(vec![inner]))));
+        assert!(!is_canonical(&[map(&ordered), vec![0]].concat()));
+        assert!(!is_canonical(&[0x18, 0x05]));
     }
 
     #[test]
