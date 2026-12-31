@@ -958,12 +958,6 @@
         "name": {
           "type": "string"
         },
-        "nonce": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "platform": {
           "type": "string"
         }
