@@ -2838,7 +2838,6 @@ pub(crate) mod tests {
             platform: "ios".into(),
             library: None,
             acks: false,
-            nonce: None,
         }
     }
 
@@ -3830,7 +3829,6 @@ pub(crate) mod tests {
                 platform: "macos".into(),
                 library: Some("here".into()),
                 acks: false,
-                nonce: None,
             },
             "mac.local:5626",
         );
@@ -3841,7 +3839,6 @@ pub(crate) mod tests {
                 platform: "macos".into(),
                 library: Some("elsewhere".into()),
                 acks: false,
-                nonce: None,
             },
             "10.0.0.9:5626",
         );
@@ -3948,7 +3945,6 @@ pub(crate) mod tests {
             platform: "tvos".into(),
             library: library.map(Into::into),
             acks: false,
-            nonce: None,
         };
         nearby_hello(on("tv", Some("elsewhere")), "10.0.0.7:5626");
         nearby_hello(on("phone", Some("here")), "10.0.0.8:5626");

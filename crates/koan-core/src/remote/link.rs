@@ -818,10 +818,6 @@ pub struct LinkHello {
     /// device that predates that.
     #[serde(default)]
     pub acks: bool,
-    /// From a listener that proves itself and asks the same of whoever
-    /// dialled it: the nonce to sign over. See `remote::proof`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub nonce: Option<String>,
 }
 
 /// The server this client plays from, as something two devices can compare
@@ -1177,7 +1173,11 @@ fn run(local: Local) {
         // After the probe, which may have just adopted the server's own address.
         let library = library_fingerprint(&Config::cached());
 
-        match connect(&auth, &local.identity) {
+        // What this device proves itself with on the local network, registered
+        // against the API key the link signs in with. A server that predates
+        // device keys ignores it.
+        let device_key = crate::remote::proof::public_key().unwrap_or_default();
+        match connect(&auth, &local.identity, &device_key) {
             Ok((mut socket, fd)) => {
                 log::info!("link: connected to {}", auth.base_url);
                 // The server is answering: downloads waiting out an outage
@@ -1186,7 +1186,12 @@ fn run(local: Local) {
                     client.outage().retry_now();
                 }
                 wait = RETRY_MIN;
-                if let Err(e) = serve(&mut socket, fd, &local, signed_in, account, library) {
+                let as_whom = SignedIn {
+                    generation: signed_in,
+                    account,
+                    device_key,
+                };
+                if let Err(e) = serve(&mut socket, fd, &local, as_whom, library) {
                     log::info!("link: closed: {e}");
                 }
                 *LINK.lock() = None;
@@ -1259,18 +1264,26 @@ pub fn report(report: LinkReport) -> bool {
 
 type Socket = tungstenite::WebSocket<MaybeTlsStream<TcpStream>>;
 
-fn connect(auth: &SubsonicAuth, identity: &LinkIdentity) -> Result<(Socket, RawFd), String> {
-    let url = link_url(auth, identity)?;
+fn connect(
+    auth: &SubsonicAuth,
+    identity: &LinkIdentity,
+    device_key: &str,
+) -> Result<(Socket, RawFd), String> {
+    let url = link_url(auth, identity, device_key)?;
     // tungstenite names the URL it could not reach, and this one carries the
     // credentials in its query: the error is logged, so it names the server.
-    let (socket, _) = tungstenite::connect(url.as_str())
+    let (mut socket, _) = tungstenite::connect(url.as_str())
         .map_err(|e| e.to_string().replace(&url, &auth.base_url))?;
-    let fd = wire::prepare(socket.get_ref())?;
+    let fd = wire::prepare(socket.get_mut())?;
     Ok((socket, fd))
 }
 
 /// `/rest/koanLink` with the same credentials every other call carries.
-fn link_url(auth: &SubsonicAuth, identity: &LinkIdentity) -> Result<String, String> {
+fn link_url(
+    auth: &SubsonicAuth,
+    identity: &LinkIdentity,
+    device_key: &str,
+) -> Result<String, String> {
     let base = if let Some(rest) = auth.base_url.strip_prefix("https://") {
         format!("wss://{rest}")
     } else if let Some(rest) = auth.base_url.strip_prefix("http://") {
@@ -1279,10 +1292,6 @@ fn link_url(auth: &SubsonicAuth, identity: &LinkIdentity) -> Result<String, Stri
         return Err(format!("not an http(s) server: {}", auth.base_url));
     };
     let mut query = auth.query().map_err(|e| e.to_string())?;
-    // What this device proves itself with on the local network, registered
-    // against the API key the link signs in with. A server that predates
-    // device keys ignores it.
-    let device_key = crate::remote::proof::public_key().unwrap_or_default();
     for (k, v) in [
         ("client", identity.name.as_str()),
         ("platform", identity.platform.as_str()),
@@ -1299,7 +1308,7 @@ fn link_url(auth: &SubsonicAuth, identity: &LinkIdentity) -> Result<String, Stri
         // The same of what is gathered about artists and albums, for an app
         // that shows it.
         ("gathered", if crate::gathered::shown() { "1" } else { "" }),
-        ("deviceKey", device_key.as_str()),
+        ("deviceKey", device_key),
     ] {
         if v.is_empty() {
             continue;
@@ -1316,8 +1325,7 @@ fn serve(
     socket: &mut Socket,
     fd: RawFd,
     local: &Local,
-    signed_in: u64,
-    account: Option<String>,
+    signed_in: SignedIn,
     library: Option<String>,
 ) -> Result<(), String> {
     let waker = Waker::new().map_err(|e| e.to_string())?;
@@ -1339,7 +1347,6 @@ fn serve(
         waker: watcher,
         levels: None,
         signed_in,
-        account,
         library,
     };
     let served = wire::drive(socket, fd, &waker, &mut session);
@@ -1349,6 +1356,17 @@ fn serve(
         CLAIMS.lock().append(&mut session.claimed);
     }
     served
+}
+
+/// Whom a link was opened as.
+struct SignedIn {
+    /// `SIGN_IN` when the config it signed in with was read.
+    generation: u64,
+    /// The account, which the device keys it is sent are for
+    /// (`proof::account_of`).
+    account: Option<String>,
+    /// The public key it registered; empty for a device with none.
+    device_key: String,
 }
 
 struct LinkSession<'a> {
@@ -1364,11 +1382,7 @@ struct LinkSession<'a> {
     /// Set while the server says a device of the account is watching this
     /// one's levels. It counts the watchers; this link holds one watch.
     levels: Option<crate::remote::levels::Watch>,
-    /// `SIGN_IN` when the config this link signed in with was read.
-    signed_in: u64,
-    /// The account it signed in as, which the device keys it is sent are
-    /// for (`proof::account_of`).
-    account: Option<String>,
+    signed_in: SignedIn,
     /// The server it is linked to, as `library_fingerprint` gives it.
     library: Option<String>,
 }
@@ -1502,7 +1516,15 @@ impl wire::Session for LinkSession<'_> {
                 crate::remote::devices::set_account(devices, self.library.clone());
             }
             LinkCommand::DeviceKeys { keys } => {
-                crate::remote::proof::keep(keys, self.account.clone());
+                let sent = &self.signed_in.device_key;
+                let refused =
+                    !sent.is_empty() && !keys.iter().any(|k| k.owner.is_none() && k.key == *sent);
+                crate::remote::proof::keep(keys, self.signed_in.account.clone());
+                if refused {
+                    // `done` closes the link once there is another key, and
+                    // the next one registers it.
+                    crate::remote::proof::renew(sent);
+                }
             }
             LinkCommand::Shares {
                 grantees,
@@ -1539,7 +1561,10 @@ impl wire::Session for LinkSession<'_> {
     }
 
     fn done(&self) -> bool {
-        !crate::quiet::may_link() || SIGN_IN.load(Ordering::SeqCst) != self.signed_in
+        !crate::quiet::may_link()
+            || SIGN_IN.load(Ordering::SeqCst) != self.signed_in.generation
+            // Another app on this machine can change the key they share.
+            || crate::remote::proof::public_key().unwrap_or_default() != self.signed_in.device_key
     }
 }
 
@@ -2087,16 +2112,22 @@ mod tests {
         let url = link_url(
             &SubsonicAuth::new("https://music.example.com", "j", "pw"),
             &identity,
+            "a+key=",
         )
         .unwrap();
         assert!(url.starts_with("wss://music.example.com/rest/koanLink?"));
         assert!(url.contains("client=J%27s%20iPhone"));
         assert!(url.contains("device=abc"));
         assert!(url.contains("devices=1"));
+        assert!(url.contains("deviceKey=a%2Bkey%3D"));
         assert!(
-            link_url(&SubsonicAuth::new("http://h:4000", "j", "pw"), &identity)
-                .unwrap()
-                .starts_with("ws://h:4000/")
+            link_url(
+                &SubsonicAuth::new("http://h:4000", "j", "pw"),
+                &identity,
+                ""
+            )
+            .unwrap()
+            .starts_with("ws://h:4000/")
         );
     }
 

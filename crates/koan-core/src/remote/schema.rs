@@ -12,7 +12,7 @@ use schemars::{JsonSchema, generate::SchemaSettings};
 
 use crate::remote::acks::Envelope;
 use crate::remote::link::{LinkCommand, LinkReport};
-use crate::remote::nearby::ProofFrame;
+use crate::remote::nearby::DiallerFrame;
 use crate::remote::pair::PairMessage;
 
 fn render<T: JsonSchema>() -> String {
@@ -78,7 +78,7 @@ fn committed_schemas_match_the_types() {
         ("link-report.json", render::<LinkReport>()),
         ("envelope.json", render::<Envelope>()),
         ("pair-message.json", render::<PairMessage>()),
-        ("nearby-frame.json", render::<ProofFrame>()),
+        ("nearby-frame.json", render::<DiallerFrame>()),
     ];
     if std::env::var_os("KOAN_WRITE_PROTOCOL_SCHEMA").is_some() {
         std::fs::create_dir_all(&dir).unwrap();

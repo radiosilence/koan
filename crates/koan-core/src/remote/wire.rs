@@ -138,10 +138,17 @@ pub fn probe_all() {
 }
 
 /// The descriptor under a client's socket, and put it in non-blocking mode.
-pub fn prepare(stream: &MaybeTlsStream<TcpStream>) -> Result<RawFd, String> {
+pub fn prepare(stream: &mut MaybeTlsStream<TcpStream>) -> Result<RawFd, String> {
     let tcp = match stream {
-        MaybeTlsStream::Plain(s) => s,
-        MaybeTlsStream::Rustls(s) => s.get_ref(),
+        MaybeTlsStream::Plain(s) => &*s,
+        MaybeTlsStream::Rustls(s) => {
+            // At its limit rustls takes nothing of a write that would block,
+            // when something has arrived meanwhile, and tungstenite reads that
+            // as a reset. What waits to go up is bounded no more than this by
+            // tungstenite, which holds it otherwise.
+            s.conn.set_buffer_limit(None);
+            s.get_ref()
+        }
         _ => return Err("unsupported stream".into()),
     };
     tcp.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -274,6 +281,37 @@ mod tests {
         // SAFETY: as above.
         let ready = unsafe { libc::poll(fds.as_mut_ptr(), 1, 0) };
         assert_eq!(ready, 0, "drained");
+    }
+
+    /// The server link over TLS: a long queue going up as news comes down,
+    /// with the server slow to read. rustls takes nothing of a write made
+    /// while its buffer is full, which was taken for a reset.
+    #[test]
+    fn a_link_that_cannot_send_yet_is_not_taken_for_reset() {
+        use tungstenite::protocol::Role;
+        const LONG: usize = 6 * 1024 * 1024;
+        let (server, client) = crate::remote::nearby_tls::tests::plain_rustls();
+        let mut server = WebSocket::from_raw_socket(server, Role::Server, None);
+        let mut stream = MaybeTlsStream::Rustls(client);
+        prepare(&mut stream).unwrap();
+        let mut client = WebSocket::from_raw_socket(stream, Role::Client, None);
+        let waits = |r: tungstenite::Result<()>| match r {
+            Ok(()) => false,
+            Err(tungstenite::Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => true,
+            Err(e) => panic!("{e}"),
+        };
+        assert!(waits(client.write(Message::text("x".repeat(LONG)))));
+        for _ in 0..4 {
+            server.send(Message::text("news")).unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+            assert!(waits(client.flush()));
+            while client.read().is_ok() {}
+        }
+        let reading = std::thread::spawn(move || server.read().unwrap().len());
+        while waits(client.flush()) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(reading.join().unwrap(), LONG);
     }
 
     #[cfg(target_os = "linux")]

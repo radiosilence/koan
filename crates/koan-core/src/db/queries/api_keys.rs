@@ -32,41 +32,62 @@ pub struct DeviceKey {
 /// other keys for that device are revoked, since signing in again by any
 /// route (password, invite, pairing) leaves the device holding only the new
 /// one. A new keypair on the same key replaces the old public key.
+///
+/// A public key another account's device has registered is refused, and
+/// nothing changes: the key is no secret, and registered a second time it
+/// would name one device as two accounts'. The device itself, moved to this
+/// account with the key it had, finds its key missing from the list it is sent
+/// and makes another (`remote::proof::renew`). That is all it is told.
 pub fn set_device_key(
     conn: &Connection,
     raw_key: &str,
     device: &str,
     public_key: &str,
 ) -> rusqlite::Result<bool> {
-    let tx = conn.unchecked_transaction()?;
-    let Some((id, user_id, bound)) = tx
-        .query_row(
-            "SELECT id, user_id, device FROM api_keys WHERE key_hash = ?1",
-            [auth::sha256_hex(raw_key)],
-            |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, i64>(1)?,
-                    r.get::<_, Option<String>>(2)?,
-                ))
-            },
-        )
-        .optional()?
-    else {
+    // One at a time, reads included: two accounts registering the same key at
+    // once would each find it free.
+    let retired = super::atomically(conn, || {
+        let Some((id, user_id, bound)) = conn
+            .query_row(
+                "SELECT id, user_id, device FROM api_keys WHERE key_hash = ?1",
+                [auth::sha256_hex(raw_key)],
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                    ))
+                },
+            )
+            .optional()?
+        else {
+            return Ok(None);
+        };
+        if bound.as_deref().is_some_and(|b| b != device) {
+            return Ok(None);
+        }
+        let taken: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM api_keys WHERE device_key = ?1 AND user_id != ?2)",
+            params![public_key, user_id],
+            |r| r.get(0),
+        )?;
+        if taken {
+            log::warn!("link: {device} sent a device key registered to another account");
+            return Ok(None);
+        }
+        let retired = conn.execute(
+            "DELETE FROM api_keys WHERE user_id = ?1 AND device = ?2 AND id != ?3",
+            params![user_id, device, id],
+        )?;
+        conn.execute(
+            "UPDATE api_keys SET device = ?1, device_key = ?2 WHERE id = ?3",
+            params![device, public_key, id],
+        )?;
+        Ok::<_, rusqlite::Error>(Some((user_id, retired)))
+    })?;
+    let Some((user_id, retired)) = retired else {
         return Ok(false);
     };
-    if bound.as_deref().is_some_and(|b| b != device) {
-        return Ok(false);
-    }
-    let retired = tx.execute(
-        "DELETE FROM api_keys WHERE user_id = ?1 AND device = ?2 AND id != ?3",
-        params![user_id, device, id],
-    )?;
-    tx.execute(
-        "UPDATE api_keys SET device = ?1, device_key = ?2 WHERE id = ?3",
-        params![device, public_key, id],
-    )?;
-    tx.commit()?;
     if retired > 0 {
         auth::account_changed(user_id);
     }
@@ -169,6 +190,82 @@ mod device_key_tests {
         assert_eq!(of("dev-mac"), Some("MAC"));
         assert_eq!(of("dev-phone"), Some("PHONE2"));
         assert_eq!(keys.len(), 2);
+    }
+
+    /// kim has seen the phone's public key and registers it as a device of
+    /// kim's. It stays jo's, and what kim had is untouched.
+    #[test]
+    fn a_key_registered_to_another_account_is_refused() {
+        let conn = db();
+        let (jo, kim) = (user(&conn, "jo"), user(&conn, "kim"));
+        let (phone_id, phone) = create_api_key(&conn, jo, "phone").unwrap();
+        let (_, theirs) = create_api_key(&conn, kim, "phone").unwrap();
+        let (_, fresh) = create_api_key(&conn, kim, "phone again").unwrap();
+        assert!(set_device_key(&conn, &phone, "dev-phone", "PHONE").unwrap());
+        assert!(set_device_key(&conn, &theirs, "dev-phone", "KIM").unwrap());
+        // Under an id of its own, the phone's, and by a key not yet bound,
+        // which would otherwise take the device over.
+        for (raw, id) in [
+            (&theirs, "dev-phone"),
+            (&fresh, "dev-phone"),
+            (&fresh, "evil"),
+        ] {
+            assert!(!set_device_key(&conn, raw, id, "PHONE").unwrap(), "{id}");
+        }
+        let one = |of: &str| {
+            let keys = device_keys(&conn, of).unwrap();
+            assert_eq!(keys.len(), 1);
+            keys[0].key.clone()
+        };
+        assert_eq!((one("jo"), one("kim")), ("PHONE".into(), "KIM".into()));
+
+        // The phone linking again, as it does each time it opens, and signed
+        // in afresh with the key it has.
+        assert!(set_device_key(&conn, &phone, "dev-phone", "PHONE").unwrap());
+        let (_, again) = create_api_key(&conn, jo, "phone").unwrap();
+        assert!(set_device_key(&conn, &again, "dev-phone", "PHONE").unwrap());
+        assert!(
+            id_of(&conn, &phone).unwrap().is_none(),
+            "{phone_id} retired"
+        );
+        // Signed out of jo's account, it may be kim's.
+        revoke_api_key_value(&conn, &again).unwrap();
+        assert!(set_device_key(&conn, &fresh, "dev-phone", "PHONE").unwrap());
+        assert_eq!(one("kim"), "PHONE");
+    }
+
+    /// Two accounts at once, on connections of their own: one of them has it.
+    #[test]
+    fn a_key_registered_twice_at_once_is_kept_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("koan.db");
+        let conn = crate::db::connection::Database::open(&path).unwrap().conn;
+        let raws: Vec<String> = ["ann", "bob", "cat", "dan"]
+            .iter()
+            .map(|name| {
+                crate::db::queries::auth::create_user(&conn, name, "pw", auth::Role::User).unwrap();
+                create_api_key(&conn, user(&conn, name), "phone").unwrap().1
+            })
+            .collect();
+        for round in 0..20 {
+            let key = format!("KEY{round}");
+            let start = std::sync::Barrier::new(raws.len());
+            let kept: Vec<bool> = std::thread::scope(|s| {
+                let racers: Vec<_> = raws
+                    .iter()
+                    .map(|raw| {
+                        let (path, key, start) = (&path, &key, &start);
+                        s.spawn(move || {
+                            let conn = crate::db::connection::Database::open(path).unwrap().conn;
+                            start.wait();
+                            set_device_key(&conn, raw, "dev", key).unwrap()
+                        })
+                    })
+                    .collect();
+                racers.into_iter().map(|r| r.join().unwrap()).collect()
+            });
+            assert_eq!(kept.iter().filter(|k| **k).count(), 1, "{round}: {kept:?}");
+        }
     }
 
     #[test]

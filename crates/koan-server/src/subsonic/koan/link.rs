@@ -627,6 +627,7 @@ mod tests {
         // Not `mate`: account changes are announced by user id process-wide,
         // and another test changes `mate`'s while its link is open.
         let key = api_key(&state, "owner");
+        let theirs = api_key(&state, "mate");
         let pool = state.pool.clone();
         // One this database kept from such an app.
         {
@@ -675,6 +676,14 @@ mod tests {
             assert!(keys.iter().all(|k| k.key != bad), "{keys:?}");
             assert!(keys.iter().any(|k| k.key == public), "{keys:?}");
         }
+
+        // Another account's link sends the same key: it is not listed for that
+        // account, which is how the device finds out.
+        let url = link(&format!("apiKey={theirs}"), "dev-thief", &public);
+        let keys = tokio::task::spawn_blocking(move || keys_sent(url))
+            .await
+            .unwrap();
+        assert!(keys.iter().all(|k| k.key != public), "{keys:?}");
 
         // Revoking the API key takes the public key with it.
         let db = pool.get().unwrap();

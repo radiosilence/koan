@@ -74,9 +74,10 @@ walkdir = { workspace = true }
 # (FSEvents on macOS, inotify on Linux).
 notify = "9"
 tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
-# The GraphQL subscription socket verifies certificates as reqwest does, against
-# the platform's roots, so a server behind a private CA answers both.
-rustls = { version = "0.23", default-features = false }
+# Nearby connections (ML-DSA is in the default provider from 0.23.44), and the
+# GraphQL subscription socket, which verifies certificates as reqwest does,
+# against the platform's roots, so a server behind a private CA answers both.
+rustls = { version = "0.23.44", default-features = false, features = ["aws_lc_rs", "std"] }
 rustls-platform-verifier = "0.7"
 biquad = "0.6"
 fft-convolver = "0.4"
