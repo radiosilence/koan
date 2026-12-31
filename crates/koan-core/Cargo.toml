@@ -79,6 +79,8 @@ tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
 # against the platform's roots, so a server behind a private CA answers both.
 rustls = { version = "0.23.44", default-features = false, features = ["aws_lc_rs", "std"] }
 rustls-platform-verifier = "0.7"
+# What the link and pairing check a server's certificate against.
+webpki-roots = "1"
 biquad = "0.6"
 fft-convolver = "0.4"
 rubato = "5"
@@ -128,6 +130,8 @@ cpal = "0.18"
 
 [dev-dependencies]
 env_logger = "0.11"
+# Throwaway certificates, for the tests of what a server is refused for.
+rcgen = { version = "0.14.12", default-features = false }
 schemars = "1.2"
 serde_json = "1.0.157"
 tempfile = "3"

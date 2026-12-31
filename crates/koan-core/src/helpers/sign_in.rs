@@ -602,6 +602,8 @@ pub fn network_changed() {
     if let Some(client) = client {
         client.renew();
     }
+    // Whatever its age, an attempt to link was made on the last network.
+    crate::remote::link::redial();
     crate::remote::devices::resume();
     // Asleep, waking searches from whatever network it is then on.
     if crate::quiet::awake() {
