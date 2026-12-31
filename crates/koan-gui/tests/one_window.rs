@@ -25,7 +25,6 @@ fn a_window_in_front_is_not_opened_again() {
 
     let engine = futures::executor::block_on(KoanEngine::open(None)).unwrap();
     let mut cx = TestAppContext::builder()
-        .with_text_system(koan_kit::raw::platform::current_platform(true).text_system())
         .with_assets(std::sync::Arc::new(theme::icons::Assets))
         .build();
     cx.executor().allow_parking();
