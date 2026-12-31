@@ -240,7 +240,7 @@ kōan's apps ask these for an artist synced from a server listing the extension,
 
 The pictures [`koanGatheredFeed`](#koangatheredfeed) lists for an artist, from the server's own copies, so that a device asks none of the sites they are from.
 
-`/rest/koanPicture`, for any signed-in account, answers an image, of the type its bytes say. One the server does not keep yet is fetched from its source first. Not found (`70`) is a picture not listed for the artist, or one that is no image.
+`/rest/koanPicture`, for any signed-in account, answers an image, of the type its bytes say: usually WebP of at most 3840 pixels a side, which the server makes of what the source sent. One the server does not keep yet is fetched from its source first, and that answer is as the source sent it, in JPEG, PNG, GIF or WebP and of any size. Not found (`70`) is a picture not listed for the artist, or one that is no image.
 
 | Parameter | |
 |-------|---|
@@ -248,7 +248,7 @@ The pictures [`koanGatheredFeed`](#koangatheredfeed) lists for an artist, from t
 | `picture` | which one: the first 8 bytes of the SHA-256 of its `thumbnailUrl`, or of its `url` where it has none, as a signed big-endian integer in decimal |
 | `whole` | `true` for the full size. Otherwise the small rendition |
 
-The same number is always the same picture, so a client may keep it for good.
+The same number is always the same picture, though not always the same bytes, so a client may keep it for good.
 
 ### `koanChanges`
 
