@@ -211,8 +211,9 @@ one to resume its session, and refuses everything else with a 401. `ui.ts`
 wraps `fetch`, so a request of the page's own that is refused so renews the
 session and is asked again. A renewal the server refuses reloads the page into
 the sign-in form. One that a server on its way back does not answer, or a proxy
-answers for it with a 503, fails the request and leaves the page as it is: a
-reload then would put the proxy's error in its place, with no menu to leave it by.
+answers for with an error of its own, fails the request and leaves the page as
+it is: a reload then would put the proxy's error in its place, with no menu to
+leave it by.
 
 The pages outside the shell (sign-in, its second step, setup, pairing a device,
 OAuth's consent) are documents that their handlers answer with, and not pages

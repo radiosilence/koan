@@ -69,14 +69,15 @@ const post = (path: string) =>
   rawFetch(path, { method: "POST", credentials: "same-origin" }).then((r) => r.status);
 const first = bar?.dataset["renew"] ?? "";
 const then = bar?.dataset["renewThen"] ?? "";
-// Whether a status says that the server is away, as a proxy does while it
-// restarts, and nothing of the session.
-const away = (status: number) => status >= 500;
+// What the server says to a session it will not renew. Any other failure is of
+// the server's being away, such as a proxy's 503 or 404 while it restarts, and
+// says nothing of the session.
+const refused = (status: number) => status === 401 || status === 403;
 const done = (status: number) => status >= 200 && status < 300;
 // The status the renewal was answered with, 503 where nothing answered.
 function renew() {
   renewing ??= post(first)
-    .then((status) => (done(status) || away(status) ? status : post(then)))
+    .then((status) => (refused(status) ? post(then) : status))
     .then((status) => { if (done(status)) renewed(); return status; })
     .catch(() => 503)
     .finally(() => { renewing = null; });
@@ -92,7 +93,7 @@ window.fetch = async (input, init) => {
   const r = await rawFetch(input, init);
   if (r.status !== 401 || !sameOrigin(input)) return r;
   const status = await renew();
-  if (away(status)) return new Response(null, { status });
+  if (!done(status) && !refused(status)) return new Response(null, { status: 503 });
   if (done(status)) {
     const again = await rawFetch(input, init);
     if (again.status !== 401) return again;
