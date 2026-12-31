@@ -10,7 +10,9 @@
 //! app's "disabled while typing": GPUI ranks a binding by the depth of the
 //! context it matched, and the window's `koan` sits above any field's
 //! `Input`. A binding with no context would rank deepest of all and take
-//! ⌘C and ⌘← from the field. A bare key is live only outside text fields,
+//! ⌘C and ⌘← from the field. The application's own keys (quit, close, hide,
+//! settings) are bound with none all the same: they belong to every window,
+//! Settings and About among them, and no field has a use for them. A bare key is live only outside text fields,
 //! and is never given to a menu: its menu item, where it has one, takes a
 //! separate action, so the key is never the item's key equivalent.
 //!
@@ -110,6 +112,8 @@ actions!(
         ShowAll,
         Minimize,
         Zoom,
+        CloseWindow,
+        ShowWindow,
         Quit,
     ]
 );
@@ -232,6 +236,7 @@ pub const APPLICATION: &[Shortcut] = &[
     shortcut!("Hide kōan", ["cmd-h"], Library, Hide),
     shortcut!("Hide Others", ["cmd-alt-h"], Library, HideOthers),
     shortcut!("Minimize", ["cmd-m"], Library, Minimize),
+    shortcut!("Close", ["cmd-w"], Library, CloseWindow),
     shortcut!("Quit kōan", ["secondary-q"], Library, Quit),
 ];
 
@@ -439,31 +444,25 @@ pub fn caption(key: &str, os: OperatingSystem) -> String {
     }
 }
 
-/// Bind every shortcut and handle the commands that need only the engine.
-pub fn register(engine: &Arc<KoanEngine>, cx: &mut App) {
-    let os = cx.platform_info().os;
+/// The keymap's bindings for every table, on `os`.
+fn bindings(os: OperatingSystem, cx: &App) -> Vec<KeyBinding> {
     let mac = os == OperatingSystem::Mac;
     let window = Rc::new(KeyBindingContextPredicate::parse(CONTEXT).expect("a valid context"));
     let menus = Rc::new(KeyBindingContextPredicate::parse(MENU_CONTEXT).expect("a valid context"));
     let bare = Rc::new(KeyBindingContextPredicate::parse(BARE_CONTEXT).expect("a valid context"));
     let mut bindings = Vec::new();
     // The menu tables first: the macOS menu shows an action's first binding.
-    // The application's (quit, hide, settings) stay live over a sheet; the
-    // rest wait until it is gone.
-    for (shortcut, when) in MENU.iter().map(|s| (s, &menus)).chain(
+    // The application's are live in every window, over a sheet, and through
+    // the menu bar with no window; the rest are the main window's, and wait
+    // until a sheet over it is gone.
+    for (shortcut, when) in MENU.iter().map(|s| (s, Some(&menus))).chain(
         APPLICATION
             .iter()
             .filter(|s| mac || !s.keys[0].starts_with("cmd-"))
-            .map(|s| (s, &window)),
+            .map(|s| (s, None)),
     ) {
         for key in shortcut.keys {
-            push(
-                &mut bindings,
-                key,
-                (shortcut.action)(),
-                Some(when.clone()),
-                cx,
-            );
+            push(&mut bindings, key, (shortcut.action)(), when.cloned(), cx);
         }
     }
     for shortcut in HOTKEYS {
@@ -509,7 +508,12 @@ pub fn register(engine: &Arc<KoanEngine>, cx: &mut App) {
             );
         }
     }
-    cx.bind_keys(bindings);
+    bindings
+}
+
+/// Bind every shortcut and handle the commands that need only the engine.
+pub fn register(engine: &Arc<KoanEngine>, cx: &mut App) {
+    cx.bind_keys(bindings(cx.platform_info().os, cx));
 
     let toggle = {
         let engine = engine.clone();
@@ -551,8 +555,10 @@ pub fn register(engine: &Arc<KoanEngine>, cx: &mut App) {
             }
         })
     });
+    cx.on_action(|_: &ShowWindow, cx| cx.defer(super::to_front));
     #[cfg(target_os = "macos")]
     {
+        cx.on_action(|_: &CloseWindow, cx| koan_kit::menu_bar::close_window(cx));
         cx.on_action(|_: &Hide, cx| cx.hide());
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
         cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
@@ -695,16 +701,44 @@ mod tests {
         );
     }
 
-    koan_kit::app::actions!(modal, [ModalBack, ModalQuit]);
+    /// The application's keys work in every window: the main one, a field or
+    /// a sheet in it, Settings and the setup guide (`Root` alone), About
+    /// (no context), and through the menu bar with none open.
+    #[koan_kit::app::test::test]
+    fn the_applications_keys_work_in_every_window(cx: &mut koan_kit::app::test::TestAppContext) {
+        let stacks: [&[&str]; 6] = [
+            &["Root", CONTEXT],
+            &["Root", CONTEXT, INPUT_CONTEXT],
+            &["Root", CONTEXT, koan_kit::components::sheet::MODAL, "Ask"],
+            &["Root"],
+            &["Root", INPUT_CONTEXT],
+            &[],
+        ];
+        for os in [OperatingSystem::Mac, OperatingSystem::Linux] {
+            let bound = cx.update(|cx| bindings(os, cx));
+            for stack in stacks {
+                let does = |key| winner(bound.clone(), key, stack);
+                assert_eq!(does("secondary-q"), "koan::Quit", "{stack:?}");
+                assert_eq!(does("secondary-,"), "koan::Settings", "{stack:?}");
+                // Closing by key is the Mac's; Linux's desktops have their own.
+                let close = match os {
+                    OperatingSystem::Mac => "koan::CloseWindow",
+                    _ => "",
+                };
+                assert_eq!(does("cmd-w"), close, "{stack:?}");
+            }
+        }
+    }
+
+    koan_kit::app::actions!(modal, [ModalBack]);
 
     /// Over a sheet or a question, neither a menu's shortcut nor a bare key
-    /// reaches the page behind; the application's own still quit.
+    /// reaches the page behind.
     #[test]
     fn nothing_acts_behind_a_sheet() {
         let bindings = || {
             vec![
                 KeyBinding::new("cmd-[", ModalBack, Some(MENU_CONTEXT)),
-                KeyBinding::new("cmd-q", ModalQuit, Some(CONTEXT)),
                 KeyBinding::new("backspace", bare::Delete, Some(BARE_CONTEXT)),
             ]
         };
@@ -722,7 +756,6 @@ mod tests {
         ] {
             assert_eq!(winner(bindings(), "cmd-[", &over), "");
             assert_eq!(winner(bindings(), "backspace", &over), "");
-            assert_eq!(winner(bindings(), "cmd-q", &over), "modal::ModalQuit");
         }
     }
 

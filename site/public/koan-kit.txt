@@ -11347,6 +11347,16 @@ pub struct MenuBar { /* private fields */ }
   bound first, as the menu bar takes each item's key from the keymap
   as it is set.
 
+#### `close_window`
+
+*function* · Closes the window in front as its close button would, so its
+`on_window_should_close` is asked first. For an app that answers a close
+command of its own. macOS only.
+
+```rust
+pub fn close_window(cx: &App)
+```
+
 ## `koan_kit::theme`
 
 The kōan theme for GPUI: tokens, Geist Mono, the icon set, the record

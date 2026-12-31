@@ -68,12 +68,14 @@ fn mac_only(item: &Item) -> bool {
         Item::Separator => false,
         Item::Action { action, .. } => {
             let action = action();
-            let theirs: [Box<dyn Action>; 5] = [
+            let theirs: [Box<dyn Action>; 7] = [
                 Box::new(actions::Hide),
                 Box::new(actions::HideOthers),
                 Box::new(actions::ShowAll),
                 Box::new(actions::Minimize),
                 Box::new(actions::Zoom),
+                Box::new(actions::CloseWindow),
+                Box::new(actions::ShowWindow),
             ];
             theirs.iter().any(|m| m.partial_eq(action.as_ref()))
         }
@@ -182,7 +184,14 @@ pub fn menus() -> Vec<MenuDef> {
         },
         MenuDef {
             name: "Window",
-            items: vec![item::<Minimize>(), plain::<Zoom>("Zoom")],
+            items: vec![
+                item::<Minimize>(),
+                plain::<Zoom>("Zoom"),
+                item::<CloseWindow>(),
+                // The main window, closed while another is open: the Dock
+                // icon asks for it only when kōan has no window at all.
+                plain::<ShowWindow>("Open kōan"),
+            ],
         },
         MenuDef {
             name: "Help",

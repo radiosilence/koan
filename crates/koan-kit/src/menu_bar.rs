@@ -147,6 +147,30 @@ impl MenuBar {
     }
 }
 
+/// Closes the window in front as its close button would, so its
+/// `on_window_should_close` is asked first. For an app that answers a close
+/// command of its own. macOS only.
+#[cfg(target_os = "macos")]
+pub fn close_window(cx: &App) {
+    once_released(cx, || {
+        let Some(mtm) = objc2::MainThreadMarker::new() else {
+            return;
+        };
+        if let Some(window) = objc2_app_kit::NSApplication::sharedApplication(mtm).keyWindow() {
+            window.performClose(None);
+        }
+    });
+}
+
+/// Runs `f` once GPUI has let go of the app. AppKit asks a closing window's
+/// `on_window_should_close` within the call that closes it, and GPUI closes
+/// the window without asking while the app is held, as it is in an action's
+/// handler and in what the handler defers.
+#[cfg(any(target_os = "macos", test))]
+fn once_released(cx: &App, f: impl FnOnce() + 'static) {
+    cx.spawn(async move |_| f()).detach();
+}
+
 /// Edit, on the focused field's own actions: AppKit routes Cut, Copy, Paste
 /// and Select All through the responder chain, which GPUI answers with the
 /// action, so the system's text panels (Open and Save) take them too.
@@ -226,7 +250,7 @@ mod platform {
                 }
             })
         });
-        cx.on_action(|_: &CloseWindow, cx| cx.defer(close_window));
+        cx.on_action(|_: &CloseWindow, cx| close_window(cx));
     }
 
     /// AppKit's About panel: the name, version, build, icon and copyright
@@ -251,15 +275,36 @@ mod platform {
         #[allow(deprecated)]
         app.activateIgnoringOtherApps(true);
     }
+}
 
-    /// Closes the key window as its close button would, so the window's
-    /// `on_window_should_close` is asked first.
-    fn close_window(_: &mut App) {
-        let Some(mtm) = MainThreadMarker::new() else {
-            return;
-        };
-        if let Some(window) = NSApplication::sharedApplication(mtm).keyWindow() {
-            window.performClose(None);
-        }
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use gpui::TestAppContext;
+
+    use super::once_released;
+
+    /// A window closed from a command is asked first, as from its button.
+    #[gpui::test]
+    fn closing_from_a_command_asks_the_window(cx: &mut TestAppContext) {
+        let mut cx = cx.add_empty_window();
+        let asked = Rc::new(Cell::new(false));
+        cx.update(|window, cx| {
+            let asked = asked.clone();
+            window.on_window_should_close(cx, move |_, _| {
+                asked.set(true);
+                true
+            });
+        });
+        let closing = cx.clone();
+        cx.update(|_, cx| {
+            once_released(cx, move || {
+                closing.simulate_close();
+            })
+        });
+        cx.run_until_parked();
+        assert!(asked.get());
     }
 }

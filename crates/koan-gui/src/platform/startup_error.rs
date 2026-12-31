@@ -38,6 +38,10 @@ pub fn show(message: String, mut opened: UnboundedReceiver<Opened>, cx: &mut App
         }
     })
     .detach();
+    // The app's own menus and keys come with the engine, so this window has
+    // the kit's: quitting and closing it from the keyboard.
+    #[cfg(target_os = "macos")]
+    koan_kit::menu_bar::MenuBar::new("kōan").install(cx);
     let options = SecondaryWindow::new("kōan", crate::app::APP_ID)
         .size(480.0, 300.0)
         .options(cx);
