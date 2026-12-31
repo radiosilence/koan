@@ -67,15 +67,11 @@ pub(in crate::subsonic) fn invite_node(
     password: Option<&str>,
     ttl: u64,
 ) -> Result<XmlNode, SubsonicError> {
-    let token = koan_core::invite::mint_token(conn, &server_keys()?, user_id, ttl)
-        .map_err(account_error)?;
-    let qr_token = koan_core::invite::mint_token(
-        conn,
-        &server_keys()?,
-        user_id,
-        koan_core::invite::QR_TOKEN_TTL_SECS,
-    )
-    .map_err(account_error)?;
+    let keys = server_keys()?;
+    let token = koan_core::invite::mint_token(conn, &keys, user_id, ttl).map_err(account_error)?;
+    let qr_token =
+        koan_core::invite::mint_token(conn, &keys, user_id, koan_core::invite::QR_TOKEN_TTL_SECS)
+            .map_err(account_error)?;
     let node = XmlNode::new(Tag::Invite)
         .attr("username", username)
         .attr("token", &token)
