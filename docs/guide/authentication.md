@@ -359,6 +359,11 @@ Servers up to 0.89.1 signed tokens with an Ed25519 key, and devices proved thems
 
 Going back to an older version works while `ed25519.pem` is there, and MCP clients are connected once more. A passkey made with ML-DSA cannot sign in on a version that does not know it. A server first set up on a newer version, or given new keys on one, has no such file, and an older one makes it: app passwords and authenticator apps do not work there, and do again on the newer version.
 
+What is made while the older version runs is sealed under its `ed25519.pem`. When that is the file the server had before, it carries on working after upgrading again. When the older version made the file, or `koan auth regenerate-keys` was run there, **app passwords and authenticator apps set up on the older version stop working on the newer one**, which names their accounts in its log each time it starts:
+
+- **App passwords:** revoke each one and make it again.
+- **Authenticator apps:** an admin turns two-step sign-in off for the account on the Users page, or with `koan auth reset-password <name> --remove-second-factor`, and it is set up again. A recovery code, a passkey or a security key still signs the account in.
+
 ## GraphQL
 
 Every request to `/graphql` and `/graphql/ws` carries one credential, checked in this order:
@@ -427,6 +432,8 @@ Whoever has the file can sign in as anyone. Tokens are made and checked with key
 | `server.key` is not the one this database was sealed under | Put back the one that was. The two were restored from different backups, or one was copied from another server. |
 
 Without a backup, [make new keys](#a-server-key-that-is-lost-or-in-other-hands): the accounts stay, and the app passwords and authenticator apps are set up again.
+
+A server that does start names in its log the accounts with an app password or authenticator app that does not open under its key, which is how one [set up on an older version](#upgrading-from-ed25519) can end up.
 
 ### What is in it
 
@@ -507,6 +514,8 @@ koan auth reset
 # Deletes all keys, users, and tokens. Prompts for confirmation.
 # Then: koan auth setup
 ```
+
+Restart a server that was running, before anyone sets up an app password or two-step sign-in: until `koan auth setup` has made new keys or it is restarted, it holds the old ones, and nothing sealed under those opens afterwards.
 
 ## Configuration
 

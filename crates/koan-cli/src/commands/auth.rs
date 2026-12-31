@@ -757,29 +757,19 @@ pub fn cmd_auth_reset(tty: Tty, yes: bool) {
         return;
     }
 
-    // The accounts first: what is sealed goes with them, and a server missing
-    // the keys to it does not start.
     let db = open_db();
-    let wiped = db
-        .conn
-        .execute_batch("BEGIN IMMEDIATE; DELETE FROM refresh_tokens; DELETE FROM users; COMMIT");
-    if let Err(e) = wiped {
-        fail(&format!(
-            "The accounts could not be deleted: {e}. Nothing was changed."
-        ));
-    }
-    let dir = koan_core::auth::keys_dir();
-    match std::fs::remove_dir_all(&dir) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => fail(&format!(
-            "The accounts are deleted, and the keys in {} could not be: {e}",
-            dir.display()
-        )),
-        _ => {}
+    if let Err(e) = auth::reset(&db.conn) {
+        fail(&format!("Auth state could not all be wiped: {e}"));
     }
 
     println!(
         "{} Auth state wiped. Run `koan auth setup` to start fresh.",
         "✓".green().bold()
+    );
+    println!(
+        "{} If the server is running, restart it before anyone sets up two-step sign-in or an \
+         app password: it has the old keys until then.",
+        "!".yellow().bold()
     );
 }
 
@@ -885,6 +875,36 @@ pub fn cmd_auth_invite(username: &str, server: Option<&str>, reset: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reset_leaves_a_server_that_can_be_set_up_again() {
+        let _own = koan_core::config::SWITCHING
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        koan_core::config::set_config_dir(dir.path());
+
+        let db = open_db();
+        let keys = auth::open_keys(&db.conn).unwrap();
+        let ann = auth_queries::create_user(&db.conn, "ann", "pw", Role::Admin).unwrap();
+        let key = auth::app_password_key(&keys);
+        koan_core::db::queries::app_passwords::create_app_password(&db.conn, &key, ann, "phone")
+            .unwrap();
+        api_keys::create_api_key(&db.conn, ann, "script").unwrap();
+        assert!(auth::keys_exist());
+
+        cmd_auth_reset(Tty(false), true);
+        assert!(!dir.path().join("auth").exists());
+        assert!(!auth_queries::has_users(&db.conn).unwrap());
+        for table in ["koan_auth_sealing", "app_passwords", "api_keys"] {
+            let left: i64 = db
+                .conn
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(left, 0, "{table}");
+        }
+        assert!(auth::open_keys(&db.conn).is_ok());
+    }
 
     #[test]
     fn test_generate_password() {

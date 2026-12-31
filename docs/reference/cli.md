@@ -256,7 +256,7 @@ koan auth api-key create --username alice --name phone  # Subsonic API key, prin
 koan auth api-key list [--username alice]               # keys with created / last used
 koan auth api-key revoke 3            # revoke a key by id
 koan auth regenerate-keys             # make new keys (deletes app passwords, turns off authenticator apps)
-koan auth reset                       # delete all keys, users, tokens
+koan auth reset                       # delete all keys, users, tokens (restart a running server after it)
 ```
 
 Without a terminal, or with `--non-interactive`, `koan auth` never prompts: credentials come from `KOAN_USERNAME` and `KOAN_PASSWORD`, destructive commands need `--yes`, and 1Password is used only with `--save-to-1password`.

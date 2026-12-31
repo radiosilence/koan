@@ -62,7 +62,8 @@ const SECRET: &str = "server.key";
 /// The Ed25519 private key of a server set up before `server.key`, whose app
 /// passwords and authenticator app secrets are sealed under it. Read only to
 /// make a `server.key` where there is none: one that turns up later is an
-/// older version's doing, and nothing here is sealed under it.
+/// older version's doing, and what that version seals under it does not open
+/// here ([`Sealed::warning`]).
 const SEALED_UNDER: &str = "ed25519.pem";
 /// The public half of that key, which nothing reads.
 const RETIRED_PUBLIC: &str = "ed25519.pub.pem";
@@ -200,24 +201,25 @@ impl ServerKeys {
                 return;
             }
         };
-        match (follow.recorded)() {
-            Ok(Some(recorded)) if found.gives(&recorded) => {
-                if *self.held.read() != found {
-                    *self.held.write() = found;
-                    log::info!("the server's keys were replaced: the new ones are in use");
-                }
-            }
-            Ok(Some(_)) => log::error!(
-                "the server's keys were replaced, and the new ones not taken: {}",
-                not_this_databases()
-            ),
-            // `regenerate` records the check last, so these are not in use
-            // yet. Looked at again next time.
-            Ok(None) => return,
+        let recorded = match (follow.recorded)() {
+            Ok(recorded) => recorded,
             Err(e) => {
                 log::warn!("the server's keys were replaced, and could not be checked: {e}");
                 return;
             }
+        };
+        // With no check, new keys are being made, and nothing is sealed. The
+        // file is in place before the check is, and is what the next start
+        // goes by if that is cut off, so what is sealed from here on is sealed
+        // under it.
+        if recorded.is_some_and(|recorded| !found.gives(&recorded)) {
+            log::error!(
+                "the server's keys were replaced, and the new ones not taken: {}",
+                not_this_databases()
+            );
+        } else if *self.held.read() != found {
+            *self.held.write() = found;
+            log::info!("the server's keys were replaced: the new ones are in use");
         }
         *seen = Some(written);
     }
@@ -287,29 +289,81 @@ impl Secrets {
     /// How much the database holds sealed, and how much of it opens under
     /// these.
     fn opens(&self, conn: &Connection) -> rusqlite::Result<Sealed> {
-        let mut found = Sealed { all: 0, open: 0 };
-        for (table, label) in [
-            ("app_passwords", crate::app_passwords::SEALING),
-            ("totp", crate::second_factor::SEALING),
+        let mut found = Sealed::default();
+        // An authenticator app not confirmed is not in use yet, so its account
+        // is not named.
+        for (rows, label) in [
+            (
+                "SELECT user_id, sealed, (SELECT username FROM users WHERE id = user_id)
+                 FROM app_passwords",
+                crate::app_passwords::SEALING,
+            ),
+            (
+                "SELECT user_id, sealed,
+                        (SELECT username FROM users WHERE id = user_id AND confirmed = 1)
+                 FROM totp",
+                crate::second_factor::SEALING,
+            ),
         ] {
             let key = self.sealing(label);
-            let mut rows = conn.prepare(&format!("SELECT user_id, sealed FROM {table}"))?;
+            let mut rows = conn.prepare(rows)?;
             let mut rows = rows.query([])?;
             while let Some(row) = rows.next()? {
                 let sealed: Vec<u8> = row.get(1)?;
                 found.all += 1;
                 if crate::app_passwords::open(&key, row.get(0)?, &sealed).is_some() {
                     found.open += 1;
+                    continue;
                 }
+                let shut = if label == crate::app_passwords::SEALING {
+                    &mut found.app_passwords
+                } else {
+                    &mut found.authenticators
+                };
+                shut.extend(row.get::<_, Option<String>>(2)?);
             }
         }
         Ok(found)
     }
 }
 
+/// What a database holds sealed, by whether some secrets open it.
+#[derive(Default)]
 struct Sealed {
     all: usize,
     open: usize,
+    /// The account of each app password that does not open.
+    app_passwords: Vec<String>,
+    /// And of each authenticator app that does not, where it is in use.
+    authenticators: Vec<String>,
+}
+
+impl Sealed {
+    /// What to tell the server's owner of what does not open: each is answered
+    /// as a wrong password or code, which says nothing of why.
+    fn warning(&self) -> Option<String> {
+        let shut: Vec<_> = [
+            ("app passwords", &self.app_passwords),
+            ("authenticator apps", &self.authenticators),
+        ]
+        .into_iter()
+        .filter(|(_, of)| !of.is_empty())
+        .map(|(what, of)| {
+            let accounts: std::collections::BTreeSet<_> = of.iter().map(String::as_str).collect();
+            let accounts: Vec<_> = accounts.into_iter().collect();
+            format!("{} {what} (of {})", of.len(), accounts.join(", "))
+        })
+        .collect();
+        (!shut.is_empty()).then(|| {
+            format!(
+                "some of what the database holds was sealed under a key other than {SECRET}, such \
+                 as one an older version made while it ran here, and is refused: {}. Revoke \
+                 those app passwords and make them again, and turn two-step sign-in off for \
+                 those accounts to set their authenticator apps up again",
+                shut.join("; ")
+            )
+        })
+    }
 }
 
 /// HKDF-SHA256 of `secret` for the one use `label` names.
@@ -493,44 +547,81 @@ pub fn exist(dir: &Path) -> bool {
 /// secret for its tokens, those signed before are refused, and its PEM's bytes
 /// become its sealing secret. The PEM is left for a return to that version.
 ///
+/// Anything sealed under other keys all the same, as an older version seals
+/// under the PEM it makes, is named in the log at every start.
+///
 /// Keys are made and recorded under the database's write lock, so servers
 /// starting at once on one database agree on them. `conn` must not be in a
 /// transaction.
 pub fn open(dir: &Path, conn: &Connection) -> Result<ServerKeys, AuthError> {
+    let secrets = matched(dir, conn)?;
+    match secrets.opens(conn) {
+        Ok(sealed) => {
+            if let Some(warning) = sealed.warning() {
+                log::warn!("{warning}");
+            }
+        }
+        Err(e) => log::warn!("what the database holds sealed could not be looked at: {e}"),
+    }
+    Ok(secrets.into())
+}
+
+/// The secrets in `dir` and the database's check, agreeing.
+fn matched(dir: &Path, conn: &Connection) -> Result<Secrets, AuthError> {
+    // The usual start, which writes nothing.
     match read(dir) {
         Ok(secrets) => {
             if let Some(recorded) = recorded(conn)? {
-                return check(secrets, &recorded).map(Into::into);
+                return check(secrets, &recorded);
             }
         }
         Err(AuthError::NoKeys) => {}
         Err(e) => return Err(e),
     }
-    crate::sql::atomically(conn, || {
-        let recorded = recorded(conn)?;
-        match read(dir) {
-            Ok(secrets) => {
-                if let Some(recorded) = recorded {
-                    return check(secrets, &recorded);
-                }
-                // A database from before the check. What it holds sealed says
-                // whose it is, unless all of it was sealed under keys retired
-                // before the move from the PEM.
-                let sealed = secrets.opens(conn)?;
-                if sealed.all > 0
-                    && sealed.open == 0
-                    && !sealed_under(dir).is_ok_and(|pem| pem.as_ref() == Some(&secrets.sealing))
-                {
-                    return Err(AuthError::Other(not_this_databases()));
-                }
-                record(conn, Some(&secrets))?;
-                Ok(secrets)
-            }
-            Err(AuthError::NoKeys) => make(dir, conn, recorded),
-            Err(e) => Err(e),
+    loop {
+        if let Some(secrets) = durably(conn, || settle(dir, conn))? {
+            return Ok(secrets);
         }
-    })
-    .map(Into::into)
+    }
+}
+
+/// A step towards that, under the database's write lock: `None` when there is
+/// another to take.
+fn settle(dir: &Path, conn: &Connection) -> Result<Option<Secrets>, AuthError> {
+    let recorded = recorded(conn)?;
+    match read(dir) {
+        Ok(secrets) => {
+            if let Some(recorded) = recorded {
+                return check(secrets, &recorded).map(Some);
+            }
+            // A database from before the check. What it holds sealed says
+            // whose it is, unless all of it was sealed under keys retired
+            // before the move from the PEM.
+            let sealed = secrets.opens(conn)?;
+            if sealed.all > 0
+                && sealed.open == 0
+                && !sealed_under(dir).is_ok_and(|pem| pem.as_ref() == Some(&secrets.sealing))
+            {
+                return Err(AuthError::Other(not_this_databases()));
+            }
+            record(conn, Some(&secrets))?;
+            Ok(Some(secrets))
+        }
+        Err(AuthError::NoKeys) => {
+            let secrets = successor(dir, conn, recorded.as_deref())?;
+            // The check on keys that are gone goes first, on its own: cut off
+            // after the new file is in place, it would have that refused.
+            if recorded.is_some_and(|recorded| !secrets.gives(&recorded)) {
+                record(conn, None)?;
+                return Ok(None);
+            }
+            let file = staged(dir, &secrets)?;
+            record(conn, Some(&secrets))?;
+            publish(dir, file)?;
+            Ok(Some(secrets))
+        }
+        Err(e) => Err(e),
+    }
 }
 
 fn check(secrets: Secrets, recorded: &str) -> Result<Secrets, AuthError> {
@@ -540,8 +631,9 @@ fn check(secrets: Secrets, recorded: &str) -> Result<Secrets, AuthError> {
     }
 }
 
-/// Make the keys of a server with none.
-fn make(dir: &Path, conn: &Connection, recorded: Option<String>) -> Result<Secrets, AuthError> {
+/// The secrets of a server with none, which are refused it while it needs the
+/// ones that are gone.
+fn successor(dir: &Path, conn: &Connection, recorded: Option<&str>) -> Result<Secrets, AuthError> {
     let mut secrets = Secrets::generate()?;
     let pem = sealed_under(dir)?;
     let had_pem = pem.is_some();
@@ -552,7 +644,7 @@ fn make(dir: &Path, conn: &Connection, recorded: Option<String>) -> Result<Secre
     // What a PEM must be to stand in for a key that is gone. With no check yet,
     // the database is an older version's, and the PEM what it sealed under.
     let the_same = had_pem
-        && match &recorded {
+        && match recorded {
             Some(recorded) => {
                 secrets.gives(recorded) || (sealed.all > 0 && sealed.open == sealed.all)
             }
@@ -571,17 +663,6 @@ fn make(dir: &Path, conn: &Connection, recorded: Option<String>) -> Result<Secre
              sent again, and OAuth clients register again"
         );
     }
-    if sealed.open < sealed.all {
-        log::warn!(
-            "{} of the {} app passwords and authenticator apps in the database do not open under \
-             {SEALED_UNDER}: they were made under another key, or the file has changed since",
-            sealed.all - sealed.open,
-            sealed.all
-        );
-    }
-    let file = staged(dir, &secrets)?;
-    record(conn, Some(&secrets))?;
-    publish(dir, file)?;
     Ok(secrets)
 }
 
@@ -601,18 +682,18 @@ pub struct Regenerated {
 /// nothing could open it: app passwords are made again, and authenticator apps
 /// set up again ([`crate::second_factor::forget_totp`]).
 ///
-/// Cut off at any point, it can be run again to finish it, and until then the
-/// server starts with the old keys or the new. For that, what was sealed goes
-/// first, and the database's check with it, to come back with the new file: no
-/// account is left asking for a code nothing can check, and no file is refused
-/// for a check that is not its own.
+/// Cut off at any point, it can be run again to finish it. Until then the
+/// server starts, with the old keys if they were sound or with the new. For
+/// that, what was sealed goes first, and the database's check with it, to come
+/// back with the new file: no account is left asking for a code nothing can
+/// check, and no file is refused for a check that is not its own.
 pub fn regenerate(dir: &Path, conn: &Connection) -> Result<Regenerated, AuthError> {
     let secrets = Secrets::generate()?;
     // Written before anything is given up, so that a full disk or a directory
     // that cannot be written to costs nothing.
     let file = staged(dir, &secrets)?;
     let mut ended = durably(conn, || retire(conn))?;
-    let more = crate::sql::atomically(conn, || {
+    let more = durably(conn, || {
         // A server still running may have sealed something since.
         let more = retire(conn)?;
         record(conn, Some(&secrets))?;
@@ -628,6 +709,27 @@ pub fn regenerate(dir: &Path, conn: &Connection) -> Result<Regenerated, AuthErro
         }
     }
     Ok(ended)
+}
+
+/// Delete every account and all it signs in by, and then the keys in `dir`, for
+/// a server to begin again.
+///
+/// The accounts go first: a server without the keys to what it holds sealed
+/// does not start. So does the check on the keys, so that whichever are made
+/// next are taken. A server that is running has the old ones until there are
+/// new, and is best restarted: what it seals under them is lost.
+pub fn reset(dir: &Path, conn: &Connection) -> Result<(), AuthError> {
+    durably(conn, || {
+        crate::users::delete_all_users(conn)?;
+        Ok(record(conn, None)?)
+    })?;
+    match fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(AuthError::Other(format!(
+            "the accounts are deleted, and the keys in {} could not be: {e}",
+            dir.display()
+        ))),
+        _ => Ok(()),
+    }
 }
 
 /// Remove everything sealed, and the check on what it was sealed under.
@@ -701,6 +803,48 @@ mod tests {
             |r| r.get(0),
         )
         .unwrap()
+    }
+
+    /// Run `f` with the database losing its last write: the transaction that
+    /// records a check does not commit, its file already in place. It is what
+    /// a loss of power between the two leaves.
+    fn losing_the_check<T>(conn: &Connection, f: impl FnOnce() -> T) -> T {
+        conn.execute_batch(
+            "CREATE TABLE lost (x INTEGER REFERENCES users(id) DEFERRABLE INITIALLY DEFERRED);
+             CREATE TRIGGER lose AFTER INSERT ON koan_auth_sealing
+             BEGIN INSERT INTO lost VALUES (-1); END",
+        )
+        .unwrap();
+        let done = f();
+        conn.execute_batch("DROP TRIGGER lose; DROP TABLE lost")
+            .unwrap();
+        done
+    }
+
+    /// What `f` logs as a warning, on the thread it is called on.
+    fn warned<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
+        use std::cell::RefCell;
+        thread_local!(static WARNED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) });
+        struct Keep;
+        impl log::Log for Keep {
+            fn enabled(&self, _: &log::Metadata) -> bool {
+                true
+            }
+            fn log(&self, record: &log::Record) {
+                if record.level() == log::Level::Warn {
+                    WARNED.with_borrow_mut(|all| all.push(record.args().to_string()));
+                }
+            }
+            fn flush(&self) {}
+        }
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            log::set_logger(&Keep).expect("no other test in this binary sets a logger");
+            log::set_max_level(log::LevelFilter::Warn);
+        });
+        WARNED.take();
+        let done = f();
+        (done, WARNED.take())
     }
 
     /// The digests were computed apart from this code, by SHA-256 and RFC 5869.
@@ -1255,6 +1399,137 @@ mod tests {
         open(dir.path(), &conn).unwrap();
     }
 
+    /// On every way through `open` that accepts the keys, an older version
+    /// having sealed something under a PEM of its own.
+    #[test]
+    fn what_does_not_open_is_named_at_every_start() {
+        let older = ServerKeys::from(Secrets {
+            tokens: vec![1; 32],
+            sealing: old_pem().into_bytes(),
+        });
+        let expected = |warnings: Vec<String>, case: &str| {
+            let [warning] = &warnings[..] else {
+                panic!("{case}: {warnings:?}");
+            };
+            assert!(
+                warning
+                    .contains("refused: 2 app passwords (of bob); 1 authenticator apps (of bob)."),
+                "{case}: {warning}"
+            );
+        };
+
+        // Set up here, then run on an older version, which made the PEM.
+        let dir = tempfile::tempdir().unwrap();
+        let conn = test_db();
+        let (keys, said) = warned(|| open(dir.path(), &conn).unwrap());
+        seal_something(&conn, &keys, "ann");
+        assert!(said.is_empty(), "{said:?}");
+        assert!(warned(|| open(dir.path(), &conn).unwrap()).1.is_empty());
+        fs::write(dir.path().join(SEALED_UNDER), old_pem()).unwrap();
+        let bob = seal_something(&conn, &older, "bob");
+        create_app_password(&conn, &app_password_key(&older), bob, "tablet").unwrap();
+        for _ in 0..2 {
+            let (again, said) = warned(|| open(dir.path(), &conn).unwrap());
+            assert!(same(&again, &keys));
+            expected(said, "a key and its check");
+        }
+        record(&conn, None).unwrap();
+        expected(
+            warned(|| open(dir.path(), &conn).unwrap()).1,
+            "a key and no check",
+        );
+
+        // An authenticator app never finished is nobody's second factor.
+        crate::app_passwords::revoke_user_app_passwords(&conn, bob).unwrap();
+        conn.execute("UPDATE totp SET confirmed = 0 WHERE user_id = ?1", [bob])
+            .unwrap();
+        assert!(warned(|| open(dir.path(), &conn).unwrap()).1.is_empty());
+
+        // Moved from a PEM the older version had not always had.
+        let dir = tempfile::tempdir().unwrap();
+        let conn = test_db();
+        fs::write(dir.path().join(SEALED_UNDER), old_pem()).unwrap();
+        seal_something(&conn, &older, "ann");
+        let lost = ServerKeys::generate().unwrap();
+        let bob = seal_something(&conn, &lost, "bob");
+        create_app_password(&conn, &app_password_key(&lost), bob, "tablet").unwrap();
+        expected(
+            warned(|| open(dir.path(), &conn).unwrap()).1,
+            "made from a PEM",
+        );
+    }
+
+    /// With the file in place and the database's record of it lost, which the
+    /// real functions are made to do here.
+    #[test]
+    fn a_cut_off_between_the_file_and_its_check_does_not_stop_the_next_start() {
+        let home = tempfile::tempdir().unwrap();
+        let (dir, db) = (home.path().join("auth"), home.path().join("koan.db"));
+        let conn = test_file_db(&db);
+
+        // Lost keys, nothing sealed under them, made again.
+        let lost = open(&dir, &conn).unwrap();
+        fs::remove_file(dir.join(SECRET)).unwrap();
+        assert!(losing_the_check(&conn, || open(&dir, &conn)).is_err());
+        assert!(read(&dir).unwrap() != *lost.held.read());
+        let keys = open(&dir, &conn).unwrap();
+        assert!(read(&dir).unwrap() == *keys.held.read());
+
+        // New keys, with a server running that seals something meanwhile.
+        let serving = keys.following(&dir, move || recorded(&Connection::open(&db).unwrap()));
+        seal_something(&conn, &serving, "ann");
+        let before = read(&dir).unwrap();
+        assert!(losing_the_check(&conn, || regenerate(&dir, &conn)).is_err());
+        assert!(read(&dir).unwrap() != before);
+        assert_eq!(recorded(&conn).unwrap(), None);
+        seal_something(&conn, &serving, "bob");
+        let started = open(&dir, &conn).unwrap();
+        assert!(same(&started, &serving));
+        let opens = started.held.read().opens(&conn).unwrap();
+        assert_eq!((opens.open, opens.all), (2, 2));
+    }
+
+    #[test]
+    fn a_reset_leaves_nothing_the_next_keys_are_held_to() {
+        let home = tempfile::tempdir().unwrap();
+        let (dir, db) = (home.path().join("auth"), home.path().join("koan.db"));
+        let conn = test_file_db(&db);
+        let keys = open(&dir, &conn).unwrap();
+        let ann = seal_something(&conn, &keys, "ann");
+        crate::api_keys::create_api_key(&conn, ann, "script").unwrap();
+        let serving = keys.following(&dir, move || recorded(&Connection::open(&db).unwrap()));
+
+        // Nothing is given up where the accounts cannot be.
+        conn.execute_batch(
+            "CREATE TRIGGER stop BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT, 'stopped'); END",
+        )
+        .unwrap();
+        assert!(reset(&dir, &conn).is_err());
+        conn.execute_batch("DROP TRIGGER stop").unwrap();
+        assert!(same(&serving, &open(&dir, &conn).unwrap()));
+        assert_eq!(sealed(&conn), 2);
+
+        reset(&dir, &conn).unwrap();
+        assert!(!dir.exists());
+        assert_eq!(recorded(&conn).unwrap(), None);
+        assert!(crate::users::list_users(&conn).unwrap().is_empty());
+        for table in ["refresh_tokens", "api_keys", "app_passwords", "totp"] {
+            let left: i64 = conn
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(left, 0, "{table}");
+        }
+
+        // The keys made next are the running server's too, looked at while
+        // they are in place and not yet in the database.
+        let old = serving.token(Token::Access);
+        assert!(losing_the_check(&conn, || open(&dir, &conn)).is_err());
+        assert_ne!(serving.token(Token::Access), old);
+        assert!(same(&serving, &open(&dir, &conn).unwrap()));
+        reset(&dir, &conn).unwrap();
+        reset(&dir, &conn).unwrap();
+    }
+
     #[test]
     fn a_running_server_takes_new_keys_and_no_others() {
         let home = tempfile::tempdir().unwrap();
@@ -1281,13 +1556,14 @@ mod tests {
         fs::write(dir.join(SECRET), &own).unwrap();
         assert_eq!(token(), first);
 
-        // New ones do, once the database knows them.
+        // New ones do, as soon as they are in place.
         let new = Secrets::generate().unwrap();
         retire(&conn).unwrap();
-        publish(&dir, staged(&dir, &new).unwrap()).unwrap();
         assert_eq!(token(), first);
-        record(&conn, Some(&new)).unwrap();
+        publish(&dir, staged(&dir, &new).unwrap()).unwrap();
         assert_ne!(token(), first);
+        assert!(*serving.held.read() == new);
+        record(&conn, Some(&new)).unwrap();
         assert!(*serving.held.read() == new);
 
         let sealing = totp_key(&serving);

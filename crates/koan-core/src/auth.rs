@@ -56,6 +56,12 @@ pub fn serve_keys(pool: &Arc<Pool>) -> Result<ServerKeys, AuthError> {
     }))
 }
 
+/// Delete every account, and the keys in [`keys_dir`]: see
+/// `koan_auth::keys::reset`.
+pub fn reset(conn: &Connection) -> Result<(), AuthError> {
+    koan_auth::keys::reset(&keys_dir(), conn)
+}
+
 /// New keys in [`keys_dir`] in place of any there: see
 /// `koan_auth::keys::regenerate` for what stops working.
 pub fn regenerate_keys(conn: &Connection) -> Result<Regenerated, AuthError> {
