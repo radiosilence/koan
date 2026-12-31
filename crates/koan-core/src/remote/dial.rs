@@ -178,20 +178,32 @@ pub(crate) fn open(
     url: &str,
     limit: Duration,
 ) -> Result<Socket, DialError> {
-    open_at(attempt, url, limit, |host, port| {
-        Ok((host, port).to_socket_addrs()?.collect())
-    })
+    let system = Net {
+        lookup: |host: &str, port: u16| Ok((host, port).to_socket_addrs()?.collect()),
+        connect: TcpStream::connect_timeout,
+    };
+    open_on(system, attempt, url, limit)
 }
 
-fn open_at(
+/// The two steps that ask the system rather than the server.
+struct Net<L, C> {
+    lookup: L,
+    connect: C,
+}
+
+fn open_on<L, C>(
+    net: Net<L, C>,
     attempt: &Arc<Attempt>,
     url: &str,
     limit: Duration,
-    lookup: impl FnOnce(&str, u16) -> Result<Vec<SocketAddr>, IoError> + Send + 'static,
-) -> Result<Socket, DialError> {
+) -> Result<Socket, DialError>
+where
+    L: Fn(&str, u16) -> Result<Vec<SocketAddr>, IoError> + Send + 'static,
+    C: Fn(&SocketAddr, Duration) -> Result<TcpStream, IoError> + Send + 'static,
+{
     let until = Instant::now() + limit;
     let (dialling, url) = (attempt.clone(), url.to_owned());
-    match attempt.run(limit, move || steps(&dialling, &url, until, lookup)) {
+    match attempt.run(limit, move || steps(&net, &dialling, &url, until)) {
         Ok(Ok(socket)) => Ok(socket),
         Ok(Err(tungstenite::Error::Io(e))) if e.kind() == ErrorKind::TimedOut => {
             Err(DialError::Stalled(attempt.stage()))
@@ -203,12 +215,16 @@ fn open_at(
 }
 
 #[allow(clippy::result_large_err)]
-fn steps(
+fn steps<L, C>(
+    net: &Net<L, C>,
     attempt: &Attempt,
     url: &str,
     until: Instant,
-    lookup: impl FnOnce(&str, u16) -> Result<Vec<SocketAddr>, IoError>,
-) -> Result<Socket, tungstenite::Error> {
+) -> Result<Socket, tungstenite::Error>
+where
+    L: Fn(&str, u16) -> Result<Vec<SocketAddr>, IoError>,
+    C: Fn(&SocketAddr, Duration) -> Result<TcpStream, IoError>,
+{
     let request = url.into_client_request()?;
     let mode = tungstenite::client::uri_mode(request.uri())?;
     let host = request.uri().host().ok_or(UrlError::NoHostName)?;
@@ -219,10 +235,10 @@ fn steps(
     });
 
     attempt.at(Stage::Lookup, None)?;
-    let addrs = lookup(&host, port)?;
+    let addrs = (net.lookup)(&host, port)?;
 
     attempt.at(Stage::Connect, None)?;
-    let mut tcp = connect(attempt, &addrs, until)?;
+    let mut tcp = first_to_answer(&net.connect, attempt, &addrs, until)?;
     tcp.set_nodelay(true)?;
 
     let stream = match mode {
@@ -250,12 +266,17 @@ fn steps(
 
 /// The first of `addrs` to answer. Each has an even share of the time left,
 /// so that one that swallows packets leaves some for the next.
-fn connect(attempt: &Attempt, addrs: &[SocketAddr], until: Instant) -> Result<TcpStream, IoError> {
+fn first_to_answer(
+    connect: &impl Fn(&SocketAddr, Duration) -> Result<TcpStream, IoError>,
+    attempt: &Attempt,
+    addrs: &[SocketAddr],
+    until: Instant,
+) -> Result<TcpStream, IoError> {
     let mut last = IoError::new(ErrorKind::NotFound, "the name has no address");
     for (i, addr) in addrs.iter().enumerate() {
         let left = until.saturating_duration_since(Instant::now());
         let share = left / (addrs.len() - i) as u32;
-        match TcpStream::connect_timeout(addr, share.max(Duration::from_millis(1))) {
+        match connect(addr, share.max(Duration::from_millis(1))) {
             Ok(tcp) => {
                 attempt.at(Stage::Connect, Some(&tcp))?;
                 return Ok(tcp);
@@ -287,8 +308,7 @@ fn tls() -> Result<Arc<rustls::ClientConfig>, TlsError> {
 #[cfg(test)]
 pub(crate) mod tests {
     use std::io::{Read, Write};
-    use std::net::TcpListener;
-    use std::os::fd::AsRawFd;
+    use std::net::{IpAddr, Ipv4Addr, TcpListener};
     use std::sync::mpsc;
 
     use super::*;
@@ -322,21 +342,6 @@ pub(crate) mod tests {
         (addr, rx)
     }
 
-    /// An address whose queue of connections is full, so that dialling it is
-    /// not answered at all. It holds for as long as what comes back does.
-    fn full() -> (SocketAddr, TcpListener, Vec<TcpStream>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        // SAFETY: the descriptor is the listener's, which is open.
-        assert_eq!(unsafe { libc::listen(listener.as_raw_fd(), 1) }, 0);
-        let addr = listener.local_addr().unwrap();
-        let mut held = Vec::new();
-        while let Ok(tcp) = TcpStream::connect_timeout(&addr, Duration::from_millis(200)) {
-            held.push(tcp);
-            assert!(held.len() < 1000, "the queue never fills");
-        }
-        (addr, listener, held)
-    }
-
     fn stalled_at(url: String) -> Stage {
         match answered(move || open(&Arc::default(), &url, SHORT)) {
             Err(DialError::Stalled(stage)) => stage,
@@ -345,21 +350,32 @@ pub(crate) mod tests {
         }
     }
 
+    /// Longer than anything here waits.
+    fn never<T>() -> T {
+        std::thread::sleep(Duration::from_secs(60));
+        unreachable!("waited for")
+    }
+
+    const NOWHERE: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 9);
+
     #[test]
     fn a_lookup_with_no_answer_is_given_up() {
-        let e = answered(|| {
-            open_at(&Arc::default(), "ws://music.invalid/", SHORT, |_, _| {
-                std::thread::sleep(Duration::from_secs(60));
-                Ok(Vec::new())
-            })
-        });
+        let net = Net {
+            lookup: |_: &str, _| never(),
+            connect: |_: &SocketAddr, _| never(),
+        };
+        let e = answered(|| open_on(net, &Arc::default(), "ws://music.invalid/", SHORT));
         assert!(matches!(e, Err(DialError::Stalled(Stage::Lookup))));
     }
 
     #[test]
     fn a_connection_nothing_takes_is_given_up() {
-        let (addr, _listener, _held) = full();
-        assert_eq!(stalled_at(format!("ws://{addr}/")), Stage::Connect);
+        let net = Net {
+            lookup: |_: &str, _| Ok(vec![NOWHERE]),
+            connect: |_: &SocketAddr, _| never(),
+        };
+        let e = answered(|| open_on(net, &Arc::default(), "ws://music.invalid/", SHORT));
+        assert!(matches!(e, Err(DialError::Stalled(Stage::Connect))));
     }
 
     #[test]
@@ -393,21 +409,26 @@ pub(crate) mod tests {
 
     #[test]
     fn an_address_that_swallows_packets_leaves_time_for_the_next() {
-        let (dead, _listener, _held) = full();
         let live = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addrs = vec![dead, live.local_addr().unwrap()];
+        let addrs = vec![NOWHERE, live.local_addr().unwrap()];
         std::thread::spawn(move || {
             let mut socket = tungstenite::accept(live.accept().unwrap().0).unwrap();
             let _ = socket.send("hello".into());
             let _ = socket.read();
         });
-        let mut socket = answered(|| {
-            let limit = Duration::from_secs(3);
-            open_at(&Arc::default(), "ws://music.invalid/", limit, |_, _| {
-                Ok(addrs)
-            })
-        })
-        .unwrap();
+        let net = Net {
+            lookup: move |_: &str, _| Ok(addrs.clone()),
+            connect: |addr: &SocketAddr, limit| {
+                if *addr == NOWHERE {
+                    std::thread::sleep(limit);
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                TcpStream::connect_timeout(addr, limit)
+            },
+        };
+        let limit = Duration::from_secs(3);
+        let dial = move || open_on(net, &Arc::default(), "ws://music.invalid/", limit);
+        let mut socket = answered(dial).unwrap();
         assert_eq!(socket.read().unwrap().into_text().unwrap(), "hello");
     }
 
