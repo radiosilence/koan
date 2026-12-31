@@ -11,7 +11,7 @@ use koan_auth::oauth::{Authorizing, Server};
 use koan_kit_web as kit;
 
 use crate::auth::AuthUser;
-use crate::share::not_found;
+use crate::share::{blocking, not_found};
 use crate::ui::UiState;
 use crate::ui::oauth::{AuthorizeParams, abilities, server};
 use crate::ui::routes::_outside::Frame;
@@ -66,9 +66,14 @@ impl Consent {
 /// An authorization request this server will answer, or the answer it gets
 /// instead. That is a page saying why, never a redirect, until the client and
 /// its redirect URI hold, or this would bounce people to any address.
-fn check(s: &UiState, q: &AuthorizeParams) -> response::Result<(Server, Authorizing)> {
+async fn check(s: &UiState, q: &AuthorizeParams) -> response::Result<(Server, Authorizing)> {
     let server = server(s).ok_or_else(not_found)?;
-    let to = server.check(&s.auth.keys, q).map_err(|why| {
+    let checked = {
+        let (keys, server, q) = (s.auth.keys.clone(), server.clone(), q.clone());
+        blocking(move || Some(server.check(&keys, &q))).await
+    };
+    let to = checked.ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    let to = to.map_err(|why| {
         let frame = Frame::new(s, "Cannot connect");
         (StatusCode::BAD_REQUEST, Refused { frame, why })
     })?;
@@ -89,7 +94,7 @@ pub async fn ask(
     Extension(user): Extension<AuthUser>,
     Query(q): Query<AuthorizeParams>,
 ) -> response::Result<Response> {
-    let (_, to) = check(&s, &q)?;
+    let (_, to) = check(&s, &q).await?;
     // The approval answers with a redirect to the client, which a browser
     // holds the form's `form-action` to as well.
     let policy = s.assets.csp();
@@ -115,7 +120,7 @@ pub async fn settle(
     Extension(user): Extension<AuthUser>,
     Form(q): Form<AuthorizeParams>,
 ) -> response::Result<Redirect> {
-    let (server, to) = check(&s, &q)?;
+    let (server, to) = check(&s, &q).await?;
     let answer = |pair| Redirect::to(&server.answer(&to.to, &q, &[pair]));
     if q.decision != "allow" {
         return Ok(answer(("error", "access_denied")));

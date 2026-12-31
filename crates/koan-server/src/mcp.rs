@@ -440,16 +440,12 @@ async fn bearer_gate(
             .get(header::AUTHORIZATION)
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer "))
-            .and_then(|t| {
-                koan_core::auth::validate_scoped_token(
-                    &auth.keys,
-                    t,
-                    Some(koan_core::auth::MCP_SCOPE),
-                )
-                .ok()
-            });
+            .map(str::to_owned);
         match token {
-            Some(claims) => crate::auth::current_user(&auth.pool, claims).await,
+            Some(token) => {
+                let scope = Some(koan_core::auth::MCP_SCOPE);
+                crate::auth::token_user(&auth.pool, &auth.keys, token, scope).await
+            }
             None => None,
         }
     } else {
@@ -599,6 +595,45 @@ mod tests {
         assert_eq!(r.headers()[axum::http::header::LOCATION], "/assistants");
         let r = app.oneshot(req("text/event-stream")).await.unwrap();
         assert_eq!(r.status(), axum::http::StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn a_token_is_checked_off_the_async_thread() {
+        use axum::http::{Request, StatusCode, header};
+        use koan_core::auth::{MCP_SCOPE, Role, mint_scoped_token};
+        use tower::ServiceExt as _;
+        let (_server, ch, tmp) = test_server();
+        let watched = crate::auth::WatchedKeys::new();
+        let path = tmp.path().join("test.db");
+        let db = Database::open(&path).unwrap();
+        let user = queries::auth::create_user(&db.conn, "alice", "pw", Role::User).unwrap();
+        let auth = crate::auth::middleware::AuthState {
+            keys: watched.keys.clone(),
+            auth_enabled: true,
+            introspection_key: None,
+            pool: Arc::new(koan_core::db::pool::Pool::new(path)),
+        };
+        let app = router(
+            SharedPlayerState::new(),
+            ch.tx.clone(),
+            auth,
+            None,
+            true,
+            None,
+            Default::default(),
+        );
+        for (scope, let_in) in [(Some(MCP_SCOPE), true), (None, false)] {
+            let token =
+                mint_scoped_token(&watched.keys, user, "alice", Role::User, 900, scope).unwrap();
+            watched.forget();
+            let req = Request::get("/mcp")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(axum::body::Body::empty())
+                .unwrap();
+            let status = app.clone().oneshot(req).await.unwrap().status();
+            assert_eq!(status != StatusCode::UNAUTHORIZED, let_in, "{status}");
+            watched.assert_used_off_this_thread("/mcp");
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

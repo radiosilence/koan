@@ -36,7 +36,7 @@ use koan_core::db::queries::auth as auth_queries;
 use super::{Logged, UiState, open};
 use crate::auth::AuthUser;
 use crate::auth::routes::{RateLimiter, rate_limit};
-use crate::share::not_found;
+use crate::share::{blocking, not_found};
 
 pub(super) use koan_auth::oauth::{
     AuthorizeRequest as AuthorizeParams, Codes, MAX_REGISTRATION_BODY,
@@ -138,7 +138,11 @@ async fn register(State(s): State<UiState>, Json(r): Json<Registration>) -> Resp
     let Some(server) = server(&s) else {
         return not_found();
     };
-    match server.register(&s.auth.keys, r) {
+    let keys = s.auth.keys.clone();
+    let Some(registered) = blocking(move || Some(server.register(&keys, r))).await else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    match registered {
         Ok(body) => (StatusCode::CREATED, Json(body)).into_response(),
         Err(e) if e.error == "server_error" => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         Err(e) => oauth_error(StatusCode::BAD_REQUEST, &e),
@@ -170,6 +174,12 @@ fn tokens(s: &UiState, access: String, refresh: String) -> Response {
         .into_response()
 }
 
+/// Whether `id` is a client this server registered.
+async fn is_client(s: &UiState, server: &Server, id: &str) -> bool {
+    let (keys, server, id) = (s.auth.keys.clone(), server.clone(), id.to_owned());
+    blocking(move || server.client(&keys, &id)).await.is_some()
+}
+
 async fn token(State(s): State<UiState>, Form(t): Form<TokenRequest>) -> Response {
     let Some(server) = server(&s) else {
         return not_found();
@@ -182,9 +192,8 @@ async fn token(State(s): State<UiState>, Form(t): Form<TokenRequest>) -> Respons
     };
     // Clients re-register on `invalid_client`, which is what a key rotation
     // needs of them.
-    if (t.grant_type == "authorization_code" || !t.client_id.is_empty())
-        && server.client(&s.auth.keys, &t.client_id).is_none()
-    {
+    let names_client = t.grant_type == "authorization_code" || !t.client_id.is_empty();
+    if names_client && !is_client(&s, &server, &t.client_id).await {
         return oauth_error(
             StatusCode::UNAUTHORIZED,
             &OAuthError::new("invalid_client", "unknown client; register again"),

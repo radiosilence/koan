@@ -81,12 +81,25 @@ pub(in crate::ui) fn setup_full(
     server_url: Option<&str>,
     proxy_auth: Option<crate::ui::ProxyAuth>,
 ) -> Fixture {
-    setup_gathering(auth_enabled, server_url, proxy_auth, |_, _, _| Ok(true))
+    let keys = Arc::new(auth::ServerKeys::generate().unwrap());
+    setup_gathering(
+        auth_enabled,
+        server_url,
+        proxy_auth,
+        |_, _, _| Ok(true),
+        keys,
+    )
+}
+
+/// `setup_at`, with auth on, under `keys`.
+pub(in crate::ui) fn setup_under(server_url: &str, keys: Arc<auth::ServerKeys>) -> Fixture {
+    setup_gathering(true, Some(server_url), None, |_, _, _| Ok(true), keys)
 }
 
 /// `setup` where nobody can be asked about an artist or album.
 pub(in crate::ui) fn setup_alone() -> Fixture {
-    setup_gathering(true, None, None, |_, _, _| Ok(false))
+    let keys = Arc::new(auth::ServerKeys::generate().unwrap());
+    setup_gathering(true, None, None, |_, _, _| Ok(false), keys)
 }
 
 fn setup_gathering(
@@ -94,6 +107,7 @@ fn setup_gathering(
     server_url: Option<&str>,
     proxy_auth: Option<crate::ui::ProxyAuth>,
     may_come: crate::ui::MayCome,
+    keys: Arc<auth::ServerKeys>,
 ) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let db_path = dir.path().join("koan.db");
@@ -105,7 +119,6 @@ fn setup_gathering(
         .album_id
         .unwrap();
     queries::auth::create_user(&db.conn, "alice", "hunter2", Role::User).unwrap();
-    let keys = Arc::new(auth::ServerKeys::generate().unwrap());
     let pool = Arc::new(koan_core::db::pool::Pool::new(db_path));
     let state = AuthRouteState {
         pool: pool.clone(),

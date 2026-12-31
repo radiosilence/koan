@@ -86,6 +86,62 @@ async fn token(f: &Fixture, pairs: &[(&str, &str)]) -> Reply {
 }
 
 #[tokio::test]
+async fn keys_are_used_off_the_async_thread() {
+    let watched = crate::auth::WatchedKeys::new();
+    let f = setup_under("https://koan.test/", watched.keys.clone());
+
+    let r = send(&f.app, form("/login", "username=alice&password=hunter2")).await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    watched.assert_used_off_this_thread("signing in");
+    let session = format!("koan_access={}", r.cookie("koan_access"));
+
+    let asked = |uri: &str| {
+        get(uri)
+            .header(header::COOKIE, &session)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let r = send(&f.app, asked("/albums")).await;
+    assert_eq!(r.status, StatusCode::OK);
+    watched.assert_used_off_this_thread("a page");
+
+    let r = register(&f, CALLBACK).await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    watched.assert_used_off_this_thread("registering a client");
+    let client_id = json(&r)["client_id"].as_str().unwrap().to_owned();
+
+    let challenge = challenge();
+    let params = authorize_params(&client_id, &challenge);
+    let uri = format!("/oauth/authorize?{}", query(&params));
+    assert_eq!(send(&f.app, asked(&uri)).await.status, StatusCode::OK);
+    watched.assert_used_off_this_thread("asking for approval");
+
+    let mut approved = params.clone();
+    approved.push(("decision", "allow"));
+    let mut req = form("/oauth/authorize", &query(&approved));
+    let cookie = HeaderValue::from_str(&session).unwrap();
+    req.headers_mut().insert(header::COOKIE, cookie);
+    let r = send(&f.app, req).await;
+    assert!(r.location().starts_with(CALLBACK));
+    watched.assert_used_off_this_thread("approving");
+
+    let r = token(
+        &f,
+        &[
+            ("grant_type", "authorization_code"),
+            ("code", &code_of(r.location())),
+            ("redirect_uri", CALLBACK),
+            ("client_id", &client_id),
+            ("code_verifier", VERIFIER),
+            ("resource", "https://koan.test/mcp"),
+        ],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    watched.assert_used_off_this_thread("exchanging a code");
+}
+
+#[tokio::test]
 async fn an_mcp_client_signs_in_and_refreshes() {
     let f = setup_at(true, Some("https://koan.test/"));
     let meta = send(

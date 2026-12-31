@@ -26,7 +26,7 @@ pub struct AuthState {
     /// Process-scoped introspection key. Bypasses auth when matched.
     /// Generated randomly on server start, dies with the process.
     pub introspection_key: Option<Arc<String>>,
-    /// Where a token's account is looked up; see `super::current_user`.
+    /// Where a token's account is looked up; see `super::credential_user`.
     pub pool: Arc<Pool>,
 }
 
@@ -70,22 +70,9 @@ pub async fn auth_middleware(
     };
 
     let mark = auth::account_mark();
-    // An access token, or failing that an API key: the key a device or a
-    // script was given, which acts as its account until revoked. A key has no
-    // expiry of its own, so a socket opened with one closes only when the
-    // account changes, a revocation included.
-    let user = match auth::validate_access_token(&state.keys, &token) {
-        Ok(claims) => {
-            let expires = claims.exp;
-            super::current_user(&state.pool, claims)
-                .await
-                .map(|user| (user, Some(expires)))
-        }
-        Err(_) => super::key_user(&state.pool, token)
-            .await
-            .map(|user| (user, None)),
-    };
-    match user {
+    // An API key has no expiry of its own, so a socket opened with one closes
+    // only when the account changes, a revocation included.
+    match super::credential_user(&state.pool, &state.keys, token).await {
         Some((user, expires)) => {
             request.extensions_mut().insert(super::Lease {
                 user_id: user.user_id,
@@ -239,6 +226,26 @@ mod tests {
         let (status, body) = call(state, req).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body, "alice:user");
+    }
+
+    #[tokio::test]
+    async fn keys_are_used_off_the_async_thread() {
+        let watched = super::super::WatchedKeys::new();
+        let token = auth::mint_access_token(&watched.keys, 1, "alice", Role::User, 900).unwrap();
+        let (mut state, _dir) = enforcing(ServerKeys::generate().unwrap(), None, Role::User);
+        state.keys = watched.keys.clone();
+        for (credential, status) in [
+            (&*token, StatusCode::OK),
+            ("not a credential", StatusCode::UNAUTHORIZED),
+        ] {
+            watched.forget();
+            let req = HttpRequest::get("/graphql")
+                .header(header::AUTHORIZATION, format!("Bearer {credential}"))
+                .body(Body::empty())
+                .unwrap();
+            assert_eq!(call(state.clone(), req).await.0, status);
+            watched.assert_used_off_this_thread(credential);
+        }
     }
 
     #[tokio::test]
