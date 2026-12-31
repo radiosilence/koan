@@ -846,6 +846,8 @@ pub(crate) mod tests {
         /// The lengths still to come, and how many ends have had them all.
         want: Vec<usize>,
         full: Arc<AtomicUsize>,
+        /// An end has stopped, which on its own the other may never hear.
+        over: Arc<AtomicBool>,
         wakers: [Arc<Waker>; 2],
     }
 
@@ -861,7 +863,7 @@ pub(crate) mod tests {
             }
         }
         fn done(&self) -> bool {
-            self.full.load(Ordering::SeqCst) == 2
+            self.full.load(Ordering::SeqCst) == 2 || self.over.load(Ordering::SeqCst)
         }
     }
 
@@ -876,20 +878,29 @@ pub(crate) mod tests {
     {
         let wakers = [Waker::new().unwrap(), Waker::new().unwrap()];
         let full = Arc::new(AtomicUsize::new(0));
+        let over = Arc::new(AtomicBool::new(false));
+        let stop = || {
+            over.store(true, Ordering::SeqCst);
+            wakers.iter().for_each(|w| w.wake());
+        };
         let session = || Bulk {
             out: sizes.iter().map(|n| "x".repeat(*n)).collect(),
             want: sizes.to_vec(),
             full: full.clone(),
+            over: over.clone(),
             wakers: wakers.clone(),
         };
         std::thread::scope(|s| {
             let late = s.spawn(|| {
                 std::thread::sleep(Duration::from_millis(200));
                 let mut session = session();
-                wire::drive(&mut listener.0, listener.1, &wakers[0], &mut session)
+                let end = wire::drive(&mut listener.0, listener.1, &wakers[0], &mut session);
+                stop();
+                end
             });
             let mut session = session();
             let near = wire::drive(&mut dialler.0, dialler.1, &wakers[1], &mut session);
+            stop();
             let far = late.join().unwrap();
             // Whichever is done first closes; the other may see that instead.
             assert_eq!(full.load(Ordering::SeqCst), 2, "{near:?}, {far:?}");

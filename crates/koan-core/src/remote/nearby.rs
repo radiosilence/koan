@@ -3334,7 +3334,10 @@ mod tests {
             *r.ran.lock() == vec![(LinkCommand::Next, CommandSource::Account)]
         });
         list(&[]);
-        assert!(hear(&mut opened.socket, "nothing says this").is_none());
+        until("hung up on", || match opened.socket.read() {
+            Err(tungstenite::Error::Io(e)) => e.kind() != std::io::ErrorKind::WouldBlock,
+            read => read.is_err(),
+        });
         served.join().unwrap();
     }
 
