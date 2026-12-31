@@ -8,7 +8,6 @@
 //! track's `remote_id`.
 
 use std::collections::HashMap;
-use std::net::TcpStream;
 use std::os::fd::RawFd;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -17,12 +16,13 @@ use std::time::{Duration, Instant};
 
 use parking_lot::{Condvar, Mutex};
 use serde::{Deserialize, Serialize};
-use tungstenite::stream::MaybeTlsStream;
 
 use crate::config::{self, Config};
 use crate::helpers::{subsonic_auth, subsonic_client};
 use crate::player::state::QueueMode;
 use crate::remote::client::SubsonicAuth;
+use crate::remote::dial::{self, DialError, Socket};
+use crate::remote::download::API_TIMEOUT;
 pub use crate::remote::outputs::{LinkOutput, LinkOutputs, OutputChoice};
 use crate::remote::profile;
 use crate::remote::wire::{self, Waker};
@@ -1159,7 +1159,7 @@ pub fn relink() {
     if let Some(up) = LINK.lock().as_ref() {
         up.waker.wake();
     }
-    nudge();
+    redial();
 }
 
 fn run(local: Local) {
@@ -1174,7 +1174,16 @@ fn run(local: Local) {
             rest(RETRY_MAX);
             continue;
         };
-        let (keeps_keys, account, library) = match probe(&auth) {
+        let attempt = Arc::new(dial::Attempt::default());
+        *DIALLING.lock() = Some(attempt.clone());
+        let asked = auth.clone();
+        let probed = attempt
+            .run(API_TIMEOUT, move || probe(&asked))
+            .unwrap_or_else(|e| {
+                log::info!("link: {}: asking what it is: {e}", auth.base_url);
+                Probed::Silent
+            });
+        let (keeps_keys, account, library) = match probed {
             Probed::Links {
                 keeps_keys,
                 account,
@@ -1187,8 +1196,7 @@ fn run(local: Local) {
                 continue;
             }
             Probed::Silent => {
-                rest(wait);
-                wait = (wait * 2).min(RETRY_MAX);
+                wait = pause(wait);
                 continue;
             }
         };
@@ -1197,7 +1205,9 @@ fn run(local: Local) {
         // against the API key the link signs in with. A server that predates
         // device keys ignores it.
         let device_key = crate::remote::proof::public_key().unwrap_or_default();
-        match connect(&auth, &local.identity, &device_key) {
+        let opened = connect(&attempt, &auth, &local.identity, &device_key);
+        *DIALLING.lock() = None;
+        match opened {
             Ok((mut socket, fd)) => {
                 log::info!("link: connected to {}", auth.base_url);
                 // The server is answering: downloads waiting out an outage
@@ -1218,7 +1228,8 @@ fn run(local: Local) {
                 *LINK.lock() = None;
                 crate::remote::devices::set_linked(false);
             }
-            Err(e) => {
+            Err(Unlinked::GivenUp(e)) => log::info!("link: {e}"),
+            Err(Unlinked::Failed(e)) => {
                 log::warn!("link: {e}");
                 // Asked again before the next attempt: the server may have
                 // been replaced by one that does not link. Not after a link
@@ -1228,11 +1239,17 @@ fn run(local: Local) {
                 profile::forget();
             }
         }
-        if rest(wait) {
-            wait = RETRY_MIN;
-            continue;
-        }
-        wait = (wait * 2).min(RETRY_MAX);
+        wait = pause(wait);
+    }
+}
+
+/// Wait `wait` before the next attempt, or less if nudged. What to wait after
+/// that one.
+fn pause(wait: Duration) -> Duration {
+    if rest(wait) {
+        RETRY_MIN
+    } else {
+        (wait * 2).min(RETRY_MAX)
     }
 }
 
@@ -1288,6 +1305,31 @@ pub fn nudge() {
     NUDGE.1.notify_all();
 }
 
+/// The attempt to link that is under way.
+static DIALLING: Mutex<Option<Arc<dial::Attempt>>> = Mutex::new(None);
+
+/// How long an attempt is too young for [`redial_stale`] to drop. Coming to
+/// the front is told up to three times over, within moments.
+const FRESH: Duration = Duration::from_secs(2);
+
+/// [`redial`], sparing an attempt that has only just begun: for the app
+/// coming back, perhaps from being suspended.
+pub fn redial_stale() {
+    let fresh = matches!(&*DIALLING.lock(), Some(a) if a.younger_than(FRESH));
+    if fresh { nudge() } else { redial() }
+}
+
+/// [`nudge`], for when an attempt under way is out of date too: the network
+/// is another one, or somebody else is signed in. It is dropped and made
+/// again, rather than waited out on a connection that may be dead.
+pub fn redial() {
+    // First, so that the attempt ending finds the nudge.
+    nudge();
+    if let Some(attempt) = DIALLING.lock().take() {
+        attempt.give_up();
+    }
+}
+
 /// Wait `d`, or less if nudged. True when nudged.
 fn rest(d: Duration) -> bool {
     let mut nudged = NUDGE.0.lock();
@@ -1334,19 +1376,29 @@ pub(super) fn reported(f: impl FnOnce()) -> Vec<LinkReport> {
     LINK.lock().take().map(|up| up.outbox).unwrap_or_default()
 }
 
-type Socket = tungstenite::WebSocket<MaybeTlsStream<TcpStream>>;
+/// Why a link did not open, for the log.
+#[derive(Debug)]
+enum Unlinked {
+    /// By [`redial`], which says nothing about the server.
+    GivenUp(String),
+    Failed(String),
+}
 
 fn connect(
+    attempt: &Arc<dial::Attempt>,
     auth: &SubsonicAuth,
     identity: &LinkIdentity,
     device_key: &str,
-) -> Result<(Socket, RawFd), String> {
-    let url = link_url(auth, identity, device_key)?;
-    // tungstenite names the URL it could not reach, and this one carries the
-    // credentials in its query: the error is logged, so it names the server.
-    let (mut socket, _) = tungstenite::connect(url.as_str())
-        .map_err(|e| e.to_string().replace(&url, &auth.base_url))?;
-    let fd = wire::prepare(socket.get_mut())?;
+) -> Result<(Socket, RawFd), Unlinked> {
+    let url = link_url(auth, identity, device_key).map_err(Unlinked::Failed)?;
+    let mut socket = dial::open(attempt, &url, dial::LIMIT).map_err(|e| {
+        let said = format!("{}: {e}", auth.base_url);
+        match e {
+            DialError::GivenUp(_) => Unlinked::GivenUp(said),
+            _ => Unlinked::Failed(said),
+        }
+    })?;
+    let fd = wire::prepare(socket.get_mut()).map_err(Unlinked::Failed)?;
     Ok((socket, fd))
 }
 
@@ -2234,12 +2286,64 @@ mod tests {
         };
         // Nothing listens on port 1, so the dial fails at once.
         let auth = SubsonicAuth::new("http://127.0.0.1:1", "j", "pw");
-        let Err(e) = connect(&auth, &identity, "KEY") else {
+        let Err(Unlinked::Failed(e)) = connect(&Arc::default(), &auth, &identity, "KEY") else {
             panic!("connected to a closed port");
         };
         assert!(e.contains("http://127.0.0.1:1"), "{e}");
         assert!(!e.contains("koanLink"), "{e}");
         assert!(!e.contains("u=j"), "{e}");
+    }
+
+    /// An attempt under way that began `age` ago.
+    fn dialling(age: Duration) -> Arc<dial::Attempt> {
+        let attempt = Arc::new(dial::Attempt::begun(std::time::SystemTime::now() - age));
+        *DIALLING.lock() = Some(attempt.clone());
+        attempt
+    }
+
+    #[test]
+    fn an_attempt_just_begun_outlasts_coming_back_and_nothing_else() {
+        // What signs in and out does so holding this.
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let stands = |a: &Arc<dial::Attempt>| a.run(dial::LIMIT, || ()).is_ok();
+
+        let attempt = dialling(Duration::ZERO);
+        for _ in 0..3 {
+            crate::remote::devices::resume();
+        }
+        assert!(stands(&attempt), "dropped by the app coming back");
+        crate::helpers::network_changed();
+        assert!(!stands(&attempt), "kept on another network");
+
+        let attempt = dialling(Duration::ZERO);
+        relink();
+        assert!(!stands(&attempt), "kept for another sign-in");
+    }
+
+    #[test]
+    fn coming_back_drops_a_dial_with_no_answer_and_makes_another() {
+        let (addr, taken) = dial::tests::silent();
+        let identity = LinkIdentity {
+            name: "Phone".into(),
+            platform: "ios".into(),
+            device_id: "abc".into(),
+            files: "",
+        };
+        let auth = SubsonicAuth::new(&format!("http://{addr}"), "j", "pw");
+        let _guard = crate::config::tests::PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let attempt = dialling(FRESH);
+        std::thread::spawn(move || {
+            let _held = taken.recv();
+            crate::remote::devices::resume();
+            std::thread::sleep(Duration::from_secs(60));
+        });
+        let e = dial::tests::answered(move || connect(&attempt, &auth, &identity, "KEY").err());
+        assert!(matches!(e, Some(Unlinked::GivenUp(_))), "{e:?}");
+        assert_eq!(pause(RETRY_MAX), RETRY_MIN);
     }
 
     #[test]
