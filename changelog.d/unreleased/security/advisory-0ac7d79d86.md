@@ -1,0 +1,1 @@
+- **zbus 5.19.3.** Fixes RUSTSEC-2026-0752.
