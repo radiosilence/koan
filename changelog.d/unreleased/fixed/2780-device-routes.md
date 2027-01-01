@@ -1,0 +1,1 @@
+- **Settings → Devices lists a laptop once when it connects both locally and through your account.** The local connection retains its Disconnect action.
