@@ -104,27 +104,34 @@ pub fn list() -> Vec<Connection> {
     out
 }
 
-/// Keep every independently disconnectable session. Only an account device
-/// can prove that it is the same device as one listed by the server.
+/// Only our own verified devices share an identity across routes. Prefer
+/// an inbound session because its key lets nearby::end close all sessions
+/// from that device. For equal routes keep the first (oldest) session.
 fn prefer_direct_routes(rows: &mut Vec<Connection>) {
-    let mut direct = std::collections::HashMap::new();
+    fn account_id(row: &Connection) -> Option<&str> {
+        row.id
+            .as_deref()
+            .filter(|id| !id.is_empty() && row.peer == Some(Peer::Own))
+    }
+
+    let priority = |row: &Connection| (row.via == Via::Network, row.inbound);
+    let mut best = std::collections::HashMap::new();
     for row in rows.iter() {
-        if row.via == Via::Network
-            && row.peer == Some(Peer::Own)
-            && let Some(id) = &row.id
-            && !id.is_empty()
-        {
-            *direct.entry(id.clone()).or_insert(false) |= row.inbound;
+        if let Some(id) = account_id(row) {
+            let rank = priority(row);
+            let current = best.entry(id.to_owned()).or_insert(rank);
+            *current = (*current).max(rank);
         }
     }
     rows.retain(|row| {
-        if row.peer != Some(Peer::Own) {
-            return true;
-        }
-        let Some(&has_inbound) = row.id.as_ref().and_then(|id| direct.get(id)) else {
+        let Some(id) = account_id(row) else {
             return true;
         };
-        row.via == Via::Network && (row.inbound || !has_inbound)
+        if best.get(id) == Some(&priority(row)) {
+            best.remove(id);
+            return true;
+        }
+        false
     });
 }
 
@@ -170,17 +177,24 @@ mod tests {
         prefer_direct_routes(&mut rows);
         assert_eq!(rows, [other.clone(), direct.clone()]);
         rows.push(incoming.clone());
+        rows.push(Connection {
+            key: Some(8),
+            addr: Some("192.168.1.3".into()),
+            since: Some(43),
+            ..incoming.clone()
+        });
+        rows.push(server.clone());
         prefer_direct_routes(&mut rows);
-        assert_eq!(rows, [other, incoming]);
+        assert_eq!(rows, [other, incoming.clone()]);
 
         for peer in [None, Some(Peer::Shared("another".into()))] {
             let collision = Connection {
                 peer,
                 ..direct.clone()
             };
-            let mut rows = vec![server.clone(), collision.clone()];
+            let mut rows = vec![server.clone(), incoming.clone(), collision.clone()];
             prefer_direct_routes(&mut rows);
-            assert_eq!(rows, [server.clone(), collision]);
+            assert_eq!(rows, [incoming.clone(), collision]);
         }
     }
 

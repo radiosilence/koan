@@ -72,7 +72,8 @@ not that.
 
 Settings → Devices shows the local connection when one of your devices is
 also reachable through the server. Leaving Wi-Fi reveals the server route
-again. Disconnecting a local connection leaves the account signed in.
+again. If the same verified device connects several times, use Disconnect
+once to end its incoming sessions. The account stays signed in.
 
 ### What another device may do
 
