@@ -70,6 +70,10 @@ not that.
   server can share a device with yours. It is listed with whose it is, from
   any network, and woken by push as your own devices are.
 
+Settings → Devices shows the local connection when one of your devices is
+also reachable through the server. Leaving Wi-Fi reveals the server route
+again. Disconnecting a local connection leaves the account signed in.
+
 ### What another device may do
 
 Your own devices, signed in to your account, may do anything with each other.
