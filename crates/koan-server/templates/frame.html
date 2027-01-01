@@ -5,6 +5,7 @@
     {{ frame.head() }}
     {{ askamastar::head() }}
     {{ frame.assets.icons() }}
+    <link rel="manifest" href="{{ frame.assets.manifest }}" crossorigin="use-credentials">
     <link rel="modulepreload" href="{{ frame.assets.player_js }}">
     <script type="module" src="{{ frame.assets.ui_js }}"></script>
     <script type="module" src="{{ frame.assets.passkey_js }}"></script>
@@ -28,7 +29,7 @@
             .manual()
             .datastar("ignore-morph", "")
             .class(
-                "max-wide:inset-x-3 max-wide:w-auto max-wide:bottom-[calc(var(--bar-h)+var(--tabs-h)+env(safe-area-inset-bottom)+8px)]",
+                "max-wide:inset-x-3 max-wide:w-auto max-wide:bottom-[calc(var(--bar-h)+var(--tabs-h)+var(--under)+8px)] max-wide:iphone:bottom-[calc(100dvh-var(--foot)+var(--tabs-h)+var(--bar-h)+8px)]",
             )
     }}
     {#- What the browser fills and the server does not know: a question being asked, and what was last said. #}

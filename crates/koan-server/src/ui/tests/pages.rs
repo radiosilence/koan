@@ -360,3 +360,22 @@ async fn the_icon_is_where_favicon_fetchers_look() {
         assert_eq!(r.headers[header::CONTENT_TYPE], "image/png");
     }
 }
+
+/// Without a scope, iOS puts Safari's bars around every page but the one the Home Screen icon was made from.
+#[tokio::test]
+async fn a_home_screen_icon_opens_the_whole_interface() {
+    let f = setup(true);
+    let assets = crate::ui::routes::ui::assets::Assets::under("");
+    let link = format!("rel=\"manifest\" href=\"{}\"", assets.manifest);
+    for req in [authed(&f.state, "/library"), get("/login")] {
+        let r = send(&f.app, req.body(Body::empty()).unwrap()).await;
+        assert!(r.body.contains(&link), "{}", r.body);
+    }
+    let r = send(&f.app, get(&assets.manifest).body(Body::empty()).unwrap()).await;
+    assert_eq!(r.headers[header::CONTENT_TYPE], "application/manifest+json");
+    let manifest: serde_json::Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(manifest["display"], "standalone");
+    // Two folders up from `/ui/assets/`, on a server at a path as well.
+    assert_eq!(manifest["scope"], "../../");
+    assert_eq!(manifest["start_url"], "../../");
+}

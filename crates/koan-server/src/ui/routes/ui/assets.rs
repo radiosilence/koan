@@ -17,6 +17,9 @@ const PASSKEY_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/passkey.js"));
 /// Zod, which the scripts parse JSON with, bundled into one module by
 /// `mise run web:zod` (vendor/zod.ts) and committed, so `cargo build` needs no Node.
 const ZOD_JS: &str = include_str!("../../../../assets/zod.js");
+/// What a Home Screen icon opens. Its scope is the whole interface, so that no page of it is given the browser's own
+/// bars there. Its addresses are relative to its own, which holds on a server at a path.
+const MANIFEST: &str = include_str!("../../../../assets/koan.webmanifest");
 
 #[get("/ui/assets/{name}")]
 pub struct Asset {
@@ -32,6 +35,7 @@ pub async fn serve(Asset { name, .. }: Asset, query: RawQuery) -> Response {
         "ui.js" => asset(UI_JS, JS, query),
         "passkey.js" => asset(PASSKEY_JS, JS, query),
         "zod.js" => asset(ZOD_JS, JS, query),
+        "koan.webmanifest" => asset(MANIFEST, "application/manifest+json", query),
         "player.js" => asset(ENGINE_JS, JS, query),
         "geist-mono.woff2" => kit::font::serve(query).await,
         kit::wash::FILE => kit::wash::serve(query).await,
@@ -45,6 +49,7 @@ pub struct Assets {
     pub ui_js: String,
     pub passkey_js: String,
     pub player_js: String,
+    pub manifest: String,
     /// The script a page's wash follows its pictures by.
     pub wash: String,
     icons: String,
@@ -61,6 +66,7 @@ impl Assets {
             css: versioned("ui.css", UI_CSS),
             ui_js: versioned("ui.js", UI_JS),
             passkey_js: versioned("passkey.js", PASSKEY_JS),
+            manifest: versioned("koan.webmanifest", MANIFEST),
             wash: at(kit::wash::FILE),
             icons: format!("{path}/ui/assets"),
             imports: kit::ImportMap::new([

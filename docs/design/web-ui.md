@@ -183,12 +183,37 @@ since `Back` would draw the page without it: deleting an account leaves an open
 invite, and revoking a key leaves one just made. Where it is the account or the
 key shown that goes, the answer has an empty element in its place.
 
+## On a phone
+
+The transport and the tabs are fixed at the foot of the screen. Safari's own bar
+is under them: it shrinks as the page is scrolled and grows back when another
+page opens. On an iPhone held upright the foot is therefore placed from the top
+(`--foot` in `styles/ui.css`), above the bar at its full height, and does not
+follow it down. Tabs that did would be pressed where Safari's reload button or
+tab overview is a moment later. The cost is an empty strip under the tabs while
+the bar is small: 40 points with Safari's compact tabs and about 100 with its
+others. The page itself still scrolls, so that the bar shrinks, a pull refreshes
+and going back finds the place it was left at.
+
+`assets/koan.webmanifest` makes the whole interface one app when it is opened
+from a Home Screen icon. Without it iOS takes the page the icon was made from to
+be the app, and shows Safari's bars around every other.
+
+No test here drives Safari. After a change to the foot, press each tab twice in
+the same place on a scrolled page, on an iPhone or in the simulator, with each of
+Safari's three tab layouts and from a Home Screen icon: the second press opens
+the page again and never reaches Safari.
+
 ## Signing in
 
 The gate is a layer. It accepts a valid access cookie, sends a browser without
 one to resume its session, and refuses everything else with a 401. `ui.ts`
 wraps `fetch`, so a request of the page's own that is refused so renews the
-session and is asked again.
+session and is asked again. A renewal the server refuses reloads the page into
+the sign-in form. One that a server on its way back does not answer, or a proxy
+answers for with an error of its own, fails the request and leaves the page as
+it is: a reload then would put the proxy's error in its place, with no menu to
+leave it by.
 
 The pages outside the shell (sign-in, its second step, setup, pairing a device,
 OAuth's consent) are documents that their handlers answer with, and not pages
