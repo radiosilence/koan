@@ -66,7 +66,7 @@ The same shortcuts on both, with `Ctrl` for `⌘` on Linux. Linux has no global 
 
 ## Closing the window
 
-On a Mac `⌘W` closes the window in front, as its close button does. Closing the last window quits kōan and stops the music, and the next launch brings the queue back where it was. With Settings → General → Keep running in the menu bar on, the music plays on instead: kōan leaves the Dock, and Open kōan in its menu bar item, or opening kōan again from the Dock or Finder, brings the window back.
+On a Mac `⌘W` closes the window in front, as its close button does. Closing the last window quits kōan and stops the music, and the next launch brings the queue back where it was. With Settings → General → Keep running in the menu bar on, the music plays on instead: kōan leaves the Dock. Choose **Open kōan** in the menu bar to bring the player to the front and restore its Dock icon. Opening kōan from the Dock or Finder also brings the window back.
 
 Closing the main window while another, such as Settings, is still open never quits. Window ▸ Open kōan brings it back.
 

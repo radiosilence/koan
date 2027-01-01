@@ -108,7 +108,7 @@ To run a server, play from Navidrome, or move off it, see the [documentation](ht
 
 ### Devices
 
-- **Any kōan app controls any other**, on the same network directly or anywhere through a kōan server, and moves what is playing to it, saying when a device has not woken or the music has not arrived. Settings → Devices shows the direct connection when both routes reach the same verified account device. The device it moves to plays its own copy, so it carries on when the phone sleeps. With *Keep running in the menu bar*, a closed Mac app stays reachable.
+- **Any kōan app controls any other**, on the same network directly or anywhere through a kōan server, and moves what is playing to it, saying when a device has not woken or the music has not arrived. Settings → Devices shows the direct connection when both routes reach the same verified account device. The device it moves to plays its own copy, so it carries on when the phone sleeps. With *Keep running in the menu bar*, the Mac stays reachable after ⌘W. Choose **Open kōan** in the menu bar to return to the player.
 - **A cache built for losing signal**: the queue is fetched ahead of the playhead, as many tracks as you choose or all of it, within the cache limit, so it keeps playing underground. A limit of zero keeps only what plays next. See [Cache management](https://koan.rocks/docs/cache-management/).
 - **Signing in without a password**: invite links, approving another device by code, a passkey in the web UI, and app passwords for Subsonic apps that only sign in with a token. See [Authentication](https://koan.rocks/docs/authentication/).
 
