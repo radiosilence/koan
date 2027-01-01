@@ -293,6 +293,11 @@ fn open(saved: Option<window_state::Saved>, show: bool, cx: &mut App) {
 /// that waited for it.
 fn open_window(saved: Option<window_state::Saved>, cx: &mut App) {
     let place = saved.map(|saved| window_state::place(saved, cx));
+    #[cfg(target_os = "macos")]
+    let reopening = cx.global::<MainWindowSlot>().opening;
+    // AppKit orders the window front during creation. Restore regular
+    // activation policy first when returning from the menu bar.
+    crate::platform::residency::window_opening();
     cx.global_mut::<MainWindowSlot>().opening = true;
     // The `.desktop` file's StartupWMClass names the app on Linux.
     let opening = crate::components::MainWindow::new("kōan", APP_ID)
@@ -328,8 +333,11 @@ fn open_window(saved: Option<window_state::Saved>, cx: &mut App) {
                 }
             }
             answer_links(cx);
-            crate::platform::residency::window_opening();
             cx.activate(true);
+            #[cfg(target_os = "macos")]
+            if reopening && let Some(window) = main_window(cx) {
+                let _ = window.update(cx, |_, window, _| window.activate_window());
+            }
         });
     })
     .detach();
