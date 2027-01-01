@@ -1,0 +1,1 @@
+- **Open kōan brings the player back on macOS.** With Keep running in the menu bar enabled, choosing Open kōan after ⌘W could leave the player out of sight ([#2778](https://github.com/radiosilence/koan/issues/2778)).
