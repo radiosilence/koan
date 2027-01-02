@@ -87,7 +87,7 @@ jobs:
       KOAN_BUILD: ${{ needs.signable.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
           targets: aarch64-apple-${{ matrix.platform == 'tvos' && 'tvos' || 'ios' }}
@@ -103,7 +103,7 @@ jobs:
           workspaces: |
             . -> target/${{ env.TARGET }}-26.0
             . -> target
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
           install: false
@@ -179,10 +179,10 @@ jobs:
         platform: ${{ fromJSON(needs.testflight.outputs.ios && needs.testflight.outputs.tvos && '["ios","tvos"]' || needs.testflight.outputs.ios && '["ios"]' || '["tvos"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       # The notes come from repo-tools' changelog task, which needs mise and
       # none of the project's tools.
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
           install: false
